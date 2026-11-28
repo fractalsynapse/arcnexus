@@ -8,18 +8,18 @@ import { preferenceRoutes } from '../fixtures/preferences.js';
 export const suite = { owner: 'web-app', level: 'acceptance', tags: ['browser'] } as const;
 
 const report = {
-  summary: 'Compared the accepted goals.',
+  summary: `**Compared the accepted goals.**\n\n- Commit \`${project.revision}\``,
   ratings: [
     {
       id: 'fixture-goal',
       alignment: 'strong',
       evidence: 'partial',
-      reason: 'Evidence was retained.',
+      reason: '**Evidence was retained.**',
       sources: [],
       observations: [],
     },
   ],
-  comparison: ['There is a gap in evidence.'],
+  comparison: ['**There is a gap in evidence.**'],
   changes: [{ id: 'fixture-goal', content: '# Revised goal' }],
   links: ['fixture-goal'],
   sources: [{ path: 'docs/charter.md', quote: 'Captured charter excerpt.' }],
@@ -113,7 +113,7 @@ test('live metrics and the complete Planner report update with Event log disable
   await hideEventLog(page);
   fixture.finish();
   assert.equal(await page.getByRole('log', { name: 'Planning events' }).count(), 0);
-  await outcome.getByText(report.summary, { exact: true }).waitFor();
+  await verifyPlannerSummary(outcome);
   await page.getByText('2.0K / 0.0K', { exact: true }).waitFor();
   await verifyReportTabs(page, outcome);
   assert.equal(await outcome.getByRole('link', { name: 'Issue #746' }).count(), 1);
@@ -143,7 +143,7 @@ test('a proposed goal opens its retained draft while delivery is pending', async
   await goals.getByRole('button', { name: /new-goal/ }).click();
   await page
     .getByRole('dialog', { name: 'Proposed document new-goal' })
-    .getByText('# New goal')
+    .getByRole('heading', { name: 'New goal' })
     .waitFor();
 });
 
@@ -207,17 +207,18 @@ async function verifyReportTabs(page: Page, outcome: Locator) {
   await ratings.press('ArrowRight');
   await outcome
     .getByRole('tabpanel', { name: 'Comparison' })
+    .locator('strong')
     .getByText('There is a gap in evidence.')
     .waitFor();
   await ratings.click();
   await outcome.getByRole('button', { name: /Details.*fixture-goal/ }).click();
   const rating = page.getByRole('dialog', { name: 'Rating for fixture-goal' });
-  await rating.getByText('Evidence was retained.', { exact: true }).waitFor();
+  await rating.locator('strong').getByText('Evidence was retained.', { exact: true }).waitFor();
   await rating.getByRole('button', { name: 'Close' }).click();
   await tabs.getByRole('tab', { name: 'Changes', exact: true }).click();
   await outcome.getByRole('button', { name: /View proposal.*fixture-goal/ }).click();
   const proposal = page.getByRole('dialog', { name: 'Proposed document fixture-goal' });
-  await proposal.getByText('# Revised goal').waitFor();
+  await proposal.getByRole('heading', { name: 'Revised goal' }).waitFor();
   await proposal.getByRole('button', { name: 'Close' }).click();
   await tabs.getByRole('tab', { name: 'Sources', exact: true }).click();
   await outcome
@@ -225,7 +226,22 @@ async function verifyReportTabs(page: Page, outcome: Locator) {
     .getByText('Captured charter excerpt.')
     .waitFor();
   assert.equal(await outcome.locator('summary').count(), 0);
-  assert.equal(await outcome.getByText(report.summary, { exact: true }).isVisible(), true);
+}
+
+async function verifyPlannerSummary(outcome: Locator) {
+  await outcome
+    .locator('strong')
+    .getByText('Compared the accepted goals.', { exact: true })
+    .waitFor();
+  const revision = outcome.getByRole('listitem').getByRole('link', {
+    name: project.revision.slice(0, 8),
+    exact: true,
+  });
+  assert.equal(
+    await revision.getAttribute('href'),
+    project.remote.replace(/\.git$/, '') + '/commit/' + project.revision,
+  );
+  assert.ok(!(await outcome.innerText()).includes(project.revision));
 }
 
 test('the event log grows with the page and follows new entries only at the tail', async (t) => {

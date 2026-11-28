@@ -1,5 +1,6 @@
 import { createElement as h } from 'react';
 import { Tabs, type TabSection } from '../controls/tabs.js';
+import { MarkdownView } from './markdown-view.js';
 
 /** Keep an agent's summary and structured findings readable in the outcome panel. */
 export function AgentReport({
@@ -14,7 +15,7 @@ export function AgentReport({
   return h(
     'div',
     { className: 'arc-agent-report' },
-    h('p', { className: 'arc-agent-summary' }, summary),
+    summary && h(MarkdownView, { className: 'arc-agent-summary', content: summary, message: true }),
     h(Tabs, { label, sections }),
   );
 }

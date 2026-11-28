@@ -2,6 +2,8 @@ import { createElement as h } from 'react';
 import type { ObjectiveDraft } from '../../../planner/src/objective-review.js';
 import { Disclosure } from '../controls/disclosure.js';
 import { SourceCitations } from './source-citations.js';
+import { MarkdownView } from './markdown-view.js';
+import { CommitLink } from './commit-link.js';
 
 /** Show the model's rationale and provenance alongside reviewed wording. */
 export function ObjectiveDraftDetails({ draft }: { draft: ObjectiveDraft }) {
@@ -11,7 +13,12 @@ export function ObjectiveDraftDetails({ draft }: { draft: ObjectiveDraft }) {
     h(
       'div',
       { className: 'arc-review-context' },
-      h('section', null, h('h3', null, 'Why this objective'), h('p', null, draft.gap)),
+      h(
+        'section',
+        null,
+        h('h3', null, 'Why this objective'),
+        h(MarkdownView, { content: draft.gap, message: true }),
+      ),
       h(
         'section',
         null,
@@ -44,8 +51,8 @@ export function ObjectiveReviewSummary({
     h(
       'div',
       { className: 'arc-review-context' },
-      h('p', null, summary),
-      h('dl', null, h('dt', null, 'Captured revision'), h('dd', null, h('code', null, revision))),
+      h(MarkdownView, { content: summary, message: true }),
+      h('dl', null, h('dt', null, 'Captured revision'), h('dd', null, h(CommitLink, { revision }))),
     ),
   );
 }

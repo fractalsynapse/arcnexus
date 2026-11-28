@@ -7,6 +7,7 @@ import { createElement as h, useState, type ChangeEvent, type SubmitEvent } from
 import { Button } from '../controls/button.js';
 import { useCommandAction } from './use-command-action.js';
 import { Dialog } from '../controls/dialog.js';
+import { MarkdownView } from '../content/markdown-view.js';
 
 interface Props {
   question: string;
@@ -57,7 +58,7 @@ function AnswerForm({ question, answer, setAnswer, busy, submit, error }: Answer
   return h(
     'form',
     { className: 'arc-answer-form', onSubmit: submit },
-    h('p', null, question),
+    h(MarkdownView, { content: question, message: true }),
     h(
       'label',
       null,

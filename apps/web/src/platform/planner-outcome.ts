@@ -1,6 +1,11 @@
 import { createElement as h, type ReactElement } from 'react';
-import { ExternalLink, ObjectiveReviewSummary } from '../../../../packages/ui/src/index.js';
-import { CommitLink, issueLink, pullLink } from './github-links.js';
+import {
+  CommitLink,
+  ExternalLink,
+  MarkdownView,
+  ObjectiveReviewSummary,
+} from '../../../../packages/ui/src/index.js';
+import { issueLink, pullLink } from './github-links.js';
 import { deliveredPlanRevision, type PlanOutcome } from './plan-resource.js';
 import { RecommendedObjectives } from './recommended-objectives.js';
 import type { RecommendationAssessment } from '../../../../packages/planner/src/objective-review.js';
@@ -31,8 +36,8 @@ export function PlannerOutcome({ value, remote, project, revision }: OutcomeProp
     h(OutcomeLinks, { value, remote }),
     outcome?.summary &&
       outcome.summary !== (report?.summary ?? recommendation?.summary) &&
-      h('p', null, outcome.summary),
-    outcome?.reason && h('p', null, outcome.reason),
+      h(MarkdownView, { content: outcome.summary, message: true }),
+    outcome?.reason && h(MarkdownView, { content: outcome.reason, message: true }),
     delivered && h('p', null, 'Merged ', h(CommitLink, { remote, revision: delivered })),
     !!changedPaths?.length &&
       h(

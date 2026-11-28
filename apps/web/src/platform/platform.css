@@ -32,10 +32,6 @@
 .arc-management-record a {
   color: var(--link);
 }
-.arc-plan-message {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
 .arc-file-breadcrumbs,
 .arc-file-revision {
   display: flex;
@@ -162,6 +158,7 @@
 }
 .arc-plan-question {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: start;
   gap: 7px;
   min-inline-size: 0;

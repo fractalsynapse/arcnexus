@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import {
   AgentReport,
   DialogButton,
+  MarkdownView,
   SourceCitations,
   WorkspaceLink,
 } from '../../../../packages/ui/src/index.js';
@@ -47,6 +48,9 @@ function reportSections(report: Proposal, scope: Scope) {
   const changes = new Map(report.changes.map((change) => [change.id, change]));
   const rated = new Set(report.ratings.map(({ id }) => id));
   const { project, revision } = scope;
+  const comparison = report.comparison.map((content) =>
+    h(MarkdownView, { content, message: true }),
+  );
   return [
     listSection(
       'Ratings',
@@ -55,7 +59,7 @@ function reportSections(report: Proposal, scope: Scope) {
       ),
       'No goal ratings recorded.',
     ),
-    listSection('Comparison', report.comparison, 'No comparison recorded.', 'ol'),
+    listSection('Comparison', comparison, 'No comparison recorded.', 'ol'),
     listSection('Changes', report.changes.map(proposedChange), 'No changes proposed.'),
     listSection(
       'Goal links',
@@ -119,7 +123,7 @@ function RatingDetails({ rating }: { rating: Rating }) {
     'div',
     { className: 'arc-platform-stack' },
     h('small', null, 'Alignment: ' + rating.alignment + ' · Evidence: ' + rating.evidence),
-    h('p', null, rating.reason),
+    h(MarkdownView, { content: rating.reason, message: true }),
     rating.run &&
       h(
         'p',
@@ -160,7 +164,7 @@ function goalProposal(id: string, content: string, label: string) {
   return h(DialogButton, {
     label,
     title: 'Proposed document ' + id,
-    children: h('pre', { className: 'arc-report-text' }, content),
+    children: h(MarkdownView, { content }),
   });
 }
 
