@@ -204,6 +204,13 @@ const objectiveReviewFixture: ObjectiveReview = {
   summary: 'Documented recovery requirements.',
   revision: project.revision,
   readOnly: false,
+  sourceChanges: [
+    {
+      path: 'handbook/previous.md',
+      quote: 'Earlier recovery requirement.',
+      revision: project.revision,
+    },
+  ],
   drafts: ['measure-recovery', 'rehearse-recovery'].map((id) => ({
     id,
     title: id,
@@ -321,6 +328,7 @@ async function assertSingleReviewEntry(timeline: Locator) {
 }
 
 async function assertObjectiveWording(dialog: Locator) {
+  await verifyEarlierCitation(dialog);
   const wording = dialog.getByRole('region', { name: 'Proposed objective' });
   await wording.getByRole('heading', { name: 'Recovery' }).waitFor();
   assert.equal(await wording.getByText('handbook/operations/recovery.adoc').count(), 0);
@@ -334,6 +342,16 @@ async function assertObjectiveWording(dialog: Locator) {
   assert.equal(await revisions.isEnabled(), true);
   assert.equal(await dialog.getByRole('button', { name: 'Approve selected' }).isEnabled(), false);
   await feedback.clear();
+}
+
+async function verifyEarlierCitation(dialog: Locator) {
+  const citation = dialog.locator('.arc-review-source-change');
+  await citation.getByText('Earlier recovery requirement.', { exact: true }).waitFor();
+  const link = citation.getByRole('link', { name: project.revision.slice(0, 8), exact: true });
+  assert.equal(
+    await link.getAttribute('href'),
+    project.remote.replace(/\.git$/, '') + '/commit/' + project.revision,
+  );
 }
 
 async function commandResponses(page: Page, review?: ObjectiveReview) {

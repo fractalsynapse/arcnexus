@@ -1,8 +1,9 @@
 const objectId = '(?:[a-f0-9]{64}|[a-f0-9]{40})';
-const githubUrl = `https://github\\.com/[\\w.-]+/[\\w.-]+/(?:commit/${objectId}(?![\\w/-])|blob/${objectId}/[\\w/%.-]+)`;
+const urlTail = '[^\\s<>"\\x27\\x60]+';
+const githubUrl = `https://github\\.com/[\\w.-]+/[\\w.-]+/(?:commit/${objectId}(?![\\w/-])(?:[?#]${urlTail})?|blob/${objectId}/${urlTail})`;
 const quotedId = '[`]?\\b(' + objectId + ')\\b[`]?';
 const gitLabel =
-  '(?:commit|checkpoint|revision|baseline|Git[ \\t]+ref(?:erence)?|(?:Git[ \\t]+)?SHA)';
+  '(?:(?:commit|checkpoint|revision|baseline)(?:[ \\t]+(?:hash|ID|SHA(?:-256)?))?|Git[ \\t]+(?:ref(?:erence)?|SHA(?:-256)?))';
 const references = new RegExp(
   `(${githubUrl})|(\\b${gitLabel}(?:[ \\t]+|[ \\t]*[:=][ \\t]*))?${quotedId}`,
   'gi',
@@ -58,8 +59,9 @@ export function githubMessageReferences(
     )
       continue;
     parts.push({ text: display.slice(start, match.index) + (prefix ?? '') });
-    parts.push(url ? explicitReference(url) : githubCommitReference(revision!, remote));
-    start = match.index + source.length;
+    const href = url && trimUrl(url);
+    parts.push(href ? explicitReference(href) : githubCommitReference(revision!, remote));
+    start = match.index + (href ?? source).length;
   }
   parts.push({ text: display.slice(start) });
   return parts.filter(({ text }) => text);
@@ -73,4 +75,16 @@ export function displayMessageText(text: string) {
 function explicitReference(url: string): ReferencePart {
   const [, , , , revision, ...path] = new URL(url).pathname.split('/');
   return { href: url, text: path.join('/') || shortCommit(revision!) };
+}
+
+/** Leave punctuation surrounding a raw URL in the surrounding prose. */
+function trimUrl(url: string) {
+  let href = url.replace(/[.,;:!?]+$/, '');
+  while (href.endsWith(')') || href.endsWith(']')) {
+    const closing = href.at(-1)!;
+    const opening = closing === ')' ? '(' : '[';
+    if (href.split(closing).length <= href.split(opening).length) break;
+    href = href.slice(0, -1);
+  }
+  return href;
 }

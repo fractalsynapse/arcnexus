@@ -39,3 +39,27 @@ test('Markdown messages link fenced revisions and hide internal issue markers', 
   const document = renderMarkdown(source, { remote });
   assert.ok(document.includes('git show ' + commit));
 });
+
+test('SHA-256 only links when the text identifies a Git revision', () => {
+  const source = `Artifact SHA: ${digest}; Revision SHA-256: \`${digest}\`.`;
+  assert.deepEqual(githubMessageReferences(source, remote), [
+    { text: `Artifact SHA: ${digest}; Revision SHA-256: ` },
+    { href: remote.replace(/\.git$/, '') + '/commit/' + digest, text: 'bbbbbbbb' },
+    { text: '.' },
+  ]);
+  assert.ok(
+    renderMarkdown(source, { remote, breaks: true }).includes('>bbbbbbbb</a>'),
+    'Markdown preserves the Git qualifier across inline code tokens',
+  );
+});
+
+test('raw GitHub file links preserve exact paths, query parameters and line ranges', () => {
+  const href = `https://github.com/another/project/blob/${commit}/docs/Decision_(old).md?plain=1#L8-L10`;
+  assert.deepEqual(githubMessageReferences(`See (${href}).`, remote), [
+    { text: 'See (' },
+    { href, text: 'docs/Decision_(old).md' },
+    { text: ').' },
+  ]);
+  const markdown = renderMarkdown(`\`\`\`text\n${href}\n\`\`\``, { remote, breaks: true });
+  assert.ok(markdown.includes('href="' + href + '"'));
+});
