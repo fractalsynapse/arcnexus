@@ -12,7 +12,6 @@ import { ArchitectureResponseError, type ArchitectureDecision } from './proposal
 import { architectAssignment } from './assignment.js';
 import { architectureFindings } from './findings.js';
 import { documentationProposal } from './documentation-proposal.js';
-import type { DocumentationSettings } from './documentation-settings.js';
 import type { ArchitectureDraft, ArchitectureFileDraft } from './file-draft.js';
 import { definitionPath } from './catalog.js';
 
@@ -36,10 +35,7 @@ export class ArchitectureAssessment {
   /** Resume the exact pending batch or assess fresh inputs before asking the durable human gate. */
   async propose(draft?: ArchitectureDraft): Promise<ArchitectureDecision> {
     let feedback = this.feedback;
-    let supplied =
-      draft && ('family' in draft ? this.prepareFile(draft) : this.prepareDocumentation(draft));
-    if (supplied && 'kind' in supplied)
-      await requireActivityVerification(this.task, this.selection, this.signal);
+    let supplied = draft && (await this.prepareDraft(draft));
     while (true) {
       const result = supplied ?? this.retained(feedback) ?? (await this.generate(feedback));
       if ('kind' in result) return result;
@@ -70,14 +66,13 @@ export class ArchitectureAssessment {
   /** An editor draft uses the same preimage, validation and approval path as model output. */
   private prepareFile({ family, id, revision, content }: ArchitectureFileDraft) {
     const path = definitionPath(family, id);
-    const proposal = prepareArchitectureProposal(this.task.capture, {
+    return prepareArchitectureProposal(this.task.capture, {
       baseline: revision,
       purpose: 'Update ' + path,
       consequences: [],
       implementation: [],
       changes: [{ path, content }],
     });
-    return this.retainedProposal(proposal.id) ?? recordArchitectureProposal(this.task, proposal);
   }
 
   /** Reuse an identical authored draft on resumption. */
@@ -88,18 +83,22 @@ export class ArchitectureAssessment {
       ?.architectureProposal;
   }
 
-  /** Turn the authored settings into a deterministic proposal and use the ordinary human gate. */
-  private prepareDocumentation(
-    draft: DocumentationSettings,
-  ): ArchitectureRecord | Extract<ArchitectureDecision, { kind: 'no-change' }> {
-    const proposal = documentationProposal(this.task.capture, draft);
-    if (!proposal)
-      return {
-        kind: 'no-change',
-        summary: 'Documentation directories are already set.',
-        evidence: [],
-      };
-    return this.retainedProposal(proposal.id) ?? recordArchitectureProposal(this.task, proposal);
+  /** Verify supplied changes before recording an exact proposal or an unchanged assessment. */
+  private async prepareDraft(
+    draft: ArchitectureDraft,
+  ): Promise<ArchitectureRecord | Extract<ArchitectureDecision, { kind: 'no-change' }>> {
+    const proposal =
+      'family' in draft ? this.prepareFile(draft) : documentationProposal(this.task.capture, draft);
+    const prior = proposal && this.retainedProposal(proposal.id);
+    if (prior) return prior;
+    await requireActivityVerification(this.task, this.selection, this.signal);
+    return proposal
+      ? recordArchitectureProposal(this.task, proposal)
+      : {
+          kind: 'no-change',
+          summary: 'Documentation directories are already set.',
+          evidence: [],
+        };
   }
 
   /** Record the exact human decision and retain the reviewed batch for later inspection. */

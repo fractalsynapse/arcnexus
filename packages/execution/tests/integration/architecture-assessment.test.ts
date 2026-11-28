@@ -209,6 +209,24 @@ for (const kind of ['proposal', 'no-change'] as const) {
   });
 }
 
+test('Architect File checks before presenting an authored draft for approval', async (t) => {
+  const fixture = new ArchitectVerificationFixture(t);
+  const task = await fixture.open();
+  fixture.controlled(t, task, 37);
+  task.ask = async () => assert.fail('An unchecked draft reached the human gate');
+  const revision = task.capture.source.revision;
+  await assert.rejects(
+    fixture.architecture.propose(fixture.agent, task, undefined, signal, {
+      family: 'roles',
+      id: 'assessor',
+      revision,
+      content: 'id: assessor\ninstructions: [Assess the proposed scope.]\n',
+    }),
+    /Required operation declared-audit failed/,
+  );
+  assert(!task.observations<any>().some((event) => event.architectureProposal));
+});
+
 /** Require complete failure evidence at the accountable caller before either assessment is retained. */
 function assertFailedCaller(fixture: ArchitectVerificationFixture, task: HostTask) {
   const checks = task.observations<{ check?: CheckResult }>().flatMap((event) => event.check ?? []);

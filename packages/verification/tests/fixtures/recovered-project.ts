@@ -7,7 +7,7 @@ import type { TestContext } from 'node:test';
 import { stringify } from 'yaml';
 import { Architecture, type Capture } from '../../../architecture/src/index.js';
 import { Coordination, Journal } from '../../../coordination/src/index.js';
-import { Execution, HostTask } from '../../../execution/src/index.js';
+import { editFingerprint, Execution, HostTask, saveCheckpoint } from '../../../execution/src/index.js';
 
 const remote = 'https://github.com/example/recovered-verification.git';
 export const goal = 'Recover checked bytes while preserving the original requirements';
@@ -41,11 +41,8 @@ export class RecoveredProject {
     this.configure();
     this.commit(this.root, 'Original staging');
     this.original = this.architecture.capture(this.root);
-    const worktree = join(this.directory, 'initial-checkpoint');
-    this.git(this.root, 'worktree', 'add', '-b', '7-task', worktree);
-    writeFileSync(join(worktree, 'checked.txt'), 'secured checked bytes café\nsecond line\n');
-    this.checkpoint = this.commit(worktree, 'Issue #7 checked checkpoint');
-    this.task = this.open(this.original, this.original, this.checkpoint);
+    this.task = this.open(this.original, this.original, this.original.source.revision);
+    this.checkpoint = this.checkpointBytes('secured checked bytes café\nsecond line\n');
     context.after(() => {
       this.task.close();
       rmSync(this.directory, { recursive: true, force: true });
@@ -91,8 +88,20 @@ export class RecoveredProject {
 
   /** Make a changed tree while leaving engineering base and approved capture fixed. */
   changeCandidate() {
-    writeFileSync(join(this.task.worktree!, 'checked.txt'), 'corrected checked bytes\n');
-    return this.commit(this.task.worktree!, 'Issue #7 corrected candidate');
+    return this.checkpointBytes('corrected checked bytes\n');
+  }
+
+  /** Record the source mutation through the same receipt and commit boundary as a steward. */
+  private checkpointBytes(content: string) {
+    const path = 'checked.txt';
+    const { worktree, capture } = this.task;
+    assert(worktree);
+    this.task.edits('work', 'implementation', [
+      { path, expected: editFingerprint(worktree, capture, 'work', path), content },
+    ]);
+    const checkpoint = saveCheckpoint(this.task);
+    assert(checkpoint);
+    return checkpoint.head;
   }
 
   /** Replace installed dependency identity outside the candidate, as a changed assessment environment. */
@@ -222,8 +231,14 @@ export class RecoveredProject {
       journal,
     );
     task.capture = capture;
-    task.worktree = join(this.directory, 'assessment-' + this.generation++);
-    this.git(this.root, 'worktree', 'add', '--detach', task.worktree, head);
+    const initial = this.generation === 0;
+    task.worktree = join(
+      this.directory,
+      initial ? 'initial-checkpoint' : 'assessment-' + this.generation,
+    );
+    this.generation++;
+    if (initial) this.git(this.root, 'worktree', 'add', '-b', '7-task', task.worktree, head);
+    else this.git(this.root, 'worktree', 'add', '--detach', task.worktree, head);
     task.branch = '7-task';
     task.issue = '7';
     task.note({
