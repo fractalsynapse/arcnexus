@@ -1,4 +1,4 @@
-import { createElement as h, useState, type ChangeEvent } from 'react';
+import { createElement as h, useState } from 'react';
 import type {
   ObjectiveDecision,
   ObjectiveDraft,
@@ -14,9 +14,10 @@ import { MarkdownEditor } from '../content/markdown-editor.js';
 import { splitMarkdown } from '../../../foundation/src/markdown-document.js';
 import { SourceCitations } from '../content/source-citations.js';
 import { DiffView } from '../content/diff-view.js';
-import { Button } from '../controls/button.js';
 import { CheckboxField } from '../controls/checkbox-field.js';
 import { Tabs } from '../controls/tabs.js';
+import { ReviewActions } from './review-actions.js';
+import { ReviewFeedback } from './review-feedback.js';
 import { useCommandAction } from './use-command-action.js';
 
 interface ReviewProps {
@@ -46,7 +47,7 @@ export function ObjectiveReviewForm({ review, identity = review.id, send }: Revi
     h(RevisionFeedback, draftState),
     h('small', null, 'Approving continues this run into goal refinement.'),
     review.drafts.length > 1 && h(DraftSelections, { review, ...draftState }),
-    h(ReviewActions, { review, input, pending, submit }),
+    h(ObjectiveReviewActions, { review, input, pending, submit }),
     error && h('p', { role: 'alert' }, error),
   );
 }
@@ -90,17 +91,11 @@ function useDraftReview({ review, identity = review.id, send }: ReviewProps) {
 type DraftState = { input: DraftInput; change(patch: Partial<DraftInput>): void; pending: boolean };
 
 function RevisionFeedback({ input, change, pending }: DraftState) {
-  return h(
-    'label',
-    { className: 'arc-review-feedback' },
-    'Feedback for a revised proposal',
-    h('textarea', {
-      value: input.feedback,
-      disabled: pending,
-      onChange: (event: ChangeEvent<HTMLTextAreaElement>) =>
-        change({ feedback: event.currentTarget.value }),
-    }),
-  );
+  return h(ReviewFeedback, {
+    value: input.feedback,
+    disabled: pending,
+    change: (feedback) => change({ feedback }),
+  });
 }
 
 type ReviewActionProps = Pick<DraftState, 'input' | 'pending'> & {
@@ -123,35 +118,27 @@ function DraftSelections({ review, ...state }: DraftState & { review: ObjectiveR
   );
 }
 
-function ReviewActions({ review, input, pending, submit }: ReviewActionProps) {
+function ObjectiveReviewActions({ review, input, pending, submit }: ReviewActionProps) {
   const feedback = input.feedback.trim() ? input.feedback : undefined;
   const revised = !!feedback || Object.keys(input.edits).length > 0;
   const singleDraft = review.drafts.length === 1;
-  return h(
-    'div',
-    { className: 'arc-command-actions' },
-    h(
-      Button,
-      {
-        disabled: pending || revised || !input.selected.length,
-        onClick: () => submit({ action: 'approve', selected: input.selected }),
-      },
-      singleDraft ? 'Approve draft' : 'Approve selected',
-    ),
-    h(
-      Button,
-      {
-        disabled: pending || !revised,
-        onClick: () => submit({ action: 'revise', edits: input.edits, feedback }),
-      },
-      'Review revisions',
-    ),
-    h(
-      Button,
-      { disabled: pending, onClick: () => submit({ action: 'decline' }) },
-      singleDraft ? 'Decline draft' : 'Decline batch',
-    ),
-  );
+  return h(ReviewActions, {
+    pending,
+    decline: {
+      label: singleDraft ? 'Decline draft' : 'Decline batch',
+      onClick: () => submit({ action: 'decline' }),
+    },
+    revise: {
+      label: 'Review revisions',
+      disabled: !revised,
+      onClick: () => submit({ action: 'revise', edits: input.edits, feedback }),
+    },
+    approve: {
+      label: singleDraft ? 'Approve draft' : 'Approve selected',
+      disabled: revised || !input.selected.length,
+      onClick: () => submit({ action: 'approve', selected: input.selected }),
+    },
+  });
 }
 
 type DraftProps = DraftState & { draft: ObjectiveDraft };

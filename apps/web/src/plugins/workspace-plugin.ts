@@ -1,13 +1,14 @@
 import type { Context } from 'cordis';
 import { createElement as h } from 'react';
+import type { Workspace } from '../../../../packages/ui/src/index.js';
 import { RefineButton } from '../refine-button.js';
 
 const workspaces = [
-  { path: '/plan/', label: 'Plan', defaultColumns: 2 as const },
-  { path: '/architect/', label: 'Architect', defaultColumns: 2 as const },
+  { path: '/plan/', label: 'Plan', defaultColumns: 2 },
+  { path: '/architect/', label: 'Architect', defaultColumns: 2, defaultOperation: 'architect' },
   { path: '/run/', label: 'Run' },
   { path: '/release/', label: 'Release' },
-];
+] satisfies Workspace[];
 
 export function workspacePlugin() {
   return {

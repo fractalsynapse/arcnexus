@@ -60,16 +60,44 @@ review. A standing goal can use an independently reviewed check-only candidate
 when the staging tree remains byte-identical.
 
 `architecture update` assesses through the explicitly selected Architecture Agent.
-A no-change assessment completes at its captured revision. For a change, retain
-one exact proposal and await human approval. Use the normal task workflow inside
-Architect for prerequisite implementation and approved host application. Verify
-and deliver the combined candidate before the following Run phase. Candidate
-edits never authorize a change. After exact approved host application and
-validation of the prerequisite implementation, adopt the new model at an activity
-boundary in the same run, including during Architect prerequisite work. Reload
-context, Team, operation bindings and completion requirements together. Revalidate
-pending work and affected evidence while retaining acceptance, answers and
-checkpoints. Deliver the combined candidate before the following Run phase.
+A journal observation identifies the admitted Architect execution and its
+captured revision before the assessment starts, including runs that stop early.
+A no-change assessment completes at its captured revision. For a change,
+present Architect's own exact batch and proposed assignment intent for the
+initial human approval. Before approval, retain drafts and evidence. A decline
+at this stage ends the assessment without a delivery issue, branch or PR.
+
+After Architect approval, establish the parent issue and branch, apply the
+approved Architect files through the trusted Host, and retain their actual
+commit before invoking Director for assignments. An approved assignment-only
+plan records its unchanged starting tree as the checkpoint. Director sequences
+assignments from that checkpoint. Each steward with contract changes has a
+separate exact human approval during its own assignment. After approval the
+Host applies and commits that steward's batch. Its dependent implementation
+and subsequent assignments start from the current committed checkpoint.
+Unavailable bindings stay pending until the Host validates implementation and
+adopts them. Block dependent work that requires a pending binding.
+
+Preserve one Architect timeline, one issue, one issue branch, and one staging
+PR for combined delivery. Record each approval, Host application, checkpoint,
+steward activity and adoption separately. Keep earlier committed work when a
+later gate needs revision or is declined. A declined required batch holds
+dependent work and integration while its scope is resolved. Resume at the first
+unfinished assignment or gate and reconcile uncertain effects. Ordinary
+implementation repair within approved intent retains its applicable approval.
+Changed exact bytes or original checkpoint require a new review of the
+affected batch.
+
+Reload context, Team, operations and completion requirements together on
+validated adoption. A deployed executable or handler does not replace the
+required implementation evidence for the candidate. Revalidate pending work and
+affected evidence while retaining original acceptance, answers and checkpoints.
+Before independent review, require ownership provenance, all required owner
+approvals and all required Architect checks on the assembled candidate.
+Deliver the combined candidate before the following Run phase.
+A revision request returns the same execution to assessment and retains the
+previous proposal and feedback. An explicit file draft starts with exact batch
+preparation. Approval continues without a separate application confirmation.
 
 `refine(directory, rounds, observer, signal)` drives Plan, Architect and Run in
 order for each requested round. The default count is one. Run captures the
@@ -116,3 +144,6 @@ separate [release boundary](../release/contract.md).
 | WFL-10 | Three consecutive live rounds assess every captured goal and show approved guide improvement, a useful staged implementation and later consumption of prior findings. Justified no change is valid. Operator state repair, bypassed checks or uncontrolled aborts break the streak; execution-path changes restart qualification. |
 | WFL-11 | An approved architecture update can advance the next activity in the same run after implementation availability and retained-work validation. No parallel lifecycle, candidate-side approval or historical evidence rewrite participates. |
 | WFL-12 | Required activity verification completes before progression, and events/metrics stream throughout the canonical lifecycle. Later refinement assessments consume time, token and profile-cost findings without a separate scheduler or budget mechanism. |
+| WFL-13 | A pending Architect review resumes after restart. Revision feedback produces a freshly reviewable batch within the same execution. Approval of that batch continues to the next authorized stage without a separate application confirmation. |
+| WFL-14 | The Architect approval and committed application occur before Director activates for assignments. Each affected steward receives a separate exact human approval. Its approved file commit precedes dependent work. Decline at the initial Architect gate creates no delivery issue or PR. |
+| WFL-15 | An approved multi-owner delivery retains one issue, branch, staging PR and Architect timeline across owner approvals, retries and restart. A later declined required batch holds integration and preserves earlier checkpoints. A failed required Architect check prevents independent review. |

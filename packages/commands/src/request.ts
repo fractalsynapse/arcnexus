@@ -2,7 +2,9 @@ import type { Context } from 'cordis';
 import { z } from 'zod';
 import type { TaskObserver } from '../../workflow/src/index.js';
 import { guideDraft, type GuideDraft } from '../../planner/src/guide-draft.js';
+import { architectureFileDraft } from '../../architecture/src/file-draft.js';
 import { documentationSettings } from '../../architecture/src/documentation-settings.js';
+import type { ArchitectureContinuation } from '../../coordination/src/architecture-continuation.js';
 
 const text = z
   .string()
@@ -28,16 +30,23 @@ export const workflowRequest = z.discriminatedUnion('command', [
       command: z.literal('architecture_update'),
       feedback: text.optional(),
       documentation: documentationSettings.optional(),
+      draft: architectureFileDraft.optional(),
     })
     .refine(
-      ({ feedback, documentation }) => !(feedback && documentation),
-      'Submit feedback or exact documentation settings',
+      ({ feedback, documentation, draft }) =>
+        !(feedback && (documentation || draft)) && !(documentation && draft),
+      'Submit feedback or one exact architecture draft',
     ),
   z.strictObject({ command: z.literal('refine'), rounds: z.string().regex(/^[0-9]*[1-9][0-9]*$/) }),
 ]);
 
 export type WorkflowRequest = z.input<typeof workflowRequest>;
 type PlanRequest = Extract<WorkflowRequest, { command: 'task_plan' }>;
+type RetainedWorkflow = {
+  invocation: string;
+  documentationDirectories?: string[];
+  continuation?: ArchitectureContinuation;
+};
 
 /** Dispatch the same structured request for local CLI and trusted Host consumers. */
 export async function dispatchWorkflow(
@@ -46,7 +55,7 @@ export async function dispatchWorkflow(
   input: WorkflowRequest,
   observer: TaskObserver,
   signal: AbortSignal,
-  retained?: { invocation: string; documentationDirectories?: string[] },
+  retained?: RetainedWorkflow,
 ) {
   const selection = workflowRequest.parse(input);
   switch (selection.command) {
@@ -59,9 +68,10 @@ export async function dispatchWorkflow(
     case 'architecture_update':
       return commands.updateArchitecture(
         directory,
-        selection.documentation ?? selection.feedback,
+        selection.draft ?? selection.documentation ?? selection.feedback,
         observer,
         signal,
+        retained?.continuation,
       );
     case 'refine':
       return commands.refine(directory, selection.rounds, observer, signal);
@@ -74,7 +84,7 @@ function dispatchPlan(
   request: PlanRequest,
   observer: TaskObserver,
   signal: AbortSignal,
-  retained?: { invocation: string; documentationDirectories?: string[] },
+  retained?: RetainedWorkflow,
 ) {
   if (request.draft)
     return dispatchGuideDraft(commands, directory, request.draft, observer, signal);

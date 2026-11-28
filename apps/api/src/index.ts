@@ -3,12 +3,20 @@ import type { Context } from 'cordis';
 import { ZodError } from 'zod';
 import { InvalidDocumentationDirectories } from '../../../packages/architecture/src/index.js';
 import { InvalidObjectiveEdits } from '../../../packages/planner/src/objective-review.js';
+import { ArchitectureResumeUnavailable } from '../../../packages/commands/src/index.js';
 import type { Data, DataScope, ResolveDataScope } from '../../../packages/data/src/index.js';
 import { matchPlatform, platformRequest } from './platform-routes.js';
 import { openApi } from './openapi.js';
 import { matchRoute, routeInput } from './routes.js';
 import { scopedEventStream, acceptsEvents } from './scoped-event-stream.js';
 import { streamTimeline } from './timeline-stream.js';
+import { executionNotice } from '../../../packages/coordination/src/execution-resources.js';
+import { eventTrace, eventTraceHeader } from '../../../packages/foundation/src/server-event-log.js';
+import {
+  projectFeedHeader,
+  projectFeedPath,
+} from '../../../packages/foundation/src/project-events.js';
+import { commandFrame, projectFeed } from './project-feed.js';
 
 export type AuthenticateRequest = ResolveDataScope<Request>;
 
@@ -23,7 +31,11 @@ function problem(status: number, message: string) {
 }
 
 function apiError(error: unknown) {
-  if (error instanceof InvalidDocumentationDirectories || error instanceof InvalidObjectiveEdits)
+  if (
+    error instanceof InvalidDocumentationDirectories ||
+    error instanceof InvalidObjectiveEdits ||
+    error instanceof ArchitectureResumeUnavailable
+  )
     return problem(422, error.message);
   if (error instanceof URIError || error instanceof SyntaxError || error instanceof ZodError)
     return problem(400, 'Invalid resource request');
@@ -44,10 +56,22 @@ function handler(data: Data, authenticate: AuthenticateRequest, live: LiveResour
       const project = platform ? 'platform' : decodeURIComponent(projectRoute![1]!);
       const scope = await authenticate(request, project);
       if (!scope || scope.project !== project) return problem(401, 'Project access unavailable');
-      if (platform) return await platformRequest(data, scope, request, platform);
+      if (platform) {
+        const response = await platformRequest(data, scope, request, platform);
+        if (url.pathname === '/projects' && live.commands && live.timeline)
+          response.headers.set(projectFeedHeader, 'true');
+        return response;
+      }
       return await projectResource(data, request, scope, projectRoute![2]!, url, live);
     } catch (error) {
-      return apiError(error);
+      const response = apiError(error);
+      if (acceptsEvents(request))
+        eventTrace('api', url.pathname, request.headers.get(eventTraceHeader)).record(
+          'request-failed',
+          error,
+          response.status,
+        );
+      return response;
     }
   };
 }
@@ -62,6 +86,10 @@ async function projectResource(
 ) {
   if (path === '/openapi.json' && request.method === 'GET')
     return Response.json(await openApi(data, scope));
+  if (path === projectFeedPath && request.method === 'GET' && acceptsEvents(request)) {
+    if (!live.commands || !live.timeline) return problem(406, 'Live resource unavailable');
+    return projectFeed(data, scope, request, live.commands, live.timeline);
+  }
   const match = matchRoute(path, request.method);
   if (!match)
     return matchRoute(path)
@@ -69,7 +97,7 @@ async function projectResource(
       : problem(404, 'Resource unavailable');
   const input = routeInput(match, url);
   if (match.route.stream && acceptsEvents(request))
-    return projectStream(data, scope, request, match.route.stream, input, live);
+    return projectStream(data, scope, request, match.route, input, live);
   return invokeResource(data, scope, request, match.route, input);
 }
 
@@ -77,27 +105,23 @@ async function projectStream(
   data: Data,
   scope: DataScope,
   request: Request,
-  kind: keyof LiveResources | 'plan-changes',
+  { stream, resource, phase }: NonNullable<ReturnType<typeof matchRoute>>['route'],
   input: Record<string, unknown>,
   live: LiveResources,
 ) {
-  const changes = kind === 'commands' ? live.commands : live.timeline;
+  const changes = stream === 'commands' ? live.commands : live.timeline;
   if (!changes) return problem(406, 'Live resource unavailable');
-  if (kind === 'timeline') return streamTimeline(data, scope, input, request, changes);
-  if (kind === 'plan-changes') {
-    if (!(await data.allows(scope, 'plan-executions', 'list')))
-      return problem(403, 'Operation unavailable');
+  if (stream === 'timeline') return streamTimeline(data, scope, input, request, changes);
+  if (stream === 'execution-changes' && phase) {
+    if (!(await data.allows(scope, resource, 'list'))) return problem(403, 'Operation unavailable');
     return scopedEventStream(
       request,
       scope,
       changes,
-      async () => 'event: plan-change\ndata: null\n\n',
+      async () => 'event: ' + executionNotice(phase) + '\ndata: null\n\n',
     );
   }
-  return scopedEventStream(request, scope, changes, async () => {
-    const result = await data.invoke(scope, 'workflow-requests', 'current', input);
-    return 'event: command\ndata: ' + JSON.stringify(result) + '\n\n';
-  });
+  return scopedEventStream(request, scope, changes, () => commandFrame(data, scope));
 }
 
 async function invokeResource(

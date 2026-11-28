@@ -91,6 +91,11 @@
   border-radius: 7px;
   min-width: 0;
 }
+:is(.arc-app, #arc-preview) .arc-mdx > .mdxeditor-toolbar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: var(--arc-layer-editor-toolbar, 2);
+}
 :is(.arc-app, #arc-preview) .arc-mdx-tools,
 :is(.arc-app, #arc-preview) .arc-mdx-modes,
 :is(.arc-app, #arc-preview) .arc-mdx-format {
@@ -190,6 +195,9 @@
   color: var(--muted);
 }
 :is(.arc-app, #arc-preview) .mdxeditor-select-content {
+  z-index: var(--arc-layer-select-menu, auto);
+  inline-size: var(--radix-select-trigger-width);
+  min-inline-size: 0;
   padding: 4px;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -197,10 +205,6 @@
   color: var(--ink);
   box-shadow: var(--picker-shadow, 0 5px 16px #0b182a32);
   font: inherit;
-}
-:is(.arc-app, #arc-preview) .mdxeditor-select-content {
-  inline-size: var(--radix-select-trigger-width);
-  min-inline-size: 0;
 }
 :is(.arc-app, #arc-preview) .mdxeditor-select-content [role='option'] {
   padding: 7px 9px;
@@ -217,4 +221,12 @@
   [role='option']:is([data-highlighted], [data-state='checked']) {
   background: var(--tint);
   color: var(--link);
+}
+
+.arc-dialog[data-fullscreen] .arc-dialog-body:has(> .arc-md-edit) {
+  padding-block-start: 0;
+}
+
+.arc-dialog[data-fullscreen] .mdxeditor.arc-mdx {
+  overflow: visible;
 }

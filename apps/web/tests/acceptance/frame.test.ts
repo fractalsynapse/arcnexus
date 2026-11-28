@@ -250,6 +250,7 @@ test('desktop stays docked and reports controlled active, waiting and failed com
   await page.goto(fixture.url);
   assert.equal(await button(page, 'Collapse command panel').isVisible(), true);
   await assertDocked(page);
+  await chooseOption(page, 'Operation', 'Run');
   await view(page, 'Architect');
   assert.equal(await page.evaluate(() => scrollY), 0);
   await submitFixtureCommand(page);
@@ -269,7 +270,6 @@ test('desktop stays docked and reports controlled active, waiting and failed com
 async function submitFixtureCommand(page: Page) {
   const instruction = page.getByRole('textbox', { name: 'Instruction optional' });
   await instruction.fill('Keep this draft if the command fails.');
-  await chooseOption(page, 'Operation', 'Architect');
   await button(page, 'Send').click();
   const readout = page.getByRole('group', { name: 'Round state' });
   await readout.getByText('Active', { exact: true }).waitFor();

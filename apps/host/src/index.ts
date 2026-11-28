@@ -12,6 +12,7 @@ import { direct, track } from '../../../packages/direction/src/index.js';
 import { integrate, resume } from '../../../packages/delivery/src/index.js';
 import {
   applicationStorage,
+  approveStewardBatch,
   hostTask,
   executionPluginFor,
   steward,
@@ -80,6 +81,8 @@ function services(context: Context): WorkflowServices {
         direct(context.agent, session, signal, { plan, feedback, standing }),
     },
     agent: {
+      approveProtectedChanges: (session, milestone, signal) =>
+        approveStewardBatch(hostTask(session), agent, milestone, signal),
       execute: (session, milestone, activity, signal) =>
         steward(context.agent, session, milestone, activity, signal),
     },

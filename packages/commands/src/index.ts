@@ -1,10 +1,11 @@
 import type { Context } from 'cordis';
 import type { InspectionInput } from '../../agent/src/index.js';
 import type { TaskInput, TaskObserver } from '../../workflow/src/index.js';
-import type { DocumentationSettings } from '../../architecture/src/index.js';
+import type { ArchitectureDraft } from '../../architecture/src/file-draft.js';
 export { dispatchWorkflow, workflowRequest, type WorkflowRequest } from './request.js';
 export { commandInspectionPlugin } from './inspection-data.js';
 export { hostedCommandsDataPlugin } from './hosted-data.js';
+export { ArchitectureResumeUnavailable } from './hosted-resume.js';
 export {
   currentWorkflow,
   workflowAnswer,
@@ -26,9 +27,10 @@ declare module 'cordis' {
       ): ReturnType<Context['workflow']['run']>;
       updateArchitecture(
         directory: string,
-        input: string | DocumentationSettings | undefined,
+        input: string | ArchitectureDraft | undefined,
         observer: TaskObserver,
         signal: AbortSignal,
+        continuation?: TaskInput['continuation'],
       ): ReturnType<Context['workflow']['update']>;
       runTask(
         input: TaskInput,
@@ -59,8 +61,7 @@ export const commandsPlugin = {
           observer,
           signal,
         ),
-      updateArchitecture: (directory, input, observer, signal) =>
-        context.workflow.update(directory, input, observer, signal),
+      updateArchitecture: bindArchitectureUpdate(context.workflow),
       runTask: (input: TaskInput, observer: TaskObserver, signal: AbortSignal) =>
         context.workflow.run(input, observer, signal),
       runRound: (directory, observer, signal) =>
@@ -70,3 +71,10 @@ export const commandsPlugin = {
     });
   },
 };
+
+function bindArchitectureUpdate(
+  workflow: Context['workflow'],
+): Context['commands']['updateArchitecture'] {
+  return (directory, input, observer, signal, continuation) =>
+    workflow.update(directory, input, observer, signal, undefined, undefined, continuation);
+}

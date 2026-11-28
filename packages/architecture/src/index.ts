@@ -7,21 +7,22 @@ import { buildCodexRequest, type TaskContext } from './request.js';
 import type { Agent } from '../../agent/src/index.js';
 import type { HostTask } from '../../execution/src/index.js';
 import { ArchitectureAssessment } from './assessment.js';
-import type { DocumentationSettings } from './documentation-settings.js';
+import type { ArchitectureDraft } from './file-draft.js';
 
 export type { OwnershipAudit } from './working-tree.js';
 export type { OwnershipFinding } from './ownership.js';
 export { ownershipDiagnostic } from './ownership.js';
 
 export { projectCatalogPath } from './catalog.js';
-export { openProject, type ProjectSource } from './source.js';
+export { openProject, ProjectRevisionUnavailable, type ProjectSource } from './source.js';
 
 export type { ActivitySelection, Capture, TaskContext };
+export { activityActor } from './activity.js';
 export { revisionCitation, type RevisionCitation } from './revision-citation.js';
 export { canResearch, researchDirectory } from './research.js';
 export type AgentInspection = ReturnType<typeof buildCodexRequest>;
 export type { OperationHandler } from './tools.js';
-export { operationTool } from './tools.js';
+export { isAssessmentOperation, isReadOnlyOperation, operationTool } from './tools.js';
 export type { ArchitectureProposal, ArchitectureDecision } from './proposal.js';
 export type { ArchitectureRecord } from './approval.js';
 export { architectureIdentity } from './proposal.js';
@@ -46,9 +47,9 @@ export class Architecture {
     task: HostTask,
     feedback: string | undefined,
     signal: AbortSignal,
-    documentation?: DocumentationSettings,
+    draft?: ArchitectureDraft,
   ) {
-    return new ArchitectureAssessment(agent, task, feedback, signal).propose(documentation);
+    return new ArchitectureAssessment(agent, task, feedback, signal).propose(draft);
   }
 
   /** Capture the committed project resolved from a working directory. */
@@ -80,5 +81,5 @@ export {
   InvalidDocumentationDirectories,
   validateDocumentationDirectories,
 } from './documentation-proposal.js';
-export { operationID, resolveOperation } from './operation.js';
+export { assertOperationCategory, operationID, resolveOperation } from './operation.js';
 export { validateCapture } from './validation.js';

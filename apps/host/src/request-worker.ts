@@ -33,6 +33,7 @@ export async function runHostedRequest(
     dispatchWorkflow(commands, owner.directory, command, observer, active, {
       invocation: request.id,
       documentationDirectories: request.documentationDirectories ?? undefined,
+      continuation: request.continuation ?? undefined,
     }),
   );
   await observer.bind;

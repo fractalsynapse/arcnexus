@@ -1,10 +1,19 @@
+import { architectureFamily } from '../../../packages/architecture/src/file-draft.js';
+import { architectureResumeRoute } from '../../../packages/commands/src/browser.js';
+import {
+  executionPhase,
+  executionResource,
+  type ExecutionPhase,
+} from '../../../packages/coordination/src/execution-resources.js';
+
 type Route = {
   path: string;
   resource: string;
   operation: string;
   method?: 'POST' | 'PATCH';
   parameter?: string;
-  stream?: 'timeline' | 'commands' | 'plan-changes';
+  stream?: 'timeline' | 'commands' | 'execution-changes';
+  phase?: ExecutionPhase;
   query?: readonly string[];
 };
 
@@ -63,39 +72,21 @@ export const routes: readonly Route[] = [
     query: [],
   },
 
-  {
-    path: '/plan-executions',
-    resource: 'plan-executions',
-    operation: 'list',
-    query: [],
-    stream: 'plan-changes',
-  },
-  {
-    path: '/plan-executions/current',
-    resource: 'plan-executions',
-    operation: 'current',
-    query: [],
-  },
-  ...['outcome', 'metrics', 'tool-counts', 'token-history'].map((operation) => ({
-    path: '/plan-executions/{execution}/' + operation,
-    resource: 'plan-executions',
-    operation,
+  ...(['resume-status', 'resume'] as const).map((operation) => ({
+    path: '/commands' + architectureResumeRoute,
     parameter: 'execution',
+    resource: 'workflow-requests',
+    operation,
+    ...(operation === 'resume' && { method: 'POST' as const }),
     query: [],
   })),
+  ...executionPhase.options.flatMap(executionRoutes),
   {
-    path: '/plan-executions/{execution}/context',
-    resource: 'operation-evidence',
-    operation: 'context',
+    path: '/architect-executions/{execution}/proposal',
+    resource: executionResource('architect'),
+    operation: 'proposal',
     parameter: 'execution',
-    query: [],
-  },
-  {
-    path: '/plan-executions/{execution}/events',
-    resource: 'execution-events',
-    operation: 'read',
-    parameter: 'execution',
-    stream: 'timeline',
+    query: ['proposal'],
   },
   {
     path: '/inspection',
@@ -103,8 +94,14 @@ export const routes: readonly Route[] = [
     operation: 'read',
     query: ['component', 'activity'],
   },
+  {
+    path: '/inspection/architect',
+    resource: 'agent-inspection',
+    operation: 'architect',
+    query: [],
+  },
 
-  ...['goals', 'objectives'].flatMap((resource) => guideRoutes(resource)),
+  ...['goals', 'objectives', ...architectureFamily.options].flatMap(fileRoutes),
   {
     path: '/executions/{execution}/events',
     resource: 'execution-events',
@@ -114,7 +111,38 @@ export const routes: readonly Route[] = [
   },
 ];
 
-function guideRoutes(resource: string): Route[] {
+function executionRoutes(phase: ExecutionPhase): Route[] {
+  const resource = executionResource(phase);
+  const path = '/' + resource;
+  const detail = path + '/{execution}';
+  const scoped = { parameter: 'execution', phase, query: [] };
+  return [
+    { path, resource, operation: 'list', query: [], stream: 'execution-changes', phase },
+    { path: path + '/current', resource, operation: 'current', query: [] },
+    ...['outcome', 'metrics', 'tool-counts', 'token-history'].map((operation) => ({
+      path: detail + '/' + operation,
+      resource,
+      operation,
+      parameter: scoped.parameter,
+      query: [],
+    })),
+    {
+      path: detail + '/context',
+      resource: 'operation-evidence',
+      operation: 'context',
+      ...scoped,
+    },
+    {
+      path: detail + '/events',
+      resource: 'execution-events',
+      operation: 'read',
+      stream: 'timeline',
+      ...scoped,
+    },
+  ];
+}
+
+function fileRoutes(resource: string): Route[] {
   const path = '/' + resource;
   const detail = { resource, parameter: 'id' };
   return [
@@ -142,6 +170,7 @@ export function matchRoute(path: string, method?: string) {
 export function routeInput(match: NonNullable<ReturnType<typeof matchRoute>>, url: URL) {
   const { route, binding } = match;
   const input: Record<string, unknown> = {};
+  if (route.phase && route.stream !== 'execution-changes') input.phase = route.phase;
   if (route.parameter && binding) input[route.parameter] = decodeURIComponent(binding);
   if (route.stream === 'timeline') {
     for (const key of ['after', 'through']) {

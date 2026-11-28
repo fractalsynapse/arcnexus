@@ -1,10 +1,11 @@
+import { modelCapability } from './profile-capabilities.js';
 import { team } from '../../team/src/index.js';
 import { stringify } from 'yaml';
 import { resolveActivity, type ActivitySelection } from './activity.js';
 import { catalogRoot, definitionPath, type Capture } from './catalog.js';
 import { canResearch, researchIndex, researchReportSchema } from './research.js';
-import { operationTool } from './tools.js';
-import { operationID, resolveOperation } from './operation.js';
+import { isAssessmentOperation, isReadOnlyOperation, operationTool } from './tools.js';
+import { assertOperationCategory, operationID, resolveOperation } from './operation.js';
 
 export interface TaskContext {
   assignment?: unknown;
@@ -14,6 +15,7 @@ export interface TaskContext {
   evidence?: readonly unknown[];
   worktree?: string;
   capturedDocumentation?: Record<string, unknown>;
+  readOnly?: boolean;
 }
 
 /** Assemble the sole model request for both inspection and a task activation. */
@@ -42,7 +44,7 @@ export function buildCodexRequest(
     placeholders,
     request: {
       input: sections.join('\n\n'),
-      options: modelOptions(references, context.worktree, name, task.capturedDocumentation),
+      options: modelOptions(references, context.worktree, name, task),
     },
   };
 }
@@ -65,16 +67,17 @@ function modelOptions(
   { profile, operations }: ReturnType<typeof resolveReferences>,
   worktree: string,
   activity: string,
-  responseSchema?: Record<string, unknown>,
+  { capturedDocumentation: responseSchema, readOnly }: TaskContext,
 ) {
   const outputSchema =
     responseSchema ?? (activity === 'research' ? researchReportSchema : undefined);
+  const allowed = responseSchema || readOnly ? operations.filter(isReadOnlyOperation) : operations;
   return {
-    model: profile.model,
+    model: modelCapability(profile.model)?.model ?? profile.model,
     modelReasoningEffort: profile.reasoning,
-    webSearchMode: profile.webSearch,
+    webSearchMode: responseSchema || readOnly ? 'disabled' : profile.webSearch,
     workingDirectory: worktree,
-    tools: operations.flatMap(({ id, tool }) => (tool ? [operationTool(id, tool)] : [])),
+    tools: allowed.flatMap(({ id, tool }) => (tool ? [operationTool(id, tool)] : [])),
     ...(outputSchema && { outputSchema }),
   };
 }
@@ -96,6 +99,11 @@ function renderContext(request: RequestContext) {
       revision: capture.source.revision,
       project: capture.project.id,
     }),
+    section(
+      'Human-facing messages',
+      'ArcNexus response formatting',
+      'Always write human-facing responses in Markdown, including status updates, questions, and final summaries. A simple statement or a single paragraph is fine. For longer responses, lead with the decision or finding and use paragraphs, lists, tables, headings, links, code blocks, or other Markdown elements as useful. Use real line breaks and blank lines to separate blocks. When the host supplies a schema, preserve the required machine-readable format and write the human-facing text fields in Markdown.',
+    ),
     section('Task', 'Task inputs supplied at activation', `Goal: ${goal}\n\n${renderData(task)}`),
     ...renderActivity(request),
     section('Contract references', capture.project.contractRegistry, contractReferences(capture)),
@@ -153,7 +161,7 @@ function operationReferences(operations: ReturnType<typeof resolveReferences>['o
 /** Resolve exactly the operations and standards granted by the activity. */
 function resolveReferences(
   capture: Capture,
-  { component, name, activity }: ReturnType<typeof resolveActivity>,
+  { actor, component, name, activity }: ReturnType<typeof resolveActivity>,
 ) {
   if (
     !Array.isArray(activity.instructions) ||
@@ -171,9 +179,9 @@ function resolveReferences(
   const operations = activity.operations.map((binding) => {
     const id = operationID(binding);
     const operation = resolveOperation(capture, id, component.id, name);
-    if (!profile.operationCategories.includes(operation.category)) {
-      throw new Error(`Operation ${id} is outside profile ${profile.id} categories`);
-    }
+    assertOperationCategory(operation, profile);
+    if (actor !== 'steward' && !isAssessmentOperation(operation))
+      throw new Error(`Operation ${id} is unavailable for ${component.id}/${name}`);
     return operation;
   });
   return { role, profile, standards, operations };

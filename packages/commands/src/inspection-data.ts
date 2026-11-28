@@ -19,15 +19,29 @@ export function commandInspectionPlugin(
   resolve: (scope: DataScope) => Promise<Project | undefined>,
 ) {
   return {
-    inject: ['commands', 'data'],
+    inject: ['commands', 'data', 'architecture'],
     /** Resolve a pinned project from trusted bindings before invoking Commands. */
     apply(context: Context) {
-      const read = dataOperation(selection, inspection, async (scope, input) => {
+      const projectFor = async (scope: DataScope) => {
         const project = await resolve(scope);
         if (!project) throw new Error('Project inspection is unavailable');
-        return context.commands.inspect({ ...input, ...project });
+        return project;
+      };
+      const read = dataOperation(selection, inspection, async (scope, input) =>
+        context.commands.inspect({ ...input, ...(await projectFor(scope)) }),
+      );
+      const architect = dataOperation(z.strictObject({}), inspection, async (scope) => {
+        const project = await projectFor(scope);
+        const { architect } = context.architecture.capture(
+          project.directory,
+          project.revision,
+        ).project;
+        if (!architect) throw new Error('The captured project has no Architect binding');
+        return context.commands.inspect({ ...project, ...architect });
       });
-      context.effect(() => context.data.register({ id: 'agent-inspection', operations: { read } }));
+      context.effect(() =>
+        context.data.register({ id: 'agent-inspection', operations: { read, architect } }),
+      );
     },
   };
 }

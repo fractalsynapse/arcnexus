@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { TestContext } from 'node:test';
 import { stringify } from 'yaml';
+import { textDigest } from '../../../foundation/src/index.js';
 import {
   Architecture,
   architectureGate,
@@ -25,9 +26,17 @@ export class AdoptionFixture {
   readonly parent: HostTask;
   readonly task: HostTask;
   readonly proposal;
+  readonly contract = 'src/contract.md';
+  readonly dependent = 'client/contract.md';
 
   /** Prepare an exactly approved operation/activity update without using the repository's own policy. */
-  constructor(context: TestContext, handler = 'check', command = '/usr/bin/true') {
+  constructor(
+    context: TestContext,
+    handler = 'check',
+    command = '/usr/bin/true',
+    private readonly verifyArchitect = false,
+    private readonly staged = false,
+  ) {
     this.prepare();
     const capture = this.architecture.capture(this.workspace);
     this.parent = this.admit(capture);
@@ -100,7 +109,13 @@ export class AdoptionFixture {
     git(this.workspace, 'remote', 'add', 'origin', 'https://github.com/example/fixture.git');
     for (const [path, content] of Object.entries(definitions)) this.write(path, content);
     this.write('src/service.txt', 'Original implementation');
-    this.write('registry.yaml', stringify({ contracts: [] }));
+    const contracts = [this.contract, this.dependent].map((file) => {
+      const owner = file === this.contract ? 'service' : 'client';
+      const content = `# ${owner}\n`;
+      this.write(file, content);
+      return { id: owner, owner, stage: 'proposed', file, digest: textDigest(content) };
+    });
+    this.write('registry.yaml', stringify({ contracts }));
     git(this.workspace, 'add', '.');
     git(this.workspace, 'commit', '-m', 'Fixture authority');
   }
@@ -126,11 +141,33 @@ export class AdoptionFixture {
 
   /** Propose exact new declarations and a required check without granting candidate-side authority. */
   private propose(handler: string, command: string) {
+    const changes = this.changes(handler, command);
+    if (this.verifyArchitect) changes.push(this.architectVerification());
     return prepareArchitectureProposal(this.task.capture, {
       purpose: 'Make the implemented check available to subsequent activities',
       consequences: ['Service completion requires the actual check result'],
       implementation: [],
-      changes: this.changes(handler, command),
+      changes,
+      ...(this.staged && {
+        assignments: [
+          {
+            id: 'prerequisite',
+            owner: 'service',
+            purpose: 'Update the service contract',
+            protectedPaths: [this.contract],
+            implementationPaths: [],
+            dependsOn: [],
+          },
+          {
+            id: 'consumer',
+            owner: 'client',
+            purpose: 'Update the client contract',
+            protectedPaths: [this.dependent],
+            implementationPaths: [],
+            dependsOn: ['prerequisite'],
+          },
+        ],
+      }),
     });
   }
 
@@ -164,6 +201,24 @@ export class AdoptionFixture {
         }),
       },
     ];
+  }
+
+  /** Have the exact proposal install its own completion gate on the selected Architect activity. */
+  private architectVerification() {
+    const architect = this.task.capture.components.architecture!;
+    return {
+      path: '.arc/architecture/components/architecture.yaml',
+      content: stringify({
+        ...architect,
+        activities: {
+          updating: {
+            ...architect.activities.updating,
+            operations: ['service-check'],
+            verification: ['service-check'],
+          },
+        },
+      }),
+    };
   }
 
   /** Write authored fixture bytes without an overlay source or simulated capture. */
@@ -203,7 +258,13 @@ const definitions: Record<string, string> = {
     id: 'service',
     purpose: 'Provide the service',
     owns: ['src'],
-    activities: { implementation: activity, review: activity },
+    activities: { documentation: activity, implementation: activity, review: activity },
+  }),
+  '.arc/architecture/components/client.yaml': stringify({
+    id: 'client',
+    purpose: 'Consume the service',
+    owns: ['client'],
+    activities: { documentation: activity, review: activity },
   }),
   '.arc/architecture/roles/engineer.yaml': stringify({
     id: 'engineer',

@@ -2,6 +2,7 @@ import { Fragment, useSyncExternalStore, createElement as h } from 'react';
 import type { CommandBinding } from '../../commands/command-binding.js';
 import { CommandPanel } from '../../commands/command-panel.js';
 import type { UiRegistry } from '../../registry/ui-registry.js';
+import type { Workspace } from '../../registry/workspace.js';
 import { ColorSchemes } from '../../theme/schemes/color-schemes.js';
 import { themeStyle } from '../../theme/theme-colors.js';
 import { useTheme } from '../../theme/theme-preferences.js';
@@ -39,11 +40,11 @@ function Frame({ registry, commands }: Omit<FrameProps, 'preferences'>) {
   const theme = useTheme();
   const roots = workspaces.filter((item) => !item.parent);
   const home = roots[0];
-  const pathname = path.split('?')[0]!;
-  const workspace =
-    workspaces.find((item) => item.path === pathname || item.match?.(pathname)) ?? home;
+  const workspace = routedWorkspace(workspaces, path) ?? home;
   if (!home || !workspace) return null;
   const active = workspace.parent ?? workspace.path;
+  const defaultOperation =
+    workspace.defaultOperation ?? roots.find((item) => item.path === active)?.defaultOperation;
   const action = workspace.parent
     ? h(Button, { icon: 'back', onClick: () => back(active) }, 'Back')
     : workspace.headerAction;
@@ -57,9 +58,14 @@ function Frame({ registry, commands }: Omit<FrameProps, 'preferences'>) {
     h(FrameHeader, { home, action, controls, theme }),
     h(Navigation, { workspaces: roots, active }),
     h(WorkspaceRegion, { workspace, path, theme, context }),
-    h(CommandPanel, { binding: commands, workspace: active }),
+    h(CommandPanel, { binding: commands, workspace: active, defaultOperation }),
   );
   return h(workspaceRoute.Provider, { value: { path, navigate } }, shell);
+}
+
+function routedWorkspace(workspaces: readonly Workspace[], path: string) {
+  const pathname = path.split('?')[0]!;
+  return workspaces.find((item) => item.path === pathname || item.match?.(pathname));
 }
 
 function PreferenceError() {
@@ -73,7 +79,7 @@ function WorkspaceRegion({
   theme,
   context,
 }: {
-  workspace: import('../../registry/workspace.js').Workspace;
+  workspace: Workspace;
   path: string;
   theme: ReturnType<typeof useTheme>;
   context: ReturnType<UiRegistry['workspaceContext']>;
@@ -96,7 +102,7 @@ function FrameHeader({
   controls,
   theme,
 }: {
-  home: import('../../registry/workspace.js').Workspace;
+  home: Workspace;
   action: import('react').ReactNode;
   controls: ReturnType<UiRegistry['headerControls']>;
   theme: ReturnType<typeof useTheme>;

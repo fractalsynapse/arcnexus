@@ -1,5 +1,14 @@
 import type { Agent } from '../../agent/src/index.js';
-import { hostTask, InvalidCodexResponse, type HostTask } from '../../execution/src/index.js';
+import {
+  GitHubIssueCreationFailure,
+  legacyIssueTitleRejection,
+} from '../../collaboration/src/index.js';
+import {
+  hostTask,
+  InvalidCodexResponse,
+  requireActivityVerification,
+  type HostTask,
+} from '../../execution/src/index.js';
 import type { TaskSession } from '../../workflow/src/index.js';
 import type { Feedback, Plan, StandingGoalEvidence } from './index.js';
 import type { RevisionRequest } from './response.js';
@@ -48,34 +57,44 @@ interface DirectorOptions {
 }
 
 /** Ask the Director Agent to author an initial plan or a bounded pending correction. */
-export function direct(
+export async function direct(
   agent: Agent,
   session: TaskSession,
   signal: AbortSignal,
   { plan, feedback, standing }: DirectorOptions = {},
 ): Promise<unknown> {
   const task = hostTask(session);
+  const selection = task.capture.project.director;
   const revision = plan && feedback ? revisionRequest(task, plan, feedback) : undefined;
-  return task
-    .activate(
-      agent,
-      task.capture.project.director,
-      {
-        assignment: actorAssignment(task, feedback, standing, revision),
-        milestone: revision
-          ? 'Pending plan revision'
-          : standing
-            ? 'Standing goal assessment'
-            : 'Initial planning',
-        acceptance: [],
-        evidence: revision ? revisionEvidence(revision) : task.evidence.slice(),
-      },
-      signal,
-    )
-    .then((reply) =>
-      revision ? decodeRevisionResponse(reply, task.capture, plan!, revision) : reply,
-    )
-    .catch(directorFailure);
+  try {
+    const input = directorInput(task, feedback, standing, revision);
+    const reply = await task.activate(agent, selection, input, signal);
+    const result = revision ? decodeRevisionResponse(reply, task.capture, plan!, revision) : reply;
+    if ((result as { kind?: unknown } | null)?.kind !== 'question')
+      await requireActivityVerification(task, selection, signal);
+    return result;
+  } catch (error) {
+    directorFailure(error);
+  }
+}
+
+/** Preserve the assessment inputs and artifact references for the selected Director activity. */
+function directorInput(
+  task: HostTask,
+  feedback?: Feedback,
+  standing?: StandingGoalEvidence,
+  revision?: RevisionRequest,
+) {
+  return {
+    assignment: actorAssignment(task, feedback, standing, revision),
+    milestone: revision
+      ? 'Pending plan revision'
+      : standing
+        ? 'Standing goal assessment'
+        : 'Initial planning',
+    acceptance: [],
+    evidence: revision ? revisionEvidence(revision) : task.evidence.slice(),
+  };
 }
 
 /** Retain complete history by reference and inline only the current finding's evidence links. */
@@ -218,25 +237,58 @@ function revisionInstructions(feedback?: Feedback, bounded = false): string {
 /** Observe the task's hosted issue before creating or reusing its tracking identity. */
 export async function track(session: TaskSession, signal: AbortSignal): Promise<string> {
   const task = hostTask(session);
-  const recorded = task.observations<{ issue?: string; issueIntent?: string }>();
+  const recorded = task.observations<IssueObservation>();
   const provider = task.provider(signal);
   const prior = recorded.findLast(({ issue }) => issue)?.issue;
   if (prior) {
     await provider.verifyIssue(prior);
     return prior;
   }
-  const taskID = task.taskID;
-  const issue = await provider.findIssue(taskID, task.goalID);
+  const { taskID, goalID } = task.guide && task.parent ? task.parent : task;
+  const issue = await provider.findIssue(taskID, goalID);
   if (issue) {
     task.note({ issue });
     return issue;
   }
-  if (recorded.some(({ issueIntent }) => issueIntent === taskID))
-    throw new Error(`Cannot yet confirm the GitHub issue for task ${taskID}`);
+  if (uncertainIssueCreation(recorded, taskID))
+    throw new Error('GitHub has yet to confirm whether the tracking issue was created.');
   task.note({ issueIntent: taskID });
-  const created = await provider.issue(task.goal, taskID, task.goalID, task.trackingTitle);
+  const subject = task.guide ? 'Update project architecture' : task.trackingTitle;
+  const created = await provider
+    .issue(task.goal, taskID, goalID, subject)
+    .catch((error: unknown) => recordIssueCreationFailure(task, error));
   task.note({ issue: created });
   return created;
+}
+
+interface IssueObservation {
+  issue?: string;
+  issueIntent?: string;
+  issueRejected?: boolean;
+  outcome?: { kind?: string; reason?: string };
+}
+
+/** Check GitHub first and retry only an issue request known to have been rejected. */
+function uncertainIssueCreation(events: readonly IssueObservation[], taskID: string) {
+  const pending = events.findLastIndex(({ issueIntent }) => issueIntent === taskID);
+  if (pending < 0) return false;
+  return !events
+    .slice(pending + 1)
+    .some(
+      ({ issueRejected, outcome }) =>
+        issueRejected === true ||
+        (outcome?.kind === 'failed' && legacyIssueTitleRejection(outcome.reason ?? '')),
+    );
+}
+
+/** Record raw diagnostics as evidence rather than incorporating them into timeline prose. */
+function recordIssueCreationFailure(task: HostTask, error: unknown): never {
+  if (error instanceof GitHubIssueCreationFailure) {
+    const diagnostic = error.cause instanceof Error ? error.cause.message : String(error.cause);
+    const evidence = task.store('issue-creation-error.log', diagnostic);
+    task.note({ issueRejected: error.rejected, issueCreationEvidence: evidence });
+  }
+  throw error;
 }
 
 /** Give Direction approved prerequisite outcomes while keeping the exact protected writes host-owned. */
@@ -256,9 +308,10 @@ function architectureDirective(task: HostTask) {
     purpose: proposal.purpose,
     consequences: proposal.consequences,
     implementation: proposal.implementation,
+    assignments: proposal.assignments,
     exactProposal: report,
     hostApplication:
-      'Plan implementation and verification of the approved outcomes. Do not ask stewards to edit protected guide files. The host applies the exact approved batch after milestones and before assembled independent verification. If no prerequisite code is needed, schedule the smallest read-only architecture review of the proposal and its applicability.',
+      'The Architect’s exact batch is already committed. Use each approved assignment ID and owner as the corresponding milestone ID and owner, with its dependencies before it. The host obtains separate approval of steward-owned protected files and commits them before milestone work. Schedule a read-only architecture review when there are no assignments.',
   };
 }
 

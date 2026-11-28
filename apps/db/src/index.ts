@@ -16,6 +16,7 @@ import {
   workflowDocumentationMigration,
   workflowReceiptsMigration,
   workflowRuntimeMigration,
+  workflowContinuationMigration,
   documentationDiscoveryMigration,
   retireDocumentationDiscoveryMigration,
   journalNotificationMigration,
@@ -37,6 +38,7 @@ const modelMigrations = [
   catalogMigration,
   projectDocumentationMigration,
   uiPreferencesMigration,
+  workflowContinuationMigration,
 ];
 
 /** Refuse runtime schema mismatches before admitting requests. */

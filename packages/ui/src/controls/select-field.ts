@@ -11,24 +11,26 @@ export interface SelectProps<Value extends string> {
   className?: string;
   prefix?: ReactNode;
   hideLabel?: boolean;
+  placeholder?: string;
 }
 
 /** Render a labeled, theme-aware selector with optional inline display beside it. */
 export function SelectField<Value extends string>(props: SelectProps<Value>) {
-  const { label, value, options, onChange, className, prefix, hideLabel } = props;
+  const { label, value, options, onChange, className, prefix, hideLabel, placeholder } = props;
   const id = useId();
   const labelId = id + '-label';
   const select = h(
     Select.Root,
     {
-      value: optionKey(value),
+      value:
+        placeholder && !options.some((choice) => choice.value === value) ? '' : optionKey(value),
       onValueChange: (choice) => onChange(choice.slice(1) as Value),
       disabled: !options.length,
     },
     h(
       Select.Trigger,
       { id, 'aria-labelledby': labelId, className: 'arc-select-trigger' },
-      h(Select.Value, { className: 'arc-select-value' }),
+      h(Select.Value, { className: 'arc-select-value', placeholder }),
       h(Select.Icon, { asChild: true }, h(Icon, { name: 'down' })),
     ),
     selectMenu(options, labelId),

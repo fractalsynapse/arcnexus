@@ -5,21 +5,16 @@ import { release } from 'node:os';
 import { checkCommand, checkEnvironment, type CheckResult } from './check.js';
 import { git } from './git.js';
 import type { HostTask } from './index.js';
-import type { StewardScope } from './steward-check.js';
+import type { CheckScope } from './check.js';
 
 export interface CheckObservation {
   check?: CheckResult;
-  scope?: StewardScope<string>;
+  scope?: CheckScope;
   checkInput?: string;
 }
 
 /** Validate the captured command before identifying a clean, reproducible check input. */
-export function checkInput(
-  task: HostTask,
-  id: string,
-  scope?: StewardScope<string>,
-  dependencies?: string,
-) {
+export function checkInput(task: HostTask, id: string, scope?: CheckScope, dependencies?: string) {
   const worktree = task.worktree!;
   const command = checkCommand(task.capture, worktree, id, scope?.owner, scope?.activity);
   const revision = cleanRevision(worktree);

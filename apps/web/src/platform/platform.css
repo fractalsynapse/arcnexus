@@ -204,3 +204,8 @@
 .arc-file-topics {
   grid-column: 1 / -1;
 }
+
+.arc-grow-textarea {
+  field-sizing: content;
+  min-block-size: 3.25em;
+}

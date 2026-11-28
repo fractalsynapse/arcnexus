@@ -89,6 +89,26 @@ test('EX-5: checked edits refuse hard links and preserve both names', (t) => {
   assert.deepEqual(readFileSync(linkedPath), original);
 });
 
+test('a mixed-scope checked request preserves earlier receipts and applies none of the batch', (t) => {
+  const { workspace, path } = fixture(t);
+  const authority = capture(workspace);
+  const expected = createHash('sha256').update('before').digest('hex');
+  const [prior] = applyEdits(workspace, authority, 'one', [
+    { path: 'owned/file.txt', expected, content: 'authorized' },
+  ]);
+  assert(prior?.after);
+  assert.throws(
+    () =>
+      applyEdits(workspace, authority, 'one', [
+        { path: 'owned/file.txt', expected: prior.after, content: 'new authorized bytes' },
+        { path: 'other/foreign.txt', expected: null, content: 'outside scope' },
+      ]),
+    /captured owners: two/,
+  );
+  assert.equal(readFileSync(path, 'utf8'), 'authorized');
+  assert(!existsSync(join(workspace, 'other/foreign.txt')));
+});
+
 /** Declare a fixture operation that probes its disposable write and read bounds. */
 function nativeCapture(workspace: string, privatePath: string) {
   return {

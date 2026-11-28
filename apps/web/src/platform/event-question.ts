@@ -1,4 +1,12 @@
 import { createElement as h } from 'react';
+import {
+  type ArchitectureReview,
+  architectureReviewLabel,
+  describeArchitectureDecision,
+  readArchitectureDecision,
+} from '../../../../packages/architecture/src/review.js';
+import { ArchitectureReviewContent } from './architecture-review-content.js';
+import { ArchitectureProposalDialog } from './architecture-proposal-dialog.js';
 import { readObjectiveDecision } from '../../../../packages/planner/src/objective-review.js';
 import {
   CommandQuestion,
@@ -18,27 +26,52 @@ interface QuestionProps {
 export function EventQuestion({ question, command, binding, execution }: QuestionProps) {
   const gate = relatedGate(question, command, execution);
   const waiting = question.answer === undefined && !!gate;
+  const review = question.review;
+  const architecture = review && 'kind' in review ? review : undefined;
   return h(
     'div',
     { className: 'arc-plan-question', 'data-waiting': waiting || undefined },
-    !waiting && h('strong', null, question.review ? 'Objective review' : 'Question'),
-    !question.review && !waiting && h(MarkdownView, { content: question.question, message: true }),
+    !waiting &&
+      h(
+        'strong',
+        null,
+        architecture ? 'Architecture review' : review ? 'Objective review' : 'Question',
+      ),
+    !review && !waiting && h(MarkdownView, { content: question.question, message: true }),
     question.answer !== undefined
       ? h(AnsweredQuestion, {
           answer: displayedAnswer(question, question.answer),
-          review: !!question.review,
+          review: !!review,
         })
-      : gate &&
-          binding.answer &&
-          h(CommandQuestion, {
-            key: gate.key,
-            identity: gate.key,
-            label: 'Question',
-            question: gate.question,
-            review: gate.review,
-            send: (answer) => binding.answer!(gate.key, answer),
-          }),
+      : gate && binding.answer && h(QuestionAction, { gate, binding, review, architecture }),
+    architecture && !waiting && h(ArchitectureProposalDialog, { review: architecture }),
   );
+}
+
+function QuestionAction({
+  gate,
+  binding,
+  review,
+  architecture,
+}: {
+  gate: NonNullable<CommandState['gate']>;
+  binding: CommandBinding;
+  review?: Question['review'];
+  architecture?: ArchitectureReview;
+}) {
+  return h(CommandQuestion, {
+    key: gate.key,
+    identity: gate.key,
+    label: architecture ? architectureReviewLabel : 'Question',
+    question: gate.question,
+    review: review && !('kind' in review) ? review : undefined,
+    customReview: architecture && {
+      title: architectureReviewLabel,
+      content: (send) =>
+        h(ArchitectureReviewContent, { review: architecture, identity: gate.key, send }),
+    },
+    send: (answer) => binding.answer!(gate.key, answer),
+  });
 }
 
 function relatedGate(question: Question, command: CommandState, execution?: string) {
@@ -62,6 +95,8 @@ function AnsweredQuestion({ answer, review }: { answer: string; review: boolean 
 function displayedAnswer({ review }: Question, answer: string) {
   if (!review) return answer;
   try {
+    if ('kind' in review)
+      return describeArchitectureDecision(readArchitectureDecision(answer, review));
     const choice = readObjectiveDecision(answer, review);
     if (choice.action === 'approve') {
       const titles = review.drafts

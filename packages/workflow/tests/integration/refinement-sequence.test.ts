@@ -63,6 +63,7 @@ function authority(root: string, directory: string, revision: string) {
       checks: { acceptance: ['fixture'] },
       bindings: '.git/bindings.yaml',
     },
+    components: {},
   } as unknown as Capture;
   const architecture = { capture: () => capture } as unknown as Architecture;
   const storage = join(directory, 'state');

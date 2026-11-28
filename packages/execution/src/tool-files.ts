@@ -42,10 +42,14 @@ function fileContents(path: string, text: string, offset: number) {
   };
 }
 
+/** Recognize retained host artifacts without admitting alternate paths into the capture. */
+export function recordedToolEvidence(task: HostTask, path: string) {
+  return isAbsolute(path) && (task.evidence.includes(path) || task.journal.artifactRecorded(path));
+}
+
 /** Refuse absent or aliased files while making a known checked deletion's preimage discoverable. */
 function accessibleFile(task: HostTask, path: string) {
-  const retained = isAbsolute(path) && task.journal.artifactRecorded(path);
-  const file = task.evidence.includes(path) || retained ? path : projectPath(task, path);
+  const file = recordedToolEvidence(task, path) ? path : projectPath(task, path);
   let stat;
   try {
     stat = lstatSync(file);

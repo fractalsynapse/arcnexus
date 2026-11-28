@@ -1,6 +1,7 @@
 import { parse } from 'yaml';
 import type { Capture } from './catalog.js';
 import { operationID } from './operation.js';
+import { isReadOnlyOperation } from './tools.js';
 
 /** Resolve the component's research archive under the captured knowledge root. */
 export function researchDirectory(capture: Capture, component: string) {
@@ -15,11 +16,7 @@ export function canResearch(capture: Capture, component: string) {
     !research.executor &&
     !!research.operations?.every((binding) => {
       const operation = capture.operations?.[operationID(binding)];
-      return (
-        !!operation &&
-        operation.command === undefined &&
-        ['read', 'list'].includes(operation.tool ?? '')
-      );
+      return !!operation && isReadOnlyOperation(operation);
     })
   );
 }

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { runtimeImageSchema } from '../../foundation/src/runtime-image.js';
-import { objectiveReview } from '../../planner/src/objective-review.js';
+import { workflowReview } from '../../coordination/src/workflow-review.js';
 import { workflowRequest } from './request.js';
 
 export const workflowSelection = z.strictObject({ id: z.uuid() });
@@ -12,12 +12,22 @@ export const workflowReceipt = z.strictObject({
   state: z.enum(['queued', 'running', 'waiting', 'finished']),
   execution: z.string().nullable(),
   gate: z
-    .strictObject({ id: z.string(), question: z.string(), review: objectiveReview.optional() })
+    .strictObject({ id: z.string(), question: z.string(), review: workflowReview.optional() })
     .nullable(),
   outcome: z.unknown(),
 });
 
 export const workflowSubmission = workflowSelection.extend({ request: workflowRequest });
+export const architectureResumeSelection = z.strictObject({ execution: z.string().min(1) });
+export const architectureResumeRoute = '/architect/{execution}/resume';
+export const architectureResumePath = (execution: string) =>
+  architectureResumeRoute.replace('{execution}', encodeURIComponent(execution));
+export const architectureResumeInput = architectureResumeSelection.extend(workflowSelection.shape);
+export const architectureResumeStatus = z.discriminatedUnion('available', [
+  z.strictObject({ available: z.literal(true) }),
+  z.strictObject({ available: z.literal(false), reason: z.string() }),
+]);
+export type ArchitectureResumeStatus = z.output<typeof architectureResumeStatus>;
 export const workflowAnswer = workflowSelection.extend({
   gate: z.string(),
   answer: z.string().refine((answer) => Boolean(answer.trim())),

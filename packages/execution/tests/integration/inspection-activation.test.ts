@@ -304,6 +304,31 @@ test('production activation refuses changed native guidance before starting the 
   }
 });
 
+test('a Director without an issue worktree discovers guidance from captured staging', async (t) => {
+  const fixture = new InspectionFixture(t);
+  const checkout = fixture.git('rev-parse', 'HEAD');
+  const stagingGuidance = guidance + 'Read the exact staging guidance before delivery.\n';
+  fixture.write('AGENTS.md', stagingGuidance);
+  fixture.git('add', 'AGENTS.md');
+  fixture.git('commit', '-m', 'Advance staging guidance');
+  const revision = fixture.git('rev-parse', 'HEAD');
+  fixture.git('checkout', '--detach', checkout);
+  const { session } = await fixture.admit({
+    goal: 'Deliver the approved proposal.',
+    architecture: true,
+  });
+  assert.equal(session.capture.source.revision, revision);
+  assert.equal(session.worktree, undefined);
+  await session.activate(
+    fixture.agent,
+    { component: 'direction', activity: 'planning' },
+    context(session),
+    new AbortController().signal,
+  );
+  assert.equal(readProbe(session).guidance, stagingGuidance);
+  assert.equal(fixture.git('rev-parse', 'HEAD'), checkout);
+});
+
 test('current assembled CLI request-parity and inspection scenarios', (t) => {
   const paths = ['request-parity', 'inspect'].map((name) =>
     fileURLToPath(

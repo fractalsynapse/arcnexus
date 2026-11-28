@@ -1,6 +1,7 @@
 import type { ComponentType, PropsWithChildren, ReactNode } from 'react';
 import type { ColumnCount, PanelRegion } from '../layouts/panels/presets/index.js';
 import type { TabSection } from '../controls/tabs.js';
+import type { Operation } from '../commands/command-binding.js';
 
 export interface DisplayRegistration {
   id: string;
@@ -22,6 +23,7 @@ export interface Workspace {
   breadcrumbs?: ReactNode;
   context?: ReactNode;
   scope?: ComponentType<PropsWithChildren>;
+  defaultOperation?: Operation;
   defaultColumns?: ColumnCount;
   displays?: readonly DisplayRegistration[];
 }

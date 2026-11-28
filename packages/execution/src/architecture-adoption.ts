@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { validateProposalCatalog } from '../../architecture/src/proposal-catalog.js';
 import {
   Architecture,
   validateCapture,
@@ -7,10 +8,15 @@ import {
 } from '../../architecture/src/index.js';
 import { team } from '../../team/src/index.js';
 import type { Plan } from '../../direction/src/index.js';
-import { approvedArchitecture, applyArchitecture } from './architecture-edits.js';
+import {
+  appliedArchitecture,
+  approvedArchitecture,
+  applyArchitecture,
+} from './architecture-edits.js';
+import { validateAssignmentImplementation } from './guided-work.js';
 import { checkCommand, validateCheckExecutable } from './check.js';
-import { git, gitSource } from './git.js';
-import { isNativeGuidance, isTargetCodexConfig } from './host-config.js';
+import { git, gitChangedPaths, gitSource } from './git.js';
+import { requiresArchitectureApproval } from './edits.js';
 import type { HostTask } from './index.js';
 
 interface Adoption {
@@ -28,23 +34,26 @@ export async function refreshArchitecture(
   const { proposal, receipt } = approvedArchitecture(task, id);
   if (!task.worktree) throw new Error('Architecture adoption requires its prepared worktree');
   validateAuthority(task, proposal);
+  if (task.parent) validateProposalCatalog(task.parent.capture, proposal.files);
   await applyArchitecture(task, id, signal);
   const head = git(task.worktree, 'rev-parse', 'HEAD');
-  const prior = task
-    .observations<Adoption>()
-    .findLast((event) => event.architectureAdoption?.id === id)?.architectureAdoption;
-  const revision = prior?.revision ?? head;
-  const capture = new Architecture().capture(task.config.capture.source.root, revision);
-  validateAuthority(task, proposal, capture);
-  validateRetainedWork(task, capture);
-  if (task.capture.source.revision === capture.source.revision) return true;
   try {
+    if (required) validateStewardApprovals(task, proposal);
+    validateAssignmentImplementation(task, proposal.assignments ?? []);
+    const capture = new Architecture().capture(task.config.capture.source.root, head);
+    validateAuthority(task, proposal, capture);
+    validateRetainedWork(task, capture);
+    if (task.capture.source.revision === head) return true;
     validateCapture(capture);
     await validateAvailability(task, capture, signal);
+
+    const prior = task
+      .observations<Adoption>()
+      .findLast((event) => event.architectureAdoption?.revision === head)?.architectureAdoption;
+    return adoptCapture(task, capture, id, receipt, prior);
   } catch (error) {
     return pending(task, id, head, error, required);
   }
-  return adoptCapture(task, capture, id, receipt, prior);
 }
 
 /** Persist the approved transition before switching the next request, while making recorded replay idempotent. */
@@ -117,21 +126,18 @@ async function validateAvailability(task: HostTask, capture: Capture, signal: Ab
 /** Reject any authority mutation outside reviewed bytes, including candidate-added native instructions. */
 function validateAuthority(task: HostTask, proposal: ArchitectureProposal, next?: Capture) {
   const before = task.config.capture;
-  const changed = git(
-    task.worktree!,
-    'diff',
-    '--name-only',
-    '--no-renames',
-    '-z',
-    proposal.baseline,
-    'HEAD',
-    '--',
-  )
-    .split('\0')
-    .filter(Boolean);
-  const files = new Map(proposal.files.map((file) => [file.path, file]));
+  const changed = gitChangedPaths(task.worktree!, proposal.baseline, 'HEAD');
+  const files = new Map(
+    [proposal, ...appliedStewardProposals(task)].flatMap((batch) =>
+      batch.files.map((file) => [file.path, file] as const),
+    ),
+  );
   for (const path of changed) {
-    if (!authorityPath(before, path) && !(next && authorityPath(next, path))) continue;
+    if (
+      !requiresArchitectureApproval(before, path) &&
+      !(next && requiresArchitectureApproval(next, path))
+    )
+      continue;
     const file = files.get(path);
     if (!file) throw new Error(`Unapproved architecture or guidance change: ${path}`);
     const actual = git(task.worktree!, 'ls-tree', 'HEAD', '--', path)
@@ -141,17 +147,23 @@ function validateAuthority(task: HostTask, proposal: ArchitectureProposal, next?
   }
 }
 
-/** Identify authority from the captured definitions rather than treating ordinary implementation as permission. */
-function authorityPath(capture: Capture, path: string) {
-  return (
-    path.startsWith('.arc/architecture/') ||
-    isNativeGuidance(path) ||
-    isTargetCodexConfig(path) ||
-    path === capture.project.contractRegistry ||
-    path === capture.project.planTemplate ||
-    capture.contracts.some((contract) => contract.file === path) ||
-    Object.values(capture.standards).some((standard) => standard.document === path)
+/** Include only independently approved steward stages already committed on this branch. */
+function appliedStewardProposals(task: HostTask) {
+  return task
+    .observations<{ architectureProposal?: { proposal: ArchitectureProposal } }>()
+    .flatMap(({ architectureProposal }) => {
+      const id = architectureProposal?.proposal.contribution && architectureProposal.proposal.id;
+      return id && appliedArchitecture(task, id) ? [approvedArchitecture(task, id).proposal] : [];
+    });
+}
+
+function validateStewardApprovals(task: HostTask, proposal: ArchitectureProposal) {
+  const approved = new Set(
+    appliedStewardProposals(task).map(({ contribution }) => contribution!.assignment),
   );
+  for (const assignment of proposal.assignments ?? [])
+    if (assignment.protectedPaths.length && !approved.has(assignment.id))
+      throw new Error(`Missing committed steward approval for ${assignment.id}`);
 }
 
 /** Revalidate the accepted pending activities and actual checked owners without reconstructing the plan. */

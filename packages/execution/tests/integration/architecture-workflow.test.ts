@@ -1,16 +1,26 @@
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { Architecture } from '../../../architecture/src/index.js';
+import { Agent } from '../../../agent/src/index.js';
+import {
+  Architecture,
+  type ActivitySelection,
+  type TaskContext,
+} from '../../../architecture/src/index.js';
 import { Coordination } from '../../../coordination/src/index.js';
-import { activities, type Plan } from '../../../direction/src/index.js';
+import { activities, track, type Plan } from '../../../direction/src/index.js';
+import { GitHub } from '../../../collaboration/src/index.js';
 import {
   Workflow,
   type TaskInput,
+  type TaskObserver,
   type TaskSession,
   type WorkflowServices,
 } from '../../../workflow/src/index.js';
 import type { Candidate, Verdict } from '../../../verification/src/index.js';
-import { Execution } from '../../src/index.js';
+import { approveStewardBatch, Execution } from '../../src/index.js';
+import { git, gitSource } from '../../src/git.js';
 import { AdoptionFixture } from '../fixtures/architecture-adoption.js';
 
 export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
@@ -20,46 +30,71 @@ class ArchitectureDeliveryScenario {
   readonly fixture;
   readonly workflow;
   readonly calls: string[] = [];
-  private admitted = 0;
 
   /** Substitute agent and delivery ports only; preserve real guide application, Git and Coordination. */
-  constructor(t: TestContext) {
-    this.fixture = new AdoptionFixture(t);
+  constructor(
+    t: TestContext,
+    requiredCheckStatus?: number,
+    private readonly staged = false,
+  ) {
+    this.fixture = new AdoptionFixture(
+      t,
+      'check',
+      '/usr/bin/true',
+      requiredCheckStatus !== undefined,
+      staged,
+    );
     this.fixture.controlAvailability(t);
+    if (requiredCheckStatus !== undefined) this.observeCheck(t, requiredCheckStatus);
     t.mock.method(this.fixture.task, 'cleanup', () => {});
     t.mock.method(this.fixture.parent, 'close', () => {});
+    if (staged) this.observeDrafts(t);
     this.workflow = new Workflow(this.services());
   }
 
+  /** Observe the resolved verification operation on the assembled checkout. */
+  private observeCheck(t: TestContext, status: number) {
+    const { task } = this.fixture;
+    t.mock.method(task, 'check', async (id: string, _signal: AbortSignal, scope: unknown) => {
+      this.calls.push('architect-verification');
+      assert.equal(id, 'service-check');
+      assert.deepEqual(scope, { owner: 'architecture', activity: 'updating', expected: 'pass' });
+      assert(task.capture.components.architecture?.activities.updating?.verification?.includes(id));
+      return {
+        id,
+        command: '/usr/bin/true',
+        args: [],
+        cwd: this.fixture.workspace,
+        log: task.store('service-check.log', 'Controlled verification fixture'),
+        durationMs: 0,
+        status,
+      };
+    });
+  }
+
   /** Run the same transport-neutral Architecture operation used by the CLI. */
-  async run() {
+  async run(continuation?: TaskInput['continuation'], answer?: TaskObserver['answer']) {
     return this.workflow.update(
       this.fixture.workspace,
       undefined,
-      { progress: () => {} },
+      { progress: () => {}, answer },
       new AbortController().signal,
+      undefined,
+      undefined,
+      continuation,
     );
   }
 
-  /** Keep ordinary prerequisite activities before exact host writes and independent candidate review. */
+  /** Compose the production execution port with controlled actor and delivery responses. */
   private services(): WorkflowServices {
-    const { parent, proposal } = this.fixture;
+    const { parent } = this.fixture;
     const storage = parent.config.storage;
     const native = new Execution(new Architecture(), new Coordination(storage), storage);
     return {
       architecture: {
-        propose: async () => {
-          await this.fixture.approve();
-          return { kind: 'approved', proposal, report: parent.evidence[0]! };
-        },
+        propose: () => this.propose(),
       },
-      execution: {
-        admit: async (input, _signal, ancestor) => this.admit(input, ancestor),
-        prepare: (session, issue, signal) => native.prepare(session, issue, signal),
-        checkpoint: (session, activity, signal) => native.checkpoint(session, activity, signal),
-        applyGuide: (session, id, signal) => native.applyGuide(session, id, signal),
-        assemble: (session, signal) => native.assemble(session, signal),
-      },
+      execution: this.executionPort(native),
       direction: {
         track: async () => '10',
         plan: async () => ({ kind: 'plan', plan: this.plan() }),
@@ -67,19 +102,43 @@ class ArchitectureDeliveryScenario {
           throw new Error('Unexpected replanning');
         },
       },
-      agent: { execute: async () => this.activity() },
+      agent: {
+        approveProtectedChanges: (_session, milestone, signal) =>
+          approveStewardBatch(this.fixture.task, new Agent(new Architecture()), milestone, signal),
+        execute: async (_session, milestone) => this.activity(milestone.owner),
+      },
       verification: { assess: async (_session, _plan, candidate) => this.review(candidate) },
       delivery: { integrate: async () => this.integrate() },
     };
   }
 
+  /** Keep real execution behavior while admitting the fixture's isolated journal. */
+  private executionPort(native: Execution): WorkflowServices['execution'] {
+    return {
+      admit: async (input, _signal, ancestor) => this.admit(input, ancestor),
+      prepare: native.prepare.bind(native),
+      checkpoint: native.checkpoint.bind(native),
+      applyGuide: native.applyGuide.bind(native),
+      assemble: native.assemble.bind(native),
+      validateAssignments: native.validateAssignments.bind(native),
+      completeAssignment: native.completeAssignment.bind(native),
+    };
+  }
+
+  /** Record whether the scenario requested a new assessment and obtain its exact approval. */
+  private async propose() {
+    this.calls.push('assessment');
+    await this.fixture.approve();
+    return {
+      kind: 'approved' as const,
+      proposal: this.fixture.proposal,
+      report: this.fixture.parent.evidence[0]!,
+    };
+  }
+
   /** Require each nested task to retain the real foreground parent rather than compete for admission. */
   private admit(input: TaskInput, ancestor?: TaskSession) {
-    this.admitted++;
-    if (this.admitted === 1) {
-      assert.equal(input.architecture, true);
-      return this.fixture.parent;
-    }
+    if (input.architecture) return this.fixture.parent;
     assert.equal(ancestor, this.fixture.parent);
     assert.equal(input.guide, this.fixture.proposal.id);
     return this.fixture.task;
@@ -88,30 +147,32 @@ class ArchitectureDeliveryScenario {
   /** Supply an explicit actor-authored fixture plan through the ordinary Direction port. */
   private plan(): Plan {
     this.calls.push('director');
+    for (const file of this.fixture.proposal.files)
+      assert.equal(gitSource(this.fixture.workspace, 'HEAD', file.path), file.content);
     return {
       focus: {
         purpose: 'Assess the approved amendment',
         objectives: ['Check applicability'],
         constraints: ['Host-only exact guide writes'],
       },
-      milestones: [
-        {
-          id: 'prerequisite',
-          owner: 'service',
-          criteria: [
-            {
-              id: 'approved-outcome',
-              description: 'The proposal applies to the original service requirement',
-            },
-          ],
-          steps: this.steps(),
-        },
-      ],
+      milestones: (
+        this.fixture.proposal.assignments ?? [{ id: 'prerequisite', owner: 'service' }]
+      ).map(({ id, owner }) => ({
+        id,
+        owner,
+        criteria: [
+          {
+            id: id + '-outcome',
+            description: 'The proposal applies to the original service requirement',
+          },
+        ],
+        steps: this.steps(id + '-outcome'),
+      })),
     };
   }
 
   /** Keep the explicit five-Step fixture plan canonical while activating only its read-only review. */
-  private steps(): Plan['milestones'][number]['steps'] {
+  private steps(criterion: string): Plan['milestones'][number]['steps'] {
     return activities.map((activity) =>
       activity === 'review'
         ? {
@@ -119,7 +180,7 @@ class ArchitectureDeliveryScenario {
             checklist: [
               {
                 id: 'review-guide',
-                criteria: ['approved-outcome'],
+                criteria: [criterion],
                 expected: 'Check proposal applicability',
               },
             ],
@@ -135,7 +196,9 @@ class ArchitectureDeliveryScenario {
     return {
       kind: 'accepted',
       candidate: candidate.digest,
-      criteria: ['approved-outcome'],
+      criteria: (this.fixture.proposal.assignments ?? [{ id: 'prerequisite' }]).map(
+        ({ id }) => id + '-outcome',
+      ),
       evidence: this.fixture.task.evidence,
     };
   }
@@ -151,11 +214,65 @@ class ArchitectureDeliveryScenario {
   }
 
   /** Require the next steward to consume adopted authority while keeping the engineering base intact. */
-  private activity() {
-    this.calls.push('steward');
+  private activity(owner: string) {
+    this.calls.push(this.staged ? owner + '-work' : 'steward');
+    if (this.staged) {
+      const { workspace, contract, dependent } = this.fixture;
+      assert.equal(
+        gitSource(workspace, 'HEAD', owner === 'service' ? contract : dependent),
+        `# ${owner} reviewed\n`,
+      );
+    }
     assert(this.fixture.task.capture.operations['service-check']);
     assert.equal(this.fixture.task.config.capture, this.fixture.parent.config.capture);
     return { kind: 'completed' as const, evidence: [] };
+  }
+
+  /** Stand in for inference while retaining the real scoped gate, host writer and branch commits. */
+  private observeDrafts(t: TestContext) {
+    const { task, workspace } = this.fixture;
+    t.mock.method(
+      task,
+      'activate',
+      (agent: Agent, selection: ActivitySelection, input: TaskContext, signal: AbortSignal) =>
+        agent.activate(
+          {
+            capture: task.capture,
+            selection,
+            task: { ...input, goal: task.goal, worktree: workspace, evidence: [] },
+          },
+          async () => this.stewardDraft(selection, (input.milestone as { id: string }).id),
+          signal,
+        ),
+    );
+  }
+
+  /** Observe predecessor bytes from Git before the scoped owner prepares its proposal. */
+  private stewardDraft(selection: ActivitySelection, assignment: string) {
+    const { workspace, task, contract, dependent } = this.fixture;
+    const owner = selection.component;
+    const activation = owner + '-draft';
+    this.calls.push(activation);
+    if (owner === 'client')
+      assert.equal(gitSource(workspace, 'HEAD', contract), '# service reviewed\n');
+    task.note({
+      nativeStarted: {
+        ...selection,
+        activation,
+        assignment,
+        revision: task.capture.source.revision,
+        workspace: git(workspace, 'rev-parse', 'HEAD'),
+      },
+    });
+    task.note({ nativeFinished: { activation } });
+    return {
+      purpose: 'Document the approved interface',
+      consequences: [],
+      implementation: [],
+      changes: [
+        { path: owner === 'service' ? contract : dependent, content: `# ${owner} reviewed\n` },
+      ],
+    };
   }
 }
 
@@ -163,5 +280,133 @@ test('Architect delivers exact approved guides through the normal Director, stew
   const scenario = new ArchitectureDeliveryScenario(t);
   const outcome = await scenario.run();
   assert.equal(outcome.kind, 'merged', JSON.stringify(outcome));
+  assert.deepEqual(scenario.calls, [
+    'assessment',
+    'director',
+    'steward',
+    'independent-review',
+    'delivery',
+  ]);
+});
+
+test('Architect resumes an approved checkpoint and completes delivery without reassessment', async (t) => {
+  const scenario = new ArchitectureDeliveryScenario(t);
+  const { fixture } = scenario;
+  await fixture.approve();
+  fixture.parent.note({ architectureDelivery: fixture.proposal.id });
+  const result = await scenario.run({
+    execution: fixture.parent.taskID,
+    proposal: fixture.proposal.id,
+    baseline: fixture.proposal.baseline,
+    afterRun: fixture.parent.journal.run,
+  });
+  assert.equal(result.kind, 'merged', JSON.stringify(result));
   assert.deepEqual(scenario.calls, ['director', 'steward', 'independent-review', 'delivery']);
+});
+
+test('a failing Architect verification holds the approved delivery before independent review', async (t) => {
+  const scenario = new ArchitectureDeliveryScenario(t, 1);
+  const result = await scenario.run();
+  assert.equal(result.kind, 'blocked', JSON.stringify(result));
+  if (result.kind === 'blocked') assert.match(result.reason, /service-check.*exit 1/);
+  assert.deepEqual(scenario.calls, ['assessment', 'director', 'steward', 'architect-verification']);
+});
+
+test('the independent Reviewer receives an approved candidate only after Architect verification', async (t) => {
+  const scenario = new ArchitectureDeliveryScenario(t, 0);
+  assert.equal((await scenario.run()).kind, 'merged');
+  assert.deepEqual(scenario.calls, [
+    'assessment',
+    'director',
+    'steward',
+    'architect-verification',
+    'independent-review',
+    'delivery',
+  ]);
+});
+
+test('each steward has its own human gate and commits before dependent activations', async (t) => {
+  const scenario = new ArchitectureDeliveryScenario(t, undefined, true);
+  const { workspace, proposal, contract, dependent } = scenario.fixture;
+  const gates: string[] = [];
+  const result = await scenario.run(undefined, async (_question, _signal, gate) => {
+    assert(gate?.review && 'kind' in gate.review && gate.review.kind === 'architecture');
+    gates.push(gate.review.id);
+    const file = gates.length === 1 ? contract : dependent;
+    assert.doesNotMatch(gitSource(workspace, 'HEAD', file), /reviewed/);
+    return 'approve';
+  });
+  assert.equal(result.kind, 'merged', JSON.stringify(result));
+  assert.equal(new Set([proposal.id, ...gates]).size, 3);
+  assert.equal(git(workspace, 'rev-list', '--count', `${proposal.baseline}..HEAD`), '3');
+  assert.deepEqual(scenario.calls, [
+    'assessment',
+    'director',
+    'service-draft',
+    'service-work',
+    'client-draft',
+    'client-work',
+    'independent-review',
+    'delivery',
+  ]);
+});
+
+test('declining a steward batch preserves preceding commits and holds review', async (t) => {
+  const scenario = new ArchitectureDeliveryScenario(t, undefined, true);
+  const { workspace, proposal, contract, dependent } = scenario.fixture;
+  const result = await scenario.run(undefined, async () =>
+    scenario.calls.includes('client-draft') ? 'skip' : 'approve',
+  );
+  assert.equal(result.kind, 'blocked', JSON.stringify(result));
+  assert.equal(git(workspace, 'rev-list', '--count', `${proposal.baseline}..HEAD`), '2');
+  assert.equal(gitSource(workspace, 'HEAD', contract), '# service reviewed\n');
+  assert.equal(gitSource(workspace, 'HEAD', dependent), '# client\n');
+  assert(!scenario.calls.includes('independent-review'));
+});
+
+test('unreceipted index bytes cannot enter independent review even if the worktree is restored', async (t) => {
+  const fixture = new AdoptionFixture(t);
+  const path = join(fixture.workspace, fixture.contract);
+  writeFileSync(path, 'unreceipted staged bytes');
+  git(fixture.workspace, 'add', '--', fixture.contract);
+  writeFileSync(path, gitSource(fixture.workspace, 'HEAD', fixture.contract));
+  const { config } = fixture.task;
+  const execution = new Execution(
+    fixture.architecture,
+    new Coordination(config.storage),
+    config.storage,
+  );
+  await assert.rejects(
+    execution.assemble(fixture.task, new AbortController().signal, true),
+    /Unrecorded contents.*src\/contract.md/,
+  );
+  assert.equal(git(fixture.workspace, 'rev-parse', 'HEAD'), config.capture.source.revision);
+});
+
+test('a definitively rejected Architect issue can retry under the same parent identity', async (t) => {
+  const fixture = new AdoptionFixture(t);
+  const { parent, task, proposal } = fixture;
+  await fixture.approve();
+  parent.note({ architectureDelivery: proposal.id });
+  task.note({ issueIntent: parent.taskID });
+  task.note({
+    outcome: {
+      kind: 'failed',
+      reason:
+        'Command failed: /usr/bin/gh issue create --title long instruction --body private\nGraphQL: Title is too long (maximum is 256 characters) (createIssue)\n',
+    },
+  });
+  const search = t.mock.method(GitHub.prototype, 'findIssue', async () => undefined);
+  t.mock.method(
+    GitHub.prototype,
+    'issue',
+    async (_goal: string, id: string, goalID: string, title: string) => {
+      assert.equal(id, parent.taskID);
+      assert.equal(goalID, parent.goalID);
+      assert.equal(title, 'Update project architecture');
+      return '10';
+    },
+  );
+  assert.equal(await track(task, new AbortController().signal), '10');
+  assert.equal(search.mock.callCount(), 1);
 });

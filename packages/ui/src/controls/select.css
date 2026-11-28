@@ -74,7 +74,7 @@
   rotate: 180deg;
 }
 .arc-select-menu {
-  z-index: 6;
+  z-index: var(--arc-layer-select-menu);
   inline-size: max-content;
   min-inline-size: var(--radix-select-trigger-width);
   max-inline-size: calc(100dvw - 2 * var(--pad));

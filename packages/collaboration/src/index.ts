@@ -4,6 +4,8 @@ import { promisify } from 'node:util';
 import { decodeGitHubResponse, retryRead } from './read.js';
 import { GitHubCheckFailure, type ProviderCheck } from './check-failure.js';
 import { readGitHubChecks } from './github-checks.js';
+import { branchHeadArguments, observedBranchHead } from './repository-read.js';
+import { GitHubIssueCreationFailure } from './issue-failure.js';
 import {
   confirmationChanged,
   failedSuiteDiagnostic,
@@ -28,6 +30,7 @@ import {
 export { isTransientReadFailure } from './read.js';
 export { verifyBoundCommit } from './repository-read.js';
 export { GitHubCheckFailure } from './check-failure.js';
+export { GitHubIssueCreationFailure, legacyIssueTitleRejection } from './issue-failure.js';
 export {
   GitHubPullReadFailure,
   GitHubReviewRejection,
@@ -72,7 +75,10 @@ export class GitHub {
       `${goal}
 
 ${marker}`,
-    ]);
+    ]).catch((cause: unknown) => {
+      this.signal.throwIfAborted();
+      throw new GitHubIssueCreationFailure(cause);
+    });
     const issue = /\/issues\/(\d+)$/.exec(url)?.[1];
     if (!issue) throw new Error('GitHub did not return an issue number');
     return issue;
@@ -132,7 +138,6 @@ ${marker}`,
 
   /** Observe the exact remote ref. An absent ref and an unavailable query are distinct. */
   async remoteHead(branch: string): Promise<string | undefined> {
-    const ref = `refs/heads/${branch}`;
     const { stdout } = await run(
       '/usr/bin/git',
       [
@@ -140,10 +145,7 @@ ${marker}`,
         'credential.helper=',
         '-c',
         'credential.helper=!/usr/bin/gh auth git-credential',
-        'ls-remote',
-        '--heads',
-        `https://github.com/${this.repository}.git`,
-        ref,
+        ...branchHeadArguments(`https://github.com/${this.repository}.git`, branch),
       ],
       {
         signal: this.signal,
@@ -151,11 +153,7 @@ ${marker}`,
         env: { ...(await this.environment()), GIT_TERMINAL_PROMPT: '0' },
       },
     );
-    return stdout
-      .trim()
-      .split('\n')
-      .map((line) => line.split('\t'))
-      .find(([, name]) => name === ref)?.[0];
+    return observedBranchHead(stdout, branch);
   }
 
   /** Verify the merge contains the reviewed tree and remains in the captured staging branch. */
@@ -482,6 +480,6 @@ function title(goal: string) {
   return goal.trim().split('\n')[0]!;
 }
 
-export { managedRepository, type CheckoutGit } from './managed-checkout.js';
+export { boundBranchHead, managedRepository, type CheckoutGit } from './managed-checkout.js';
 
 export { githubAppReadToken, githubAppPublication } from './github-app-read.js';

@@ -54,7 +54,24 @@ function responseShape() {
       purpose: 'Intended architectural change',
       consequences: ['Effects and tradeoffs'],
       implementation: ['Prerequisite implementation outcomes, or an empty list'],
-      changes: [{ path: 'guide path', content: 'Complete UTF-8 content, or null for deletion' }],
+      changes: [
+        {
+          path: 'Architect-owned guide path',
+          content: 'Complete UTF-8 content, or null for deletion',
+        },
+      ],
+      assignments: [assignmentShape],
+      instructions:
+        'Use assignments for foreign-owned contracts and prerequisite implementation. Leave changes empty for assignment-only proposals. Each steward authors and receives approval for its own protected paths.',
     },
   };
 }
+
+const assignmentShape = {
+  id: 'stable milestone ID',
+  owner: 'accountable component ID',
+  purpose: 'Approved outcome the steward will deliver',
+  protectedPaths: ['Owned contracts or guides requiring the steward’s exact proposal'],
+  implementationPaths: ['Owned source paths that will change as implementation evidence'],
+  dependsOn: ['Earlier assignment IDs that must finish first'],
+};

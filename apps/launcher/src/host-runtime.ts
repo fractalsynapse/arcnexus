@@ -1,19 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import {
-  constants,
-  copyFileSync,
-  lstatSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  writeFileSync,
-} from 'node:fs';
+import { constants, copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { textDigest } from '../../../packages/foundation/src/index.js';
 import { hostAssignmentSchema, type HostAssignment } from './host-assignment.js';
 import { docker, verifyHostImage } from './docker-host-image.js';
 import { hostPolicyIdentity, matchesHostPolicy, withHostPolicy } from './host-policy.js';
-import { provisionHostCheckout } from './host-workspace.js';
+import { provisionHostCheckout, regularPath } from './host-workspace.js';
 import { waitForHost } from './host-readiness.js';
 
 const checkout = '/var/lib/arcnexus/repository';
@@ -22,16 +14,6 @@ const credential = '/run/arcnexus/credential';
 const assignment = '/run/arcnexus/assignment.json';
 const database = '/run/arcnexus/database';
 const githubKey = '/run/arcnexus/github-app.pem';
-
-function regularPath(path: string, directory: boolean) {
-  const stat = lstatSync(path);
-  if (
-    realpathSync(path) !== path ||
-    (directory ? !stat.isDirectory() : !stat.isFile() || stat.nlink !== 1)
-  )
-    throw new Error('Hosted path must be a direct local ' + (directory ? 'directory' : 'file'));
-  return stat;
-}
 
 function credentials(config: HostAssignment) {
   mkdirSync(config.credentials, { recursive: true, mode: 0o700 });
@@ -120,6 +102,8 @@ function containerArguments(config: HostAssignment, file: string, name: string, 
     ...(config.egress ? ['--network', 'name=' + config.egress + ',gw-priority=1'] : []),
     '--label',
     'io.arcnexus.assignment=' + binding,
+    '--label',
+    'io.arcnexus.project=' + config.project,
     '--env',
     'ARC_ISOLATED_REVIEW=1',
     '--env',
@@ -162,35 +146,60 @@ async function existingHost(name: string) {
 }
 
 /** Start or reconcile only the locally approved private Host for this captured assignment. */
-export async function startHost(input: unknown) {
+export async function startHost(input: unknown, acceptStagedRevision = false) {
   const config = hostAssignmentSchema.parse(input);
-  const network = JSON.parse(await docker('network', 'inspect', config.network)) as Array<{
-    Internal: boolean;
-  }>;
-  if (!network[0]?.Internal) throw new Error('Host requires the private platform data network');
+  await verifyDataNetwork(config.network);
   if (config.egress) await verifyEgress(config.egress);
   const image = await verifyHostImage(config.image);
   const file = prepare(config);
   const name = 'arcnexus-host-' + textDigest(config.credentials);
   const binding = textDigest(JSON.stringify([config, hostPolicyIdentity]));
   const existing = await existingHost(name);
-  if (existing) {
-    if (
-      existing.Image !== image ||
-      existing.Config.Labels['io.arcnexus.assignment'] !== binding ||
-      !matchesHostPolicy(existing)
-    )
-      throw new Error('Existing Host belongs to a different approved assignment');
+  if (
+    existing?.Image === image &&
+    existing.Config.Labels['io.arcnexus.assignment'] === binding &&
+    matchesHostPolicy(existing)
+  ) {
     if (!existing.State.Running) await docker('start', name);
     await waitForHost(existing.Id);
     return { id: existing.Id, name };
   }
+  const replaced =
+    existing && (await releaseHost(existing, name, image, config.project, acceptStagedRevision));
   const args = containerArguments(config, file, name, binding);
   const id = await withHostPolicy(async (policy) =>
     (await docker('run', '-d', ...policy, ...args, image)).trim(),
   );
   await waitForHost(id);
+  if (replaced) await docker('container', 'rm', replaced);
   return { id, name };
+}
+
+async function verifyDataNetwork(network: string) {
+  const [bridge] = JSON.parse(await docker('network', 'inspect', network)) as Array<{
+    Internal: boolean;
+  }>;
+  if (!bridge?.Internal) throw new Error('Host requires the private platform data network');
+}
+
+/** The gateway issues a new revision only after its predecessor relinquishes the project lane. */
+async function releaseHost(
+  existing: NonNullable<Awaited<ReturnType<typeof existingHost>>>,
+  name: string,
+  image: string,
+  project: string,
+  acceptStagedRevision: boolean,
+) {
+  if (
+    !acceptStagedRevision ||
+    existing.Image !== image ||
+    existing.Config.Labels['io.arcnexus.project'] !== project ||
+    !matchesHostPolicy(existing)
+  )
+    throw new Error('Existing Host belongs to a different approved assignment');
+  if (existing.State.Running) await docker('stop', existing.Id);
+  await docker('rename', existing.Id, name + '-previous-' + existing.Id);
+  return existing.Id;
 }
 
 async function verifyEgress(network: string) {

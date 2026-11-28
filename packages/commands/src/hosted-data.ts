@@ -1,8 +1,10 @@
 import type { Context } from 'cordis';
 import { readObjectiveDecision } from '../../planner/src/objective-review.js';
+import { parseArchitectureDecision } from '../../architecture/src/review.js';
 import { z } from 'zod';
 import { dataOperation, type Data, type DataScope } from '../../data/src/index.js';
 import type { WorkflowRequests } from '../../coordination/src/index.js';
+import { architectureResumeOperations } from './hosted-resume.js';
 import {
   currentWorkflow,
   workflowAnswer,
@@ -18,6 +20,7 @@ type Resolve = (scope: DataScope) => Promise<
       remote: string;
       revision: string;
       documentationDirectories?: () => Promise<string[] | undefined>;
+      stagingHead?: (baseline: string) => Promise<string | undefined>;
     }
   | undefined
 >;
@@ -44,16 +47,27 @@ function operations(data: Data, requests: WorkflowRequests, resolve: Resolve) {
     cancel: dataOperation(workflowSelection, workflowReceipt, async (scope, { id }) =>
       workflowReceipt.parse(await requests.cancel(await caller(scope, resolve), id)),
     ),
-    answer: dataOperation(workflowAnswer, workflowReceipt, async (scope, input) => {
-      const binding = await caller(scope, resolve);
-      const receipt = await requests.read(binding, input.id);
-      if (receipt.gate?.id === input.gate && receipt.gate.review)
-        readObjectiveDecision(input.answer, receipt.gate.review);
-      return workflowReceipt.parse(
-        await requests.answer(binding, input.id, input.gate, input.answer),
-      );
-    }),
+    answer: answerOperation(requests, resolve),
+    ...architectureResumeOperations(
+      requests,
+      (scope) => caller(scope, resolve),
+      (scope) => data.allows(scope, resource, 'create'),
+    ),
   };
+}
+
+function answerOperation(requests: WorkflowRequests, resolve: Resolve) {
+  return dataOperation(workflowAnswer, workflowReceipt, async (scope, input) => {
+    const binding = await caller(scope, resolve);
+    const receipt = await requests.read(binding, input.id);
+    const review = receipt.gate?.id === input.gate ? receipt.gate.review : undefined;
+    // The open gate carries the Host's exact proposal baseline and approval identity.
+    if (review && 'kind' in review) parseArchitectureDecision(input.answer, review);
+    else if (review) readObjectiveDecision(input.answer, review);
+    return workflowReceipt.parse(
+      await requests.answer(binding, input.id, input.gate, input.answer),
+    );
+  });
 }
 
 function submitOperation(requests: WorkflowRequests, resolve: Resolve) {
@@ -64,18 +78,31 @@ function submitOperation(requests: WorkflowRequests, resolve: Resolve) {
       request.command === 'task_plan'
         ? request.draft
         : request.command === 'architecture_update'
-          ? request.documentation
+          ? (request.draft ?? request.documentation)
           : undefined;
-    if (draft && draft.revision !== binding.revision)
+    const revision = await submissionRevision(binding, request.command);
+    if (draft && draft.revision !== revision)
       throw new Error('Refresh the project before submitting an edit from a different revision');
     const directories =
       request.command === 'task_plan' && request.mode
         ? await binding.documentationDirectories?.()
         : undefined;
     return workflowReceipt.parse(
-      await requests.submit(binding, input.id, request, binding.revision, directories),
+      await requests.submit(binding, input.id, request, revision, directories),
     );
   });
+}
+
+/** Capture the current verified staging head when starting fresh Plan and Architect work. */
+async function submissionRevision(
+  binding: NonNullable<Awaited<ReturnType<Resolve>>>,
+  command: z.output<typeof workflowSubmission>['request']['command'],
+) {
+  if (!binding.stagingHead || (command !== 'task_plan' && command !== 'architecture_update'))
+    return binding.revision;
+  const revision = await binding.stagingHead(binding.revision);
+  if (!revision) throw new Error('Unable to verify the project staging revision');
+  return revision;
 }
 
 /** Publish the lifecycle shared by the operator's REST and MCP adapters. */

@@ -1,14 +1,11 @@
+import type { z } from 'zod';
+import type { definitionSchemas } from './catalog-schema.js';
 import { createHash } from 'node:crypto';
 import { parse } from 'yaml';
 import type { ProjectSource } from './source.js';
+import { catalogRoot, definitionPath, projectCatalogPath } from './catalog-paths.js';
 
-export const catalogRoot = '.arc/architecture';
-export const projectCatalogPath = `${catalogRoot}/project.yaml`;
-
-/** Locate a definition by its catalog family and declared identity. */
-export function definitionPath(family: string, id: string) {
-  return `${catalogRoot}/${family}/${id}.yaml`;
-}
+export { catalogRoot, definitionPath, projectCatalogPath } from './catalog-paths.js';
 
 interface Binding {
   component: string;
@@ -30,74 +27,21 @@ export interface Project {
   architect?: Binding;
 }
 
-export interface Activity {
-  role: string;
-  profile?: string;
-  executor?: 'host';
-  instructions: string[];
-  operations: Array<string | OperationBinding>;
-  standards: string[];
-  verification?: string[];
-}
+export {
+  operationApplicability,
+  type ParameterValue,
+  type OperationBinding,
+  type OperationParameter,
+} from './catalog-schema.js';
 
-export type ParameterValue = string | number | boolean | string[];
-
-export interface OperationBinding {
-  operation: string;
-  parameters?: Record<string, ParameterValue>;
-}
-
-export interface OperationParameter {
-  type: 'string' | 'number' | 'boolean' | 'array';
-  items?: { type: 'string' };
-  default?: ParameterValue;
-}
-
+export type Component = z.infer<typeof definitionSchemas.components>;
+export type Activity = Component['activities'][string];
+type Role = z.infer<typeof definitionSchemas.roles>;
+type Profile = z.infer<(typeof definitionSchemas)['execution-profiles']>;
+type Operation = z.infer<typeof definitionSchemas.operations>;
+type Standard = z.infer<typeof definitionSchemas.standards>;
 interface Definition {
   id: string;
-}
-
-export interface Component extends Definition {
-  purpose: string;
-  summary?: string;
-  constraints?: unknown[];
-  owns: string[];
-  activities: Record<string, Activity>;
-  operationParameters?: Record<string, Record<string, ParameterValue>>;
-}
-
-interface Role extends Definition {
-  purpose?: string;
-  responsibilities?: string[];
-  instructions?: string[];
-}
-
-interface Profile extends Definition {
-  model: string;
-  reasoning: string;
-  webSearch: string;
-  operationCategories: string[];
-}
-
-export const operationApplicability = [
-  'owner-test-suites',
-  'owner-format-files',
-  'owner-lint-files',
-] as const;
-
-interface Operation extends Definition {
-  category: string;
-  tool?: string;
-  command?: string;
-  args?: Array<string | { context: 'owner' } | { parameter: string }>;
-  parameters?: Record<string, OperationParameter>;
-  cwd?: string;
-  network?: boolean;
-  applicability?: (typeof operationApplicability)[number];
-}
-
-interface Standard extends Definition {
-  document: string;
 }
 
 interface Contract {

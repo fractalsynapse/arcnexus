@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useBrowserPlatform } from './browser-platform.js';
-import type { GatewayClient } from './gateway-client.js';
+import { GatewayFailure, type GatewayClient } from './gateway-client.js';
+import { retryableGatewayStatus } from '../gateway-status.js';
 
 type Resource<T> = { path?: string; value?: T; error?: string };
 
@@ -28,6 +29,7 @@ class ResourceReader<T> {
   private pending?: ReturnType<GatewayClient['share']>;
   private dirty = false;
   private closed = false;
+  private last?: Resource<T>;
 
   /** Publish only snapshots for the path this consumer mounted. */
   constructor(
@@ -48,7 +50,7 @@ class ResourceReader<T> {
     this.dirty = false;
     void read.value.then(
       (value) => this.complete({ path: this.key, value: value as T }),
-      (error: Error) => this.complete({ path: this.key, error: error.message }),
+      (error: Error) => this.readFailed(error),
     );
   }
 
@@ -63,7 +65,18 @@ class ResourceReader<T> {
     if (this.closed) return;
     this.pending?.release();
     this.pending = undefined;
+    this.last = state;
     this.publish(state);
     if (this.dirty) this.reload();
+  }
+
+  /** Keep a committed read visible for its own resource while a transient refresh fails. */
+  private readFailed(error: Error) {
+    const transient = !(error instanceof GatewayFailure) || retryableGatewayStatus(error.status);
+    this.complete(
+      transient && this.last?.value !== undefined
+        ? this.last
+        : { path: this.key, error: error.message },
+    );
   }
 }

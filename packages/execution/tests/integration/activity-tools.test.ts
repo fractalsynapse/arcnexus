@@ -75,10 +75,11 @@ test('local MCP exposes only the captured operation and refuses alternate action
   new ToolBoundary().run());
 
 /** Model a completed host operation so transport tests can assert its exact receipt. */
-function testingTask(events: unknown[]) {
+function testingTask(events: unknown[], capture: unknown = testingCapture) {
   return {
     taskID: 'fixture',
-    capture: testingCapture,
+    capture,
+    worktree: '.',
     observations: () => events,
     history: () => events,
     note: (event: unknown) => events.push(event),
@@ -209,3 +210,35 @@ test('restart leaves a formerly acknowledged self-link in the journal and resume
     checks: [],
   });
 });
+
+for (const actor of ['director', 'verifier'] as const) {
+  test(`the bound ${actor} can call a confined check but cannot edit or weaken it`, async () => {
+    const selection = { component: 'fixture', activity: 'reviewing' };
+    const events: { scope?: unknown }[] = [];
+    const task = testingTask(events, {
+      ...testingCapture,
+      project: { [actor]: selection },
+      components: {
+        fixture: {
+          activities: {
+            [selection.activity]: { operations: ['owner-tests'], verification: ['owner-tests'] },
+          },
+        },
+      },
+      operations: {
+        'owner-tests': { id: 'owner-tests', tool: 'check', command: 'fixture', network: false },
+      },
+    });
+    const activation = new ActivationTools(task, selection, {}, new AbortController().signal);
+    await activation.invoke(checkBinding, { expected: 'pass' });
+    await assert.rejects(activation.invoke(checkBinding, { expected: 'fail' }), /requires pass/);
+    const edit = { name: 'checked-edit', handler: 'edit' } as const;
+    await assert.rejects(activation.invoke(edit, {}), /unavailable for fixture/);
+    assert.equal(events.length, 1);
+    assert.deepEqual(events[0]?.scope, {
+      owner: 'fixture',
+      activity: 'reviewing',
+      expected: 'pass',
+    });
+  });
+}

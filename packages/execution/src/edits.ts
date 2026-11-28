@@ -3,6 +3,7 @@ import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync }
 import { dirname, join } from 'node:path';
 import { team } from '../../team/src/index.js';
 import type { Capture } from '../../architecture/src/index.js';
+import { isNativeGuidance, isTargetCodexConfig } from './host-config.js';
 
 export interface CheckedEdit {
   path: string;
@@ -82,12 +83,7 @@ function authorize(root: string, capture: Capture, owner: string, path: string) 
     capture.contracts.some((entry) => entry.stage === 'locked' && entry.file === path)
   )
     throw new Error(`Locked contract or registry: ${path}`);
-  if (
-    path.startsWith('.arc/architecture/') ||
-    path === capture.project.planTemplate ||
-    capture.contracts.some((entry) => entry.file === path) ||
-    Object.values(capture.standards ?? {}).some((entry) => entry.document === path)
-  )
+  if (requiresArchitectureApproval(capture, path))
     throw new Error(`Captured architecture requires an exact human-approved proposal: ${path}`);
   const found = team.ownerFor(Object.values(capture.components), path);
   if (found.kind !== 'owned' || found.owner.id !== owner) {
@@ -98,6 +94,19 @@ function authorize(root: string, capture: Capture, owner: string, path: string) 
     );
   }
   return checkedPath(root, path);
+}
+
+/** Classify the same protected paths for checked writes and architecture adoption. */
+export function requiresArchitectureApproval(capture: Capture, path: string) {
+  return (
+    path.startsWith('.arc/architecture/') ||
+    isNativeGuidance(path) ||
+    isTargetCodexConfig(path) ||
+    path === capture.project.contractRegistry ||
+    path === capture.project.planTemplate ||
+    capture.contracts.some((entry) => entry.file === path) ||
+    Object.values(capture.standards ?? {}).some((entry) => entry.document === path)
+  );
 }
 
 /** Resolve one safe repository path without exposing ownership delegation to model tools. */
@@ -173,7 +182,7 @@ function replace(path: string, content: string | null) {
 }
 
 /** Compute the identity of checked file bytes. */
-function digest(bytes: string | Buffer) {
+export function digest(bytes: string | Buffer) {
   return createHash('sha256').update(bytes).digest('hex');
 }
 

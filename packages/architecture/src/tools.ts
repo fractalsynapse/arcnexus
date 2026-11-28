@@ -70,13 +70,34 @@ const definitions = {
 
 export type OperationHandler = keyof typeof definitions;
 
+/** A declaration can be reviewed while its handler is still a delivery prerequisite. */
+export class OperationHandlerUnavailable extends Error {}
+
 /** Bind a captured operation ID to a known local handler and its exact input shape. */
 export function operationTool(name: string, handler: string) {
   if (!Object.hasOwn(definitions, handler))
-    throw new Error(`Unknown MCP handler ${handler} for ${name}`);
+    throw new OperationHandlerUnavailable(`Unknown MCP handler ${handler} for ${name}`);
   return {
     name,
     handler: handler as OperationHandler,
     ...definitions[handler as OperationHandler],
   };
+}
+
+/** Approve captured reads and networkless commands whose writes stay inside the check overlay. */
+export function isReadOnlyOperation(operation: {
+  tool?: string;
+  command?: string;
+  network?: boolean;
+}) {
+  if (operation.tool === 'check') return Boolean(operation.command && operation.network === false);
+  return !operation.command && (operation.tool === 'read' || operation.tool === 'list');
+}
+
+/** Permit independent reads, handoffs and confined checks without editing or publication. */
+export function isAssessmentOperation(operation: Parameters<typeof isReadOnlyOperation>[0]) {
+  return (
+    isReadOnlyOperation(operation) ||
+    (!operation.command && ['question', 'research'].includes(operation.tool ?? ''))
+  );
 }

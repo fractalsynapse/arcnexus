@@ -55,6 +55,9 @@ class DeletedSource {
     writeFileSync(join(this.root, 'fixture.txt'), source);
     git(this.root, 'add', '-f', '.gitignore', 'fixture.txt');
     git(this.root, 'commit', '-qm', 'Fixture baseline');
+    Object.assign(this.task.config.capture.source, {
+      revision: git(this.root, 'rev-parse', 'HEAD'),
+    });
     git(this.root, 'checkout', '-qb', '7-task');
     this.task.branch = '7-task';
     this.task.issue = '7';

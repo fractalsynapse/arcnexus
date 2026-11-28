@@ -1,6 +1,11 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import {
+  acceptsServerEvents,
+  eventTrace,
+  eventTraceHeader,
+} from '../../../packages/foundation/src/server-event-log.js';
 
 /** Expose an assembled API on loopback for isolated gateway verification. */
 export async function serveApi(
@@ -25,6 +30,26 @@ async function forward(
   incoming: IncomingMessage,
   outgoing: ServerResponse,
 ) {
+  const controller = new AbortController();
+  outgoing.once('close', () => controller.abort());
+  const request = incomingRequest(incoming, controller.signal);
+  const trace = acceptsServerEvents(request.headers.get('accept'))
+    ? eventTrace('api', new URL(request.url).pathname, request.headers.get(eventTraceHeader))
+    : undefined;
+  try {
+    const response = await handle(request);
+    trace?.record(response.ok ? 'opened' : 'rejected', undefined, response.status);
+    outgoing.writeHead(response.status, Object.fromEntries(response.headers));
+    if (response.body) await pipeline(response.body, outgoing);
+    else outgoing.end();
+    if (response.ok) trace?.record('ended');
+  } catch (error) {
+    trace?.record(controller.signal.aborted ? 'closed' : 'failed', error);
+    throw error;
+  }
+}
+
+function incomingRequest(incoming: IncomingMessage, signal: AbortSignal) {
   const headers = new Headers();
   for (const [name, value] of Object.entries(incoming.headers)) {
     if (value !== undefined) headers.set(name, Array.isArray(value) ? value.join(', ') : value);
@@ -33,19 +58,11 @@ async function forward(
     method: incoming.method,
     headers,
     duplex: 'half',
+    signal,
     body:
       incoming.method === 'GET' || incoming.method === 'HEAD'
         ? undefined
         : (Readable.toWeb(incoming) as unknown as ReadableStream<Uint8Array>),
   };
-  const controller = new AbortController();
-  outgoing.once('close', () => controller.abort());
-  const request = new Request(new URL(incoming.url ?? '/', 'http://127.0.0.1'), {
-    ...options,
-    signal: controller.signal,
-  });
-  const response = await handle(request);
-  outgoing.writeHead(response.status, Object.fromEntries(response.headers));
-  if (response.body) await pipeline(response.body, outgoing);
-  else outgoing.end();
+  return new Request(new URL(incoming.url ?? '/', 'http://127.0.0.1'), options);
 }

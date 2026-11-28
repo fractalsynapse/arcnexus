@@ -1,5 +1,9 @@
 html {
   color-scheme: light dark;
+  --arc-layer-navigation: 5;
+  --arc-layer-editor-toolbar: 6;
+  --arc-layer-command-console: 7;
+  --arc-layer-select-menu: 8;
 }
 body {
   margin: 0;
@@ -81,4 +85,28 @@ body {
   padding: 7px 10px;
   background: var(--paper);
   color: var(--ink);
+}
+
+.arc-ordered-fields {
+  list-style: none;
+  padding-inline-start: 0;
+}
+
+.arc-ordered-fields > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 0.5rem;
+}
+.arc-ordered-fields[data-movable] > li {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.arc-ordered-fields[data-removable] > li {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.arc-ordered-fields[data-movable][data-removable] > li {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.arc-ordered-fields + .arc-button {
+  margin-block-start: var(--gap);
 }

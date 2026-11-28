@@ -32,6 +32,7 @@ export class RecoveredAssessment extends RecoveredProject {
   replay?: Verdict;
   pause = false;
   checkState: CheckState = { status: 0 };
+  scopedCheckState?: CheckState;
 
   /** Preserve distinguishable complete source artifacts once, avoiding recursive transcript fixtures. */
   constructor(private readonly context: TestContext) {
@@ -124,7 +125,12 @@ export class RecoveredAssessment extends RecoveredProject {
 
   /** Simulate process status only; resolve argv and source scope from the real current capture. */
   private control() {
-    this.context.mock.method(this.task, 'check', async (id: string) => this.observeCheck(id));
+    this.context.mock.method(
+      this.task,
+      'check',
+      async (id: string, _signal: AbortSignal, scope: Parameters<HostTask['check']>[2]) =>
+        this.observeCheck(id, scope),
+    );
     this.context.mock.method(
       this.task,
       'activate',
@@ -141,18 +147,19 @@ export class RecoveredAssessment extends RecoveredProject {
   }
 
   /** Resolve current command data and retain the controlled process observation with its complete log. */
-  private observeCheck(id: string) {
-    const operation = resolveOperation(this.task.capture, id);
-    const input = checkInput(this.task, id);
+  private observeCheck(id: string, scope: Parameters<HostTask['check']>[2]) {
+    const operation = resolveOperation(this.task.capture, id, scope?.owner, scope?.activity);
+    const input = checkInput(this.task, id, scope);
     assert(input, 'Controlled execution still requires real clean candidate inputs');
     const reused = reusableCheck(this.task.observations(), input);
     if (reused) {
       this.task.note({ check: reused, checkInput: input, reusedFrom: reused.log });
       return reused;
     }
+    const state = (scope && this.scopedCheckState) ?? this.checkState;
     const log = this.task.store(
       id + '.log',
-      'Controlled check: ' + JSON.stringify({ operation, input, result: this.checkState }) + '\n',
+      'Controlled check: ' + JSON.stringify({ operation, input, result: state }) + '\n',
     );
     const result: CheckResult = {
       id,
@@ -161,7 +168,7 @@ export class RecoveredAssessment extends RecoveredProject {
       cwd: this.task.worktree!,
       durationMs: 1,
       log,
-      ...this.checkState,
+      ...state,
     };
     this.checks.push(result);
     this.task.note({ check: result, checkInput: input });

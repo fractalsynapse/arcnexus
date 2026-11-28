@@ -26,8 +26,8 @@ export { coordinationMigration } from './postgres/schema.js';
 export { journalNotificationMigration, postgresTimelineChanges } from './postgres/follow.js';
 export { importSqliteJournal } from './postgres/import.js';
 export { readImportedTimeline } from './postgres/read-timeline.js';
-export { hasPlanRevision } from './postgres/plan-records.js';
-export { planExecutionDataPlugin } from './postgres/plan-data.js';
+export { hasExecutionRevision } from './postgres/execution-records.js';
+export { executionDataPlugin } from './postgres/execution-data.js';
 export { reconcileHosted } from './postgres/reconcile.js';
 export {
   documentationDiscoveryMigration,
@@ -40,7 +40,9 @@ export { workflowReceiptsMigration } from './postgres/workflow-receipts-schema.j
 export {
   workflowRequestsMigration,
   workflowDocumentationMigration,
+  workflowContinuationMigration,
 } from './postgres/workflow-requests-schema.js';
+export type { ArchitectureContinuation } from './architecture-continuation.js';
 export {
   operationEvidenceDataPlugin,
   readOperationEvidence,

@@ -29,7 +29,8 @@ export { CommandQuestion } from './commands/command-question.js';
 export { Button } from './controls/button.js';
 export { CheckboxField } from './controls/checkbox-field.js';
 export { Dialog } from './controls/dialog.js';
-export { Disclosure } from './controls/disclosure.js';
+export { Disclosure, type DisclosureProps } from './controls/disclosure.js';
+export { FormSection } from './controls/form-section.js';
 export { ExternalLink } from './controls/external-link.js';
 export { CommitLink } from './content/commit-link.js';
 export { GitReferenceScope, GitReferenceText } from './content/git-reference-text.js';
@@ -40,6 +41,7 @@ export type { DialogButtonProps } from './controls/dialog-button.js';
 export { IconButton } from './controls/icon-button.js';
 export { ExpansionButton } from './controls/expansion-button.js';
 export { Icon } from './controls/icon.js';
+export { LiveConnectionNotice } from './controls/live-connection-notice.js';
 export { ManagementRow } from './controls/management-row.js';
 export { SelectField } from './controls/select-field.js';
 export { Tabs } from './controls/tabs.js';
@@ -84,3 +86,8 @@ export type { DisplayRegistration, Workspace } from './registry/workspace.js';
 export { useCommandAction } from './commands/use-command-action.js';
 
 export { SourceCitations } from './content/source-citations.js';
+
+export { ArchitectureReviewForm } from './commands/architecture-review-form.js';
+export { YamlEditor } from './content/yaml-editor.js';
+export { LongMarkdownField } from './content/long-markdown-field.js';
+export { OrderedInputs } from './controls/ordered-inputs.js';

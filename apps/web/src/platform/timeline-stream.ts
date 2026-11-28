@@ -15,18 +15,19 @@ interface TimelineEvent {
 }
 
 /** Decode ordered SSE frames without truncating split UTF-8 characters or message lines. */
-export async function followTimeline(
+export function followTimeline(
   gateway: GatewayClient,
   path: string,
   signal: AbortSignal,
-  cursor: string | undefined,
+  cursor: () => string | undefined,
+  connection: (connected: boolean) => void,
   receive: (event: TimelineEvent) => void,
 ) {
-  await followGatewayEvents(gateway, path, {
+  followGatewayEvents(gateway, path, {
     kind: 'observation',
     signal,
     cursor,
-    unavailable: 'The live event stream is unavailable.',
+    connection,
     receive: (data, id) => {
       if (id) receive({ id, frame: data as TimelineFrame });
     },

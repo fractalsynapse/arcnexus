@@ -1,14 +1,20 @@
 import { AgentActivityHold, InvalidAgentResponse, type Agent } from '../../agent/src/index.js';
-import type { HostTask } from '../../execution/src/index.js';
+import { requireActivityVerification, type HostTask } from '../../execution/src/index.js';
 import type { TaskContext } from './request.js';
 import { revisionCitation } from './revision-citation.js';
-import { architectureGate, architectureQuestion, type ArchitectureRecord } from './approval.js';
+import {
+  askArchitectureDecision,
+  recordArchitectureProposal,
+  type ArchitectureRecord,
+} from './approval.js';
 import { prepareArchitectureProposal } from './decode-proposal.js';
 import { ArchitectureResponseError, type ArchitectureDecision } from './proposal.js';
 import { architectAssignment } from './assignment.js';
 import { architectureFindings } from './findings.js';
 import { documentationProposal } from './documentation-proposal.js';
 import type { DocumentationSettings } from './documentation-settings.js';
+import type { ArchitectureDraft, ArchitectureFileDraft } from './file-draft.js';
+import { definitionPath } from './catalog.js';
 
 /** Assess real captured source and keep proposals and human decisions in the existing task journal. */
 export class ArchitectureAssessment {
@@ -28,22 +34,64 @@ export class ArchitectureAssessment {
   }
 
   /** Resume the exact pending batch or assess fresh inputs before asking the durable human gate. */
-  async propose(documentation?: DocumentationSettings): Promise<ArchitectureDecision> {
-    if (documentation) return this.proposeDocumentation(documentation);
-    const prior = this.task
+  async propose(draft?: ArchitectureDraft): Promise<ArchitectureDecision> {
+    let feedback = this.feedback;
+    let supplied =
+      draft && ('family' in draft ? this.prepareFile(draft) : this.prepareDocumentation(draft));
+    if (supplied && 'kind' in supplied)
+      await requireActivityVerification(this.task, this.selection, this.signal);
+    while (true) {
+      const result = supplied ?? this.retained(feedback) ?? (await this.generate(feedback));
+      if ('kind' in result) return result;
+      const decision = await this.decide(result, Boolean(draft && !('family' in draft)));
+      if (decision.kind !== 'revise') return decision;
+      feedback = [
+        feedback,
+        'Revision requested for proposal ' + result.proposal.id,
+        decision.feedback,
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+      supplied = undefined;
+    }
+  }
+
+  /** Find this exact attempt or feedback successor in the retained journal. */
+  private retained(feedback?: string) {
+    return this.task
       .observations<{ architectureProposal?: ArchitectureRecord }>()
       .findLast(
         ({ architectureProposal }) =>
           architectureProposal?.proposal.baseline === this.task.capture.source.revision &&
-          architectureProposal.proposal.feedback === this.feedback,
+          architectureProposal.proposal.feedback === feedback,
       )?.architectureProposal;
-    const result = prior ?? (await this.generate());
-    if ('kind' in result) return result;
-    return this.decide(result);
+  }
+
+  /** An editor draft uses the same preimage, validation and approval path as model output. */
+  private prepareFile({ family, id, revision, content }: ArchitectureFileDraft) {
+    const path = definitionPath(family, id);
+    const proposal = prepareArchitectureProposal(this.task.capture, {
+      baseline: revision,
+      purpose: 'Update ' + path,
+      consequences: [],
+      implementation: [],
+      changes: [{ path, content }],
+    });
+    return this.retainedProposal(proposal.id) ?? recordArchitectureProposal(this.task, proposal);
+  }
+
+  /** Reuse an identical authored draft on resumption. */
+  private retainedProposal(id: string) {
+    return this.task
+      .observations<{ architectureProposal?: ArchitectureRecord }>()
+      .find(({ architectureProposal }) => architectureProposal?.proposal.id === id)
+      ?.architectureProposal;
   }
 
   /** Turn the authored settings into a deterministic proposal and use the ordinary human gate. */
-  private async proposeDocumentation(draft: DocumentationSettings): Promise<ArchitectureDecision> {
+  private prepareDocumentation(
+    draft: DocumentationSettings,
+  ): ArchitectureRecord | Extract<ArchitectureDecision, { kind: 'no-change' }> {
     const proposal = documentationProposal(this.task.capture, draft);
     if (!proposal)
       return {
@@ -51,33 +99,25 @@ export class ArchitectureAssessment {
         summary: 'Documentation directories are already set.',
         evidence: [],
       };
-    const prior = this.task
-      .observations<{ architectureProposal?: ArchitectureRecord }>()
-      .find(
-        ({ architectureProposal }) => architectureProposal?.proposal.id === proposal.id,
-      )?.architectureProposal;
-    return this.decide(prior ?? this.record(proposal));
+    return this.retainedProposal(proposal.id) ?? recordArchitectureProposal(this.task, proposal);
   }
 
-  /** Record the exact human decision and retain the batch unchanged when it is declined. */
-  private async decide(result: ArchitectureRecord): Promise<ArchitectureDecision> {
-    const question = architectureQuestion(result.proposal);
-    const receipt = await this.task.requestDecision(
+  /** Record the exact human decision and retain the reviewed batch for later inspection. */
+  private async decide(
+    result: ArchitectureRecord,
+    legacy: boolean,
+  ): Promise<ArchitectureDecision | { kind: 'revise'; feedback: string }> {
+    const { choice, receipt } = await askArchitectureDecision(
+      this.task,
       this.selection,
-      architectureGate(result.proposal),
-      question,
+      result.proposal,
       this.signal,
+      legacy,
     );
-    const approved = receipt.answer.trim().toLowerCase() === 'approve';
-    this.task.note({
-      architectureDecision: {
-        id: result.proposal.id,
-        baseline: result.proposal.baseline,
-        decision: approved ? 'approved' : 'declined',
-        receipt: receipt.evidence,
-      },
-    });
-    return approved
+    if (choice.action === 'revise') return { kind: 'revise', feedback: choice.feedback };
+    if (choice.action === 'decline')
+      await requireActivityVerification(this.task, this.selection, this.signal);
+    return choice.action === 'approve'
       ? { kind: 'approved', ...result }
       : {
           kind: 'no-change',
@@ -87,19 +127,19 @@ export class ArchitectureAssessment {
   }
 
   /** Return malformed output to its caller, retaining distinct diagnoses and stopping unchanged repeats. */
-  private async generate(): Promise<
-    ArchitectureRecord | Exclude<ArchitectureDecision, { kind: 'approved' }>
-  > {
+  private async generate(
+    feedback?: string,
+  ): Promise<ArchitectureRecord | Exclude<ArchitectureDecision, { kind: 'approved' }>> {
     if (!this.task.worktree) this.task.planningWorkspace(this.signal);
     const findings = architectureFindings(this.task);
     const seen = new Set<string>();
     let diagnostic: string | undefined;
     while (true) {
       this.signal.throwIfAborted();
-      const data = architectAssignment(this.task, this.feedback, findings, diagnostic);
+      const data = architectAssignment(this.task, feedback, findings, diagnostic);
       try {
         const reply = await this.task.activate(this.agent, this.selection, data, this.signal);
-        return this.decode(reply, data);
+        return await this.decode(reply, data, feedback);
       } catch (error) {
         this.signal.throwIfAborted();
         if (!(error instanceof InvalidAgentResponse)) throw error;
@@ -116,25 +156,26 @@ export class ArchitectureAssessment {
   }
 
   /** Decode the actor response without applying any proposed source change or trusting its approval data. */
-  private decode(reply: unknown, data: Omit<TaskContext, 'goal' | 'worktree'>) {
+  private async decode(
+    reply: unknown,
+    data: Omit<TaskContext, 'goal' | 'worktree'>,
+    feedback?: string,
+  ) {
     if (!reply || typeof reply !== 'object')
       throw new ArchitectureResponseError('Architect response must be an object');
     const value = reply as Record<string, unknown>;
-    if (value.kind === 'no-change') return this.noChange(value);
+    if (value.kind === 'no-change') {
+      await requireActivityVerification(this.task, this.selection, this.signal, 'repair');
+      return this.noChange(value);
+    }
     if (value.kind === 'supplier') return this.supplier(value, data);
     if (value.kind !== 'proposal')
       throw new ArchitectureResponseError(
         'Return a justified no-change assessment or an exact proposal; approval belongs to the host human gate',
       );
-    return this.record(prepareArchitectureProposal(this.task.capture, value, this.feedback));
-  }
-
-  /** Retain the exact batch before any authorization attempt. */
-  private record(proposal: ArchitectureRecord['proposal']) {
-    const report = this.task.store('architecture-proposal.md', architectureQuestion(proposal));
-    const record = { proposal, report };
-    this.task.note({ architectureProposal: record });
-    return record;
+    const proposal = prepareArchitectureProposal(this.task.capture, value, feedback);
+    await requireActivityVerification(this.task, this.selection, this.signal, 'repair');
+    return recordArchitectureProposal(this.task, proposal);
   }
 
   /** Require revision-linked source evidence rather than accepting an unsupported no-change claim. */

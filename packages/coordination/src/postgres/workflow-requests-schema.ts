@@ -38,3 +38,13 @@ export const workflowDocumentationMigration = {
   id: 'coordination/workflow-documentation-directories',
   sql: `ALTER TABLE arcnexus_coordination.workflow_requests ADD COLUMN documentation_directories jsonb;`,
 };
+
+/** Bind an explicit retry to the trusted approval and staging checkpoint. */
+export const workflowContinuationMigration = {
+  id: 'coordination/workflow-continuation',
+  sql: `
+    ALTER TABLE arcnexus_coordination.workflow_requests ADD COLUMN continuation jsonb;
+    CREATE UNIQUE INDEX workflow_one_retry_per_receipt ON arcnexus_coordination.workflow_requests ((continuation->>'source'))
+      WHERE continuation IS NOT NULL;
+  `,
+};

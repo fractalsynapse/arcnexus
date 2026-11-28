@@ -15,10 +15,12 @@ export function Tabs({
   label,
   sections,
   className,
+  divided,
 }: {
   label: string;
   sections: readonly TabSection[];
   className?: string;
+  divided?: boolean;
 }) {
   const id = useId();
   const [selected, select] = useState(sections[0] && sectionID(sections[0]));
@@ -28,7 +30,7 @@ export function Tabs({
   );
   return h(
     'div',
-    { className: className ? 'arc-tabs ' + className : 'arc-tabs' },
+    { className: ['arc-tabs', className, divided && 'arc-tabs-divided'].filter(Boolean).join(' ') },
     h(
       'div',
       { role: 'tablist', 'aria-label': label, className: 'arc-tab-list', onKeyDown: moveTab },

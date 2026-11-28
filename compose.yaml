@@ -69,6 +69,7 @@ services:
 
   api:
     <<: *gateway
+    restart: on-failure
     environment:
       <<: *gateway-env
       PORT: '8080'

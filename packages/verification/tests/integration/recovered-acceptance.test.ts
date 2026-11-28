@@ -213,3 +213,41 @@ test('a changed dependency environment invalidates interrupted check evidence on
   assert.equal(current[0]!.status, 0);
   assert.notEqual(fixture.task.readFile(current[0]!.log).text, fixture.task.readFile(old.log).text);
 });
+
+test('Reviewer verification uses the scoped operation in the single candidate checklist', async (t) => {
+  const fixture = new RecoveredAssessment(t);
+  fixture.resume(fixture.original, fixture.advance('activity'));
+  const verdict = await fixture.run();
+  assert.equal(verdict.kind, 'accepted');
+  const checks = (fixture.requests[0]?.assignment as { checks: typeof fixture.checks }).checks;
+  assert.deepEqual(
+    checks.map(({ id }) => id),
+    ['required', 'assessment-check'],
+  );
+  assert.deepEqual(checks[1]?.args, ['%s', 'activity-tag']);
+  const recorded = fixture.task
+    .observations<{ verification?: { identity: unknown; checks: unknown } }>()
+    .findLast(({ verification }) => verification)?.verification;
+  assert.deepEqual(recorded?.checks, checks);
+  if (verdict.kind === 'accepted') assert.deepEqual(recorded?.identity, verdict.verification);
+});
+
+test('a failing Reviewer activity check blocks the verdict and retains its evidence', async (t) => {
+  const fixture = new RecoveredAssessment(t);
+  fixture.resume(fixture.original, fixture.advance('activity'));
+  fixture.scopedCheckState = { status: 1 };
+  const result = await fixture.run();
+  assert.equal(fixture.requests.length, 0);
+  assert.deepEqual(
+    fixture.checks.map(({ id, status }) => [id, status]),
+    [
+      ['required', 0],
+      ['assessment-check', 1],
+    ],
+  );
+  assert.deepEqual(result, {
+    kind: 'blocked',
+    reason: 'Required Reviewer check assessment-check did not pass',
+    evidence: [fixture.checks[1]?.log],
+  });
+});

@@ -1,15 +1,14 @@
 import { createElement as h, type ReactElement } from 'react';
 import {
   CommitLink,
-  ExternalLink,
   MarkdownView,
   ObjectiveReviewSummary,
 } from '../../../../packages/ui/src/index.js';
-import { issueLink, pullLink } from './github-links.js';
-import { deliveredPlanRevision, type PlanOutcome } from './plan-resource.js';
+import { deliveredPlanRevision, type PlanOutcome } from './plan-outcome.js';
 import { RecommendedObjectives } from './recommended-objectives.js';
 import type { RecommendationAssessment } from '../../../../packages/planner/src/objective-review.js';
 import { PlannerReport } from './planner-report.js';
+import { OutcomeLinks } from './outcome-links.js';
 
 export interface OutcomeProps {
   value: PlanOutcome;
@@ -62,47 +61,5 @@ function RetainedRecommendations({ value }: { value: RecommendationAssessment })
     h(RecommendedObjectives, { value }),
     h('small', null, 'Saved as a draft in an earlier Plan.'),
     h(ObjectiveReviewSummary, value),
-  );
-}
-
-function LinkedRecord({
-  href,
-  label,
-  state,
-  closed,
-}: {
-  href: string;
-  label: string;
-  state?: string;
-  closed?: boolean;
-}) {
-  const anchor = h(ExternalLink, { href }, label);
-  return h(
-    'span',
-    { className: 'arc-github-record' },
-    closed ? h('s', null, anchor) : anchor,
-    state && h('small', null, state),
-  );
-}
-
-function OutcomeLinks({ value, remote }: { value: PlanOutcome; remote?: string }) {
-  const { outcome, issue, pull } = value;
-  const issueUrl = issue && issueLink(remote, issue);
-  const pullUrl = pull && pullLink(remote, pull.url);
-  const merged = outcome?.kind === 'merged';
-  return (
-    (issueUrl || pullUrl) &&
-    h(
-      'div',
-      { className: 'arc-platform-inline arc-github-outcome' },
-      issueUrl && h(LinkedRecord, { href: issueUrl, label: 'Issue #' + issue }),
-      pullUrl &&
-        h(LinkedRecord, {
-          href: pullUrl,
-          label: 'PR #' + pullUrl.split('/').at(-1),
-          state: merged ? 'Merged' : pull?.state,
-          closed: merged || pull?.state === 'closed',
-        }),
-    )
   );
 }

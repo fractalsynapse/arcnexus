@@ -19,9 +19,9 @@ import {
 } from '../../../../packages/coordination/src/index.js';
 import { databaseSetupPlugin } from '../../src/index.js';
 import {
-  listPlanReferences,
-  readPlanReference,
-} from '../../../../packages/coordination/src/postgres/plan-records.js';
+  listExecutionReferences,
+  readExecutionReference,
+} from '../../../../packages/coordination/src/postgres/execution-records.js';
 
 export const suite = { owner: 'db-app', level: 'integration', tags: ['postgresql'] } as const;
 const url = process.env.ARC_TEST_DATABASE_URL;
@@ -104,10 +104,13 @@ test(
     assert.deepEqual(await readImportedTimeline(database, project, native.taskID), before);
     assert.deepEqual(await readImportedTimeline(database, project, 'retired-plan'), legacy);
     assert.deepEqual(
-      (await listPlanReferences(database, project)).map(({ execution }) => execution),
+      (await listExecutionReferences(database, project, 'plan')).map(({ execution }) => execution),
       ['retired-plan', native.taskID],
     );
-    assert.equal((await readPlanReference(database, project))?.execution, 'retired-plan');
+    assert.equal(
+      (await readExecutionReference(database, project, 'plan'))?.execution,
+      'retired-plan',
+    );
   },
 );
 

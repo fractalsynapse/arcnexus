@@ -14,8 +14,12 @@ The caller, imported project files and installed toolchain cannot grant new
 operation permissions or select an unapproved runtime. Prepare one
 issue-linked task branch from its recorded staging base and one private worktree
 per attempt before any steward milestone runs, using the issue selected by
-Direction. Director-requested research before plan acceptance uses the same
-read-only source as planning. Research uses the existing sequential lane and
+Direction. Initial Architect drafting uses captured read-only source before a
+delivery branch exists. After initial approval, write and commit the exact
+Architect batch under the shared issue before an assignment starts. Subsequent
+steward contract drafting uses read-only access to the committed issue worktree.
+Director-requested research before plan acceptance uses the same read-only source
+as planning. Research uses the existing sequential lane and
 can invoke only its mapped read-only project tools. The execution provider controls built-in web access. All milestones contribute in order to the same branch. Record each activation outcome,
 attribution and evidence. Commit checked changes and push an issue-linked checkpoint
 through Collaboration before advancing. An unchanged activation records an event. Assemble one candidate by snapshotting the
@@ -70,12 +74,57 @@ Cost estimates name their verified pricing source and effective basis. Retain
 complete artifacts and expose authorized read-only access to acting agents.
 Measurement never introduces a work budget, content cap or automatic profile change.
 
-The only protected-source write exception is Architecture's trusted host
-application of an exact human-approved proposal. It is separate from model
-checked edits. At admission or an approved in-run adoption boundary, validate
-available handlers and any updated runtime, then revalidate retained work against
-the approved model before its next activation. Preserve original goal acceptance,
-checkpoints and failed observations; a candidate cannot authorize that transition.
+Only the trusted Host applies protected source under Architecture's exact-batch
+contract. Validate the complete protected batch at each stage before its first
+write, including its recorded human approval and required owner evidence.
+Write the exact bytes into the issue worktree, commit them to the issue branch,
+and retain the Host application receipt, new checkpoint and resulting file
+digests. Require that recorded commit before dispatching dependent work.
+Initialize each handoff's source view and reported revision from the current
+committed checkpoint. Preserve the activity's ability to read its own checked
+edits as they are recorded. Keep activity grants bound to the last validated
+model until adoption succeeds. Expose pending bindings and hold any activity that
+requires an unavailable binding. The Host applies protected changes outside
+the agent's write capability.
+
+At admission or an approved in-run adoption boundary, validate available
+handlers, prerequisite implementation and any updated runtime, then
+revalidate retained work before activation. Preserve original goal
+acceptance, earlier checkpoints and failed observations. A candidate cannot
+authorize that transition.
+
+## Ownership at the write boundary
+
+Every persistent agent-initiated source mutation requires an active write-capable
+activity, a permitted operation and a path for which the activation's captured
+component is the unique Team owner. Resolve the caller from trusted activation
+state and its approved model, never from a supplied owner, role, capability,
+parameter, or proposed catalog. Use one authorization boundary for every durable
+effect, including checked tools, edits returned in responses, formatting, generated
+content and research archives. Authorize creates, replacements, deletions and
+each affected source and destination of a move before the request can modify
+source. Resolve the repository target safely through the write itself. Reject
+aliases, path escapes and targets whose identity or confinement cannot be
+established at the write. Refuse foreign-owned, ambiguous, unowned, protected
+and repository-control paths before changing them. A rejected scope check leaves
+all files in that request unchanged and retains prior authorized receipts.
+
+Give model processes and command checks no direct write access to maintained
+source, a different owner's worktree, repository control data, or trusted Host
+state and credentials. Checks, builds and formatters may write disposable
+outputs in confinement. Any requested persistent source effect returns through
+the same checked authorization boundary. A tool result, process exit or
+handoff cannot grant a write capability. Fail closed when the Host cannot
+establish confinement or validate the bound caller.
+
+Before recording or pushing a checkpoint and at assembled candidate admission,
+reconcile every source delta against the captured baseline, its authorized
+steward write receipts or trusted Host application receipts, and the actual
+resulting tree. Require a continuous digest chain for repeated writes to a path.
+Retain the activation and captured authority used for each steward write. Include staged and untracked effects, deletions, and both paths
+of a move. A later ownership change cannot legalize an earlier unreceipted
+delta. Hold unverified material for diagnosis and keep it outside checkpoint
+publication, independent review and integration. Preserve valid prior work.
 
 ## Acceptance scenarios
 
@@ -110,6 +159,10 @@ checkpoints and failed observations; a candidate cannot authorize that transitio
 | EX-28 | Run and profile totals reconcile to underlying observations, distinguish missing usage and estimated cost, and avoid double-counting nested timing or token subsets. Agents can read authorized complete run evidence without gaining write or approval authority. |
 | EX-29 | A registered launcher starts the approved image for the verified project. The Host enforces the same captured activity and native confinement rules; an image mismatch or revoked provider prevents execution. |
 | EX-30 | Replacing an interrupted Host with the captured image recovers its retained position and reconciles uncertain effects before continuing. The journal retains the original image identity and complete evidence. |
+| EX-31 | Architect and every other steward receive the same write-boundary refusal for foreign-owned, ambiguous, unowned or protected targets across mapped tools and returned edits. A mixed authorized and unauthorized request changes no source and preserves prior valid receipts. |
+| EX-32 | A real confined activation and command check cannot persist changes outside the checked writer, including through generated output, a filesystem alias or a changed target during a write. Positive evidence shows a correctly scoped edit persists with its receipt. |
+| EX-33 | A staged, unstaged or untracked source delta without a matching authorized receipt blocks checkpoint publication and assembled review, even after restart or an approved ownership transition. |
+| EX-34 | The approved Architect and steward batches produce distinct issue-branch commits. Dependent activations and source tools read the current committed bytes, including after restart. A committed definition whose prerequisite is unavailable remains readable while its execution capability stays unavailable. |
 
 ## Deferred
 

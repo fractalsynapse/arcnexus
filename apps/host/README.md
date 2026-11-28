@@ -36,11 +36,13 @@ isolated verification. Real-project activation requires the existing
    code on stdin, and admit the provider in the Connection manager.
 6. Run `arcnexus-launcher connect <assignments.json>`. The JSON array uses
    the [local assignment schema](../launcher/src/host-assignment.ts). Each
-   entry binds the catalog project ID, canonical remote and captured
-   revision to local checkout, state, credentials, database URI, network
-   and approved image. Keep local paths and credentials under the
-   launcher's control. Use `start <assignment.json>` with one object to
-   start the Host explicitly.
+   entry binds the catalog project ID and canonical remote to local checkout,
+   state, credentials, database URI, network and approved image. Specify
+   `source` and `stagingBranch` once to accept exact requests from that branch.
+   The launcher verifies the revision against GitHub and uses `checkout`
+   as a path prefix for the pinned checkouts. A fixture can supply a fixed
+   `revision` instead. Keep paths and credentials under the launcher's control.
+   Use `start <assignment.json>` with a fixed revision to start a Host explicitly.
 
 Use `arcnexus-launcher doctor` to verify the configured API and MCP
 endpoints. When `source` names an existing verified local checkout, the launcher
@@ -64,9 +66,9 @@ the Host's publication key on their respective trusted mounts.
 
 The Host holds its journal lane until committed completion or trusted
 reconciliation. Restarting the same scoped container lets its new init
-process reconcile the former process and resume retained work. A changed
-image or assignment requires removing the old stopped container under
-operator control. A subprocess and its optional project check scripts use
+process reconcile the former process and resume retained work. A new staging
+revision can replace an idle Host for the same project and approved image.
+Image changes require separate operator approval. A subprocess and its optional project check scripts use
 the Host's existing confinement rules. The [runtime policy](../launcher/policy/README.md)
 requires AppArmor ABI 5.0 and a Docker Engine with seccomp enabled. The Host
 probes the actual overlay and namespace isolation before claiming requests.
@@ -74,5 +76,7 @@ Replace earlier Host containers with the rebuilt image and launcher to adopt
 the new policy.
 
 Use the [gateway's GitHub App binding](../api/README.md#managed-project-bindings)
-for private managed reads. Supply a separate approved Host checkout when
-assigning execution.
+for private managed reads. Run the launcher under a service manager with
+restart on failure. A closed or failed assignment stream exits nonzero so
+the service can reconnect and reread the pending assignment. API, Web and
+launcher stream logs share a connection ID and omit stream contents and secrets.

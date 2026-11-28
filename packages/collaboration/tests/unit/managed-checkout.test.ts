@@ -37,3 +37,33 @@ test('a managed private checkout scopes its credential and retains each verified
   assert.equal(calls.filter((command) => command === 'clone').length, 1);
   assert.equal(calls.filter((command) => command === 'fetch').length, 2);
 });
+
+test('a managed checkout fetches a missing delivered revision without moving HEAD', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'arc-managed-revision-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const remote = 'https://github.com/example/private.git';
+  const revision = 'c'.repeat(40);
+  const ref = 'refs/arcnexus/retained/' + revision;
+  const calls: string[][] = [];
+  const git: CheckoutGit = async (args) => {
+    calls.push(args);
+    if (args[0] === 'config') return remote;
+    if (args[0] === 'rev-parse') return revision;
+    return '';
+  };
+  const binding = { directory, remote, revision };
+  assert.equal(await managedRepository(binding, git), revision);
+  assert.deepEqual(
+    calls.find(([command]) => command === 'fetch'),
+    [
+      'fetch',
+      '--no-tags',
+      '--no-recurse-submodules',
+      '--no-write-fetch-head',
+      '--',
+      remote,
+      revision + ':' + ref,
+    ],
+  );
+  assert.ok(calls.some((args) => args.at(-1) === ref + '^{commit}'));
+});

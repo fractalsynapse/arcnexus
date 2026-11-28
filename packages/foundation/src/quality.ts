@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { globSync, lstatSync, readFileSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
 import { matchesGlob, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { team } from '../../team/src/index.js';
+import { workingTreePaths } from './git-tree.js';
 
 export type QualityOperation = 'format:check' | 'lint';
 
@@ -27,7 +27,7 @@ export class Quality {
   /** Compare actual Team decisions without evaluating executable tool configuration in the host. */
   validateOwnership(captured: readonly { id: string; owns: readonly string[] }[]) {
     const current = this.components();
-    const files = this.inventory();
+    const files = workingTreePaths(this.root, true);
     for (const path of files) {
       const before = team.ownerFor(captured, path);
       const after = team.ownerFor(current, path);
@@ -48,7 +48,7 @@ export class Quality {
     );
     const members = this.components();
     assert(!owner || members.some(({ id }) => id === owner), `Unknown quality owner: ${owner}`);
-    const candidates = this.inventory().filter(
+    const candidates = workingTreePaths(this.root, true).filter(
       (path) => !owner || team.owners(members, path).some(({ id }) => id === owner),
     );
     const applicable = await this.applicable(operation, candidates);
@@ -81,29 +81,6 @@ export class Quality {
     return globSync('.arc/architecture/components/*.yaml', { cwd: this.root }).map((path) =>
       parse(readFileSync(resolve(this.root, path), 'utf8')),
     );
-  }
-
-  /** Include tracked and new maintained files while leaving ignore traversal to Git and each tool. */
-  private inventory() {
-    const listed = execFileSync(
-      'git',
-      ['ls-files', '--cached', '--others', '--exclude-standard', '-z'],
-      {
-        cwd: this.root,
-        encoding: 'utf8',
-        maxBuffer: Infinity,
-      },
-    );
-    return [...new Set(listed.split('\0').filter(Boolean))]
-      .filter((path) => {
-        try {
-          return lstatSync(resolve(this.root, path)).isFile();
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
-          throw error;
-        }
-      })
-      .sort();
   }
 
   /** Evaluate candidate tool configuration here, inside confinement for a host-initiated check. */

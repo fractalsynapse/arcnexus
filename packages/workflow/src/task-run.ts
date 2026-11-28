@@ -20,6 +20,8 @@ import {
   deliverAcceptedCandidate,
   plannerCorrection,
   requestPlan,
+  prepareTaskWorkspace,
+  answerTaskQuestion,
   reviewKey,
 } from './assembly.js';
 import { stopped, type Interrupted } from './services.js';
@@ -90,20 +92,19 @@ export class TaskRun {
     }
   }
 
-  /** Restore an accepted plan or evaluate and plan fresh work before preparing the issue branch. */
+  /** Restore accepted work and establish the approved Architect checkpoint before planning. */
   private async prepare(): Promise<TaskOutcome | undefined> {
     const saved = this.session.history?.() ?? [];
     const recorded = saved.findLast((event) => 'assessment' in event)?.assessment;
     if (recorded && this.input.planning !== 'exploration') return recorded;
     this.plan = saved.findLast((event) => 'plan' in event)?.plan;
+    const setup = () => prepareTaskWorkspace(this.services, this.session, this.input, this.signal);
+    if (this.input.guide) await setup();
     if (!this.plan) {
       const planning = await this.startPlanning();
       if (planning) return planning;
     }
-    if (this.services.direction.track && this.services.execution.prepare) {
-      const issue = await this.services.direction.track(this.session, this.signal);
-      await this.services.execution.prepare(this.session, issue, this.signal);
-    }
+    if (!this.input.guide) await setup();
     return this.restore();
   }
 
@@ -191,7 +192,7 @@ export class TaskRun {
   ): Promise<TaskOutcome | undefined> {
     let result = await this.planResponse(propose, reason);
     while (result.kind === 'question') {
-      const feedback = await this.answer(result);
+      const feedback = await this.ask(result);
       if ('reason' in feedback) return feedback;
       this.session.record({ feedback });
       result = await this.planResponse(
@@ -267,6 +268,8 @@ export class TaskRun {
     if (result.kind !== 'plan') return result;
     try {
       validatePlan(this.session.capture, result.plan);
+      if (this.input.guide)
+        this.services.execution.validateAssignments?.(this.session, result.plan);
       if (this.plan)
         validateRevision(this.plan, result.plan, this.completed, this.activityPositions);
       if (reason?.kind === 'rejection')
@@ -306,20 +309,15 @@ export class TaskRun {
     this.session.record(supplier ? { plan, supplier } : { plan });
   }
 
-  /** Translate an unanswered genuine gate into a retained blocked outcome. */
-  private async answer(
-    question: Extract<DirectionResult, { kind: 'question' }>,
-  ): Promise<(Feedback & { kind: 'answer' }) | Interrupted> {
-    this.report({ phase: 'question', message: question.question, evidence: question.evidence });
-    const answer = await this.observer.answer?.(question.question, this.signal);
-    this.signal.throwIfAborted();
-    return answer?.trim()
-      ? { kind: 'answer', question: question.question, answer, evidence: question.evidence }
-      : stopped('blocked', question.question, question.evidence);
+  /** Ask through the foreground observer and retain a blocked outcome if unanswered. */
+  private ask(question: Extract<DirectionResult, { kind: 'question' }>) {
+    return answerTaskQuestion(question, this.observer, this.signal, this.report.bind(this));
   }
 
   /** Preserve progress recorded before a supplier request or other interruption. */
   private async executeMilestone(milestone: Milestone): Promise<TaskOutcome | undefined> {
+    if (this.input.guide)
+      await this.services.agent.approveProtectedChanges?.(this.session, milestone, this.signal);
     const start = this.activityPositions.get(milestone.id) ?? 0;
     for (const [index, step] of milestone.steps.entries()) {
       if (index < start || step.inapplicable || step.activity === 'release') continue;
@@ -337,6 +335,8 @@ export class TaskRun {
       const interrupted = await this.applyActivity(record);
       if (interrupted || outcome.kind !== 'completed') return interrupted;
     }
+    const repair = this.services.execution.completeAssignment?.(this.session, milestone);
+    if (repair) return this.repair(repair);
     this.completed++;
     this.recordPosition();
   }
@@ -354,7 +354,7 @@ export class TaskRun {
       return reviewedHold(this.session, activation, (feedback) => this.revise(feedback));
     }
     if (outcome.kind === 'question') {
-      const feedback = await this.answer(outcome);
+      const feedback = await this.ask(outcome);
       if ('reason' in feedback) return feedback;
       this.session.record({ feedback });
       return;

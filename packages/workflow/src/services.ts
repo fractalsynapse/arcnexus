@@ -1,11 +1,8 @@
+import type { ArchitectureDraft } from '../../architecture/src/file-draft.js';
 import type { HoldContext } from '../../execution/src/index.js';
 import type { RoundCount } from './round-count.js';
 import type { StandingGoal } from '../../planner/src/inventory.js';
-import type {
-  ArchitectureDecision,
-  Capture,
-  DocumentationSettings,
-} from '../../architecture/src/index.js';
+import type { ArchitectureDecision, Capture } from '../../architecture/src/index.js';
 import { AgentActivityHold } from '../../agent/src/index.js';
 import type { JournalEvent, RunMeasurements } from '../../coordination/src/index.js';
 import type {
@@ -29,6 +26,7 @@ export interface TaskInput {
   documentationDirectories?: string[];
   guideDraft?: import('../../planner/src/guide-draft.js').GuideDraft;
   architecture?: boolean;
+  continuation?: import('../../coordination/src/architecture-continuation.js').ArchitectureContinuation;
   guide?: string;
   inbox?: { owner: string; question: string };
 }
@@ -42,7 +40,7 @@ export interface Observation {
 export interface TaskQuestion {
   scope: string;
   question: string;
-  review?: import('../../planner/src/objective-review.js').ObjectiveReview;
+  review?: import('../../coordination/src/workflow-review.js').WorkflowReview;
 }
 
 export interface TaskObserver {
@@ -222,7 +220,7 @@ export interface WorkflowServices {
       session: TaskSession,
       feedback: string | undefined,
       signal: AbortSignal,
-      documentation?: DocumentationSettings,
+      draft?: ArchitectureDraft,
     ): Promise<ArchitectureDecision>;
   };
   execution: {
@@ -230,6 +228,9 @@ export interface WorkflowServices {
     applyGuide?(session: TaskSession, id: string, signal: AbortSignal): Promise<void>;
     observeGoal?(session: TaskSession, signal: AbortSignal): StandingGoalEvidence;
     prepare?(session: TaskSession, issue: string, signal: AbortSignal): Promise<void>;
+    prepareReadOnly?(session: TaskSession, signal: AbortSignal): void;
+    validateAssignments?(session: TaskSession, plan: Plan): void;
+    completeAssignment?(session: TaskSession, milestone: Milestone): ActivityCheckpoint | undefined;
     checkpoint?(
       session: TaskSession,
       activity: ActivityCheckpoint,
@@ -273,6 +274,11 @@ export interface WorkflowServices {
     ): Promise<unknown>;
   };
   agent: {
+    approveProtectedChanges?(
+      session: TaskSession,
+      milestone: Milestone,
+      signal: AbortSignal,
+    ): Promise<void>;
     execute(
       session: TaskSession,
       milestone: Milestone,

@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 import {
+  activityActor,
   canResearch,
+  isReadOnlyOperation,
+  resolveOperation,
   type ActivitySelection,
   type AgentInspection,
   type TaskContext,
@@ -19,6 +22,7 @@ import {
   capturedToolFile,
   listToolDirectory,
   readToolFile,
+  recordedToolEvidence,
 } from './tool-files.js';
 import { repairCheckExpectation, type StewardScope } from './steward-check.js';
 
@@ -38,9 +42,11 @@ type RequestEvidence = {
 
 /** Dispatch captured project tools and keep final model output free of implicit actions. */
 export class ActivationTools {
+  activation?: string;
   private readonly scope: string;
   private readonly milestone?: string;
   private readonly capturedDocumentation: boolean;
+  private readonly readOnly: boolean;
   private handoff?: Request;
 
   /** Return whether a valid operation already requested a sequential handoff. */
@@ -58,7 +64,8 @@ export class ActivationTools {
     this.scope = inboxIdentity(task, selection, input, callerRevision(task, selection));
     this.milestone = (input.milestone as { id?: string } | undefined)?.id;
     this.capturedDocumentation = input.capturedDocumentation !== undefined;
-    this.handoff = this.capturedDocumentation ? undefined : this.pendingRequest();
+    this.readOnly = Boolean(input.readOnly);
+    this.handoff = this.capturedDocumentation || this.readOnly ? undefined : this.pendingRequest();
   }
 
   /** Continue an acknowledged request if interruption occurred before its workflow recorded it. */
@@ -97,6 +104,7 @@ export class ActivationTools {
     this.signal.throwIfAborted();
     if (this.handoff) throw new Error('This activation has already requested a handoff');
     if (this.capturedDocumentation) return this.readCaptured(tool, args);
+    if (this.readOnly) this.assertReadOnly(tool);
     this.assertAuthority(tool);
     switch (tool.handler) {
       case 'read':
@@ -114,13 +122,19 @@ export class ActivationTools {
     }
   }
 
-  /** Serve only revision-bound reads while discovering document evidence. */
+  /** Read pinned source and scoped evidence, or invoke a captured, confined check. */
   private readCaptured(tool: Tool, args: Record<string, unknown>) {
     const { source } = this.task.capture;
     const path = String(args.path);
-    if (tool.handler === 'read') return capturedToolFile(source, path, Number(args.offset ?? 0));
+    if (tool.handler === 'read') {
+      const offset = Number(args.offset ?? 0);
+      return recordedToolEvidence(this.task, path)
+        ? readToolFile(this.task, path, offset)
+        : capturedToolFile(source, path, offset);
+    }
     if (tool.handler === 'list') return capturedToolDirectory(source, path);
-    throw new Error('This activation only permits captured document reads');
+    this.assertReadOnly(tool);
+    return this.check(tool.name, args.expected as 'pass' | 'fail');
   }
 
   /** Preserve unresolved expectations before executing another request for the same operation. */
@@ -135,6 +149,7 @@ export class ActivationTools {
       expected,
     };
     repairCheckExpectation(this.task, id, scope);
+    if (!this.task.worktree) this.task.planningWorkspace(this.signal);
     return this.task.check(id, this.signal, scope);
   }
 
@@ -145,13 +160,18 @@ export class ActivationTools {
         'An inbox contribution is read-only; request explicit implementation through escalation',
       );
     if (!['edit', 'archive', 'check', 'supplier'].includes(tool.handler)) return;
-    const { director, verifier } = this.task.capture.project;
+    const actor = activityActor(this.task.capture.project, this.selection);
+    if (actor !== 'steward' || this.selection.activity === 'research') this.assertReadOnly(tool);
+  }
+
+  /** Restrict protected assessments to the captured operation's real read-only capability. */
+  private assertReadOnly(tool: Tool) {
     const { component, activity } = this.selection;
-    const special = [director, verifier].some(
-      (role) => role?.component === component && role.activity === activity,
-    );
-    if (special || activity === 'research')
-      throw new Error(`Operation ${tool.name} is unavailable for ${component}/${activity}`);
+    if (['read', 'list', 'check'].includes(tool.handler)) {
+      const operation = resolveOperation(this.task.capture, tool.name, component, activity);
+      if (operation.tool === tool.handler && isReadOnlyOperation(operation)) return;
+    }
+    throw new Error(`Operation ${tool.name} is unavailable for ${component}/${activity}`);
   }
 
   /** Apply one proposed edit exactly once and checkpoint before returning its receipt. */
@@ -188,7 +208,7 @@ export class ActivationTools {
   /** Save the accepted file and its receipt through the existing branch checkpoint. */
   private retainEdit(id: string, edit: Parameters<HostTask['edits']>[2][number]) {
     const { component, activity } = this.selection;
-    const [observed] = this.task.edits(component, activity, [edit]);
+    const [observed] = this.task.edits(component, activity, [edit], this.activation);
     if (!observed) throw new Error('The checked edit produced no observation');
     const editReceipt = { id, ...observed };
     if (!saveCheckpoint(this.task, undefined, { editReceipt })) this.task.note({ editReceipt });

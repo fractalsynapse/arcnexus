@@ -12,6 +12,6 @@ export function recordedTime(timestamp: string) {
 }
 
 /** Name an execution consistently in the selector and history details. */
-export function planRunLabel(timestamp: string | null, number: number) {
+export function runLabel(timestamp: string | null, number: number) {
   return timestamp ? recordedTime(timestamp) : 'Run ' + number;
 }

@@ -1,7 +1,13 @@
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { z } from 'zod';
-import { Architecture, openProject, projectCatalogPath } from '../../architecture/src/index.js';
 import {
+  Architecture,
+  openProject,
+  projectCatalogPath,
+  ProjectRevisionUnavailable,
+} from '../../architecture/src/index.js';
+import {
+  boundBranchHead,
   githubAppReadToken,
   managedRepository,
   verifyBoundCommit,
@@ -39,8 +45,8 @@ export function bindings(file: string) {
   const architecture = new Architecture();
   return {
     operator: config.operator,
-    verify: (remote: string, reference?: string) =>
-      verifyProject(architecture, projects.get(remote), reference),
+    verify: (remote: string, reference?: string, currentRevision?: string) =>
+      verifyProject(architecture, projects.get(remote), reference, currentRevision),
     evidence: (remote: string) => projects.get(remote)?.evidence,
     hosted: (remote: string) => projects.get(remote)?.hosted === true,
     provider: (remote: string) => projects.get(remote)?.provider,
@@ -50,8 +56,56 @@ export function bindings(file: string) {
         .map(({ remote }) => remote);
     },
     capture: (remote: string, revision?: string) =>
-      captureBinding(architecture, projects.get(remote), revision),
+      readCapturedRevision(architecture, projects.get(remote), revision),
+    stagingHead: (remote: string, baseline: string) =>
+      stagingHead(architecture, projects.get(remote), baseline),
   };
+}
+
+async function stagingHead(
+  architecture: Architecture,
+  project: ProjectBinding | undefined,
+  baseline: string,
+) {
+  if (!project) return;
+  const branch = deliveryBranch(await readCapturedRevision(architecture, project, baseline));
+  if (!branch) return;
+  const { remote, directory, github } = project;
+  const token = github && (await repositoryToken(remote, github));
+  return boundBranchHead({ directory, remote, token }, branch);
+}
+
+function deliveryBranch(capture?: ReturnType<Architecture['resolve']>) {
+  const delivery = capture?.project.delivery;
+  const branch = delivery?.baseBranch;
+  if (branch && branch !== 'main' && branch !== delivery?.protectedBranch) return branch;
+}
+
+/** Resolve a scoped pin locally or retain that exact commit in the managed checkout. */
+async function readCapturedRevision(
+  architecture: Architecture,
+  project?: ProjectBinding,
+  revision?: string,
+) {
+  try {
+    return captureBinding(architecture, project, revision);
+  } catch (error) {
+    if (!project?.managed || !revision || !(error instanceof ProjectRevisionUnavailable))
+      throw error;
+    const { remote, directory, github } = project;
+    const token = github && (await repositoryToken(remote, github));
+    try {
+      await managedRepository({ remote, directory, token, revision });
+    } catch (fetchError) {
+      // API and MCP can request the same missing pin while Git is publishing its ref.
+      try {
+        return captureBinding(architecture, project, revision);
+      } catch {
+        throw fetchError;
+      }
+    }
+    return captureBinding(architecture, project, revision);
+  }
 }
 
 function captureBinding(architecture: Architecture, project?: ProjectBinding, revision?: string) {
@@ -76,14 +130,24 @@ async function verifyProject(
   architecture: Architecture,
   project?: ProjectBinding,
   reference?: string,
+  currentRevision?: string,
 ) {
   if (!project) throw new Error('Repository is not bound for isolated review');
   const { remote, directory, github, managed } = project;
   if (reference !== undefined && github?.id !== reference)
     throw new Error('Repository provider binding unavailable');
   const token = github && (await repositoryToken(remote, github));
-  const pinned = managed ? await managedRepository({ remote, directory, token }) : undefined;
-  const source = captureBinding(architecture, project, pinned)!.source;
+  const current = currentRevision
+    ? await readCapturedRevision(architecture, project, currentRevision)
+    : undefined;
+  const branch = deliveryBranch(current);
+  const binding = { directory, remote, token };
+  const head = branch && (await boundBranchHead(binding, branch));
+  if (branch && !head) throw new Error('Project delivery branch unavailable');
+  const capture = head
+    ? await readCapturedRevision(architecture, project, head)
+    : captureBinding(architecture, project, managed ? await managedRepository(binding) : undefined);
+  const { source } = capture!;
   if (token) await verifyBoundCommit(remote, source.revision, { token });
   return { revision: source.revision, credential: github?.id };
 }

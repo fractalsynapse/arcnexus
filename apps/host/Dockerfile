@@ -18,6 +18,10 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && ln -s /usr/local/bin/node /usr/local/bin/npm /usr/bin/
 COPY --from=bubblewrap --chmod=0755 /tmp/bubblewrap/build/bwrap /usr/bin/bwrap
+RUN mv /app /usr/local/lib/arcnexus \
+    && ln -s /usr/local/lib/arcnexus /app \
+    && chmod +x /usr/local/lib/arcnexus/dist/apps/cli/src/index.js \
+    && ln -s /usr/local/lib/arcnexus/dist/apps/cli/src/index.js /usr/local/bin/arcnexus
 ARG ARC_CODEX_VERSION
 RUN test -n "${ARC_CODEX_VERSION}" && npm install --global "@openai/codex@${ARC_CODEX_VERSION}"
 LABEL io.arcnexus.worker="host"

@@ -323,14 +323,27 @@ contracts:
     file: packages/architecture/contract.md
     owner: architecture
     stage: locked
-    digest: 84ff34f2b86e30aa35c2638b6a3538e96d69ccc97245e85344b0bea98f2f2fd7
+    digest: 9c1a4b119b3ae84c92e5b7134935bdf5a7711be11636ec1ce6c05de3361c431c
     dependsOn:
       - arcnexus/project
       - arcnexus/foundation
-    scenarios: 25
+    scenarios: 29
     acceptedBy: Adrian Webb (architect)
     acceptedAt: '2026-11-19'
     history:
+      - stage: locked
+        digest: 6d7ea51eb0c34cd5cad3cc831da17b1c8f939834147e92783323c0ad58ed1443
+        file: packages/architecture/contract.md
+        revision: 01e83a82c1fbdc1e929f7d6774e7068297e783b3
+        acceptedBy: Adrian Webb (architect)
+        acceptedAt: '2026-11-19'
+        note: Superseded by exact amendment 3562677a approved by the human
+          architect on 2026-11-28.
+      - stage: locked
+        digest: 84ff34f2b86e30aa35c2638b6a3538e96d69ccc97245e85344b0bea98f2f2fd7
+        file: packages/architecture/contract.md
+        revision: b32f63b4fc2d3c947195f480a8872467db703645
+        note: Superseded by the exact Architect workspace review amendment.
       - stage: locked
         digest: bc3617a7dd8499fa1150d8a533b7667ed7904d0014817eb42afb4c1fb49acac3
         file: packages/architecture/contract.md
@@ -547,15 +560,23 @@ contracts:
     file: packages/execution/contract.md
     owner: execution
     stage: locked
-    digest: e2031bb86c09fe081e3dd64109fb42c7457c6ecf2fb066f73cc0a7ed23bbde7b
+    digest: 7c5045440e70e5dfd261f94a71f4904b34198ae4977ca77bd3ed0a1018599af2
     dependsOn:
       - arcnexus/project
       - arcnexus/architecture-model
       - arcnexus/coordination
-    scenarios: 29
+    scenarios: 33
     acceptedBy: Adrian Webb (architect)
     acceptedAt: '2026-11-24'
     history:
+      - stage: locked
+        digest: e2031bb86c09fe081e3dd64109fb42c7457c6ecf2fb066f73cc0a7ed23bbde7b
+        file: packages/execution/contract.md
+        revision: 01e83a82c1fbdc1e929f7d6774e7068297e783b3
+        acceptedBy: Adrian Webb (architect)
+        acceptedAt: '2026-11-24'
+        note: Superseded by exact amendment 3562677a approved by the human
+          architect on 2026-11-28.
       - stage: locked
         digest: 6a4d048c3c165da0ea9f15b8e93667ec8bf55a5c2be9c7ba95b67927e2f53f2a
         file: packages/execution/contract.md
@@ -642,16 +663,24 @@ contracts:
     file: packages/direction/contract.md
     owner: direction
     stage: locked
-    digest: 40939c10a70abe3a451fc79a1ec0bb878573fb753e69c3b20ea177b827a7ee82
+    digest: 7c7f6ce526abee8634146c763df7cce6614ff257b862210f26958cf2000207ec
     dependsOn:
       - arcnexus/project
       - arcnexus/architecture-model
       - arcnexus/coordination
       - arcnexus/team
-    scenarios: 19
+    scenarios: 20
     acceptedBy: Adrian Webb (architect)
     acceptedAt: '2026-11-17'
     history:
+      - stage: locked
+        digest: 40939c10a70abe3a451fc79a1ec0bb878573fb753e69c3b20ea177b827a7ee82
+        file: packages/direction/contract.md
+        revision: 01e83a82c1fbdc1e929f7d6774e7068297e783b3
+        acceptedBy: Adrian Webb (architect)
+        acceptedAt: '2026-11-17'
+        note: Superseded by exact amendment 3562677a approved by the human
+          architect on 2026-11-28.
       - stage: locked
         digest: b065e5f7fb4c5701eb8a68ca5a41a5a2cd091373f0b8581a021f465a4418531e
         file: packages/direction/contract.md
@@ -936,10 +965,16 @@ contracts:
     stage: proposed
     dependsOn:
       - arcnexus/agent
+      - arcnexus/architecture-model
       - arcnexus/workflow
-    digest: 39e35da987ec5d677a207dc423a91c7254d869cf74ae8f79215e7f7811c29fdf
-    scenarios: 8
+    digest: 285ac50786406230f1e094d2f52af8a6052950cafb9e213e49ba6704958b8deb
+    scenarios: 9
     history:
+      - stage: proposed
+        digest: 10fab582e3a67d82b425dc2f805beea3bd8b8c51c1e865bd6d12545719f5107c
+        file: packages/commands/contract.md
+        revision: b32f63b4fc2d3c947195f480a8872467db703645
+        note: Superseded by the exact Architect workspace review amendment.
       - stage: proposed
         digest: 0dfa918ae22379adb7423b42e776d110293c77b345f89bed86b6bacf1ff694ec
         file: packages/commands/contract.md
@@ -1065,9 +1100,20 @@ contracts:
       - arcnexus/coordination
       - arcnexus/verification
       - arcnexus/delivery
-    digest: 1fc7557dd5b85f39c17c85ba8d0cad55bd4fda8a9af5a32a4e00d0cf2195daf9
-    scenarios: 12
+    digest: e53f408fc70b9a7d17ebb78ba2841bed1986e72e3a3958e11ec3afb2cee77abe
+    scenarios: 15
     history:
+      - stage: proposed
+        digest: ea3f85dcc06cf7e243522e537e82dfaad576ffc8993c2b9cf02dd2682f2071e6
+        file: packages/workflow/contract.md
+        revision: 01e83a82c1fbdc1e929f7d6774e7068297e783b3
+        note: Superseded by exact amendment 3562677a approved by the human
+          architect on 2026-11-28.
+      - stage: proposed
+        digest: 1fc7557dd5b85f39c17c85ba8d0cad55bd4fda8a9af5a32a4e00d0cf2195daf9
+        file: packages/workflow/contract.md
+        revision: b32f63b4fc2d3c947195f480a8872467db703645
+        note: Superseded by the exact Architect workspace review amendment.
       - stage: proposed
         digest: 63c678e57c25bc787c9b58663ac808c7f5c568b48ac498f52ba0a3ea09b5fbb5
         file: packages/workflow/contract.md

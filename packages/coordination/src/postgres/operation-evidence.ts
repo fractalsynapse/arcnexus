@@ -3,7 +3,8 @@ import type { Client } from 'pg';
 import { z } from 'zod';
 import { dataOperation, type DataScope } from '../../../data/src/index.js';
 import { readHostEvidence, type EvidenceRoots } from './host-evidence.js';
-import { planContextSchema, readPlanContext } from './plan-context.js';
+import { executionContextSchema, readExecutionContext } from './execution-context.js';
+import { executionPhase } from '../execution-resources.js';
 import { executionJournal } from './retired-discovery.js';
 
 const references = `
@@ -85,11 +86,11 @@ function evidenceOperations(database: Client, resolve: Resolve) {
       },
     ),
     context: dataOperation(
-      z.strictObject({ execution: z.string() }),
-      planContextSchema,
-      async (scope, { execution }) => {
+      z.strictObject({ execution: z.string(), phase: executionPhase.optional() }),
+      executionContextSchema,
+      async (scope, { execution, phase = 'plan' }) => {
         const { remote, roots } = await projectFor(scope);
-        return readPlanContext(database, remote, execution, roots);
+        return readExecutionContext(database, remote, phase, execution, roots);
       },
     ),
   };

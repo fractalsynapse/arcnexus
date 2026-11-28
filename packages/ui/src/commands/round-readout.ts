@@ -1,6 +1,7 @@
 import { useId, createElement as h } from 'react';
 import { IconButton } from '../controls/icon-button.js';
 import { ExpansionButton } from '../controls/expansion-button.js';
+import { LiveConnectionNotice } from '../controls/live-connection-notice.js';
 import type { CommandState } from './command-binding.js';
 import { RoundValues } from './round-values.js';
 
@@ -10,17 +11,9 @@ interface ReadoutProps {
   body: string;
   toggle: () => void;
   showMetrics: () => void;
-  reconnect?: () => void;
 }
 
-export function RoundReadout({
-  state,
-  collapsed,
-  body,
-  toggle,
-  showMetrics,
-  reconnect,
-}: ReadoutProps) {
+export function RoundReadout({ state, collapsed, body, toggle, showMetrics }: ReadoutProps) {
   const details = useId();
   return h(
     'div',
@@ -32,7 +25,7 @@ export function RoundReadout({
       onClick: showMetrics,
     }),
     h(RoundValues, { state, collapsed, details }),
-    roundActions({ collapsed, body, details, toggle, reconnect }),
+    roundActions({ collapsed, body, details, toggle, disconnected: state.disconnected }),
   );
 }
 
@@ -41,13 +34,15 @@ function roundActions({
   body,
   details,
   toggle,
-  reconnect,
-}: Pick<ReadoutProps, 'collapsed' | 'body' | 'toggle' | 'reconnect'> & { details: string }) {
+  disconnected,
+}: Pick<ReadoutProps, 'collapsed' | 'body' | 'toggle'> & {
+  details: string;
+  disconnected?: boolean;
+}) {
   return h(
     'div',
     { className: 'arc-round-tools' },
-    reconnect &&
-      h(IconButton, { icon: 'refine', label: 'Reconnect command updates', onClick: reconnect }),
+    disconnected && h(LiveConnectionNotice, { label: 'Command updates disconnected' }),
     h(ExpansionButton, {
       label: 'command panel',
       expanded: !collapsed,

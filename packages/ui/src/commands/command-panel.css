@@ -6,7 +6,7 @@
   --muted: #f1f3f5;
   --line: #62666e;
   --link: #fff;
-  z-index: 4;
+  z-index: var(--arc-layer-command-console);
   position: sticky;
   inset-block-end: 0;
   color-scheme: dark;
@@ -103,6 +103,9 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+.arc-review-actions {
+  justify-content: flex-end;
 }
 
 .arc-answer-form,

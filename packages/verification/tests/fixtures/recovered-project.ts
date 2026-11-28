@@ -53,7 +53,7 @@ export class RecoveredProject {
   }
 
   /** Capture a new staging parent, optionally changing approved bindings or instructions. */
-  advance(change: 'base' | 'capture' | 'mapping' | 'required' = 'base') {
+  advance(change: 'base' | 'capture' | 'mapping' | 'required' | 'activity' = 'base') {
     if (change === 'capture')
       this.write('.arc/architecture/roles/auditor.yaml', {
         id: 'auditor',
@@ -63,6 +63,10 @@ export class RecoveredProject {
     if (change === 'required') {
       this.project(['required', 'newly-required']);
       this.operation('newly-required', 'new-tag');
+    }
+    if (change === 'activity') {
+      this.configureAssessment(['assessment-check']);
+      this.operation('assessment-check', 'default-tag');
     }
     this.commit(this.root, 'New approved staging capture');
     return this.architecture.capture(this.root);
@@ -137,12 +141,19 @@ export class RecoveredProject {
       owns: ['checked.txt', 'baseline.txt'],
       activities: {},
     });
+    this.write('.arc/architecture/execution-profiles/reviewer.yaml', {
+      id: 'reviewer',
+      model: 'controlled',
+      reasoning: 'high',
+      webSearch: 'disabled',
+      operationCategories: ['read', 'test'],
+    });
     this.configureAssessment();
     this.operation('required', 'original-tag');
   }
 
   /** Declare independent assessment role, profile and read-only activity together. */
-  private configureAssessment() {
+  private configureAssessment(verification: string[] = []) {
     this.write('.arc/architecture/components/auditor.yaml', {
       id: 'auditor',
       purpose: 'Independently assess',
@@ -152,7 +163,11 @@ export class RecoveredProject {
           role: 'auditor',
           profile: 'reviewer',
           instructions: ['Preserve original requirements'],
-          operations: [],
+          operations: verification.map((operation) => ({
+            operation,
+            parameters: { tag: 'activity-tag' },
+          })),
+          verification,
           standards: [],
         },
       },
@@ -160,13 +175,6 @@ export class RecoveredProject {
     this.write('.arc/architecture/roles/auditor.yaml', {
       id: 'auditor',
       instructions: ['Read evidence'],
-    });
-    this.write('.arc/architecture/execution-profiles/reviewer.yaml', {
-      id: 'reviewer',
-      model: 'controlled',
-      reasoning: 'high',
-      webSearch: 'disabled',
-      operationCategories: ['read'],
     });
   }
 
@@ -188,6 +196,7 @@ export class RecoveredProject {
     this.write('.arc/architecture/operations/' + id + '.yaml', {
       id,
       category: 'test',
+      tool: 'check',
       command: '/usr/bin/printf',
       network: false,
       args: ['%s', { parameter: 'tag' }],

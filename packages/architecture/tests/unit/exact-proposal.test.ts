@@ -17,7 +17,7 @@ class ProposalFixture {
     purpose: 'Clarify a required outcome',
     consequences: ['The next capture includes the new outcome'],
     implementation: [],
-    changes: [{ path: 'contracts/service.md', content: changed }],
+    changes: [{ path: 'contracts/architecture.md', content: changed }],
   };
 
   /** Retain source registry history and its original ownership and stage for exact amendment tests. */
@@ -41,7 +41,7 @@ class ProposalFixture {
       components: {
         architecture: {
           id: 'architecture',
-          owns: ['docs/interface', '.arc/architecture'],
+          owns: ['contracts', 'docs/interface', '.arc/architecture'],
           activities: {},
         },
       },
@@ -52,9 +52,9 @@ class ProposalFixture {
   /** Construct generic historical metadata whose preservation is observable in the proposed registry. */
   private static contract(stage: string) {
     return {
-      id: 'service',
-      file: 'contracts/service.md',
-      owner: 'service',
+      id: 'architecture',
+      file: 'contracts/architecture.md',
+      owner: 'architecture',
       stage,
       digest: textDigest(original),
       acceptedBy: 'Fixture architect',
@@ -79,7 +79,7 @@ test('exact contract proposals derive registry bytes and preserve prior stage an
   assert.equal(entry.history[1].acceptedBy, 'Fixture architect');
   assert.equal(entry.history[1].revision, fixture.capture.source.revision);
   assert.equal(
-    proposal.files.find(({ path }) => path === 'contracts/service.md')?.before,
+    proposal.files.find(({ path }) => path === 'contracts/architecture.md')?.before,
     original,
   );
 });
@@ -109,6 +109,18 @@ test('registry amendment retains a proposed contract stage', () => {
   assert.equal(fixture.capture.contracts[0]!.stage, 'proposed');
 });
 
+test('the Architect cannot draft a contract when the registry names another owner', () => {
+  const { capture, request } = new ProposalFixture();
+  const conflicting = {
+    ...capture,
+    contracts: capture.contracts.map((contract) => ({ ...contract, owner: 'service' })),
+  };
+  assert.throws(
+    () => prepareArchitectureProposal(conflicting, request),
+    /outside the approved scope.*contracts\/architecture.md/,
+  );
+});
+
 for (const path of [
   '../outside.md',
   '.arc/architecture/../outside.yaml',
@@ -133,7 +145,7 @@ test('unchanged content requests a justified no-change assessment', () => {
     () =>
       prepareArchitectureProposal(fixture.capture, {
         ...fixture.request,
-        changes: [{ path: 'contracts/service.md', content: original }],
+        changes: [{ path: 'contracts/architecture.md', content: original }],
       }),
     /no-change/,
   );

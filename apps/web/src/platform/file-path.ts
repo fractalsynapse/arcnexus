@@ -1,9 +1,9 @@
 import { createElement as h } from 'react';
-import { usePlanFile } from './plan-file-scope.js';
+import { useFileScope } from './file-scope.js';
 
 /** Identify the repository path above the file displays. */
 export function FilePath() {
-  const { detail, revisions } = usePlanFile();
+  const { detail, revisions } = useFileScope();
   const path = detail.value?.entry.path;
   return h(
     'div',

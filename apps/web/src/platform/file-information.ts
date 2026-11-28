@@ -1,15 +1,15 @@
 import { Fragment, createElement as h } from 'react';
 import { TopicPicker } from '../../../../packages/ui/src/index.js';
 import { guideName, type Guide, type GuideCollection } from './guide.js';
-import { usePlanFile } from './plan-file-scope.js';
+import { useFileScope } from './file-scope.js';
 import { useResource } from './resource.js';
 
 /** Display the selected revision and share its metadata draft with the editor. */
 export function FileInformation() {
-  const file = usePlanFile();
-  const { detail, project, editing, collection, revision } = file;
+  const file = useFileScope();
+  const { detail, project, editing, collection, revision, route } = file;
   const catalog = useResource<GuideCollection>(
-    editing && collection
+    editing && route?.phase === 'plan' && collection
       ? collection + '?' + new URLSearchParams({ revision: revision ?? '' })
       : undefined,
   );
@@ -17,6 +17,14 @@ export function FileInformation() {
   if (detail.error) return h('p', { role: 'alert' }, detail.error);
   if (!detail.value) return h('p', { role: 'status' }, 'Loading file information…');
   const { entry } = detail.value;
+  if (route?.phase === 'architect')
+    return h(
+      'div',
+      { className: 'arc-field' },
+      h('span', null, 'Name'),
+      h('strong', null, guideName(entry)),
+    );
+
   const topics = [...new Set(catalog.value?.entries.flatMap((item) => item.topics ?? []))].sort();
   return h(
     'div',
@@ -26,7 +34,7 @@ export function FileInformation() {
   );
 }
 
-type FileState = ReturnType<typeof usePlanFile>;
+type FileState = ReturnType<typeof useFileScope>;
 
 function MetadataInputs({ entry, file }: { entry: Guide; file: FileState }) {
   const { fields, editing, setFields } = file;

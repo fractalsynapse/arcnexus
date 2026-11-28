@@ -1,7 +1,8 @@
-import type { AgentInspection } from '../../architecture/src/index.js';
+import type { AgentInspection, TaskContext } from '../../architecture/src/index.js';
 import type { HostTask } from './index.js';
 import type { CodexObservation } from './codex-events.js';
 import { codex } from './codex.js';
+import { git } from './git.js';
 
 /** Correlate one real provider invocation with its complete request, events and measured duration. */
 export class NativeObservation {
@@ -13,6 +14,7 @@ export class NativeObservation {
   constructor(
     private readonly task: HostTask,
     private readonly view: AgentInspection,
+    input: TaskContext,
   ) {
     const request = task.store('native-request.json', JSON.stringify(view.request, null, 2));
     this.activation = task.artifact('codex.jsonl');
@@ -23,6 +25,9 @@ export class NativeObservation {
         activation: this.activation,
         request,
         stderr: this.stderr,
+        workspace:
+          task.branch && task.worktree ? git(task.worktree, 'rev-parse', 'HEAD') : undefined,
+        assignment: input.readOnly ? (input.milestone as { id?: string })?.id : undefined,
       },
     });
   }

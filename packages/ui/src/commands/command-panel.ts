@@ -1,7 +1,7 @@
 import { useSyncExternalStore, useState, useId, createElement as h } from 'react';
 import { Dialog } from '../controls/dialog.js';
 import { useMedia } from '../hooks/use-media.js';
-import type { CommandState, CommandBinding } from './command-binding.js';
+import type { CommandState, CommandBinding, Operation } from './command-binding.js';
 import { CommandActions } from './command-actions.js';
 import { Composer } from './composer.js';
 import { RoundMetrics } from './round-metrics.js';
@@ -10,11 +10,12 @@ import { RoundReadout } from './round-readout.js';
 export interface DockProps {
   binding: CommandBinding;
   workspace: string;
+  defaultOperation?: Operation;
 }
 
 /** Render the docked composer and round state from the injected command binding. */
-export function CommandPanel({ binding, workspace }: DockProps) {
-  const state = useSyncExternalStore(binding.subscribe, binding.getSnapshot);
+export function CommandPanel(dock: DockProps) {
+  const state = useSyncExternalStore(dock.binding.subscribe, dock.binding.getSnapshot);
   const mobile = useMedia('(max-width: 590px)');
   const [override, setOverride] = useState<boolean>();
   const [metrics, setMetrics] = useState(false);
@@ -27,12 +28,11 @@ export function CommandPanel({ binding, workspace }: DockProps) {
       'aria-label': 'Command controls',
       'data-collapsed': collapsed || undefined,
     },
-    h(DockControls, { body, collapsed, state, binding, workspace }),
+    h(DockControls, { ...dock, body, collapsed, state }),
     h(RoundReadout, {
       state,
       collapsed,
       body,
-      reconnect: state.canReconnect ? binding.reconnect : undefined,
       toggle: () => setOverride(!collapsed),
       showMetrics: () => setMetrics(true),
     }),
@@ -48,8 +48,7 @@ function DockControls({
   body,
   collapsed,
   state,
-  binding,
-  workspace,
+  ...dock
 }: DockProps & {
   body: string;
   collapsed: boolean;
@@ -59,10 +58,11 @@ function DockControls({
     h(
       'div',
       { id: body, hidden: collapsed, key: 'composer' },
-      h(Composer, { state, binding, workspace, key: state.scope }),
+      h(Composer, { ...dock, state, key: state.scope }),
     ),
     state.gate &&
       !state.gate.review &&
-      h(CommandActions, { state, binding, key: 'actions:' + state.scope }),
+      !state.gate.inTimeline &&
+      h(CommandActions, { state, binding: dock.binding, key: 'actions:' + state.scope }),
   ];
 }

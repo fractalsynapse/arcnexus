@@ -74,7 +74,7 @@ test('pending Architect approval resumes the exact proposal without another acto
       ],
     };
   });
-  await assert.rejects(fixture.assess(), /Architecture proposal/);
+  await assert.rejects(fixture.assess(), /Architecture proposal/i);
   const pending = fixture.parent
     .observations<{ architectureProposal?: { proposal: { id: string } } }>()
     .findLast(({ architectureProposal }) => architectureProposal)?.architectureProposal;
@@ -85,6 +85,35 @@ test('pending Architect approval resumes the exact proposal without another acto
   assert.equal(calls, 1);
   assert.equal(readFileSync(join(fixture.workspace, 'contract.md'), 'utf8'), fixture.original);
   fixture.parent.cleanup();
+});
+
+test('Architect retains revision feedback and approves only the successor batch', async (t) => {
+  const fixture = new AssessmentFixture(t);
+  let rationale = 'First invariant';
+  const gates: { id: string; baseline: string }[] = [];
+  t.mock.method(fixture.parent, 'activate', async () => ({
+    kind: 'proposal',
+    purpose: rationale,
+    consequences: [],
+    implementation: [],
+    changes: [{ path: 'contract.md', content: fixture.original + '\n' + rationale }],
+  }));
+  fixture.parent.ask = async (_prompt, _signal, source) => {
+    if (source?.review && 'baseline' in source.review && typeof source.review.baseline === 'string')
+      gates.push({ id: source.review.id, baseline: source.review.baseline });
+    return undefined;
+  };
+  await assert.rejects(fixture.assess(), /Architecture proposal/i);
+  const first = gates[0];
+  assert.ok(first, 'The host should open a structured architecture review');
+  rationale = 'Revised invariant';
+  fixture.parent.ask = async (_prompt, _signal, source) =>
+    source?.review?.id === first.id
+      ? JSON.stringify({ ...first, action: 'revise', feedback: rationale })
+      : 'approve';
+  const result = await fixture.assess();
+  assert.equal(result.kind, 'approved');
+  if (result.kind === 'approved') assert.notEqual(result.proposal.id, first.id);
 });
 
 test('repeated unchanged Architect diagnostics hold durably instead of spinning', async (t) => {
@@ -156,7 +185,7 @@ for (const kind of ['proposal', 'no-change'] as const) {
     fixture.respond(t, kind);
     await assert.rejects(
       fixture.architecture.propose(fixture.agent, task, undefined, signal),
-      /declared-audit|exited 37|Uncovered/,
+      /declared-audit|exit 37|Uncovered/,
     );
     assertFailedCaller(fixture, task);
   });

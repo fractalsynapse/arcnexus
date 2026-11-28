@@ -1,6 +1,6 @@
 import { architectInbox } from './architect-inbox.js';
 import { hostTask } from '../../execution/src/index.js';
-import type { DocumentationSettings } from '../../architecture/src/index.js';
+import type { ArchitectureDraft } from '../../architecture/src/file-draft.js';
 import type {
   TaskInput,
   TaskObserver,
@@ -21,27 +21,38 @@ export class ArchitectRun {
   ) {}
 
   /** Reconcile interrupted delivery first, otherwise assess and retain one exact human-reviewed batch. */
-  async execute(feedback?: string, documentation?: DocumentationSettings): Promise<TaskOutcome> {
+  async execute(
+    feedback?: string,
+    draft?: ArchitectureDraft,
+    continuation?: TaskInput['continuation'],
+  ): Promise<TaskOutcome> {
     const task = hostTask(this.session);
     const pending = task
       .observations<{ architectureDelivery?: string }>()
       .findLast(({ architectureDelivery }) => architectureDelivery)?.architectureDelivery;
+    if (
+      continuation &&
+      (task.taskID !== continuation.execution || pending !== continuation.proposal)
+    )
+      return {
+        kind: 'failed',
+        reason: 'The exact approved delivery checkpoint is unavailable.',
+        evidence: [],
+      };
+    task.note({ architectureExecution: { revision: task.capture.source.revision } });
     if (pending) return this.deliver(pending);
     if (!this.services.architecture) throw new Error('Architecture assessment is unavailable');
     this.observer.progress({
       phase: 'planning',
-      message: documentation
-        ? 'Preparing project documentation settings for review'
+      message: draft
+        ? 'Preparing the architecture draft for review'
         : 'Architect is assessing accepted direction and prior findings',
     });
-    return this.assess(feedback, documentation);
+    return this.assess(feedback, draft);
   }
 
   /** Resume the same Architect with complete supplier answers before reaching a guide decision. */
-  private async assess(
-    feedback?: string,
-    documentation?: DocumentationSettings,
-  ): Promise<TaskOutcome> {
+  private async assess(feedback?: string, draft?: ArchitectureDraft): Promise<TaskOutcome> {
     const task = hostTask(this.session);
     while (true) {
       this.signal.throwIfAborted();
@@ -49,7 +60,7 @@ export class ArchitectRun {
         this.session,
         feedback,
         this.signal,
-        documentation,
+        draft,
       );
       if (decision.kind === 'supplier') {
         const stopped = await architectInbox(this.session, decision, this.run);

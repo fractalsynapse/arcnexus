@@ -36,7 +36,7 @@ export async function openApi(data: Data, scope: DataScope) {
 function projectOperation(route: Route, definition: Definition) {
   const body = route.method && requestSchema(route, definition.input);
   return {
-    operationId: route.resource + '.' + route.operation,
+    operationId: operationId(route),
     parameters: parametersFor(route),
     ...(body && {
       requestBody: { required: true, content: { 'application/json': { schema: body } } },
@@ -49,19 +49,23 @@ function projectOperation(route: Route, definition: Definition) {
           ...(route.stream && { 'text/event-stream': { schema: string } }),
         },
       },
-      ...(route.resource === 'workflow-requests' &&
-        route.operation === 'answer' && {
-          422: {
-            description: 'Objective Markdown is invalid. The review remains open.',
-            content: {
-              'application/json': {
-                schema: { type: 'object', required: ['error'], properties: { error: string } },
-              },
-            },
-          },
-        }),
+      ...workflowRejection(route),
     },
   };
+}
+
+function workflowRejection({ resource, operation }: Route) {
+  if (resource !== 'workflow-requests' || !['answer', 'resume'].includes(operation)) return {};
+  const description =
+    operation === 'resume'
+      ? 'The failed delivery cannot resume. The response explains the next action.'
+      : 'Objective Markdown is invalid. The review remains open.';
+  const schema = { type: 'object', required: ['error'], properties: { error: string } };
+  return { 422: { description, content: { 'application/json': { schema } } } };
+}
+
+function operationId({ resource, operation, phase, parameter }: Route) {
+  return [resource, operation, phase && parameter ? phase : undefined].filter(Boolean).join('.');
 }
 
 function requestSchema(

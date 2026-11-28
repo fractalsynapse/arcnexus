@@ -9,6 +9,7 @@ import {
   markdownShortcutPlugin,
   markdownSourceEditorValue$,
   quotePlugin,
+  readOnly$,
   tablePlugin,
   thematicBreakPlugin,
   toolbarPlugin,
@@ -16,7 +17,7 @@ import {
   viewMode$,
   type CodeBlockEditorProps,
 } from '@mdxeditor/editor';
-import type { Realm } from '@mdxeditor/gurx';
+import { useCellValue, type Realm } from '@mdxeditor/gurx';
 import { createElement as h, type ChangeEvent, type ReactNode } from 'react';
 
 export type MarkdownMode = 'rich-text' | 'source';
@@ -45,11 +46,15 @@ export function markdownPlugins(mode: MarkdownMode, toolbarContents: () => React
 
 function MarkdownCode({ code, language }: CodeBlockEditorProps) {
   const { setCode } = useCodeBlockEditorContext();
+  const readOnly = useCellValue(readOnly$);
   return h('textarea', {
     className: 'arc-mdx-code',
     'aria-label': language ? language + ' code block' : 'Code block',
     value: code,
-    onChange: (event: ChangeEvent<HTMLTextAreaElement>) => setCode(event.currentTarget.value),
+    readOnly,
+    onChange: readOnly
+      ? undefined
+      : (event: ChangeEvent<HTMLTextAreaElement>) => setCode(event.currentTarget.value),
   });
 }
 

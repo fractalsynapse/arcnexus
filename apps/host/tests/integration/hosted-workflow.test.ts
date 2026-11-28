@@ -1,72 +1,27 @@
-import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
-import test, { type TestContext } from 'node:test';
-import { Context } from 'cordis';
+import test from 'node:test';
 import { Client } from 'pg';
-import { agentPlugin } from '../../../../packages/agent/src/index.js';
-import { architecturePlugin } from '../../../../packages/architecture/src/index.js';
-import { teamPlugin } from '../../../../packages/team/src/index.js';
+import { dispatchWorkflow, workflowReceipt } from '../../../../packages/commands/src/index.js';
 import {
-  commandsPlugin,
-  dispatchWorkflow,
-  hostedCommandsDataPlugin,
-  workflowReceipt,
-} from '../../../../packages/commands/src/index.js';
-import {
-  Coordination,
   hostedProjectCoordination,
   readImportedTimeline,
   WorkflowRequests,
 } from '../../../../packages/coordination/src/index.js';
-import { RoundConsumptionFixture } from '../../../../packages/execution/tests/fixtures/round-consumption.js';
-import { dataPlugin } from '../../../../packages/data/src/index.js';
-import { apiPlugin } from '../../../api/src/index.js';
-import { databaseSetupPlugin } from '../../../db/src/index.js';
-import { operatorMcpPlugin } from '../../../mcp/src/index.js';
-import { hostedHostPlugin, runHostedRequest } from '../../src/index.js';
+import { runHostedRequest } from '../../src/index.js';
+import {
+  commandClient,
+  commands,
+  connectionString,
+  fixture,
+  gateway,
+  type Api,
+} from '../fixtures/hosted-workflow.js';
 import type { ObjectiveReview } from '../../../../packages/planner/src/objective-review.js';
 
 export const suite = { owner: 'host-app', level: 'integration', tags: ['postgresql'] } as const;
 
-const connectionString = process.env.ARC_TEST_DATABASE_URL;
 const command = { command: 'refine', rounds: '1' } as const;
-
-async function fixture(t: TestContext) {
-  const project = new RoundConsumptionFixture(
-    t,
-    'https://github.com/example/' + randomUUID() + '.git',
-  );
-  const { remote, revision } = project.architecture.capture(project.root).source;
-  const sqlite = new Coordination(project.storage);
-  const seed = sqlite.admit(remote, 'Fixture admission');
-  assert.ok('record' in seed);
-  seed.finish({ kind: 'satisfied' });
-  seed.close();
-  const database = new Client({ connectionString });
-  await database.connect();
-  t.after(() => database.end());
-  const setup = new Context();
-  await setup.use(databaseSetupPlugin(database));
-  await setup.databaseSetup.migrate();
-  await setup.databaseSetup.cutover(project.storage, remote);
-  return { database, remote, revision, project };
-}
-
-async function commands(project: RoundConsumptionFixture, remote: string) {
-  const host = new Context();
-  for (const plugin of [teamPlugin, architecturePlugin, agentPlugin]) await host.use(plugin);
-  await host.use(
-    hostedHostPlugin(project.storage, {
-      project: remote,
-      worker: 'isolated-host',
-      connectionString: connectionString!,
-    }),
-  );
-  await host.use(commandsPlugin);
-  return host.commands;
-}
 
 test(
   'the actual Host resumes a held refinement through its PostgreSQL journal',
@@ -145,8 +100,6 @@ test(
     assert.equal(completed.execution, held.execution);
   },
 );
-
-type Api = (request: Request) => Promise<Response>;
 
 test(
   'an invalid objective edit leaves the review open and returns its diagnostic',
@@ -228,16 +181,6 @@ async function verifyContract(api: Api) {
   ]);
 }
 
-function commandClient(api: Api) {
-  return (path: string, method = 'GET', body?: object) =>
-    api(
-      new Request('http://arc.local/projects/fixture/commands' + path, {
-        method,
-        body: body && JSON.stringify(body),
-      }),
-    );
-}
-
 test(
   'project documentation settings use the normal exact architecture review gate',
   { skip: !connectionString },
@@ -273,6 +216,41 @@ test(
 async function declineSettings(call: ReturnType<typeof commandClient>, id: string, gate: string) {
   assert.equal((await call('/' + id + '/answer', 'POST', { gate, answer: 'skip' })).status, 202);
 }
+
+test(
+  'hosted Architect accepts revision feedback for the retained staging baseline',
+  { skip: !connectionString },
+  async (t) => {
+    const { database, remote, revision } = await fixture(t);
+    const requests = new WorkflowRequests(database);
+    const { api } = await gateway(t, requests, remote, revision);
+    const call = commandClient(api);
+    const owner = { remote, revision, worker: 'isolated-host' };
+    const id = randomUUID();
+    const execution = randomUUID();
+    const review = { kind: 'architecture', id: 'batch', baseline: 'b'.repeat(40) } as const;
+    const gate = { id: 'held-gate', question: 'Review architecture proposal', review };
+    const request = { command: 'architecture_update' };
+    assert.equal((await call('', 'POST', { id, request })).status, 202);
+    assert.equal((await requests.claim(owner))?.id, id);
+    await requests.bind(owner, id, execution);
+    await requests.settle(owner, id, { kind: 'blocked' }, gate);
+    const decide = (baseline: string) =>
+      JSON.stringify({
+        action: 'revise',
+        id: review.id,
+        baseline,
+        feedback: 'Cover all operations.',
+      });
+    const answer = (decision: string) =>
+      call('/' + id + '/answer', 'POST', { gate: gate.id, answer: decision });
+    assert.equal((await answer(decide(revision))).status, 409);
+    const accepted = await answer(decide(review.baseline));
+    assert.equal(accepted.status, 202);
+    assert.equal(workflowReceipt.parse(await accepted.json()).execution, execution);
+    assert.equal((await requests.claim(owner))?.reply, decide(review.baseline));
+  },
+);
 
 test(
   'a queued Plan retains its folder selection across retries',
@@ -327,32 +305,6 @@ test(
     assert.match(JSON.stringify(replay.events), /Hosted writer exited/);
   },
 );
-
-async function gateway(
-  t: TestContext,
-  requests: WorkflowRequests,
-  remote: string,
-  revision: string,
-) {
-  const context = new Context();
-  await context.use(dataPlugin(({ scope }) => scope.project === 'fixture'));
-  await context.use(hostedCommandsDataPlugin(requests, async () => ({ remote, revision })));
-  await context.use(
-    apiPlugin(
-      (_request, project) => ({ project, principal: 'isolated-operator' }),
-      undefined,
-      (_scope, signal) => requests.watchReceipts(remote, signal),
-    ),
-  );
-  await context.use(operatorMcpPlugin);
-  const server = context.operatorMcp({ project: 'fixture', principal: 'isolated-operator' });
-  const client = new McpClient({ name: 'isolated-operator', version: '1' });
-  const [caller, transport] = InMemoryTransport.createLinkedPair();
-  await server.connect(transport);
-  await client.connect(caller);
-  t.after(() => Promise.all([server.close(), client.close()]));
-  return { api: context.api, mcp: client };
-}
 
 test(
   'a stopped bare Run finishes the original round from its durable aggregate',

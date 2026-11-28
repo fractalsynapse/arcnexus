@@ -2,12 +2,12 @@ import { createElement as h } from 'react';
 import { CheckboxField, DialogButton, Tooltip } from '../../../../packages/ui/src/index.js';
 import type { WebCommands } from '../plugins/command-binding-plugin.js';
 import { ActiveProject } from './active-project.js';
-import { usePlanFile } from './plan-file-scope.js';
-import { SaveGuide } from './save-guide.js';
+import { useFileScope } from './file-scope.js';
+import { SaveFile } from './save-file.js';
 
 /** Keep file actions in the same heading area as the active project. */
 export function FileContext({ binding }: { binding: WebCommands }) {
-  const file = usePlanFile();
+  const file = useFileScope();
   return h(
     'div',
     { className: 'arc-platform-inline' },
@@ -17,13 +17,7 @@ export function FileContext({ binding }: { binding: WebCommands }) {
 }
 
 function FileActions({ binding }: { binding: WebCommands }) {
-  const { canEdit, detail, editing, edit, route } = usePlanFile();
-  const checkbox = h(CheckboxField, {
-    label: 'Edit',
-    checked: editing,
-    disabled: !detail.value || !canEdit,
-    onChange: edit,
-  });
+  const { editing, route } = useFileScope();
   return h(
     'div',
     { className: 'arc-platform-inline' },
@@ -33,16 +27,24 @@ function FileActions({ binding }: { binding: WebCommands }) {
         title: 'Progress',
         children: h('p', null, 'A verified measure is required to display goal progress.'),
       }),
-    canEdit
-      ? checkbox
-      : h(
-          Tooltip,
-          {
-            label: 'Historical revisions are read-only. Select Latest revision to edit.',
-            focusAnchor: true,
-          },
-          checkbox,
-        ),
-    editing && h(SaveGuide, { binding }),
+    h(EditFile),
+    editing && h(SaveFile, { binding }),
   );
+}
+
+function EditFile() {
+  const { canEdit, detail, editing, edit, revisionPending, revisions } = useFileScope();
+  const checkbox = h(CheckboxField, {
+    label: 'Edit',
+    checked: editing,
+    disabled: !detail.value || !canEdit,
+    onChange: edit,
+  });
+  if (canEdit) return checkbox;
+  const label = revisionPending
+    ? 'Checking for the latest project revision.'
+    : revisions.latest.error
+      ? 'This file is unavailable at the current project revision.'
+      : 'Historical revisions are read-only. Select Latest revision to edit.';
+  return h(Tooltip, { label, focusAnchor: true }, checkbox);
 }

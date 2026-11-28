@@ -6,11 +6,11 @@ import {
   WorkspaceLink,
 } from '../../../../packages/ui/src/index.js';
 import { guideType } from './guide.js';
-import { usePlanFile } from './plan-file-scope.js';
+import { useFileScope } from './file-scope.js';
 
 /** Identify the file route and expose recorded Git information on demand. */
 export function FileBreadcrumbs() {
-  const { route, revision, fileRevision, project } = usePlanFile();
+  const { route, revision, fileRevision, project } = useFileScope();
   if (!route) return null;
   return h(
     'div',
@@ -18,7 +18,11 @@ export function FileBreadcrumbs() {
     h(
       'nav',
       { 'aria-label': 'Breadcrumb' },
-      h(WorkspaceLink, { href: '/plan/' }, 'Plan'),
+      h(
+        WorkspaceLink,
+        { href: '/' + route.phase + '/' },
+        route.phase === 'plan' ? 'Plan' : 'Architect',
+      ),
       h('span', { 'aria-hidden': true }, ' / '),
       h('span', { 'aria-current': 'page' }, guideType(route.kind)),
     ),

@@ -9,6 +9,7 @@ import {
 } from '../../architecture/src/index.js';
 import type { HostTask } from './index.js';
 import { InvalidCodexResponse } from './codex.js';
+import { requireActivityVerification } from './steward-check.js';
 
 type InboxTask = Pick<HostTask, 'capture' | 'taskID' | 'note' | 'observations' | 'store'> &
   Partial<Pick<HostTask, 'config'>>;
@@ -42,7 +43,7 @@ interface Observation {
 export class ResearchInbox {
   /** Bind the inbox to the captured task and its existing sequential invoker. */
   constructor(
-    private readonly task: InboxTask,
+    private readonly task: HostTask,
     private readonly invoke: Invoke,
     private readonly signal: AbortSignal,
   ) {}
@@ -107,12 +108,12 @@ export class ResearchInbox {
     while (true) {
       this.signal.throwIfAborted();
       try {
-        const response = await this.invoke(
-          { component, activity: 'research' },
-          researchInput(request, data, diagnostic),
-        );
+        const selection = { component, activity: 'research' };
+        const response = await this.invoke(selection, researchInput(request, data, diagnostic));
         this.signal.throwIfAborted();
-        return decodeReport(response);
+        const report = decodeReport(response);
+        await requireActivityVerification(this.task, selection, this.signal, 'repair');
+        return report;
       } catch (error) {
         this.signal.throwIfAborted();
         if (!(error instanceof InvalidAgentResponse)) throw error;

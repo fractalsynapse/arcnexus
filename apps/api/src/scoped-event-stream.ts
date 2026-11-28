@@ -1,11 +1,13 @@
 import type { TimelineChanges } from '../../../packages/coordination/src/index.js';
 import type { DataScope } from '../../../packages/data/src/index.js';
+import {
+  acceptsServerEvents,
+  eventTrace,
+  eventTraceHeader,
+} from '../../../packages/foundation/src/server-event-log.js';
 
 export function acceptsEvents(request: Request) {
-  return request.headers
-    .get('accept')
-    ?.split(',')
-    .some((value) => value.split(';')[0]?.trim() === 'text/event-stream');
+  return acceptsServerEvents(request.headers.get('accept'));
 }
 
 /** Subscribe before reading so the stream can observe any committed change during the first read. */
@@ -13,14 +15,22 @@ export async function scopedEventStream(
   request: Request,
   scope: DataScope,
   changes: TimelineChanges,
-  read: () => Promise<string>,
+  read: (change?: unknown) => Promise<string>,
 ) {
   const lifetime = new AbortController();
   const signal = AbortSignal.any([lifetime.signal, request.signal]);
   try {
     const iterator = await changes(scope, signal);
     const initial = await read();
-    return new Response(eventBody(iterator, initial, read, lifetime), {
+    const trace = eventTrace(
+      'api',
+      new URL(request.url).pathname,
+      request.headers.get(eventTraceHeader),
+    );
+    const logFailure = (error: unknown) => {
+      if (!signal.aborted) trace.record('subscription-failed', error);
+    };
+    return new Response(eventBody(iterator, initial, read, lifetime, logFailure), {
       headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' },
     });
   } catch (error) {
@@ -32,8 +42,9 @@ export async function scopedEventStream(
 function eventBody(
   iterator: AsyncIterator<unknown>,
   initial: string,
-  read: () => Promise<string>,
+  read: (change?: unknown) => Promise<string>,
   lifetime: AbortController,
+  logFailure: (error: unknown) => void,
 ) {
   const encoder = new TextEncoder();
   return new ReadableStream<Uint8Array>({
@@ -42,19 +53,18 @@ function eventBody(
     },
     async pull(stream) {
       try {
-        if ((await iterator.next()).done) {
-          stream.close();
+        const change = await iterator.next();
+        if (change.done) {
           lifetime.abort();
-          return;
+          return stream.close();
         }
-        stream.enqueue(encoder.encode((await read()) || ': observed\n\n'));
+        stream.enqueue(encoder.encode((await read(change.value)) || ': observed\n\n'));
       } catch (error) {
+        logFailure(error);
         lifetime.abort();
         stream.error(error);
       }
     },
-    cancel() {
-      lifetime.abort();
-    },
+    cancel: () => lifetime.abort(),
   });
 }
