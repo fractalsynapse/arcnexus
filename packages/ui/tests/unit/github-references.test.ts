@@ -63,3 +63,13 @@ test('raw GitHub file links preserve exact paths, query parameters and line rang
   const markdown = renderMarkdown(`\`\`\`text\n${href}\n\`\`\``, { remote, breaks: true });
   assert.ok(markdown.includes('href="' + href + '"'));
 });
+
+test('malformed GitHub-looking paths remain visible without crashing the renderer', () => {
+  const url = 'https://github.com/fixture/../commit/' + commit;
+  assert.deepEqual(githubMessageReferences(url, remote), [{ text: url }]);
+  assert.ok(renderMarkdown(url, { remote, breaks: true }).includes(url));
+  assert.deepEqual(
+    githubMessageReferences(url.replace('/commit/', '/blob/') + '/guide.md', remote),
+    [{ text: url.replace('/commit/', '/blob/') + '/guide.md' }],
+  );
+});

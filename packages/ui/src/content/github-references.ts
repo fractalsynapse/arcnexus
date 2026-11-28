@@ -1,6 +1,10 @@
 const objectId = '(?:[a-f0-9]{64}|[a-f0-9]{40})';
 const urlTail = '[^\\s<>"\\x27\\x60]+';
 const githubUrl = `https://github\\.com/[\\w.-]+/[\\w.-]+/(?:commit/${objectId}(?![\\w/-])(?:[?#]${urlTail})?|blob/${objectId}/${urlTail})`;
+const githubPath = new RegExp(
+  `^/[\\w.-]+/[\\w.-]+/(?:commit/(${objectId})|blob/${objectId}/(.+))$`,
+  'i',
+);
 const quotedId = '[`]?\\b(' + objectId + ')\\b[`]?';
 const gitLabel =
   '(?:(?:commit|checkpoint|revision|baseline)(?:[ \\t]+(?:hash|ID|SHA(?:-256)?))?|Git[ \\t]+(?:ref(?:erence)?|SHA(?:-256)?))';
@@ -73,8 +77,10 @@ export function displayMessageText(text: string) {
 }
 
 function explicitReference(url: string): ReferencePart {
-  const [, , , , revision, ...path] = new URL(url).pathname.split('/');
-  return { href: url, text: path.join('/') || shortCommit(revision!) };
+  const match = URL.parse(url)?.pathname.match(githubPath);
+  if (!match) return { text: url };
+  const [, revision, path] = match;
+  return { href: url, text: path ?? shortCommit(revision!) };
 }
 
 /** Leave punctuation surrounding a raw URL in the surrounding prose. */
