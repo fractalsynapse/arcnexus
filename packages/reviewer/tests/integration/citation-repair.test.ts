@@ -67,6 +67,7 @@ class CitationScenario {
         revision: 'captured',
         remote: 'https://example.com/citation-repair.git',
       },
+      components: {},
       project: {
         verifier: { component: 'reviewer', activity: 'assessment' },
         checks: { acceptance: ['fixture'] },

@@ -1,39 +1,78 @@
-import { useRef, useId, useEffect, createElement as h } from 'react';
+import { useRef, useId, useEffect, useState, createElement as h } from 'react';
 import type { ReactNode, SyntheticEvent } from 'react';
 import { Button } from './button.js';
+import { ExpansionButton } from './expansion-button.js';
 
 interface DialogProps {
   title: string;
   open: boolean;
   onClose: () => void;
   children?: ReactNode;
+  fullscreen?: boolean;
+  expandable?: boolean;
 }
 
 /** Put all shell dialogs in the browser modal layer and return focus to their opener. */
-export function Dialog({ title, open, onClose, children }: DialogProps) {
-  const dialog = useRef<HTMLDialogElement>(null);
+export function Dialog({ title, open, onClose, children, fullscreen, expandable }: DialogProps) {
+  const dialog = useModalDialog(open);
   const heading = useId();
-  useEffect(() => {
-    const element = dialog.current;
-    if (open && !element?.open) element?.showModal();
-    if (!open && element?.open) element.close();
-  }, [open]);
+  const [expanded, expand] = useState(false);
   return h(
     'dialog',
     {
       ref: dialog,
       className: 'arc-dialog',
+      'data-fullscreen': fullscreen || expanded || undefined,
       'aria-labelledby': heading,
       onClose: (event: SyntheticEvent<HTMLDialogElement>) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target !== event.currentTarget) return;
+        expand(false);
+        onClose();
       },
     },
+    h(DialogHeader, {
+      title,
+      heading,
+      expanded,
+      toggle: expandable && !fullscreen ? () => expand(!expanded) : undefined,
+      close: () => dialog.current?.close(),
+    }),
+    open && h('div', { className: 'arc-dialog-body' }, children),
+  );
+}
+
+function useModalDialog(open: boolean) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const element = dialog.current;
+    if (open && !element?.open) element?.showModal();
+    if (!open && element?.open) element.close();
+  }, [open]);
+  return dialog;
+}
+
+function DialogHeader({
+  title,
+  heading,
+  expanded,
+  toggle,
+  close,
+}: {
+  title: string;
+  heading: string;
+  expanded: boolean;
+  toggle?: () => void;
+  close: () => void;
+}) {
+  return h(
+    'div',
+    { className: 'arc-dialog-header' },
+    h('h2', { id: heading }, title),
     h(
       'div',
-      { className: 'arc-dialog-header' },
-      h('h2', { id: heading }, title),
-      h(Button, { onClick: () => dialog.current?.close() }, 'Close'),
+      { className: 'arc-dialog-actions' },
+      toggle && h(ExpansionButton, { label: 'dialog', expanded, onClick: toggle }),
+      h(Button, { onClick: close }, 'Close'),
     ),
-    open && h('div', { className: 'arc-dialog-body' }, children),
   );
 }

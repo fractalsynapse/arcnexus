@@ -9,6 +9,7 @@ export type VerifiedRepository = { revision: string; credential?: string };
 export type VerifyRepository = (
   repository: ImportProject,
   operator: string,
+  currentRevision?: string,
 ) => Promise<VerifiedRepository>;
 
 /** Preserve verified project identities independently of their selection lifecycle. */
@@ -110,6 +111,7 @@ export class Catalog {
     const verified = await this.verify(
       { remote: project.remote, credential: project.credential ?? undefined },
       operator,
+      expectedRevision,
     );
     const revision = revisionSchema.parse(verified.revision);
     const saved = await this.database.query<Project>(

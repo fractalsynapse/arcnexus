@@ -1,0 +1,12 @@
+diff --git a/.arc/architecture/components/reviewer.yaml b/.arc/architecture/components/reviewer.yaml
+--- a/.arc/architecture/components/reviewer.yaml
++++ b/.arc/architecture/components/reviewer.yaml
+@@ -509,7 +509,7 @@
+ 
+         Ask for optional research through the mapped request only when a named external uncertainty affects judgment. Resume with the complete report and answer; research is not mandatory and cannot substitute for direct candidate evidence. Preserve observations when the source changes, evaluating only evidence applicable to this candidate.
+ 
+-        This assessment is read-only and independent: no candidate edits, check execution, PR approval or publication. Derive reusable lessons from actual findings in the appropriate learning path, not results embedded in goals. A no-change candidate still needs the supplied acceptance to be assessed, and unavailable evidence cannot be invented as success.
++        Keep this assessment read-only and independent. Only call confined check operations mapped to this activity. Use the host’s candidate checklist and retained results for required verification. Candidate edits, PR approval and publication are outside this activity. Derive reusable lessons from actual findings in the appropriate learning path, not results embedded in goals. A no-change candidate still needs the supplied acceptance to be assessed, and unavailable evidence cannot be invented as success.
+     operations:
+       - read-file
+       - list-files

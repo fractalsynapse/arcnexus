@@ -1,6 +1,8 @@
+import type { ArchitectureFileDraft } from '../../../../packages/architecture/src/file-draft.js';
 import { Subscriptions } from '../../../../packages/ui/src/index.js';
 import type { Context } from 'cordis';
 import {
+  architectureResumePath,
   workflowReceipt,
   type CurrentWorkflow,
 } from '../../../../packages/commands/src/browser.js';
@@ -65,14 +67,18 @@ class PlatformCommands implements CommandBinding {
   /** Notify consumers only through the selected scope's binding. */
   subscribe = this.subscriptions.subscribe;
 
-  /** Rediscover current permissions and any held approval after an interruption. */
-  reconnect = () => this.connect(true);
-
   /** Send the selected dock instruction using the Commands owner's request variants. */
   submit = (input: CommandRequest) => this.submitWorkflow(launch(input));
 
+  /** Resume a selected Architect execution using the original server-retained request. */
+  resumeArchitect = (execution: string, id: string) =>
+    this.mutate(architectureResumePath(execution), { id });
+
   /** Submit the operator's exact revision-bound guide draft through the shared command receipt. */
   saveGuide = (draft: GuideDraft) => this.submitWorkflow({ command: 'task_plan', draft });
+
+  saveArchitecture = (draft: ArchitectureFileDraft) =>
+    this.submitWorkflow({ command: 'architecture_update', draft });
 
   /** Start one refinement round, matching the foreground default. */
   refine = () => this.submitWorkflow({ command: 'refine', rounds: '1' });
@@ -126,16 +132,21 @@ class PlatformCommands implements CommandBinding {
 
   /** Apply only receipt snapshots belonging to the current stream. */
   private listen(scope: Connection) {
-    const disconnected = () => {
-      if (this.connection !== scope || scope.abort.signal.aborted) return;
-      this.publish({ ...this.snapshot, canReconnect: true });
-    };
-    void followCommands(this.platform.gateway, scope.base, scope.abort.signal, (value) => {
-      if (this.connection !== scope) return;
-      scope.updates += 1;
-      this.current = value;
-      this.publish(dockState(value, scope.id));
-    }).then(disconnected, disconnected);
+    followCommands(
+      this.platform.gateway,
+      scope.base,
+      scope.abort.signal,
+      (connected) => {
+        if (this.connection === scope && !scope.abort.signal.aborted)
+          this.publish({ ...this.snapshot, disconnected: !connected });
+      },
+      (value) => {
+        if (this.connection !== scope) return;
+        scope.updates += 1;
+        this.current = value;
+        this.publish(dockState(value, scope.id));
+      },
+    );
   }
 
   /** Post to the captured scope and keep a newer streamed receipt if it already arrived. */
@@ -149,7 +160,7 @@ class PlatformCommands implements CommandBinding {
     this.current = { ...this.current, receipt: response };
     this.publish({
       ...dockState(this.current, scope.id),
-      canReconnect: this.snapshot.canReconnect,
+      disconnected: this.snapshot.disconnected,
     });
   }
 
@@ -168,7 +179,7 @@ class PlatformCommands implements CommandBinding {
         error instanceof GatewayFailure &&
         [403, 409].includes(error.status)
       )
-        this.reconnect();
+        this.connect(true);
       throw error;
     }
   }

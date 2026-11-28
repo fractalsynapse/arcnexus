@@ -22,6 +22,15 @@ export function resolveOperation(
   return new OperationResolution(capture, id, owner, activity).resolve();
 }
 
+/** Keep operation category authorization identical for inspection and host execution. */
+export function assertOperationCategory(
+  { id, category }: Capture['operations'][string],
+  profile: Capture['profiles'][string],
+) {
+  if (!profile.operationCategories.includes(category))
+    throw new Error(`Operation ${id} is outside profile ${profile.id} categories`);
+}
+
 /** Assemble one operation binding while retaining the authored source of every resolved parameter. */
 class OperationResolution {
   private readonly values: Record<string, ParameterValue> = Object.create(null);

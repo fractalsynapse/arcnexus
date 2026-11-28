@@ -39,9 +39,10 @@ export function browserPlatformPlugin({ transport, project }: PlatformOptions = 
   return {
     /** Isolate gateway access, project selection and replay state to a mounted application. */
     apply(context: Context) {
+      const gateway = new GatewayClient(transport);
       context.provide('webPlatform', {
-        gateway: new GatewayClient(transport),
-        session: new ProjectSession(project),
+        gateway,
+        session: new ProjectSession(gateway, project),
         timelines: new Map(),
       } satisfies BrowserPlatform);
     },

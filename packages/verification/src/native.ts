@@ -1,6 +1,11 @@
 import type { Agent } from '../../agent/src/index.js';
 import type { Plan } from '../../direction/src/index.js';
-import { hostTask, type HostTask } from '../../execution/src/index.js';
+import {
+  activityVerificationIDs,
+  checkMatches,
+  hostTask,
+  type HostTask,
+} from '../../execution/src/index.js';
 import { assess } from '../../reviewer/src/index.js';
 import type { TaskSession } from '../../workflow/src/index.js';
 import type { Candidate, Verdict } from './index.js';
@@ -15,13 +20,19 @@ export async function verify(
   signal: AbortSignal,
 ): Promise<Verdict> {
   const task = hostTask(session);
-  const checks = await runChecks(task, signal);
+  const { checks, blockedActivity } = await runChecks(task, signal);
+  const failure = requiredCheckFailure(checks);
   const assessed = {
     ...candidate,
     verification: verificationIdentity(session, plan, candidate, checks),
   };
   task.note({ verification: { identity: assessed.verification, checks } });
-  const failure = requiredCheckFailure(checks);
+  if (blockedActivity)
+    return {
+      kind: 'blocked',
+      reason: `Required Reviewer check ${blockedActivity.id} did not pass`,
+      evidence: [blockedActivity.log],
+    };
   if (failure && checks.some(({ status }) => typeof status !== 'number')) return failure;
   const verdict = await assess(agent, session, plan, assessed, checks, signal);
   return verdict.kind === 'accepted' && failure ? failure : verdict;
@@ -29,15 +40,26 @@ export async function verify(
 
 type VerifiedCheck = Awaited<ReturnType<HostTask['check']>>;
 
-/** Run the captured checklist once, retaining the exact failure or unavailable result. */
+/** Combine captured project acceptance and the independent activity in one checklist. */
 async function runChecks(task: HostTask, signal: AbortSignal) {
+  const { project } = task.capture;
+  const scope = {
+    owner: project.verifier.component,
+    activity: project.verifier.activity,
+    expected: 'pass' as const,
+  };
+  const requests = [
+    ...(project.checks?.acceptance ?? []).map((id) => ({ id, scope: undefined })),
+    ...activityVerificationIDs(task.capture, scope).map((id) => ({ id, scope })),
+  ];
   const checks: VerifiedCheck[] = [];
-  for (const id of task.capture.project.checks?.acceptance ?? []) {
-    const result = await task.check(id, signal);
+  for (const request of requests) {
+    const result = await task.check(request.id, signal, request.scope);
     checks.push(result);
+    if (request.scope && !checkMatches(result)) return { checks, blockedActivity: result };
     if (result.status === null || result.status === 'not-applicable') break;
   }
-  return checks;
+  return { checks };
 }
 
 /** Keep unavailable, skipped, failed and invalid-scope evidence from authorizing acceptance. */
@@ -49,7 +71,7 @@ function requiredCheckFailure(checks: readonly VerifiedCheck[]): Verdict | undef
       reason: `Required check ${unavailable.id} is unavailable`,
       evidence: [unavailable.log],
     };
-  const failed = checks.filter((result) => result.status !== 0 || result.diagnostic);
+  const failed = checks.filter((result) => !checkMatches(result));
   if (failed.length)
     return {
       kind: 'blocked',

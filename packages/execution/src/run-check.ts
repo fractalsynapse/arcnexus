@@ -4,14 +4,14 @@ import { check, checkCommand, ownerTestInapplicability, type CheckResult } from 
 import { checkInput, reusableCheck } from './check-cache.js';
 import { CheckDependencies } from './dependencies.js';
 import type { HostTask } from './index.js';
-import type { StewardScope } from './steward-check.js';
+import type { CheckScope } from './check.js';
 
 /** Validate authority, prepare actual inputs, then reuse or execute the same declared check. */
 export async function runCheck(
   task: HostTask,
   id: string,
   signal: AbortSignal,
-  scope?: StewardScope<string>,
+  scope?: CheckScope,
 ) {
   signal.throwIfAborted();
   const worktree = task.worktree;
@@ -39,7 +39,7 @@ function prerequisiteFailure(
   task: HostTask,
   id: string,
   failure: CheckResult,
-  scope?: StewardScope<string>,
+  scope?: CheckScope,
 ): CheckResult {
   const result: CheckResult = {
     ...failure,
@@ -56,7 +56,7 @@ async function executeCheck(
   task: HostTask,
   id: string,
   signal: AbortSignal,
-  scope?: StewardScope<string>,
+  scope?: CheckScope,
   input?: string,
   dependencies?: string,
 ) {

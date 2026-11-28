@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { git } from './source.js';
+import { readGit as git } from '../../foundation/src/index.js';
 import { load, readProject, type Component } from './catalog.js';
 import { ownershipFindings, type OwnershipFinding } from './ownership.js';
 

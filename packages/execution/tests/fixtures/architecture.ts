@@ -28,7 +28,7 @@ export class ArchitectureFixture {
 
   private readonly contract = {
     id: 'service',
-    owner: 'service',
+    owner: 'architecture',
     stage: 'locked',
     file: 'contract.md',
     digest: textDigest(this.original),
@@ -148,8 +148,8 @@ export class ArchitectureFixture {
       },
       contracts: [entry],
       components: {
-        service: {
-          id: 'service',
+        architecture: {
+          id: 'architecture',
           owns: ['contract.md'],
           activities: { review: { profile: 'profile' } },
         },

@@ -9,6 +9,10 @@
   justify-content: center;
   gap: 4px;
 }
+.arc-tabs-divided > .arc-tab-list {
+  border-block-end: 1px solid var(--line);
+  padding-block-end: 6px;
+}
 .arc-tab-list .arc-tab {
   padding-inline: 8px;
   background: transparent;

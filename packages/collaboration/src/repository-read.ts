@@ -15,6 +15,20 @@ export function githubReadHeaders(token: string) {
   };
 }
 
+export function branchHeadArguments(remote: string, branch: string) {
+  return ['ls-remote', '--heads', '--', remote, 'refs/heads/' + branch];
+}
+
+export function observedBranchHead(output: string, branch: string) {
+  return output
+    .trim()
+    .split('\n')
+    .map((line) => line.split('\t'))
+    .find(
+      ([revision, ref]) => ref === 'refs/heads/' + branch && /^[a-f0-9]{40}$/.test(revision ?? ''),
+    )?.[0];
+}
+
 /** Verify exact GitHub source using a repository-scoped read credential. */
 export async function verifyBoundCommit(remote: string, revision: string, binding: ReadBinding) {
   const target = githubRepository(remote);

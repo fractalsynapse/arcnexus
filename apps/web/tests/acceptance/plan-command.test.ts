@@ -159,9 +159,7 @@ test('the composer stops its active receipt and restores Send after cancellation
   await page.goto(application.url);
   await selectProject(page);
   const send = page.getByRole('button', { name: 'Send', exact: true });
-  const footer = page.getByRole('contentinfo', { name: 'Command controls' });
-  await footer.getByRole('button', { name: 'Reconnect command updates', exact: true }).waitFor();
-  assert.equal(await footer.getByText('Command updates disconnected.').count(), 0);
+  await send.waitFor();
   await send.click();
   await page.getByRole('button', { name: 'Stop Plan', exact: true }).click();
   await send.waitFor();
@@ -337,6 +335,12 @@ async function assertObjectiveWording(dialog: Locator) {
   await dialog.getByText('Practice recovery and measure downtime.').waitFor();
   const feedback = dialog.getByLabel('Feedback for a revised proposal');
   const revisions = dialog.getByRole('button', { name: 'Review revisions' });
+  assert.deepEqual(
+    await dialog
+      .getByRole('button', { name: /^(Decline batch|Review revisions|Approve selected)$/ })
+      .allTextContents(),
+    ['Decline batch', 'Review revisions', 'Approve selected'],
+  );
   assert.equal(await revisions.isEnabled(), false);
   await feedback.fill('Explain how the review is measured.');
   assert.equal(await revisions.isEnabled(), true);

@@ -4,6 +4,7 @@ import {
   Clarifications,
   editFingerprint,
   hostTask,
+  requireActivityVerification,
   reconcileCheckpoint,
   saveCheckpoint,
   type CheckedEdit,
@@ -217,7 +218,7 @@ export class Planner {
     return generatePlannerResponse(task, signal, async (diagnostic) => {
       const input = { ...data, assignment: { ...data.assignment, diagnostic } };
       const reply = await task.activate(this.agent, selection, input, signal);
-      return validatePlannerResponse(() =>
+      const result = validatePlannerResponse(() =>
         decodeProposal(
           reply,
           task.capture,
@@ -226,6 +227,8 @@ export class Planner {
           data.assignment.verifiedRun,
         ),
       );
+      await requireActivityVerification(task, selection, signal, 'repair');
+      return result;
     });
   }
 }

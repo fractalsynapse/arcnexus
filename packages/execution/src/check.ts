@@ -1,13 +1,26 @@
 import { writeFileSync } from 'node:fs';
 import { isAbsolute, join, resolve, sep } from 'node:path';
 import { team } from '../../team/src/index.js';
-import { resolveOperation, type Capture } from '../../architecture/src/index.js';
+import {
+  activityActor,
+  assertOperationCategory,
+  isReadOnlyOperation,
+  operationID,
+  resolveOperation,
+  type Capture,
+} from '../../architecture/src/index.js';
 import { hasOwnerTestSuites } from '../../foundation/src/index.js';
 import { execute } from './process.js';
 import { checkMounts } from './check-sandbox.js';
 import { qualityObservation } from './quality-observation.js';
 import type { QualityScope } from '../../foundation/src/index.js';
 export { checkEnvironment } from './check-sandbox.js';
+
+export interface CheckScope<Activity extends string = string> {
+  owner: string;
+  activity: Activity;
+  expected?: 'pass' | 'fail';
+}
 
 export interface CheckResult {
   id: string;
@@ -21,6 +34,19 @@ export interface CheckResult {
   cwd: string;
   durationMs: number;
   log: string;
+}
+
+/** Require an actual observed result before it can satisfy an operation expectation. */
+export function checkMatches(
+  result: CheckResult,
+  expected: NonNullable<CheckScope['expected']> = 'pass',
+) {
+  return (
+    typeof result.status === 'number' &&
+    !result.prerequisite &&
+    !result.diagnostic &&
+    (result.status === 0) === (expected === 'pass')
+  );
 }
 
 /** Record inapplicability or run the captured operation in a networkless overlay. */
@@ -129,11 +155,36 @@ export function checkCommand(
   activity?: string,
 ) {
   const operation = resolveOperation(capture, id, owner, activity);
-  if (!operation || !operation.command || operation.network !== false)
+  if (!operation.command || operation.network !== false)
     throw new Error(`Unavailable confined operation: ${id}`);
+  if (
+    owner &&
+    activity &&
+    activityActor(capture.project, { component: owner, activity }) !== 'steward'
+  )
+    assertAssessmentCheck(capture, owner, activity, id, operation);
   const args = operation.args;
   const cwd = resolve(worktree, operation.cwd ?? '.');
   if (isAbsolute(operation.cwd ?? '.') || (cwd !== worktree && !cwd.startsWith(worktree + sep)))
     throw new Error(`Operation working directory escapes the worktree: ${id}`);
   return { executable: operation.command, args, cwd, parameters: operation.parameterValues };
+}
+
+/** Enforce the bound assessment capability before automatic or model-requested execution. */
+function assertAssessmentCheck(
+  capture: Capture,
+  owner: string,
+  activity: string,
+  id: string,
+  operation: ReturnType<typeof resolveOperation>,
+) {
+  const binding = capture.components[owner]?.activities[activity];
+  const profile = binding?.profile && capture.profiles[binding.profile];
+  if (
+    !profile ||
+    !isReadOnlyOperation(operation) ||
+    !binding.operations.some((entry) => operationID(entry) === id)
+  )
+    throw new Error(`Operation ${id} is unavailable for ${owner}/${activity}`);
+  assertOperationCategory(operation, profile);
 }

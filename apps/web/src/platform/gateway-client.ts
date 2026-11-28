@@ -27,13 +27,25 @@ async function rejection(response: Response) {
 /** Own the transport and shared in-flight reads for one browser composition. */
 export class GatewayClient {
   private readonly reads = new Map<string, Pending>();
+  private readonly projectEvents = new ProjectEvents(this);
+  private hasProjectFeed = false;
 
   /** Take a scoped transport so the fixture and live gateway use the same client. */
   constructor(private readonly transport: GatewayTransport = browserTransport) {}
 
-  /** Use the browser's reconnecting SSE transport for same-origin change notices. */
-  noticeSource(path: string) {
-    if (this.transport === browserTransport) return new EventSource('/api' + path);
+  /** Use the multiplexed feed when the operator gateway advertises it. */
+  followProject(...args: Parameters<ProjectEvents['follow']>) {
+    if (!this.hasProjectFeed) return false;
+    this.projectEvents.follow(...args);
+    return true;
+  }
+
+  /** Use native SSE recovery, seeding a remounted timeline with its last applied cursor. */
+  eventSource(path: string, cursor?: string) {
+    if (this.transport !== browserTransport) return;
+    const address = new URL('/api' + path, window.location.href);
+    if (cursor) address.searchParams.set('after', cursor);
+    return new EventSource(address);
   }
 
   /** Apply the common gateway request and error handling. */
@@ -42,6 +54,8 @@ export class GatewayClient {
     if (init.body) headers.set('Content-Type', 'application/json');
     const response = await this.transport(path, { ...init, headers, redirect: 'error' });
     if (!response.ok) throw await rejection(response);
+    if (path === '/projects' && !init.method)
+      this.hasProjectFeed = response.headers.get(projectFeedHeader) === 'true';
     return response;
   }
 
@@ -78,3 +92,5 @@ export class GatewayClient {
     return request;
   }
 }
+import { projectFeedHeader } from '../../../../packages/foundation/src/project-events.js';
+import { ProjectEvents } from './project-events.js';

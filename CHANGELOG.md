@@ -4,6 +4,22 @@
 
 ### Added
 
+- Open a standard's linked Markdown in Architect File and submit exact edits through the owning steward's approval and delivery flow (#703).
+
+- Open each file in an Architect proposal on its Diff tab with the full Content view available alongside it (#703).
+
+- Route a missing committed Architect prerequisite back through Run's same-steward repair loop while retaining the approved scope and checkpoint (#703).
+
+- Browse proposal YAML in the standard tree viewer and use the same short GitHub links in review prose and timeline messages (#703).
+
+- Commit approved Architect changes before Director planning, and collect separate steward contract approvals in the same Architect timeline (#703).
+
+- Resume a failed approved Architect delivery from its Outcome panel through the shared REST and MCP workflow operations (#703).
+
+- Review exact Architect batches from the timeline, request revisions, and browse and edit captured architecture definitions in the shared file workspace (#703).
+
+- Show Architect run history, metrics, captured context and the event log using the shared Plan workspace displays (#703).
+
 - Recommend source-cited objectives from project documentation, review selected Markdown drafts, and retain discovery for read-only projects before admission (#746).
 
 - Add a timestamped Messages view, live elapsed clocks, cumulative token reports and captured startup context to Plan (#746).
@@ -33,6 +49,48 @@
 - Let isolated gateways obtain repository-scoped read tokens from a GitHub App and provision HTTPS checkouts with the system CA bundle (#706).
 
 ### Changed
+
+- Show a concise Architect outcome with proposal and delivery links, while retaining the assessment in the event log (#703).
+
+- Keep commit identifiers in GitHub links and show relative paths in agent messages (#703).
+
+- Share browser live updates through a project feed and replay the selected execution from its last applied cursor (#703).
+
+- Keep idle capacity provider streams open, isolate live gateway reads from panel queries, and log how live streams end (#703).
+
+- Automatically restore browser live updates for commands, run status and events, and keep the last loaded run visible while the gateway reconnects (#703).
+
+- Edit proposed Architect files before requesting a revision, separate the outer review tabs, and scroll the proposal as one pane (#703).
+
+- Read proposed files with the Architect File controls beside their diffs in Architect reviews (#703).
+
+- Expand Architect proposal dialogs to fill the viewport and restore them without losing the selected diff or draft feedback (#703).
+
+- Open the current project files from the latest Plan and Architect runs and preserve exact snapshots for historical runs. Refresh the registered project revision from its verified delivery branch (#703).
+
+- Keep the Markdown editor toolbar above the sticky workspace navigation and the command console above the editor while scrolling (#703).
+
+- Add and remove component guidance in Architect File, edit activity instructions as one Markdown document, and inspect operation and standard purposes from their bindings (#703).
+
+- Organize Architect YAML forms into readable sections and make component guidance, activity instructions and bindings easier to edit (#703).
+
+- Preserve the Architect proposal and approval when delivery resumes, and load verified files from the exact staging revision in managed project checkouts (#703).
+
+- Run native planning against the captured staging tree when the Host checkout is pinned to an older revision (#703).
+
+- Give consequences and prerequisites their own spaced panels in architecture proposal review (#703).
+
+- Use one review action layout with approval on the right in Plan and Architect (#703).
+
+- Show the total changed-file count in architecture proposal review (#703).
+
+- Keep multi-file diff rows compact on desktop and speed up captured revision lookups in the file explorer (#703).
+
+- Accept Architect review responses against the proposal's captured staging baseline when the registered project checkout differs (#703).
+
+- Default the command console to Architect on Architect and Architect File pages (#703).
+
+- Hide Markdown and YAML extensions in the Plan and Architect File Explorer while keeping relative folders visible (#703).
 
 - Preserve retired Plan history through SQLite cutover, keep invalid objective edits open with validation feedback, and follow guide history across Git renames (#746).
 
@@ -87,6 +145,8 @@
 ### Fixed
 
 - Render Plan outcomes, timeline messages, and clarifications in Markdown with short GitHub commit links (#764).
+
+- Keep clarification questions and answers in their run timeline, render them as Markdown with wrapping, and instruct agents across projects to use Markdown for every human-facing response (#703).
 
 - Reset Plan displays when a new run follows a completed or failed attempt, while retaining historical evidence and the context of a paused approval (#746).
 

@@ -1,4 +1,4 @@
-import type { ObjectiveReview } from '../../../planner/src/objective-review.js';
+import type { WorkflowReview } from '../../../coordination/src/workflow-review.js';
 import type { TokenUsage } from '../content/token-pair.js';
 
 export const operations = {
@@ -20,9 +20,15 @@ export interface CommandRequest {
 export interface CommandState {
   status: 'Unavailable' | 'Idle' | 'Active' | 'Waiting' | 'Failed' | 'Completed' | 'Cancelled';
   scope?: string;
-  gate?: { id: string; key: string; question: string; review?: ObjectiveReview };
+  gate?: {
+    id: string;
+    key: string;
+    question: string;
+    review?: WorkflowReview;
+    inTimeline?: boolean;
+  };
   canRecommendObjectives?: boolean;
-  canReconnect?: boolean;
+  disconnected?: boolean;
   canCancel?: boolean;
   supported: readonly Operation[];
   requestId?: string;
@@ -32,11 +38,11 @@ export interface CommandState {
 }
 
 export interface CommandBinding {
+  resumeArchitect?(execution: string, id: string): Promise<void>;
   getSnapshot(): CommandState;
   subscribe(listener: () => void): () => void;
   submit?(request: CommandRequest): Promise<void>;
   answer?(gate: string, answer: string): Promise<void>;
   refine?(): Promise<void>;
   cancel?(): Promise<void>;
-  reconnect?(): void;
 }

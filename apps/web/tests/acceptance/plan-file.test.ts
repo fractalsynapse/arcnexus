@@ -14,7 +14,61 @@ import {
 export const suite = { owner: 'web-app', level: 'acceptance', tags: ['browser'] } as const;
 const previous = { revision: 'b'.repeat(40), updated: '2025-11-24T17:01:23.000Z' };
 
-test('File Explorer labels both guide types with paths relative to their collection', async (t) => {
+test('the sticky Markdown toolbar sits between the workspace links and command console', async (t) => {
+  const { application, page } = await browserPage(t);
+  await responses(page);
+  await page.route('**/goals/fixture-goal?*', (route) =>
+    route.fulfill({
+      json: {
+        ...planData('/goals/fixture-goal'),
+        content: '# Scrollable goal\n\n' + 'The Markdown draft remains editable.\n\n'.repeat(30),
+      },
+    }),
+  );
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto(application.url + '/plan/files/goals/fixture-goal/');
+    await assertToolbarLayers(page, width);
+  }
+});
+
+async function assertToolbarLayers(page: Page, width: number) {
+  await page.getByRole('checkbox', { name: 'Edit', exact: true }).check();
+  await page.locator('.mdxeditor-toolbar').waitFor();
+  assert.equal(await toolbarOverlapTarget(page, '.arc-nav'), 'toolbar', `Visual at ${width}px`);
+  await page.getByRole('button', { name: 'Raw', exact: true }).click();
+  assert.equal(await toolbarOverlapTarget(page, '.arc-nav'), 'toolbar', `Raw at ${width}px`);
+  await page.setViewportSize({ width, height: 400 });
+  assert.equal(
+    await toolbarOverlapTarget(page, '.arc-command-panel'),
+    'surface',
+    `command console overlap at ${width}px`,
+  );
+}
+
+function toolbarOverlapTarget(page: Page, selector: '.arc-nav' | '.arc-command-panel') {
+  return page.evaluate((selector) => {
+    const toolbar = document.querySelector('.mdxeditor-toolbar')!;
+    const surface = document.querySelector(selector)!;
+    scrollTo(0, 0);
+    const toolbarStart = toolbar.getBoundingClientRect();
+    const offset = selector === '.arc-nav' ? 0 : surface.getBoundingClientRect().top;
+    scrollTo(0, toolbarStart.top + toolbarStart.height / 2 - offset);
+    const editor = toolbar.getBoundingClientRect();
+    const other = surface.getBoundingClientRect();
+    const left = Math.max(editor.left, other.left);
+    const right = Math.min(editor.right, other.right);
+    const upper = Math.max(editor.top, other.top);
+    const lower = Math.min(editor.bottom, other.bottom);
+    if (left >= right || upper >= lower) return 'no overlap';
+    const hit = document.elementFromPoint((left + right) / 2, (upper + lower) / 2);
+    if (toolbar.contains(hit)) return 'toolbar';
+    if (surface.contains(hit)) return 'surface';
+    return 'other';
+  }, selector);
+}
+
+test('File Explorer labels guides with extensionless paths relative to their collection', async (t) => {
   const { application, page } = await browserPage(t);
   await responses(page, [project]);
   await page.route('**/objectives?**', (route) =>
@@ -37,10 +91,10 @@ test('File Explorer labels both guide types with paths relative to their collect
     }),
   );
   await page.goto(application.url);
-  await page.getByRole('link', { name: 'fixture-goal.md', exact: true }).waitFor();
+  await page.getByRole('link', { name: 'fixture-goal', exact: true }).waitFor();
   await chooseOption(page, 'File type', 'Objectives');
-  await page.getByRole('link', { name: 'design/api/design-rules.md', exact: true }).waitFor();
-  await page.getByRole('link', { name: 'a'.repeat(64) + '.md', exact: true }).waitFor();
+  await page.getByRole('link', { name: 'design/api/design-rules', exact: true }).waitFor();
+  await page.getByRole('link', { name: 'a'.repeat(64), exact: true }).waitFor();
 });
 
 test('inner workspace Back follows in-app history and deep links fall back to Plan', async (t) => {
@@ -61,7 +115,7 @@ test('inner workspace Back follows in-app history and deep links fall back to Pl
   await page.waitForURL('**/plan/');
 });
 
-test('the built Plan opens a pinned file through the shared workspace layout', async (t) => {
+test('the built Plan opens the current file through the shared workspace layout', async (t) => {
   const { application, page } = await browserPage(t);
   const requests = await responses(page, [project, otherProject]);
   await page.goto(application.url);
@@ -214,11 +268,12 @@ test('a pinned Plan File can switch between its historical and latest approved r
   const edit = page.getByRole('checkbox', { name: 'Edit' });
   await content.getByRole('heading', { name: 'Captured goal' }).waitFor();
   const pinned = await revisions.innerText();
-  assert.match(pinned, /2025.*\(bbbbbbbb\)$/);
+  assert.match(pinned, /2025/);
+  assert.ok(!pinned.includes('bbbbbbbb'));
   assert.equal(await edit.isDisabled(), true);
   await verifyRevisionTooltip(page);
   await assertCompactRevisionMenu(page);
-  await chooseOption(page, 'File revision', 'Latest revision (aaaaaaaa)');
+  await chooseOption(page, 'File revision', 'Latest revision');
   await content.getByRole('heading', { name: 'Verified goal' }).waitFor();
   await verifyMobileEdit(page);
   await chooseOption(page, 'File revision', pinned);
@@ -299,7 +354,7 @@ async function historicalFile(route: Route) {
 async function verifyFileHeading(page: Page) {
   const selector = page.locator('.arc-page-heading').getByLabel('File revision');
   assert.equal(await selector.count(), 1);
-  assert.equal(await selector.textContent(), 'Latest revision (aaaaaaaa)');
+  assert.equal(await selector.textContent(), 'Latest revision');
   assert.equal(await page.getByRole('link', { name: 'Open current capture' }).count(), 0);
   assert.equal(
     await page.locator('.arc-page-context').getByRole('checkbox', { name: 'Edit' }).count(),

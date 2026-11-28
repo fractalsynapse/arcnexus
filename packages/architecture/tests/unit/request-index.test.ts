@@ -104,6 +104,9 @@ test('request preserves complete selected content with source and task placehold
   ]);
   assert.match(result.request.input, /Goal: <goal>/);
   assert.match(result.request.input, /assignment: <assignment>/);
+  assert.ok(result.request.input.includes('Always write human-facing responses in Markdown'));
+  assert.ok(result.request.input.includes('paragraphs, lists, tables'));
+  assert.ok(result.request.input.includes('preserve the required machine-readable format'));
 });
 
 test('component index exposes authored summaries and sources without foreign definitions', () => {

@@ -1,9 +1,9 @@
 import { Fragment, createElement as h } from 'react';
 import { CheckboxField, SelectField, TopicPicker } from '../../../../packages/ui/src/index.js';
-import type { GuideKind } from './guide.js';
+import { guideType, type FileFamily } from './guide.js';
 
 export interface GuideFilter {
-  kind: GuideKind;
+  kind: FileFamily;
   order: 'priority' | 'updated' | 'name';
   search: string;
   topics: string[];
@@ -12,16 +12,17 @@ export interface GuideFilter {
 
 interface FilterProps {
   filter: GuideFilter;
+  families: readonly FileFamily[];
   topics: string[];
   update: (filter: GuideFilter) => void;
 }
 
 /** Apply additional filters without coupling the explorer to its data source. */
-export function GuideFilters({ filter, topics, update }: FilterProps) {
+export function GuideFilters({ filter, topics, update, families }: FilterProps) {
   return h(
     'div',
     { className: 'arc-guide-filters' },
-    h(GuideSelects, { filter, update }),
+    h(GuideSelects, { filter, update, families }),
     h(
       'label',
       { className: 'arc-guide-search' },
@@ -46,17 +47,14 @@ export function GuideFilters({ filter, topics, update }: FilterProps) {
   );
 }
 
-function GuideSelects({ filter, update }: Omit<FilterProps, 'topics'>) {
+function GuideSelects({ filter, update, families }: Omit<FilterProps, 'topics'>) {
   return h(
     Fragment,
     null,
-    h(SelectField<GuideKind>, {
+    h(SelectField<FileFamily>, {
       label: 'File type',
       value: filter.kind,
-      options: [
-        { value: 'goals', label: 'Goals' },
-        { value: 'objectives', label: 'Objectives' },
-      ],
+      options: families.map((value) => ({ value, label: guideType(value, true) })),
       onChange: (kind) => update({ ...filter, kind, topics: [] }),
     }),
     h(SelectField<GuideFilter['order']>, {

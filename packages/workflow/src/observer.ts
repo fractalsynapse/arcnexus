@@ -1,5 +1,5 @@
 import { RunMeasurements, type JournalEvent } from '../../coordination/src/index.js';
-import { objectiveReviewReady } from '../../planner/src/objective-review.js';
+import { reviewNotice } from '../../coordination/src/workflow-review.js';
 import type {
   Observation,
   RoundOutcome,
@@ -27,7 +27,7 @@ export class RunObserver implements TaskObserver {
     session.ask = (question, signal, gate) => {
       const prompt = {
         phase: 'question' as const,
-        message: gate?.review ? objectiveReviewReady : question,
+        message: gate?.review ? reviewNotice(gate.review) : question,
       };
       session.record(prompt);
       if (!session.listen) this.progress(prompt);

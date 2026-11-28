@@ -38,3 +38,26 @@ export const workflowDocumentationMigration = {
   id: 'coordination/workflow-documentation-directories',
   sql: `ALTER TABLE arcnexus_coordination.workflow_requests ADD COLUMN documentation_directories jsonb;`,
 };
+
+/** Bind an explicit retry to the trusted approval and staging checkpoint. */
+export const workflowContinuationMigration = {
+  id: 'coordination/workflow-continuation',
+  sql: `
+    ALTER TABLE arcnexus_coordination.workflow_requests ADD COLUMN continuation jsonb;
+    CREATE UNIQUE INDEX workflow_one_retry_per_receipt ON arcnexus_coordination.workflow_requests ((continuation->>'source'))
+      WHERE continuation IS NOT NULL;
+  `,
+};
+
+/** Retain exact answer acknowledgements after the Host advances to another gate. */
+export const workflowAnswersMigration = {
+  id: 'coordination/workflow-answers',
+  sql: `
+    ALTER TABLE arcnexus_coordination.workflow_requests
+      ADD COLUMN answers jsonb NOT NULL DEFAULT '{}'::jsonb;
+    UPDATE arcnexus_coordination.workflow_requests
+       SET answers=jsonb_build_object(gate->>'id',reply)
+       WHERE NOT documentation_only AND gate->'review'->>'kind'='architecture'
+         AND gate->>'id' IS NOT NULL AND reply IS NOT NULL;
+  `,
+};

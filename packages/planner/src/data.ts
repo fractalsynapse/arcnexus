@@ -1,22 +1,12 @@
 import type { Context } from 'cordis';
 import { z } from 'zod';
 import type { Capture } from '../../architecture/src/index.js';
+import { fileReads, fileListInput, fileItem } from '../../data/src/file-reads.js';
 import { dataOperation, type DataScope } from '../../data/src/index.js';
 import { guideMetadata } from './guide-metadata.js';
 import { readGoal } from './inventory.js';
 import { guideDirectory, guideIndex } from './guide-index.js';
-import {
-  guideDifference,
-  guideFile,
-  guideHistory,
-  guideSummaries,
-  type GuideKind,
-} from './guide-data.js';
-
-const revision = z.string().optional();
-const listInput = z.strictObject({ revision, search: z.string().optional() });
-const item = z.strictObject({ revision, id: z.string() });
-const readInput = item.extend({ fileRevision: z.string().optional() });
+import { guideSummaries, type GuideKind } from './guide-data.js';
 
 export type ResolvePlanCapture = (
   scope: DataScope,
@@ -33,18 +23,6 @@ function describe(
   return { id, path, category, ...fields };
 }
 
-function fileAt(
-  capture: Capture,
-  path: string,
-  fileRevision?: string,
-  history?: ReturnType<NonNullable<Capture['source']['fileHistory']>>,
-) {
-  if (!fileRevision || fileRevision === capture.source.revision) return capture.source.read(path);
-  const selected = history ?? capture.source.fileHistory?.(path);
-  if (!selected) throw new Error('File history unavailable');
-  return selected.read(fileRevision);
-}
-
 /** Resolve exact project and file authorization before handling historical reads. */
 function guideResources(kind: GuideKind, resolve: ResolvePlanCapture) {
   const open = async (scope: DataScope, expected?: string) => {
@@ -53,7 +31,7 @@ function guideResources(kind: GuideKind, resolve: ResolvePlanCapture) {
       throw new Error('Plan revision unavailable');
     return capture;
   };
-  const locate = async (scope: DataScope, input: z.output<typeof item>) => {
+  const locate = async (scope: DataScope, input: z.output<typeof fileItem>) => {
     const capture = await open(scope, input.revision);
     const entry = guideIndex(capture, kind).get(input.id);
     if (!entry) throw new Error('Plan file unavailable');
@@ -78,17 +56,6 @@ function listEntries(kind: GuideKind, capture: Capture, search = '') {
   });
 }
 
-function changes(capture: Capture, path: string, revision?: string) {
-  const history = capture.source.fileHistory?.(path);
-  const after = fileAt(capture, path, revision, history);
-  const index =
-    revision && revision !== capture.source.revision
-      ? (history?.revisions.findIndex((entry) => entry.revision === revision) ?? -1)
-      : 0;
-  const previous = history?.revisions[index + 1]?.revision;
-  return { path, after, before: previous ? history!.read(previous) : '' };
-}
-
 /** Publish independent guide collection, file and revision resources. */
 function guides(kind: GuideKind, resolve: ResolvePlanCapture) {
   const { open, locate } = guideResources(kind, resolve);
@@ -96,24 +63,13 @@ function guides(kind: GuideKind, resolve: ResolvePlanCapture) {
     id: kind,
     operations: {
       list: guideList(kind, open),
-      read: dataOperation(readInput, guideFile, async (scope, input) => {
+      ...fileReads(async (scope, input) => {
         const { capture, entry } = await locate(scope, input);
-        const content = input.fileRevision
-          ? fileAt(capture, entry.path, input.fileRevision)
-          : entry.content;
         return {
-          revision: capture.source.revision,
-          entry: describe(kind, entry, content),
-          content,
+          source: capture.source,
+          path: entry.path,
+          describe: (content) => describe(kind, entry, content),
         };
-      }),
-      revisions: dataOperation(item, guideHistory, async (scope, input) => {
-        const { capture, entry } = await locate(scope, input);
-        return { revisions: [...(capture.source.fileHistory?.(entry.path).revisions ?? [])] };
-      }),
-      changes: dataOperation(readInput, guideDifference, async (scope, input) => {
-        const { capture, entry } = await locate(scope, input);
-        return changes(capture, entry.path, input.fileRevision);
       }),
     },
   };
@@ -132,7 +88,7 @@ export function plannerDataPlugin(resolve: ResolvePlanCapture) {
 }
 
 function guideList(kind: GuideKind, open: ReturnType<typeof guideResources>['open']) {
-  return dataOperation(listInput, guideSummaries, async (scope, input) => {
+  return dataOperation(fileListInput, guideSummaries, async (scope, input) => {
     const capture = await open(scope, input.revision);
     return {
       revision: capture.source.revision,

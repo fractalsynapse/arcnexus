@@ -1,13 +1,12 @@
 import { createElement as h } from 'react';
 import { SelectField } from '../../../../packages/ui/src/index.js';
 import { capturedVersion, historicalRevisions } from './file-revisions.js';
-import { shortCommit } from '../../../../packages/ui/src/index.js';
-import { usePlanFile } from './plan-file-scope.js';
+import { useFileScope } from './file-scope.js';
 import { recordedTime } from './recorded-time.js';
 
 /** Pick a file version with the same heading control as the Plan run selector. */
 export function FileRevisionSelector() {
-  const file = usePlanFile();
+  const file = useFileScope();
   if (!file.project) return null;
   return h(SelectField<string>, {
     label: 'File revision',
@@ -18,7 +17,7 @@ export function FileRevisionSelector() {
   });
 }
 
-function revisionOptions({ project, pinned, revisions }: ReturnType<typeof usePlanFile>) {
+function revisionOptions({ project, pinned, revisions }: ReturnType<typeof useFileScope>) {
   const latest = revisions.latest.value?.revisions ?? [];
   const captured = revisions.captured.value?.revisions ?? [];
   const latestCommit = latest[0]?.revision ?? project?.revision;
@@ -27,17 +26,22 @@ function revisionOptions({ project, pinned, revisions }: ReturnType<typeof usePl
     .filter(({ revision }) => revision !== latestCommit && revision !== pinnedCommit)
     .map(({ revision, updated }) => ({
       value: revision,
-      label: revisionLabel(recordedTime(updated), revision),
+      label: recordedTime(updated),
     }));
   if (revisions.historical) {
     const label = captured[0] ? recordedTime(captured[0].updated) : 'Captured revision';
-    options.unshift({ value: capturedVersion, label: revisionLabel(label, pinnedCommit) });
+    options.unshift({ value: capturedVersion, label });
   }
-  if (!revisions.latest.error)
-    options.unshift({ value: '', label: revisionLabel('Latest revision', latestCommit) });
-  return options;
+  if (!revisions.latest.error) options.unshift({ value: '', label: 'Latest revision' });
+  return distinguishDates(options);
 }
 
-function revisionLabel(label: string, revision?: string) {
-  return revision ? label + ' (' + shortCommit(revision) + ')' : label;
+function distinguishDates(options: { value: string; label: string }[]) {
+  const occurrences = new Map<string, number>();
+  for (const { label } of options) occurrences.set(label, (occurrences.get(label) ?? 0) + 1);
+  return options.map((option, index) =>
+    occurrences.get(option.label) === 1
+      ? option
+      : { ...option, label: option.label + ' · Revision ' + (options.length - index) },
+  );
 }

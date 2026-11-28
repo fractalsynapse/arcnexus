@@ -7,7 +7,7 @@ import {
   type WorkflowServices,
 } from './services.js';
 import { validateVerdict, type Candidate, type Verdict } from '../../verification/src/index.js';
-import { validatePlan, type Plan } from '../../direction/src/index.js';
+import { validatePlan, type DirectionResult, type Plan } from '../../direction/src/index.js';
 import type { Capture } from '../../architecture/src/index.js';
 
 /** Bind assembly review identity to the exact tree and material evidence presented. */
@@ -121,4 +121,38 @@ export async function requestPlan(
   if ('kind' in decision) session.record({ assessment: decision });
   else validatePlan(session.capture, decision);
   return decision;
+}
+
+/** Prepare the shared issue workspace, or the detached checkout for a supplier answer. */
+export async function prepareTaskWorkspace(
+  { direction, execution }: WorkflowServices,
+  session: TaskSession,
+  input: TaskInput,
+  signal: AbortSignal,
+) {
+  if (input.inbox && execution.prepareReadOnly) {
+    execution.prepareReadOnly(session, signal);
+    return;
+  }
+  if (!direction.track || !execution.prepare) {
+    if (input.guide) throw new Error('Approved architecture workspace is unavailable');
+    return;
+  }
+  const issue = await direction.track(session, signal);
+  await execution.prepare(session, issue, signal);
+}
+
+/** Retain an unanswered Director or steward question as a blocked task outcome. */
+export async function answerTaskQuestion(
+  question: Extract<DirectionResult, { kind: 'question' }>,
+  observer: TaskObserver,
+  signal: AbortSignal,
+  report: TaskObserver['progress'],
+) {
+  report({ phase: 'question', message: question.question, evidence: question.evidence });
+  const answer = await observer.answer?.(question.question, signal);
+  signal.throwIfAborted();
+  return answer?.trim()
+    ? { kind: 'answer' as const, question: question.question, answer, evidence: question.evidence }
+    : stopped('blocked', question.question, question.evidence);
 }

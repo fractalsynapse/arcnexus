@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { Agent } from '../../../agent/src/index.js';
+import { Agent, AgentActivityHold } from '../../../agent/src/index.js';
 import { Architecture, type Capture, type TaskContext } from '../../../architecture/src/index.js';
 import { Coordination } from '../../../coordination/src/index.js';
 import { HostTask } from '../../../execution/src/index.js';
@@ -128,7 +128,7 @@ class NativeRevision {
   /** Supply the committed fixture source without consulting the real repository. */
   private capture(): Capture {
     return {
-      ...catalog,
+      ...structuredClone(catalog),
       source: {
         root: this.root,
         remote: catalog.project.remote,
@@ -351,4 +351,33 @@ test('cancellation during a rejected Director reply stops before another repair 
   );
   assert.equal(outcome.kind, 'cancelled');
   assert.equal(invocation.mock.callCount(), 1);
+});
+
+test('Direction must run activity verification before accepting its reply', async (t) => {
+  const fixture = new NativeRevision(t);
+  const selection = fixture.task.capture.project.director;
+  const activities = fixture.task.capture.components[selection.component]!.activities;
+  const id = 'fixture-check';
+  activities[selection.activity] = { ...activity, operations: [id], verification: [id] };
+  Object.assign(fixture.task.capture.operations, {
+    [id]: { id, tool: 'check', command: '/usr/bin/false', network: false, category: 'test' },
+  });
+  fixture.task.capture.profiles.fixture!.operationCategories.push('test');
+  fixture.task.worktree = fixture.root;
+  const log = fixture.task.store('fixture-check.log', 'Planning check failed');
+  const check = t.mock.method(fixture.task, 'check', async () => ({
+    id,
+    command: '/usr/bin/false',
+    args: [],
+    cwd: fixture.root,
+    durationMs: 0,
+    log,
+    status: 1,
+  }));
+  fixture.replies.push({ kind: 'plan', plan: fixture.plan });
+  await assert.rejects(
+    direct(fixture.agent, fixture.task, new AbortController().signal),
+    (error: unknown) => error instanceof AgentActivityHold && error.evidence.includes(log),
+  );
+  assert.equal(check.mock.callCount(), 1);
 });

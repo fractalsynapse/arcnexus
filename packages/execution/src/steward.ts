@@ -42,6 +42,7 @@ import { retainedEvidence } from './context-evidence.js';
 import { retainStewardHold, reviewedReplyInput, type StewardOutcome } from './hold-context.js';
 import { checkedCorrectionProgress } from './hold-progress.js';
 import { operationID } from '../../architecture/src/index.js';
+import { approvedAssignment, requireAdoptedBindings } from './guided-work.js';
 
 const correctionInstruction =
   'Read failedCheck.log first. It is the latest observed failure. Preserve the earlier finding and acknowledged edits. Correct an owned defect through this activity. If a required check needs unfinished work from another owner, use request-supplier before returning completed. Link the existing accepted milestone with its actual owner and criteria when it covers that work; already accepted pending work still requires explicit sequencing. Describe distinct new work only when no accepted milestone covers it. Listing foreign failures in summary or answer does not request their contribution. After the supplier result, refresh affected checks; the host preserves the original expectation and required completion verification.';
@@ -69,6 +70,7 @@ export async function steward(
 ): Promise<StewardOutcome> {
   const task = hostTask(session);
   if (!task.worktree) throw new Error('Steward activation requires a prepared worktree');
+  requireAdoptedBindings(task, milestone, activity);
   const before = task.evidence.length;
   const scope = { owner: milestone.owner, activity };
   const correction = task.pendingCheck(scope);
@@ -308,6 +310,7 @@ async function stewardAssignment(
   const from = milestone.steps.findIndex(({ activity }) => activity === scope.activity);
   return {
     repairTargets: localRepairTargets(task.capture, milestone, from - 1),
+    approvedAssignment: approvedAssignment(task, milestone),
     ...retainedSupplierRepair(task, milestone, scope.activity),
     ...responseShape(scope.activity !== 'review' && Boolean(task.formatPreview)),
     ...supplierContext(task.history(), milestone.id),

@@ -31,6 +31,7 @@ class PlannerRepairScenario {
     const capture = {
       source: { root, revision: 'fixture', remote: 'https://example.com/planner.git', paths: [] },
       project: {},
+      components: {},
     } as unknown as Capture;
     const journal = new Coordination(root).admit(capture.source.remote, 'Assess goals');
     assert('close' in journal);
@@ -263,7 +264,7 @@ async function inspectRecommendationReview(scenario: PlannerRepairScenario) {
   let prompts = 0;
   scenario.task.ask = async (_question, _signal, gate) => {
     const review = gate?.review;
-    assert.ok(review);
+    assert.ok(review && !('kind' in review));
     assert.equal(review.drafts.length, 3);
     prompts++;
     if (prompts === 1) return undefined;

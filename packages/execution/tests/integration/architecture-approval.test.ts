@@ -3,8 +3,14 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { architectureGate } from '../../../architecture/src/index.js';
+import { textDigest } from '../../../foundation/src/index.js';
 import { ArchitectureFixture } from '../fixtures/architecture.js';
-import { applyArchitecture, approvedArchitecture } from '../../src/architecture-edits.js';
+import {
+  applyArchitecture,
+  approvedArchitecture,
+  recoverArchitectureWrites,
+} from '../../src/architecture-edits.js';
+import { saveCheckpoint } from '../../src/checkpoint.js';
 import { applyEdits } from '../../src/edits.js';
 import { HostTask } from '../../src/index.js';
 import { git } from '../../src/git.js';
@@ -89,6 +95,28 @@ test('unanswered approval retains the exact question and does not touch source',
     approvedArchitecture(fixture.child, fixture.proposal.id).proposal.id,
     fixture.proposal.id,
   );
+});
+
+test('recovery completes an interrupted approved batch before recording the commit', async (t) => {
+  const fixture = new ArchitectureFixture(t);
+  const { child, proposal, workspace } = fixture;
+  const receipt = await fixture.decide('approve');
+  const file = proposal.files.find(({ path }) => path === 'contract.md')!;
+  child.note({
+    architectureWrite: {
+      id: proposal.id,
+      receipt: receipt.evidence,
+      path: file.path,
+      before: textDigest(file.before!),
+      after: textDigest(file.content!),
+    },
+  });
+  writeFileSync(join(workspace, file.path), file.content!);
+  assert.throws(() => saveCheckpoint(child), /Incomplete approved architecture batch/);
+  assert.equal(git(workspace, 'rev-parse', 'HEAD'), proposal.baseline);
+  await recoverArchitectureWrites(child, signal);
+  assert.equal(git(workspace, 'rev-list', '--count', `${proposal.baseline}..HEAD`), '1');
+  assert.equal(git(workspace, 'status', '--porcelain'), '');
 });
 
 test('a retained original base cannot carry a host approval into a new capture', async (t) => {

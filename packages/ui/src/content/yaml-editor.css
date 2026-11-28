@@ -1,0 +1,32 @@
+.arc-yaml-editor {
+  color: inherit;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+.arc-yaml-editor .cm-editor,
+.arc-yaml-editor .cm-gutters {
+  background: transparent;
+  color: inherit;
+}
+.arc-yaml-editor .cm-gutters {
+  border-right: 1px solid var(--line);
+}
+.arc-yaml-editor .cm-content {
+  caret-color: currentColor;
+  padding: 0.5rem;
+}
+.arc-yaml-editor .tok-comment {
+  opacity: 0.72;
+}
+.arc-yaml-editor .tok-propertyName {
+  color: var(--link);
+}
+.arc-yaml-editor .tok-string {
+  color: var(--link);
+  font-style: italic;
+}
+.arc-yaml-editor .tok-number,
+.arc-yaml-editor .tok-bool {
+  font-weight: 700;
+}

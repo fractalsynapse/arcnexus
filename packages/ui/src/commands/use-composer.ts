@@ -9,12 +9,12 @@ export interface ComposerProps extends DockProps {
   state: CommandState;
 }
 
-export function useComposer({ binding, workspace, state }: ComposerProps) {
-  const [selection, setSelection] = useState<Operation>();
+export function useComposer(props: ComposerProps) {
+  const { binding, workspace, state } = props;
   const [instruction, setInstruction] = useState('');
   const { pending, error, perform } = useCommandAction();
-  const options = commandOptions(state);
-  const operation = selectOperation(options, selection);
+  const command = useWorkspaceOperation(props);
+  const { operation } = command;
   const enabled = Boolean(binding.submit && state.supported.includes(operation)) && !pending;
   const recommendation = useRecommendation(operation, state);
   const send = useSubmit({
@@ -30,9 +30,7 @@ export function useComposer({ binding, workspace, state }: ComposerProps) {
   return {
     instruction,
     setInstruction,
-    options,
-    operation,
-    setSelection,
+    ...command,
     enabled,
     send,
     error,
@@ -40,14 +38,30 @@ export function useComposer({ binding, workspace, state }: ComposerProps) {
   };
 }
 
-function selectOperation(options: readonly Operation[], selection?: Operation): Operation {
-  if (selection && options.includes(selection)) return selection;
-  return options.includes('steer') ? 'steer' : (options[0] ?? 'plan');
+function useWorkspaceOperation({ workspace, defaultOperation, state }: ComposerProps) {
+  const [selection, select] = useState<{ workspace: string; operation: Operation }>();
+  const options = state.supported.length ? state.supported : launchOperations;
+  const operation = selectOperation(
+    options,
+    selection?.workspace === workspace ? selection.operation : undefined,
+    defaultOperation,
+  );
+  return {
+    operation,
+    options,
+    setSelection: (value: Operation) => select({ workspace, operation: value }),
+  };
 }
 
-function commandOptions(state: CommandState): readonly Operation[] {
-  if (state.supported.length) return state.supported;
-  return launchOperations;
+function selectOperation(
+  options: readonly Operation[],
+  selection?: Operation,
+  defaultOperation?: Operation,
+): Operation {
+  if (selection && options.includes(selection)) return selection;
+  if (options.includes('steer')) return 'steer';
+  if (defaultOperation && options.includes(defaultOperation)) return defaultOperation;
+  return options[0] ?? 'plan';
 }
 
 function useRecommendation(operation: Operation, state: CommandState) {

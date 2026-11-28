@@ -7,7 +7,12 @@ import test, { type TestContext } from 'node:test';
 import type { Architecture, Capture } from '../../../architecture/src/index.js';
 import { GitHubCheckFailure, type GitHub } from '../../../collaboration/src/index.js';
 import { Coordination } from '../../../coordination/src/index.js';
-import { Execution, HostTask } from '../../../execution/src/index.js';
+import {
+  editFingerprint,
+  Execution,
+  HostTask,
+  saveCheckpoint,
+} from '../../../execution/src/index.js';
 import { integrate, resume, PublicationCheckFailure } from '../../src/index.js';
 import { verificationIdentity, type Candidate } from '../../../verification/src/index.js';
 import { activities, type Plan } from '../../../direction/src/index.js';
@@ -36,8 +41,14 @@ class CheckScenario {
     mkdirSync(this.root);
     this.base = this.repository();
     this.authority = this.base;
-    this.head = this.git('rev-parse', 'HEAD');
+    this.head = this.base;
     this.task = this.admit();
+    const path = 'baseline';
+    const expected = editFingerprint(this.root, this.task.capture, 'work', path);
+    this.task.edits('work', 'implementation', [{ path, expected, content: 'candidate\n' }]);
+    const checkpoint = saveCheckpoint(this.task);
+    assert(checkpoint);
+    this.head = checkpoint.head;
     t.after(() => {
       this.task.close();
       rmSync(this.directory, { recursive: true, force: true });
@@ -54,9 +65,6 @@ class CheckScenario {
     this.git('commit', '-m', 'baseline');
     const base = this.git('rev-parse', 'HEAD');
     this.git('checkout', '-b', '7-task');
-    writeFileSync(join(this.root, 'baseline'), 'candidate\n');
-    this.git('add', '.');
-    this.git('commit', '-m', 'candidate');
     return base;
   }
 
@@ -66,6 +74,8 @@ class CheckScenario {
       source: { root: this.root, revision: this.authority, remote },
       project: { delivery: { baseBranch: 'staging', protectedBranch: 'main' } },
       operations: {},
+      contracts: [],
+      components: { work: { id: 'work', owns: ['baseline'] } },
     } as unknown as Capture;
     const journal = this.coordination.admit(remote, 'Deliver the fixture');
     assert('close' in journal);

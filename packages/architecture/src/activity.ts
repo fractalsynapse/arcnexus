@@ -7,6 +7,11 @@ export interface ActivitySelection {
   activity: string;
 }
 
+/** Use the owning component's documentation activity for protected drafts and confirmation. */
+export function stewardSelection(owner: string): ActivitySelection {
+  return { component: owner, activity: 'documentation' };
+}
+
 /** Resolve the special actor bindings and ordinary declared activities. */
 export function resolveActivity(capture: Capture, selection: ActivitySelection) {
   const id = componentID(capture, selection);
@@ -28,15 +33,20 @@ export function resolveActivity(capture: Capture, selection: ActivitySelection) 
   }
   if (name === 'research' && !canResearch(capture, id))
     throw new Error(`Research activity ${id}/${name} requires a model and mapped read-only tools`);
-  const { director, verifier } = capture.project;
-  const actor = matches(director, id, name)
-    ? 'director'
-    : matches(verifier, id, name)
-      ? 'reviewer'
-      : 'steward';
+  const actor = activityActor(capture.project, { component: id, activity: name });
   if (activity.executor === 'host')
     throw new Error(`Activity ${id}/${name} is host-only and has no Codex request`);
   return { actor, component, name, activity } as const;
+}
+
+/** Determine authority from the captured project binding and exact activity. */
+export function activityActor(
+  { director, verifier }: Capture['project'],
+  { component, activity }: ActivitySelection,
+) {
+  if (matches(director, component, activity)) return 'director';
+  if (matches(verifier, component, activity)) return 'reviewer';
+  return 'steward';
 }
 
 /** Translate reserved actor selectors while preserving direct component selection. */
@@ -59,6 +69,6 @@ function componentID(capture: Capture, selection: ActivitySelection) {
 }
 
 /** Identify special actors by both the captured component and activity. */
-function matches(binding: ActivitySelection, component: string, activity: string) {
-  return binding.component === component && binding.activity === activity;
+function matches(binding: ActivitySelection | undefined, component: string, activity: string) {
+  return binding?.component === component && binding.activity === activity;
 }

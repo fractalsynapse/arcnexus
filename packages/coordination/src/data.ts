@@ -4,6 +4,8 @@ import { z } from 'zod';
 import { dataOperation, type DataScope } from '../../data/src/index.js';
 import type { TimelineSlice, TimelineWindow } from './journal-queries.js';
 import { readImportedTimeline } from './postgres/read-timeline.js';
+import { executionPhase, type ExecutionPhase } from './execution-resources.js';
+import { readExecutionReference } from './postgres/execution-records.js';
 
 const cursorSchema = z.strictObject({
   project: z.string(),
@@ -13,6 +15,7 @@ const cursorSchema = z.strictObject({
 
 const read = z.strictObject({
   execution: z.string(),
+  phase: executionPhase.optional(),
   after: cursorSchema.optional(),
   through: cursorSchema.optional(),
 });
@@ -45,6 +48,7 @@ type ReplayTimeline = (
   remote: string,
   execution: string,
   window: TimelineWindow,
+  phase?: ExecutionPhase,
 ) => TimelineSlice | Promise<TimelineSlice>;
 
 function registerTimeline(
@@ -56,13 +60,19 @@ function registerTimeline(
     const remote = await resolve(scope);
     if (!remote) throw new Error('Project journal unavailable');
     const { execution } = input;
-    const { events, through } = await replay(remote, execution, {
-      after: sequence(scope, execution, input.after),
-      through: sequence(scope, execution, input.through),
-    });
+    const { events, through } = await replay(
+      remote,
+      execution,
+      {
+        after: sequence(scope, execution, input.after),
+        through: sequence(scope, execution, input.through),
+      },
+      input.phase,
+    );
+    const published = events.map(publicFrame);
     return through
-      ? { events, through: { project: scope.project, execution, sequence: through } }
-      : { events };
+      ? { events: published, through: { project: scope.project, execution, sequence: through } }
+      : { events: published };
   });
   context.effect(() =>
     context.data.register({
@@ -70,6 +80,23 @@ function registerTimeline(
       operations: { read: timeline },
     }),
   );
+}
+
+/** Keep exact review bytes in the journal and expose the reference in the timeline. */
+function publicFrame(frame: TimelineSlice['events'][number]) {
+  const observation = frame.observation as {
+    architectureProposal?: { proposal?: { id?: string; baseline?: string } };
+  } | null;
+  const proposal = observation?.architectureProposal?.proposal;
+  return proposal
+    ? {
+        ...frame,
+        observation: {
+          ...observation,
+          architectureProposal: { id: proposal.id, baseline: proposal.baseline },
+        },
+      }
+    : frame;
 }
 
 /** Publish the local journal projection without allowing a reader to open a writer. */
@@ -91,9 +118,11 @@ export function importedCoordinationDataPlugin(database: Client, resolve: Resolv
     inject: ['data'],
     /** Publish the same resource, validation, and cursor as the SQLite-backed plugin. */
     apply(context: Context) {
-      registerTimeline(context, resolve, (remote, execution, window) =>
-        readImportedTimeline(database, remote, execution, window),
-      );
+      registerTimeline(context, resolve, async (remote, execution, window, phase) => {
+        if (phase && !(await readExecutionReference(database, remote, phase, execution)))
+          throw new Error('Execution unavailable for this phase');
+        return readImportedTimeline(database, remote, execution, window);
+      });
     },
   };
 }

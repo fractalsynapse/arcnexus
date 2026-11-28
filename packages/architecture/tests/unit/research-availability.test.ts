@@ -21,18 +21,27 @@ function researchCapture(operations: string[] | undefined, extra: Record<string,
       list: { kind: 'tool', tool: 'list' },
       edit: { kind: 'tool', tool: 'edit' },
       check: { kind: 'tool', tool: 'check' },
+      audit: { kind: 'command', command: 'audit-tool', tool: 'check', network: false },
+      networkCheck: { kind: 'command', command: 'audit-tool', tool: 'check', network: true },
       command: { command: 'node', tool: 'read' },
     },
   } as unknown as Capture;
 }
 
-for (const operations of [[], ['read', 'list']]) {
+for (const operations of [[], ['read', 'list'], ['read', 'audit']]) {
   test(`model research admits declared read-only mappings: ${JSON.stringify(operations)}`, () => {
     assert.equal(canResearch(researchCapture(operations), 'worker'), true);
   });
 }
 
-for (const operations of [undefined, ['missing'], ['edit'], ['check'], ['command']]) {
+for (const operations of [
+  undefined,
+  ['missing'],
+  ['edit'],
+  ['check'],
+  ['networkCheck'],
+  ['command'],
+]) {
   test(`research refuses unmapped or effectful operations: ${JSON.stringify(operations)}`, () => {
     const capture = researchCapture(operations);
     assert.equal(canResearch(capture, 'worker'), false);

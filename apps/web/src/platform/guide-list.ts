@@ -1,21 +1,22 @@
 import { createElement as h } from 'react';
 import { Tooltip, WorkspaceLink } from '../../../../packages/ui/src/index.js';
-import { guideLink, guideRelativePath, type Guide, type GuideKind } from './guide.js';
+import { guideLink, guideRelativePath, type Guide, type FileFamily } from './guide.js';
 
 interface ListProps {
   entries: readonly Guide[];
-  kind: GuideKind;
+  kind: FileFamily;
+  heading: string;
   project: string;
-  revision: string;
+  revision?: string;
   changed: ReadonlySet<string>;
 }
 
 /** Present the compact, linked file rows and their retained change status. */
-export function GuideList({ entries, kind, project, revision, changed }: ListProps) {
+export function GuideList({ entries, kind, project, revision, changed, heading }: ListProps) {
   if (!entries.length) return h('p', { role: 'status' }, 'No files match these filters.');
   return h(
     'ul',
-    { className: 'arc-guide-list', 'aria-label': 'Plan files' },
+    { className: 'arc-guide-list', 'aria-label': heading },
     entries.map((entry) =>
       h(GuideRow, {
         key: entry.id,
@@ -35,7 +36,7 @@ function GuideRow({
   project,
   revision,
   changed,
-}: Omit<ListProps, 'entries' | 'changed'> & { entry: Guide; changed: boolean }) {
+}: Omit<ListProps, 'entries' | 'changed' | 'heading'> & { entry: Guide; changed: boolean }) {
   const href = guideLink(kind, entry.id, project, revision);
   const link = h(WorkspaceLink, { href }, guideRelativePath(entry));
   const description = entry.description ?? entry.name ?? entry.path;

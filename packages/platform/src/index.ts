@@ -1,4 +1,6 @@
 import { agentPlugin } from '../../agent/src/index.js';
+import type { ExecutionPhase } from '../../coordination/src/execution-resources.js';
+import { architectureFileDataPlugin } from '../../architecture/src/file-data.js';
 import { architecturePlugin } from '../../architecture/src/index.js';
 import {
   commandInspectionPlugin,
@@ -14,9 +16,9 @@ import { admittedProvider } from '../../capacity/src/index.js';
 import { catalogDataPlugin, catalogPlugin } from '../../catalog/src/index.js';
 import {
   WorkflowRequests,
-  hasPlanRevision,
+  hasExecutionRevision,
   importedCoordinationDataPlugin,
-  planExecutionDataPlugin,
+  executionDataPlugin,
   operationEvidenceDataPlugin,
   postgresTimelineChanges,
   type TimelineChanges,
@@ -28,12 +30,13 @@ import { uiPreferencesResource } from '../../ui/src/preferences/schema.js';
 import { hostAssignments } from './host-assignments.js';
 import { projectSettingsPlugin } from './project-settings.js';
 import { bindings } from './bindings.js';
-import { connectDatabase, readSecret } from './database.js';
+import { connectDatabase, readSecret, type LiveDatabases } from './database.js';
 
 export { connectDatabase, readSecret } from './database.js';
 
 interface PlatformOptions {
   database: Client;
+  live?: LiveDatabases;
   file: string;
   token: string;
 }
@@ -47,16 +50,20 @@ function authenticateToken(token: string) {
   };
 }
 
-function platformPlugin(database: Client, configuration: ReturnType<typeof bindings>) {
+function platformPlugin(options: PlatformOptions, configuration: ReturnType<typeof bindings>) {
   return async (context: Context) => {
     await context.use(
-      catalogPlugin(database, ({ remote, credential }) => configuration.verify(remote, credential)),
+      catalogPlugin(
+        options.live?.control ?? options.database,
+        ({ remote, credential }, _operator, currentRevision) =>
+          configuration.verify(remote, credential, currentRevision),
+      ),
     );
-    await context.use(scopedResources(database, configuration));
+    await context.use(scopedResources(options, configuration));
   };
 }
 
-function scopedResources(database: Client, configuration: Configuration) {
+function scopedResources(options: PlatformOptions, configuration: Configuration) {
   return {
     inject: ['catalog'],
     /** Register resource owners against the trusted catalog service. */
@@ -64,11 +71,13 @@ function scopedResources(database: Client, configuration: Configuration) {
       const catalog = context.catalog;
       const project = (scope: DataScope) => catalog.resolve(scope.principal, scope.project);
       await context.use(
-        dataPlugin((access) => authorized(access, configuration, project, database)),
+        dataPlugin((access) =>
+          authorized(access, configuration, project, options.live?.control ?? options.database),
+        ),
       );
       await context.use(catalogDataPlugin);
       await context.use(readOnlyCommands);
-      await projectResources(context, database, configuration, project);
+      await projectResources(context, options, configuration, project);
     },
   };
 }
@@ -112,14 +121,14 @@ async function authorized(
 
 async function projectResources(
   context: Context,
-  database: Client,
+  { database, live }: PlatformOptions,
   configuration: Configuration,
   project: Project,
 ) {
   const journal = async (scope: DataScope) => (await project(scope))?.remote;
   await mountProjectReads(context, database, configuration, project);
-  await context.use(importedCoordinationDataPlugin(database, journal));
-  await context.use(planExecutionDataPlugin(database, journal));
+  await context.use(importedCoordinationDataPlugin(live?.replay ?? database, journal));
+  await context.use(executionDataPlugin(database, journal));
   await context.use(
     operationEvidenceDataPlugin(database, async (scope) => {
       const remote = await journal(scope);
@@ -128,11 +137,12 @@ async function projectResources(
     }),
   );
   await context.use(
-    hostedCommandsDataPlugin(new WorkflowRequests(database), async (scope) => {
+    hostedCommandsDataPlugin(new WorkflowRequests(live?.control ?? database), async (scope) => {
       const target = await project(scope);
       if (!target || !configuration.hosted(target.remote)) return undefined;
       return {
         ...target,
+        stagingHead: (baseline) => configuration.stagingHead(target.remote, baseline),
         documentationDirectories: () =>
           context.catalog.documentationDirectories(scope.principal, target.id),
       };
@@ -152,18 +162,18 @@ async function mountProjectReads(
       return resolved ? configuration.capture(resolved.remote, resolved.revision) : undefined;
     }),
   );
-  await context.use(
-    plannerDataPlugin(async (scope, expected) => {
-      const resolved = await project(scope);
-      if (!resolved || !(await allowsRevision(database, resolved, expected))) return;
-      return configuration.capture(resolved.remote, expected ?? resolved.revision);
-    }),
-  );
+  const capture = (phase: ExecutionPhase) => async (scope: DataScope, expected?: string) => {
+    const resolved = await project(scope);
+    if (!resolved || !(await allowsRevision(database, resolved, phase, expected))) return;
+    return configuration.capture(resolved.remote, expected ?? resolved.revision);
+  };
+  await context.use(plannerDataPlugin(capture('plan')));
+  await context.use(architectureFileDataPlugin(capture('architect')));
   await context.use(
     commandInspectionPlugin(async (scope) => {
       const resolved = await project(scope);
       if (!resolved) return;
-      const capture = configuration.capture(resolved.remote, resolved.revision);
+      const capture = await configuration.capture(resolved.remote, resolved.revision);
       return capture
         ? { directory: capture.source.root, revision: capture.source.revision }
         : undefined;
@@ -174,12 +184,13 @@ async function mountProjectReads(
 async function allowsRevision(
   database: Client,
   project: { remote: string; revision: string },
+  phase: ExecutionPhase,
   expected?: string,
 ) {
   if (!expected || project.revision === expected) return true;
   return (
     /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(expected) &&
-    (await hasPlanRevision(database, project.remote, expected))
+    (await hasExecutionRevision(database, project.remote, phase, expected))
   );
 }
 
@@ -188,8 +199,9 @@ export async function openPlatform(options: PlatformOptions) {
   const configuration = bindings(options.file);
   const accepts = authenticateToken(options.token);
   const context = new Context();
-  await context.use(platformPlugin(options.database, configuration));
-  const requests = new WorkflowRequests(options.database);
+  await context.use(platformPlugin(options, configuration));
+  const notifications = options.live?.notifications ?? options.database;
+  const requests = new WorkflowRequests(options.live?.control ?? options.database, notifications);
   const journalProject = async (scope: DataScope) =>
     (await context.catalog.resolve(scope.principal, scope.project))?.remote;
   const followCommands: TimelineChanges = async (scope, signal) => {
@@ -200,7 +212,7 @@ export async function openPlatform(options: PlatformOptions) {
   return {
     context,
     hostAssignments: hostAssignments(context.catalog, requests, configuration),
-    followTimeline: postgresTimelineChanges(options.database, journalProject),
+    followTimeline: postgresTimelineChanges(notifications, journalProject),
     followCommands,
     async authenticate(request: Request, project: string) {
       if (!accepts(request)) return undefined;
@@ -219,18 +231,38 @@ function isProjectID(project: string) {
 }
 
 /** Read the explicitly enabled review deployment's trust configuration. */
-export async function reviewPlatform() {
+export async function reviewPlatform({ live = false } = {}) {
   const file = process.env.ARC_PLATFORM_BINDINGS;
   const secret = process.env.ARC_OPERATOR_TOKEN_FILE;
   if (process.env.ARC_ISOLATED_REVIEW !== '1' || !file || !secret)
     throw new Error('An isolated review and trusted bindings are required');
   const token = readSecret(secret);
-  const database = await connectDatabase();
+  const opened: Client[] = [];
+  const connect = async (name?: string) => {
+    const database = await connectDatabase(name);
+    opened.push(database);
+    return database;
+  };
   try {
-    const platform = await openPlatform({ database, file, token });
-    return { ...platform, database };
+    const database = await connect(live ? 'arc-api-panels' : undefined);
+    const streams = live ? await connectLive(connect) : undefined;
+    const platform = await openPlatform({ database, file, token, live: streams });
+    return {
+      ...platform,
+      database,
+      control: streams ? streams.control : database,
+      connections: opened,
+    };
   } catch (error) {
-    await database.end();
+    await Promise.allSettled(opened.map((database) => database.end()));
     throw error;
   }
+}
+
+async function connectLive(connect: typeof connectDatabase): Promise<LiveDatabases> {
+  return {
+    control: await connect('arc-api-control'),
+    replay: await connect('arc-api-replay'),
+    notifications: await connect('arc-api-notifications'),
+  };
 }

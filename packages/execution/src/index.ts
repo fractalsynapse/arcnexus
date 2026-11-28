@@ -24,15 +24,21 @@ import { git } from './git.js';
 import type { HostConfig } from './host-config.js';
 import { runCheck } from './run-check.js';
 import { pendingStewardCheck, type StewardScope } from './steward-check.js';
+import type { CheckScope } from './check.js';
 import {
   cleanCandidate,
   ownerReviewObservations,
   type OwnerObservation,
 } from './review-observations.js';
 import { Execution } from './execution.js';
-import { Clarifications, type Clarification } from './clarifications.js';
+import {
+  Clarifications,
+  decisionContext,
+  type Clarification,
+  type ReviewOptions,
+} from './clarifications.js';
 import { readToolFile } from './tool-files.js';
-import { approvedArchitecture } from './architecture-edits.js';
+import { approvedArchitecture, recoverArchitectureWrites } from './architecture-edits.js';
 
 export { Execution };
 export { verifyCheckSandbox } from './check-sandbox.js';
@@ -42,8 +48,8 @@ export { reconcileCheckpoint, saveCheckpoint } from './checkpoint.js';
 export { citesVerifiedRun, verifiedGoalRun, type VerifiedGoalRun } from './goal-evidence.js';
 export { applicationStorage } from './host-config.js';
 export { InvalidCodexResponse } from './codex.js';
+export { checkMatches } from './check.js';
 export { retainedEvidence } from './context-evidence.js';
-
 declare module 'cordis' {
   interface Context {
     execution: Execution;
@@ -158,9 +164,14 @@ export class HostTask implements TaskSession {
     proposal: string,
     question: string,
     signal: AbortSignal,
+    options: ReviewOptions & { legacyQuestion?: string } = {},
   ) {
-    await new Clarifications(this, selection, signal).decide(decisionContext(proposal), question, {
-      accepts: (answer) => /^(approve|skip)$/i.test(answer.trim()),
+    const assignment = decisionContext(proposal);
+    const clarifications = new Clarifications(this, selection, signal);
+    question = clarifications.reviewQuestion(assignment, question, options.legacyQuestion);
+    await clarifications.decide(assignment, question, {
+      ...options,
+      accepts: options.accepts ?? ((answer) => /^(approve|skip)$/i.test(answer.trim())),
     });
     const receipt = this.decisionRecord(selection, proposal, question);
     if (!receipt) throw new Error('The human decision has no retained host receipt');
@@ -258,7 +269,7 @@ export class HostTask implements TaskSession {
     await observePreparedPublication(this, signal);
     const ref = `refs/heads/${this.branch}`;
     await reconcileCheckpoint(this, signal);
-    if (this.recoverWorkspace()) await reconcileCheckpoint(this, signal);
+    if (await this.recoverWorkspace(signal)) await reconcileCheckpoint(this, signal);
     await recoverPrepared(this, signal);
     await reconcileCheckpoint(this, signal);
     const { root } = this.capture.source;
@@ -273,7 +284,7 @@ export class HostTask implements TaskSession {
   }
 
   /** Preserve and remove an abandoned task-owned workspace before reconstructing it. */
-  private recoverWorkspace() {
+  private async recoverWorkspace(signal: AbortSignal) {
     const previous = this.observations<{ workspace?: number; baseRevision?: string }>().findLast(
       ({ workspace }) => workspace !== undefined,
     );
@@ -288,6 +299,7 @@ export class HostTask implements TaskSession {
     if (git(path, 'branch', '--show-current') !== this.branch)
       throw new Error('The abandoned worktree belongs to a different branch');
     this.worktree = path;
+    await recoverArchitectureWrites(this, signal);
     const saved = saveCheckpoint(this);
     this.removeWorktree();
     return saved;
@@ -400,11 +412,12 @@ export class HostTask implements TaskSession {
   }
 
   /** Apply structured edits only in the admitted steward's editable activities. */
-  edits(owner: string, activity: string, edits: readonly CheckedEdit[]) {
+  edits(owner: string, activity: string, edits: readonly CheckedEdit[], activation?: string) {
     if (!this.worktree || !['documentation', 'testing', 'implementation'].includes(activity))
       throw new Error(`Checked edits are unavailable in ${owner}/${activity}`);
+    const authority = this.capture.source.revision;
     const observed = applyEdits(this.worktree, this.capture, owner, edits, (editIntent) =>
-      this.note({ owner, activity, editIntent }),
+      this.note({ owner, activity, authority, nativeActivation: activation, editIntent }),
     );
     this.note({ owner, activity, edits: observed });
     return observed;
@@ -427,7 +440,7 @@ export class HostTask implements TaskSession {
   }
 
   /** Run a declared check and record its real exit, duration and transcript. */
-  async check(id: string, signal: AbortSignal, scope?: StewardScope<string>) {
+  async check(id: string, signal: AbortSignal, scope?: CheckScope) {
     this.journal.assertWriter();
     return runCheck(this, id, signal, scope);
   }
@@ -474,20 +487,10 @@ export function hostTask(session: TaskSession): HostTask {
   if (!(session instanceof HostTask)) throw new Error('Task is not admitted by native execution');
   return session;
 }
-/** Author the stable scope of host-owned approval gates independently of model-provided questions. */
-function decisionContext(proposal: string) {
-  return {
-    milestone: proposal,
-    assignment: 'Review exact proposed guide content',
-    acceptance: [],
-    evidence: [],
-  };
-}
-
 export { executionPlugin, executionPluginFor } from './execution-plugin.js';
-
 export { steward } from './steward.js';
 export { checkFailureSignature } from './steward-check.js';
 export type { HoldContext, StewardOutcome } from './hold-context.js';
-
 export { approvedArchitecture } from './architecture-edits.js';
+export { approveStewardBatch } from './steward-approval.js';
+export { activityVerificationIDs, requireActivityVerification } from './steward-check.js';

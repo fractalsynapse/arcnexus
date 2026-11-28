@@ -18,17 +18,27 @@ const labels: Record<Receipt['request']['command'], string> = {
 };
 
 /** Follow the latest scoped receipt through the same browser API transport as other displays. */
-export async function followCommands(
+export function followCommands(
   gateway: GatewayClient,
   path: string,
   signal: AbortSignal,
+  connection: (connected: boolean) => void,
   receive: (data: CurrentWorkflow) => void,
 ) {
-  await followGatewayEvents(gateway, path + '/current', {
+  const publish = (data: unknown) => receive(currentWorkflow.parse(data));
+  if (
+    gateway.followProject(path, signal, {
+      kind: 'command',
+      connection,
+      receive: publish,
+    })
+  )
+    return;
+  followGatewayEvents(gateway, path + '/current', {
     kind: 'command',
     signal,
-    unavailable: 'Command updates are unavailable.',
-    receive: (data) => receive(currentWorkflow.parse(data)),
+    connection,
+    receive: publish,
   });
 }
 
@@ -61,7 +71,13 @@ export function dockState({ receipt, canSubmit }: CurrentWorkflow, scope: string
     execution: receipt?.execution ?? undefined,
     gate:
       receipt?.state === 'waiting' && receipt.gate
-        ? { ...receipt.gate, key: receipt.id + '/' + receipt.gate.id }
+        ? {
+            ...receipt.gate,
+            key: receipt.id + '/' + receipt.gate.id,
+            inTimeline:
+              receipt.request.command === 'task_plan' ||
+              receipt.request.command === 'architecture_update',
+          }
         : undefined,
   };
 }

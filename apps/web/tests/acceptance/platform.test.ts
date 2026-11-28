@@ -190,43 +190,6 @@ async function assertPlanHeading(page: Page, width: number) {
   assert.ok(selector.x + selector.width <= width);
 }
 
-test('the browser keeps native messages and resumes an interrupted event log', async (t) => {
-  const { application, page } = await browserPage(t);
-  const cursors: Array<string | undefined> = [];
-  await responses(page);
-  await timelineResponses(page, cursors);
-  await page.goto(application.url);
-  await selectProject(page);
-  const timeline = page.getByRole('log', { name: 'Planning events' });
-  await timeline.getByText('Opening café 🛠', { exact: true }).waitFor();
-  await page.getByRole('tab', { name: 'Full log', exact: true }).click();
-  await timeline.getByText('1 operation', { exact: true }).click();
-  await timeline.getByText('Passed', { exact: true }).waitFor();
-  await page.getByRole('button', { name: 'Reconnect', exact: true }).click();
-  await timeline.getByText('Closing message', { exact: true }).waitFor();
-  assert.equal(await timeline.getByText('Opening café 🛠', { exact: true }).count(), 1);
-  assert.deepEqual(cursors, [undefined, 'cursor-2']);
-});
-
-async function timelineResponses(page: Page, cursors: Array<string | undefined>) {
-  await page.route('**/plan-executions', (route) =>
-    route.fulfill({
-      json: { entries: [{ execution: 'retained-plan', revision: project.revision, active: true }] },
-    }),
-  );
-  await page.route('**/plan-executions/retained-plan/events', (route) => {
-    const cursor = route.request().headers()['last-event-id'];
-    cursors.push(cursor);
-    return route.fulfill({
-      contentType: 'text/event-stream',
-      body: cursor
-        ? timelineRecord('3', 'Closing message')
-        : timelineRecord('1', 'Opening café 🛠') +
-          timelineFrame('2', { check: { id: 'repository-tests', status: 0 } }),
-    });
-  });
-}
-
 test('an open tool inspector loads input on demand and refreshes when the live result commits', async (t) => {
   const fixture = await liveToolFixture(t);
   const { application, page } = await browserPage(t, new URL(fixture.url));

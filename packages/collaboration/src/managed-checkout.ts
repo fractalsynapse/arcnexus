@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { lstat, mkdtemp, realpath, rename, rm } from 'node:fs/promises';
 import { dirname, isAbsolute, join, normalize } from 'node:path';
 import { promisify } from 'node:util';
-import { githubRepository } from './repository-read.js';
+import { branchHeadArguments, githubRepository, observedBranchHead } from './repository-read.js';
 
 export type CheckoutGit = (
   args: string[],
@@ -62,7 +62,16 @@ async function isCheckout(path: string) {
   }
 }
 
-type Binding = { directory: string; remote: string; token?: string };
+type Binding = { directory: string; remote: string; token?: string; revision?: string };
+
+/** Observe a bound repository branch with the gateway's scoped read credential. */
+export async function boundBranchHead({ directory, remote, token }: Binding, branch: string) {
+  if (!githubRepository(remote)) throw new Error('Invalid GitHub branch binding');
+  return observedBranchHead(
+    await git(branchHeadArguments(remote, branch), directory, settings(remote, token)),
+    branch,
+  );
+}
 
 async function provision(
   directory: string,
@@ -93,9 +102,13 @@ async function provision(
 }
 
 /** Prepare a trusted read checkout and retain each pinned revision for Data clients. */
-export async function managedRepository({ directory, remote, token }: Binding, run = git) {
+export async function managedRepository(
+  { directory, remote, token, revision }: Binding,
+  run = git,
+) {
   if (
     !githubRepository(remote) ||
+    (revision !== undefined && !/^[a-f0-9]{40}$/.test(revision)) ||
     !isAbsolute(directory) ||
     normalize(directory) !== directory ||
     (await realpath(dirname(directory))) !== dirname(directory)
@@ -107,6 +120,44 @@ export async function managedRepository({ directory, remote, token }: Binding, r
     (await run(['config', '--local', '--get', 'remote.origin.url'], directory, config)) !== remote
   )
     throw new Error('Managed checkout remote changed');
+  if (revision) return retainExactRevision(directory, remote, revision, run, config);
+  return retainDefaultRevision(directory, remote, run, config);
+}
+
+const retainRef = (revision: string) => 'refs/arcnexus/retained/' + revision;
+
+async function retainExactRevision(
+  directory: string,
+  remote: string,
+  revision: string,
+  run: CheckoutGit,
+  config: ReturnType<typeof settings>,
+) {
+  const ref = retainRef(revision);
+  await run(
+    [
+      'fetch',
+      '--no-tags',
+      '--no-recurse-submodules',
+      '--no-write-fetch-head',
+      '--',
+      remote,
+      revision + ':' + ref,
+    ],
+    directory,
+    config,
+  );
+  if ((await run(['rev-parse', '--verify', ref + '^{commit}'], directory, config)) !== revision)
+    throw new Error('Managed checkout returned a different revision');
+  return revision;
+}
+
+async function retainDefaultRevision(
+  directory: string,
+  remote: string,
+  run: CheckoutGit,
+  config: ReturnType<typeof settings>,
+) {
   await run(
     ['fetch', '--no-tags', '--no-recurse-submodules', '--', remote, 'HEAD'],
     directory,
@@ -115,6 +166,6 @@ export async function managedRepository({ directory, remote, token }: Binding, r
   const revision = await run(['rev-parse', '--verify', 'FETCH_HEAD^{commit}'], directory, config);
   if (!/^[a-f0-9]{40}$/.test(revision))
     throw new Error('Managed checkout returned an invalid revision');
-  await run(['update-ref', 'refs/arcnexus/retained/' + revision, revision], directory, config);
+  await run(['update-ref', retainRef(revision), revision], directory, config);
   return revision;
 }

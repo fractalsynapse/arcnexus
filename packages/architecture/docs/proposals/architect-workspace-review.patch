@@ -1,0 +1,152 @@
+diff --git a/docs/interface/registry.yaml b/docs/interface/registry.yaml
+--- a/docs/interface/registry.yaml
++++ b/docs/interface/registry.yaml
+@@ -298,14 +298,19 @@
+     file: packages/architecture/contract.md
+     owner: architecture
+     stage: locked
+-    digest: 84ff34f2b86e30aa35c2638b6a3538e96d69ccc97245e85344b0bea98f2f2fd7
++    digest: 6d7ea51eb0c34cd5cad3cc831da17b1c8f939834147e92783323c0ad58ed1443
+     dependsOn:
+       - arcnexus/project
+       - arcnexus/foundation
+-    scenarios: 25
++    scenarios: 27
+     acceptedBy: Adrian Webb (architect)
+     acceptedAt: '2026-11-19'
+     history:
++      - stage: locked
++        digest: 84ff34f2b86e30aa35c2638b6a3538e96d69ccc97245e85344b0bea98f2f2fd7
++        file: packages/architecture/contract.md
++        revision: b32f63b4fc2d3c947195f480a8872467db703645
++        note: Superseded by the exact Architect workspace review amendment.
+       - stage: locked
+         digest: bc3617a7dd8499fa1150d8a533b7667ed7904d0014817eb42afb4c1fb49acac3
+         file: packages/architecture/contract.md
+@@ -912,9 +917,14 @@
+     dependsOn:
+       - arcnexus/agent
+       - arcnexus/workflow
+-    digest: 10fab582e3a67d82b425dc2f805beea3bd8b8c51c1e865bd6d12545719f5107c
+-    scenarios: 6
+-    history:
++    digest: 1007b62d994683369df2e84a45a1bec0fc2a4eec3f46f431fa32181a996e028e
++    scenarios: 7
++    history:
++      - stage: proposed
++        digest: 10fab582e3a67d82b425dc2f805beea3bd8b8c51c1e865bd6d12545719f5107c
++        file: packages/commands/contract.md
++        revision: b32f63b4fc2d3c947195f480a8872467db703645
++        note: Superseded by the exact Architect workspace review amendment.
+       - stage: proposed
+         digest: 0dfa918ae22379adb7423b42e776d110293c77b345f89bed86b6bacf1ff694ec
+         file: packages/commands/contract.md
+@@ -1021,9 +1031,14 @@
+       - arcnexus/coordination
+       - arcnexus/verification
+       - arcnexus/delivery
+-    digest: 1fc7557dd5b85f39c17c85ba8d0cad55bd4fda8a9af5a32a4e00d0cf2195daf9
+-    scenarios: 12
+-    history:
++    digest: ea3f85dcc06cf7e243522e537e82dfaad576ffc8993c2b9cf02dd2682f2071e6
++    scenarios: 13
++    history:
++      - stage: proposed
++        digest: 1fc7557dd5b85f39c17c85ba8d0cad55bd4fda8a9af5a32a4e00d0cf2195daf9
++        file: packages/workflow/contract.md
++        revision: b32f63b4fc2d3c947195f480a8872467db703645
++        note: Superseded by the exact Architect workspace review amendment.
+       - stage: proposed
+         digest: 63c678e57c25bc787c9b58663ac808c7f5c568b48ac498f52ba0a3ea09b5fbb5
+         file: packages/workflow/contract.md
+diff --git a/packages/architecture/contract.md b/packages/architecture/contract.md
+--- a/packages/architecture/contract.md
++++ b/packages/architecture/contract.md
+@@ -68,6 +68,30 @@
+ its purpose and consequences. Research is optional. Unknown or absent approval
+ leaves that proposal pending. Changed proposal bytes or architectural intent
+ require renewed approval; implementation repair within accepted intent does not.
++A revision request retains the preceding proposal and feedback and returns the
++same Architect execution to assessment. A successor proposal has its own exact
++identity and review. Approve or decline applies to the complete batch, including
++changes with cross-file dependencies and derived registry edits. A valid decline
++leaves source unchanged.
++
++An ordinary Architect assessment may propose additions, changes or removals to
++components, roles, operations and standards, create or edit execution profiles,
++and change activity bindings in the same reviewed batch. The profile's model
++selection identifies a supported harness and model pair. The trusted execution
++composition supplies the supported pairs, per-pair reasoning choices and web
++search capabilities. Use that same definition for inspection, form options,
++candidate validation and activation. Profile validation refuses an unknown pair,
++an incompatible reasoning or web search setting, or an incompatible activity
++operation binding. Report the profile and field or affected activity. The host
++validates provider availability before adoption. Feature development adds support
++for new harness and model pairs, including any required harness implementation or
++sandbox bindings, through its own approval and verification path. A project profile
++selects supported capabilities within the trusted provider's policy.
++
++An explicit architecture file draft at a permitted path and captured revision
++uses the same exact proposal preparation and host application. Preparing or
++saving that draft grants no authority. The human decision approves its exact
++batch once before the host applies it.
+ 
+ When approved architecture needs prerequisite implementation, Workflow delivers
+ that work and the approved architecture together through its normal Director,
+@@ -115,3 +139,5 @@
+ | ARC-23 | The same resolver applies permitted defaults and overrides deterministically, preserves explicit empty arrays and provenance, and refuses an implicit activity or ambiguous ownership. |
+ | ARC-24 | Different components and activities reuse one operation with typed parameter overrides. Inspection and activation expose identical resolved arguments; unknown parameters, invalid types and authority-expanding invocation values are refused. |
+ | ARC-25 | Each activity names completion verification through its operation bindings. The resolved model rejects a missing binding or unavailable handler rather than activating a declaration alone. |
++| ARC-26 | One exact batch can create a profile using a supported harness and model pair and bind activities to it, or edit an existing profile and dependent activities. The form and host agree on reasoning choices. An unsupported pair, incompatible reasoning or web search setting, incompatible operation binding or unavailable provider prevents adoption. Historical activations retain their captured profile. |
++| ARC-27 | Requesting a revision retains the original proposal and feedback. The same execution presents a successor. The earlier approval identity grants no authority to the successor, and a stale file draft cannot be applied. |
+diff --git a/packages/commands/contract.md b/packages/commands/contract.md
+--- a/packages/commands/contract.md
++++ b/packages/commands/contract.md
+@@ -23,6 +23,18 @@
+ or revision feedback. Web, CLI, REST and MCP translate their inputs to this
+ contract and use the same retained receipts.
+ 
++The shared Architect request accepts optional assessment feedback or an exact
++revision-bound architecture file draft. Those inputs are mutually exclusive.
++Hosted requests expose the pending architecture review through the retained
++question and answer operation with a typed proposal reference and a scoped detail
++read. Approval, revision feedback and decline identify the exact proposal and
++baseline. Reject mismatched or unrecognized decisions before application. Keep
++existing CLI approval and decline input bound to the same exact gate.
++
++The hosted inspection projection can select the configured architect component
++and activity from the pinned project when the caller requests the Architect
++preview. It uses the same read-only inspection result as an explicit selection.
++
+ The application adapter supplies inputs, renders outputs, collects answers and
+ maps outcomes to its transport. The shared observer streams ordered persisted
+ host/provider events, complete message/tool observations, evidence references and
+@@ -42,3 +54,4 @@
+ | CMD-4 | A nonterminal caller updates architecture or refines through the same application lifecycle as the CLI, including pending approval, phase recovery and per-goal results. No terminal argument or exit-code policy enters the SDK. |
+ | CMD-5 | Terminal and nonterminal callers observe the same live event ordering, evidence identities, available usage and terminal outcome. CLI JSONL rendering does not change the application lifecycle or require a second event store. |
+ | CMD-6 | The same Plan mode, input and objective decision have identical meaning across Web, CLI, REST and MCP. Mixed recommendation and explicit-objective or draft input is rejected before admission. |
++| CMD-7 | CLI and hosted Architect approval use the same exact batch and durable gate. A hosted revision answer retains feedback, and a stale, foreign or invalid answer grants no approval. |
+diff --git a/packages/workflow/contract.md b/packages/workflow/contract.md
+--- a/packages/workflow/contract.md
++++ b/packages/workflow/contract.md
+@@ -60,8 +60,14 @@
+ when the staging tree remains byte-identical.
+ 
+ `architecture update` assesses through the explicitly selected Architecture Agent.
++A journal observation identifies the admitted Architect execution and its
++captured revision before the assessment starts, including runs that stop early.
+ A no-change assessment completes at its captured revision. For a change, retain
+-one exact proposal and await human approval. Use the normal task workflow inside
++one exact proposal and await human approval. A revision request returns the same
++execution to assessment with the recorded feedback and preserves the old proposal
++as evidence. A direct file draft starts with exact proposal preparation. A valid
++approval resumes Architect without a separate application confirmation. Use the
++normal task workflow inside
+ Architect for prerequisite implementation and approved host application. Verify
+ and deliver the combined candidate before the following Run phase. Candidate
+ edits never authorize a change. After exact approved host application and
+@@ -116,3 +122,4 @@
+ | WFL-10 | Three consecutive live rounds assess every captured goal and show approved guide improvement, a useful staged implementation and later consumption of prior findings. Justified no change is valid. Operator state repair, bypassed checks or uncontrolled aborts break the streak; execution-path changes restart qualification. |
+ | WFL-11 | An approved architecture update can advance the next activity in the same run after implementation availability and retained-work validation. No parallel lifecycle, candidate-side approval or historical evidence rewrite participates. |
+ | WFL-12 | Required activity verification completes before progression, and events/metrics stream throughout the canonical lifecycle. Later refinement assessments consume time, token and profile-cost findings without a separate scheduler or budget mechanism. |
++| WFL-13 | A pending Architect review resumes after restart. Revision feedback produces a freshly reviewable batch within the same execution. A single valid approval continues through prerequisite implementation and verification. |

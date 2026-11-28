@@ -25,6 +25,18 @@ responses identify the exact open gate and carry the architect's selected drafts
 or revision feedback. Web, CLI, REST and MCP translate their inputs to this
 contract and use the same retained receipts.
 
+The shared Architect request accepts optional assessment feedback or an exact
+revision-bound architecture file draft. Those inputs are mutually exclusive.
+Hosted requests expose the pending architecture review through the retained
+question and answer operation with a typed proposal reference and a scoped detail
+read. Approval, revision feedback and decline identify the exact proposal and
+baseline. Reject mismatched or unrecognized decisions before application. Keep
+existing CLI approval and decline input bound to the same exact gate.
+
+The hosted inspection projection can select the configured architect component
+and activity from the pinned project when the caller requests the Architect
+preview. It uses the same read-only inspection result as an explicit selection.
+
 The application adapter supplies inputs, renders outputs, collects answers and
 maps outcomes to its transport. The shared observer streams ordered persisted
 host/provider events, complete message/tool observations, evidence references and
@@ -83,3 +95,4 @@ result and decide how their transport presents it.
 | CMD-6 | The same Plan mode, input and objective decision have identical meaning across Web, CLI, REST and MCP. Mixed recommendation and explicit-objective or draft input is rejected before admission. |
 | CMD-7 | A nonterminal consumer invokes `checkOwnership` through Commands composed with the real public Architecture service. A working tree containing multiple uncovered paths and ownership collisions returns the complete inventory and every finding, including all colliding owner identities, with the same order and source identity as Architecture's audit. No terminal handles or exit-code policy are required. |
 | CMD-8 | Calling `checkOwnership` from a nested project directory resolves the same repository root, remote and HEAD revision as calling from its root. Candidate ownership declarations and nonignored untracked paths are audited without changing source, the Git index or active captured authority, and without task admission, durable task writes, worktree creation, provider activation or upstream effects. Invalid project input preserves Architecture's error instead of returning a fabricated clean result. |
+| CMD-9 | CLI and hosted Architect approval use the same exact batch and durable gate. A hosted revision answer retains feedback, and a stale, foreign or invalid answer grants no approval. |

@@ -30,6 +30,10 @@ export class ProductionCheckFixture extends RoundConsumptionFixture {
       instructions: ['Exercise captured native commands'],
     };
     writeFileSync(path, stringify(work));
+    const profilePath = join(this.root, catalog, 'execution-profiles/work.yaml');
+    const profile = parse(readFileSync(profilePath, 'utf8'));
+    profile.operationCategories.push('check');
+    writeFileSync(profilePath, stringify(profile));
     this.commands();
     this.git('add', '.');
     this.git('commit', '-m', 'Declare native check prerequisite fixture');

@@ -96,7 +96,11 @@ export class OwnerQualityScenario {
 
   /** Copy real compiled modules instead of replacing selector behavior with an echo/fake operation. */
   private installRunner() {
-    for (const path of ['packages/foundation/src/quality.js', 'packages/team/src/index.js']) {
+    for (const path of [
+      'packages/foundation/src/quality.js',
+      'packages/foundation/src/git-tree.js',
+      'packages/team/src/index.js',
+    ]) {
       mkdirSync(dirname(join(this.root, path)), { recursive: true });
       copyFileSync(join(process.cwd(), 'dist', path), join(this.root, path));
     }

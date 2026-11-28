@@ -1,17 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import type { Feedback, StewardCheckFailure } from '../../direction/src/index.js';
-import type { CheckResult } from './check.js';
+import { checkMatches, type CheckResult, type CheckScope } from './check.js';
+import { AgentActivityHold, InvalidAgentResponse } from '../../agent/src/index.js';
+import type { ActivitySelection, Capture } from '../../architecture/src/index.js';
 import type { HostTask } from './index.js';
 import { establishedTestingRed } from './testing-red.js';
 import type { Clarification } from './clarifications.js';
 import type { ResearchResult } from './research.js';
 
-export interface StewardScope<Activity extends string = StewardCheckFailure['activity']> {
-  owner: string;
-  activity: Activity;
-  expected?: StewardCheckFailure['expected'];
-}
+export type StewardScope<Activity extends string = StewardCheckFailure['activity']> =
+  CheckScope<Activity>;
 
 type CheckFailure<Activity extends string> = Omit<StewardCheckFailure, 'activity'> & {
   activity: Activity;
@@ -217,18 +216,20 @@ export async function performChecks<Activity extends string>(
   task: HostTask,
   scope: StewardScope<Activity>,
   checks: readonly { id: string; expected: 'pass' | 'fail' }[],
-  correction: { id: string } | undefined,
+  correction: { id: string } | 'required' | undefined,
   signal: AbortSignal,
 ): Promise<CheckFailure<Activity> | undefined> {
   for (const { id, expected } of checks) {
     const check = await task.check(id, signal, { ...scope, expected });
     signal.throwIfAborted();
-    if (check.status === 'not-applicable' && expected === 'pass' && id !== correction?.id) continue;
-    if (typeof check.status !== 'number')
-      throw new Error(
-        `Operation ${id} reported ${check.status}; expected ${expected}; evidence: ${check.log}`,
-      );
-    if (check.prerequisite || check.diagnostic || (check.status === 0) !== (expected === 'pass'))
+    const required = correction === 'required' || id === correction?.id;
+    if (check.status === 'not-applicable' && expected === 'pass' && !required) continue;
+    if (typeof check.status !== 'number') {
+      const message = `Operation ${id} reported ${check.status}; expected ${expected}; evidence: ${check.log}`;
+      if (correction === 'required') throw new AgentActivityHold(message, [check.log]);
+      throw new Error(message);
+    }
+    if (!checkMatches(check, expected))
       return {
         id,
         expected,
@@ -240,14 +241,45 @@ export async function performChecks<Activity extends string>(
   }
 }
 
+/** Read the verification bindings for the active activity. */
+export function activityVerificationIDs(capture: Capture, { owner, activity }: CheckScope) {
+  return capture.components[owner]?.activities[activity]?.verification ?? [];
+}
+
 /** Require the architect-declared passing operations even when the model omits them. */
 export function verifyActivity<Activity extends string>(
   task: HostTask,
   scope: StewardScope<Activity>,
   signal: AbortSignal,
+  required?: 'required',
 ) {
-  const required =
-    task.capture.components[scope.owner]?.activities[scope.activity]?.verification ?? [];
-  const checks = required.map((id) => ({ id, expected: 'pass' as const }));
-  return performChecks(task, scope, checks, undefined, signal);
+  const operations = activityVerificationIDs(task.capture, scope);
+  if (!operations.length) return;
+  if (!task.worktree) task.planningWorkspace(signal);
+  return performChecks(
+    task,
+    scope,
+    operations.map((id) => ({ id, expected: 'pass' })),
+    required,
+    signal,
+  );
+}
+
+/** Return failed completion evidence to the accountable agent or hold a noninteractive activity. */
+export async function requireActivityVerification(
+  task: HostTask,
+  selection: ActivitySelection,
+  signal: AbortSignal,
+  onFailure: 'hold' | 'repair' = 'hold',
+) {
+  const scope = { owner: selection.component, activity: selection.activity };
+  const failure = await verifyActivity(task, scope, signal, 'required');
+  if (!failure) return;
+  const reason = failure.diagnostic ?? `exit ${failure.status}`;
+  const message = `Required operation ${failure.id} failed (${reason}). Read the check log for the complete findings: ${failure.log}`;
+  if (onFailure === 'repair')
+    throw new InvalidAgentResponse(message, {
+      identity: JSON.stringify([scope, failure.id, reason, checkFailureSignature(failure.log)]),
+    });
+  throw new AgentActivityHold(message, [failure.log]);
 }

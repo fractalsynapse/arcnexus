@@ -8,8 +8,9 @@ Turn a goal and captured catalog into an ordered plan with the Focus and five St
 from the [plan template](../../.arc/architecture/plan-template.md). Use [Team](../team/contract.md)
 to query eligible stewards and resolve supplier ownership from the captured
 project and task position. Direction remains responsible for plan order, reuse of
-accepted work and escalation. After plan acceptance, Direction uses Collaboration
-to find or create the hosted issue for the task identity, then passes the issue to
+accepted work and escalation. After plan acceptance, or initial Architect
+approval under the Architect workflow, Direction uses Collaboration to find or
+create the hosted issue for the parent task identity, then passes the issue to
 Execution for workspace preparation. The Director model remains read-only. Choose one
 accountable owner per milestone. A request links existing accepted work or causes
 the director to place a supplier milestone before dependent work. A request for an
@@ -40,6 +41,22 @@ Direction cannot change authority through a plan revision.
 Malformed revision output returns to the same Director call with the exact
 validation finding, without discarding the existing accepted plan.
 
+## Architect assignments
+
+Use the committed Architect checkpoint before planning its approved assignments.
+Resolve affected paths through Team and sequence assignments with explicit
+dependencies, stable criteria and a sole accountable owner per assignment.
+Supply each steward with the latest committed workspace and approved intent.
+A steward assigned a contract change drafts or confirms its own batch and
+receives a separate human approval through the parent execution. Dependent assignments wait for
+the required approved files and their committed checkpoint. Implementation and
+repair proceed under the approved intent and captured activity write boundary.
+
+Retain earlier accepted assignments across revisions. Return the affected
+proposal or verification finding to its accountable owner and resequence work
+as required. Director and steward assignments share the parent issue and PR
+identity. An assignment cannot confer a source write grant or change ownership.
+
 ## Acceptance scenarios
 
 | ID | Observation |
@@ -63,6 +80,7 @@ validation finding, without discarding the existing accepted plan.
 | DI-19 | The first build refuses a component-scoped workday directive with a stated reason. |
 | DI-20 | The director selects a supplier from a Team view. An unowned resource or ownership collision is reported with affected resources and owners instead of guessing a recipient. A supplier request grants no write authority. |
 | DI-21 | A revision consumes the retained plan and complete relevant finding and proposes changes to pending work. The host rejects changes that remove completed outcomes, alter original acceptance or grant authority. A recorded human-approved model adoption can update subsequent activity capabilities in the same run. |
+| DI-22 | Architect’s approved commit precedes Director planning. Team resolves distinct assignments with stable owner criteria. Each dependent steward receives the latest committed predecessor files. Revision preserves unaffected assignments and evidence. |
 
 ## Deferred
 

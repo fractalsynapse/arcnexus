@@ -2,49 +2,109 @@ import type { Capture } from './catalog.js';
 import {
   architectureIdentity,
   architecturePatch,
+  assertArchitectureOwner,
   ArchitectureResponseError,
+  guidePath,
   type ArchitectureProposal,
 } from './proposal.js';
+import { validateProposalCatalog } from './proposal-catalog.js';
 import { amendArchitectureRegistry } from './registry.js';
+import { architectureAssignment } from './review.js';
+
+type Contribution = NonNullable<ArchitectureProposal['contribution']>;
 
 /** Resolve proposal intent and original bytes exactly once before rendering its approval question. */
 export function prepareArchitectureProposal(
   capture: Capture,
   reply: Record<string, unknown>,
   feedback?: string,
+  scope?: { authority: Capture; contribution: Contribution },
 ): ArchitectureProposal {
   if (reply.baseline !== undefined && reply.baseline !== capture.source.revision)
     throw new ArchitectureResponseError(
       'Proposal baseline must match the current captured revision',
     );
-  const purpose = meaningful(reply.purpose, 'purpose');
-  const consequences = strings(reply.consequences, 'consequences');
-  const implementation = strings(reply.implementation, 'implementation');
-  const files = proposalFiles(capture, reply.changes);
+  const authority = scope?.authority ?? capture;
   const body = {
-    baseline: capture.source.revision,
-    purpose,
-    feedback,
-    consequences,
-    implementation,
-    files,
+    ...proposalBody(reply, feedback, capture.source.revision),
+    assignments: scope ? undefined : assignmentsFor(authority, reply.assignments),
+    contribution: scope?.contribution,
+    files: proposalFiles(capture, reply.changes, authority, scope?.contribution.owner),
   };
-  body.files = amendArchitectureRegistry(capture, files, architectureIdentity(body))
+  validatePrerequisites(body);
+  body.files = amendArchitectureRegistry(capture, body.files, architectureIdentity(body))
     .filter(({ before, content }) => before !== content)
     .sort((a, b) => a.path.localeCompare(b.path));
-  if (!body.files.length)
+  if (!body.files.length && !body.assignments?.length)
     throw new ArchitectureResponseError(
       'Use a justified no-change assessment when all proposed bytes are unchanged',
     );
+  validateProposalCatalog(capture, body.files);
   return { id: architectureIdentity(body), ...body };
 }
 
-/** Validate the complete path set before reading captured guide contents or deriving registry edits. */
-function proposalFiles(capture: Capture, changes: unknown) {
-  if (!Array.isArray(changes) || !changes.length)
+function validatePrerequisites(body: Omit<ArchitectureProposal, 'id'>) {
+  const authored = new Set(body.files.map(({ path }) => path));
+  for (const assignment of body.assignments ?? [])
+    for (const path of [...assignment.protectedPaths, ...assignment.implementationPaths])
+      if (authored.has(path))
+        throw new ArchitectureResponseError(`Architect and assignment both target ${path}`);
+  if (
+    !body.contribution &&
+    body.implementation.length &&
+    !body.assignments?.some(({ implementationPaths }) => implementationPaths.length > 0)
+  )
     throw new ArchitectureResponseError(
-      'changes: expected a nonempty array of exact guide contents',
+      'Prerequisite implementation must name its owned source paths in an assignment',
     );
+}
+
+function proposalBody(
+  reply: Record<string, unknown>,
+  feedback: string | undefined,
+  baseline: string,
+) {
+  return {
+    baseline,
+    purpose: meaningful(reply.purpose, 'purpose'),
+    feedback,
+    consequences: strings(reply.consequences, 'consequences'),
+    implementation: strings(reply.implementation, 'implementation'),
+  };
+}
+
+/** Validate assignment paths and their prerequisites against the captured authority. */
+function assignmentsFor(capture: Capture, value: unknown) {
+  if (value === undefined) return;
+  const parsed = architectureAssignment.array().safeParse(value);
+  if (!parsed.success) throw new ArchitectureResponseError(parsed.error.message);
+  const earlier = new Set<string>();
+  const paths = new Set<string>();
+  for (const item of parsed.data) {
+    if (earlier.has(item.id) || item.dependsOn.some((id) => !earlier.has(id)))
+      throw new ArchitectureResponseError(`Invalid assignment dependencies: ${item.id}`);
+    earlier.add(item.id);
+    const targets = [...item.protectedPaths, ...item.implementationPaths];
+    if (!targets.length)
+      throw new ArchitectureResponseError(`Assignment must name its paths: ${item.id}`);
+    for (const path of targets) {
+      assertArchitectureOwner(capture, item.owner, path);
+      if (paths.has(path))
+        throw new ArchitectureResponseError(`Duplicate assignment target: ${path}`);
+      paths.add(path);
+    }
+    if (item.protectedPaths.some((path) => !guidePath(capture, path)))
+      throw new ArchitectureResponseError(
+        `Assignment contains a non-guide protected path: ${item.id}`,
+      );
+  }
+  return parsed.data;
+}
+
+/** Validate the complete path set before reading captured guide contents or deriving registry edits. */
+function proposalFiles(capture: Capture, changes: unknown, authority: Capture, owner?: string) {
+  if (!Array.isArray(changes))
+    throw new ArchitectureResponseError('changes: expected an array of exact guide contents');
   const files = changes.map((value, index) => {
     if (!value || typeof value !== 'object')
       throw new ArchitectureResponseError(`changes[${index}]: expected an object`);
@@ -53,6 +113,8 @@ function proposalFiles(capture: Capture, changes: unknown) {
       capture,
       meaningful(entry.path, `changes[${index}].path`),
       entry.content,
+      authority,
+      owner,
     );
   });
   if (new Set(files.map(({ path }) => path)).size !== files.length)

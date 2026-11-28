@@ -1,10 +1,12 @@
-import type { ObjectiveReview } from '../../../planner/src/objective-review.js';
+import type { WorkflowReview } from '../workflow-review.js';
 import { finishRetainedRound } from './retained-round.js';
 import { reconcileHosted } from './reconcile.js';
 import { workflowReceiptChannel } from './workflow-receipts-schema.js';
 import { subscribeWorkflowRequests } from './workflow-notices.js';
 import type { RuntimeImage } from '../../../foundation/src/runtime-image.js';
 import type { Client } from 'pg';
+import type { ArchitectureContinuation } from '../architecture-continuation.js';
+import { readImportedTimeline } from './read-timeline.js';
 
 const store = 'arcnexus_coordination.workflow_requests';
 const columns = 'id, request, revision, runtime, state, execution, gate, outcome';
@@ -12,7 +14,7 @@ const columns = 'id, request, revision, runtime, state, execution, gate, outcome
 export interface WorkflowGate {
   id: string;
   question: string;
-  review?: ObjectiveReview;
+  review?: WorkflowReview;
 }
 
 export interface WorkflowReceipt {
@@ -34,20 +36,28 @@ type Worker = {
   worker: string;
   runtime?: RuntimeImage;
 };
+type RetriedReceipt = WorkflowReceipt & { continuation: ArchitectureContinuation | null };
+
+const idleProject = `NOT EXISTS (
+  SELECT 1 FROM arcnexus_coordination.runs WHERE project=$1 AND active=1 AND NOT documentation_only
+)`;
 
 /** Persist one authorized command position and its operator answer per project. */
 export class WorkflowRequests {
   /** Use the same Coordination database as the project writer. */
-  constructor(private readonly database: Client) {}
+  constructor(
+    private readonly database: Client,
+    private readonly notifications = database,
+  ) {}
 
   /** Subscribe to changes for one trusted project assignment. */
   watch(remote: string | readonly string[], signal: AbortSignal) {
-    return subscribeWorkflowRequests(this.database, remote, signal);
+    return subscribeWorkflowRequests(this.notifications, remote, signal);
   }
 
   /** Follow committed receipt changes independently of launcher wakeups. */
   watchReceipts(remote: string, signal: AbortSignal) {
-    return subscribeWorkflowRequests(this.database, remote, signal, workflowReceiptChannel);
+    return subscribeWorkflowRequests(this.notifications, remote, signal, workflowReceiptChannel);
   }
 
   /** Recover the operator's active command or their most recently submitted result. */
@@ -75,9 +85,7 @@ export class WorkflowRequests {
       INSERT INTO ${store} (project,principal,id,request,revision,state,documentation_directories)
       SELECT $1,$2,$3,$4::jsonb,$5,'queued',$6::jsonb
       WHERE EXISTS (SELECT 1 FROM arcnexus_coordination.hosted_projects WHERE project=$1)
-        AND NOT EXISTS (
-          SELECT 1 FROM arcnexus_coordination.runs WHERE project=$1 AND active=1 AND NOT documentation_only
-        )
+        AND ${idleProject}
       ON CONFLICT DO NOTHING RETURNING ${columns}
       `,
       [...values, JSON.stringify(documentationDirectories ?? null)],
@@ -102,16 +110,82 @@ export class WorkflowRequests {
     return rows[0];
   }
 
+  /** Look up the same retry after a lost acknowledgement without requeueing it. */
+  async architectureRetry(caller: Caller, execution: string, id: string) {
+    const { rows } = await this.database.query<WorkflowReceipt>(
+      `SELECT ${columns} FROM ${store} WHERE project=$1 AND principal=$2 AND execution=$3 AND id=$4
+         AND continuation IS NOT NULL AND NOT documentation_only`,
+      [caller.remote, caller.principal, execution, id],
+    );
+    return rows[0];
+  }
+
+  /** Find the most recent failed Architect receipt with its exact approved delivery checkpoint. */
+  async architectureCheckpoint(caller: Caller, execution: string) {
+    const {
+      rows: [receipt],
+    } = await this.database.query<WorkflowReceipt>(
+      `SELECT ${columns} FROM ${store} WHERE project=$1 AND principal=$2 AND execution=$3 AND NOT documentation_only
+       ORDER BY ordinal DESC FETCH FIRST ROW ONLY`,
+      [caller.remote, caller.principal, execution],
+    );
+    if (
+      receipt?.state !== 'finished' ||
+      (receipt.outcome as { kind?: string } | null)?.kind !== 'failed' ||
+      (receipt.request as { command?: string }).command !== 'architecture_update'
+    )
+      return;
+    const { events } = await readImportedTimeline(this.database, caller.remote, execution);
+    const frames = events.filter(
+      (frame) => frame.taskID === execution && frame.parent === undefined,
+    );
+    const checkpoint = approvedArchitecture(frames);
+    return checkpoint && { receipt, continuation: { ...checkpoint, execution } };
+  }
+
+  /** Queue a new receipt from the saved input only while its source receipt is still current. */
+  async queueArchitectureRetry(
+    caller: Caller,
+    id: string,
+    source: string,
+    continuation: ArchitectureContinuation,
+  ) {
+    const { rows } = await this.database.query<WorkflowReceipt>(
+      `INSERT INTO ${store} (project,principal,id,request,revision,state,execution,documentation_directories,continuation)
+       SELECT project,principal,$3,request,revision,'queued',execution,documentation_directories,
+         $5::jsonb || jsonb_build_object('source',prior.id)
+       FROM ${store} AS prior WHERE project=$1 AND principal=$2 AND id=$4 AND state='finished'
+         AND NOT documentation_only AND ${idleProject}
+         AND NOT EXISTS (SELECT 1 FROM ${store} AS newer WHERE newer.project=prior.project
+           AND newer.execution=prior.execution AND newer.ordinal>prior.ordinal AND NOT newer.documentation_only)
+       ON CONFLICT DO NOTHING RETURNING ${columns}`,
+      [caller.remote, caller.principal, id, source, JSON.stringify(continuation)],
+    );
+    return rows[0] ?? this.architectureRetry(caller, continuation.execution, id);
+  }
+
   /** Record a response only for the exact open approval and then make the request runnable. */
   async answer(caller: Caller, id: string, gate: string, answer: string) {
+    const values = [caller.remote, caller.principal, id, gate, answer];
     const { rows } = await this.database.query<WorkflowReceipt>(
-      `UPDATE ${store} SET state='queued', reply=$5
-       WHERE project=$1 AND principal=$2 AND id=$3 AND state='waiting' AND NOT documentation_only AND gate->>'id'=$4
+      `UPDATE ${store} SET state='queued', reply=$5,
+          answers=CASE WHEN gate->'review'->>'kind'='architecture'
+            THEN answers || jsonb_build_object($4::text,$5::text) ELSE answers END
+       WHERE project=$1 AND principal=$2 AND id=$3 AND state='waiting'
+         AND NOT documentation_only AND gate->>'id'=$4
+         AND (gate->'review'->>'kind' IS DISTINCT FROM 'architecture' OR NOT (answers ? $4))
        RETURNING ${columns}`,
-      [caller.remote, caller.principal, id, gate, answer],
+      values,
     );
-    if (!rows[0]) throw new Error('Workflow approval is no longer open');
-    return rows[0];
+    if (rows[0]) return rows[0];
+    const acknowledged = await this.database.query<WorkflowReceipt>(
+      `SELECT ${columns} FROM ${store}
+       WHERE project=$1 AND principal=$2 AND id=$3 AND NOT documentation_only
+         AND answers->>$4=$5`,
+      values,
+    );
+    if (!acknowledged.rows[0]) throw new Error('Workflow approval is no longer open');
+    return acknowledged.rows[0];
   }
 
   /** Return the pinned revision only when a project needs an assigned Host. */
@@ -128,12 +202,16 @@ export class WorkflowRequests {
   async claim(owner: Worker & { revision: string }) {
     const runtime = owner.runtime ? JSON.stringify(owner.runtime) : null;
     const { rows } = await this.database.query<
-      WorkflowReceipt & { reply: string | null; documentationDirectories: string[] | null }
+      WorkflowReceipt & {
+        reply: string | null;
+        documentationDirectories: string[] | null;
+        continuation: ArchitectureContinuation | null;
+      }
     >(
       `UPDATE ${store} SET state='running',worker=$2,runtime=COALESCE(runtime,$4::jsonb)
        WHERE project=$1 AND revision=$3 AND state='queued' AND NOT cancellation
          AND NOT documentation_only AND (runtime IS NULL OR runtime=$4::jsonb)
-       RETURNING ${columns},reply,documentation_directories AS "documentationDirectories"`,
+       RETURNING ${columns},reply,documentation_directories AS "documentationDirectories",continuation`,
       [owner.remote, owner.worker, owner.revision, runtime],
     );
     if (!rows[0]) await this.verifyQueuedImage(owner, runtime);
@@ -176,8 +254,8 @@ export class WorkflowRequests {
 
   /** Reconcile the departed assigned worker before consuming its retained command. */
   async recover(owner: Worker, confirmStopped: (worker: string) => boolean | Promise<boolean>) {
-    const { rows } = await this.database.query<WorkflowReceipt>(
-      `SELECT ${columns} FROM ${store} WHERE project=$1 AND worker=$2 AND state='running' AND NOT documentation_only`,
+    const { rows } = await this.database.query<RetriedReceipt>(
+      `SELECT ${columns},continuation FROM ${store} WHERE project=$1 AND worker=$2 AND state='running' AND NOT documentation_only`,
       [owner.remote, owner.worker],
     );
     const request = rows[0];
@@ -201,7 +279,7 @@ export class WorkflowRequests {
   }
 
   /** Recover an already recorded terminal result after loss between journal and receipt commits. */
-  private async recoveredOutcome(owner: Worker, request: WorkflowReceipt) {
+  private async recoveredOutcome(owner: Worker, request: RetriedReceipt) {
     if (!request.execution) return;
     const command = request.request as { command: string; goal?: string };
     if (command.command === 'task_run' && command.goal === undefined) {
@@ -218,8 +296,9 @@ export class WorkflowRequests {
          ON e.project=r.project AND e.run=r.id
        WHERE r.project=$1 AND r.task_id=$2 AND r.parent_id IS NULL AND r.active=0
          AND e.content::jsonb ? 'outcome' AND r.lease::jsonb->>'worker'=$3
+         AND ($4::bigint IS NULL OR r.id>$4)
        ORDER BY e.id DESC FETCH FIRST ROW ONLY`,
-      [owner.remote, request.execution, owner.worker],
+      [owner.remote, request.execution, owner.worker, request.continuation?.afterRun ?? null],
     );
     const outcome = rows[0]?.outcome;
     if (!outcome || ['blocked', 'cancelled'].includes(outcome.kind)) return;
@@ -280,6 +359,34 @@ export class WorkflowRequests {
     );
     if (!result.rowCount) throw new Error('Workflow request ownership was lost');
   }
+}
+
+function approvedArchitecture(events: readonly { observation: unknown; run: number }[]) {
+  let delivery: { proposal: string; baseline: string } | undefined;
+  let afterRun: number | undefined;
+  let decision: { action?: string; id?: string; baseline?: string } | undefined;
+  for (const { observation, run } of events) {
+    const event = observation as {
+      architectureDecision?: typeof decision;
+      architectureDelivery?: string;
+      outcome?: { kind?: string };
+    } | null;
+    if (event?.architectureDecision) decision = event.architectureDecision;
+    if (
+      event?.architectureDelivery &&
+      decision?.action === 'approve' &&
+      decision.id === event.architectureDelivery &&
+      decision.baseline
+    )
+      delivery = { proposal: decision.id, baseline: decision.baseline };
+    const kind = event?.outcome?.kind;
+    if (kind === 'failed') afterRun = run;
+    else if (kind && kind !== 'blocked') {
+      delivery = undefined;
+      afterRun = undefined;
+    }
+  }
+  if (delivery && afterRun !== undefined) return { ...delivery, afterRun };
 }
 
 function imageUnavailable(runtime: RuntimeImage) {

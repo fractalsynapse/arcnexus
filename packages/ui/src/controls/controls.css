@@ -37,6 +37,18 @@
 .arc-expansion-button {
   margin-inline-end: 6px;
 }
+.arc-live-connection {
+  display: inline-flex;
+  align-items: center;
+  inline-size: fit-content;
+}
+.arc-live-connection-dot {
+  display: block;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: light-dark(#ac2941, #ff8998);
+}
 .arc-app .arc-checkbox {
   display: inline-flex;
   align-items: center;
@@ -119,4 +131,105 @@
 }
 :is(.arc-disclosure, .arc-structured-branch) summary {
   cursor: pointer;
+}
+.arc-disclosure-section {
+  min-inline-size: 0;
+  padding: 0;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.arc-disclosure-section > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap);
+  padding: 10px 12px;
+  border-radius: inherit;
+  list-style: none;
+}
+.arc-disclosure-section > summary::-webkit-details-marker {
+  display: none;
+}
+.arc-disclosure-frame {
+  --arc-disclosure-action-size: 2rem;
+  position: relative;
+  min-inline-size: 0;
+}
+.arc-disclosure-frame > details > summary {
+  padding-inline-end: calc(var(--arc-disclosure-action-size) + 12px);
+}
+.arc-disclosure-header-action {
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline-end: 6px;
+}
+.arc-disclosure-header-action .arc-icon-button {
+  inline-size: var(--arc-disclosure-action-size);
+  min-block-size: var(--arc-disclosure-action-size);
+  padding: 4px;
+}
+.arc-disclosure-section > summary:is(:hover, :focus-visible),
+.arc-disclosure-section[open] > summary {
+  background: var(--quiet);
+}
+.arc-disclosure-section > summary:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
+}
+.arc-disclosure-section[open] > summary {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+.arc-disclosure-label {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  font-weight: 650;
+}
+.arc-disclosure-label small,
+.arc-disclosure-action {
+  color: var(--muted);
+  font-size: var(--font-label);
+  font-weight: 500;
+}
+.arc-disclosure-action {
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--link);
+  background: var(--paper);
+}
+.arc-disclosure-body {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--gap);
+  padding: 12px;
+  border-block-start: 1px solid var(--line);
+}
+.arc-disclosure-body > .arc-button:last-child {
+  justify-self: start;
+}
+.arc-form-section {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--gap);
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--quiet);
+}
+.arc-form-section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+.arc-form-section-heading h3 {
+  margin: 0;
+}
+.arc-form-section-heading small {
+  color: var(--muted);
 }

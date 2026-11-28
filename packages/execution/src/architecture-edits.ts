@@ -2,16 +2,31 @@ import {
   architectureGate,
   architectureIdentity,
   architectureQuestion,
+  stewardSelection,
   type ArchitectureRecord,
   type ArchitectureProposal,
 } from '../../architecture/src/index.js';
 import { textDigest } from '../../foundation/src/index.js';
+import { assertArchitectureOwner } from '../../architecture/src/proposal.js';
+import { Architecture } from '../../architecture/src/index.js';
+import { git } from './git.js';
 import type { HostTask } from './index.js';
 import { protectedFingerprint, replaceProtected, StaleCheckedEdit } from './edits.js';
 import { reconcileCheckpoint, saveCheckpoint } from './checkpoint.js';
+import {
+  architectureReviewLabel,
+  readArchitectureDecision,
+} from '../../architecture/src/review.js';
 
 /** Recover a host-owned approval from the actual ancestor, never from candidate-supplied permission data. */
 export function approvedArchitecture(task: HostTask, id: string) {
+  const contribution = task
+    .observations<{ architectureProposal?: ArchitectureRecord }>()
+    .findLast(
+      ({ architectureProposal }) =>
+        architectureProposal?.proposal.contribution && architectureProposal.proposal.id === id,
+    )?.architectureProposal;
+  if (contribution) return approvedSteward(task, contribution);
   const parent = task.parent;
   const record = parent
     ?.observations<{ architectureProposal?: ArchitectureRecord }>()
@@ -22,29 +37,116 @@ export function approvedArchitecture(task: HostTask, id: string) {
     throw new Error('Architecture delivery requires its admitted approval parent');
   const proposal = record.proposal;
   const selection = parent.capture.project.architect;
-  if (!selection || proposal.id !== architectureIdentity(proposal))
+  if (!selection || proposal.contribution || proposal.id !== architectureIdentity(proposal))
     throw new Error('The exact architecture proposal changed');
-  const receipt = parent.decisionRecord(
-    selection,
-    architectureGate(proposal),
-    architectureQuestion(proposal),
-  );
-  if (receipt?.answer.trim().toLowerCase() !== 'approve')
-    throw new Error('Architecture delivery requires the exact human approval receipt');
+  const receipt = approvedReceipt(parent, selection, proposal);
   if (
     proposal.baseline !== task.config.capture.source.revision ||
     proposal.baseline !== parent.config.capture.source.revision
   )
     throw new Error('Architecture proposal baseline changed; renewed approval is required');
+  validateOwners(parent.capture, proposal, selection.component);
   return { ...record, receipt: receipt.evidence };
 }
 
-/** Apply exact protected bytes after prerequisites while preserving each acknowledged file checkpoint. */
+/** Match the retained activation, assignment scope and separate human gate before granting a write. */
+function approvedSteward(task: HostTask, record: ArchitectureRecord) {
+  const { proposal } = record;
+  const owner = proposal.contribution;
+  const initial = task.guide?.proposal;
+  const assignment = initial?.assignments?.find(({ id }) => id === owner?.assignment);
+  if (
+    !owner ||
+    !assignment ||
+    owner.owner !== assignment.owner ||
+    owner.execution !== task.parent?.taskID ||
+    proposal.id !== architectureIdentity(proposal)
+  )
+    throw new Error('Invalid steward approval scope');
+  assertStewardActivation(task, proposal);
+  const authority = new Architecture().capture(task.config.capture.source.root, owner.authority);
+  validateOwners(authority, proposal, owner.owner, assignment.protectedPaths);
+  const receipt = approvedReceipt(task, stewardSelection(owner.owner), proposal);
+  return { ...record, receipt: receipt.evidence };
+}
+
+/** Bind a steward draft to an observed successful activation at its exact workspace checkpoint. */
+export function assertStewardActivation(task: HostTask, proposal: ArchitectureProposal) {
+  const owner = proposal.contribution!;
+  type Start = {
+    activation: string;
+    assignment: string;
+    component: string;
+    activity: string;
+    revision: string;
+    workspace: string;
+  };
+  type End = { activation: string; failure?: string };
+  const events = task.observations<{ nativeStarted?: Start; nativeFinished?: End }>();
+  const start = events.find(
+    ({ nativeStarted }) => nativeStarted?.activation === owner.activation,
+  )?.nativeStarted;
+  const end = events.find(
+    ({ nativeFinished }) => nativeFinished?.activation === owner.activation,
+  )?.nativeFinished;
+  if (
+    !start ||
+    !end ||
+    end.failure ||
+    start.component !== owner.owner ||
+    start.assignment !== owner.assignment ||
+    start.activity !== stewardSelection(owner.owner).activity ||
+    start.revision !== owner.authority ||
+    start.workspace !== proposal.baseline
+  )
+    throw new Error('Steward proposal has no matching scoped activation and checkpoint');
+}
+
+function validateOwners(
+  authority: HostTask['capture'],
+  proposal: ArchitectureProposal,
+  owner: string,
+  paths?: readonly string[],
+) {
+  for (const { path } of proposal.files) {
+    if (path === authority.project.contractRegistry) continue;
+    assertArchitectureOwner(authority, owner, path);
+    if (paths && !paths.includes(path))
+      throw new Error(`Path is outside the steward assignment: ${path}`);
+  }
+}
+
+function approvedReceipt(
+  parent: HostTask,
+  selection: NonNullable<HostTask['capture']['project']['architect']>,
+  proposal: ArchitectureProposal,
+) {
+  const gate = architectureGate(proposal);
+  const receipt =
+    parent.decisionRecord(selection, gate, architectureReviewLabel) ??
+    parent.decisionRecord(selection, gate, architectureQuestion(proposal));
+  if (
+    !receipt ||
+    readArchitectureDecision(receipt.answer, {
+      kind: 'architecture',
+      id: proposal.id,
+      baseline: proposal.baseline,
+    }).action !== 'approve'
+  )
+    throw new Error('Architecture delivery requires the exact human approval receipt');
+  return receipt;
+}
+
+/** Commit one exact human-approved batch before dependent work can start. */
 export async function applyArchitecture(task: HostTask, id: string, signal: AbortSignal) {
   const { proposal, receipt } = approvedArchitecture(task, id);
   if (!task.worktree || !task.branch)
     throw new Error('Architecture application requires an issue worktree');
   await reconcileCheckpoint(task, signal);
+  if (appliedArchitecture(task, id)) return;
+  const head = git(task.worktree, 'rev-parse', 'HEAD');
+  if (head !== proposal.baseline)
+    throw new Error('Approved architecture checkpoint has moved; renewed approval is required');
   const pending = architectureFiles(task, proposal);
   for (const { file, before, after } of pending) {
     signal.throwIfAborted();
@@ -53,9 +155,28 @@ export async function applyArchitecture(task: HostTask, id: string, signal: Abor
       { path: file.path, expected: before, content: file.content },
       () => task.note({ architectureWrite: { id, receipt, path: file.path, before, after } }),
     );
-    saveCheckpoint(task);
-    await reconcileCheckpoint(task, signal);
   }
+  assertCompleteArchitectureBatch(task, proposal);
+  const checkpoint = saveCheckpoint(task, undefined, { approvedBatch: id });
+  await reconcileCheckpoint(task, signal);
+  if (!checkpoint) task.note({ unchangedApproval: id, head });
+}
+
+/** Recover the approved commit, including an explicitly recorded unchanged checkpoint. */
+export function appliedArchitecture(task: HostTask, id: string) {
+  const saved = task
+    .observations<{
+      approvedBatch?: string;
+      checkpoint?: { head: string };
+      unchangedApproval?: string;
+      head?: string;
+    }>()
+    .findLast((event) => event.approvedBatch === id || event.unchangedApproval === id);
+  const head = saved?.checkpoint?.head ?? saved?.head;
+  if (!head) return;
+  if (git(task.worktree!, 'merge-base', head, 'HEAD') !== head)
+    throw new Error('The approved architecture checkpoint is outside the current branch');
+  return head;
 }
 
 interface ArchitectureWrite {
@@ -68,22 +189,49 @@ interface ArchitectureWrite {
   };
 }
 
+/** Complete an interrupted approved batch before the abandoned worktree is checkpointed. */
+export async function recoverArchitectureWrites(task: HostTask, signal: AbortSignal) {
+  const events = task.observations<ArchitectureWrite & { checkpoint?: unknown }>();
+  const id = events
+    .slice(events.findLastIndex(({ checkpoint }) => checkpoint) + 1)
+    .findLast(({ architectureWrite }) => architectureWrite)?.architectureWrite?.id;
+  if (id) await applyArchitecture(task, id, signal);
+}
+
 /** Validate protected checkpoint contents against the original approved file and host write intent. */
-export function architectureCheckpoint(task: HostTask, path: string, after: string | null) {
+export function architectureCheckpoint(
+  task: HostTask,
+  path: string,
+  before: string | null,
+  after: string | null,
+) {
   const event = task
     .observations<ArchitectureWrite>()
     .findLast(
       ({ architectureWrite }) =>
-        architectureWrite?.path === path && architectureWrite.after === after,
+        architectureWrite?.path === path &&
+        architectureWrite.before === before &&
+        architectureWrite.after === after,
     )?.architectureWrite;
   if (!event) return false;
   const { proposal, receipt } = approvedArchitecture(task, event.id);
+  assertCompleteArchitectureBatch(task, proposal);
   const file = proposal.files.find((entry) => entry.path === path);
   return Boolean(
     file &&
     receipt === event.receipt &&
+    (file.before === null ? null : textDigest(file.before)) === before &&
     (file.content === null ? null : textDigest(file.content)) === after,
   );
+}
+
+/** Prevent cleanup from recording a partially written approved batch after an interruption. */
+function assertCompleteArchitectureBatch(task: HostTask, proposal: ArchitectureProposal) {
+  for (const { path, content } of proposal.files) {
+    const expected = content === null ? null : textDigest(content);
+    if (protectedFingerprint(task.worktree!, path) !== expected)
+      throw new Error(`Incomplete approved architecture batch: ${path}`);
+  }
 }
 
 /** Validate the entire protected batch before its first write and recognize only journaled replayed files. */

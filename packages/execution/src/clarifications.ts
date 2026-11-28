@@ -1,13 +1,14 @@
 import type { ActivitySelection, TaskContext } from '../../architecture/src/index.js';
 import { ClarificationRequired, type TaskQuestion } from '../../workflow/src/index.js';
-import { objectiveReviewLabel } from '../../planner/src/objective-review.js';
+import { reviewLabel } from '../../coordination/src/workflow-review.js';
 import { InvalidCodexResponse } from './codex.js';
 import type { HostTask } from './index.js';
 import { inboxIdentity, verificationContext } from './research.js';
 
 type Assignment = Omit<TaskContext, 'goal' | 'worktree'>;
 
-interface ReviewOptions {
+export interface ReviewOptions {
+  prompt?: string;
   accepts?: (answer: string) => boolean;
   review?: TaskQuestion['review'];
 }
@@ -37,7 +38,7 @@ export class Clarifications {
     const answers = this.retained(scope);
     while (true) {
       for (const [question, gate] of answers)
-        if (gate.answer === undefined) answers.set(question, await this.ask(gate, options.accepts));
+        if (gate.answer === undefined) answers.set(question, await this.ask(gate, options));
       const reply = await invoke(withClarifications(data, [...answers.values()]));
       this.signal.throwIfAborted();
       const question = requestedQuestion(reply);
@@ -59,6 +60,13 @@ export class Clarifications {
     return [
       ...this.retained(inboxIdentity(this.task, this.selection, data, this.revision)).values(),
     ].flatMap(({ question, answer }) => (answer === undefined ? [] : [{ question, answer }]));
+  }
+
+  /** Preserve an already recorded terminal-format question when recovering an earlier review. */
+  reviewQuestion(data: Assignment, question: string, legacy?: string) {
+    if (!legacy) return question;
+    const scope = inboxIdentity(this.task, this.selection, data, this.revision);
+    return this.retained(scope).has(legacy) ? legacy : question;
   }
 
   /** Use the ordinary durable conversation for a host-owned approval question. */
@@ -89,15 +97,15 @@ export class Clarifications {
   }
 
   /** Persist a verbatim answer before the activation can continue. */
-  private async ask(gate: Clarification, accepts?: (answer: string) => boolean) {
+  private async ask(gate: Clarification, options: ReviewOptions) {
     const { question } = gate;
     this.signal.throwIfAborted();
-    const answer = await this.requestAnswer(gate, accepts);
+    const answer = await this.requestAnswer(gate, options);
     this.signal.throwIfAborted();
     if (!answer?.trim()) {
       const retained = gate.evidence ? gate : this.openQuestion(gate);
       if (retained !== gate) this.task.note({ clarification: retained, actor: this.selection });
-      throw new ClarificationRequired(gate.review ? objectiveReviewLabel + '.' : question, [
+      throw new ClarificationRequired(gate.review ? reviewLabel(gate.review) + '.' : question, [
         retained.evidence!,
       ]);
     }
@@ -111,14 +119,14 @@ export class Clarifications {
   }
 
   /** Ask again on invalid input without recording it as a decision. */
-  private async requestAnswer(gate: Clarification, accepts?: (answer: string) => boolean) {
+  private async requestAnswer(gate: Clarification, { accepts, prompt: display }: ReviewOptions) {
     const { question, scope, review } = gate;
-    let prompt = question;
+    let prompt = display ?? question;
     while (true) {
       const answer = await this.task.ask?.(prompt, this.signal, { question, scope, review });
       this.signal.throwIfAborted();
       if (!answer?.trim() || !accepts || accepts(answer)) return answer;
-      prompt = `Invalid review response. Follow the review instructions.\n\n${question}`;
+      prompt = `Invalid review response. Follow the review instructions.\n\n${display ?? question}`;
     }
   }
 }
@@ -149,4 +157,14 @@ function requestedQuestion(reply: unknown) {
   if (!('question' in reply) || typeof reply.question !== 'string' || !reply.question.trim())
     throw new InvalidCodexResponse('question: expected a nonempty human question');
   return reply.question;
+}
+
+/** Author the stable scope of host-owned approval gates independently of model-provided questions. */
+export function decisionContext(proposal: string) {
+  return {
+    milestone: proposal,
+    assignment: 'Review exact proposed guide content',
+    acceptance: [],
+    evidence: [],
+  };
 }

@@ -1,3 +1,4 @@
+import { architectureTools } from './architecture-tools.js';
 import type { Context } from 'cordis';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import {
@@ -7,7 +8,8 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import type { Data, DataScope } from '../../../packages/data/src/index.js';
 
-const tools = {
+const tools: Record<string, { resource: string; operation: string; description: string }> = {
+  ...architectureTools,
   submit_workflow: {
     resource: 'workflow-requests',
     operation: 'create',
@@ -34,6 +36,16 @@ const tools = {
     description: 'Answer the exact open question for your workflow request.',
   },
 
+  architect_resume_status: {
+    resource: 'workflow-requests',
+    operation: 'resume-status',
+    description: 'Check whether a failed Architect run can resume its exact approved delivery.',
+  },
+  resume_architect: {
+    resource: 'workflow-requests',
+    operation: 'resume',
+    description: 'Resume the approved delivery of a failed Architect run.',
+  },
   list_projects: {
     resource: 'projects',
     operation: 'list',
@@ -159,9 +171,7 @@ async function list(data: Data, scope: DataScope) {
 }
 
 async function call(data: Data, scope: DataScope, params: CallToolRequest['params']) {
-  const tool = Object.hasOwn(tools, params.name)
-    ? tools[params.name as keyof typeof tools]
-    : undefined;
+  const tool = Object.hasOwn(tools, params.name) ? tools[params.name] : undefined;
   if (!tool)
     return { isError: true, content: [{ type: 'text' as const, text: 'Tool unavailable.' }] };
   try {

@@ -1,7 +1,8 @@
 import type { Context } from 'cordis';
+import { architectPlugin } from './architect-plugin.js';
 import { connectionManagementPlugin } from './connection-management-plugin.js';
 import { planPlugin } from './plan-plugin.js';
-import { planFilePlugin } from './plan-file-plugin.js';
+import { architectFilePlugin, planFilePlugin } from './file-workspaces.js';
 import { projectManagementPlugin } from './project-management-plugin.js';
 import './platform.css';
 
@@ -13,5 +14,7 @@ export const platformUiPlugin = {
     await context.use(projectManagementPlugin);
     await context.use(planPlugin);
     await context.use(planFilePlugin);
+    await context.use(architectPlugin);
+    await context.use(architectFilePlugin);
   },
 };

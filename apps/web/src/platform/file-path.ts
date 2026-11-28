@@ -1,14 +1,33 @@
 import { createElement as h } from 'react';
-import { usePlanFile } from './plan-file-scope.js';
+import { WorkspaceLink } from '../../../../packages/ui/src/index.js';
+import { standardFileLink } from './guide.js';
+import { capturedVersion } from './file-revisions.js';
+import { useFileScope } from './file-scope.js';
 
 /** Identify the repository path above the file displays. */
 export function FilePath() {
-  const { detail, revisions } = usePlanFile();
+  const file = useFileScope();
+  const { detail, revisions } = file;
   const path = detail.value?.entry.path;
   return h(
     'div',
     { className: 'arc-file-path-row' },
     path && h('code', { className: 'arc-file-path' }, path),
+    h(LinkedFile, { file }),
     revisions.captured.error && h('p', { role: 'alert' }, revisions.captured.error),
   );
+}
+
+/** Connect the standard definition and document using the selected, authorized capture. */
+function LinkedFile({ file }: { file: ReturnType<typeof useFileScope> }) {
+  const { route, project, revision, document, detail } = file;
+  if (route?.kind !== 'standards' || !project || !detail.value) return null;
+  if (!document && !detail.value.entry.document) return null;
+  const { version, fileRevision, linkedDefinitionRevision } = file;
+  const historical = version && version !== capturedVersion ? fileRevision : undefined;
+  const href = standardFileLink(route.id, project.id, revision, {
+    document: document ? undefined : true,
+    definitionRevision: document ? linkedDefinitionRevision : historical,
+  });
+  return h(WorkspaceLink, { href }, document ? 'Standard definition' : 'Open linked Markdown');
 }

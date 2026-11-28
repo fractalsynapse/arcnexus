@@ -46,3 +46,9 @@ export const hostAssignmentSchema = z.strictObject({
 });
 
 export type HostAssignment = z.output<typeof hostAssignmentSchema>;
+
+/** Trust a project and staging branch once, then resolve each assignment to an exact revision. */
+export const stagedHostSchema = hostAssignmentSchema.omit({ revision: true }).extend({
+  source: local,
+  stagingBranch: z.string().min(1),
+});

@@ -5,12 +5,31 @@ import { uiPreferencesDataPlugin } from '../../../packages/ui/src/preferences/se
 import { launcherBuilds } from './launcher-builds.js';
 import { apiPlugin, capacityApiPlugin, serveApi } from './index.js';
 
-const { context, database, authenticate, followTimeline, followCommands, hostAssignments } =
-  await reviewPlatform();
+const {
+  context,
+  database,
+  control,
+  connections,
+  authenticate,
+  followTimeline,
+  followCommands,
+  hostAssignments,
+} = await reviewPlatform({ live: true });
+for (const connection of connections) {
+  connection.on('error', (error) => {
+    console.error(
+      JSON.stringify({
+        event: 'database-connection-lost',
+        code: 'code' in error ? error.code : undefined,
+      }),
+    );
+    process.exit(1);
+  });
+}
 await verifyPlatformDatabase(database);
 await context.use(uiPreferencesDataPlugin(database));
 await context.use(apiPlugin(authenticate, followTimeline, followCommands));
-await context.use(capacityPlugin(database));
+await context.use(capacityPlugin(control));
 await context.use(
   capacityApiPlugin(
     async (request) => (await authenticate(request, 'platform'))?.principal,

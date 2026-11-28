@@ -2,8 +2,21 @@ import assert from 'node:assert/strict';
 import { accessSync, constants, copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Architecture } from '../../../architecture/src/index.js';
-import { HostTask } from '../../src/index.js';
+import {
+  Architecture,
+  architectureGate,
+  architectureQuestion,
+  prepareArchitectureProposal,
+} from '../../../architecture/src/index.js';
+import { stringify } from 'yaml';
+import {
+  editFingerprint,
+  Execution,
+  HostTask,
+  reconcileCheckpoint,
+  saveCheckpoint,
+} from '../../src/index.js';
+import { Coordination } from '../../../coordination/src/index.js';
 import * as edits from '../../src/architecture-edits.js';
 import { AdoptionFixture } from '../fixtures/architecture-adoption.js';
 import { git } from '../../src/git.js';
@@ -19,6 +32,46 @@ function adopt(fixture: AdoptionFixture, required = true, task = fixture.task) {
   const refresh = (edits as any).refreshArchitecture;
   assert(refresh, 'Execution must adopt approved architecture between activities');
   return refresh(task, fixture.proposal.id, signal, required);
+}
+
+test('a batch can create a supported profile and bind its activity together', (context) => {
+  const { task } = new AdoptionFixture(context);
+  const capture = task.capture;
+  const change = (model: string, reasoning: string) => profileProposal(capture, model, reasoning);
+  assert.equal(change('gpt-6-luna', 'medium').files.length, 2);
+  assert.throws(() => change('unknown-pair', 'medium'), /supported harness and model pair/);
+  assert.throws(() => change('gpt-6-luna', 'ultra'), /reasoning.*supported by gpt-6-luna/);
+});
+
+function profileProposal(capture: HostTask['capture'], model: string, reasoning: string) {
+  const component = capture.components.service!;
+  return prepareArchitectureProposal(capture, {
+    purpose: 'Use a supported reviewer profile',
+    consequences: [],
+    implementation: [],
+    changes: [
+      {
+        path: '.arc/architecture/execution-profiles/review.yaml',
+        content: stringify({
+          id: 'review',
+          model,
+          reasoning,
+          webSearch: 'disabled',
+          operationCategories: ['build'],
+        }),
+      },
+      {
+        path: '.arc/architecture/components/service.yaml',
+        content: stringify({
+          ...component,
+          activities: {
+            ...component.activities,
+            implementation: { ...component.activities.implementation!, profile: 'review' },
+          },
+        }),
+      },
+    ],
+  });
 }
 
 test('approved architecture changes the next request in the same task while preserving its engineering base', async (context) => {
@@ -150,6 +203,78 @@ function assertUnavailable(fixture: AdoptionFixture, executable: string) {
   assert(pending.diagnostic.includes(probe.log), pending.diagnostic);
   assert.match(pending.diagnostic, /Unavailable operation executable/);
   return { log: probe.log as string, diagnostic: pending.diagnostic as string, output };
+}
+
+test('an installed command cannot substitute for the approved candidate implementation', async (context) => {
+  const { task, parent, proposal: fixtureProposal, workspace } = new AdoptionFixture(context);
+  const path = 'src/service.txt';
+  const proposal = implementationPrerequisite(task.capture, fixtureProposal, path);
+  parent.note({ architectureProposal: { proposal, report: 'fixture' } });
+  parent.ask = async () => 'approve';
+  await parent.requestDecision(
+    parent.capture.project.architect!,
+    architectureGate(proposal),
+    architectureQuestion(proposal),
+    signal,
+  );
+  parent.note({ architectureDelivery: proposal.id });
+  assert.equal(await edits.refreshArchitecture(task, proposal.id, signal, false), false);
+  assert.notEqual(git(workspace, 'rev-parse', 'HEAD'), proposal.baseline);
+  assert(!task.capture.operations['service-check']);
+  assertMissingImplementationRepairs(task, path);
+  task.edits('service', 'implementation', [
+    {
+      path,
+      expected: editFingerprint(workspace, task.capture, 'service', path),
+      content: 'Implemented prerequisite',
+    },
+  ]);
+  saveCheckpoint(task);
+  await reconcileCheckpoint(task, signal);
+  assert.equal(await edits.refreshArchitecture(task, proposal.id, signal), true);
+  assert(task.capture.operations['service-check']);
+});
+
+function assertMissingImplementationRepairs(task: HostTask, path: string) {
+  const storage = task.config.storage;
+  const execution = new Execution(new Architecture(), new Coordination(storage), storage);
+  const result = execution.completeAssignment(task, {
+    id: 'implementation',
+    owner: 'service',
+    criteria: [],
+    steps: [
+      { activity: 'implementation', checklist: [] },
+      { activity: 'review', checklist: [] },
+    ],
+  });
+  assert.equal(result?.owner, 'service');
+  assert.equal(result?.step, 'review');
+  assert.equal(result?.outcome.kind, 'repair');
+  if (result?.outcome.kind !== 'repair') throw new Error('Expected an owned repair');
+  assert.equal(result.outcome.activity, 'implementation');
+  assert.ok(result.outcome.reason.includes(path));
+}
+
+function implementationPrerequisite(
+  capture: HostTask['capture'],
+  fixtureProposal: AdoptionFixture['proposal'],
+  path: string,
+) {
+  return prepareArchitectureProposal(capture, {
+    ...fixtureProposal,
+    changes: fixtureProposal.files,
+    implementation: ['Implement the service prerequisite'],
+    assignments: [
+      {
+        id: 'implementation',
+        owner: 'service',
+        purpose: 'Implement the service prerequisite',
+        protectedPaths: [],
+        implementationPaths: [path],
+        dependsOn: [],
+      },
+    ],
+  });
 }
 
 test('candidate guidance outside the exact approved batch cannot grant itself authority', async (context) => {

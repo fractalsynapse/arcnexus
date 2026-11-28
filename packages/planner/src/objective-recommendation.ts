@@ -2,7 +2,11 @@ import {
   revisionCitation,
   validateDocumentationDirectories,
 } from '../../architecture/src/index.js';
-import { Clarifications, type HostTask } from '../../execution/src/index.js';
+import {
+  Clarifications,
+  requireActivityVerification,
+  type HostTask,
+} from '../../execution/src/index.js';
 import type { Context } from 'cordis';
 import { z } from 'zod';
 import { plannerActivity as selection } from './assignment.js';
@@ -136,13 +140,15 @@ export class ObjectiveRecommendations {
         },
         this.signal,
       );
-      return validatePlannerResponse(() =>
+      const batch = validatePlannerResponse(() =>
         decodeBatch(
           this.task,
           reply,
           revision?.drafts.filter(({ id }) => revision.preserve?.includes(id)),
         ),
       );
+      await requireActivityVerification(this.task, selection, this.signal, 'repair');
+      return batch;
     });
   }
 }

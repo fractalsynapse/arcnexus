@@ -7,7 +7,12 @@ import type { TestContext } from 'node:test';
 import { stringify } from 'yaml';
 import { Architecture, type Capture } from '../../../architecture/src/index.js';
 import { Coordination, Journal } from '../../../coordination/src/index.js';
-import { Execution, HostTask } from '../../../execution/src/index.js';
+import {
+  editFingerprint,
+  Execution,
+  HostTask,
+  saveCheckpoint,
+} from '../../../execution/src/index.js';
 
 const remote = 'https://github.com/example/recovered-verification.git';
 export const goal = 'Recover checked bytes while preserving the original requirements';
@@ -41,11 +46,8 @@ export class RecoveredProject {
     this.configure();
     this.commit(this.root, 'Original staging');
     this.original = this.architecture.capture(this.root);
-    const worktree = join(this.directory, 'initial-checkpoint');
-    this.git(this.root, 'worktree', 'add', '-b', '7-task', worktree);
-    writeFileSync(join(worktree, 'checked.txt'), 'secured checked bytes café\nsecond line\n');
-    this.checkpoint = this.commit(worktree, 'Issue #7 checked checkpoint');
-    this.task = this.open(this.original, this.original, this.checkpoint);
+    this.task = this.open(this.original, this.original, this.original.source.revision);
+    this.checkpoint = this.checkpointBytes('secured checked bytes café\nsecond line\n');
     context.after(() => {
       this.task.close();
       rmSync(this.directory, { recursive: true, force: true });
@@ -53,7 +55,7 @@ export class RecoveredProject {
   }
 
   /** Capture a new staging parent, optionally changing approved bindings or instructions. */
-  advance(change: 'base' | 'capture' | 'mapping' | 'required' = 'base') {
+  advance(change: 'base' | 'capture' | 'mapping' | 'required' | 'activity' = 'base') {
     if (change === 'capture')
       this.write('.arc/architecture/roles/auditor.yaml', {
         id: 'auditor',
@@ -63,6 +65,10 @@ export class RecoveredProject {
     if (change === 'required') {
       this.project(['required', 'newly-required']);
       this.operation('newly-required', 'new-tag');
+    }
+    if (change === 'activity') {
+      this.configureAssessment(['assessment-check']);
+      this.operation('assessment-check', 'default-tag');
     }
     this.commit(this.root, 'New approved staging capture');
     return this.architecture.capture(this.root);
@@ -87,8 +93,20 @@ export class RecoveredProject {
 
   /** Make a changed tree while leaving engineering base and approved capture fixed. */
   changeCandidate() {
-    writeFileSync(join(this.task.worktree!, 'checked.txt'), 'corrected checked bytes\n');
-    return this.commit(this.task.worktree!, 'Issue #7 corrected candidate');
+    return this.checkpointBytes('corrected checked bytes\n');
+  }
+
+  /** Record the source mutation through the same receipt and commit boundary as a steward. */
+  private checkpointBytes(content: string) {
+    const path = 'checked.txt';
+    const { worktree, capture } = this.task;
+    assert(worktree);
+    this.task.edits('work', 'implementation', [
+      { path, expected: editFingerprint(worktree, capture, 'work', path), content },
+    ]);
+    const checkpoint = saveCheckpoint(this.task);
+    assert(checkpoint);
+    return checkpoint.head;
   }
 
   /** Replace installed dependency identity outside the candidate, as a changed assessment environment. */
@@ -137,12 +155,19 @@ export class RecoveredProject {
       owns: ['checked.txt', 'baseline.txt'],
       activities: {},
     });
+    this.write('.arc/architecture/execution-profiles/reviewer.yaml', {
+      id: 'reviewer',
+      model: 'controlled',
+      reasoning: 'high',
+      webSearch: 'disabled',
+      operationCategories: ['read', 'test'],
+    });
     this.configureAssessment();
     this.operation('required', 'original-tag');
   }
 
   /** Declare independent assessment role, profile and read-only activity together. */
-  private configureAssessment() {
+  private configureAssessment(verification: string[] = []) {
     this.write('.arc/architecture/components/auditor.yaml', {
       id: 'auditor',
       purpose: 'Independently assess',
@@ -152,7 +177,11 @@ export class RecoveredProject {
           role: 'auditor',
           profile: 'reviewer',
           instructions: ['Preserve original requirements'],
-          operations: [],
+          operations: verification.map((operation) => ({
+            operation,
+            parameters: { tag: 'activity-tag' },
+          })),
+          verification,
           standards: [],
         },
       },
@@ -160,13 +189,6 @@ export class RecoveredProject {
     this.write('.arc/architecture/roles/auditor.yaml', {
       id: 'auditor',
       instructions: ['Read evidence'],
-    });
-    this.write('.arc/architecture/execution-profiles/reviewer.yaml', {
-      id: 'reviewer',
-      model: 'controlled',
-      reasoning: 'high',
-      webSearch: 'disabled',
-      operationCategories: ['read'],
     });
   }
 
@@ -188,6 +210,7 @@ export class RecoveredProject {
     this.write('.arc/architecture/operations/' + id + '.yaml', {
       id,
       category: 'test',
+      tool: 'check',
       command: '/usr/bin/printf',
       network: false,
       args: ['%s', { parameter: 'tag' }],
@@ -213,8 +236,7 @@ export class RecoveredProject {
       journal,
     );
     task.capture = capture;
-    task.worktree = join(this.directory, 'assessment-' + this.generation++);
-    this.git(this.root, 'worktree', 'add', '--detach', task.worktree, head);
+    task.worktree = this.checkout(head);
     task.branch = '7-task';
     task.issue = '7';
     task.note({
@@ -224,5 +246,17 @@ export class RecoveredProject {
       issue: '7',
     });
     return task;
+  }
+
+  /** Move recovered readers to a fresh path while preserving the committed branch fixture. */
+  private checkout(head: string) {
+    const generation = this.generation++;
+    const worktree = join(
+      this.directory,
+      generation === 0 ? 'initial-checkpoint' : 'assessment-' + generation,
+    );
+    if (generation === 0) this.git(this.root, 'worktree', 'add', '-b', '7-task', worktree, head);
+    else this.git(this.root, 'worktree', 'add', '--detach', worktree, head);
+    return worktree;
   }
 }

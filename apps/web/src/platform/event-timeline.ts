@@ -12,6 +12,7 @@ import { plainTimelineMessage } from './timeline-message.js';
 import { useTimelineTail } from './timeline-tail.js';
 
 interface TimelineProps {
+  label: string;
   entries: readonly TimelineEntry[];
   execution?: string;
   command: CommandState;
@@ -25,6 +26,7 @@ interface TimelineProps {
 /** Keep page scrolling and event identity consistent across both timeline views. */
 export function EventTimeline({
   entries,
+  label,
   execution,
   command,
   binding,
@@ -36,7 +38,7 @@ export function EventTimeline({
   const tail = useTimelineTail(path, active, sequence);
   return h(
     'div',
-    { role: 'log', 'aria-label': 'Planning events', className: 'arc-plan-timeline', ...tail },
+    { role: 'log', 'aria-label': label, className: 'arc-plan-timeline', ...tail },
     messagesOnly
       ? h(MessageTimeline, {
           messages: entries.flatMap((entry) =>

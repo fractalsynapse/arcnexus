@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { readGit as git } from '../../foundation/src/index.js';
 import type { GuidanceSource } from '../../manager/src/index.js';
 
 export interface ProjectSource extends GuidanceSource {
@@ -15,16 +15,13 @@ interface FileHistory {
   read(revision: string): string;
 }
 
+/** The local checkout does not resolve the requested Git commit. */
+export class ProjectRevisionUnavailable extends Error {}
+
 /** Open a fixed Git tree without consulting the worktree or contacting the remote. */
 export function openProject(directory: string, requested = 'HEAD'): ProjectSource {
   const root = git(directory, 'rev-parse', '--show-toplevel').trim();
-  const revision = git(
-    root,
-    'rev-parse',
-    '--verify',
-    '--end-of-options',
-    `${requested}^{commit}`,
-  ).trim();
+  const revision = resolveRevision(root, requested);
   const remote = git(root, 'config', '--get', 'remote.origin.url').trim();
   const entries = git(root, 'ls-tree', '-rz', revision).split('\0').filter(Boolean);
   const paths = Object.freeze(entries.map((entry) => entry.slice(entry.indexOf('\t') + 1)));
@@ -40,6 +37,14 @@ export function openProject(directory: string, requested = 'HEAD'): ProjectSourc
     files,
     ...capturedFiles(root, revision, byPath),
   });
+}
+
+function resolveRevision(root: string, requested: string) {
+  try {
+    return git(root, 'rev-parse', '--verify', '--end-of-options', `${requested}^{commit}`).trim();
+  } catch (cause) {
+    throw new ProjectRevisionUnavailable('The captured Git revision is unavailable', { cause });
+  }
 }
 
 /** Read the last change for each path in a collection with one Git command. */
@@ -102,26 +107,6 @@ function historyEntries(history: string) {
     entries.set(revision, { updated, path });
   }
   return entries;
-}
-
-/** Run a local read and expose failures without leaking command output or credentials. */
-export function git(directory: string, ...args: string[]): string {
-  try {
-    return execFileSync('/usr/bin/git', ['--no-replace-objects', ...args], {
-      cwd: directory,
-      encoding: 'utf8',
-      maxBuffer: Infinity,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env: {
-        PATH: '/usr/bin:/bin',
-        GIT_OPTIONAL_LOCKS: '0',
-        GIT_CONFIG_NOSYSTEM: '1',
-        GIT_CONFIG_GLOBAL: '/dev/null',
-      },
-    });
-  } catch {
-    throw new Error(`Cannot read Git project (${args[0]} ${args[1] ?? ''}) from ${directory}`);
-  }
 }
 
 function capturedFiles(root: string, revision: string, byPath: ReadonlySet<string>) {

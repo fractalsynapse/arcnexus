@@ -8,6 +8,7 @@ import { Agent } from '../../../agent/src/index.js';
 import { GitHub } from '../../../collaboration/src/index.js';
 import { Coordination } from '../../../coordination/src/index.js';
 import { Execution, HostTask } from '../../src/index.js';
+import type { TaskInput } from '../../../workflow/src/index.js';
 import { RoundConsumptionFixture } from './round-consumption.js';
 
 const catalog = '.arc/architecture';
@@ -49,22 +50,28 @@ export class InspectionFixture extends RoundConsumptionFixture {
 
   /** Admit through production validation and materialize the actual issue branch before activation. */
   async open(t: TestContext) {
+    const { execution, session } = await this.admit({ goal: 'Exact goal café 🛠\nSecond line' });
+    t.mock.method(GitHub.prototype, 'publication', async () => undefined);
+    t.mock.method(GitHub.prototype, 'remoteHead', async () => undefined);
+    await execution.prepare(session, '42', new AbortController().signal);
+    assert.equal(this.git('branch', '--list', '--format=%(refname:short)', '42-task'), '42-task');
+    return session;
+  }
+
+  /** Open a real session before preparing any issue worktree. */
+  async admit(input: Omit<TaskInput, 'directory'>) {
     const execution = new Execution(
       this.architecture,
       new Coordination(this.storage),
       this.storage,
     );
     const session = await execution.admit(
-      { directory: this.root, goal: 'Exact goal café 🛠\nSecond line' },
+      { ...input, directory: this.root },
       new AbortController().signal,
     );
     assert(session instanceof HostTask, JSON.stringify(session));
     this.sessions.push(session);
-    t.mock.method(GitHub.prototype, 'publication', async () => undefined);
-    t.mock.method(GitHub.prototype, 'remoteHead', async () => undefined);
-    await execution.prepare(session, '42', new AbortController().signal);
-    assert.equal(this.git('branch', '--list', '--format=%(refname:short)', '42-task'), '42-task');
-    return session;
+    return { execution, session };
   }
 
   /** Write explicit fixture records before their committed capture is taken. */

@@ -13,7 +13,7 @@ import { TaskRun } from './task-run.js';
 import { ArchitectRun } from './architect-run.js';
 import { RefinementRun } from './refinement-run.js';
 import type { RunObserver } from './observer.js';
-import type { DocumentationSettings } from '../../architecture/src/index.js';
+import type { ArchitectureDraft } from '../../architecture/src/file-draft.js';
 import { textDigest } from '../../foundation/src/index.js';
 
 export type { RoundCount } from './round-count.js';
@@ -66,22 +66,22 @@ export class Workflow {
   /** Assess accepted direction, obtain exact guide approval and deliver prerequisites before returning. */
   async update(
     directory: string,
-    change: string | DocumentationSettings | undefined,
+    change: string | ArchitectureDraft | undefined,
     observer: TaskObserver,
     signal: AbortSignal,
     parent?: TaskSession,
     scope = 'architecture:update',
+    continuation?: TaskInput['continuation'],
   ) {
     const reporting = (await import('./observer.js')).RunObserver.for(observer);
-    const documentation = typeof change === 'object' ? change : undefined;
+    const draft = typeof change === 'object' ? change : undefined;
     const feedback = typeof change === 'string' ? change : undefined;
     const input = {
       directory,
-      goal: documentation
-        ? 'Update project documentation directories'
-        : (feedback ?? 'Assess architecture alignment'),
+      goal: architectureGoal(draft, feedback),
       architecture: true,
-      scope: documentation ? scope + ':' + textDigest(JSON.stringify(documentation)) : scope,
+      continuation,
+      scope: draft ? scope + ':' + textDigest(JSON.stringify(draft)) : scope,
     };
     return this.invoke(
       input,
@@ -90,7 +90,7 @@ export class Workflow {
       (session, writer) =>
         new ArchitectRun(this.services!, session, reporting, writer, (child) =>
           this.run(child, reporting, writer, session),
-        ).execute(feedback, documentation),
+        ).execute(feedback, draft, continuation),
       parent,
     );
   }
@@ -214,4 +214,11 @@ export function workflowPlugin(services?: WorkflowServices) {
   return (context: Context) => {
     context.provide('workflow', new Workflow(services));
   };
+}
+
+function architectureGoal(draft?: ArchitectureDraft, feedback?: string) {
+  if (!draft) return feedback ?? 'Assess architecture alignment';
+  return 'family' in draft
+    ? 'Edit architecture file ' + draft.id
+    : 'Update project documentation directories';
 }

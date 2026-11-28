@@ -2,23 +2,22 @@ import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { projectFixture } from '../../../cli/tests/fixtures/project.js';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { Client } from 'pg';
 import { openPlatform } from '../../../../packages/platform/src/index.js';
 import { uiPreferencesDataPlugin } from '../../../../packages/ui/src/preferences/server.js';
-import { databaseSetupPlugin } from '../../../db/src/index.js';
 import { Context } from 'cordis';
-import { createProject } from '../fixtures/project.js';
+import {
+  append,
+  hostedConnection,
+  hostedDatabase as url,
+  hostedFixture as fixture,
+} from '../fixtures/hosted-platform.js';
 import { apiPlugin, serveApi } from '../../src/index.js';
 
 export const suite = { owner: 'api-app', level: 'acceptance', tags: ['postgresql'] } as const;
-
-const url = process.env.ARC_TEST_DATABASE_URL;
 
 test(
   'API and MCP platform scopes can share the catalog without exposing arbitrary worktrees',
@@ -52,42 +51,13 @@ test(
   },
 );
 
-async function fixture(t: TestContext, withAgent = false, withEvidence = false) {
-  const root = mkdtempSync(join(tmpdir(), 'arc-platform-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const repository = 'https://github.com/arcnexus-fixtures/' + randomUUID() + '.git';
-  const directory = withAgent ? projectFixture(repository) : join(root, 'project');
-  if (withAgent) t.after(() => rmSync(directory, { recursive: true, force: true }));
-  else {
-    mkdirSync(directory);
-    createProject(directory, repository);
-  }
-  const token = randomUUID();
-  const file = join(root, 'bindings.json');
-  writeFileSync(
-    file,
-    JSON.stringify({
-      operator: randomUUID(),
-      projects: [{ directory, remote: repository, ...(withEvidence && { evidence: root }) }],
-    }),
-  );
-  const database = new Client({ connectionString: url });
-  await database.connect();
-  t.after(() => database.end());
-  const setup = new Context();
-  await setup.use(databaseSetupPlugin(database));
-  await setup.databaseSetup.migrate();
-  const platform = await openPlatform({ database, file, token });
-  return { token, platform, repository, directory, root, database, file };
-}
-
 test(
   'operator preferences persist across gateway connections and keep independent settings',
   { skip: !url },
   async (t) => {
     const first = await fixture(t);
     const left = await preferenceRequests(first);
-    const right = await preferenceRequests({ ...first, database: await separateConnection(t) });
+    const right = await preferenceRequests({ ...first, database: await hostedConnection(t) });
     const site = { kind: 'site', selected: 'midnight' };
     const display = {
       kind: 'display',
@@ -109,13 +79,6 @@ test(
     assert.ok((await description.json()).paths['/ui-preferences'].patch.requestBody.required);
   },
 );
-
-async function separateConnection(t: TestContext) {
-  const database = new Client({ connectionString: url });
-  await database.connect();
-  t.after(() => database.end());
-  return database;
-}
 
 async function preferenceRequests({ database, token, file }: Awaited<ReturnType<typeof fixture>>) {
   const platform = await openPlatform({ database, token, file });
@@ -164,33 +127,6 @@ test(
     assert.equal(closing.message, 'closing');
   },
 );
-
-async function append(
-  repository: string,
-  execution: string,
-  sequence: number,
-  message: string,
-  detail?: object,
-  run = 1,
-  active = 1,
-) {
-  const writer = new Client({ connectionString: url });
-  await writer.connect();
-  try {
-    await writer.query('BEGIN');
-    await writer.query(
-      'INSERT INTO arcnexus_coordination.runs (project,id,goal_id,task_id,goal,active) VALUES ($1,$2,$3,$3,$3,$4) ON CONFLICT DO NOTHING',
-      [repository, run, execution, active],
-    );
-    await writer.query(
-      'INSERT INTO arcnexus_coordination.events (project,id,run,content) VALUES ($1,$2,$3,$4)',
-      [repository, sequence, run, JSON.stringify({ message, ...detail })],
-    );
-    await writer.query('COMMIT');
-  } finally {
-    await writer.end();
-  }
-}
 
 test(
   'Plan change notices follow committed journal writes without sending the journal',

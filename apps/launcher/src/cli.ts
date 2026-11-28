@@ -12,7 +12,8 @@ async function connect(command: 'register' | 'status' | 'connect', file?: string
   if (command === 'connect') {
     const stream = await context.launcher.connect(api, identityFor(api));
     console.log('Launcher online');
-    return serveAssignments(stream, file);
+    await serveAssignments(stream, file);
+    throw new Error('Launcher assignment stream closed');
   }
   if (command === 'status') {
     console.log(JSON.stringify(await context.launcher.status(api, identityFor(api))));

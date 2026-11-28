@@ -75,11 +75,14 @@ provider UUID. See the [Host setup](../host/README.md) and
 
 ## Browser command controls
 
-The browser follows `GET /projects/{project}/commands/current` with
-`Accept: text/event-stream`. Reconnect re-reads the operator's latest receipt
-under the selected project. The same route returns a JSON snapshot for a
-non-streaming client. The shared dock uses the existing submission, answer
-and cancel endpoints. Refine submits one round.
+The browser follows `GET /projects/{project}/live` with
+`Accept: text/event-stream`. That project feed publishes the operator’s command
+receipt and journal-change notices. On reconnect it sends the current receipt
+and a journal notice, so the browser can replay the selected execution from
+its last applied cursor. Projects advertise the feed through the
+`X-ArcNexus-Project-Feed` header on `GET /projects`. Command snapshots and
+execution-specific streams remain available to independent clients. The dock
+uses the existing submission, answer and cancel routes. Refine submits one round.
 
 ## Managed project bindings
 
@@ -87,7 +90,10 @@ An isolated gateway binding can set `"managed": true` and declare an
 absolute checkout path under a trusted writable directory. Mount the same
 parent directory into API and MCP. The first import provisions the checkout.
 A catalog refresh fetches and validates the new default-branch commit. The
-cache keeps previously captured commits for pinned reads.
+cache keeps previously captured commits for pinned reads. When a file read
+names an authorized captured or delivered revision missing from the cache, the
+gateway fetches and retains that exact commit without moving the checkout's
+HEAD or changing the catalog's selected revision.
 
 For GitHub App authentication, register a GitHub App with repository
 **Contents** read access and install it on the selected repository. The
@@ -108,7 +114,8 @@ gateway binding uses the app's client ID and a mounted private key.
 
 Mount the PEM read-only with private file permissions in API and MCP.
 The gateway discovers the repository's installation and requests a
-repository-scoped Contents read token during import and refresh. The
+repository-scoped Contents read token during import, refresh, and a missing
+revision fetch. The
 catalog retains only the binding reference. A deployment with an existing
 repository-scoped token file can use `github.tokenFile`. See
 [GitHub App registration](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app)

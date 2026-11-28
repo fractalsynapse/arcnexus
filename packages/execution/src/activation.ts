@@ -1,12 +1,12 @@
 import { rmSync } from 'node:fs';
-import { InvalidAgentResponse, type Agent } from '../../agent/src/index.js';
+import type { Agent } from '../../agent/src/index.js';
 import type {
   ActivitySelection,
   AgentInspection,
   TaskContext,
 } from '../../architecture/src/index.js';
 import type { CompletedRefinementRound } from '../../workflow/src/index.js';
-import { candidateDiff } from './git.js';
+import { candidateDiff, git } from './git.js';
 import { verifyNativeGuidance } from './host-config.js';
 import type { HostTask } from './index.js';
 import { callerRevision, ResearchInbox } from './research.js';
@@ -15,7 +15,6 @@ import { ActivationTools } from './activation-tools.js';
 import { LocalMcp } from './mcp.js';
 import { retainedEvidence } from './context-evidence.js';
 import { NativeObservation } from './native-observation.js';
-import { checkFailureSignature, stewardInput, verifyActivity } from './steward-check.js';
 
 type ActivityData = Omit<TaskContext, 'worktree'>;
 export type ContextRefresh = (input: ActivityData) => Promise<ActivityData>;
@@ -32,6 +31,8 @@ export function activateActor(
   if (data.capturedDocumentation)
     return activateCapturedDocuments(task, agent, selection, data, signal);
   const { capture } = task;
+  if (!task.worktree && git(capture.source.root, 'rev-parse', 'HEAD') !== capture.source.revision)
+    task.planningWorkspace(signal);
   const worktree = task.worktree ?? capture.source.root;
   verifyNativeGuidance(capture, worktree);
   const diff =
@@ -63,17 +64,7 @@ async function activateCapturedDocuments(
   try {
     return await agent.activate(
       { capture: task.capture, selection, task: context },
-      (view, cancellation) => {
-        const options = view.request.options;
-        const tools = options.tools.filter(
-          ({ handler }) => handler === 'read' || handler === 'list',
-        );
-        const request = {
-          ...view.request,
-          options: { ...options, tools, webSearchMode: 'disabled' },
-        };
-        return invokeCodex(task, { ...view, request }, context, cancellation);
-      },
+      (view, cancellation) => invokeCodex(task, view, context, cancellation),
       signal,
     );
   } finally {
@@ -103,7 +94,6 @@ function actorInvoker(
       (view, cancellation) => invokeCodex(task, view, context, cancellation),
       signal,
     );
-    await verifyActorCompletion(task, selection, reply, signal);
     return reply;
   };
 }
@@ -178,7 +168,8 @@ async function invokeCodex(
   const server = localTools(task, view, actions);
   const url = await server.start();
   try {
-    const observation = new NativeObservation(task, view);
+    const observation = new NativeObservation(task, view, input);
+    actions.activation = observation.activation;
     const reply = await observation.run(schema, url, signal);
     return actions.finish(reply);
   } catch (error) {
@@ -217,34 +208,4 @@ function localTools(task: HostTask, view: AgentInspection, actions: ActivationTo
       );
     },
   );
-}
-
-/** Enforce declared Architect completion before its caller can retain an assessment or approval proposal. */
-async function verifyActorCompletion(
-  task: HostTask,
-  selection: ActivitySelection,
-  reply: unknown,
-  signal: AbortSignal,
-) {
-  const architect = task.capture.project.architect;
-  if (
-    architect?.component !== selection.component ||
-    architect.activity !== selection.activity ||
-    !['proposal', 'no-change'].includes(String((reply as { kind?: unknown } | null)?.kind))
-  )
-    return;
-  const scope = { owner: selection.component, activity: selection.activity };
-  const failed = await verifyActivity(task, scope, signal);
-  if (!failed) return;
-  const diagnostic =
-    failed.diagnostic ??
-    `Operation ${failed.id} exited ${failed.status}; expected ${failed.expected}`;
-  throw new InvalidAgentResponse(`${diagnostic}; read failed check log: ${failed.log}`, {
-    identity: JSON.stringify([
-      scope,
-      failed.id,
-      checkFailureSignature(failed.log),
-      stewardInput(task.observations()),
-    ]),
-  });
 }

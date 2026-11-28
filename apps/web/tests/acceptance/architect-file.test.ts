@@ -1,0 +1,342 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { Page } from 'playwright';
+import { chooseOption } from '../fixtures/browser-select.js';
+import { browserPage, project, responses } from '../fixtures/plan-browser.js';
+
+export const suite = { owner: 'web-app', level: 'acceptance', tags: ['browser'] } as const;
+
+const entry = { id: 'owner-tests', path: '.arc/architecture/operations/owner-tests.yaml' };
+const source = '# Review fixture\nid: owner-tests\ncategory: test\ncommand: npm\nnetwork: false\n';
+
+const component = { id: 'service', path: '.arc/architecture/components/service.yaml' };
+const componentSource = `# Component review fixture
+id: service
+kind:   plugin
+summary: Sample component
+purpose: Describes one service.
+objectives:
+  - measure: Keep the catalog current.
+constraints:
+  - failure: Exposes another project's data.
+owns: [packages/service] # Scope comment
+activities:
+  implementation:
+    role: engineer
+    profile: gpt-sol
+    instructions: [Keep behavior stable., Verify every change.]
+    operations: [list-files]
+    standards: [readable-typescript]
+    verification: [owner-tests]
+  review:
+    role: reviewer
+    profile: gpt-sol
+    instructions: []
+    operations: []
+    standards: []
+`;
+
+test('the component form exposes structured guidance and one focused activity at a time on mobile', async (t) => {
+  const { application, page } = await browserPage(t, undefined, {
+    viewport: { width: 425, height: 620 },
+  });
+  await responses(page);
+  const path = await fileRoute(page, 'components', component, componentSource);
+  await bindingReferences(page);
+  await page.goto(new URL(path, application.url).href);
+  await page.getByRole('checkbox', { name: 'Edit' }).check();
+  await verifyGuidance(page);
+  await verifyActivitySections(page);
+  await page.getByRole('tab', { name: 'Raw', exact: true }).click();
+  const raw = (await page.getByRole('textbox', { name: 'Raw YAML' }).textContent()) ?? '';
+  assert.match(raw, /# Component review fixture/);
+  assert.match(raw, /kind: {3}plugin/);
+  assert.match(raw, /# Scope comment/);
+  assert.match(raw, /measure: Keep the catalog validated\./);
+  assert.match(raw, /failure: Cross-project data is exposed\./);
+  assert.match(raw, /packages\/updated-service/);
+  assert.doesNotMatch(raw, /packages\/service/);
+  assert.match(raw, /role: maintainer/);
+  assert.match(raw, /Review verification results/);
+});
+
+async function verifyGuidance(page: Page) {
+  for (const [tab, entry, content] of [
+    ['Objectives', 'objective', 'Keep the catalog validated.'],
+    ['Constraints', 'constraint', 'Cross-project data is exposed.'],
+    ['Ownership', 'owned path', 'packages/updated-service'],
+  ]) {
+    await page.getByRole('tab', { name: tab, exact: true }).click();
+    const add = page.getByRole('button', { name: 'Add ' + entry, exact: true });
+    assert.equal(await add.count(), 1);
+    await add.click();
+    await page.getByLabel(tab + ' item 2', { exact: true }).fill(content!);
+    await page.getByRole('button', { name: 'Remove ' + tab + ' item 1', exact: true }).click();
+    assert.equal(await page.getByLabel(tab + ' item 1', { exact: true }).inputValue(), content);
+  }
+}
+
+async function verifyActivitySections(page: Page) {
+  const activity = page.locator('summary').filter({ hasText: 'Implementation' });
+  await activity.getByText('Show', { exact: true }).click();
+  await page.getByLabel('Role', { exact: true }).fill('maintainer');
+  await verifyInstructions(page);
+  await verifyBindings(page);
+  await page
+    .locator('summary')
+    .filter({ hasText: 'Review' })
+    .getByText('Show', { exact: true })
+    .click();
+  await activity.getByText('Show', { exact: true }).waitFor();
+  assert.equal(await page.getByLabel('Role', { exact: true }).inputValue(), 'reviewer');
+}
+
+async function verifyInstructions(page: Page) {
+  const expand = page.getByRole('button', { name: 'Expand Instructions', exact: true });
+  assert.ok(await expand.evaluate((element) => !!element.closest('.arc-disclosure-frame')));
+  await expand.click();
+  const fullscreen = page.getByRole('dialog', { name: 'Expand Instructions', exact: true });
+  await fullscreen.getByText('Verify every change.', { exact: true }).waitFor();
+  await fullscreen.getByRole('button', { name: 'Raw', exact: true }).click();
+  await fullscreen
+    .locator('.cm-content')
+    .fill('Keep behavior stable.\n\nReview verification results.');
+  await fullscreen.getByRole('button', { name: 'Close', exact: true }).click();
+  await page
+    .locator('summary')
+    .filter({ hasText: 'Instructions' })
+    .getByText('Show', { exact: true })
+    .click();
+  assert.match(
+    await page.locator('.arc-disclosure-body .cm-content').innerText(),
+    /Review verification results/,
+  );
+}
+
+async function verifyBindings(page: Page) {
+  await page.getByRole('tab', { name: 'Bindings', exact: true }).click();
+  assert.equal(
+    await page.getByRole('button', { name: /Reorder (Operations|Standards)/ }).count(),
+    0,
+  );
+  assert.equal(
+    await page.getByLabel('Operations item 1', { exact: true }).inputValue(),
+    'list-files',
+  );
+  for (const [id, text] of purposes) {
+    const title = 'Purpose of ' + id;
+    await page.getByRole('button', { name: title, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: title, exact: true });
+    await dialog.getByText(text, { exact: true }).waitFor();
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  }
+}
+
+const purposes = [
+  ['list-files', 'List files in the selected scope.'],
+  ['readable-typescript', 'Keep TypeScript readable.'],
+] as const;
+
+async function bindingReferences(page: Page) {
+  for (const [index, [id, description]] of purposes.entries()) {
+    const family = index === 0 ? 'operations' : 'standards';
+    await fileRoute(
+      page,
+      family,
+      { id, path: '.arc/architecture/' + family + '/' + id + '.yaml', description },
+      'id: ' + id,
+    );
+  }
+}
+
+test('Architect File uses the shared heading and keeps one YAML draft in Form, Raw and Changes', async (t) => {
+  const { application, page } = await browserPage(t);
+  await responses(page);
+  await operationRoute(page);
+  await page.route('**/architect-executions', (route) => route.fulfill({ json: { entries: [] } }));
+  await page.route('**/operations?*', (route) =>
+    route.fulfill({ json: { revision: project.revision, entries: [entry] } }),
+  );
+  await page.goto(new URL('/architect/', application.url).href);
+  await chooseOption(page, 'File type', 'Operations');
+  const file = page.getByRole('link', { name: 'owner-tests', exact: true });
+  assert.equal(
+    await file.getAttribute('href'),
+    '/architect/files/operations/owner-tests/?project=' + project.id,
+  );
+  await file.click();
+  await page.getByRole('heading', { name: 'owner-tests', exact: true }).waitFor();
+  await page.getByRole('combobox', { name: 'File revision' }).waitFor();
+  await page.getByRole('checkbox', { name: 'Edit' }).check();
+  await page.getByLabel('Command', { exact: true }).fill('pnpm');
+  await page.getByRole('tab', { name: 'Raw', exact: true }).click();
+  const raw = await page.getByRole('textbox', { name: 'Raw YAML' }).textContent();
+  assert.match(raw ?? '', /# Review fixture/);
+  assert.match(raw ?? '', /command: pnpm/);
+  await page
+    .getByLabel('Changes for ' + entry.path)
+    .getByText(/command: pnpm/)
+    .waitFor();
+});
+
+test('saving an architecture file queues its exact YAML for Architect review', async (t) => {
+  const { application, page } = await browserPage(t);
+  await responses(page);
+  const path = await operationRoute(page);
+  const submissions = await draftRoutes(page);
+  await page.goto(new URL(path, application.url).href);
+  assert.equal(
+    await page.getByRole('combobox', { name: 'Operation', exact: true }).innerText(),
+    'Architect',
+  );
+  await page.getByRole('checkbox', { name: 'Edit' }).check();
+  await page.getByLabel('Command', { exact: true }).fill('pnpm');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.waitForURL('**/architect/');
+  assert.deepEqual(submissions, [
+    {
+      command: 'architecture_update',
+      draft: {
+        family: 'operations',
+        id: entry.id,
+        revision: project.revision,
+        content: source.replace('command: npm', 'command: pnpm'),
+      },
+    },
+  ]);
+});
+
+test('a standard opens its linked Markdown in the shared file editor', async (t) => {
+  const { application, page } = await browserPage(t);
+  await responses(page);
+  const { id, path, source } = await linkedStandardRoutes(page);
+  const submissions = await draftRoutes(page);
+  await page.goto(new URL(path, application.url).href);
+  await page.getByRole('link', { name: 'Open linked Markdown' }).click();
+  await page.getByRole('heading', { name: 'Existing standard', exact: true }).waitFor();
+  assert(!(await page.getByText('topic: services').count()));
+  await page.getByRole('checkbox', { name: 'Edit' }).check();
+  await page.getByRole('button', { name: 'Raw', exact: true }).click();
+  await page.locator('.cm-content').fill('# Edited standard\n');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.waitForURL('**/architect/');
+  assert.deepEqual(submissions, [
+    {
+      command: 'architecture_update',
+      draft: {
+        family: 'standards',
+        id,
+        revision: project.revision,
+        document: true,
+        content: source.replace('# Existing standard', '# Edited standard'),
+      },
+    },
+  ]);
+});
+
+test('a linked historical document returns to the same read-only standard definition', async (t) => {
+  const { application, page } = await browserPage(t);
+  await responses(page);
+  const { id, path } = await linkedStandardRoutes(page);
+  const earlier = 'e'.repeat(40);
+  await page.route('**/standards/' + id + '?*fileRevision=' + earlier, (route) =>
+    route.fulfill({
+      json: {
+        entry: { id, path: 'standards/service-standard.yaml', document: 'docs/retired.md' },
+        revision: project.revision,
+        content: 'id: ' + id + '\ndocument: docs/retired.md\n',
+      },
+    }),
+  );
+  const pinned = '&definitionRevision=' + earlier;
+  await page.goto(new URL(path + '&view=document' + pinned, application.url).href);
+  const definition = page.getByRole('link', { name: 'Standard definition', exact: true });
+  assert.equal(await definition.getAttribute('href'), path + pinned);
+  await definition.click();
+  await page.getByText('docs/retired.md', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('checkbox', { name: 'Edit' }).isEnabled(), false);
+  const document = page.getByRole('link', { name: 'Open linked Markdown' });
+  assert.equal(await document.getAttribute('href'), path + '&view=document' + pinned);
+});
+
+test('a recorded capture opens linked prose from that capture even when the YAML last changed earlier', async (t) => {
+  const { application, page } = await browserPage(t);
+  await responses(page);
+  const { id, path } = await linkedStandardRoutes(page);
+  const captured = 'd'.repeat(40);
+  await page.route('**/standards/' + id + '/revisions?revision=' + captured, (route) =>
+    route.fulfill({
+      json: { revisions: [{ revision: 'e'.repeat(40), updated: '2026-11-27T18:00:00Z' }] },
+    }),
+  );
+  const pinned = path.replace(project.revision, captured);
+  await page.goto(new URL(pinned, application.url).href);
+  const link = page.getByRole('link', { name: 'Open linked Markdown' });
+  assert.equal(await link.getAttribute('href'), pinned + '&view=document');
+});
+
+async function linkedStandardRoutes(page: Page) {
+  const id = 'service-standard';
+  const document = 'docs/service-standard.md';
+  const source = '---\ntopic: services\n---\n# Existing standard\n';
+  const path = await fileRoute(
+    page,
+    'standards',
+    { id, path: '.arc/architecture/standards/' + id + '.yaml', document },
+    'id: ' + id + '\ndocument: ' + document + '\n',
+  );
+  await fileRoute(page, 'standard-documents', { id, path: document, editable: true }, source);
+  return { id, path, source };
+}
+
+async function operationRoute(page: Page) {
+  return fileRoute(page, 'operations', entry, source);
+}
+
+async function fileRoute(
+  page: Page,
+  family: string,
+  entry: { id: string; path: string; description?: string; document?: string; editable?: boolean },
+  content: string,
+) {
+  await page.route('**/' + family + '/' + entry.id + '?*', (route) =>
+    route.fulfill({ json: { revision: project.revision, entry, content } }),
+  );
+  const path =
+    '/architect/files/' +
+    family +
+    '/' +
+    entry.id +
+    '/?' +
+    new URLSearchParams({
+      project: project.id,
+      revision: project.revision,
+    });
+  return path;
+}
+
+async function draftRoutes(page: Page) {
+  const requests: unknown[] = [];
+  await page.route('**/commands/current', (route) =>
+    route.fulfill({
+      contentType: 'text/event-stream',
+      body: 'event: command\ndata: {"canSubmit":true,"receipt":null}\n\n',
+    }),
+  );
+  await page.route('**/commands', (route) => {
+    const body = route.request().postDataJSON() as { id: string; request: unknown };
+    requests.push(body.request);
+    return route.fulfill({
+      status: 202,
+      json: {
+        ...body,
+        state: 'queued',
+        revision: project.revision,
+        execution: null,
+        gate: null,
+        outcome: null,
+      },
+    });
+  });
+  return requests;
+}

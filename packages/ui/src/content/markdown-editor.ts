@@ -4,6 +4,7 @@ import {
   ListsToggle,
   markdownProcessingError$,
   MDXEditor,
+  readOnly$,
   UndoRedo,
   viewMode$,
 } from '@mdxeditor/editor';
@@ -47,6 +48,7 @@ function EditorSurface({ body, edit, draft, overlayContainer }: EditorProps) {
     contentEditableClassName: 'arc-markdown arc-mdx-visual',
     overlayContainer,
     markdown,
+    readOnly: !edit,
     trim: false,
     suppressHtmlProcessing: true,
     toMarkdownOptions: { bullet: '-', emphasis: '*', fences: true },
@@ -61,6 +63,7 @@ function EditorSurface({ body, edit, draft, overlayContainer }: EditorProps) {
 
 function EditorToolbar({ entry }: { entry: MarkdownDraft }) {
   const mode = useCellValue(viewMode$);
+  const readOnly = useCellValue(readOnly$);
   const error = useCellValue(markdownProcessingError$);
   const realm = useRealm();
   useEffect(() => {
@@ -70,8 +73,13 @@ function EditorToolbar({ entry }: { entry: MarkdownDraft }) {
     'div',
     { className: 'arc-mdx-tools' },
     h(EditorModes, { entry, source: mode === 'source', unavailable: !!error }),
-    mode === 'rich-text' && h(VisualTools),
-    error && h('small', { role: 'status' }, 'This document can be edited in Raw mode.'),
+    mode === 'rich-text' && !readOnly && h(VisualTools),
+    error &&
+      h(
+        'small',
+        { role: 'status' },
+        readOnly ? 'Read this document in Raw mode.' : 'This document can be edited in Raw mode.',
+      ),
   );
 }
 

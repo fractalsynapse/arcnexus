@@ -195,7 +195,9 @@ test('live measurements catch up when the notice connection closes during a hand
   fixture.finish(true);
   await metrics.getByText('2.0K / 0.0K', { exact: true }).waitFor();
   await metrics.getByText('00:00:45', { exact: true }).waitFor();
-  assert.equal(await page.getByRole('button', { name: 'Reconnect live updates' }).count(), 0);
+  await page
+    .getByRole('status', { name: 'Live run updates disconnected' })
+    .waitFor({ state: 'hidden' });
 });
 
 async function verifyReportTabs(page: Page, outcome: Locator) {

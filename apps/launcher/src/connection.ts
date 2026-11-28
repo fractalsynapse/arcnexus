@@ -1,4 +1,12 @@
 import { platformEndpoint as endpoint } from '../../../packages/foundation/src/index.js';
+import { request as http, type IncomingMessage } from 'node:http';
+import { request as https } from 'node:https';
+import { Readable } from 'node:stream';
+import {
+  acceptsServerEvents,
+  eventTrace,
+  eventTraceHeader,
+} from '../../../packages/foundation/src/server-event-log.js';
 export { endpoint };
 import { providerIdentitySchema, providerSchema } from '../../../packages/capacity/src/index.js';
 import type { z } from 'zod';
@@ -44,12 +52,49 @@ export async function status(api: string, identity: Identity) {
 
 /** Open the authenticated outbound connection for an admitted launcher. */
 export async function connect(api: string, identity: Identity, signal?: AbortSignal) {
-  const target = endpoint(api) + '/capacity-providers/' + identity.id + '/connection';
-  const response = await fetch(target, {
-    signal,
-    redirect: 'error',
-    headers: { authorization: 'Bearer ' + identity.token, accept: 'text/event-stream' },
+  const target = new URL(endpoint(api) + '/capacity-providers/' + identity.id + '/connection');
+  const trace = eventTrace('launcher', target.pathname);
+  const send = target.protocol === 'https:' ? https : http;
+  const headers = {
+    authorization: 'Bearer ' + identity.token,
+    accept: 'text/event-stream',
+    [eventTraceHeader]: trace.id,
+  };
+  return new Promise<ReadableStream<Uint8Array<ArrayBuffer>>>((resolve, reject) => {
+    const request = send(target, { signal, headers }, (response) => {
+      try {
+        resolve(assignmentBody(response, trace, signal));
+      } catch (error) {
+        reject(error);
+      }
+    });
+    request.on('error', (error) => {
+      trace.record(signal?.aborted ? 'cancelled' : 'request-error', error);
+      reject(error);
+    });
+    request.setSocketKeepAlive(true);
+    request.end();
   });
-  if (!response.ok || !response.body) throw new Error('Launcher connection not admitted');
-  return response.body;
+}
+
+function assignmentBody(
+  response: IncomingMessage,
+  trace: ReturnType<typeof eventTrace>,
+  signal?: AbortSignal,
+) {
+  if (response.statusCode !== 200 || !acceptsServerEvents(response.headers['content-type'])) {
+    trace.record('rejected', undefined, response.statusCode);
+    response.destroy();
+    throw new Error(
+      response.statusCode === 200
+        ? 'Launcher response is not an assignment stream'
+        : 'Launcher connection not admitted',
+    );
+  }
+  trace.record('opened');
+  response.on('end', () => trace.record('ended'));
+  response.on('error', (error) =>
+    trace.record(signal?.aborted ? 'cancelled' : 'read-error', error),
+  );
+  return Readable.toWeb(response) as ReadableStream<Uint8Array<ArrayBuffer>>;
 }

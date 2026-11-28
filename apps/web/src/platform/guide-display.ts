@@ -1,9 +1,16 @@
+import { architectureFamily } from '../../../../packages/architecture/src/file-draft.js';
 import { createElement as h, useDeferredValue, useState } from 'react';
 import { GuideFilters, type GuideFilter } from './guide-filters.js';
 import { GuideList } from './guide-list.js';
-import { guideRelativePath, type Guide, type GuideCollection } from './guide.js';
-import { deliveredPlanRevision, usePlanResource, type PlanOutcome } from './plan-resource.js';
+import { guideRelativePath, type Guide, type GuideCollection, type FileFamily } from './guide.js';
+import { useExecution } from './execution-scope.js';
+import { deliveredPlanRevision, type PlanOutcome } from './plan-outcome.js';
 import { useResource } from './resource.js';
+
+const fileFamilies: Record<'plan' | 'architect', readonly FileFamily[]> = {
+  plan: ['goals', 'objectives'],
+  architect: architectureFamily.options,
+};
 
 const initial: GuideFilter = {
   kind: 'goals',
@@ -15,17 +22,16 @@ const initial: GuideFilter = {
 
 /** Mount the visible collection and keep guide bodies behind the file route. */
 export function GuideDisplay() {
-  const plan = usePlanResource();
-  const { project } = plan;
-  const [filter, update] = useState(initial);
-  const { files, changed, error } = useGuideCollection(plan, filter);
-  if (!project) return h('p', null, 'Select a project to view Plan files.');
+  const { project, filter, update, families, heading, files, changed, error, historical } =
+    useFileExplorer();
+  if (!project) return h('p', null, 'Select a project to view ' + heading + '.');
   const entries = files.value?.entries ?? [];
   return h(
     'div',
     { className: 'arc-platform-stack' },
     h(GuideFilters, {
       filter,
+      families,
       topics: [...new Set(entries.flatMap((entry) => entry.topics ?? []))].sort(),
       update,
     }),
@@ -34,12 +40,28 @@ export function GuideDisplay() {
       ? h(GuideList, {
           entries: visibleGuides(entries, filter, changed),
           kind: filter.kind,
+          heading,
           project: project.id,
-          revision: files.value.revision,
+          revision: historical ? files.value.revision : undefined,
           changed,
         })
-      : !error && h('p', { role: 'status' }, 'Loading Plan files…'),
+      : !error && h('p', { role: 'status' }, 'Loading ' + heading + '…'),
   );
+}
+
+function useFileExplorer() {
+  const execution = useExecution();
+  const { project, phase, label } = execution;
+  const families = fileFamilies[phase];
+  const [filter, update] = useState(() => ({ ...initial, kind: families[0]! }));
+  return {
+    project,
+    filter,
+    update,
+    families,
+    heading: label.title + ' files',
+    ...useGuideCollection(execution, filter),
+  };
 }
 
 function visibleGuides(entries: Guide[], filter: GuideFilter, changed: ReadonlySet<string>) {
@@ -60,29 +82,26 @@ function compare(left: Guide, right: Guide, order: GuideFilter['order']) {
   return (left.priority ?? Infinity) - (right.priority ?? Infinity) || alphabetical;
 }
 
-function useGuideCollection(
-  {
-    project,
-    root,
-    history,
-    recorded,
-    execution,
-    plan,
-    refresh,
-  }: ReturnType<typeof usePlanResource>,
-  filter: GuideFilter,
-) {
+function useGuideCollection(scope: ReturnType<typeof useExecution>, filter: GuideFilter) {
+  const { project, root, entries, selected, recorded, detail, refresh } = scope;
   const search = useDeferredValue(filter.search);
-  const outcome = useResource<PlanOutcome>(plan && plan + '/outcome', refresh, recorded?.attempt);
-  const delivered = deliveredPlanRevision(outcome.value);
-  const revision = delivered ?? recorded?.revision ?? (!execution ? project?.revision : undefined);
+  const outcome = useResource<PlanOutcome>(
+    detail && detail + '/outcome',
+    refresh,
+    recorded?.attempt,
+  );
+  const historical = Boolean(selected && selected !== entries?.[0]?.execution);
+  const historicalRevision =
+    outcome.value && (deliveredPlanRevision(outcome.value) ?? recorded?.revision);
+  const revision = historical ? historicalRevision : project?.revision;
   const query = new URLSearchParams({ revision: revision ?? '', ...(search.trim() && { search }) });
   const files = useResource<GuideCollection>(
-    root && history.value && revision ? root + '/' + filter.kind + '?' + query : undefined,
+    root && revision ? root + '/' + filter.kind + '?' + query : undefined,
   );
   return {
     files,
+    historical,
     changed: new Set(outcome.value?.changedPaths),
-    error: history.error ?? files.error ?? outcome.error,
+    error: files.error ?? (historical || filter.changed ? outcome.error : undefined),
   };
 }

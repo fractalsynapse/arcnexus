@@ -1,8 +1,9 @@
 import {
   objectiveReviewLabel,
   objectiveReviewReady,
-  type ObjectiveReview,
 } from '../../../../packages/planner/src/objective-review.js';
+import { architectureReviewLabel } from '../../../../packages/architecture/src/review.js';
+import type { WorkflowReview } from '../../../../packages/coordination/src/workflow-review.js';
 import type { TimelineFrame } from './timeline-stream.js';
 import { AttemptWindow } from '../../../../packages/coordination/src/attempt-window.js';
 
@@ -11,7 +12,7 @@ export type Question = {
   scope?: string;
   question: string;
   answer?: string;
-  review?: ObjectiveReview;
+  review?: WorkflowReview;
 };
 
 export type TimelineEntry = {
@@ -208,9 +209,12 @@ function observedActor(actor: ObservedActor): ActivityAttribution | undefined {
 function questionNotice({ phase, message, outcome }: Observation, question?: string) {
   return (
     (phase === 'question' &&
-      (message === objectiveReviewReady || (question !== undefined && message === question))) ||
+      (message === objectiveReviewReady ||
+        message === architectureReviewLabel ||
+        (question !== undefined && message === question))) ||
     (outcome?.kind === 'blocked' &&
       (outcome.reason === objectiveReviewLabel + '.' ||
+        outcome.reason === architectureReviewLabel + '.' ||
         (question !== undefined && outcome.reason === question)))
   );
 }

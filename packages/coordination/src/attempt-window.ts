@@ -1,16 +1,18 @@
 type Frame = { run?: number; taskID?: string; observation: unknown };
+type Boundary = { architectureDelivery?: string; outcome?: { kind?: unknown } };
 
 /** Follow display boundaries without changing the retained journal or its cursors. */
 export class AttemptWindow {
   private attempt?: number;
   private completed = false;
+  private deliveringArchitecture = false;
 
   /** Return true when a root run follows a completed attempt. */
   advance({ run, taskID, observation }: Frame, execution: string | undefined) {
     if (!execution || taskID !== execution || run === undefined) return false;
     const reset = this.completed && this.attempt !== run;
     this.attempt = run;
-    this.completed = (!reset && this.completed) || completedOutcome(observation);
+    this.completed = (!reset && this.completed) || this.completedOutcome(observation as Boundary);
     return reset;
   }
 
@@ -18,10 +20,14 @@ export class AttemptWindow {
   includes(expected?: string) {
     return !expected || (this.attempt !== undefined && this.attempt >= Number(expected));
   }
-}
 
-function completedOutcome(observation: unknown) {
-  const kind = (observation as { outcome?: { kind?: unknown } } | null)?.outcome?.kind;
-  // A blocked attempt can resume an approval with the same report and evidence.
-  return typeof kind === 'string' && kind !== 'blocked';
+  /** Preserve the reviewed batch when its authorized delivery has unfinished work. */
+  private completedOutcome(observation: Boundary | null) {
+    if (observation?.architectureDelivery) this.deliveringArchitecture = true;
+    const kind = observation?.outcome?.kind;
+    if (typeof kind !== 'string' || kind === 'blocked') return false;
+    if (kind === 'failed' && this.deliveringArchitecture) return false;
+    this.deliveringArchitecture = false;
+    return true;
+  }
 }

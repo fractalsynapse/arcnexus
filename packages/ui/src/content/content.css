@@ -9,6 +9,12 @@
   border-radius: 6px;
   overflow: hidden;
 }
+.arc-file-preview {
+  display: grid;
+  gap: var(--gap);
+  padding: var(--gap);
+  overflow-wrap: anywhere;
+}
 .arc-agent-report {
   display: grid;
   gap: var(--gap);
@@ -36,6 +42,9 @@ ol.arc-report-list {
 .arc-report-list > li + li {
   padding-block-start: 8px;
   border-block-start: 1px solid var(--line);
+}
+.arc-report-list > li + li:has(> .arc-agent-summary) {
+  border-block-start-color: transparent;
 }
 .arc-report-item-heading,
 .arc-report-rating,
@@ -88,6 +97,7 @@ ol.arc-report-list {
 .arc-diff {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  align-items: start;
   gap: 8px;
 }
 .arc-diff-files {
@@ -234,10 +244,6 @@ ol.arc-report-list {
 }
 .arc-token-history :is(th, td):last-child {
   text-align: end;
-}
-.arc-model-request-view > .arc-tab-list {
-  border-block-end: 1px solid var(--line);
-  padding-block-end: 6px;
 }
 .arc-model-request-view > [role='tabpanel'] {
   min-inline-size: 0;
