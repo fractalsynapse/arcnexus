@@ -7,7 +7,12 @@ import type { TestContext } from 'node:test';
 import { stringify } from 'yaml';
 import { Architecture, type Capture } from '../../../architecture/src/index.js';
 import { Coordination, Journal } from '../../../coordination/src/index.js';
-import { editFingerprint, Execution, HostTask, saveCheckpoint } from '../../../execution/src/index.js';
+import {
+  editFingerprint,
+  Execution,
+  HostTask,
+  saveCheckpoint,
+} from '../../../execution/src/index.js';
 
 const remote = 'https://github.com/example/recovered-verification.git';
 export const goal = 'Recover checked bytes while preserving the original requirements';
@@ -231,14 +236,7 @@ export class RecoveredProject {
       journal,
     );
     task.capture = capture;
-    const initial = this.generation === 0;
-    task.worktree = join(
-      this.directory,
-      initial ? 'initial-checkpoint' : 'assessment-' + this.generation,
-    );
-    this.generation++;
-    if (initial) this.git(this.root, 'worktree', 'add', '-b', '7-task', task.worktree, head);
-    else this.git(this.root, 'worktree', 'add', '--detach', task.worktree, head);
+    task.worktree = this.checkout(head);
     task.branch = '7-task';
     task.issue = '7';
     task.note({
@@ -248,5 +246,17 @@ export class RecoveredProject {
       issue: '7',
     });
     return task;
+  }
+
+  /** Move recovered readers to a fresh path while preserving the committed branch fixture. */
+  private checkout(head: string) {
+    const generation = this.generation++;
+    const worktree = join(
+      this.directory,
+      generation === 0 ? 'initial-checkpoint' : 'assessment-' + generation,
+    );
+    if (generation === 0) this.git(this.root, 'worktree', 'add', '-b', '7-task', worktree, head);
+    else this.git(this.root, 'worktree', 'add', '--detach', worktree, head);
+    return worktree;
   }
 }

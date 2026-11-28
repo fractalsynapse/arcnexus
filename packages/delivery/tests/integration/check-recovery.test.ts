@@ -7,7 +7,12 @@ import test, { type TestContext } from 'node:test';
 import type { Architecture, Capture } from '../../../architecture/src/index.js';
 import { GitHubCheckFailure, type GitHub } from '../../../collaboration/src/index.js';
 import { Coordination } from '../../../coordination/src/index.js';
-import { editFingerprint, Execution, HostTask, saveCheckpoint } from '../../../execution/src/index.js';
+import {
+  editFingerprint,
+  Execution,
+  HostTask,
+  saveCheckpoint,
+} from '../../../execution/src/index.js';
 import { integrate, resume, PublicationCheckFailure } from '../../src/index.js';
 import { verificationIdentity, type Candidate } from '../../../verification/src/index.js';
 import { activities, type Plan } from '../../../direction/src/index.js';

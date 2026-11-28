@@ -245,12 +245,39 @@ test(
     const answer = (decision: string) =>
       call('/' + id + '/answer', 'POST', { gate: gate.id, answer: decision });
     assert.equal((await answer(decide(revision))).status, 409);
-    const accepted = await answer(decide(review.baseline));
-    assert.equal(accepted.status, 202);
-    assert.equal(workflowReceipt.parse(await accepted.json()).execution, execution);
-    assert.equal((await requests.claim(owner))?.reply, decide(review.baseline));
+    await verifyArchitectureAcknowledgement(
+      answer,
+      decide(review.baseline),
+      execution,
+      async () => {
+        assert.equal((await requests.claim(owner))?.reply, decide(review.baseline));
+        await requests.settle(owner, id, { kind: 'no-change' });
+      },
+    );
   },
 );
+
+async function verifyArchitectureAcknowledgement(
+  answer: (decision: string) => Promise<Response>,
+  decision: string,
+  execution: string,
+  finish: () => Promise<void>,
+) {
+  const accepted = await answer(decision);
+  assert.equal(accepted.status, 202);
+  assert.equal(workflowReceipt.parse(await accepted.json()).execution, execution);
+  for (const state of ['queued', 'finished']) {
+    const replay = await answer(decision);
+    assert.equal(replay.status, 202);
+    assert.equal(workflowReceipt.parse(await replay.json()).state, state);
+    assert.equal(
+      (await answer(decision.replace('Cover all operations.', 'Cover the changed operation only.')))
+        .status,
+      409,
+    );
+    if (state === 'queued') await finish();
+  }
+}
 
 test(
   'a queued Plan retains its folder selection across retries',

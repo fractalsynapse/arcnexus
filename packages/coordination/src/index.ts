@@ -41,6 +41,7 @@ export {
   workflowRequestsMigration,
   workflowDocumentationMigration,
   workflowContinuationMigration,
+  workflowAnswersMigration,
 } from './postgres/workflow-requests-schema.js';
 export type { ArchitectureContinuation } from './architecture-continuation.js';
 export {

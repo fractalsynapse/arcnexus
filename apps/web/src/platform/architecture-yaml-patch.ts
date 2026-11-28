@@ -80,8 +80,10 @@ function replaceSequence(
 ) {
   const written = parseDocument(draft).getIn(path, true);
   if (!range || !isSeq(written) || !written.range) return draft;
-  const [start, end] = range;
-  const [draftStart, draftEnd] = written.range;
+  const [offset, end] = range;
+  const [draftOffset, draftEnd] = written.range;
+  const start = commentStart(source, offset);
+  const draftStart = commentStart(draft, draftOffset);
   const column = (text: string, offset: number) => offset - text.lastIndexOf('\n', offset - 1) - 1;
   const shift = column(source, start) - column(draft, draftStart);
   let section = draft
@@ -95,4 +97,18 @@ function replaceSequence(
   const lineEnd = original.match(/\r?\n$/)?.[0];
   if (lineEnd && !section.endsWith('\n')) section += lineEnd;
   return source.slice(0, start) + section + source.slice(end);
+}
+
+/** Include leading comments emitted before a sequence's first node range. */
+function commentStart(text: string, offset: number) {
+  const lineStart = text.lastIndexOf('\n', offset - 1) + 1;
+  const indent = text.slice(lineStart, offset);
+  if (!/^ *$/.test(indent)) return offset;
+  let start = lineStart;
+  while (start > 1) {
+    const preceding = text.lastIndexOf('\n', start - 2) + 1;
+    if (!text.startsWith(indent + '#', preceding)) break;
+    start = preceding;
+  }
+  return start + indent.length;
 }

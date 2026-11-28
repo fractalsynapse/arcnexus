@@ -48,3 +48,15 @@ export const workflowContinuationMigration = {
       WHERE continuation IS NOT NULL;
   `,
 };
+
+/** Retain exact answer acknowledgements after the Host advances to another gate. */
+export const workflowAnswersMigration = {
+  id: 'coordination/workflow-answers',
+  sql: `
+    ALTER TABLE arcnexus_coordination.workflow_requests
+      ADD COLUMN answers jsonb NOT NULL DEFAULT '{}'::jsonb;
+    UPDATE arcnexus_coordination.workflow_requests
+       SET answers=jsonb_build_object(gate->>'id',reply)
+       WHERE NOT documentation_only AND gate->>'id' IS NOT NULL AND reply IS NOT NULL;
+  `,
+};

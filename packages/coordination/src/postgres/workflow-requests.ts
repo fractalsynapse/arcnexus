@@ -166,14 +166,24 @@ export class WorkflowRequests {
 
   /** Record a response only for the exact open approval and then make the request runnable. */
   async answer(caller: Caller, id: string, gate: string, answer: string) {
+    const values = [caller.remote, caller.principal, id, gate, answer];
     const { rows } = await this.database.query<WorkflowReceipt>(
-      `UPDATE ${store} SET state='queued', reply=$5
-       WHERE project=$1 AND principal=$2 AND id=$3 AND state='waiting' AND NOT documentation_only AND gate->>'id'=$4
+      `UPDATE ${store} SET state='queued', reply=$5,
+          answers=answers || jsonb_build_object($4::text,$5::text)
+       WHERE project=$1 AND principal=$2 AND id=$3 AND state='waiting'
+         AND NOT documentation_only AND gate->>'id'=$4 AND NOT (answers ? $4)
        RETURNING ${columns}`,
-      [caller.remote, caller.principal, id, gate, answer],
+      values,
     );
-    if (!rows[0]) throw new Error('Workflow approval is no longer open');
-    return rows[0];
+    if (rows[0]) return rows[0];
+    const acknowledged = await this.database.query<WorkflowReceipt>(
+      `SELECT ${columns} FROM ${store}
+       WHERE project=$1 AND principal=$2 AND id=$3 AND NOT documentation_only
+         AND answers->>$4=$5`,
+      values,
+    );
+    if (!acknowledged.rows[0]) throw new Error('Workflow approval is no longer open');
+    return acknowledged.rows[0];
   }
 
   /** Return the pinned revision only when a project needs an assigned Host. */
