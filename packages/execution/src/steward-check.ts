@@ -7,16 +7,20 @@ import { establishedTestingRed } from './testing-red.js';
 import type { Clarification } from './clarifications.js';
 import type { ResearchResult } from './research.js';
 
-export interface StewardScope {
+export interface StewardScope<Activity extends string = StewardCheckFailure['activity']> {
   owner: string;
-  activity: StewardCheckFailure['activity'];
+  activity: Activity;
   expected?: StewardCheckFailure['expected'];
 }
+
+type CheckFailure<Activity extends string> = Omit<StewardCheckFailure, 'activity'> & {
+  activity: Activity;
+};
 
 interface CheckEvent {
   feedback?: Feedback;
   check?: CheckResult;
-  scope?: StewardScope;
+  scope?: StewardScope<string>;
   owner?: string;
   checkExpectationRepair?: {
     scope: StewardScope;
@@ -34,8 +38,12 @@ interface AnswerEvent {
 }
 
 /** Reconstruct unresolved operations in order; passing another check cannot erase a failure. */
-export function pendingStewardCheck(events: readonly unknown[], scope: StewardScope, id?: string) {
-  const pending = new Map<string, StewardCheckFailure>();
+export function pendingStewardCheck<Activity extends string>(
+  events: readonly unknown[],
+  scope: StewardScope<Activity>,
+  id?: string,
+) {
+  const pending = new Map<string, CheckFailure<Activity>>();
   for (const event of events as readonly CheckEvent[]) {
     const feedback = event.feedback;
     if (
@@ -44,30 +52,41 @@ export function pendingStewardCheck(events: readonly unknown[], scope: StewardSc
       feedback.failedCheck?.activity === scope.activity &&
       !pending.has(feedback.failedCheck.id)
     )
-      pending.set(feedback.failedCheck.id, feedback.failedCheck);
-    const repair = event.checkExpectationRepair;
-    const prior = repair && pending.get(repair.id);
+      pending.set(feedback.failedCheck.id, { ...feedback.failedCheck, activity: scope.activity });
     if (
-      repair?.scope.owner === scope.owner &&
-      repair.scope.activity === scope.activity &&
-      prior?.log === repair.log &&
-      ((prior.expected === 'fail' && prior.status === 0 && !repair.redLog) ||
-        (prior.expected === 'pass' &&
-          prior.status > 0 &&
-          repair.expected === 'fail' &&
-          repair.redLog))
+      event.checkExpectationRepair?.scope.owner === scope.owner &&
+      event.checkExpectationRepair.scope.activity === scope.activity
     )
-      pending.set(repair.id, { ...prior, expected: repair.expected ?? 'pass' });
+      observeExpectationRepair(pending, event);
     observeCheck(pending, event, scope);
   }
   return id ? pending.get(id) : [...pending.values()].at(-1);
 }
 
-/** Resolve each operation against its original pending expectation, including legacy feedback. */
-function observeCheck(
-  pending: Map<string, StewardCheckFailure>,
+/** Apply only an acknowledged expectation correction to the original unresolved observation. */
+function observeExpectationRepair<Activity extends string>(
+  pending: Map<string, CheckFailure<Activity>>,
   event: CheckEvent,
-  scope: StewardScope,
+) {
+  const repair = event.checkExpectationRepair;
+  const prior = repair && pending.get(repair.id);
+  if (
+    repair &&
+    prior?.log === repair.log &&
+    ((prior.expected === 'fail' && prior.status === 0 && !repair.redLog) ||
+      (prior.expected === 'pass' &&
+        prior.status > 0 &&
+        repair.expected === 'fail' &&
+        repair.redLog))
+  )
+    pending.set(repair.id, { ...prior, expected: repair.expected ?? 'pass' });
+}
+
+/** Resolve each operation against its original pending expectation, including legacy feedback. */
+function observeCheck<Activity extends string>(
+  pending: Map<string, CheckFailure<Activity>>,
+  event: CheckEvent,
+  scope: StewardScope<Activity>,
 ) {
   const { check, scope: observed } = event;
   if (
@@ -167,11 +186,17 @@ export function stewardReplyInput(events: readonly unknown[]) {
 }
 
 /** Correct a prediction against actual evidence, retaining every required recheck and original result. */
-export function repairCheckExpectation(task: HostTask, id: string, scope: StewardScope) {
+export function repairCheckExpectation(task: HostTask, id: string, scope: StewardScope<string>) {
   const pending = pendingStewardCheck(task.observations(), scope, id);
   if (!pending || pending.expected === scope.expected) return;
   const redLog =
-    scope.expected === 'fail' ? establishedTestingRed(task, scope, pending) : undefined;
+    scope.expected === 'fail' && scope.activity === 'testing'
+      ? establishedTestingRed(
+          task,
+          { ...scope, activity: 'testing' },
+          { ...pending, activity: 'testing' },
+        )
+      : undefined;
   const unexpectedPass =
     scope.expected === 'pass' && pending.expected === 'fail' && pending.status === 0;
   if (!unexpectedPass && !redLog)
@@ -185,4 +210,44 @@ export function repairCheckExpectation(task: HostTask, id: string, scope: Stewar
       ...(redLog ? { redLog } : {}),
     },
   });
+}
+
+/** Run the requested checks and stop at the first unexpected result. */
+export async function performChecks<Activity extends string>(
+  task: HostTask,
+  scope: StewardScope<Activity>,
+  checks: readonly { id: string; expected: 'pass' | 'fail' }[],
+  correction: { id: string } | undefined,
+  signal: AbortSignal,
+): Promise<CheckFailure<Activity> | undefined> {
+  for (const { id, expected } of checks) {
+    const check = await task.check(id, signal, { ...scope, expected });
+    signal.throwIfAborted();
+    if (check.status === 'not-applicable' && expected === 'pass' && id !== correction?.id) continue;
+    if (typeof check.status !== 'number')
+      throw new Error(
+        `Operation ${id} reported ${check.status}; expected ${expected}; evidence: ${check.log}`,
+      );
+    if (check.prerequisite || check.diagnostic || (check.status === 0) !== (expected === 'pass'))
+      return {
+        id,
+        expected,
+        status: check.status,
+        log: check.log,
+        activity: scope.activity,
+        ...(check.diagnostic ? { diagnostic: check.diagnostic } : {}),
+      };
+  }
+}
+
+/** Require the architect-declared passing operations even when the model omits them. */
+export function verifyActivity<Activity extends string>(
+  task: HostTask,
+  scope: StewardScope<Activity>,
+  signal: AbortSignal,
+) {
+  const required =
+    task.capture.components[scope.owner]?.activities[scope.activity]?.verification ?? [];
+  const checks = required.map((id) => ({ id, expected: 'pass' as const }));
+  return performChecks(task, scope, checks, undefined, signal);
 }
