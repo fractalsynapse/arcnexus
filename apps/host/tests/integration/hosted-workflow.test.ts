@@ -235,13 +235,7 @@ test(
     assert.equal((await requests.claim(owner))?.id, id);
     await requests.bind(owner, id, execution);
     await requests.settle(owner, id, { kind: 'blocked' }, gate);
-    const decide = (baseline: string) =>
-      JSON.stringify({
-        action: 'revise',
-        id: review.id,
-        baseline,
-        feedback: 'Cover all operations.',
-      });
+    const decide = (baseline: string) => architectureFeedback(review.id, baseline);
     const answer = (decision: string) =>
       call('/' + id + '/answer', 'POST', { gate: gate.id, answer: decision });
     assert.equal((await answer(decide(revision))).status, 409);
@@ -256,6 +250,10 @@ test(
     );
   },
 );
+
+function architectureFeedback(id: string, baseline: string) {
+  return JSON.stringify({ action: 'revise', id, baseline, feedback: 'Cover all operations.' });
+}
 
 async function verifyArchitectureAcknowledgement(
   answer: (decision: string) => Promise<Response>,

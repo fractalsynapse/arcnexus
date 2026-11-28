@@ -46,6 +46,7 @@ async function projectGateway(t: TestContext) {
   return Object.assign(fixture, { url: api.url });
 }
 
+/** Simulate independent project and journal transports over an actual gateway. */
 class ProjectFeedFixture {
   readonly connections: string[] = [];
   readonly cursors: string[] = [];
@@ -76,12 +77,14 @@ class ProjectFeedFixture {
     });
   };
 
+  /** Fail one scoped read while the main project feed stays connected. */
   failReplay() {
     this.advanced = true;
     this.rejectReplay = true;
     this.first?.enqueue(new TextEncoder().encode('event: journal\ndata: null\n\n'));
   }
 
+  /** Close the shared socket so the browser has to reconnect on its own. */
   interrupt() {
     this.advanced = true;
     this.first?.close();
