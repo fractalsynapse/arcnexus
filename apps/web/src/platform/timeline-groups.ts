@@ -101,7 +101,8 @@ class TimelineProjection {
   /** Route status messages, questions and check results to their shared timeline. */
   private append(frame: TimelineFrame) {
     const observation = frame.observation as Observation | null;
-    if (!observation || objectiveReviewNotice(observation)) return;
+    if (!observation || questionNotice(observation, this.entries.at(-1)?.question?.question))
+      return;
     const { clarification, message, outcome, onboardingSelection, nativeStarted } = observation;
     if (nativeStarted) {
       const actor = observedActor(nativeStarted);
@@ -204,10 +205,13 @@ function observedActor(actor: ObservedActor): ActivityAttribution | undefined {
     : undefined;
 }
 
-function objectiveReviewNotice({ phase, message, outcome }: Observation) {
+function questionNotice({ phase, message, outcome }: Observation, question?: string) {
   return (
-    (phase === 'question' && message === objectiveReviewReady) ||
-    (outcome?.kind === 'blocked' && outcome.reason === objectiveReviewLabel + '.')
+    (phase === 'question' &&
+      (message === objectiveReviewReady || (question !== undefined && message === question))) ||
+    (outcome?.kind === 'blocked' &&
+      (outcome.reason === objectiveReviewLabel + '.' ||
+        (question !== undefined && outcome.reason === question)))
   );
 }
 

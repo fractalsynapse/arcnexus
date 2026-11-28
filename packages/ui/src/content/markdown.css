@@ -31,8 +31,8 @@
   color: var(--muted);
 }
 :is(.arc-app, #arc-preview) .arc-markdown table {
-  display: block;
-  overflow: auto;
+  inline-size: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
 }
 :is(.arc-app, #arc-preview) .arc-markdown :is(th, td) {
@@ -85,7 +85,7 @@
   --accentBgActive: var(--tint);
   --accentSolid: var(--accent);
 }
-:is(.arc-app, #arc-preview) :is(.arc-md-view, .mdxeditor.arc-mdx) {
+:is(.arc-app, #arc-preview) :is(.arc-md-view:not([data-message]), .mdxeditor.arc-mdx) {
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 7px;
@@ -110,7 +110,7 @@
 :is(.arc-app, #arc-preview) .arc-mdx-visual {
   min-block-size: 12em;
 }
-:is(.arc-app, #arc-preview) :is(.arc-md-view, .arc-mdx-visual) {
+:is(.arc-app, #arc-preview) :is(.arc-md-view:not([data-message]), .arc-mdx-visual) {
   padding: var(--gap, 10px);
 }
 :is(.arc-app, #arc-preview) :is(.mdxeditor-source-editor, .arc-yaml-raw) {

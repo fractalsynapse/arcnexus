@@ -1,8 +1,9 @@
 import type { Context } from 'cordis';
-import { createElement as h } from 'react';
+import { createElement as h, type ComponentProps } from 'react';
 import { createRoot } from 'react-dom/client';
-import { WebFrame } from '../../../../packages/ui/src/index.js';
+import { GitReferenceScope, WebFrame } from '../../../../packages/ui/src/index.js';
 import { platformScope } from '../platform/browser-platform.js';
+import { usePlatformSession } from '../platform/session.js';
 
 export function framePlugin(element: HTMLElement) {
   return {
@@ -15,7 +16,7 @@ export function framePlugin(element: HTMLElement) {
           h(
             platformScope.Provider,
             { value: context.webPlatform },
-            h(WebFrame, {
+            h(ProjectFrame, {
               registry: context.ui,
               commands: context.webCommands,
               preferences: context.uiPreferences,
@@ -26,4 +27,10 @@ export function framePlugin(element: HTMLElement) {
       });
     },
   };
+}
+
+/** Link message revisions using the active project's repository. */
+function ProjectFrame(props: ComponentProps<typeof WebFrame>) {
+  const { project } = usePlatformSession();
+  return h(GitReferenceScope.Provider, { value: project?.remote }, h(WebFrame, props));
 }

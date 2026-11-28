@@ -1,6 +1,10 @@
 import { createElement as h } from 'react';
-import { DialogButton, Readouts, WorkspaceLink } from '../../../../packages/ui/src/index.js';
-import { CommitLink } from './github-links.js';
+import {
+  CommitLink,
+  DialogButton,
+  Readouts,
+  WorkspaceLink,
+} from '../../../../packages/ui/src/index.js';
 import { guideType } from './guide.js';
 import { usePlanFile } from './plan-file-scope.js';
 

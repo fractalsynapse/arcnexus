@@ -1,12 +1,21 @@
 import { createElement as h } from 'react';
-import { Disclosure, JsonView } from '../../../../packages/ui/src/index.js';
+import {
+  Disclosure,
+  GitReferenceText,
+  JsonView,
+  MarkdownView,
+} from '../../../../packages/ui/src/index.js';
 
 /** Open structured final responses as a tree while leaving status text inline. */
 export function TimelineMessage({ message }: { message: string }) {
   const value = readObject(message);
   return value
-    ? h(Disclosure, { label: 'Final model response' }, h(JsonView, { value }))
-    : h('p', { className: 'arc-plan-message' }, messageText(message));
+    ? h(
+        Disclosure,
+        { label: 'Final model response' },
+        h(JsonView, { value, renderString: (text) => h(GitReferenceText, { text }) }),
+      )
+    : messageText(message);
 }
 
 export function plainTimelineMessage(message: string | undefined) {
@@ -14,9 +23,11 @@ export function plainTimelineMessage(message: string | undefined) {
 }
 
 function messageText(message: string) {
-  return message === 'Planner mapped the captured project'
-    ? 'Planning assessment ready. The Planner compared the project’s objectives and goals.'
-    : message;
+  const text =
+    message === 'Planner mapped the captured project'
+      ? 'Planning assessment ready. The Planner compared the project’s objectives and goals.'
+      : message;
+  return h(MarkdownView, { content: text, message: true });
 }
 
 function readObject(text: string): object | undefined {

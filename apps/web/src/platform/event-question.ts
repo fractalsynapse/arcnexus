@@ -2,6 +2,7 @@ import { createElement as h } from 'react';
 import { readObjectiveDecision } from '../../../../packages/planner/src/objective-review.js';
 import {
   CommandQuestion,
+  MarkdownView,
   type CommandBinding,
   type CommandState,
 } from '../../../../packages/ui/src/index.js';
@@ -20,9 +21,8 @@ export function EventQuestion({ question, command, binding, execution }: Questio
   return h(
     'div',
     { className: 'arc-plan-question', 'data-waiting': waiting || undefined },
-    (!question.review || !waiting) &&
-      h('strong', null, question.review ? 'Objective review' : 'Question'),
-    !question.review && h('p', { className: 'arc-plan-message' }, question.question),
+    !waiting && h('strong', null, question.review ? 'Objective review' : 'Question'),
+    !question.review && !waiting && h(MarkdownView, { content: question.question, message: true }),
     question.answer !== undefined
       ? h(AnsweredQuestion, {
           answer: displayedAnswer(question, question.answer),
@@ -52,10 +52,10 @@ function relatedGate(question: Question, command: CommandState, execution?: stri
 
 function AnsweredQuestion({ answer, review }: { answer: string; review: boolean }) {
   return h(
-    'p',
-    { className: 'arc-plan-message' },
-    review ? null : h('strong', null, 'Answered '),
-    answer,
+    'div',
+    null,
+    review ? null : h('strong', null, 'Answer'),
+    h(MarkdownView, { content: answer, message: true }),
   );
 }
 

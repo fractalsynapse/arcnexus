@@ -15,36 +15,114 @@ import {
 
 export const suite = { owner: 'web-app', level: 'acceptance', tags: ['browser'] } as const;
 
-test('the built command dock submits Plan and answers only the retained question', async (t) => {
-  const { application, page } = await browserPage(t);
+test('Plan keeps the question and its answer in the timeline and wraps its Markdown dialog', async (t) => {
+  const { application, page } = await browserPage(t, undefined, {
+    viewport: { width: 390, height: 660 },
+  });
   const actions = await commandResponses(page);
   await page.goto(application.url);
   await selectProject(page);
+  await page.getByRole('button', { name: 'Expand command panel' }).click();
   const recommend = page.getByRole('checkbox', { name: 'Recommend objectives' });
   assert.equal(await recommend.isChecked(), true);
   await recommend.uncheck();
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await page.getByRole('button', { name: 'Stop Plan', exact: true }).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Send', exact: true }).count(), 0);
-  await page.getByRole('button', { name: 'Answer question', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Answer question' });
-  await dialog.getByText('Approve this proposed change?').waitFor();
-  await dialog.getByLabel('Answer').fill('Use the verified baseline.');
-  await dialog.getByRole('button', { name: 'Close' }).click();
-  await page.getByRole('button', { name: 'Answer question', exact: true }).click();
-  assert.equal(await dialog.getByLabel('Answer').inputValue(), 'Use the verified baseline.');
-  await dialog.getByRole('button', { name: 'Send answer' }).click();
-  await page
-    .getByRole('button', { name: 'Answer question', exact: true })
-    .waitFor({ state: 'hidden' });
+  const timeline = page.getByRole('log', { name: 'Planning events' });
+  const trigger = timeline.getByRole('button', { name: 'Question', exact: true });
+  await trigger.waitFor();
+  assert.equal(await trigger.count(), 1);
+  await verifyTimelineMarkdown(timeline);
+  await answerTimelineQuestion(page, trigger);
+  await verifyRetainedAnswer(page, timeline, trigger);
   assert.deepEqual(
     actions.map((action) => action.body),
     [
       { id: actions[0]?.receipt, request: { command: 'task_plan' } },
-      { gate: 'exact-gate', answer: 'Use the verified baseline.' },
+      { gate: 'exact-gate', answer: testAnswer },
     ],
   );
 });
+
+const testAnswer = 'Use the **verified baseline**.';
+
+async function verifyTimelineMarkdown(timeline: Locator) {
+  await timeline.locator('strong').getByText('Preparing checks.', { exact: true }).waitFor();
+  assert.equal(
+    await timeline.locator('p').filter({ hasText: 'Preparing checks.' }).locator('br').count(),
+    1,
+  );
+}
+
+async function answerTimelineQuestion(page: Page, trigger: Locator) {
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: 'Answer question' });
+  await verifyQuestionBody(dialog);
+  await dialog.getByLabel('Answer').fill(testAnswer);
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('tab', { name: 'Full log' }).click();
+  await trigger.click();
+  assert.equal(await dialog.getByLabel('Answer').inputValue(), testAnswer);
+  await dialog.getByRole('button', { name: 'Send answer' }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  await page.reload();
+  await page.getByRole('tab', { name: 'Full log' }).click();
+}
+
+async function verifyRetainedAnswer(page: Page, timeline: Locator, trigger: Locator) {
+  await timeline.locator('strong').getByText('verified baseline', { exact: true }).waitFor();
+  assert.equal(await trigger.count(), 0);
+  assert.equal(
+    await timeline.getByText('Approve this proposed change?', { exact: true }).count(),
+    1,
+  );
+  await page.getByRole('tab', { name: 'Messages' }).click();
+  await timeline.locator('strong').getByText('verified baseline', { exact: true }).waitFor();
+  assert.equal(await trigger.count(), 0);
+}
+
+const questionPath = 'packages/execution/' + 'candidate/'.repeat(30) + 'verification.test.ts';
+const fixtureCommit = 'c'.repeat(64);
+const artifactDigest = 'd'.repeat(64);
+const clarificationQuestion = [
+  'Approve this proposed change?',
+  '',
+  '- Use the captured inputs.',
+  '- Keep the native check unchanged.',
+  `- Checkpoint: \`${fixtureCommit}\` and artifact SHA-256 \`${artifactDigest}\`.`,
+  '',
+  '| Evidence | Path |',
+  '| --- | --- |',
+  `| Native test | \`${questionPath}\` |`,
+  '',
+  '```text',
+  questionPath,
+  '```',
+].join('\n');
+
+async function verifyQuestionBody(dialog: Locator) {
+  await dialog.getByText('Approve this proposed change?').waitFor();
+  assert.deepEqual((await dialog.getByRole('listitem').allTextContents()).slice(0, 2), [
+    'Use the captured inputs.',
+    'Keep the native check unchanged.',
+  ]);
+  const link = dialog.getByRole('link', { name: fixtureCommit.slice(0, 8), exact: true });
+  assert.equal(
+    await link.getAttribute('href'),
+    project.remote.replace(/\.git$/, '') + '/commit/' + fixtureCommit,
+  );
+  assert.ok((await dialog.innerText()).includes(artifactDigest));
+  assert.equal(await dialog.getByRole('cell', { name: questionPath, exact: true }).count(), 1);
+  assert.ok(
+    await dialog.evaluate((element) => {
+      const body = element.querySelector('.arc-dialog-body')!;
+      const horizontal = [element, body, ...body.querySelectorAll('article, table, pre')];
+      return horizontal.every((node) => node.scrollWidth <= node.clientWidth);
+    }),
+    'The dialog and all Markdown blocks fit the viewport without horizontal scrolling',
+  );
+}
 
 test('Save submits the selected goal revision and exact draft for review', async (t) => {
   const { application, page } = await browserPage(t);
@@ -126,6 +204,13 @@ const objectiveReviewFixture: ObjectiveReview = {
   summary: 'Documented recovery requirements.',
   revision: project.revision,
   readOnly: false,
+  sourceChanges: [
+    {
+      path: 'handbook/previous.md',
+      quote: 'Earlier recovery requirement.',
+      revision: project.revision,
+    },
+  ],
   drafts: ['measure-recovery', 'rehearse-recovery'].map((id) => ({
     id,
     title: id,
@@ -243,6 +328,7 @@ async function assertSingleReviewEntry(timeline: Locator) {
 }
 
 async function assertObjectiveWording(dialog: Locator) {
+  await verifyEarlierCitation(dialog);
   const wording = dialog.getByRole('region', { name: 'Proposed objective' });
   await wording.getByRole('heading', { name: 'Recovery' }).waitFor();
   assert.equal(await wording.getByText('handbook/operations/recovery.adoc').count(), 0);
@@ -258,6 +344,16 @@ async function assertObjectiveWording(dialog: Locator) {
   await feedback.clear();
 }
 
+async function verifyEarlierCitation(dialog: Locator) {
+  const citation = dialog.locator('.arc-review-source-change');
+  await citation.getByText('Earlier recovery requirement.', { exact: true }).waitFor();
+  const link = citation.getByRole('link', { name: project.revision.slice(0, 8), exact: true });
+  assert.equal(
+    await link.getAttribute('href'),
+    project.remote.replace(/\.git$/, '') + '/commit/' + project.revision,
+  );
+}
+
 async function commandResponses(page: Page, review?: ObjectiveReview) {
   await responses(page);
   const requests: { body: unknown; receipt: string }[] = [];
@@ -269,13 +365,13 @@ async function commandResponses(page: Page, review?: ObjectiveReview) {
     state: 'waiting',
     gate: {
       id: 'exact-gate',
-      question: review ? 'Review objective recommendations' : 'Approve this proposed change?',
+      question: review ? 'Review objective recommendations' : clarificationQuestion,
       review,
     },
     outcome: null,
   };
   await commandStreamFixture(page);
-  if (review) await objectiveTimeline(page, receipt);
+  await commandTimeline(page, receipt, requests);
   await page.route('**/commands', (route) => {
     const body = route.request().postDataJSON() as { id: string };
     receipt.id = body.id;
@@ -288,7 +384,7 @@ async function commandResponses(page: Page, review?: ObjectiveReview) {
   return requests;
 }
 
-async function objectiveTimeline(page: Page, receipt: Receipt) {
+async function commandTimeline(page: Page, receipt: Receipt, requests: { body: unknown }[]) {
   const execution = receipt.execution;
   await page.route('**/plan-executions', (route) =>
     route.fulfill({
@@ -297,20 +393,42 @@ async function objectiveTimeline(page: Page, receipt: Receipt) {
   );
   await page.route('**/plan-executions/retained-plan/events', (route) => {
     const { question, review } = receipt.gate!;
-    const observations = [
-      { phase: 'planning', message: 'Reading project docs' },
-      { clarification: { question, review } },
-      { phase: 'question', message: 'Objective recommendations are ready for review' },
-      { outcome: { kind: 'blocked', reason: 'Review objective recommendations.' } },
-    ];
+    const observations = review
+      ? [
+          { phase: 'planning', message: 'Reading project docs' },
+          { clarification: { question, review } },
+          { phase: 'question', message: 'Objective recommendations are ready for review' },
+          { outcome: { kind: 'blocked', reason: 'Review objective recommendations.' } },
+        ]
+      : clarificationObservations(question, requests);
     return route.fulfill({
       contentType: 'text/event-stream',
-      body: observations.map(objectiveFrame).join(''),
+      body: observations.map(commandFrame).join(''),
     });
   });
 }
 
-function objectiveFrame(observation: object, index: number) {
+function clarificationObservations(question: string, requests: { body: unknown }[]) {
+  return [
+    {
+      nativeEvent: {
+        event: {
+          item: { type: 'agent_message', text: '**Preparing checks.**\nWaiting for your input.' },
+        },
+      },
+    },
+    { clarification: { question } },
+    { phase: 'question', message: question },
+    { outcome: { kind: 'blocked', reason: question } },
+    ...requests.flatMap(({ body }) =>
+      typeof body === 'object' && body && 'answer' in body && typeof body.answer === 'string'
+        ? [{ clarification: { question, answer: body.answer } }]
+        : [],
+    ),
+  ];
+}
+
+function commandFrame(observation: object, index: number) {
   const frame = { sequence: String(index + 1), timestamp: null, observation };
   return `id: ${frame.sequence}\nevent: observation\ndata: ${JSON.stringify(frame)}\n\n`;
 }

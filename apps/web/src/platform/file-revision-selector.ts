@@ -1,7 +1,7 @@
 import { createElement as h } from 'react';
 import { SelectField } from '../../../../packages/ui/src/index.js';
 import { capturedVersion, historicalRevisions } from './file-revisions.js';
-import { shortCommit } from './github-links.js';
+import { shortCommit } from '../../../../packages/ui/src/index.js';
 import { usePlanFile } from './plan-file-scope.js';
 import { recordedTime } from './recorded-time.js';
 

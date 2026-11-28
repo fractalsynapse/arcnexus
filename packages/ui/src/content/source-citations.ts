@@ -1,4 +1,6 @@
 import { createElement as h } from 'react';
+import { CommitLink } from './commit-link.js';
+import { GitReferenceText } from './git-reference-text.js';
 
 type Citation = { path: string; quote: string; revision?: string };
 
@@ -12,9 +14,9 @@ export function SourceCitations({ sources }: { sources: readonly Citation[] }) {
       h(
         'li',
         { key: JSON.stringify([path, quote, revision]), className: 'arc-report-source' },
-        h('code', null, path),
-        revision && h('small', null, revision),
-        h('blockquote', { className: 'arc-report-text' }, quote),
+        h('code', null, h(GitReferenceText, { text: path })),
+        revision && h('small', null, h(CommitLink, { revision })),
+        h('blockquote', { className: 'arc-report-text' }, h(GitReferenceText, { text: quote })),
       ),
     ),
   );
