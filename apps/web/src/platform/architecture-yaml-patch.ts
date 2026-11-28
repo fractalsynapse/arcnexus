@@ -1,11 +1,13 @@
 import {
   isCollection,
+  isNode,
   isScalar,
   isSeq,
   parseDocument,
   stringify,
   type Document,
   type Range,
+  type YAMLSeq,
 } from 'yaml';
 
 export type YamlPath = string | readonly (string | number)[];
@@ -64,12 +66,13 @@ export function patchYamlList(
     document.setIn(path, [edit.add]);
     return document.toString();
   }
+  const range = preserveLeadingComment(source, sequence, 'from' in edit);
   if ('add' in edit) sequence.add(edit.add);
   else if ('remove' in edit) sequence.items.splice(edit.remove, 1);
   else if ('replace' in edit)
     sequence.items = edit.replace.map((value) => document.createNode(value));
   else sequence.items.splice(edit.to, 0, ...sequence.items.splice(edit.from, 1));
-  return replaceSequence(source, sequence.range, document.toString(), path);
+  return replaceSequence(source, range, document.toString(), path);
 }
 
 function replaceSequence(
@@ -80,9 +83,8 @@ function replaceSequence(
 ) {
   const written = parseDocument(draft).getIn(path, true);
   if (!range || !isSeq(written) || !written.range) return draft;
-  const [offset, end] = range;
+  const [start, end] = range;
   const [draftOffset, draftEnd] = written.range;
-  const start = commentStart(source, offset);
   const draftStart = commentStart(draft, draftOffset);
   const column = (text: string, offset: number) => offset - text.lastIndexOf('\n', offset - 1) - 1;
   const shift = column(source, start) - column(draft, draftStart);
@@ -97,6 +99,26 @@ function replaceSequence(
   const lineEnd = original.match(/\r?\n$/)?.[0];
   if (lineEnd && !section.endsWith('\n')) section += lineEnd;
   return source.slice(0, start) + section + source.slice(end);
+}
+
+/** Keep collection comments in source and carry a first item's comment when it moves. */
+function preserveLeadingComment(source: string, sequence: YAMLSeq, moving: boolean) {
+  const range = sequence.range;
+  const comment = sequence.commentBefore;
+  if (!range || !comment || sequence.flow) return range;
+  sequence.commentBefore = undefined;
+  const first = sequence.items[0];
+  const start = commentStart(source, range[0]);
+  const preceding = source
+    .slice(start, range[0])
+    .split(/\r?\n/)
+    .map((line) => line.trimStart())
+    .filter((line) => line.startsWith('#'))
+    .map((line) => line.slice(1))
+    .join('\n');
+  if (!moving || !isNode(first) || preceding !== comment) return range;
+  first.commentBefore = [comment, first.commentBefore].filter(Boolean).join('\n');
+  return [start, range[1], range[2]] satisfies Range;
 }
 
 /** Include leading comments emitted before a sequence's first node range. */

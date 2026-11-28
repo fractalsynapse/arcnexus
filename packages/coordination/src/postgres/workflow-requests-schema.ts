@@ -57,6 +57,7 @@ export const workflowAnswersMigration = {
       ADD COLUMN answers jsonb NOT NULL DEFAULT '{}'::jsonb;
     UPDATE arcnexus_coordination.workflow_requests
        SET answers=jsonb_build_object(gate->>'id',reply)
-       WHERE NOT documentation_only AND gate->>'id' IS NOT NULL AND reply IS NOT NULL;
+       WHERE NOT documentation_only AND gate->'review'->>'kind'='architecture'
+         AND gate->>'id' IS NOT NULL AND reply IS NOT NULL;
   `,
 };

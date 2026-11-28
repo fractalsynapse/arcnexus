@@ -411,7 +411,11 @@ test(
     const id = randomUUID();
     await requests.submit(operator, id, { command: 'task_plan' }, revision);
     assert.equal((await requests.claim(owner))?.id, id);
-    await requests.settle(owner, id, { kind: 'blocked' }, { id: 'gate', question: 'Approve?' });
+    const gate = { id: 'gate', question: 'Approve?' };
+    await requests.settle(owner, id, { kind: 'blocked' }, gate);
+    await requests.answer(operator, id, gate.id, 'aproove');
+    assert.equal((await requests.claim(owner))?.reply, 'aproove');
+    await requests.settle(owner, id, { kind: 'blocked' }, gate);
     await requests.answer(operator, id, 'gate', 'approve');
     const changed = { ...owner, runtime: { ...runtime, image: 'sha256:' + 'c'.repeat(64) } };
     await assert.rejects(requests.claim(changed), /pinned Host image/);

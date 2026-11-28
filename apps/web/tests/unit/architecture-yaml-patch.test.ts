@@ -13,4 +13,14 @@ test('moving the commented second YAML item to the top retains its comment', () 
     result,
     'objectives:\n  # explains Two\n  - Two\n  - One\n  # explains Three\n  - Three\nsummary: Snippet\n',
   );
+  assert.equal(
+    patchYamlList(parseDocument(result), result, 'objectives', { from: 0, to: 1 }),
+    source,
+  );
+});
+
+test('reordering leaves a collection comment at its original indentation', () => {
+  const source = 'objectives:\n# describes list\n  - One\n  - Two\nsummary: Snippet\n';
+  const result = patchYamlList(parseDocument(source), source, 'objectives', { from: 1, to: 0 });
+  assert.equal(result, source.replace('  - One\n  - Two', '  - Two\n  - One'));
 });

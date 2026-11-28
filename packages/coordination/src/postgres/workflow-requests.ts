@@ -169,9 +169,11 @@ export class WorkflowRequests {
     const values = [caller.remote, caller.principal, id, gate, answer];
     const { rows } = await this.database.query<WorkflowReceipt>(
       `UPDATE ${store} SET state='queued', reply=$5,
-          answers=answers || jsonb_build_object($4::text,$5::text)
+          answers=CASE WHEN gate->'review'->>'kind'='architecture'
+            THEN answers || jsonb_build_object($4::text,$5::text) ELSE answers END
        WHERE project=$1 AND principal=$2 AND id=$3 AND state='waiting'
-         AND NOT documentation_only AND gate->>'id'=$4 AND NOT (answers ? $4)
+         AND NOT documentation_only AND gate->>'id'=$4
+         AND (gate->'review'->>'kind' IS DISTINCT FROM 'architecture' OR NOT (answers ? $4))
        RETURNING ${columns}`,
       values,
     );
