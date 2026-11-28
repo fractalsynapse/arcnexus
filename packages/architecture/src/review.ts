@@ -56,6 +56,12 @@ export const architectureAssignment = z.strictObject({
 });
 export type ArchitectureAssignment = z.output<typeof architectureAssignment>;
 
+const architectureFileChange = z.strictObject({
+  path: z.string(),
+  before: z.string().nullable(),
+  content: z.string().nullable(),
+});
+
 export const architectureProposalDetail = z.strictObject({
   id: z.string(),
   baseline: z.string(),
@@ -73,12 +79,7 @@ export const architectureProposalDetail = z.strictObject({
       activation: z.string(),
     })
     .optional(),
-  files: z.array(
-    z.strictObject({
-      path: z.string(),
-      before: z.string().nullable(),
-      content: z.string().nullable(),
-    }),
-  ),
+  files: z.array(architectureFileChange),
+  requestedDraft: architectureFileChange.extend({ content: z.string() }).optional(),
 });
 export type ArchitectureProposalDetail = z.output<typeof architectureProposalDetail>;

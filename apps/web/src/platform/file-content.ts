@@ -6,13 +6,13 @@ import { useFileScope } from './file-scope.js';
 
 /** Share the standard Markdown renderer and editor with other file workspaces. */
 export function FileContent(): ReactElement | null {
-  const { detail, project, editing, body, write, route } = useFileScope();
+  const { detail, project, editing, body, write, route, document } = useFileScope();
   if (!project) return null;
   if (detail.error) return h('p', { role: 'alert' }, detail.error);
   const value = detail.value;
   if (!value) return h('p', { role: 'status' }, 'Loading file content…');
   const content = value.content;
-  if (route?.phase === 'architect')
+  if (route?.phase === 'architect' && !document)
     return editing
       ? h(ArchitectureYamlEditor, {
           family: route.kind,

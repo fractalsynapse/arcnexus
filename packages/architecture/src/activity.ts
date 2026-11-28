@@ -7,6 +7,11 @@ export interface ActivitySelection {
   activity: string;
 }
 
+/** Use the owning component's documentation activity for protected drafts and confirmation. */
+export function stewardSelection(owner: string): ActivitySelection {
+  return { component: owner, activity: 'documentation' };
+}
+
 /** Resolve the special actor bindings and ordinary declared activities. */
 export function resolveActivity(capture: Capture, selection: ActivitySelection) {
   const id = componentID(capture, selection);

@@ -206,6 +206,48 @@ test('saving an architecture file queues its exact YAML for Architect review', a
   ]);
 });
 
+test('a standard opens its linked Markdown in the shared file editor', async (t) => {
+  const { application, page } = await browserPage(t);
+  await responses(page);
+  const { id, path, source } = await linkedStandardRoutes(page);
+  const submissions = await draftRoutes(page);
+  await page.goto(new URL(path, application.url).href);
+  await page.getByRole('link', { name: 'Open linked Markdown' }).click();
+  await page.getByRole('heading', { name: 'Existing standard', exact: true }).waitFor();
+  assert(!(await page.getByText('topic: services').count()));
+  await page.getByRole('checkbox', { name: 'Edit' }).check();
+  await page.getByRole('button', { name: 'Raw', exact: true }).click();
+  await page.locator('.cm-content').fill('# Edited standard\n');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.waitForURL('**/architect/');
+  assert.deepEqual(submissions, [
+    {
+      command: 'architecture_update',
+      draft: {
+        family: 'standards',
+        id,
+        revision: project.revision,
+        document: true,
+        content: source.replace('# Existing standard', '# Edited standard'),
+      },
+    },
+  ]);
+});
+
+async function linkedStandardRoutes(page: Page) {
+  const id = 'service-standard';
+  const document = 'docs/service-standard.md';
+  const source = '---\ntopic: services\n---\n# Existing standard\n';
+  const path = await fileRoute(
+    page,
+    'standards',
+    { id, path: '.arc/architecture/standards/' + id + '.yaml', document },
+    'id: ' + id + '\ndocument: ' + document + '\n',
+  );
+  await fileRoute(page, 'standard-documents', { id, path: document, editable: true }, source);
+  return { id, path, source };
+}
+
 async function operationRoute(page: Page) {
   return fileRoute(page, 'operations', entry, source);
 }
@@ -213,7 +255,7 @@ async function operationRoute(page: Page) {
 async function fileRoute(
   page: Page,
   family: string,
-  entry: { id: string; path: string; description?: string },
+  entry: { id: string; path: string; description?: string; document?: string; editable?: boolean },
   content: string,
 ) {
   await page.route('**/' + family + '/' + entry.id + '?*', (route) =>

@@ -38,6 +38,7 @@ function fileSubmission(file: ReturnType<typeof useFileScope>, binding: WebComma
     detail: { value },
     revision,
     draft: content,
+    document,
   } = file;
   if (!route || !value || !revision || content === undefined) return;
   const { id } = value.entry;
@@ -45,9 +46,14 @@ function fileSubmission(file: ReturnType<typeof useFileScope>, binding: WebComma
   let submit: (() => Promise<void>) | undefined;
   if (content !== value.content) {
     if (route.phase === 'architect') {
-      const invalid = definitionIssues(route.kind, id, content).length;
+      const invalid = !document && definitionIssues(route.kind, id, content).length;
       if (!invalid && binding.saveArchitecture)
-        submit = () => binding.saveArchitecture!({ ...draft, family: route.kind });
+        submit = () =>
+          binding.saveArchitecture!({
+            ...draft,
+            family: route.kind,
+            ...(document && { document: true }),
+          });
     } else if (binding.saveGuide) {
       const kind = route.kind === 'objectives' ? 'objectives' : undefined;
       submit = () => binding.saveGuide!({ ...draft, kind });

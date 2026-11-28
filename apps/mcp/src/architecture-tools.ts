@@ -1,6 +1,7 @@
 import {
   architectureFamilies,
   architectureFamily,
+  standardDocumentsResource,
 } from '../../../packages/architecture/src/file-draft.js';
 import { executionResource } from '../../../packages/coordination/src/execution-resources.js';
 
@@ -24,6 +25,11 @@ export const architectureTools: Record<
   { resource: string; operation: string; description: string }
 > = {
   ...Object.fromEntries(files),
+  read_standard_markdown: {
+    resource: standardDocumentsResource,
+    operation: 'read',
+    description: 'Read the linked Markdown of a standard at a captured revision.',
+  },
   list_architect_executions: {
     resource,
     operation: 'list',

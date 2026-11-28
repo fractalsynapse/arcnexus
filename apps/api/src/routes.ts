@@ -1,4 +1,7 @@
-import { architectureFamily } from '../../../packages/architecture/src/file-draft.js';
+import {
+  architectureFamily,
+  standardDocumentsResource,
+} from '../../../packages/architecture/src/file-draft.js';
 import { architectureResumeRoute } from '../../../packages/commands/src/browser.js';
 import {
   executionPhase,
@@ -102,6 +105,7 @@ export const routes: readonly Route[] = [
   },
 
   ...['goals', 'objectives', ...architectureFamily.options].flatMap(fileRoutes),
+  ...fileDetailRoutes(standardDocumentsResource, ['definitionRevision']),
   {
     path: '/executions/{execution}/events',
     resource: 'execution-events',
@@ -144,17 +148,25 @@ function executionRoutes(phase: ExecutionPhase): Route[] {
 
 function fileRoutes(resource: string): Route[] {
   const path = '/' + resource;
-  const detail = { resource, parameter: 'id' };
   return [
     { path, resource, operation: 'list', query: ['revision', 'search'] },
-    { ...detail, path: path + '/{id}', operation: 'read', query: ['revision', 'fileRevision'] },
-    { ...detail, path: path + '/{id}/revisions', operation: 'revisions' },
+    ...fileDetailRoutes(resource),
+  ];
+}
+
+function fileDetailRoutes(resource: string, selection: readonly string[] = []): Route[] {
+  const path = '/' + resource + '/{id}';
+  const detail = { resource, parameter: 'id' };
+  const version = ['revision', ...selection, 'fileRevision'];
+  return [
+    { ...detail, path, operation: 'read', query: version },
     {
       ...detail,
-      path: path + '/{id}/changes',
-      operation: 'changes',
-      query: ['revision', 'fileRevision'],
+      path: path + '/revisions',
+      operation: 'revisions',
+      query: ['revision', ...selection],
     },
+    { ...detail, path: path + '/changes', operation: 'changes', query: version },
   ];
 }
 

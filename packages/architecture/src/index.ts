@@ -17,7 +17,7 @@ export { projectCatalogPath } from './catalog.js';
 export { openProject, ProjectRevisionUnavailable, type ProjectSource } from './source.js';
 
 export type { ActivitySelection, Capture, TaskContext };
-export { activityActor } from './activity.js';
+export { activityActor, stewardSelection } from './activity.js';
 export { revisionCitation, type RevisionCitation } from './revision-citation.js';
 export { canResearch, researchDirectory } from './research.js';
 export type AgentInspection = ReturnType<typeof buildCodexRequest>;

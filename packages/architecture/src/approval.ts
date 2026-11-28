@@ -43,6 +43,7 @@ export function architectureQuestion(proposal: ArchitectureProposal) {
           `Assignment ${id} · ${owner}\n${purpose}\nPaths: ${[...protectedPaths, ...implementationPaths].join(', ')}\nDepends on: ${dependsOn.join(', ') || 'None'}`,
       )
       .join('\n\n'),
+    proposal.requestedDraft && 'Requested steward edit:\n' + unifiedDiff(proposal.requestedDraft),
     ...proposal.files.map(unifiedDiff),
     'Reply approve to delegate this exact batch to the trusted host, or skip to decline.',
   ]

@@ -18,7 +18,8 @@ export const planFilesPath = '/plan/files/';
 export const architectFilesPath = '/architect/files/';
 export type FileFamily = GuideKind | ArchitectureFamily;
 export type FileRoute = { id: string; project?: string; revision?: string } & (
-  { phase: 'plan'; kind: GuideKind } | { phase: 'architect'; kind: ArchitectureFamily }
+  | { phase: 'plan'; kind: GuideKind }
+  | { phase: 'architect'; kind: ArchitectureFamily; document?: true; definitionRevision?: string }
 );
 
 export function guideRoute(path: string) {
@@ -44,7 +45,16 @@ export function fileRoute(path: string): FileRoute | undefined {
     return;
   }
   const family = architectureFamily.safeParse(kind);
-  if (family.success) return { phase: 'architect', kind: family.data, ...source };
+  if (!family.success) return;
+  if (family.data === 'standards' && address.searchParams.get('view') === 'document')
+    return {
+      phase: 'architect',
+      kind: family.data,
+      document: true,
+      definitionRevision: address.searchParams.get('definitionRevision') ?? undefined,
+      ...source,
+    };
+  return { phase: 'architect', kind: family.data, ...source };
 }
 
 export function guideLink(kind: FileFamily, id: string, project: string, revision?: string) {
@@ -52,6 +62,19 @@ export function guideLink(kind: FileFamily, id: string, project: string, revisio
   const query = new URLSearchParams({ project });
   if (revision) query.set('revision', revision);
   return root + kind + '/' + encodeURIComponent(id) + '/?' + query;
+}
+
+/** Open the separate file workspace while retaining the standard's selected capture. */
+export function standardDocumentLink(
+  id: string,
+  project: string,
+  revision?: string,
+  definitionRevision?: string,
+) {
+  const definition = guideLink('standards', id, project, revision);
+  const query = new URLSearchParams({ view: 'document' });
+  if (definitionRevision) query.set('definitionRevision', definitionRevision);
+  return definition + '&' + query;
 }
 
 const labels: Record<FileFamily, string> = {

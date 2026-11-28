@@ -2,6 +2,7 @@ import {
   architectureGate,
   architectureIdentity,
   architectureQuestion,
+  stewardSelection,
   type ArchitectureRecord,
   type ArchitectureProposal,
 } from '../../architecture/src/index.js';
@@ -67,10 +68,6 @@ function approvedSteward(task: HostTask, record: ArchitectureRecord) {
   validateOwners(authority, proposal, owner.owner, assignment.protectedPaths);
   const receipt = approvedReceipt(task, stewardSelection(owner.owner), proposal);
   return { ...record, receipt: receipt.evidence };
-}
-
-export function stewardSelection(owner: string) {
-  return { component: owner, activity: 'documentation' };
 }
 
 /** Bind a steward draft to an observed successful activation at its exact workspace checkpoint. */

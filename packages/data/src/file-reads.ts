@@ -5,7 +5,7 @@ import { fileDifference, fileDocument, fileHistory, type FileEntry } from './fil
 const revision = z.string().optional();
 export const fileListInput = z.strictObject({ revision, search: z.string().optional() });
 export const fileItem = z.strictObject({ revision, id: z.string() });
-const readInput = fileItem.extend({ fileRevision: revision });
+const linkedItem = fileItem.extend({ definitionRevision: revision });
 
 interface FileVersions {
   revisions: readonly { revision: string; updated: string }[];
@@ -24,15 +24,18 @@ interface LocatedFile {
 
 /** Resolve a file through its owning collection, then use one pinned Git read path. */
 export function fileReads(
-  locate: (scope: DataScope, input: z.output<typeof fileItem>) => Promise<LocatedFile>,
+  locate: (scope: DataScope, input: z.output<typeof linkedItem>) => Promise<LocatedFile>,
+  options?: { linkedDefinition: true },
 ) {
+  const item = options?.linkedDefinition ? linkedItem : fileItem;
+  const readInput = item.extend({ fileRevision: revision });
   return {
     read: dataOperation(readInput, fileDocument, async (scope, input) => {
       const { source, path, describe } = await locate(scope, input);
       const content = contentAt(source, path, input.fileRevision);
       return { revision: source.revision, entry: describe(content), content };
     }),
-    revisions: dataOperation(fileItem, fileHistory, async (scope, input) => {
+    revisions: dataOperation(item, fileHistory, async (scope, input) => {
       const { source, path } = await locate(scope, input);
       return { revisions: [...(source.fileHistory?.(path).revisions ?? [])] };
     }),

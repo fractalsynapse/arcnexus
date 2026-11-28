@@ -21,6 +21,13 @@ Architecture and Planner integration suites passed. The native adoption test
 executed a real confined check. All current ArcNexus YAML definitions passed the
 shared field validation. Live model execution and staging delivery remain open.
 
+Linked standard Markdown uses the shared file workspace and stays pinned to
+the standard's captured revision. A save resolves the document and its unique
+owner from the captured catalog. Architect reviews the assignment, then the
+owner's documentation activity confirms the exact draft for its separate
+approval. The existing Host checkpoint and independent review apply before
+staging delivery.
+
 ## 1. Extract the shared workspace from Plan
 
 Keep Plan and Architect as separate Cordis feature registrations. First migrate Plan to the extracted implementations and demonstrate that its existing browser acceptance still passes. Keep its URLs, saved layout and display IDs, bookmarked file links, and historic run selection. The implementation issue should record intent and failing public regressions before behavior changes.

@@ -6,6 +6,7 @@ import { fileRoute, type GuideFile } from './guide.js';
 import { usePlatformSession, type Project } from './session.js';
 import { useBrowserPlatform } from './browser-platform.js';
 import { useResource } from './resource.js';
+import { standardDocumentsResource } from '../../../../packages/architecture/src/file-draft.js';
 import { draftContent, type GuideFields } from './goal-content.js';
 
 const fileScope = createContext<ReturnType<typeof useFileState> | undefined>(undefined);
@@ -23,33 +24,53 @@ export function useFileScope() {
 }
 
 function useFileState() {
+  const source = useFileCapture();
+  const { base, pinned, project, route, document, definitionRevision, revisions, revisionPending } =
+    source;
+  const state = useFileDraft(
+    JSON.stringify([base, pinned, project?.revision, definitionRevision]),
+    revisions.initial,
+  );
+  const selected = useFileDetail(base, revisions, state.version);
+  const content = selected.detail.value?.content;
+  return {
+    ...source,
+    ...state,
+    ...selected,
+    canEdit:
+      !revisionPending &&
+      !state.version &&
+      selected.revision === project?.revision &&
+      (!document || selected.detail.value?.entry.editable === true),
+    draft:
+      content === undefined
+        ? undefined
+        : route?.phase === 'architect' && !document
+          ? (state.body ?? content)
+          : draftContent(content, state.body, state.fields),
+  };
+}
+
+/** Resolve the route's pinned source before loading a file or its revisions. */
+function useFileCapture() {
   const { path } = useWorkspaceRoute();
   const route = fileRoute(path);
   const { project, revisionPending } = useLinkedProject(path, route?.project);
-  const { collection, base } = fileAddress(route, project);
+  const address = fileAddress(route, project);
   const pinned = route?.revision ?? project?.revision;
-  const revisions = useFileRevisions(base, pinned, project?.revision);
-  const state = useFileDraft(JSON.stringify([base, pinned, project?.revision]), revisions.initial);
-  const { revision, fileRevision, query, detail } = useFileDetail(base, revisions, state.version);
+  const architecture = route?.phase === 'architect' ? route : undefined;
+  const document = !!architecture?.document;
+  const definitionRevision = architecture?.definitionRevision;
+  const revisions = useFileRevisions(address.base, pinned, project?.revision, definitionRevision);
   return {
-    ...state,
-    project,
     route,
-    revision,
-    fileRevision,
-    pinned,
-    canEdit: !revisionPending && !state.version && revision === project?.revision,
+    project,
     revisionPending,
-    base,
-    collection,
-    query: query.toString(),
+    ...address,
+    pinned,
+    document,
+    definitionRevision,
     revisions,
-    detail,
-    draft:
-      detail.value &&
-      (route?.phase === 'architect'
-        ? (state.body ?? detail.value.content)
-        : draftContent(detail.value.content, state.body, state.fields)),
   };
 }
 
@@ -58,12 +79,13 @@ function useFileDetail(
   revisions: ReturnType<typeof useFileRevisions>,
   version: string,
 ) {
-  const { revision, fileRevision } = revisions.address(version);
+  const { revision, fileRevision, definitionRevision } = revisions.address(version);
   const query = new URLSearchParams({ revision: revision ?? '' });
+  if (definitionRevision) query.set('definitionRevision', definitionRevision);
   if (fileRevision && version && version !== capturedVersion)
     query.set('fileRevision', fileRevision);
   const detail = useResource<GuideFile>(base && base + '?' + query);
-  return { revision, fileRevision, query, detail };
+  return { revision, fileRevision, query: query.toString(), detail };
 }
 
 /** Reopen a pinned file in its verified catalog project before reading or editing it. */
@@ -119,8 +141,10 @@ function fileAddress(
   route: ReturnType<typeof fileRoute>,
   project: ReturnType<typeof usePlatformSession>['project'],
 ) {
-  const collection =
-    project && route ? '/projects/' + encodeURIComponent(project.id) + '/' + route.kind : undefined;
-  const base = collection && route ? collection + '/' + encodeURIComponent(route.id) : undefined;
+  if (!route || !project) return {};
+  const resource =
+    route.phase === 'architect' && route.document ? standardDocumentsResource : route.kind;
+  const collection = '/projects/' + encodeURIComponent(project.id) + '/' + resource;
+  const base = collection + '/' + encodeURIComponent(route.id);
   return { collection, base };
 }

@@ -266,6 +266,10 @@ const definitions: Record<string, string> = {
     owns: ['client'],
     activities: { documentation: activity, review: activity },
   }),
+  '.arc/architecture/standards/service-guide.yaml': stringify({
+    id: 'service-guide',
+    document: 'src/contract.md',
+  }),
   '.arc/architecture/roles/engineer.yaml': stringify({
     id: 'engineer',
     purpose: 'Perform engineering',

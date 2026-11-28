@@ -41,10 +41,13 @@ function EditFile() {
     onChange: edit,
   });
   if (canEdit) return checkbox;
-  const label = revisionPending
-    ? 'Checking for the latest project revision.'
-    : revisions.latest.error
-      ? 'This file is unavailable at the current project revision.'
-      : 'Historical revisions are read-only. Select Latest revision to edit.';
+  const label =
+    detail.value?.entry.editable === false && !revisions.historical
+      ? 'This Markdown file has no eligible owning steward.'
+      : revisionPending
+        ? 'Checking for the latest project revision.'
+        : revisions.latest.error
+          ? 'This file is unavailable at the current project revision.'
+          : 'Historical revisions are read-only. Select Latest revision to edit.';
   return h(Tooltip, { label, focusAnchor: true }, checkbox);
 }

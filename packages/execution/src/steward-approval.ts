@@ -1,18 +1,24 @@
 import { AgentActivityHold, type Agent } from '../../agent/src/index.js';
-import { Architecture, prepareArchitectureProposal } from '../../architecture/src/index.js';
+import {
+  Architecture,
+  prepareArchitectureProposal,
+  stewardSelection,
+} from '../../architecture/src/index.js';
 import {
   recordArchitectureProposal,
   askArchitectureDecision,
   type ArchitectureRecord,
 } from '../../architecture/src/approval.js';
-import type { ArchitectureAssignment } from '../../architecture/src/review.js';
+import type {
+  ArchitectureAssignment,
+  ArchitectureProposalDetail,
+} from '../../architecture/src/review.js';
 import type { Milestone } from '../../direction/src/index.js';
 import {
   appliedArchitecture,
   applyArchitecture,
   assertStewardActivation,
   refreshArchitecture,
-  stewardSelection,
 } from './architecture-edits.js';
 import { git } from './git.js';
 import type { HostTask } from './index.js';
@@ -20,6 +26,7 @@ import type { HostTask } from './index.js';
 interface StewardDraft {
   assignment: ArchitectureAssignment;
   acceptance: Milestone['criteria'];
+  requested?: ArchitectureProposalDetail['requestedDraft'];
 }
 
 /** Gate the steward’s exact protected contribution before any ordinary milestone work. */
@@ -33,10 +40,11 @@ export async function approveStewardBatch(
   const assignment = initial?.assignments?.find(({ id }) => id === milestone.id);
   if (!assignment?.protectedPaths.length) return;
   if (assignment.owner !== milestone.owner) throw new Error('The steward assignment owner changed');
+  const requested = initial?.requestedDraft;
   const proposal = await reviewStewardBatch(
     task,
     agent,
-    { assignment, acceptance: milestone.criteria },
+    { assignment, acceptance: milestone.criteria, requested },
     signal,
   );
   if (appliedArchitecture(task, proposal.id)) return;
@@ -103,11 +111,15 @@ async function draftBatch(
     ?.nativeStarted?.activation;
   if (!activation || !reply || typeof reply !== 'object')
     throw new Error(`No scoped protected proposal from ${assignment.owner}`);
-  return recordDraft(task, assignment, head, authority, activation, reply, feedback);
+  const proposal = stewardReply(draft, reply, feedback);
+  return recordDraft(task, draft, head, authority, activation, proposal, feedback);
 }
 
 /** Give the steward the approved scope and a response format without exposing write operations. */
-function stewardDraftContext({ assignment, acceptance }: StewardDraft, feedback?: string) {
+function stewardDraftContext(
+  { assignment, acceptance, requested }: StewardDraft,
+  feedback?: string,
+) {
   return {
     readOnly: true,
     milestone: { id: assignment.id, purpose: assignment.purpose },
@@ -115,21 +127,43 @@ function stewardDraftContext({ assignment, acceptance }: StewardDraft, feedback?
     assignment: {
       approvedAssignment: assignment,
       feedback,
-      instructions:
-        'Draft exact complete UTF-8 contents for every protected path in the assignment. Read the committed files. Do not request edits or implementation. Return JSON only.',
-      response: {
-        purpose: 'string',
-        consequences: ['string'],
-        implementation: [],
-        changes: [{ path: 'assigned protected path', content: 'complete proposed contents' }],
-      },
+      requestedDraft: requested && { path: requested.path, content: requested.content },
+      instructions: draftInstructions(requested, feedback),
+      response:
+        requested && !feedback
+          ? { kind: 'confirm-draft' }
+          : {
+              purpose: 'string',
+              consequences: ['string'],
+              implementation: [],
+              changes: [{ path: 'assigned protected path', content: 'complete proposed contents' }],
+            },
     },
+  };
+}
+
+function draftInstructions(requested: StewardDraft['requested'], feedback?: string) {
+  if (requested && !feedback)
+    return 'Read the committed file and assess the exact supplied Markdown against your ownership and standards. Return {"kind":"confirm-draft"} to explicitly confirm its complete contents, or ask a question if a concern needs resolution. Return JSON only.';
+  return 'Draft exact complete UTF-8 contents for every protected path in the assignment. Read the committed files. Do not request edits or implementation. Return JSON only.';
+}
+
+/** Turn an owning steward's explicit confirmation into the exact requested bytes. */
+function stewardReply({ assignment, requested }: StewardDraft, reply: object, feedback?: string) {
+  if (!requested || feedback) return reply;
+  if (!('kind' in reply) || reply.kind !== 'confirm-draft' || Object.keys(reply).length !== 1)
+    throw new Error(`The owning steward did not confirm the requested draft for ${assignment.id}`);
+  return {
+    purpose: assignment.purpose,
+    consequences: [],
+    implementation: [],
+    changes: [{ path: requested.path, content: requested.content }],
   };
 }
 
 function recordDraft(
   task: HostTask,
-  assignment: ArchitectureAssignment,
+  { assignment, requested }: StewardDraft,
   head: string,
   authority: HostTask['capture'],
   activation: string,
@@ -154,7 +188,7 @@ function recordDraft(
     },
   );
   assertStewardActivation(task, proposal);
-  validateScope(proposal, assignment, capture.project.contractRegistry);
+  validateScope(proposal, assignment, capture.project.contractRegistry, requested);
   return recordArchitectureProposal(task, proposal).proposal;
 }
 
@@ -162,6 +196,7 @@ function validateScope(
   proposal: ReturnType<typeof prepareArchitectureProposal>,
   assignment: ArchitectureAssignment,
   registry: string,
+  requested?: StewardDraft['requested'],
 ) {
   const paths = proposal.files.filter(({ path }) => path !== registry);
   if (
@@ -169,6 +204,8 @@ function validateScope(
     paths.some(({ path }) => !assignment.protectedPaths.includes(path))
   )
     throw new Error(`The exact proposal must cover the protected paths for ${assignment.id}`);
+  if (requested && paths.find(({ path }) => path === requested.path)?.before !== requested.before)
+    throw new Error('The linked Markdown changed after the assignment was approved');
   if (proposal.implementation.length)
     throw new Error('Steward contract approval may not expand the approved implementation scope');
 }

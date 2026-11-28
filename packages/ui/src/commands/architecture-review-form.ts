@@ -56,15 +56,7 @@ function proposalSections(
   draft: ArchitectureReviewDraft,
 ) {
   return [
-    ...(proposal.files.length
-      ? [
-          {
-            id: 'changes',
-            title: `Changes (${proposal.files.length})`,
-            content: proposalFileViews(proposal.files, renderContent, send ? draft : undefined),
-          },
-        ]
-      : []),
+    ...proposalChanges(proposal, renderContent, send ? draft : undefined),
     ...(proposal.assignments?.length
       ? [{ title: 'Assignments', content: assignmentList(proposal.assignments) }]
       : []),
@@ -74,6 +66,32 @@ function proposalSections(
       content: items(proposal.implementation, 'No implementation required.'),
     },
     ...revisionSections(proposal.feedback),
+  ];
+}
+
+function proposalChanges(
+  proposal: ArchitectureProposalDetail,
+  renderContent: Props['renderContent'],
+  draft?: ArchitectureReviewDraft,
+) {
+  return [
+    ...(proposal.requestedDraft
+      ? [
+          {
+            title: 'Requested edit',
+            content: proposalFileViews([proposal.requestedDraft], renderContent),
+          },
+        ]
+      : []),
+    ...(proposal.files.length
+      ? [
+          {
+            id: 'changes',
+            title: `Changes (${proposal.files.length})`,
+            content: proposalFileViews(proposal.files, renderContent, draft),
+          },
+        ]
+      : []),
   ];
 }
 
@@ -147,9 +165,7 @@ function items(entries: string[], empty: string) {
 function ArchitectureDecisionForm({ proposal, draft, send, invalid }: DecisionProps) {
   const { pending, error, perform } = useCommandAction();
   const feedback = architectureRevisionFeedback(draft.feedback, draft.files);
-  const help = draft.files.size
-    ? 'Request changes to send your file edits back to the owner for a new review.'
-    : 'Approving the whole batch continues this Architect run.';
+  const help = approvalHelp(draft, proposal);
   const submit = (action: 'approve' | 'decline' | 'revise') =>
     void perform(async () => {
       const { id, baseline } = proposal;
@@ -172,6 +188,14 @@ function ArchitectureDecisionForm({ proposal, draft, send, invalid }: DecisionPr
     h(ArchitectureReviewActions, { pending, feedback, invalid: !!invalid.length, submit }),
     error && h('p', { role: 'alert' }, error),
   );
+}
+
+function approvalHelp(draft: ArchitectureReviewDraft, proposal: ArchitectureProposalDetail) {
+  if (draft.files.size)
+    return 'Request changes to send your file edits back to the owner for a new review.';
+  if (proposal.requestedDraft)
+    return 'Approve the assignment to send this draft to its owner for separate approval.';
+  return 'Approving the whole batch continues this Architect run.';
 }
 
 function ArchitectureReviewActions({

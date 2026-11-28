@@ -7,6 +7,8 @@ const fileEntry = z.strictObject({
   category: z.string().optional(),
   name: z.string().optional(),
   description: z.string().optional(),
+  document: z.string().optional(),
+  editable: z.boolean().optional(),
   topics: z.array(z.string()).optional(),
   updated: z.string().optional(),
 });

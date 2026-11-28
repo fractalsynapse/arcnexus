@@ -26,6 +26,7 @@ export function architectureIdentity(proposal: Omit<ArchitectureProposal, 'id'>)
     files,
     assignments,
     contribution,
+    requestedDraft,
   } = proposal;
   return textDigest(
     JSON.stringify({
@@ -37,6 +38,7 @@ export function architectureIdentity(proposal: Omit<ArchitectureProposal, 'id'>)
       files,
       assignments,
       contribution,
+      requestedDraft,
     }),
   );
 }

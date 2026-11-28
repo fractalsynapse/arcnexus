@@ -24,3 +24,14 @@ test('reordering leaves a collection comment at its original indentation', () =>
   const result = patchYamlList(parseDocument(source), source, 'objectives', { from: 1, to: 0 });
   assert.equal(result, source.replace('  - One\n  - Two', '  - Two\n  - One'));
 });
+
+test('moving an item back preserves both collection and item comment placement', () => {
+  const source =
+    'objectives:\n# describes list\n  - One\n  # explains Two\n  - Two\nsummary: Snippet\n';
+  const reordered = patchYamlList(parseDocument(source), source, 'objectives', { from: 1, to: 0 });
+  const restored = patchYamlList(parseDocument(reordered), reordered, 'objectives', {
+    from: 0,
+    to: 1,
+  });
+  assert.equal(restored, source);
+});

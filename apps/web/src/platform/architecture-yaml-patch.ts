@@ -116,8 +116,9 @@ function preserveLeadingComment(source: string, sequence: YAMLSeq, moving: boole
     .filter((line) => line.startsWith('#'))
     .map((line) => line.slice(1))
     .join('\n');
-  if (!moving || !isNode(first) || preceding !== comment) return range;
-  first.commentBefore = [comment, first.commentBefore].filter(Boolean).join('\n');
+  const attached = preceding && (preceding === comment || comment.endsWith('\n' + preceding));
+  if (!moving || !isNode(first) || !attached) return range;
+  first.commentBefore = [preceding, first.commentBefore].filter(Boolean).join('\n');
   return [start, range[1], range[2]] satisfies Range;
 }
 

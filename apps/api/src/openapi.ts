@@ -6,14 +6,19 @@ const string = { type: 'string' } as const;
 type Route = (typeof routes)[number];
 type Definition = Awaited<ReturnType<Data['describe']>>[number];
 
-function parametersFor(route: Route) {
+function parametersFor(route: Route, input: Definition['input']) {
   const parameters = [{ name: 'project', in: 'path', required: true, schema: string }];
   if (route.parameter)
     parameters.push({ name: route.parameter, in: 'path', required: true, schema: string });
   for (const name of route.stream === 'timeline'
     ? ['after', 'through']
     : (route.query ?? ['revision']))
-    parameters.push({ name, in: 'query', required: Boolean(route.query), schema: string });
+    parameters.push({
+      name,
+      in: 'query',
+      required: input.required?.includes(name) ?? false,
+      schema: string,
+    });
   return parameters;
 }
 
@@ -37,7 +42,7 @@ function projectOperation(route: Route, definition: Definition) {
   const body = route.method && requestSchema(route, definition.input);
   return {
     operationId: operationId(route),
-    parameters: parametersFor(route),
+    parameters: parametersFor(route, definition.input),
     ...(body && {
       requestBody: { required: true, content: { 'application/json': { schema: body } } },
     }),

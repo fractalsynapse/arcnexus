@@ -14,6 +14,7 @@ import { architectureFindings } from './findings.js';
 import { documentationProposal } from './documentation-proposal.js';
 import type { ArchitectureDraft, ArchitectureFileDraft } from './file-draft.js';
 import { definitionPath } from './catalog.js';
+import { prepareStandardDraft } from './standard-document.js';
 
 /** Assess real captured source and keep proposals and human decisions in the existing task journal. */
 export class ArchitectureAssessment {
@@ -64,7 +65,9 @@ export class ArchitectureAssessment {
   }
 
   /** An editor draft uses the same preimage, validation and approval path as model output. */
-  private prepareFile({ family, id, revision, content }: ArchitectureFileDraft) {
+  private prepareFile(draft: ArchitectureFileDraft) {
+    if (draft.document) return prepareStandardDraft(this.task.capture, draft);
+    const { family, id, revision, content } = draft;
     const path = definitionPath(family, id);
     return prepareArchitectureProposal(this.task.capture, {
       baseline: revision,
