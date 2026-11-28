@@ -18,25 +18,23 @@ export function standardMarkdownPath(document: unknown) {
 /** Resolve a Markdown document from the captured standard and prove any requested historical definition. */
 export function standardDocumentSource(capture: Capture, id: string, definitionRevision?: string) {
   if (!Object.hasOwn(capture.standards, id)) throw new Error('Standard unavailable');
-  const source = definitionRevision
-    ? historicalStandardSource(capture.source, id, definitionRevision)
-    : capture.source;
-  return { source, path: standardDocumentPath(source, id) };
-}
-
-function historicalStandardSource(source: ProjectSource, id: string, revision: string) {
   const definition = definitionPath('standards', id);
-  if (!source.fileHistory?.(definition).revisions.some((entry) => entry.revision === revision))
-    throw new Error('Standard definition revision unavailable');
-  return openProject(source.root, revision);
-}
-
-function standardDocumentPath(source: ProjectSource, id: string) {
-  const definition = parseStandard(source.read(definitionPath('standards', id)));
-  const path = standardMarkdownPath(definition);
+  const captured = capture.source;
+  const { source, content } = definitionRevision
+    ? historicalStandardSource(captured, definition, definitionRevision)
+    : { source: captured, content: captured.read(definition) };
+  const path = standardMarkdownPath(parseStandard(content));
   if (!path || !(source.files ?? source.paths).includes(path))
     throw new Error('Linked standard Markdown unavailable at the captured revision');
-  return path;
+  return { source, path };
+}
+
+/** Recover the original definition bytes through the authorized history, including renames. */
+function historicalStandardSource(source: ProjectSource, definition: string, revision: string) {
+  const history = source.fileHistory?.(definition);
+  if (!history?.revisions.some((entry) => entry.revision === revision))
+    throw new Error('Standard definition revision unavailable');
+  return { source: openProject(source.root, revision), content: history.read(revision) };
 }
 
 function parseStandard(content: string) {

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { Context } from 'cordis';
 import { Agent } from '../../../agent/src/index.js';
 import { architectureFileDataPlugin } from '../../../architecture/src/file-data.js';
+import { standardDocumentSource } from '../../../architecture/src/standard-document.js';
 import { dataPlugin } from '../../../data/src/index.js';
 import { approveStewardBatch, type HostTask } from '../../src/index.js';
 import { refreshArchitecture } from '../../src/architecture-edits.js';
@@ -111,6 +112,23 @@ test('document reads follow only a captured standard and its own definition hist
     context.data.invoke(scope, 'standard-documents', 'read', { id: 'missing' }),
     /Standard unavailable/,
   );
+});
+
+test('a renamed standard follows its historical definition to the original document', (t) => {
+  const { architecture, workspace, contract } = new AdoptionFixture(t);
+  const earlier = architecture.capture(workspace).source.revision;
+  const oldPath = '.arc/architecture/standards/' + id + '.yaml';
+  const renamed = id + '-new';
+  const path = oldPath.replace(id + '.yaml', renamed + '.yaml');
+  git(workspace, 'mv', oldPath, path);
+  git(workspace, 'commit', '-m', 'Rename the standard definition');
+  writeFileSync(join(workspace, path), 'id: ' + renamed + '\ndocument: ' + contract + '\n');
+  git(workspace, 'add', path);
+  git(workspace, 'commit', '-m', 'Update the renamed standard ID');
+  const capture = architecture.capture(workspace);
+  const historical = standardDocumentSource(capture, renamed, earlier);
+  assert.equal(historical.path, contract);
+  assert.equal(historical.source.revision, earlier);
 });
 
 /** Give the standard a different document in a later commit without granting arbitrary Git history reads. */

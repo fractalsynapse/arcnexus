@@ -27,9 +27,10 @@ function useFileState() {
   const source = useFileCapture();
   const { base, pinned, project, route, document, definitionRevision, revisions, revisionPending } =
     source;
+  const initial = (!document && definitionRevision) || revisions.initial;
   const state = useFileDraft(
     JSON.stringify([base, pinned, project?.revision, definitionRevision]),
-    revisions.initial,
+    initial,
   );
   const selected = useFileDetail(base, revisions, state.version);
   const content = selected.detail.value?.content;
@@ -61,7 +62,12 @@ function useFileCapture() {
   const architecture = route?.phase === 'architect' ? route : undefined;
   const document = !!architecture?.document;
   const definitionRevision = architecture?.definitionRevision;
-  const revisions = useFileRevisions(address.base, pinned, project?.revision, definitionRevision);
+  const revisions = useFileRevisions(
+    address.base,
+    pinned,
+    project?.revision,
+    document ? definitionRevision : undefined,
+  );
   return {
     route,
     project,
@@ -85,7 +91,13 @@ function useFileDetail(
   if (fileRevision && version && version !== capturedVersion)
     query.set('fileRevision', fileRevision);
   const detail = useResource<GuideFile>(base && base + '?' + query);
-  return { revision, fileRevision, query: query.toString(), detail };
+  return {
+    revision,
+    fileRevision,
+    linkedDefinitionRevision: definitionRevision,
+    query: query.toString(),
+    detail,
+  };
 }
 
 /** Reopen a pinned file in its verified catalog project before reading or editing it. */

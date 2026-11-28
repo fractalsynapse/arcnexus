@@ -35,3 +35,22 @@ test('moving an item back preserves both collection and item comment placement',
   });
   assert.equal(restored, source);
 });
+
+test('reordering a CRLF list preserves multiline item comments and line endings', () => {
+  const source = [
+    'objectives:',
+    '# describes list',
+    '  - One',
+    '  # explains Two',
+    '  # with a second line',
+    '  - Two',
+    'summary: Snippet',
+    '',
+  ].join('\r\n');
+  const moved = patchYamlList(parseDocument(source), source, 'objectives', { from: 1, to: 0 });
+  assert(!moved.includes('\r\r\n'));
+  assert.equal(
+    patchYamlList(parseDocument(moved), moved, 'objectives', { from: 0, to: 1 }),
+    source,
+  );
+});

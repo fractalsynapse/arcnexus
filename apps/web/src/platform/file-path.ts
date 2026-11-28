@@ -1,6 +1,7 @@
 import { createElement as h } from 'react';
 import { WorkspaceLink } from '../../../../packages/ui/src/index.js';
-import { guideLink, standardDocumentLink } from './guide.js';
+import { standardFileLink } from './guide.js';
+import { capturedVersion } from './file-revisions.js';
 import { useFileScope } from './file-scope.js';
 
 /** Identify the repository path above the file displays. */
@@ -19,19 +20,14 @@ export function FilePath() {
 
 /** Connect the standard definition and document using the selected, authorized capture. */
 function LinkedFile({ file }: { file: ReturnType<typeof useFileScope> }) {
-  const { route, project, revision, version, fileRevision, document, detail } = file;
+  const { route, project, revision, document, detail } = file;
   if (route?.kind !== 'standards' || !project || !detail.value) return null;
-  if (document)
-    return h(
-      WorkspaceLink,
-      { href: guideLink('standards', route.id, project.id, revision) },
-      'Standard definition',
-    );
-  if (!detail.value.entry.document) return null;
-  const historical = version && fileRevision !== revision ? fileRevision : undefined;
-  return h(
-    WorkspaceLink,
-    { href: standardDocumentLink(route.id, project.id, revision, historical) },
-    'Open linked Markdown',
-  );
+  if (!document && !detail.value.entry.document) return null;
+  const { version, fileRevision, linkedDefinitionRevision } = file;
+  const historical = version && version !== capturedVersion ? fileRevision : undefined;
+  const href = standardFileLink(route.id, project.id, revision, {
+    document: document ? undefined : true,
+    definitionRevision: document ? linkedDefinitionRevision : historical,
+  });
+  return h(WorkspaceLink, { href }, document ? 'Standard definition' : 'Open linked Markdown');
 }

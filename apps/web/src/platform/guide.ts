@@ -46,11 +46,11 @@ export function fileRoute(path: string): FileRoute | undefined {
   }
   const family = architectureFamily.safeParse(kind);
   if (!family.success) return;
-  if (family.data === 'standards' && address.searchParams.get('view') === 'document')
+  if (family.data === 'standards')
     return {
       phase: 'architect',
       kind: family.data,
-      document: true,
+      document: address.searchParams.get('view') === 'document' ? true : undefined,
       definitionRevision: address.searchParams.get('definitionRevision') ?? undefined,
       ...source,
     };
@@ -64,17 +64,18 @@ export function guideLink(kind: FileFamily, id: string, project: string, revisio
   return root + kind + '/' + encodeURIComponent(id) + '/?' + query;
 }
 
-/** Open the separate file workspace while retaining the standard's selected capture. */
-export function standardDocumentLink(
+/** Keep the selected captured definition when moving between a standard and its document. */
+export function standardFileLink(
   id: string,
   project: string,
-  revision?: string,
-  definitionRevision?: string,
+  revision: string | undefined,
+  selection: { document?: true; definitionRevision?: string },
 ) {
-  const definition = guideLink('standards', id, project, revision);
-  const query = new URLSearchParams({ view: 'document' });
-  if (definitionRevision) query.set('definitionRevision', definitionRevision);
-  return definition + '&' + query;
+  const base = guideLink('standards', id, project, revision);
+  const query = new URLSearchParams();
+  if (selection.document) query.set('view', 'document');
+  if (selection.definitionRevision) query.set('definitionRevision', selection.definitionRevision);
+  return query.size ? base + '&' + query : base;
 }
 
 const labels: Record<FileFamily, string> = {

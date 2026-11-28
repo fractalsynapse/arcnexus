@@ -95,7 +95,7 @@ function replaceSequence(
       (_, indent: string) => '\n' + ' '.repeat(Math.max(0, indent.length + shift)),
     );
   const original = source.slice(start, end);
-  if (original.includes('\r\n')) section = section.replace(/\n/g, '\r\n');
+  if (original.includes('\r\n')) section = section.replace(/\r?\n/g, '\r\n');
   const lineEnd = original.match(/\r?\n$/)?.[0];
   if (lineEnd && !section.endsWith('\n')) section += lineEnd;
   return source.slice(0, start) + section + source.slice(end);
@@ -104,7 +104,7 @@ function replaceSequence(
 /** Keep collection comments in source and carry a first item's comment when it moves. */
 function preserveLeadingComment(source: string, sequence: YAMLSeq, moving: boolean) {
   const range = sequence.range;
-  const comment = sequence.commentBefore;
+  const comment = sequence.commentBefore?.replace(/\r(?=\n|$)/g, '');
   if (!range || !comment || sequence.flow) return range;
   sequence.commentBefore = undefined;
   const first = sequence.items[0];

@@ -234,6 +234,47 @@ test('a standard opens its linked Markdown in the shared file editor', async (t)
   ]);
 });
 
+test('a linked historical document returns to the same read-only standard definition', async (t) => {
+  const { application, page } = await browserPage(t);
+  await responses(page);
+  const { id, path } = await linkedStandardRoutes(page);
+  const earlier = 'e'.repeat(40);
+  await page.route('**/standards/' + id + '?*fileRevision=' + earlier, (route) =>
+    route.fulfill({
+      json: {
+        entry: { id, path: 'standards/service-standard.yaml', document: 'docs/retired.md' },
+        revision: project.revision,
+        content: 'id: ' + id + '\ndocument: docs/retired.md\n',
+      },
+    }),
+  );
+  const pinned = '&definitionRevision=' + earlier;
+  await page.goto(new URL(path + '&view=document' + pinned, application.url).href);
+  const definition = page.getByRole('link', { name: 'Standard definition', exact: true });
+  assert.equal(await definition.getAttribute('href'), path + pinned);
+  await definition.click();
+  await page.getByText('docs/retired.md', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('checkbox', { name: 'Edit' }).isEnabled(), false);
+  const document = page.getByRole('link', { name: 'Open linked Markdown' });
+  assert.equal(await document.getAttribute('href'), path + '&view=document' + pinned);
+});
+
+test('a recorded capture opens linked prose from that capture even when the YAML last changed earlier', async (t) => {
+  const { application, page } = await browserPage(t);
+  await responses(page);
+  const { id, path } = await linkedStandardRoutes(page);
+  const captured = 'd'.repeat(40);
+  await page.route('**/standards/' + id + '/revisions?revision=' + captured, (route) =>
+    route.fulfill({
+      json: { revisions: [{ revision: 'e'.repeat(40), updated: '2026-11-27T18:00:00Z' }] },
+    }),
+  );
+  const pinned = path.replace(project.revision, captured);
+  await page.goto(new URL(pinned, application.url).href);
+  const link = page.getByRole('link', { name: 'Open linked Markdown' });
+  assert.equal(await link.getAttribute('href'), pinned + '&view=document');
+});
+
 async function linkedStandardRoutes(page: Page) {
   const id = 'service-standard';
   const document = 'docs/service-standard.md';
