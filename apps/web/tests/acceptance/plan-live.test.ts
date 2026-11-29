@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test, { type TestContext } from 'node:test';
 import type { Locator, Page } from 'playwright';
 import { serveApi } from '../../../api/src/serve.js';
@@ -11,6 +10,7 @@ import {
   project,
 } from '../fixtures/plan-browser.js';
 import { preferenceRoutes } from '../fixtures/preferences.js';
+import { downloadAudit } from '../fixtures/audit-download.js';
 
 export const suite = { owner: 'web-app', level: 'acceptance', tags: ['browser'] } as const;
 
@@ -87,14 +87,7 @@ async function verifyGroupedCall(log: Locator) {
 }
 
 async function verifyAuditDownload(page: Page) {
-  const pending = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export Audit' }).click();
-  const download = await pending;
-  assert.match(download.suggestedFilename(), /\.jsonl$/);
-  const frames = (await readFile(await download.path(), 'utf8'))
-    .trim()
-    .split('\n')
-    .map((line) => JSON.parse(line));
+  const frames = await downloadAudit<{ unusual?: { retained: boolean } }>(page);
   assert.deepEqual(
     frames.map(({ sequence }) => sequence),
     ['1', '2', '3', '4', '5'],

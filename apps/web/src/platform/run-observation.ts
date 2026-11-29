@@ -31,7 +31,6 @@ export interface RunObservation {
     reason?: string;
   };
   projectReply?: { scope: string; owner: string; answer: string };
-  outcome?: { kind?: string; commit?: string; evidence?: string[] };
 }
 
 /** The gateway retains observations of older and newer shapes in a single replay. */

@@ -52,7 +52,7 @@
 
 ### Changed
 
-- Restore the readable full event log in Audit with raw JSONL export, and focus Timeline on agent activities and approvals (#770).
+- Restore the readable full event log in Audit, show each delivery merge once, and focus Timeline on agent activities and approvals. The JSONL export retains the full journal (#770).
 
 - Show a concise Architect outcome with proposal and delivery links, while retaining the assessment in the event log (#703).
 

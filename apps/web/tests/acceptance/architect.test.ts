@@ -4,6 +4,7 @@ import type { Locator, Page } from 'playwright';
 import { browserPage, project, responses } from '../fixtures/plan-browser.js';
 import { chooseOption } from '../fixtures/browser-select.js';
 import { observationFeed } from '../fixtures/observation-feed.js';
+import { downloadAudit } from '../fixtures/audit-download.js';
 
 export const suite = { owner: 'web-app', level: 'acceptance', tags: ['browser'] } as const;
 
@@ -40,7 +41,7 @@ test('Architect resumes a selected failed delivery using only the execution iden
   assert.deepEqual(Object.keys(admissions[0] as object), ['id']);
 });
 
-test('Architect traces a supplier repair and keeps both receipts in Audit', async (t) => {
+test('Architect traces a supplier repair and displays one merge receipt', async (t) => {
   const { application, page } = await browserPage(t);
   await page.setViewportSize({ width: 360, height: 780 });
   await architectResponses(page, await responses(page));
@@ -57,9 +58,23 @@ test('Architect traces a supplier repair and keeps both receipts in Audit', asyn
   await verifySupplierFlow(page);
   await page.getByRole('tab', { name: 'Audit', exact: true }).click();
   await log.getByText('Delivery resumed', { exact: true }).waitFor();
-  assert.equal(await log.getByText('merged', { exact: true }).count(), 2);
+  assert.equal(await log.getByText('merged', { exact: true }).count(), 1);
+  await verifyMergedRecords(page);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 });
+
+async function verifyMergedRecords(page: Page) {
+  const frames = await downloadAudit<{ outcome?: { kind: string } }>(page);
+  assert.deepEqual(
+    frames
+      .filter(({ observation }) => observation.outcome?.kind === 'merged')
+      .map(({ run, parent }) => [run, parent]),
+    [
+      [3, 2],
+      [2, undefined],
+    ],
+  );
+}
 
 async function verifySupplierFlow(page: Page) {
   await page.getByRole('tab', { name: 'Flow', exact: true }).click();
@@ -149,8 +164,13 @@ const priorCheckFrames = [
   },
 ];
 
+const deliveryOutcome = {
+  kind: 'merged',
+  commit: project.revision,
+  evidence: [project.remote.replace(/\.git$/, '') + '/pull/42'],
+};
+
 function supplierRepairFeed() {
-  const merge = { outcome: { kind: 'merged', commit: project.revision } };
   const observations = [
     { architectureDelivery: 'approved-proposal' },
     { message: 'Delivery resumed' },
@@ -167,14 +187,18 @@ function supplierRepairFeed() {
     ...priorCheckFrames,
     { plan: supplierPlan, supplier: supplierLink },
     ...supplierAttempts,
-    merge,
-    merge,
+    { outcome: deliveryOutcome },
+    { outcome: { ...deliveryOutcome, evidence: [...deliveryOutcome.evidence, 'parent record'] } },
   ];
   return observationFeed(observations, (index) =>
-    index < 2
-      ? { taskID: 'architect-run', run: index + 1 }
-      : { taskID: 'delivery-run', run: 3, parent: 2 },
+    supplierRepairScope(index, observations.length - 1),
   );
+}
+
+function supplierRepairScope(index: number, last: number) {
+  if (index === 0) return { taskID: 'architect-run', run: 1 };
+  if (index === 1 || index === last) return { taskID: 'architect-run', run: 2 };
+  return { taskID: 'delivery-run', run: 3, parent: 2 };
 }
 
 function fixtureRepair(reason: string) {

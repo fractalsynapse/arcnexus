@@ -65,7 +65,13 @@ type Observation = {
   actor?: ObservedActor;
   check?: CheckResult;
   clarification?: Question;
-  outcome?: { kind?: string; reason?: string; summary?: string };
+  outcome?: {
+    kind?: string;
+    reason?: string;
+    summary?: string;
+    commit?: string;
+    evidence?: readonly string[];
+  };
 };
 
 /** Incrementally group committed frames as the same retained stream grows. */
@@ -75,6 +81,7 @@ class TimelineProjection {
   private readonly questions = new Map<string, TimelineEntry>();
   private readonly messages = new Map<string, TimelineEntry>();
   private readonly activations = new Map<string, ActivityAttribution>();
+  private readonly childMerges = new Map<number, Set<string>>();
   private count = 0;
   private start = 0;
   private retainedDrafts?: { title: string }[];
@@ -103,6 +110,7 @@ class TimelineProjection {
     this.retainedDrafts = undefined;
     this.messages.clear();
     this.activations.clear();
+    this.childMerges.clear();
   }
 
   /** Route status messages, questions and check results to their shared timeline. */
@@ -122,11 +130,29 @@ class TimelineProjection {
       return;
     }
     if (this.addNativeMessage(frame, observation.nativeEvent, actor)) return;
-    if (message || outcome) {
+    const mirrored = this.mirroredMerge(frame, outcome);
+    if (message || (outcome && !mirrored)) {
       this.add(frame, { actor, message: message ?? outcomeMessage(outcome, this.retainedDrafts) });
       return;
     }
     this.addOperation(frame, observation, actor);
+  }
+
+  /** Show a delivery merge once even when its outcome is returned to a parent run. */
+  private mirroredMerge({ run, parent }: TimelineFrame, outcome?: Observation['outcome']) {
+    if (run === undefined || outcome?.kind !== 'merged' || !outcome.commit) return false;
+    const pull = outcome.evidence?.find((item) =>
+      /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+$/.test(item),
+    );
+    if (!pull) return false;
+    const receipt = JSON.stringify([outcome.commit, pull]);
+    const mirrored = this.childMerges.get(run)?.has(receipt) ?? false;
+    if (parent !== undefined) {
+      const receipts = this.childMerges.get(parent) ?? new Set<string>();
+      receipts.add(receipt);
+      this.childMerges.set(parent, receipts);
+    }
+    return mirrored;
   }
 
   /** Attribute observations from the captured activation or the operation's explicit scope. */
