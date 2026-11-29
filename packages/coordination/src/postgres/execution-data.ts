@@ -78,7 +78,7 @@ function projections(database: Client, resolve: ResolveJournalProject, phase: Ex
       }),
     ),
     outcome: outcomeRead(load, phase),
-    ...(phase === 'architect' && { 'agent-response': agentResponseRead(load) }),
+    'agent-response': agentResponseRead(load),
     ...measurementReads(load),
   };
 }
@@ -102,13 +102,11 @@ function outcomeRead(load: LoadExecution, phase: ExecutionPhase) {
         active: task.active,
         outcome: result.outcome,
       }),
-      ...(phase === 'architect' && {
-        agentResponses: collectExecutionResponses(events).map(({ sequence, timestamp, actor }) => ({
-          sequence,
-          timestamp,
-          actor,
-        })),
-      }),
+      agentResponses: collectExecutionResponses(events).map(({ sequence, timestamp, actor }) => ({
+        sequence,
+        timestamp,
+        actor,
+      })),
     };
   });
 }

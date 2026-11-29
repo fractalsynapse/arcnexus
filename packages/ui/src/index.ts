@@ -61,6 +61,7 @@ export { AgentReport } from './content/agent-report.js';
 export { MessageTimeline, type MessagePoint } from './content/message-timeline.js';
 export { ModelResponseView } from './content/model-response-view.js';
 export { ResponseGroups, type ResponseGroup } from './content/response-groups.js';
+export { responseActivityIcon } from './content/response-activity-icon.js';
 export { FileTree } from './content/file-tree.js';
 export { RunActor, type RunRole } from './content/run-actor.js';
 export { RunCard, type RunCardProps, type RunState } from './content/run-card.js';

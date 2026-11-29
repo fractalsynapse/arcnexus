@@ -1,5 +1,10 @@
 import { createElement as h } from 'react';
-import { DialogButton, LocalTime, ModelResponseView } from '../../../../packages/ui/src/index.js';
+import {
+  DialogButton,
+  LocalTime,
+  ModelResponseView,
+  responseActivityIcon,
+} from '../../../../packages/ui/src/index.js';
 import { EventActivity } from './event-activity.js';
 import { displayName } from './display-name.js';
 import { useResource } from './resource.js';
@@ -64,6 +69,7 @@ function responseButton(title: string, actor?: TimelineEntry['actor'], number?: 
     label: String(number),
     accessibleLabel: `Response ${number} · ${hint}`,
     hint,
+    buttonIcon: responseActivityIcon(actor?.activity),
     className: 'arc-agent-response-circle',
   };
 }

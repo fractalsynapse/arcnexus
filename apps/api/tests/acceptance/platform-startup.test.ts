@@ -238,21 +238,32 @@ test(
     await platform.context.use(apiPlugin(platform.authenticate));
     const address = 'http://arc.test/projects/' + project.id + '/plan-executions/';
     await verifyFreshPlan(platform.context, address + execution, headers);
-    await append(
+    await finishPlanFixture(repository, execution);
+    await verifyPlanPanelResponses(platform.context, address, headers, execution);
+    await verifyPlanAgentResponse(
+      platform.context,
+      address + execution,
+      headers,
       repository,
       execution,
-      4,
-      'finished',
-      {
-        outcome: { kind: 'planned', summary: 'Targets mapped' },
-        plannerProposal: { proposal: { summary: 'Compared the accepted goals.' } },
-        ...planUsage('current', 2000),
-      },
-      3,
     );
-    await verifyPlanPanelResponses(platform.context, address, headers, execution);
   },
 );
+
+async function finishPlanFixture(repository: string, execution: string) {
+  await append(
+    repository,
+    execution,
+    4,
+    'finished',
+    {
+      outcome: { kind: 'planned', summary: 'Targets mapped' },
+      plannerProposal: { proposal: { summary: 'Compared the accepted goals.' } },
+      ...planUsage('current', 2000),
+    },
+    3,
+  );
+}
 
 async function seedPlanAttempts(repository: string, execution: string, revision: string) {
   await append(
@@ -282,6 +293,47 @@ async function seedPlanAttempts(repository: string, execution: string, revision:
     0,
   );
   await append(repository, execution, 3, 'new plan started', {}, 3);
+}
+
+async function verifyPlanAgentResponse(
+  context: Context,
+  address: string,
+  headers: Record<string, string>,
+  repository: string,
+  execution: string,
+) {
+  const { actor, message } = await seedPlanAgentResponse(repository, execution);
+  const projection = await context.api(new Request(address + '/outcome', { headers }));
+  assert.deepEqual((await projection.json()).agentResponses, [
+    { sequence: '6', timestamp: null, actor },
+  ]);
+  const responsePath = '/agent-response?sequence=6';
+  const selected = await context.api(new Request(address + responsePath, { headers }));
+  assert.equal(selected.status, 200);
+  assert.deepEqual(await selected.json(), { message });
+  const otherPhase = address.replace('/plan-executions/', '/architect-executions/');
+  const mismatched = await context.api(new Request(otherPhase + responsePath, { headers }));
+  assert.notEqual(mismatched.status, 200);
+}
+
+async function seedPlanAgentResponse(repository: string, execution: string) {
+  const activation = 'final-plan';
+  const actor = { component: 'planner', activity: 'planning' };
+  const message = 'Reviewed all captured objectives.';
+  await append(repository, execution, 5, 'started', { nativeStarted: { activation, ...actor } }, 3);
+  const item = { id: 'model-result', type: 'agent_message', text: message };
+  await append(
+    repository,
+    execution,
+    6,
+    'result',
+    {
+      nativeEvent: { activation, event: { type: 'item.completed', item } },
+    },
+    3,
+  );
+  await append(repository, execution, 7, 'finished', { nativeFinished: { activation } }, 3);
+  return { actor, message };
 }
 
 function planUsage(activation: string, input_tokens: number) {

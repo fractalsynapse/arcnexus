@@ -53,38 +53,78 @@
   margin: 0;
   font-size: 1em;
 }
+.arc-response-heading,
+.arc-response-steward,
+.arc-response-activities,
+.arc-response-numbers:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px var(--gap);
+}
+.arc-response-heading {
+  justify-content: space-between;
+}
+.arc-agent-responses small {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
 .arc-response-groups,
 .arc-response-numbers {
-  display: grid;
-  gap: var(--gap);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .arc-response-groups > li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 5px var(--gap);
-  padding-block: 5px;
+  display: grid;
+  gap: 5px;
+  min-inline-size: 0;
+  padding-block: var(--gap);
+  overflow-wrap: anywhere;
 }
 .arc-response-groups > li + li {
   border-block-start: 1px solid var(--line);
 }
-.arc-response-numbers {
-  display: flex;
-  flex-wrap: wrap;
+.arc-response-activities,
+.arc-response-numbers:not([hidden]) {
   gap: 5px;
 }
+.arc-response-numbers:not([hidden]) {
+  padding-block-start: 4px;
+}
+.arc-response-activity.arc-button {
+  max-inline-size: 100%;
+  padding: 5px 8px;
+  background: var(--quiet);
+  text-align: start;
+}
+.arc-response-activity[aria-expanded='true'] {
+  border-color: var(--link);
+  background: var(--tint);
+}
+[data-response-activity='testing'] {
+  --arc-activity-color: color-mix(in srgb, var(--ink), light-dark(#73501f, #efca8c) 58%);
+}
+:is([data-response-activity='review'], [data-response-activity='assessment']) {
+  --arc-activity-color: color-mix(in srgb, var(--ink), light-dark(#6647a1, #cbb8ff) 58%);
+}
+.arc-response-activity svg {
+  flex: none;
+  color: var(--arc-activity-color, var(--link));
+}
 .arc-button.arc-agent-response-circle {
-  display: inline-grid;
-  place-items: center;
+  gap: 3px;
   min-inline-size: 44px;
   min-block-size: 44px;
-  padding: 0;
+  padding: 0 6px;
   border-radius: 50%;
-  color: var(--link);
+  color: var(--arc-activity-color, var(--link));
   background: var(--tint);
   font-variant-numeric: tabular-nums;
   font-weight: 650;
+}
+.arc-agent-response-circle svg {
+  inline-size: 14px;
+  block-size: 14px;
+  flex: none;
 }

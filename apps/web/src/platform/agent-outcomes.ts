@@ -22,6 +22,10 @@ export function AgentOutcomes({
 }) {
   const { detail } = useExecution();
   if (!detail) return null;
+  return h(ResponseGroups, { key: detail, groups: responseHandoffs(responses, detail) });
+}
+
+function responseHandoffs(responses: readonly ModelResponseReference[], detail: string): Group[] {
   const groups: Group[] = [];
   for (const [index, response] of responses.entries()) {
     const { sequence: key, actor } = response;
@@ -38,9 +42,14 @@ export function AgentOutcomes({
       };
       groups.push(group);
     }
-    group.responses.push({ key, content: responseLauncher(response, detail, index + 1) });
+    const activity = actor?.activity;
+    group.responses.push({
+      key,
+      activity: activity ? { key: activity, name: displayName(activity) } : undefined,
+      content: responseLauncher(response, detail, index + 1),
+    });
   }
-  return h(ResponseGroups, { groups });
+  return groups;
 }
 
 function responseLauncher(

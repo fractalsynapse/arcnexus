@@ -52,7 +52,7 @@
 
 ### Changed
 
-- Show chronological groups of agent results below Architect verification evidence (#770).
+- Roll up final responses by activity below Plan and Architect verification evidence. Keep steward handoffs in order and open each numbered response in the shared dialog (#770).
 
 - Show final model responses in a shared dialog with readable field tabs and a separate JSON viewer. Distinguish milestone groups from agent attempts (#770).
 

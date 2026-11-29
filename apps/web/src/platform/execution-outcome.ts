@@ -1,9 +1,11 @@
 import { createElement as h, type PropsWithChildren } from 'react';
 import { MarkdownView, RunOutcome, type EvidenceItem } from '../../../../packages/ui/src/index.js';
 import type { VerificationProgress } from '../../../../packages/coordination/src/execution-verification.js';
+import type { ModelResponseReference } from '../../../../packages/coordination/src/execution-resources.js';
 import type { TaskOutcome } from '../../../../packages/workflow/src/services.js';
 import { useExecution } from './execution-scope.js';
 import { OutcomeLinks } from './outcome-links.js';
+import { AgentOutcomes } from './agent-outcomes.js';
 
 export interface RecordedOutcome {
   active?: boolean;
@@ -11,6 +13,7 @@ export interface RecordedOutcome {
   pull?: { url: string; state?: string } | null;
   changedPaths?: readonly string[];
   verificationProgress?: VerificationProgress;
+  agentResponses?: readonly ModelResponseReference[];
   outcome?: {
     kind?: TaskOutcome['kind'];
     summary?: string;
@@ -49,6 +52,7 @@ export function ExecutionOutcome({
       evidence: evidenceItems(phase, verificationProgress, outcome?.kind),
     },
     outcome?.reason && h(MarkdownView, { content: outcome.reason, message: true }),
+    h(AgentOutcomes, { responses: value.agentResponses }),
     children,
   );
 }

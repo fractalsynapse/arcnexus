@@ -21,6 +21,15 @@ type Route = {
   query?: readonly string[];
 };
 
+const executionReads = [
+  ...['outcome', 'metrics', 'tool-counts', 'token-history'].map((operation) => ({
+    suffix: '/' + operation,
+    operation,
+    query: [],
+  })),
+  { suffix: executionResponseRoute, operation: 'agent-response', query: ['sequence'] },
+];
+
 export const routes: readonly Route[] = [
   { path: '/settings', resource: 'project-settings', operation: 'read', query: [] },
   {
@@ -86,13 +95,6 @@ export const routes: readonly Route[] = [
   })),
   ...executionPhase.options.flatMap(executionRoutes),
   {
-    path: '/architect-executions/{execution}' + executionResponseRoute,
-    resource: executionResource('architect'),
-    operation: 'agent-response',
-    parameter: 'execution',
-    query: ['sequence'],
-  },
-  {
     path: '/architect-executions/{execution}/proposal',
     resource: executionResource('architect'),
     operation: 'proposal',
@@ -131,12 +133,11 @@ function executionRoutes(phase: ExecutionPhase): Route[] {
   return [
     { path, resource, operation: 'list', query: [], stream: 'execution-changes', phase },
     { path: path + '/current', resource, operation: 'current', query: [] },
-    ...['outcome', 'metrics', 'tool-counts', 'token-history'].map((operation) => ({
-      path: detail + '/' + operation,
+    ...executionReads.map(({ suffix, ...read }) => ({
+      path: detail + suffix,
       resource,
-      operation,
       parameter: scoped.parameter,
-      query: [],
+      ...read,
     })),
     {
       path: detail + '/context',
