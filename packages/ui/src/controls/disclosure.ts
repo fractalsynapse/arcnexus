@@ -1,5 +1,5 @@
 import { createElement as h, Fragment, useLayoutEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { FocusEvent, ReactNode, RefObject, SyntheticEvent } from 'react';
 import { Button } from './button.js';
 
 export interface DisclosureProps {
@@ -17,53 +17,23 @@ export interface DisclosureProps {
 
 /** Keep expensive or independently loaded content unmounted until the section opens. */
 export function Disclosure(props: DisclosureProps) {
-  const { label, children, collapseLabel, metadata, group, defaultOpen = false, resetOn } = props;
+  const { label, children, collapseLabel, metadata, group } = props;
   const className = props.className ?? 'arc-disclosure';
-  const [open, setOpen] = useState(defaultOpen);
-  const header = useRef<HTMLElement>(null);
-  const previous = useRef(resetOn);
-  const focused = useRef(false);
-  useLayoutEffect(() => {
-    if (previous.current === resetOn) return;
-    previous.current = resetOn;
-    setOpen(defaultOpen);
-    const summary = header.current;
-    const document = summary?.ownerDocument;
-    if (
-      !defaultOpen &&
-      focused.current &&
-      document &&
-      (document.activeElement === document.body ||
-        summary.parentElement?.contains(document.activeElement))
-    )
-      summary.focus();
-  }, [defaultOpen, resetOn]);
+  const { header, close, disclosure } = useDisclosure(props);
   const section = props.variant === 'section';
-  const close = () => {
-    setOpen(false);
-    header.current?.focus();
-  };
   const details = h(
     'details',
     {
       className: section ? className + ' arc-disclosure-section' : className,
       name: group,
-      open,
-      onToggle: (event) => setOpen(event.currentTarget.hasAttribute('open')),
-      onFocus: () => {
-        focused.current = true;
-      },
-      onBlur: ({ currentTarget, relatedTarget }) => {
-        if (
-          relatedTarget &&
-          relatedTarget !== currentTarget.ownerDocument.body &&
-          !currentTarget.contains(relatedTarget)
-        )
-          focused.current = false;
-      },
+      ...disclosure,
     },
-    h('summary', { ref: header }, section ? sectionHeader(label, metadata, open) : label),
-    open && disclosureBody({ section, children, collapseLabel, close }),
+    h(
+      'summary',
+      { ref: header },
+      section ? sectionHeader(label, metadata, disclosure.open) : label,
+    ),
+    disclosure.open && disclosureBody({ section, children, collapseLabel, close }),
   );
   return props.headerAction
     ? h(
@@ -73,6 +43,59 @@ export function Disclosure(props: DisclosureProps) {
         h('div', { className: 'arc-disclosure-header-action' }, props.headerAction),
       )
     : details;
+}
+
+function useDisclosure({ defaultOpen = false, resetOn }: DisclosureProps) {
+  const [open, setOpen] = useState(defaultOpen);
+  const header = useRef<HTMLElement>(null);
+  const focus = useDisclosureReset(defaultOpen, resetOn, setOpen, header);
+  return {
+    header,
+    close: () => {
+      setOpen(false);
+      header.current?.focus();
+    },
+    disclosure: {
+      open,
+      onToggle: (event: SyntheticEvent<HTMLDetailsElement>) => setOpen(event.currentTarget.open),
+      ...focus,
+    },
+  };
+}
+
+function useDisclosureReset(
+  defaultOpen: boolean,
+  resetOn: string | undefined,
+  setOpen: (open: boolean) => void,
+  header: RefObject<HTMLElement | null>,
+) {
+  const previous = useRef(resetOn);
+  const focused = useRef(false);
+  useLayoutEffect(() => {
+    if (previous.current === resetOn) return;
+    previous.current = resetOn;
+    setOpen(defaultOpen);
+    if (!defaultOpen && focused.current) restoreSummaryFocus(header.current);
+  }, [defaultOpen, header, resetOn, setOpen]);
+  return {
+    onFocus: () => {
+      focused.current = true;
+    },
+    onBlur: ({ currentTarget, relatedTarget }: FocusEvent<HTMLDetailsElement>) => {
+      if (
+        relatedTarget &&
+        relatedTarget !== currentTarget.ownerDocument.body &&
+        !currentTarget.contains(relatedTarget)
+      )
+        focused.current = false;
+    },
+  };
+}
+
+function restoreSummaryFocus(summary: HTMLElement | null) {
+  if (!summary) return;
+  const { activeElement, body } = summary.ownerDocument;
+  if (activeElement === body || summary.parentElement?.contains(activeElement)) summary.focus();
 }
 
 function sectionHeader(label: ReactNode, metadata: ReactNode, open: boolean) {

@@ -28,11 +28,10 @@ export function CommandPanel(dock: DockProps) {
   const [metrics, setMetrics] = useState(false);
   const collapsed = override ?? mobile;
   const body = useId();
-  const footer = useDockPosition();
   return h(
     'footer',
     {
-      ref: footer,
+      ref: useDockPosition(),
       className: 'arc-command-panel',
       'aria-label': 'Command controls',
       'data-collapsed': collapsed || undefined,
