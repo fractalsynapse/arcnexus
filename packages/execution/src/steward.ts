@@ -30,11 +30,7 @@ import {
   type StewardScope,
 } from './steward-check.js';
 import { decodeSteward, StewardResponseError, type StewardResult } from './steward-response.js';
-import {
-  retainedSupplierRepair,
-  supplierAnswerRequired,
-  supplierContext,
-} from './supplier-context.js';
+import { retainedSupplierRepair, supplierAssignment } from './supplier-context.js';
 import { stewardProgress } from './steward-progress.js';
 import { retainedTesting } from './testing-rewind.js';
 import { establishedTestingRed } from './testing-red.js';
@@ -305,7 +301,9 @@ async function stewardAssignment(
   scope: StewardScope,
   signal: AbortSignal,
 ) {
-  const finding = correctionFinding(task.history(), milestone);
+  const history = task.history();
+  const finding = correctionFinding(history, milestone);
+  const suppliers = supplierAssignment(history, milestone, scope.activity, finding);
   const failedCheck = task.pendingCheck(scope);
   const from = milestone.steps.findIndex(({ activity }) => activity === scope.activity);
   return {
@@ -313,14 +311,11 @@ async function stewardAssignment(
     approvedAssignment: approvedAssignment(task, milestone),
     ...retainedSupplierRepair(task, milestone, scope.activity),
     ...responseShape(scope.activity !== 'review' && Boolean(task.formatPreview)),
-    ...supplierContext(task.history(), milestone.id),
-    ...stewardProgress(task.history(), milestone),
+    ...suppliers,
+    ...stewardProgress(history, milestone),
     retainedTesting: retainedTesting(task, scope),
     inbox: task.inbox,
-    answerRequired:
-      task.inbox?.owner === milestone.owner ||
-      supplierAnswerRequired(task.history(), milestone, scope.activity),
-    ...(finding ? { finding } : {}),
+    answerRequired: task.inbox?.owner === milestone.owner || suppliers.answerRequired,
     failedCheck,
     correction: failedCheck ? checkRepairInstruction(task, scope, failedCheck) : undefined,
     ...(await correctionChecks(task, scope, finding, signal)),

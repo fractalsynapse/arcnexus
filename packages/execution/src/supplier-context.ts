@@ -1,6 +1,8 @@
+import { isDeepStrictEqual } from 'node:util';
 import type { ActivityCheckpoint, TaskEvent } from '../../workflow/src/index.js';
 import { supplierLinkDiagnostic, type Milestone } from '../../direction/src/index.js';
 import type { HostTask } from './index.js';
+import type { correctionFinding } from './correction.js';
 
 interface SupplierObservation {
   projectRequest?: { scope: string; kind: string; milestone?: unknown; owner?: unknown };
@@ -30,18 +32,34 @@ export function supplierContext(events: readonly TaskEvent[], milestone: string)
   };
 }
 
-/** Keep an unanswered supplier question open through the final applicable steward step. */
-export function supplierAnswerRequired(
+/** Use the scheduled request as the canonical copy of an identical originating finding. */
+export function supplierAssignment(
   events: readonly TaskEvent[],
   milestone: Milestone,
   activity: string,
+  finding: ReturnType<typeof correctionFinding>,
+) {
+  const context = supplierContext(events, milestone.id);
+  const requests = context.supplierRequests;
+  return {
+    ...context,
+    finding: requests?.some((request) => isDeepStrictEqual(request, finding)) ? undefined : finding,
+    answerRequired: supplierAnswerRequired(events, milestone, activity, requests),
+  };
+}
+
+/** Keep an unanswered supplier question open through the final applicable steward step. */
+function supplierAnswerRequired(
+  events: readonly TaskEvent[],
+  milestone: Milestone,
+  activity: string,
+  requests: ReturnType<typeof supplierContext>['supplierRequests'],
 ) {
   const last = milestone.steps.findLast(
     (step) => step.activity !== 'release' && !step.inapplicable,
   );
   if (last?.activity !== activity) return false;
-  if (!supplierContext(events, milestone.id).supplierRequests?.some(({ question }) => question))
-    return false;
+  if (!requests?.some(({ question }) => question)) return false;
   return !events.some(
     (event) =>
       'activation' in event &&

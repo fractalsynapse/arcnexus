@@ -9,6 +9,7 @@ import { Agent } from '../../../agent/src/index.js';
 import { Architecture, type TaskContext } from '../../../architecture/src/index.js';
 import { Coordination, Journal } from '../../../coordination/src/index.js';
 import { activities, type Milestone, type Plan } from '../../../direction/src/index.js';
+import type { ActivityOutcome } from '../../../workflow/src/index.js';
 import { ActivationTools } from '../../src/activation-tools.js';
 import { git } from '../../src/git.js';
 import { HostTask, steward } from '../../src/index.js';
@@ -30,7 +31,7 @@ function milestone(id: string, owner: string): Milestone {
     ],
     steps: activities.map((activity) => ({
       activity,
-      ...(activity === 'implementation'
+      ...(activity === 'implementation' || (activity === 'review' && owner === 'other')
         ? {
             checklist: [
               { id: 'work', criteria: [`${id}-criterion`], expected: 'Satisfy acceptance' },
@@ -64,14 +65,14 @@ export class ForeignHandoffScenario {
   readonly requests: ReturnType<Architecture['request']>[] = [];
   readonly checks: Array<{ id: string; status: number; log: string }> = [];
   receipt?: unknown;
-  mode: 'initial' | 'acknowledge' | 'handoff' | 'resume' = 'initial';
+  mode: 'initial' | 'acknowledge' | 'handoff' | 'review' | 'resume' = 'initial';
 
   /** Capture a committed isolated project and replace only external model and check execution. */
-  constructor(t: TestContext) {
+  constructor(t: TestContext, initialPlan = plan) {
     this.prepareSource();
     this.task = this.admit();
     Object.assign(this.task, { worktree: this.workspace, branch: '7-task', issue: '7' });
-    this.task.record({ plan });
+    this.task.record({ plan: initialPlan });
     t.mock.method(this.task, 'activate', async (...args: Parameters<HostTask['activate']>) =>
       this.reply(args[1], args[2]),
     );
@@ -153,6 +154,14 @@ export class ForeignHandoffScenario {
 
   /** Capture unique owner scopes and the exact activity grants independently of transport behavior. */
   private writeOwners(operations: string[]) {
+    const implementation = {
+      role: 'engineer',
+      profile: 'controlled',
+      instructions: ['Use mapped operations'],
+      standards: [],
+      operations,
+      verification: ['repository-types'],
+    };
     for (const [id, owns] of Object.entries({
       owner: ['fixture.txt'],
       other: ['other.txt'],
@@ -163,14 +172,8 @@ export class ForeignHandoffScenario {
         owns,
         purpose: `Maintain ${id}`,
         activities: {
-          implementation: {
-            role: 'engineer',
-            profile: 'controlled',
-            instructions: ['Use mapped operations'],
-            standards: [],
-            operations,
-            verification: ['repository-types'],
-          },
+          implementation,
+          ...(id === supplier.owner ? { review: implementation } : {}),
         },
       });
   }
@@ -224,6 +227,12 @@ export class ForeignHandoffScenario {
       await client.connect(new StreamableHTTPClientTransport(new URL(await host.start())));
       assert((await client.listTools()).tools.some(({ name }) => name === 'request-supplier'));
       await this.act(client);
+      if (this.mode === 'review')
+        return actions.finish({
+          kind: 'repair',
+          activity: 'implementation',
+          reason: 'Recheck the owned migration after review.',
+        });
       return actions.finish({ kind: 'completed', summary: diagnostic, answer: diagnostic });
     } finally {
       await client.close();
@@ -258,32 +267,33 @@ export class ForeignHandoffScenario {
     assert(!result.isError, JSON.stringify(result));
   }
 
-  /** Activate the same original criterion and activity through the public steward entry. */
-  run() {
-    return steward(
-      new Agent(this.architecture),
-      this.task,
-      requester,
-      'implementation',
-      this.signal,
-    );
+  /** Activate the selected criterion and activity through the public steward entry. */
+  run(selected = requester, activity: 'implementation' | 'review' = 'implementation') {
+    return steward(new Agent(this.architecture), this.task, selected, activity, this.signal);
   }
 
-  /** Apply the accepted supplier's checked contribution and record its complete Workflow return shape. */
-  async supply() {
-    const request = {
-      kind: 'supplier' as const,
-      requester: requester.id,
-      owner: supplier.owner,
-      milestone: supplier.id,
-      reason: `Required repository-types needs ${supplier.criteria[0]!.id}`,
-      question,
-      evidence: [],
-    };
+  /** Persist the same supplier feedback and accepted link as Workflow. */
+  schedule(outcome: Extract<ActivityOutcome, { kind: 'supplier' }>) {
+    const request = { ...outcome, requester: requester.id };
+    this.task.record({
+      activation: {
+        milestone: requester.id,
+        owner: requester.owner,
+        step: 'implementation',
+        index: 2,
+        outcome,
+      },
+    });
+    this.task.record({ feedback: request });
     this.task.record({
       plan: { ...plan, milestones: [supplier, requester] },
       supplier: { milestone: supplier.id, request },
     });
+    return request;
+  }
+
+  /** Apply the accepted supplier's checked contribution and record its complete Workflow return shape. */
+  async supply() {
     await this.editSupplier();
     const evidence = [this.task.store('supplier-result.md', answer)];
     this.task.record({
