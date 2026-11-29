@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { parse } from 'yaml';
+import type { RevisionFeedback } from '../../../direction/src/index.js';
 import type { ActivityOutcome } from '../../../workflow/src/index.js';
 import {
   ForeignHandoffScenario,
@@ -48,21 +49,64 @@ test('accepted foreign handoff retains the owned checkpoint and consumes the com
   assert.equal(outcome.question, question);
   assert.deepEqual(scenario.task.history().findLast((event) => 'plan' in event)?.plan, plan);
   scenario.assertRetained();
-  scenario.task.record({
-    activation: {
-      milestone: requester.id,
-      owner: requester.owner,
-      step: 'implementation',
-      index: 2,
-      outcome,
-    },
-  });
+  scenario.schedule(outcome);
   const evidence = await scenario.supply();
   scenario.mode = 'resume';
   assert.equal((await scenario.run()).kind, 'completed');
   assertSupplierReturn(scenario, evidence);
   scenario.assertRetained();
 });
+
+test('a newly scheduled supplier keeps one originating request through local repair and caller resumption', async (t) => {
+  const scenario = new ForeignHandoffScenario(t, { ...plan, milestones: [requester] });
+  assert.equal((await scenario.run()).kind, 'repair');
+  scenario.mode = 'handoff';
+  const handoff = await scenario.run();
+  assert(handoff.kind === 'supplier');
+  const origin = scenario.schedule(handoff);
+  assert(origin.evidence.length > 0);
+  const supplied = await assertSupplierRewind(t, scenario, origin);
+  assert.equal((await scenario.run()).kind, 'completed');
+  assert.deepEqual(renderedAssignment(scenario).supplierAnswers, [
+    {
+      supplier: supplier.id,
+      question,
+      replies: [{ step: 'implementation', answer, evidence: supplied }],
+    },
+  ]);
+  scenario.assertRetained();
+});
+
+/** Compare the supplier request after a recorded local rewind and retain its full evidence. */
+async function assertSupplierRewind(
+  t: TestContext,
+  scenario: ForeignHandoffScenario,
+  origin: Extract<RevisionFeedback, { kind: 'supplier' }>,
+) {
+  const supplied = await scenario.supply();
+  scenario.mode = 'review';
+  const reviewed = await scenario.run(supplier, 'review');
+  assert(reviewed.kind === 'repair');
+  assert.equal(reviewed.activity, 'implementation');
+  const repair = {
+    milestone: supplier.id,
+    activity: reviewed.activity,
+    reason: reviewed.reason,
+    evidence: reviewed.evidence,
+  };
+  scenario.task.record({ position: { completed: 0, activities: { [supplier.id]: 2 } }, repair });
+  scenario.mode = 'resume';
+  await scenario.run(supplier);
+  const assignment = renderedAssignment(scenario);
+  const input = scenario.requests.at(-1)!.request.input;
+  t.diagnostic(`Supplier request after rewind: ${Buffer.byteLength(input)} bytes`);
+  assert.deepEqual(assignment.supplierRequests, [origin]);
+  assert.equal(assignment.finding, undefined);
+  assert.deepEqual(assignment.localRepair, { ...repair, targetCompleted: false });
+  assert.deepEqual(scenario.task.history().find((event) => 'feedback' in event)?.feedback, origin);
+  for (const path of origin.evidence) assert(readFileSync(path).length > 0);
+  return supplied;
+}
 
 test('acknowledging unresolved foreign failure cannot complete or bypass the unchanged-failure hold', async (t) => {
   const scenario = new ForeignHandoffScenario(t);

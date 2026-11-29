@@ -73,35 +73,47 @@ with useful approved refinement and staging delivery. Main and releases remain
 separate. This checklist supersedes continuing the retained delivery against its
 known missing capabilities; retain its checkpoints and failed observations.
 
-### Deferred work
+### Reconciled implementation and deferred qualification
 
-The repository cleanup records the remaining acceptance and evidence here so the
-old tickets can close. The following work remains pending.
+- [#634](https://github.com/fractalsynapse/arcnexus/issues/634) uses the shared
+  operation category check during offline specification validation. Its
+  regression rejects a model activity's mismatch with the profile, operation,
+  category and activity in the diagnostic, then accepts the corrected mapping
+  alongside a host-only activity. Both validation paths require an actual
+  list of categories.
+- [#674](https://github.com/fractalsynapse/arcnexus/issues/674) projects the
+  originating supplier request once when the scheduled request carries the
+  same finding. The request regression follows the journal through a supplier
+  rewind and caller resumption, with the source finding, evidence paths, current
+  diagnostic, complete reply and checked edit receipt retained. Replaying run
+  102's saved request reduced it from 236,652 to 181,647 bytes with all 220 links
+  still in the supplier request. The replay used no model call and gives no new
+  inference time or token measurement.
+- [#680](https://github.com/fractalsynapse/arcnexus/issues/680) landed with
+  [#682](https://github.com/fractalsynapse/arcnexus/pull/682). Run 107 held after
+  the steward acknowledged unfinished foreign work. In run 111, Coordination
+  and CLI explicitly requested suppliers and CLI later completed implementation.
+  That run was interrupted during subsequent review repairs. Run 114 finished
+  the retained refinement implementation and verified
+  [#686](https://github.com/fractalsynapse/arcnexus/pull/686) on staging.
 
-- [#615](https://github.com/fractalsynapse/arcnexus/issues/615) requires three
-  consecutive successful live refinement rounds. Verify checkpoint and receipt
-  recovery without duplicate writes or PRs, preserve complete diagnostics and
-  answers, and record native confinement, exact staging CI, and live acceptance
-  separately. Execution-path changes restart the streak.
-- [#634](https://github.com/fractalsynapse/arcnexus/issues/634) requires offline
-  specification validation to reject the same activity and profile operation
-  category mismatch as CLI inspection. Reuse the declaration sources, preserve
-  host-only semantics, and report the component, activity, operation, and profile
-  category. The ticket records the isolated fixture and CLI result.
-- [#674](https://github.com/fractalsynapse/arcnexus/issues/674) requires
-  deduplicating supplier and correction evidence in steward requests. Keep
-  every original artifact, finding, current diagnostic, answer, receipt, and
-  authorized read available through the existing evidence indexes. Cover a
-  supplier-origin correction followed by local self-review repair and caller
-  resumption. Preserve check repair, supplier answer routing, checkpoint reuse,
-  and inspect and activation parity. Measure request composition, time, and
-  tokens before and after using the run 102 evidence in the ticket.
-- [#680](https://github.com/fractalsynapse/arcnexus/issues/680) has controlled
-  regression evidence from [#682](https://github.com/fractalsynapse/arcnexus/pull/682).
-  Live acceptance still requires a steward to correct its own required-check
-  failure or route foreign work to the accountable supplier with valid evidence
-  before claiming completion. Compare subsequent outputs and repair routes with
-  retained attempts 106 and 107, with assembled verification still required.
+The retired checkpoint variants are retained as evidence. Their product
+capabilities are represented by bounded Director revisions
+([#624](https://github.com/fractalsynapse/arcnexus/pull/624)), caller-level MCP
+recovery ([#626](https://github.com/fractalsynapse/arcnexus/pull/626)), approved
+Architect adoption ([#635](https://github.com/fractalsynapse/arcnexus/pull/635)
+and [#640](https://github.com/fractalsynapse/arcnexus/pull/640)), confined owner
+checks ([#665](https://github.com/fractalsynapse/arcnexus/pull/665)), and
+inspection and native activation parity
+([#694](https://github.com/fractalsynapse/arcnexus/pull/694)). The delivered web
+frame, project and capacity-provider controls, Plan, Architect, and ownership
+audit supersede the earlier preview components and competing audit drafts.
+
+The architect deferred the three consecutive live refinement rounds under
+[#615](https://github.com/fractalsynapse/arcnexus/issues/615). That acceptance
+still requires useful staging delivery, checkpoint and receipt recovery without
+duplicate writes or PRs, complete diagnostics and answers, and separate native,
+hosted CI and live evidence. Execution-path changes restart the streak.
 
 ## Observed problem and desired behavior
 

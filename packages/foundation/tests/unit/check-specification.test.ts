@@ -11,6 +11,12 @@ import { fileURLToPath } from 'node:url';
 export const suite = { owner: 'foundation', level: 'unit', tags: ['regression'] } as const;
 
 const checker = fileURLToPath(new URL('../../scripts/check-specification.js', import.meta.url));
+const inspect = {
+  role: 'inspector',
+  instructions: ['Inspect the fixture.'],
+  operations: [],
+  standards: [],
+};
 
 test('the specification check rejects tracked JavaScript before validating the catalog', (t) => {
   const cwd = mkdtempSync(join(tmpdir(), 'arcnexus-specification-'));
@@ -58,24 +64,13 @@ class SpecificationFixture {
 
   /** Declare host activities so ownership validation can proceed through the real catalog checks. */
   private component(id: string, owns: string[]): void {
-    this.write(
-      `.arc/architecture/components/${id}.yaml`,
-      stringify({
-        id,
-        kind: id === 'project' ? 'project' : 'plugin',
-        purpose: `Fixture ${id} owner.`,
-        owns,
-        activities: {
-          inspect: {
-            executor: 'host',
-            role: 'inspector',
-            instructions: ['Inspect the fixture.'],
-            operations: [],
-            standards: [],
-          },
-        },
-      }),
-    );
+    this.definition('components', {
+      id,
+      kind: id === 'project' ? 'project' : 'plugin',
+      purpose: `Fixture ${id} owner.`,
+      owns,
+      activities: { inspect: { ...inspect, executor: 'host' } },
+    });
   }
 
   /** Register real contract bytes and a local documentation link for the valid control. */
@@ -100,6 +95,28 @@ class SpecificationFixture {
         ],
       }),
     );
+  }
+
+  /** Bind the same operation in a model activity and a host-only activity. */
+  bindOperation(categories: string | readonly string[]): void {
+    this.definition('operations', { id: 'read-fixture', category: 'project-tool', tool: 'read' });
+    this.definition('execution-profiles', { id: 'fixture', operationCategories: categories });
+    const activity = { ...inspect, operations: ['read-fixture'] };
+    this.definition('components', {
+      id: 'project',
+      kind: 'project',
+      owns: ['.arc', 'docs'],
+      activities: {
+        inspect: { ...activity, executor: 'host' },
+        planning: { ...activity, profile: 'fixture' },
+      },
+    });
+    this.track();
+  }
+
+  /** Write a catalog entry at the path corresponding to its declared identity. */
+  private definition(section: string, item: { id: string } & Record<string, unknown>) {
+    this.write(`.arc/architecture/${section}/${item.id}.yaml`, stringify(item));
   }
 
   /** Author fixture bytes explicitly; callers track them before invoking the checker. */
@@ -166,6 +183,31 @@ test('uniquely owned tracked specifications pass the real checker without source
   const result = fixture.run();
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /Specification checks passed/);
+});
+
+test('offline validation rejects the operation/profile mismatch without requiring a host profile', (t) => {
+  const fixture = new SpecificationFixture(t);
+  fixture.bindOperation(['build']);
+  const invalid = fixture.run();
+  assert.equal(invalid.status, 1, invalid.stdout);
+  assert.match(
+    invalid.stderr,
+    /project\/planning: Operation read-fixture is outside profile fixture categories \(project-tool\)/,
+  );
+  fixture.bindOperation(['project-tool']);
+  const valid = fixture.run();
+  assert.equal(valid.status, 0, valid.stderr);
+});
+
+test('an operation category requires a list and cannot match text inside a profile scalar', (t) => {
+  const fixture = new SpecificationFixture(t);
+  fixture.bindOperation('not-project-tool');
+  const invalid = fixture.run();
+  assert.equal(invalid.status, 1, invalid.stdout);
+  assert.match(
+    invalid.stderr,
+    /project\/planning: profile fixture operationCategories must be a list of category strings/,
+  );
 });
 
 test('specification collisions identify every conflicting component on each affected path', (t) => {

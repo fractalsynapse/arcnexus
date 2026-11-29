@@ -144,6 +144,9 @@
 
 ### Fixed
 
+- Reject operation/profile category mismatches during offline specification checks and report the affected activity (#634).
+- Include an originating supplier request once in steward context, preserving its evidence and the caller's later reply (#674).
+
 - Show readable GitHub issue creation errors in historical timeline entries using the shared message renderer (#767).
 
 - Render Plan outcomes, timeline messages, and clarifications in Markdown with short GitHub commit links (#764).
