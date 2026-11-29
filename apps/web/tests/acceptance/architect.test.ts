@@ -76,12 +76,17 @@ async function verifySupplierFlow(page: Page) {
   assert.equal(await detail.getByText(/^Testing · Attempt 3$/).count(), 0);
   await page.getByRole('button', { name: /Execution → Cli App/ }).click();
   await detail.getByText('The corrected fixture is available.', { exact: true }).waitFor();
+  await page.getByRole('button', { name: /Cli App → Verification → Cli App/ }).click();
+  await detail.getByText('The prior check is reusable.', { exact: true }).waitFor();
+  await detail.getByText('Prior Check', { exact: true }).waitFor();
 }
 
+const priorSupplier = { id: 'prior-check', owner: 'verification' };
 const supplierPlan = {
   milestones: [
     { id: 'cli-work', owner: 'cli-app' },
     { id: 'native-fixture', owner: 'execution' },
+    priorSupplier,
   ],
 };
 
@@ -103,6 +108,27 @@ const supplierAttempts = [
   ),
 ];
 
+const priorCheckFrames = [
+  ...fixtureAttempt(
+    'prior',
+    'Saved evidence from the earlier check.',
+    'completed',
+    'The prior check is reusable.',
+    priorSupplier,
+  ),
+  {
+    plan: supplierPlan,
+    supplier: {
+      milestone: priorSupplier.id,
+      request: {
+        owner: priorSupplier.owner,
+        requester: 'cli-work',
+        reason: 'Reuse the previous check.',
+      },
+    },
+  },
+];
+
 function supplierRepairFeed() {
   const merge = { outcome: { kind: 'merged', commit: project.revision } };
   const observations = [
@@ -118,6 +144,7 @@ function supplierRepairFeed() {
     },
     { nativeFinished: { activation: 'direction' } },
     { plan: supplierPlan },
+    ...priorCheckFrames,
     { plan: supplierPlan, supplier: supplierLink },
     ...supplierAttempts,
     merge,
@@ -134,10 +161,16 @@ function fixtureRepair(reason: string) {
   return { repair: { milestone: supplierLink.milestone, activity: 'testing', reason } };
 }
 
-function fixtureAttempt(activation: string, text: string, kind: string, answer?: string) {
-  const component = 'execution';
+function fixtureAttempt(
+  activation: string,
+  text: string,
+  kind: string,
+  answer?: string,
+  supplier = { id: supplierLink.milestone, owner: supplierLink.request.owner },
+) {
+  const component = supplier.owner;
   const activity = 'testing';
-  const milestone = 'native-fixture';
+  const milestone = supplier.id;
   return [
     { nativeStarted: { activation, component, activity, milestone, role: 'steward' } },
     { nativeEvent: { activation, event: { item: { type: 'agent_message', text } } } },

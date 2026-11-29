@@ -39,12 +39,14 @@ export function runHandoffs(frames: readonly TimelineFrame[]) {
 type Route = Omit<RecordedHandoff, keyof ObservationPosition>;
 type Worker = { id: string; actor: NonNullable<RunObservation['nativeStarted']> };
 type Supplier = NonNullable<RunObservation['supplier']>;
+type SupplierAnswer = { id: string; answer: string };
 
 /** Keep attribution and route windows with the task that survives activity resumes. */
 class TaskRoutes {
   private readonly owners = new Map<string, string>();
   private readonly requests = new Map<string, Worker>();
   private readonly suppliers = new Map<string, Supplier>();
+  private readonly answers = new Map<string, SupplierAnswer[]>();
   private readonly open = new Map<string, RecordedHandoff>();
   private worker?: Worker;
 
@@ -61,7 +63,7 @@ class TaskRoutes {
     if (projectRequest?.scope && previous && projectRequest.kind === 'supplier')
       this.requests.set(projectRequest.scope, previous);
     return (
-      this.reply(record, previous) ??
+      this.reply(record, id, previous) ??
       handoff(record, this.owners) ??
       actorHandoff(record, id, previous)
     );
@@ -77,20 +79,58 @@ class TaskRoutes {
   }
 
   /** Connect recorded answers to their caller and preserve their reply text. */
-  private reply({ projectReply, activation }: RunObservation, worker?: Worker): Route | undefined {
+  private reply(
+    { projectReply, activation, supplier: link }: RunObservation,
+    id: string,
+    worker?: Worker,
+  ): Route | undefined {
     if (projectReply) {
       const caller = this.requests.get(projectReply.scope);
       const component = caller?.actor.component ?? 'architecture';
       return answerRoute(projectReply.owner, component, projectReply.answer);
     }
+    const retained = link && this.answers.get(link.milestone);
+    if (link && retained?.length) return this.retainedReply(link, retained);
     const supplier = activation && this.suppliers.get(activation.milestone);
-    const outcome = activation?.outcome;
-    if (!supplier || outcome?.kind !== 'completed' || !outcome.answer) return;
+    const answer = this.rememberAnswer(activation, id, worker);
+    if (!supplier || !answer) return;
     const { requester, owner } = supplier.request;
     return {
-      ...answerRoute(owner, this.owners.get(requester) ?? requester, outcome.answer),
+      ...answerRoute(owner, this.owners.get(requester) ?? requester, answer.answer),
       milestones: [requester],
-      activityIDs: worker?.actor.component === owner ? [worker.id] : undefined,
+      activityIDs: [answer.id],
+    };
+  }
+
+  /** Preserve earlier answers so a new link to completed work resolves immediately. */
+  private rememberAnswer(activation: RunObservation['activation'], id: string, worker?: Worker) {
+    if (!activation) return;
+    const { owner, step, milestone, outcome } = activation;
+    if (outcome?.kind !== 'completed' || !outcome.answer) return;
+    const source =
+      worker?.actor.component === owner && worker.actor.activity === step ? worker.id : id;
+    const reply = { id: source, answer: outcome.answer };
+    const answers = this.answers.get(milestone) ?? [];
+    answers.push(reply);
+    this.answers.set(milestone, answers);
+    return reply;
+  }
+
+  /** A retained answer is available at the same recorded event as the accepted request. */
+  private retainedReply(link: Supplier, answers: readonly SupplierAnswer[]): Route {
+    const route = supplierRoute(link, this.owners);
+    const caller = this.owners.get(link.request.requester) ?? link.request.requester;
+    return {
+      ...route,
+      title: route.title + ' → ' + actorName(caller),
+      reason: [
+        route.reason,
+        '### Retained supplier replies',
+        ...answers.map(({ answer }) => answer),
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
+      activityIDs: answers.map(({ id }) => id),
     };
   }
 }
@@ -185,7 +225,7 @@ function supplierRoute(
 ): Route {
   const requester = owners.get(request.requester) ?? request.requester;
   return {
-    title: displayName(requester) + ' → ' + displayName(request.owner),
+    title: actorName(requester) + ' → ' + actorName(request.owner),
     role: 'director',
     slot: JSON.stringify(['supplier', milestone]),
     milestones: [milestone, request.requester],
