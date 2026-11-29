@@ -14,6 +14,7 @@ const fileEntry = z.strictObject({
 });
 export const fileSummaries = z.strictObject({
   revision: z.string(),
+  root: z.string().optional(),
   entries: z.array(fileEntry),
 });
 export const fileDocument = z.strictObject({

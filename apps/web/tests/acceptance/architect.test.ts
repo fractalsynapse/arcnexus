@@ -50,9 +50,16 @@ test('Architect traces a supplier repair and keeps both receipts in Audit', asyn
   await page.goto(new URL('/architect/', application.url).href);
   const log = page.getByRole('log', { name: 'Architecture events' });
   await log.getByText('Native Fixture', { exact: true }).click();
-  await log.getByText('Testing · Attempt 2', { exact: true }).click();
+  await log.getByText('Testing · Attempt 3', { exact: true }).click();
   await log.getByText('The fixture passed after repair.', { exact: true }).waitFor();
   assert.equal(await log.getByText('merged', { exact: true }).count(), 1);
+  await verifySupplierFlow(page);
+  await page.getByRole('tab', { name: 'Audit', exact: true }).click();
+  assert.equal(await log.getByText('merged', { exact: true }).count(), 2);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+});
+
+async function verifySupplierFlow(page: Page) {
   await page.getByRole('tab', { name: 'Flow', exact: true }).click();
   await page.getByRole('button', { name: /Architect → Director/ }).click();
   const detail = page.getByRole('region', { name: 'Selected handoff' });
@@ -60,10 +67,16 @@ test('Architect traces a supplier repair and keeps both receipts in Audit', asyn
   await page.getByRole('button', { name: /Cli App → Execution/ }).click();
   await detail.getByText(supplierLink.request.reason, { exact: true }).waitFor();
   await detail.getByText('Native Fixture', { exact: true }).waitFor();
-  await page.getByRole('tab', { name: 'Audit', exact: true }).click();
-  assert.equal(await log.getByText('merged', { exact: true }).count(), 2);
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-});
+  await page
+    .getByRole('button', { name: /Execution → Testing/ })
+    .first()
+    .click();
+  await detail.getByText('Native Fixture', { exact: true }).click();
+  await detail.getByText('Testing · Attempt 2', { exact: true }).waitFor();
+  assert.equal(await detail.getByText(/^Testing · Attempt 3$/).count(), 0);
+  await page.getByRole('button', { name: /Execution → Cli App/ }).click();
+  await detail.getByText('The corrected fixture is available.', { exact: true }).waitFor();
+}
 
 const supplierPlan = {
   milestones: [
@@ -76,6 +89,19 @@ const supplierLink = {
   milestone: 'native-fixture',
   request: { owner: 'execution', requester: 'cli-work', reason: 'CLI needs the native fixture.' },
 };
+
+const supplierAttempts = [
+  ...fixtureAttempt('first', 'The fixture needs a repair.', 'repair'),
+  fixtureRepair('Fix the configuration.'),
+  ...fixtureAttempt('retry', 'The fixture needs another repair.', 'repair'),
+  fixtureRepair('Fix the assertion.'),
+  ...fixtureAttempt(
+    'final',
+    'The fixture passed after repair.',
+    'completed',
+    'The corrected fixture is available.',
+  ),
+];
 
 function supplierRepairFeed() {
   const merge = { outcome: { kind: 'merged', commit: project.revision } };
@@ -93,8 +119,7 @@ function supplierRepairFeed() {
     { nativeFinished: { activation: 'direction' } },
     { plan: supplierPlan },
     { plan: supplierPlan, supplier: supplierLink },
-    ...fixtureAttempt('first', 'The fixture needs a repair.', 'repair'),
-    ...fixtureAttempt('retry', 'The fixture passed after repair.', 'completed'),
+    ...supplierAttempts,
     merge,
     merge,
   ];
@@ -105,7 +130,11 @@ function supplierRepairFeed() {
   );
 }
 
-function fixtureAttempt(activation: string, text: string, kind: string) {
+function fixtureRepair(reason: string) {
+  return { repair: { milestone: supplierLink.milestone, activity: 'testing', reason } };
+}
+
+function fixtureAttempt(activation: string, text: string, kind: string, answer?: string) {
   const component = 'execution';
   const activity = 'testing';
   const milestone = 'native-fixture';
@@ -113,7 +142,7 @@ function fixtureAttempt(activation: string, text: string, kind: string) {
     { nativeStarted: { activation, component, activity, milestone, role: 'steward' } },
     { nativeEvent: { activation, event: { item: { type: 'agent_message', text } } } },
     { nativeFinished: { activation, durationMs: 1250 } },
-    { activation: { owner: component, step: activity, milestone, outcome: { kind } } },
+    { activation: { owner: component, step: activity, milestone, outcome: { kind, answer } } },
   ];
 }
 

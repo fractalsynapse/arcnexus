@@ -26,9 +26,15 @@ const report = {
   sources: [{ path: 'docs/charter.md', quote: 'Captured charter excerpt.' }],
 };
 
+const plannerStarted = {
+  activation: 'planner-capture',
+  component: 'planner',
+  activity: 'planning',
+};
+
 test('Plan exposes the nested timeline, Flow, and a complete downloadable Audit', async (t) => {
   const opening =
-    messageFrame(1) +
+    messageFrame(1, 201, { nativeStarted: plannerStarted }) +
     messageFrame(2, undefined, { message: undefined, operation: { name: 'list-files' } }) +
     reviewerFrames() +
     messageFrame(5, 201, { message: undefined, unusual: { retained: true } });
@@ -47,7 +53,7 @@ test('Plan exposes the nested timeline, Flow, and a complete downloadable Audit'
   );
   assert.equal(await log.getByText('list-files', { exact: true }).count(), 0);
   await tabs.getByRole('tab', { name: 'Flow' }).click();
-  await page.getByText('No recorded handoffs.', { exact: true }).waitFor();
+  await page.getByRole('button', { name: /Planner → Reviewer/ }).waitFor();
   await tabs.getByRole('tab', { name: 'Audit' }).click();
   await log.getByText('Reviewer · Assessment', { exact: true }).waitFor();
   await log.getByText('1 operation', { exact: true }).click();

@@ -15,17 +15,16 @@ export function RunActivityList({
   scope: RunViewScope;
   activities: readonly RunActivity[];
 }) {
-  const attempts = new Map<string, number>();
   return h(
     'div',
     { className: 'arc-run-list' },
-    groups(activities).map((group) => milestoneCard(group, scope, attempts)),
+    groups(activities).map((group) => milestoneCard(group, scope)),
   );
 }
 
-function milestoneCard(group: ActivityGroup, scope: RunViewScope, attempts: Map<string, number>) {
+function milestoneCard(group: ActivityGroup, scope: RunViewScope) {
   const first = group.rows[0]!;
-  const cards = group.rows.map((row) => activityCard(row, scope, attempts));
+  const cards = group.rows.map((row) => activityCard(row, scope));
   if (!group.milestone) return cards;
   return h(
     RunCard,
@@ -54,19 +53,12 @@ function groups(activities: readonly RunActivity[]) {
   return ordered;
 }
 
-function activityCard(row: RunActivity, scope: RunViewScope, attempts: Map<string, number>) {
+function activityCard(row: RunActivity, scope: RunViewScope) {
   const entries = row.entries.map((entry) =>
     h(EventEntry, { key: entry.key, ...scope, entry, role: row.role }),
   );
   if (!row.state || !row.actor) return entries;
-  const key = JSON.stringify([
-    row.taskID ?? row.scope,
-    row.milestone,
-    row.actor.component,
-    row.actor.activity,
-  ]);
-  const attempt = (attempts.get(key) ?? 0) + 1;
-  attempts.set(key, attempt);
+  const attempt = row.attempt ?? 1;
   return h(
     RunCard,
     {

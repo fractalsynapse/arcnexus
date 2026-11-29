@@ -9,7 +9,8 @@ import {
   standardDocumentsResource,
   type ArchitectureFamily,
 } from './file-draft.js';
-import { catalogRoot, definitionPath, type Capture } from './catalog.js';
+import { catalogDirectory } from './catalog-paths.js';
+import { definitionPath, type Capture } from './catalog.js';
 
 import {
   standardDocumentOwner,
@@ -46,7 +47,11 @@ function operations(resolve: Resolve, family: ArchitectureFamily) {
   return {
     list: dataOperation(fileListInput, fileSummaries, async (scope, { revision, search }) => {
       const capture = await openCapture(resolve, scope, revision);
-      return { revision: capture.source.revision, entries: entries(capture, family, search) };
+      return {
+        revision: capture.source.revision,
+        root: catalogDirectory(family),
+        entries: entries(capture, family, search),
+      };
     }),
     ...fileReads(async (scope, { revision, id }) => {
       const capture = await openCapture(resolve, scope, revision);
@@ -112,7 +117,7 @@ function standardExcerpt(content: string) {
 
 function entries(capture: Capture, family: ArchitectureFamily, search?: string) {
   const query = search?.trim().toLowerCase();
-  const dates = capture.source.fileDates?.(catalogRoot + '/' + family);
+  const dates = capture.source.fileDates?.(catalogDirectory(family));
   return Object.keys(collection(capture, family)).flatMap((id) => {
     const path = definitionPath(family, id);
     if (

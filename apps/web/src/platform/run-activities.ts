@@ -14,6 +14,7 @@ export interface RunActivity extends ObservationPosition {
   milestone?: string;
   state?: RunState;
   durationMs?: number;
+  attempt?: number;
   entries: TimelineEntry[];
 }
 
@@ -24,7 +25,19 @@ export function runActivities(
 ) {
   const activities = new RunActivities();
   for (const frame of frames) activities.apply(frame, entries.get(frame.sequence));
+  numberAttempts(activities.rows);
   return activities.rows;
+}
+
+function numberAttempts(rows: RunActivity[]) {
+  const attempts = new Map<string, number>();
+  for (const row of rows) {
+    if (!row.actor || !row.state) continue;
+    const { component, activity } = row.actor;
+    const key = JSON.stringify([row.taskID ?? row.scope, row.milestone, component, activity]);
+    row.attempt = (attempts.get(key) ?? 0) + 1;
+    attempts.set(key, row.attempt);
+  }
 }
 
 /** Track independent activations and compact receipt identity for one recorded run. */

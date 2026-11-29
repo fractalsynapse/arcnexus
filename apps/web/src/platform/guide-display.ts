@@ -47,7 +47,7 @@ export function GuideDisplay() {
           entries: visibleGuides(entries, filter, changed),
           kind: filter.kind,
           heading,
-          root: guideRoot(filter.kind, entries[0]),
+          root: files.value.root ?? guideRoot(filter.kind, entries[0]),
           filter: filterKey(filter),
           project: project.id,
           revision: historical ? files.value.revision : undefined,

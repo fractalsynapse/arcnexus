@@ -26,6 +26,14 @@ export interface RunObservation {
   repair?: ActivityRepair;
   activation?: ActivityCheckpoint;
   architectureDelivery?: string;
+  projectRequest?: {
+    scope?: string;
+    kind: string;
+    owner?: string;
+    question?: string;
+    reason?: string;
+  };
+  projectReply?: { scope: string; owner: string; answer: string };
   outcome?: { kind?: string; commit?: string; evidence?: string[] };
 }
 
@@ -53,7 +61,15 @@ export function actorRole(actor?: ActivityAttribution & { role?: string }): RunR
   if (!actor) return 'host';
   if (actor.role === 'director' || actor.role === 'reviewer') return actor.role;
   if (actor.role) return 'steward';
-  if (actor.component === 'direction' || actor.component === 'director') return 'director';
-  if (actor.component === 'reviewer' || actor.component === 'verification') return 'reviewer';
+  if (
+    actor.activity === 'planning' &&
+    (actor.component === 'direction' || actor.component === 'director')
+  )
+    return 'director';
+  if (
+    actor.activity === 'assessment' &&
+    (actor.component === 'reviewer' || actor.component === 'verification')
+  )
+    return 'reviewer';
   return 'steward';
 }

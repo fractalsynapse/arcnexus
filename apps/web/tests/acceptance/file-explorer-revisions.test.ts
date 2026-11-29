@@ -77,6 +77,9 @@ test('a mobile Plan explorer expands real directories and search reveals nested 
   await page.getByRole('searchbox', { name: 'Search' }).fill('nested');
   await page.getByRole('link', { name: 'nested-goal', exact: true }).waitFor();
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.getByRole('searchbox', { name: 'Search' }).fill('missing');
+  await page.getByText('No files match these filters.', { exact: true }).waitFor();
+  await page.getByText('guides/goals', { exact: true }).waitFor();
 });
 
 function nestedFile(route: Route) {
@@ -87,7 +90,10 @@ function nestedFile(route: Route) {
     category: 'architecture/adoption',
     name: 'Nested goal',
   };
-  return route.fulfill({ json: { revision: latest, entries: [entry] } });
+  const search = new URL(route.request().url()).searchParams.get('search');
+  return route.fulfill({
+    json: { revision: latest, root: 'guides/goals', entries: search === 'missing' ? [] : [entry] },
+  });
 }
 
 function revisionData(route: Route) {
