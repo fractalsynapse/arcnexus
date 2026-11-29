@@ -1,0 +1,93 @@
+import { createElement as h } from 'react';
+import { elapsedTime, RunCard, type RunState } from '../../../../packages/ui/src/index.js';
+import { EventEntry } from './event-entry.js';
+import { displayName } from './display-name.js';
+import type { RunActivity } from './run-activities.js';
+import type { RunViewScope } from './event-timeline.js';
+
+type ActivityGroup = { id: string; rows: RunActivity[]; milestone?: string; scope: string };
+
+/** Preserve chronological ordering when a milestone's attempts are interrupted by host work. */
+export function RunActivityList({
+  scope,
+  activities,
+}: {
+  scope: RunViewScope;
+  activities: readonly RunActivity[];
+}) {
+  const attempts = new Map<string, number>();
+  return h(
+    'div',
+    { className: 'arc-run-list' },
+    groups(activities).map((group) => milestoneCard(group, scope, attempts)),
+  );
+}
+
+function milestoneCard(group: ActivityGroup, scope: RunViewScope, attempts: Map<string, number>) {
+  const first = group.rows[0]!;
+  const cards = group.rows.map((row) => activityCard(row, scope, attempts));
+  if (!group.milestone) return cards;
+  return h(
+    RunCard,
+    {
+      key: group.id,
+      title: displayName(group.milestone),
+      role: first.role,
+      name: first.actor && displayName(first.actor.component),
+      timestamp: first.timestamp,
+      details: group.rows.length + (group.rows.length === 1 ? ' activity' : ' activities'),
+      state: status(group.rows.at(-1)?.state, scope.active),
+      defaultOpen: group.rows.some(({ state }) => state === 'Running' || state === 'Waiting'),
+    },
+    h('div', { className: 'arc-run-list' }, cards),
+  );
+}
+
+function groups(activities: readonly RunActivity[]) {
+  const ordered: ActivityGroup[] = [];
+  for (const row of activities) {
+    const previous = ordered.at(-1);
+    if (row.milestone && previous?.milestone === row.milestone && previous.scope === row.scope) {
+      previous.rows.push(row);
+    } else ordered.push({ id: row.id, rows: [row], milestone: row.milestone, scope: row.scope });
+  }
+  return ordered;
+}
+
+function activityCard(row: RunActivity, scope: RunViewScope, attempts: Map<string, number>) {
+  const entries = row.entries.map((entry) =>
+    h(EventEntry, { key: entry.key, ...scope, entry, role: row.role }),
+  );
+  if (!row.state || !row.actor) return entries;
+  const key = JSON.stringify([
+    row.taskID ?? row.scope,
+    row.milestone,
+    row.actor.component,
+    row.actor.activity,
+  ]);
+  const attempt = (attempts.get(key) ?? 0) + 1;
+  attempts.set(key, attempt);
+  return h(
+    RunCard,
+    {
+      key: row.id,
+      title: displayName(row.actor.activity) + (attempt > 1 ? ' · Attempt ' + attempt : ''),
+      role: row.role,
+      name: displayName(row.actor.component),
+      timestamp: row.timestamp,
+      state: status(row.state, scope.active),
+      details: activityDetails(row.durationMs, entries.length),
+      defaultOpen: row.state === 'Running' || row.state === 'Waiting',
+    },
+    entries.length ? h('div', { className: 'arc-run-list' }, entries) : undefined,
+  );
+}
+
+function activityDetails(duration: number | undefined, events: number) {
+  const count = events + (events === 1 ? ' event' : ' events');
+  return duration === undefined ? count : elapsedTime(duration) + ' · ' + count;
+}
+
+function status(state: RunState | undefined, active: boolean) {
+  return state === 'Running' && !active ? 'Interrupted' : state;
+}

@@ -4,6 +4,7 @@ import type { GatewayClient } from './gateway-client.js';
 export interface TimelineFrame {
   sequence: string;
   run?: number;
+  parent?: number;
   taskID?: string;
   timestamp: string | null;
   observation: unknown;

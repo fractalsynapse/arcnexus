@@ -93,6 +93,19 @@ export function guideRelativePath({ path, category }: Guide) {
   return category ? `${category}/${filename}` : filename;
 }
 
+/** Recover the configured family root from the retained repository path. */
+export function guideRoot(kind: FileFamily, entry?: Guide) {
+  const relative = entry && (entry.category?.split('/').length ?? 0) + 1;
+  const recorded =
+    entry &&
+    entry.path
+      .split('/')
+      .slice(0, -(relative || 1))
+      .join('/');
+  const prefix = kind === 'goals' || kind === 'objectives' ? '.arc/' : '.arc/architecture/';
+  return recorded || prefix + kind;
+}
+
 /** Present the file name while links retain the guide's stable record ID. */
 export function guideName({ path, name }: Guide) {
   const basename = guideStem(path);

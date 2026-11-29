@@ -76,17 +76,23 @@ class TimelineProjection {
   private readonly messages = new Map<string, TimelineEntry>();
   private readonly activations = new Map<string, ActivityAttribution>();
   private count = 0;
+  private start = 0;
   private retainedDrafts?: { title: string }[];
   private readonly window = new AttemptWindow();
 
   /** Process every new observation once, retaining its display position. */
   update(frames: readonly TimelineFrame[], execution?: string, expected?: string) {
-    for (const frame of frames.slice(this.count)) {
-      if (this.window.advance(frame, execution)) this.reset();
+    for (; this.count < frames.length; this.count++) {
+      const frame = frames[this.count]!;
+      if (this.window.advance(frame, execution)) {
+        this.reset();
+        this.start = this.count;
+      }
       this.append(frame);
     }
-    this.count = frames.length;
-    return this.window.includes(expected) ? this.entries : [];
+    return this.window.includes(expected)
+      ? { entries: this.entries, frames: frames.slice(this.start) }
+      : { entries: [], frames: [] };
   }
 
   /** Reset after a completed attempt and preserve context across an approval pause. */
@@ -233,6 +239,15 @@ function retainedMessage(drafts: { title: string }[]) {
 const projections = new WeakMap<readonly TimelineFrame[], TimelineProjection>();
 
 export function groupTimeline(
+  frames: readonly TimelineFrame[],
+  execution?: string,
+  expected?: string,
+) {
+  return projectTimeline(frames, execution, expected).entries;
+}
+
+/** Scope the compact projection and the complete ordered audit to the same selected attempt. */
+export function projectTimeline(
   frames: readonly TimelineFrame[],
   execution?: string,
   expected?: string,

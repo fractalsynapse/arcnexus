@@ -1,0 +1,65 @@
+.arc-file-tree {
+  display: grid;
+  gap: 5px;
+  min-inline-size: 0;
+}
+.arc-file-tree > header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  padding-block: 6px;
+  border-block: 1px solid var(--line);
+}
+.arc-file-tree > header code,
+.arc-file-folder > span {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.arc-file-tree > header small {
+  margin-inline-start: auto;
+}
+.arc-file-branches {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-inline-size: 0;
+}
+.arc-file-branches .arc-file-branches {
+  margin-inline-start: min(10px, 2%);
+  padding-inline-start: min(6px, 2%);
+  border-inline-start: 1px solid var(--line);
+}
+.arc-file-folder {
+  display: flex;
+  min-block-size: 38px;
+  inline-size: 100%;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  text-align: start;
+}
+.arc-file-folder:hover {
+  background: var(--quiet);
+}
+.arc-file-folder svg {
+  flex: none;
+}
+.arc-file-folder[aria-expanded='false'] svg:first-child {
+  transform: rotate(-90deg);
+}
+.arc-file-tree small {
+  color: var(--muted);
+}
+.arc-file-tree .arc-file-changed {
+  color: var(--link);
+}
+@media (pointer: coarse) {
+  .arc-file-folder {
+    min-block-size: 44px;
+  }
+}

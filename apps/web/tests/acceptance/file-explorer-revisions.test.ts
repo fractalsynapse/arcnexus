@@ -61,6 +61,35 @@ test('a historical Architect run opens its delivered snapshot', async (t) => {
   assert.equal(await page.getByRole('checkbox', { name: 'Edit', exact: true }).isDisabled(), true);
 });
 
+test('a mobile Plan explorer expands real directories and search reveals nested results', async (t) => {
+  const { application, page } = await browserPage(t);
+  await page.setViewportSize({ width: 360, height: 820 });
+  await responses(page);
+  await page.route('**/api/projects/' + project.id + '/goals?**', nestedFile);
+  await page.goto(new URL('/plan/', application.url).href);
+  await page.getByText('guides/goals', { exact: true }).waitFor();
+  const folder = page.getByText('architecture', { exact: true });
+  await folder.click();
+  await page.getByText('adoption', { exact: true }).click();
+  await page.getByRole('link', { name: 'nested-goal', exact: true }).waitFor();
+  await folder.click();
+  assert.equal(await page.getByRole('link', { name: 'nested-goal', exact: true }).count(), 0);
+  await page.getByRole('searchbox', { name: 'Search' }).fill('nested');
+  await page.getByRole('link', { name: 'nested-goal', exact: true }).waitFor();
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+});
+
+function nestedFile(route: Route) {
+  const entry = {
+    ...fixtureGoal,
+    id: 'nested-goal',
+    path: 'guides/goals/architecture/adoption/nested-goal.md',
+    category: 'architecture/adoption',
+    name: 'Nested goal',
+  };
+  return route.fulfill({ json: { revision: latest, entries: [entry] } });
+}
+
 function revisionData(route: Route) {
   const { pathname, searchParams } = new URL(route.request().url());
   const scoped = pathname.split('/').slice(4);

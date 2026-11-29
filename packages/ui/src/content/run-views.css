@@ -1,0 +1,157 @@
+.arc-run-card,
+.arc-run-actor {
+  --run-role-seed: var(--muted);
+  --run-role: color-mix(in srgb, var(--ink), var(--run-role-seed) 68%);
+}
+[data-run-role='director'] {
+  --run-role-seed: light-dark(#6036a6, #c4abff);
+}
+[data-run-role='steward'] {
+  --run-role-seed: light-dark(#165ba3, #9acbff);
+}
+[data-run-role='reviewer'] {
+  --run-role-seed: light-dark(#875012, #ffce93);
+}
+[data-run-role='human'] {
+  --run-role-seed: light-dark(#216247, #a0e2c5);
+}
+.arc-run-actor {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--run-role);
+}
+.arc-run-actor svg {
+  flex: none;
+}
+.arc-run-card {
+  min-inline-size: 0;
+  border: 1px solid var(--line);
+  border-inline-start: 2px solid color-mix(in srgb, var(--line), var(--run-role) 46%);
+  border-radius: 8px;
+  background: var(--quiet);
+  overflow-wrap: anywhere;
+}
+.arc-run-card > .arc-disclosure {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+.arc-run-card > .arc-disclosure > summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  list-style: none;
+  padding: 7px 9px;
+}
+.arc-run-card > .arc-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+.arc-run-card > .arc-disclosure > summary > svg {
+  flex: none;
+  color: var(--muted);
+}
+.arc-run-card > .arc-disclosure:not([open]) > summary > svg {
+  transform: rotate(-90deg);
+}
+.arc-run-card > .arc-disclosure[open] > :not(summary) {
+  margin: 0 8px 8px;
+}
+.arc-run-card-label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+  flex: 1;
+}
+.arc-run-card > .arc-run-card-label {
+  padding: 7px 9px;
+}
+.arc-run-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 8px;
+  font-size: var(--font-label);
+  color: var(--muted);
+}
+.arc-run-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: start;
+  border-radius: 99rem;
+  padding: 1px 6px;
+  font-size: var(--font-label);
+  color: color-mix(in srgb, var(--ink), var(--run-state, var(--muted)) 64%);
+  background: color-mix(in srgb, var(--paper), var(--run-state, var(--muted)) 13%);
+}
+[data-run-state='Passed'] {
+  --run-state: light-dark(#226844, #a0e2c5);
+}
+[data-run-state='Running'] {
+  --run-state: light-dark(#155c9f, #a8d1ff);
+}
+[data-run-state='Failed'] {
+  --run-state: light-dark(#8f283b, #ffa2ad);
+}
+:is([data-run-state='Returned'], [data-run-state='Waiting']) {
+  --run-state: light-dark(#795017, #ffce93);
+}
+[data-run-state='Running']::before {
+  content: '';
+  inline-size: 7px;
+  block-size: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+  animation: arc-active-run 1.8s ease-out infinite;
+}
+@keyframes arc-active-run {
+  from {
+    box-shadow: 0 0 0 0 currentColor;
+  }
+  to {
+    box-shadow: 0 0 0 5px transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-run-state='Running']::before {
+    animation: none;
+  }
+}
+.arc-run-flow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: var(--gap);
+  align-items: start;
+}
+.arc-run-flow ol,
+.arc-run-flow-detail {
+  display: grid;
+  gap: 7px;
+  padding: 0;
+  margin: 0;
+  min-inline-size: 0;
+  list-style: none;
+}
+.arc-run-flow ol .arc-button {
+  display: grid;
+  text-align: start;
+  justify-content: start;
+  inline-size: 100%;
+  padding: 6px 8px;
+  overflow-wrap: anywhere;
+}
+.arc-run-flow ol .arc-button[aria-pressed='true'] {
+  border-color: var(--link);
+  background: var(--tint);
+}
+.arc-run-flow ol .arc-button small {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}

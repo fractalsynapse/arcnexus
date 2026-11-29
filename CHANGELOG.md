@@ -4,6 +4,8 @@
 
 ### Added
 
+- Share a nested Timeline, handoff Flow, JSONL Audit export, and rooted Folder tree across Plan and Architect (#770).
+
 - Open a standard's linked Markdown in Architect File and submit exact edits through the owning steward's approval and delivery flow (#703).
 
 - Open each file in an Architect proposal on its Diff tab with the full Content view available alongside it (#703).

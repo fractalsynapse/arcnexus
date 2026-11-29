@@ -68,33 +68,38 @@ function toolbarOverlapTarget(page: Page, selector: '.arc-nav' | '.arc-command-p
   }, selector);
 }
 
-test('File Explorer labels guides with extensionless paths relative to their collection', async (t) => {
+const explorerObjectives = [
+  {
+    id: 'design-rules',
+    path: 'knowledge/objectives/design/api/design-rules.md',
+    category: 'design/api',
+  },
+  {
+    id: 'legacy',
+    path: 'knowledge/objectives/' + 'a'.repeat(64) + '.md',
+    name: 'Legacy objective',
+  },
+];
+
+test('File Explorer shows guide folders and extensionless names from the collection root', async (t) => {
   const { application, page } = await browserPage(t);
   await responses(page, [project]);
   await page.route('**/objectives?**', (route) =>
     route.fulfill({
       json: {
         revision: project.revision,
-        entries: [
-          {
-            id: 'design-rules',
-            path: 'knowledge/objectives/design/api/design-rules.md',
-            category: 'design/api',
-          },
-          {
-            id: 'legacy',
-            path: 'knowledge/objectives/' + 'a'.repeat(64) + '.md',
-            name: 'Legacy objective',
-          },
-        ],
+        entries: explorerObjectives,
       },
     }),
   );
   await page.goto(application.url);
   await page.getByRole('link', { name: 'fixture-goal', exact: true }).waitFor();
   await chooseOption(page, 'File type', 'Objectives');
-  await page.getByRole('link', { name: 'design/api/design-rules', exact: true }).waitFor();
-  await page.getByRole('link', { name: 'a'.repeat(64), exact: true }).waitFor();
+  await page.getByText('knowledge/objectives', { exact: true }).waitFor();
+  await page.getByRole('button', { name: /design/ }).click();
+  await page.getByRole('button', { name: /api/ }).click();
+  await page.getByRole('link', { name: 'design-rules', exact: true }).waitFor();
+  await page.getByRole('link', { name: 'Legacy objective', exact: true }).waitFor();
 });
 
 test('inner workspace Back follows in-app history and deep links fall back to Plan', async (t) => {

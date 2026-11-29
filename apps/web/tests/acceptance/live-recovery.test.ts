@@ -24,7 +24,7 @@ test('live panels keep their data during a gateway outage and reconnect without 
   const opening = log.getByText(original, { exact: true });
   await opening.waitFor();
   await metrics.getByText('1.0K / 0.0K', { exact: true }).waitFor();
-  await page.getByRole('tab', { name: 'Full log', exact: true }).click();
+  await page.getByRole('tab', { name: 'Audit', exact: true }).click();
   await log.getByText('1 operation', { exact: true }).click();
   await log.getByText('Passed', { exact: true }).waitFor();
   fixture.interrupt();
