@@ -7,7 +7,11 @@ import type { ArchitectureReviewDecision } from '../../../../packages/architectu
 import type { WorkflowReview } from '../../../../packages/coordination/src/workflow-review.js';
 import type { TimelineFrame } from './timeline-stream.js';
 import { AttemptWindow } from '../../../../packages/coordination/src/attempt-window.js';
-import { recordedPullReference } from '../../../../packages/coordination/src/execution-resources.js';
+import {
+  ExecutionResponses,
+  nativeMessageKey,
+  recordedPullReference,
+} from '../../../../packages/coordination/src/execution-resources.js';
 
 export type CheckResult = { id: string; status?: number | string; diagnostic?: string };
 export type Question = {
@@ -88,11 +92,7 @@ class TimelineProjection {
   private readonly questions = new Map<string, TimelineEntry>();
   private readonly answeredQuestions = new Map<string, TimelineEntry>();
   private readonly messages = new Map<string, TimelineEntry>();
-  private readonly responses = new Map<
-    string,
-    { entry: TimelineEntry; timestamp: string | null }
-  >();
-  private readonly activations = new Map<string, ActivityAttribution>();
+  private responses = new ExecutionResponses();
   private readonly childMerges = new Map<number, Set<string>>();
   private count = 0;
   private start = 0;
@@ -122,8 +122,7 @@ class TimelineProjection {
     this.answeredQuestions.clear();
     this.retainedDrafts = undefined;
     this.messages.clear();
-    this.responses.clear();
-    this.activations.clear();
+    this.responses = new ExecutionResponses();
     this.childMerges.clear();
   }
 
@@ -132,12 +131,10 @@ class TimelineProjection {
     const observation = frame.observation as Observation | null;
     if (!observation || questionNotice(observation, this.entries.at(-1)?.question?.question))
       return;
-    const { clarification, message, outcome, onboardingSelection, nativeStarted } = observation;
-    if (nativeStarted) {
-      const actor = observedActor(nativeStarted);
-      if (actor) this.activations.set(nativeStarted.activation, actor);
-    }
-    if (observation.nativeFinished) this.finishResponse(observation.nativeFinished);
+    const { clarification, message, outcome, onboardingSelection } = observation;
+    const result = this.responses.accept(frame);
+    const finalEntry = result && this.messages.get(result.key);
+    if (finalEntry) finalEntry.finalResponse = { timestamp: result.timestamp };
     if (observation.architectureDecision)
       this.attachReview(frame, observation.architectureDecision);
     const actor = this.attribution(observation);
@@ -173,7 +170,7 @@ class TimelineProjection {
   /** Attribute observations from the captured activation or the operation's explicit scope. */
   private attribution({ nativeEvent, nativeStarted, operation, scope, actor }: Observation) {
     const activation = nativeEvent?.activation
-      ? this.activations.get(nativeEvent.activation)
+      ? this.responses.actor(nativeEvent.activation)
       : undefined;
     return (
       activation ??
@@ -193,23 +190,11 @@ class TimelineProjection {
     const item = nativeEvent?.event?.item;
     const text = item?.type === 'agent_message' ? item.text : undefined;
     if (!text) return false;
-    const identity = item?.id && JSON.stringify([frame.run, nativeEvent?.activation, item.id]);
-    const previous = identity ? this.messages.get(identity) : undefined;
-    const entry = previous ?? this.add(frame, { message: text, actor });
+    const key = nativeMessageKey(frame, nativeEvent?.activation, item?.id);
+    const entry = this.messages.get(key) ?? this.add(frame, { message: text, actor });
     entry.message = text;
-    if (identity) this.messages.set(identity, entry);
-    const activation = nativeEvent?.activation;
-    if (activation && nativeEvent.event?.type === 'item.completed')
-      this.responses.set(activation, { entry, timestamp: frame.timestamp });
+    this.messages.set(key, entry);
     return true;
-  }
-
-  /** Mirror the harness selection of the last completed message for a successful invocation. */
-  private finishResponse({ activation, failure }: NonNullable<Observation['nativeFinished']>) {
-    const response = this.responses.get(activation);
-    if (response && failure === undefined)
-      response.entry.finalResponse = { timestamp: response.timestamp };
-    this.responses.delete(activation);
   }
 
   /** Update a question in place when its journaled decision arrives. */

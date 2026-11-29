@@ -25,6 +25,7 @@ import {
   architectureReview,
 } from '../../../architecture/src/review.js';
 import { executionDelivery } from '../execution-delivery.js';
+import { collectExecutionResponses, modelResponse } from '../execution-responses.js';
 import { readImportedTimeline } from './read-timeline.js';
 import { executionVerification, verificationProgress } from '../execution-verification.js';
 
@@ -36,6 +37,7 @@ const currentSchema = executionReference.extend({
 const outcomeSchema = executionReference.extend({
   outcome: z.unknown().nullable(),
   verificationProgress,
+  agentResponses: z.array(modelResponse).optional(),
   summary: z.string().optional(),
   purpose: z.string().optional(),
   proposal: architectureReview.optional(),
@@ -95,6 +97,7 @@ function outcomeRead(load: LoadExecution, phase: ExecutionPhase) {
         active: task.active,
         outcome: result.outcome,
       }),
+      ...(phase === 'architect' && { agentResponses: collectExecutionResponses(events) }),
     };
   });
 }

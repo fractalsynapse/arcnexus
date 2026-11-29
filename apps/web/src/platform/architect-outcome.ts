@@ -3,10 +3,13 @@ import type { ArchitectureReviewDecision } from '../../../../packages/architectu
 import type { ExecutionOutcomeProps } from './execution-display.js';
 import { ExecutionOutcome, type RecordedOutcome } from './execution-outcome.js';
 import { ArchitectResume } from './architect-resume.js';
+import { AgentOutcomes } from './agent-outcomes.js';
+import type { ModelResponse } from '../../../../packages/coordination/src/execution-resources.js';
 
 interface ArchitectResult extends RecordedOutcome {
   execution?: string;
   decision?: ArchitectureReviewDecision;
+  agentResponses?: readonly ModelResponse[];
 }
 
 /** Show the decision, delivery links and available actions for the selected Architect run. */
@@ -23,6 +26,7 @@ export function ArchitectOutcome({ value, remote }: ExecutionOutcomeProps<Archit
           ? 'Architecture proposal declined'
           : 'No architecture changes proposed',
     },
+    h(AgentOutcomes, { responses: value.agentResponses }),
     kind === 'failed' &&
       !active &&
       value.execution &&
