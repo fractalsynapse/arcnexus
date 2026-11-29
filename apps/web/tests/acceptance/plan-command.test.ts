@@ -8,6 +8,7 @@ import {
   browserPage,
   fixtureGoal,
   fixtureContent,
+  plannerActivity,
   project,
   responses,
   selectProject,
@@ -297,9 +298,11 @@ async function timelineReview(page: Page) {
   });
   await review.waitFor();
   await assertSingleReviewEntry(timeline);
+  assert.equal(await timeline.getByText('Reading project docs', { exact: true }).count(), 0);
   await page.getByRole('tab', { name: 'Audit' }).click();
   await review.waitFor();
   await assertSingleReviewEntry(timeline);
+  await timeline.getByText('Reading project docs', { exact: true }).waitFor();
   await page.getByRole('tab', { name: 'Timeline' }).click();
   assert.equal(
     await page
@@ -322,7 +325,6 @@ async function assertSingleReviewEntry(timeline: Locator) {
     0,
   );
   assert.equal(await timeline.getByText('Documented recovery requirements.').count(), 0);
-  assert.equal(await timeline.getByText('Reading project docs', { exact: true }).count(), 1);
 }
 
 async function assertObjectiveWording(dialog: Locator) {
@@ -415,6 +417,7 @@ async function commandTimeline(page: Page, receipt: Receipt, requests: { body: u
 function clarificationObservations(question: string, requests: { body: unknown }[]) {
   return [
     {
+      actor: plannerActivity,
       nativeEvent: {
         event: {
           item: { type: 'agent_message', text: '**Preparing checks.**\nWaiting for your input.' },

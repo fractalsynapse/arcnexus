@@ -144,15 +144,6 @@
   justify-content: space-between;
   gap: 6px;
 }
-.arc-audit-frame {
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
-  content-visibility: auto;
-  contain-intrinsic-block-size: auto calc(var(--font-label) + var(--gap) * 2);
-}
-.arc-audit-frame .arc-disclosure summary time {
-  color: var(--muted);
-}
 .arc-context-view {
   padding: var(--gap);
 }

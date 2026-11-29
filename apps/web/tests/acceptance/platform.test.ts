@@ -6,6 +6,7 @@ import {
   browserPage,
   otherProject,
   planData,
+  plannerActivity,
   project,
   responses,
   selectProject,
@@ -276,7 +277,10 @@ function toolFrame(sequence: string, phase: string) {
 }
 
 function timelineRecord(sequence: string, text: string) {
-  const observation = { nativeEvent: { event: { item: { type: 'agent_message', text } } } };
+  const observation = {
+    actor: plannerActivity,
+    nativeEvent: { event: { item: { type: 'agent_message', text } } },
+  };
   return timelineFrame(sequence, observation);
 }
 

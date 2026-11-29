@@ -1,10 +1,11 @@
 import { createElement as h, useMemo } from 'react';
 import { Tabs } from '../../../../packages/ui/src/index.js';
-import { EventTimeline, type RunViewScope } from './event-timeline.js';
+import { EventTimeline } from './event-timeline.js';
+import type { RunViewScope } from './run-event-log.js';
 import { EventAudit } from './event-audit.js';
 import { EventFlow } from './event-flow.js';
 import { projectTimeline } from './timeline-groups.js';
-import { auditEntries } from './audit-entries.js';
+import { runActivityEntries } from './run-activity-entries.js';
 import { runActivities } from './run-activities.js';
 import { runHandoffs } from './run-handoffs.js';
 import { runLineage } from './run-lineage.js';
@@ -38,7 +39,7 @@ export function EventViews({ scope, frames, attempt }: EventViewsProps) {
       },
       {
         title: 'Audit',
-        content: h(EventAudit, { scope, frames: view.frames, entries: view.audit }),
+        content: h(EventAudit, { scope, frames: view.frames, entries: view.entries }),
       },
     ],
   });
@@ -51,11 +52,10 @@ function projectViews(
   sequence?: string,
 ) {
   const { frames, entries } = projectTimeline(sequence ? source : [], execution, attempt);
-  const audit = auditEntries(frames, entries);
   return {
     frames,
-    audit,
-    activities: runActivities(frames, audit),
+    entries,
+    activities: runActivities(frames, runActivityEntries(frames, entries)),
     handoffs: runHandoffs(frames),
     descendsFrom: runLineage(frames),
   };

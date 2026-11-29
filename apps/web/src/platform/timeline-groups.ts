@@ -131,9 +131,15 @@ class TimelineProjection {
 
   /** Attribute observations from the captured activation or the operation's explicit scope. */
   private attribution({ nativeEvent, nativeStarted, operation, scope, actor }: Observation) {
-    if (nativeEvent?.activation) return this.activations.get(nativeEvent.activation);
-    return observedActor(
-      actor ?? operation ?? nativeStarted ?? { component: scope?.owner, activity: scope?.activity },
+    const activation = nativeEvent?.activation
+      ? this.activations.get(nativeEvent.activation)
+      : undefined;
+    return (
+      activation ??
+      observedActor(actor) ??
+      observedActor(operation) ??
+      observedActor(nativeStarted) ??
+      observedActor({ component: scope?.owner, activity: scope?.activity })
     );
   }
 
@@ -206,8 +212,8 @@ class TimelineProjection {
   }
 }
 
-function observedActor(actor: ObservedActor): ActivityAttribution | undefined {
-  return actor.component && actor.activity
+function observedActor(actor?: ObservedActor): ActivityAttribution | undefined {
+  return actor?.component && actor.activity
     ? { component: actor.component, activity: actor.activity }
     : undefined;
 }

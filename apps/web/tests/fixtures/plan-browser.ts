@@ -18,6 +18,8 @@ export const otherProject = {
   revision: project.revision,
 };
 
+export const plannerActivity = { component: 'planner', activity: 'planning' };
+
 export async function browserPage(t: TestContext, api?: URL, options?: BrowserContextOptions) {
   const application = await serveWeb('dist/apps/web/site', 0, '127.0.0.1', api);
   t.after(() => application.server.close());

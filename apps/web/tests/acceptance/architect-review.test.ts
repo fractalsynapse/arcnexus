@@ -84,7 +84,9 @@ test('Architect keeps the answered review in the timeline after recovering deliv
   );
   await page.goto(new URL('/architect/', application.url).href);
   const log = page.getByRole('log');
+  await page.getByRole('tab', { name: 'Audit', exact: true }).click();
   await log.getByText('Delivery resumed', { exact: true }).waitFor();
+  await page.getByRole('tab', { name: 'Timeline', exact: true }).click();
   assert.equal(await log.getByText('Batch approved', { exact: true }).count(), 1);
   await log.getByRole('button', { name: 'View architecture proposal' }).click();
   const dialog = page.getByRole('dialog', { name: architectureReviewLabel });

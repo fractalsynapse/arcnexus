@@ -3,7 +3,7 @@ import { elapsedTime, RunCard, type RunState } from '../../../../packages/ui/src
 import { EventEntry } from './event-entry.js';
 import { displayName } from './display-name.js';
 import type { RunActivity } from './run-activities.js';
-import type { RunViewScope } from './event-timeline.js';
+import type { RunViewScope } from './run-event-log.js';
 
 type ActivityGroup = { id: string; rows: RunActivity[]; milestone?: string; scope: string };
 

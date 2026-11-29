@@ -52,6 +52,8 @@
 
 ### Changed
 
+- Restore the readable full event log in Audit with raw JSONL export, and focus Timeline on agent activities and approvals (#770).
+
 - Show a concise Architect outcome with proposal and delivery links, while retaining the assessment in the event log (#703).
 
 - Keep commit identifiers in GitHub links and show relative paths in agent messages (#703).

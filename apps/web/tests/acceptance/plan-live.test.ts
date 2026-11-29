@@ -3,7 +3,13 @@ import { readFile } from 'node:fs/promises';
 import test, { type TestContext } from 'node:test';
 import type { Locator, Page } from 'playwright';
 import { serveApi } from '../../../api/src/serve.js';
-import { browserPage, openPlanTokenHistory, planData, project } from '../fixtures/plan-browser.js';
+import {
+  browserPage,
+  openPlanTokenHistory,
+  planData,
+  plannerActivity,
+  project,
+} from '../fixtures/plan-browser.js';
 import { preferenceRoutes } from '../fixtures/preferences.js';
 
 export const suite = { owner: 'web-app', level: 'acceptance', tags: ['browser'] } as const;
@@ -28,14 +34,13 @@ const report = {
 
 const plannerStarted = {
   activation: 'planner-capture',
-  component: 'planner',
-  activity: 'planning',
+  ...plannerActivity,
 };
 
 test('Plan exposes the nested timeline, Flow, and a complete downloadable Audit', async (t) => {
   const opening =
     messageFrame(1, 201, { nativeStarted: plannerStarted }) +
-    messageFrame(2, undefined, { message: undefined, operation: { name: 'list-files' } }) +
+    messageFrame(2, 201, scopedPlannerCall) +
     reviewerFrames() +
     messageFrame(5, 201, { message: undefined, unusual: { retained: true } });
   const fixture = await gateway(t, opening);
@@ -51,16 +56,35 @@ test('Plan exposes the nested timeline, Flow, and a complete downloadable Audit'
     await tabs.getByRole('tab', { name: 'Timeline' }).getAttribute('aria-selected'),
     'true',
   );
-  assert.equal(await log.getByText('list-files', { exact: true }).count(), 0);
+  await verifyGroupedCall(log);
   await tabs.getByRole('tab', { name: 'Flow' }).click();
   await page.getByRole('button', { name: /Planner → Reviewer/ }).waitFor();
   await tabs.getByRole('tab', { name: 'Audit' }).click();
   await log.getByText('Reviewer · Assessment', { exact: true }).waitFor();
-  await log.getByText('1 operation', { exact: true }).click();
-  await log.getByText('list-files', { exact: true }).waitFor();
-  await verifyAuditDownload(page);
+  await verifyReadableAudit(page, log);
   await verifyContextFormatting(page);
 });
+
+const scopedPlannerCall = {
+  actor: undefined,
+  message: undefined,
+  operation: { name: 'list-files' },
+  scope: { owner: plannerActivity.component, activity: plannerActivity.activity },
+};
+
+async function verifyReadableAudit(page: Page, log: Locator) {
+  assert.equal(await log.getByText('unusual', { exact: true }).count(), 0);
+  assert.equal(await log.getByText('Recorded event', { exact: true }).count(), 0);
+  await page.getByText('5 recorded events', { exact: true }).waitFor();
+  await verifyGroupedCall(log);
+  await verifyAuditDownload(page);
+}
+
+async function verifyGroupedCall(log: Locator) {
+  const group = log.locator('article.arc-plan-event').filter({ hasText: 'Message 1' });
+  await group.getByText('1 operation', { exact: true }).click();
+  await group.getByText('list-files', { exact: true }).waitFor();
+}
 
 async function verifyAuditDownload(page: Page) {
   const pending = page.waitForEvent('download');
@@ -329,7 +353,7 @@ function messageFrame(sequence: number, run?: number, detail?: object) {
     run,
     taskID: 'plan-live',
     timestamp: null,
-    observation: { message: 'Message ' + sequence, ...detail },
+    observation: { actor: plannerActivity, message: 'Message ' + sequence, ...detail },
   };
   return 'id: cursor-' + sequence + '\nevent: observation\ndata: ' + JSON.stringify(frame) + '\n\n';
 }

@@ -4,7 +4,7 @@ import { RunActivityList } from './run-activity-list.js';
 import { TimelineMessage } from './timeline-message.js';
 import type { RunActivity } from './run-activities.js';
 import type { RecordedHandoff } from './run-handoffs.js';
-import type { RunViewScope } from './event-timeline.js';
+import type { RunViewScope } from './run-event-log.js';
 import type { runLineage } from './run-lineage.js';
 
 /** Connect recorded routing decisions to the activities from the same scoped journal. */

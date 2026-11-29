@@ -16,10 +16,7 @@ export interface RunObservation {
     assignment?: string;
   };
   nativeFinished?: { activation: string; failure?: string; durationMs?: number };
-  nativeEvent?: {
-    activation: string;
-    event?: { type?: string; item?: { text?: string; type?: string } };
-  };
+  nativeEvent?: { activation: string };
   plan?: Plan;
   supplier?: Extract<TaskEvent, { plan: Plan }>['supplier'];
   feedback?: Feedback;

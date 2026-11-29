@@ -52,9 +52,11 @@ test('Architect traces a supplier repair and keeps both receipts in Audit', asyn
   await log.getByText('Native Fixture', { exact: true }).click();
   await log.getByText('Testing · Attempt 3', { exact: true }).click();
   await log.getByText('The fixture passed after repair.', { exact: true }).waitFor();
-  assert.equal(await log.getByText('merged', { exact: true }).count(), 1);
+  assert.equal(await log.getByText('merged', { exact: true }).count(), 0);
+  assert.equal(await log.getByText('Delivery resumed', { exact: true }).count(), 0);
   await verifySupplierFlow(page);
   await page.getByRole('tab', { name: 'Audit', exact: true }).click();
+  await log.getByText('Delivery resumed', { exact: true }).waitFor();
   assert.equal(await log.getByText('merged', { exact: true }).count(), 2);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 });
@@ -236,7 +238,11 @@ test('Architect messages link shortened revisions and preserve readable paths', 
     sha +
     ':docs/guide.md and commit abc12345. See ' +
     href;
-  const frame = JSON.stringify({ sequence: '1', timestamp: null, observation: { message } });
+  const frame = JSON.stringify({
+    sequence: '1',
+    timestamp: null,
+    observation: { message, actor: { component: 'architecture', activity: 'updating' } },
+  });
   await page.route('**/architect-run/events', (route) =>
     route.fulfill({
       contentType: 'text/event-stream',
