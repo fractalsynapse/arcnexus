@@ -87,6 +87,8 @@ test('historical GitHub issue failures use the current message in Markdown and p
   for (const [source, summary] of cases) {
     assert.deepEqual(githubMessageReferences(source, remote), [{ text: summary }]);
     assert.equal(renderMarkdown(source, { remote, breaks: true }).trim(), '<p>' + summary + '</p>');
-    assert.ok(renderMarkdown(source, { remote }).includes('/usr/bin/gh issue create'));
+    assert.ok(renderMarkdown(source, { remote }).includes(command));
+    const quoted = renderMarkdown('```text\n' + source + '\n```', { remote, breaks: true });
+    assert.ok(quoted.includes(source));
   }
 });

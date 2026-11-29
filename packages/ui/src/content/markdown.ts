@@ -4,11 +4,7 @@ import markdown from 'highlight.js/lib/languages/markdown';
 import typescript from 'highlight.js/lib/languages/typescript';
 import yaml from 'highlight.js/lib/languages/yaml';
 import { Marked, Renderer, type Token, type Tokens } from 'marked';
-import {
-  displayMessageText,
-  githubMessageReferences,
-  githubTextReferences,
-} from './github-references.js';
+import { displayMessageText, githubTextReferences } from './github-references.js';
 
 for (const [language, definition] of Object.entries({ markdown, json, typescript, yaml }))
   highlight.registerLanguage(language, definition);
@@ -146,7 +142,7 @@ export function highlightCode(text: string, language: string) {
 export function renderCodeBlock(text: string, language: string, message?: { remote?: string }) {
   const highlighted = (value: string) => highlightCode(value, language) ?? escape(value);
   const html = message
-    ? githubMessageReferences(text, message.remote)
+    ? githubTextReferences(text, message.remote)
         .map(({ href, text }) => (href ? link(href, escape(text)) : highlighted(text)))
         .join('')
     : highlighted(text);
