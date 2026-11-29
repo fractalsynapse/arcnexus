@@ -35,6 +35,7 @@ test('live panels keep their data during a gateway outage and reconnect without 
   fixture.restore();
   await log.getByText('After the outage', { exact: true }).waitFor();
   await metrics.getByText('2.0K / 0.0K', { exact: true }).waitFor();
+  await log.getByText('Human question', { exact: true }).click();
   await log.getByRole('button', { name: 'Question', exact: true }).waitFor();
   await page
     .getByRole('status', { name: /updates disconnected/ })

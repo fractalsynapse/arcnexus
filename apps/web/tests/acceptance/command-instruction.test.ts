@@ -51,3 +51,32 @@ test('long instructions keep the sticky panel within three quarters of the viewp
   await instruction.fill('');
   assert.ok(await instruction.evaluate((field) => field.clientHeight === field.scrollHeight));
 });
+
+test('the dock fits the visible viewport when it shrinks independently of the page', async (t) => {
+  const { page, application } = await browserPage(t, undefined, {
+    viewport: { width: 390, height: 660 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  await page.goto(application.url);
+  await page.getByRole('button', { name: 'Expand command panel', exact: true }).click();
+  const panel = page.getByRole('contentinfo', { name: 'Command controls' });
+  await panel
+    .getByRole('textbox', { name: 'Instruction optional' })
+    .fill('Keep the evidence.\n'.repeat(80));
+  const browser = await page.context().newCDPSession(page);
+  await browser.send('Emulation.setPageScaleFactor', { pageScaleFactor: 2 });
+  await page.waitForFunction(() => visualViewport!.height < innerHeight);
+  const { height, bottom, visibleHeight, visibleBottom } = await panel.evaluate((footer) => {
+    const { height, bottom } = footer.getBoundingClientRect();
+    const viewport = visualViewport!;
+    return {
+      height,
+      bottom,
+      visibleHeight: viewport.height,
+      visibleBottom: viewport.offsetTop + viewport.height,
+    };
+  });
+  assert.ok(height <= visibleHeight * 0.75);
+  assert.ok(bottom <= visibleBottom, `Panel bottom ${bottom}, visible bottom ${visibleBottom}`);
+});

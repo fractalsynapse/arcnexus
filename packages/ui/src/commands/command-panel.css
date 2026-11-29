@@ -8,10 +8,10 @@
   --link: #fff;
   z-index: var(--arc-layer-command-console);
   position: sticky;
-  inset-block-end: 0;
+  inset-block-end: var(--arc-command-bottom-inset, 0px);
   display: flex;
   flex-direction: column;
-  max-block-size: 75dvb;
+  max-block-size: calc(var(--arc-command-viewport, 100dvb) * 0.75);
   overflow-y: auto;
   color-scheme: dark;
   color: var(--ink);
