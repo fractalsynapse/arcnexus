@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Page } from 'playwright';
+import type { Locator, Page } from 'playwright';
 import { browserPage, project, responses } from '../fixtures/plan-browser.js';
 import { chooseOption } from '../fixtures/browser-select.js';
 import { observationFeed } from '../fixtures/observation-feed.js';
@@ -64,13 +64,7 @@ async function verifySupplierFlow(page: Page) {
   const architectureDelivery = page.getByRole('button', { name: /Architect → Director/ });
   await architectureDelivery.click();
   const detail = page.getByRole('region', { name: 'Selected handoff' });
-  assert.equal(
-    await architectureDelivery
-      .locator('..')
-      .getByRole('region', { name: 'Selected handoff' })
-      .count(),
-    1,
-  );
+  await verifyFlowPlacement(page, architectureDelivery);
   await detail.getByText('Delivery Direction', { exact: true }).waitFor();
   await page.getByRole('button', { name: /Cli App → Execution/ }).click();
   await detail.getByText(supplierLink.request.reason, { exact: true }).waitFor();
@@ -87,6 +81,22 @@ async function verifySupplierFlow(page: Page) {
   await page.getByRole('button', { name: /Cli App → Verification → Cli App/ }).click();
   await detail.getByText('The prior check is reusable.', { exact: true }).waitFor();
   await detail.getByText('Prior Check', { exact: true }).waitFor();
+}
+
+async function verifyFlowPlacement(page: Page, handoff: Locator) {
+  const inline = handoff.locator('..').getByRole('region', { name: 'Selected handoff' });
+  const flow = page.locator('.arc-run-flow');
+  const beside = flow.locator(':scope > .arc-run-flow-detail');
+  await inline.waitFor();
+  await page.setViewportSize({ width: 1440, height: 780 });
+  await beside.waitFor();
+  await flow.evaluate((element) => element.style.setProperty('inline-size', '26rem'));
+  await inline.waitFor();
+  await flow.evaluate((element) => element.style.removeProperty('inline-size'));
+  await beside.waitFor();
+  assert.equal(await handoff.getAttribute('aria-pressed'), 'true');
+  await page.setViewportSize({ width: 360, height: 780 });
+  await inline.waitFor();
 }
 
 const priorSupplier = { id: 'prior-check', owner: 'verification' };

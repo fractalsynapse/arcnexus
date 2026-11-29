@@ -123,10 +123,22 @@
   }
 }
 .arc-run-flow {
+  --run-flow-lane: 15rem;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--gap);
   align-items: start;
+}
+.arc-run-flow-size {
+  position: absolute;
+  inline-size: 0;
+  block-size: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+.arc-run-flow-size > span {
+  display: block;
+  inline-size: calc(2 * var(--run-flow-lane) + var(--gap));
 }
 .arc-run-flow > ol,
 .arc-run-flow-detail {

@@ -1,6 +1,5 @@
-import { createElement as h, useState, type ReactNode } from 'react';
+import { createElement as h, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '../controls/button.js';
-import { useMedia } from '../hooks/use-media.js';
 import { RunActor, type RunRole } from './run-actor.js';
 import { LocalTime } from './local-time.js';
 
@@ -19,8 +18,8 @@ interface FlowProps {
 /** Let a reader follow the recorded handoffs and inspect their related activity. */
 export function RunFlow({ handoffs, detail }: FlowProps) {
   const [selected, select] = useState<string>();
-  const compact = useMedia('(max-width: 590px)');
   const current = handoffs.find(({ id }) => id === selected) ?? handoffs.at(-1);
+  const { container, sizing, compact } = useFlowLayout(Boolean(current));
   if (!current) return h('p', null, 'No recorded handoffs.');
   const panel = h(
     'section',
@@ -30,7 +29,8 @@ export function RunFlow({ handoffs, detail }: FlowProps) {
   );
   return h(
     'div',
-    { className: 'arc-run-flow', 'data-compact': compact || undefined },
+    { ref: container, className: 'arc-run-flow', 'data-compact': compact || undefined },
+    h('span', { className: 'arc-run-flow-size', 'aria-hidden': true }, h('span', { ref: sizing })),
     h(
       'ol',
       { 'aria-label': 'Recorded handoffs' },
@@ -41,6 +41,26 @@ export function RunFlow({ handoffs, detail }: FlowProps) {
     ),
     !compact && panel,
   );
+}
+
+/** Reflow details when a page setting or resized column constrains this component. */
+function useFlowLayout(available: boolean) {
+  const container = useRef<HTMLDivElement>(null);
+  const sizing = useRef<HTMLSpanElement>(null);
+  const [compact, setCompact] = useState(true);
+  useLayoutEffect(() => {
+    const panel = container.current;
+    const measure = sizing.current;
+    if (!available || !panel || !measure) return;
+    const update = () =>
+      setCompact(panel.getBoundingClientRect().width < measure.getBoundingClientRect().width);
+    const observer = new ResizeObserver(update);
+    observer.observe(panel);
+    observer.observe(measure);
+    update();
+    return () => observer.disconnect();
+  }, [available]);
+  return { container, sizing, compact };
 }
 
 function handoffLink(
