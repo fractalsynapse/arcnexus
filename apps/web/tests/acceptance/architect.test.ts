@@ -61,8 +61,16 @@ test('Architect traces a supplier repair and keeps both receipts in Audit', asyn
 
 async function verifySupplierFlow(page: Page) {
   await page.getByRole('tab', { name: 'Flow', exact: true }).click();
-  await page.getByRole('button', { name: /Architect → Director/ }).click();
+  const architectureDelivery = page.getByRole('button', { name: /Architect → Director/ });
+  await architectureDelivery.click();
   const detail = page.getByRole('region', { name: 'Selected handoff' });
+  assert.equal(
+    await architectureDelivery
+      .locator('..')
+      .getByRole('region', { name: 'Selected handoff' })
+      .count(),
+    1,
+  );
   await detail.getByText('Delivery Direction', { exact: true }).waitFor();
   await page.getByRole('button', { name: /Cli App → Execution/ }).click();
   await detail.getByText(supplierLink.request.reason, { exact: true }).waitFor();
