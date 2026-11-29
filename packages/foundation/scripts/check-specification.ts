@@ -5,13 +5,19 @@ import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path/posix';
 import { parse } from 'yaml';
 import { team } from '../../team/src/index.js';
-import { operationID, resolveOperation, type Capture } from '../../architecture/src/index.js';
+import {
+  assertOperationCategory,
+  operationID,
+  resolveOperation,
+  type Capture,
+} from '../../architecture/src/index.js';
 import { acceptanceScenarios } from '../src/index.js';
 
 const catalogRoot = '.arc/architecture';
 
 type Component = Capture['components'][string];
 type Activity = Component['activities'][string];
+type Profile = Capture['profiles'][string];
 type Contract = Capture['contracts'][number] & { dependsOn: string[]; scenarios: number };
 
 /** Validate the working copy of the tracked specification for local use and CI. */
@@ -82,7 +88,7 @@ class SpecificationCheck {
   /** Validate activities against the same tracked catalog used for ownership. */
   private checkActivities(components: ReadonlyMap<string, Component>): void {
     const roles = this.catalog('roles');
-    const profiles = this.catalog('execution-profiles');
+    const profiles = this.catalog<Profile>('execution-profiles');
     const operations = this.catalog<Capture['operations'][string]>('operations');
     const standards = this.catalog('standards');
     const catalog = {
@@ -93,15 +99,12 @@ class SpecificationCheck {
       assert(Object.keys(activities).length, `${id} declares no activities`);
       for (const [name, activity] of Object.entries(activities)) {
         const scope = `${id}/${name}`;
+        const profile = activity.profile ? profiles.get(activity.profile) : undefined;
         assert(roles.has(activity.role), `${scope}: unknown role ${activity.role}`);
         if (activity.executor === 'host') assert.equal(activity.profile, undefined, scope);
-        else
-          assert(
-            activity.profile && profiles.has(activity.profile),
-            `${scope}: unknown profile ${activity.profile}`,
-          );
+        else assert(profile, `${scope}: unknown profile ${activity.profile}`);
         this.checkActivityReferences(scope, activity, operations, standards);
-        this.checkOperationConfiguration(catalog, id, name, activity);
+        this.checkOperationConfiguration(catalog, id, name, activity, profile);
       }
     }
   }
@@ -112,16 +115,24 @@ class SpecificationCheck {
     component: string,
     name: string,
     activity: Activity,
+    profile?: Profile,
   ) {
-    const ids = activity.operations.map(operationID);
-    for (const id of ids) resolveOperation(catalog, id, component, name);
+    const scope = `${component}/${name}`;
+    const bindings = new Map(
+      activity.operations.map((binding) => {
+        const id = operationID(binding);
+        const operation = resolveOperation(catalog, id, component, name);
+        if (profile) assertOperationCategory(operation, profile, scope);
+        return [id, operation];
+      }),
+    );
     assert(
       activity.verification === undefined || Array.isArray(activity.verification),
       `${component}/${name}: verification must be a list`,
     );
     for (const id of activity.verification ?? []) {
-      assert(ids.includes(id), `${component}/${name}: unmapped verification ${id}`);
-      const operation = resolveOperation(catalog, id, component, name);
+      const operation = bindings.get(id);
+      assert(operation, `${scope}: unmapped verification ${id}`);
       assert(
         operation.command && operation.tool === 'check',
         `${component}/${name}: verification ${id} requires a check command`,

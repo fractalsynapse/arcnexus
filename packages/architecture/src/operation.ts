@@ -26,9 +26,12 @@ export function resolveOperation(
 export function assertOperationCategory(
   { id, category }: Capture['operations'][string],
   profile: Capture['profiles'][string],
+  scope?: string,
 ) {
   if (!profile.operationCategories.includes(category))
-    throw new Error(`Operation ${id} is outside profile ${profile.id} categories`);
+    throw new Error(
+      `${scope ? scope + ': ' : ''}Operation ${id} is outside profile ${profile.id} categories (${category})`,
+    );
 }
 
 /** Assemble one operation binding while retaining the authored source of every resolved parameter. */
