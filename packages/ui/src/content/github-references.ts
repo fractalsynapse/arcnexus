@@ -45,11 +45,6 @@ export function githubCommitReference(revision: string, remote?: string): Refere
   };
 }
 
-/** Format a plain message with the same preprocessing used by Markdown messages. */
-export function githubMessageReferences(text: string, remote?: string): ReferencePart[] {
-  return githubTextReferences(displayMessageText(text), remote);
-}
-
 /** Link commit refs and preserve ordinary text, GitHub file links and unrelated digests. */
 export function githubTextReferences(
   display: string,

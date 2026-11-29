@@ -125,8 +125,8 @@ review. The architect controls production actions.
 Before starting replacement work, switching away from an unfinished delivery,
 or cleaning up, inspect the issue, PR, branch commits, and every associated
 worktree for unique changes. Reuse the existing issue and branch for the same
-work. Checkpoint intended changes on that issue-linked branch and record the
-exact commit and next step before handing off. Never use stash. When a delivery
+work. Commit and push intended changes on that issue-linked branch and record
+the exact commit and next step before handing off. Never use stash. When a delivery
 supersedes another branch, compare its changes with staging, including squashed
 changes, and reconcile anything missing before closing it.
 

@@ -91,9 +91,11 @@ old tickets can close. The following work remains pending.
 - [#674](https://github.com/fractalsynapse/arcnexus/issues/674) requires
   deduplicating supplier and correction evidence in steward requests. Keep
   every original artifact, finding, current diagnostic, answer, receipt, and
-  authorized read available through the existing evidence indexes. Measure
-  request composition, time, and tokens before and after using the run 102
-  evidence in the ticket.
+  authorized read available through the existing evidence indexes. Cover a
+  supplier-origin correction followed by local self-review repair and caller
+  resumption. Preserve check repair, supplier answer routing, checkpoint reuse,
+  and inspect and activation parity. Measure request composition, time, and
+  tokens before and after using the run 102 evidence in the ticket.
 - [#680](https://github.com/fractalsynapse/arcnexus/issues/680) has controlled
   regression evidence from [#682](https://github.com/fractalsynapse/arcnexus/pull/682).
   Live acceptance still requires a steward to correct its own required-check
