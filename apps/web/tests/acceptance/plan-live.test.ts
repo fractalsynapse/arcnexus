@@ -10,6 +10,7 @@ import {
   project,
 } from '../fixtures/plan-browser.js';
 import { preferenceRoutes } from '../fixtures/preferences.js';
+import { liveFeed } from '../fixtures/live-feed.js';
 import { downloadAudit } from '../fixtures/audit-download.js';
 
 export const suite = { owner: 'web-app', level: 'acceptance', tags: ['browser'] } as const;
@@ -418,28 +419,6 @@ async function gateway(t: TestContext, opening = '') {
       if (disconnect) notices.close();
       else notices.send(notice);
     },
-  };
-}
-
-function liveFeed(opening: string) {
-  let changes: ReadableStreamDefaultController<Uint8Array> | undefined;
-  const send = (frame: string) => changes?.enqueue(new TextEncoder().encode(frame));
-  return {
-    send,
-    close: () => changes?.close(),
-    response: () =>
-      new Response(
-        new ReadableStream<Uint8Array>({
-          start(controller) {
-            changes = controller;
-            if (opening) send(opening);
-          },
-          cancel() {
-            changes = undefined;
-          },
-        }),
-        { headers: { 'Content-Type': 'text/event-stream' } },
-      ),
   };
 }
 

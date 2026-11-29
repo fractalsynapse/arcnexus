@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import type { Page } from 'playwright';
-import { browserPage, project, responses } from '../fixtures/plan-browser.js';
+import { serveApi } from '../../../api/src/serve.js';
+import { browserPage, planData, project, responses } from '../fixtures/plan-browser.js';
+import { preferenceRoutes } from '../fixtures/preferences.js';
+import { liveFeed } from '../fixtures/live-feed.js';
 
 export const suite = { owner: 'web-app', level: 'acceptance', tags: ['browser'] } as const;
 
@@ -47,6 +50,11 @@ async function verifyRollup(group: ReturnType<Page['getByRole']>) {
   assert.equal(await circles.count(), 0);
   await group.getByRole('button', { name: 'Assessment, 1 response' }).click();
   assert.deepEqual(await circles.allTextContents(), ['2']);
+  const implementation = group.getByRole('button', { name: 'Implementation, 1 response' }).last();
+  assert.notEqual(
+    await testing.getAttribute('aria-controls'),
+    await implementation.getAttribute('aria-controls'),
+  );
   await testing.press('Enter');
   assert.deepEqual(await circles.allTextContents(), ['3', '5']);
   assert.equal(await circles.first().locator('svg').count(), 1);
@@ -97,5 +105,54 @@ function resultFixture(sequence: string, component: string, activity: string) {
     sequence,
     timestamp: null,
     actor: { component, activity },
+  };
+}
+
+test('a late response leaves the open activity and dialog attached to the original result', async (t) => {
+  const fixture = await liveResponses(t);
+  const { application, page } = await browserPage(t, new URL(fixture.url));
+  await preferenceRoutes(page);
+  const requests = await responseReads(page, fixture.execution);
+  await page.goto(new URL('/architect/', application.url).href);
+  const group = page.getByRole('region', { name: 'Agent outcomes' });
+  await group.getByRole('button', { name: 'Testing, 1 response', exact: true }).click();
+  await group.getByRole('button', { name: /^Response 1.*Testing/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Final model response' });
+  const message = dialog.getByText('Ownership checks passed.', { exact: true });
+  await message.waitFor();
+  fixture.receiveEarlierResponse();
+  const testing = group.getByRole('button', { name: 'Testing, 2 responses', exact: true });
+  await testing.waitFor();
+  assert.equal(await testing.getAttribute('aria-expanded'), 'true');
+  assert.equal(await message.isVisible(), true);
+  assert.deepEqual(requests, ['5']);
+});
+
+async function liveResponses(t: TestContext) {
+  const execution = 'architect-live';
+  const notice = 'event: architect-change\ndata: null\n\n';
+  const pipe = liveFeed(notice);
+  const results = [resultFixture('5', 'execution', 'testing')];
+  const api = await serveApi(async (request) => {
+    const { pathname } = new URL(request.url);
+    if (pathname.endsWith('/architect-executions'))
+      return request.headers.get('accept') === 'text/event-stream'
+        ? pipe.response()
+        : Response.json({ entries: [{ execution, revision: project.revision, active: true }] });
+    if (pathname.endsWith('/outcome'))
+      return Response.json({ outcome: null, active: true, agentResponses: results });
+    return Response.json(planData('/api' + pathname));
+  });
+  t.after(() => {
+    api.server.closeAllConnections();
+    api.server.close();
+  });
+  return {
+    url: api.url,
+    execution,
+    receiveEarlierResponse() {
+      results.unshift(resultFixture('4', 'execution', 'testing'));
+      pipe.send(notice);
+    },
   };
 }

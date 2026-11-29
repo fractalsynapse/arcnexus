@@ -4,7 +4,7 @@ import { responseActivityIcon } from './response-activity-icon.js';
 import { RunActor, type RunRole } from './run-actor.js';
 
 type Response = { key: string; activity?: { key: string; name: string }; content: ReactNode };
-type Activity = { key: string; name: string; responses: Response[] };
+type Activity = { key: string; name: string; id: string; responses: Response[] };
 
 export interface ResponseGroup {
   key: string;
@@ -43,9 +43,8 @@ function groupRow(
   selected: string | undefined,
   select: (key: string | undefined) => void,
 ) {
-  const activities = activityGroups(responses);
-  const id = prefix + encodeURIComponent(key);
-  const active = activities.find((activity) => activity.responses[0]?.key === selected);
+  const activities = activityGroups(responses, prefix + encodeURIComponent(key));
+  const active = activities.find(({ responses }) => responses.some(({ key }) => key === selected));
   return h(
     'li',
     { key },
@@ -58,26 +57,31 @@ function groupRow(
     h(
       'div',
       { className: 'arc-response-activities' },
-      activities.map((activity) => activityButton(activity, id, activity === active, select)),
+      activities.map((activity) => activityButton(activity, activity === active, select)),
     ),
-    numberedResponses(id, active),
+    activities.map((activity) => numberedResponses(activity, activity === active)),
   );
 }
 
-function activityGroups(responses: readonly Response[]) {
+function activityGroups(responses: readonly Response[], prefix: string) {
   const activities = new Map<string, Activity>();
   for (const response of responses) {
     const { key, name } = response.activity ?? { key: '', name: 'Unattributed' };
     const activity = activities.get(key);
     if (activity) activity.responses.push(response);
-    else activities.set(key, { key, name, responses: [response] });
+    else
+      activities.set(key, {
+        key,
+        name,
+        id: prefix + ':' + encodeURIComponent(key),
+        responses: [response],
+      });
   }
   return [...activities.values()];
 }
 
 function activityButton(
-  { key, name, responses }: Activity,
-  id: string,
+  { key, name, id, responses }: Activity,
   expanded: boolean,
   select: (key: string | undefined) => void,
 ) {
@@ -98,17 +102,18 @@ function activityButton(
   );
 }
 
-function numberedResponses(id: string, activity?: Activity) {
+function numberedResponses({ id, key, name, responses }: Activity, expanded: boolean) {
   return h(
     'ol',
     {
+      key,
       id,
-      hidden: !activity,
+      hidden: !expanded,
       className: 'arc-response-numbers',
-      'data-response-activity': activity?.key,
-      'aria-label': activity && `${activity.name} responses`,
+      'data-response-activity': key,
+      'aria-label': `${name} responses`,
     },
-    activity?.responses.map(({ key, content }) => h('li', { key }, content)),
+    expanded && responses.map(({ key, content }) => h('li', { key }, content)),
   );
 }
 

@@ -27,19 +27,14 @@ export function AgentOutcomes({
 
 function responseHandoffs(responses: readonly ModelResponseReference[], detail: string): Group[] {
   const groups: Group[] = [];
+  const handoffs = new Map<string, number>();
   for (const [index, response] of responses.entries()) {
     const { sequence: key, actor } = response;
     const component = actor?.component;
     const role = actorRole(actor);
     let group = groups.at(-1);
     if (!group || group.component !== component || group.role !== role) {
-      group = {
-        key,
-        component,
-        role,
-        name: component ? displayName(component) : 'Unknown agent',
-        responses: [],
-      };
+      group = responseHandoff(handoffs, role, component);
       groups.push(group);
     }
     const activity = actor?.activity;
@@ -50,6 +45,23 @@ function responseHandoffs(responses: readonly ModelResponseReference[], detail: 
     });
   }
   return groups;
+}
+
+function responseHandoff(
+  handoffs: Map<string, number>,
+  role: Group['role'],
+  component?: string,
+): Group {
+  const steward = JSON.stringify([component, role]);
+  const visit = (handoffs.get(steward) ?? 0) + 1;
+  handoffs.set(steward, visit);
+  return {
+    key: steward + ':' + visit,
+    component,
+    role,
+    name: component ? displayName(component) : 'Unknown agent',
+    responses: [],
+  };
 }
 
 function responseLauncher(
