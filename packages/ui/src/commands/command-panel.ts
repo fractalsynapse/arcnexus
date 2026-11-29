@@ -1,11 +1,4 @@
-import {
-  useSyncExternalStore,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useId,
-  createElement as h,
-} from 'react';
+import { useSyncExternalStore, useState, useId, createElement as h } from 'react';
 import { Dialog } from '../controls/dialog.js';
 import { useMedia } from '../hooks/use-media.js';
 import type { CommandState, CommandBinding, Operation } from './command-binding.js';
@@ -31,7 +24,6 @@ export function CommandPanel(dock: DockProps) {
   return h(
     'footer',
     {
-      ref: useDockPosition(),
       className: 'arc-command-panel',
       'aria-label': 'Command controls',
       'data-collapsed': collapsed || undefined,
@@ -52,30 +44,6 @@ export function CommandPanel(dock: DockProps) {
   );
 }
 
-function useDockPosition() {
-  const footer = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const element = footer.current;
-    if (!element) return;
-    const viewport = window.visualViewport;
-    const update = () => {
-      element.toggleAttribute(
-        'data-in-flow',
-        element.offsetHeight >= (viewport?.height ?? window.innerHeight),
-      );
-    };
-    const observer = new ResizeObserver(update);
-    observer.observe(element);
-    (viewport ?? window).addEventListener('resize', update);
-    update();
-    return () => {
-      observer.disconnect();
-      (viewport ?? window).removeEventListener('resize', update);
-    };
-  }, []);
-  return footer;
-}
-
 function DockControls({
   body,
   collapsed,
@@ -89,7 +57,7 @@ function DockControls({
   return [
     h(
       'div',
-      { id: body, hidden: collapsed, key: 'composer' },
+      { id: body, hidden: collapsed, key: 'composer', className: 'arc-command-inputs' },
       h(Composer, { ...dock, state, key: state.scope }),
     ),
     state.gate &&

@@ -24,7 +24,7 @@ export function EventFlow({
     handoffs,
     detail: ({ id }) => {
       const handoff = index.get(id)!;
-      const related = activities.filter((activity) => belongs(handoff, activity, descendsFrom));
+      const related = relatedActivities(handoff, activities, descendsFrom);
       return [
         handoff.reason && h(TimelineMessage, { key: 'reason', message: handoff.reason }),
         related.length
@@ -33,6 +33,20 @@ export function EventFlow({
       ];
     },
   });
+}
+
+function relatedActivities(
+  handoff: RecordedHandoff,
+  activities: readonly RunActivity[],
+  descendsFrom: ReturnType<typeof runLineage>,
+) {
+  const selected = new Set(
+    activities.filter((activity) => belongs(handoff, activity, descendsFrom)).map(({ id }) => id),
+  );
+  return activities.filter(
+    ({ id, parentActivity }) =>
+      selected.has(id) || (parentActivity && selected.has(parentActivity)),
+  );
 }
 
 function belongs(

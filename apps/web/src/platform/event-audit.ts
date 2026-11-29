@@ -1,6 +1,7 @@
 import { createElement as h } from 'react';
 import { RunAuditExport } from '../../../../packages/ui/src/index.js';
 import { EventEntry } from './event-entry.js';
+import { HumanActivityCard } from './human-activity-card.js';
 import { RunEventLog, type RunViewScope } from './run-event-log.js';
 import type { TimelineEntry } from './timeline-groups.js';
 import type { TimelineFrame } from './timeline-stream.js';
@@ -30,7 +31,11 @@ export function EventAudit({ scope, frames, entries }: AuditProps) {
     h(
       RunEventLog,
       { scope },
-      entries.map((entry) => h(EventEntry, { key: entry.key, ...scope, entry })),
+      entries.map((entry) =>
+        entry.question
+          ? h(HumanActivityCard, { key: entry.key, scope, entry, openWhileWaiting: false })
+          : h(EventEntry, { key: entry.key, ...scope, entry }),
+      ),
     ),
   );
 }

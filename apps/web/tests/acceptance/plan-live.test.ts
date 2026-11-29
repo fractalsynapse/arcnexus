@@ -42,7 +42,7 @@ test('Plan exposes the nested timeline, Flow, and a complete downloadable Audit'
     messageFrame(1, 201, { nativeStarted: plannerStarted }) +
     messageFrame(2, 201, scopedPlannerCall) +
     reviewerFrames() +
-    messageFrame(5, 201, { message: undefined, unusual: { retained: true } });
+    messageFrame(6, 201, { message: undefined, unusual: { retained: true } });
   const fixture = await gateway(t, opening);
   const { application, page } = await browserPage(t, new URL(fixture.url));
   await preferenceRoutes(page);
@@ -58,7 +58,7 @@ test('Plan exposes the nested timeline, Flow, and a complete downloadable Audit'
   );
   await verifyGroupedCall(log);
   await tabs.getByRole('tab', { name: 'Flow' }).click();
-  await page.getByRole('button', { name: /Planner → Reviewer/ }).waitFor();
+  await verifyFlowQuestion(page);
   await tabs.getByRole('tab', { name: 'Audit' }).click();
   await log.getByText('Reviewer · Assessment', { exact: true }).waitFor();
   await verifyReadableAudit(page, log);
@@ -72,10 +72,21 @@ const scopedPlannerCall = {
   scope: { owner: plannerActivity.component, activity: plannerActivity.activity },
 };
 
+async function verifyFlowQuestion(page: Page) {
+  await page.getByRole('button', { name: /Planner → Reviewer/ }).click();
+  const detail = page.getByRole('region', { name: 'Selected handoff' });
+  await detail.getByText('Reviewing staged work.').waitFor();
+  const question = detail.locator('summary').filter({ hasText: 'Human question' });
+  await question.waitFor();
+  assert.equal(await question.locator('..').getAttribute('open'), null);
+  await question.click();
+  await detail.getByText('Use the verified baseline.', { exact: true }).waitFor();
+}
+
 async function verifyReadableAudit(page: Page, log: Locator) {
   assert.equal(await log.getByText('unusual', { exact: true }).count(), 0);
   assert.equal(await log.getByText('Recorded event', { exact: true }).count(), 0);
-  await page.getByText('5 recorded events', { exact: true }).waitFor();
+  await page.getByText('6 recorded events', { exact: true }).waitFor();
   await verifyGroupedCall(log);
   await verifyAuditDownload(page);
 }
@@ -90,7 +101,7 @@ async function verifyAuditDownload(page: Page) {
   const frames = await downloadAudit<{ unusual?: { retained: boolean } }>(page);
   assert.deepEqual(
     frames.map(({ sequence }) => sequence),
-    ['1', '2', '3', '4', '5'],
+    ['1', '2', '3', '4', '5', '6'],
   );
   assert.deepEqual(frames.at(-1)?.observation.unusual, { retained: true });
 }
@@ -110,6 +121,11 @@ function reviewerFrames() {
           item: { id: 'status', type: 'agent_message', text: 'Reviewing staged work.' },
         },
       },
+    }) +
+    messageFrame(5, 201, {
+      message: undefined,
+      actor: { component: 'reviewer', activity: 'assessment' },
+      clarification: { question: 'Which baseline?', answer: 'Use the verified baseline.' },
     })
   );
 }

@@ -11,6 +11,7 @@ import {
 export interface RunActivity extends ObservationPosition {
   role: RunRole;
   actor?: ActivityAttribution;
+  parentActivity?: string;
   milestone?: string;
   state?: RunState;
   durationMs?: number;
@@ -63,7 +64,7 @@ class RunActivities {
     const current = this.latest.get(position.scope);
     const target = native
       ? this.byActivation.get(native)
-      : sameActivity(entry.actor, current?.actor)
+      : sameActivity(entry.actor, current?.actor) || (entry.question && !entry.actor)
         ? current
         : undefined;
     if (target && !entry.question) appendEntry(target.entries, entry);
@@ -72,6 +73,7 @@ class RunActivities {
         ...position,
         role: entry.question ? 'human' : actorRole(entry.actor),
         actor: entry.actor,
+        parentActivity: entry.question ? target?.id : undefined,
         entries: [entry],
       });
   }

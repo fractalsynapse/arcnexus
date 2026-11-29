@@ -73,6 +73,7 @@ async function answerTimelineQuestion(page: Page, trigger: Locator) {
   await dialog.getByLabel('Answer').fill(testAnswer);
   await dialog.getByRole('button', { name: 'Close' }).click();
   await page.getByRole('tab', { name: 'Audit' }).click();
+  await humanSummary(page.getByRole('log'), 'Human question').click();
   await trigger.click();
   assert.equal(await dialog.getByLabel('Answer').inputValue(), testAnswer);
   await dialog.getByRole('button', { name: 'Close' }).click();
@@ -88,6 +89,10 @@ async function answerTimelineQuestion(page: Page, trigger: Locator) {
 }
 
 async function verifyRetainedAnswer(page: Page, timeline: Locator, trigger: Locator) {
+  const summary = humanSummary(timeline, 'Human question');
+  await summary.waitFor();
+  assert.equal(await summary.locator('..').getAttribute('open'), null);
+  await summary.click();
   await timeline.locator('strong').getByText('verified baseline', { exact: true }).waitFor();
   assert.equal(await trigger.count(), 0);
   assert.equal(
@@ -95,9 +100,7 @@ async function verifyRetainedAnswer(page: Page, timeline: Locator, trigger: Loca
     1,
   );
   await page.getByRole('tab', { name: 'Timeline' }).click();
-  const card = timeline
-    .locator('details')
-    .filter({ has: page.getByText('Human question', { exact: true }) });
+  const card = humanSummary(timeline, 'Human question').locator('..');
   await card.locator('summary').waitFor();
   assert.equal(await card.getAttribute('open'), null);
   await card.locator('summary').click();
@@ -107,6 +110,10 @@ async function verifyRetainedAnswer(page: Page, timeline: Locator, trigger: Loca
   await answer.locator('strong').getByText('verified baseline', { exact: true }).waitFor();
   assert.equal(await answer.getByRole('listitem').count(), 1);
   assert.equal(await trigger.count(), 0);
+}
+
+function humanSummary(timeline: Locator, label: string) {
+  return timeline.locator('summary').filter({ hasText: label });
 }
 
 const questionPath = 'packages/execution/' + 'candidate/'.repeat(30) + 'verification.test.ts';
@@ -326,9 +333,11 @@ async function timelineReview(page: Page) {
   await assertSingleReviewEntry(timeline);
   assert.equal(await timeline.getByText('Reading project docs', { exact: true }).count(), 0);
   await page.getByRole('tab', { name: 'Audit' }).click();
+  await timeline.getByText('Reading project docs', { exact: true }).waitFor();
+  assert.equal(await review.count(), 0);
+  await humanSummary(timeline, 'Human review').click();
   await review.waitFor();
   await assertSingleReviewEntry(timeline);
-  await timeline.getByText('Reading project docs', { exact: true }).waitFor();
   await page.getByRole('tab', { name: 'Timeline' }).click();
   assert.equal(
     await page

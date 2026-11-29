@@ -6,7 +6,15 @@ import type { RunViewScope } from './run-event-log.js';
 import type { TimelineEntry } from './timeline-groups.js';
 
 /** Keep a pending gate accessible, then collapse the retained response once it is completed. */
-export function HumanActivityCard({ scope, entry }: { scope: RunViewScope; entry: TimelineEntry }) {
+export function HumanActivityCard({
+  scope,
+  entry,
+  openWhileWaiting = true,
+}: {
+  scope: RunViewScope;
+  entry: TimelineEntry;
+  openWhileWaiting?: boolean;
+}) {
   const { question } = entry;
   if (!question) return null;
   const answered = question.answer !== undefined;
@@ -20,7 +28,7 @@ export function HumanActivityCard({ scope, entry }: { scope: RunViewScope; entry
       roleLabel: question.review ? 'Human review' : 'Human question',
       timestamp: entry.timestamp,
       state: answered ? completed : waiting ? 'Waiting' : undefined,
-      defaultOpen: waiting,
+      defaultOpen: waiting && openWhileWaiting,
     },
     h(EventEntry, { ...scope, entry: { ...entry, timestamp: null } }),
   );

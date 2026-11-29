@@ -52,7 +52,7 @@
 
 ### Changed
 
-- Grow command instructions with their text and show completed human questions and reviews as compact Timeline cards (#770).
+- Grow command instructions up to the viewport limit and use shared expandable human questions and reviews in Timeline, Flow, and Audit (#770).
 
 - Restore the readable full event log in Audit, show each delivery merge once, and focus Timeline on agent activities and approvals. The JSONL export retains the full journal (#770).
 

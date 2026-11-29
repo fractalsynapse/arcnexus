@@ -12,22 +12,20 @@ type ActivityGroup = { id: string; rows: RunActivity[]; milestone?: string; scop
 export function RunActivityList({
   scope,
   activities,
-  humanCards = false,
 }: {
   scope: RunViewScope;
   activities: readonly RunActivity[];
-  humanCards?: boolean;
 }) {
   return h(
     'div',
     { className: 'arc-run-list' },
-    groups(activities).map((group) => milestoneCard(group, scope, humanCards)),
+    groups(activities).map((group) => milestoneCard(group, scope)),
   );
 }
 
-function milestoneCard(group: ActivityGroup, scope: RunViewScope, humanCards: boolean) {
+function milestoneCard(group: ActivityGroup, scope: RunViewScope) {
   const first = group.rows[0]!;
-  const cards = group.rows.map((row) => activityCard(row, scope, humanCards));
+  const cards = group.rows.map((row) => activityCard(row, scope));
   if (!group.milestone) return cards;
   return h(
     RunCard,
@@ -56,8 +54,8 @@ function groups(activities: readonly RunActivity[]) {
   return ordered;
 }
 
-function activityCard(row: RunActivity, scope: RunViewScope, humanCards: boolean) {
-  if (humanCards && row.role === 'human' && row.entries[0])
+function activityCard(row: RunActivity, scope: RunViewScope) {
+  if (row.role === 'human' && row.entries[0])
     return h(HumanActivityCard, { key: row.id, scope, entry: row.entries[0] });
   const entries = row.entries.map((entry) =>
     h(EventEntry, { key: entry.key, ...scope, entry, role: row.role }),

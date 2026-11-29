@@ -167,10 +167,10 @@
   padding: 0;
   margin: 6px 0 0;
 }
-.arc-plan-timeline .arc-run-card[data-run-role='human'] {
+.arc-run-list > .arc-run-card[data-run-role='human'] {
   margin-inline-start: var(--gap);
 }
-.arc-plan-timeline .arc-run-card[data-run-role='human'] > .arc-disclosure .arc-run-card-meta {
+.arc-run-card[data-run-role='human'] > .arc-disclosure .arc-run-card-meta {
   font-weight: 650;
 }
 .arc-run-card[data-run-role='human'] > .arc-disclosure > .arc-plan-event {

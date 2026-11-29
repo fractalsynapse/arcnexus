@@ -32,7 +32,7 @@ test('the instruction grows for wrapped and multiline text and shrinks when clea
   assert.ok((await size()).visible < mobile.visible);
 });
 
-test('a command panel taller than the viewport stays reachable from the page', async (t) => {
+test('long instructions keep the sticky panel within three quarters of the viewport', async (t) => {
   const { page, application } = await browserPage(t, undefined, {
     viewport: { width: 390, height: 660 },
   });
@@ -40,16 +40,14 @@ test('a command panel taller than the viewport stays reachable from the page', a
   await page.getByRole('button', { name: 'Expand command panel', exact: true }).click();
   const panel = page.getByRole('contentinfo', { name: 'Command controls' });
   const instruction = panel.getByRole('textbox', { name: 'Instruction optional' });
-  const inFlow = panel.and(page.locator('[data-in-flow]'));
-  const position = () => panel.evaluate((footer) => getComputedStyle(footer).position);
   await instruction.fill('Keep all of the acceptance evidence visible.\n'.repeat(80));
-  await inFlow.waitFor({ state: 'attached' });
-  assert.equal(await position(), 'relative');
-  assert.equal(
-    await instruction.evaluate((field) => field.clientHeight === field.scrollHeight),
-    true,
+  assert.ok(
+    await panel.evaluate((footer) => footer.getBoundingClientRect().height <= innerHeight * 0.75),
   );
+  assert.equal(await panel.evaluate((footer) => getComputedStyle(footer).position), 'sticky');
+  assert.ok(await instruction.evaluate((field) => field.clientHeight < field.scrollHeight));
+  const send = panel.getByRole('button', { name: 'Send', exact: true });
+  assert.ok(await send.evaluate((button) => button.getBoundingClientRect().top >= 0));
   await instruction.fill('');
-  await inFlow.waitFor({ state: 'detached' });
-  assert.equal(await position(), 'sticky');
+  assert.ok(await instruction.evaluate((field) => field.clientHeight === field.scrollHeight));
 });
