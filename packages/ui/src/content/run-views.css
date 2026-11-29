@@ -88,7 +88,7 @@
   color: color-mix(in srgb, var(--ink), var(--run-state, var(--muted)) 64%);
   background: color-mix(in srgb, var(--paper), var(--run-state, var(--muted)) 13%);
 }
-[data-run-state='Passed'] {
+:is([data-run-state='Passed'], [data-run-state='Answered'], [data-run-state='Reviewed']) {
   --run-state: light-dark(#226844, #a0e2c5);
 }
 [data-run-state='Running'] {

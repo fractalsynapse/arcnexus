@@ -5,11 +5,20 @@ import { RunActor, type RunRole } from './run-actor.js';
 import { LocalTime } from './local-time.js';
 
 export type RunState =
-  'Running' | 'Finished' | 'Passed' | 'Returned' | 'Waiting' | 'Failed' | 'Interrupted';
+  | 'Running'
+  | 'Finished'
+  | 'Passed'
+  | 'Returned'
+  | 'Waiting'
+  | 'Failed'
+  | 'Interrupted'
+  | 'Reviewed'
+  | 'Answered';
 
 export interface RunCardProps {
-  title: string;
+  title?: string;
   role: RunRole;
+  roleLabel?: string;
   name?: string;
   timestamp?: string | null;
   state?: RunState;
@@ -34,18 +43,18 @@ export function RunCard(props: PropsWithChildren<RunCardProps>) {
   );
 }
 
-function cardLabel({ title, role, name, timestamp, state, details }: RunCardProps) {
+function cardLabel({ title, role, roleLabel, name, timestamp, state, details }: RunCardProps) {
   return h(
     'span',
     { className: 'arc-run-card-label' },
     h(
       'span',
       null,
-      h('strong', null, title),
+      title && h('strong', null, title),
       h(
         'span',
         { className: 'arc-run-card-meta' },
-        h(RunActor, { role, name }),
+        h(RunActor, { role, name, label: roleLabel }),
         h(LocalTime, { timestamp }),
         details,
       ),

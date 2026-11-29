@@ -1,6 +1,7 @@
 import { createElement as h } from 'react';
 import { elapsedTime, RunCard, type RunState } from '../../../../packages/ui/src/index.js';
 import { EventEntry } from './event-entry.js';
+import { HumanActivityCard } from './human-activity-card.js';
 import { displayName } from './display-name.js';
 import type { RunActivity } from './run-activities.js';
 import type { RunViewScope } from './run-event-log.js';
@@ -11,20 +12,22 @@ type ActivityGroup = { id: string; rows: RunActivity[]; milestone?: string; scop
 export function RunActivityList({
   scope,
   activities,
+  humanCards = false,
 }: {
   scope: RunViewScope;
   activities: readonly RunActivity[];
+  humanCards?: boolean;
 }) {
   return h(
     'div',
     { className: 'arc-run-list' },
-    groups(activities).map((group) => milestoneCard(group, scope)),
+    groups(activities).map((group) => milestoneCard(group, scope, humanCards)),
   );
 }
 
-function milestoneCard(group: ActivityGroup, scope: RunViewScope) {
+function milestoneCard(group: ActivityGroup, scope: RunViewScope, humanCards: boolean) {
   const first = group.rows[0]!;
-  const cards = group.rows.map((row) => activityCard(row, scope));
+  const cards = group.rows.map((row) => activityCard(row, scope, humanCards));
   if (!group.milestone) return cards;
   return h(
     RunCard,
@@ -53,7 +56,9 @@ function groups(activities: readonly RunActivity[]) {
   return ordered;
 }
 
-function activityCard(row: RunActivity, scope: RunViewScope) {
+function activityCard(row: RunActivity, scope: RunViewScope, humanCards: boolean) {
+  if (humanCards && row.role === 'human' && row.entries[0])
+    return h(HumanActivityCard, { key: row.id, scope, entry: row.entries[0] });
   const entries = row.entries.map((entry) =>
     h(EventEntry, { key: entry.key, ...scope, entry, role: row.role }),
   );

@@ -34,6 +34,7 @@ test('Plan keeps the question and its answer in the timeline and wraps its Markd
   const trigger = timeline.getByRole('button', { name: 'Question', exact: true });
   await trigger.waitFor();
   assert.equal(await trigger.count(), 1);
+  await verifyPendingHumanQuestion(timeline);
   await verifyTimelineMarkdown(timeline);
   await answerTimelineQuestion(page, trigger);
   await verifyRetainedAnswer(page, timeline, trigger);
@@ -46,7 +47,16 @@ test('Plan keeps the question and its answer in the timeline and wraps its Markd
   );
 });
 
-const testAnswer = 'Use the **verified baseline**.';
+const testAnswer = 'Use the **verified baseline**.\n\n- Record the results separately.';
+
+async function verifyPendingHumanQuestion(timeline: Locator) {
+  const row = timeline.locator('article.arc-run-card[data-run-role="human"]');
+  await row
+    .locator('details[open] > summary')
+    .getByText('Human question', { exact: true })
+    .waitFor();
+  assert.ok(await row.evaluate((card) => parseFloat(getComputedStyle(card).marginInlineStart) > 0));
+}
 
 async function verifyTimelineMarkdown(timeline: Locator) {
   await timeline.locator('strong').getByText('Preparing checks.', { exact: true }).waitFor();
@@ -79,7 +89,17 @@ async function verifyRetainedAnswer(page: Page, timeline: Locator, trigger: Loca
     1,
   );
   await page.getByRole('tab', { name: 'Timeline' }).click();
-  await timeline.locator('strong').getByText('verified baseline', { exact: true }).waitFor();
+  const card = timeline
+    .locator('details')
+    .filter({ has: page.getByText('Human question', { exact: true }) });
+  await card.locator('summary').waitFor();
+  assert.equal(await card.getAttribute('open'), null);
+  await card.locator('summary').click();
+  const question = card.getByRole('region', { name: 'Question', exact: true });
+  const answer = card.getByRole('region', { name: 'Answer', exact: true });
+  await question.getByText('Approve this proposed change?', { exact: true }).waitFor();
+  await answer.locator('strong').getByText('verified baseline', { exact: true }).waitFor();
+  assert.equal(await answer.getByRole('listitem').count(), 1);
   assert.equal(await trigger.count(), 0);
 }
 

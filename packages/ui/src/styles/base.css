@@ -87,6 +87,12 @@ body {
   color: var(--ink);
 }
 
+.arc-grow-textarea {
+  display: block;
+  overflow-y: hidden;
+  resize: none;
+}
+
 .arc-ordered-fields {
   list-style: none;
   padding-inline-start: 0;

@@ -1,5 +1,6 @@
 import { createElement as h } from 'react';
 import type { ChangeEvent } from 'react';
+import { GrowingTextarea } from '../controls/growing-textarea.js';
 
 export function InstructionField({
   instruction,
@@ -12,8 +13,7 @@ export function InstructionField({
     'label',
     { className: 'arc-instruction' },
     h('span', null, 'Instruction ', h('small', null, 'optional')),
-    h('textarea', {
-      rows: 1,
+    h(GrowingTextarea, {
       value: instruction,
       placeholder: 'Add an instruction…',
       onChange: ({ currentTarget }: ChangeEvent<HTMLTextAreaElement>) =>

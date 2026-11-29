@@ -33,6 +33,7 @@ export { CheckboxField } from './controls/checkbox-field.js';
 export { Dialog } from './controls/dialog.js';
 export { Disclosure, type DisclosureProps } from './controls/disclosure.js';
 export { FormSection } from './controls/form-section.js';
+export { GrowingTextarea } from './controls/growing-textarea.js';
 export { ExternalLink } from './controls/external-link.js';
 export { CommitLink } from './content/commit-link.js';
 export { GitReferenceScope, GitReferenceText } from './content/git-reference-text.js';

@@ -54,7 +54,7 @@ function OperationGroup({
     { label },
     h(
       'ul',
-      null,
+      { className: 'arc-timeline-operations' },
       operations.map((entry) => h(OperationRow, { key: entry.key, entry, execution })),
     ),
   );

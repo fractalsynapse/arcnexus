@@ -50,10 +50,6 @@
 .arc-command-panel .arc-stop:hover:not(:disabled) {
   background: #bd3443;
 }
-.arc-composer textarea {
-  display: block;
-  resize: vertical;
-}
 .arc-operation-options,
 .arc-composer-error {
   grid-column: 1 / -1;

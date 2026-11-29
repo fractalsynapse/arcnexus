@@ -12,5 +12,9 @@ export function EventTimeline({
   activities: readonly RunActivity[];
 }) {
   const progression = activities.filter(({ role }) => role !== 'host');
-  return h(RunEventLog, { scope }, h(RunActivityList, { scope, activities: progression }));
+  return h(
+    RunEventLog,
+    { scope },
+    h(RunActivityList, { scope, activities: progression, humanCards: true }),
+  );
 }

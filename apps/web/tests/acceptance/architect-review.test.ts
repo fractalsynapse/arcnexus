@@ -87,7 +87,15 @@ test('Architect keeps the answered review in the timeline after recovering deliv
   await page.getByRole('tab', { name: 'Audit', exact: true }).click();
   await log.getByText('Delivery resumed', { exact: true }).waitFor();
   await page.getByRole('tab', { name: 'Timeline', exact: true }).click();
-  assert.equal(await log.getByText('Batch approved', { exact: true }).count(), 1);
+  const card = log
+    .locator('details')
+    .filter({ has: page.getByText('Human review', { exact: true }) });
+  await card.locator('summary').waitFor();
+  assert.equal(await card.getAttribute('open'), null);
+  await card.locator('summary').click();
+  const approval = card.getByText('Batch approved', { exact: true });
+  await approval.waitFor();
+  assert.equal(await approval.count(), 1);
   await log.getByRole('button', { name: 'View architecture proposal' }).click();
   const dialog = page.getByRole('dialog', { name: architectureReviewLabel });
   await dialog.getByRole('tab', { name: 'Changes (15)', exact: true }).waitFor();
