@@ -4,7 +4,7 @@ import markdown from 'highlight.js/lib/languages/markdown';
 import typescript from 'highlight.js/lib/languages/typescript';
 import yaml from 'highlight.js/lib/languages/yaml';
 import { Marked, Renderer, type Token, type Tokens } from 'marked';
-import { displayMessageText, githubMessageReferences } from './github-references.js';
+import { displayMessageText, githubTextReferences } from './github-references.js';
 
 for (const [language, definition] of Object.entries({ markdown, json, typescript, yaml }))
   highlight.registerLanguage(language, definition);
@@ -109,7 +109,7 @@ class MarkdownRenderer extends Renderer {
 
   /** Use the same exact ref recognition as plain messages. */
   private references(value: string, plain: (text: string) => string, preceding?: string) {
-    return githubMessageReferences(value, this.remote, preceding)
+    return githubTextReferences(value, this.remote, preceding)
       .map(({ text, href }) => (href && !this.insideLink ? link(href, escape(text)) : plain(text)))
       .join('');
   }
@@ -142,7 +142,7 @@ export function highlightCode(text: string, language: string) {
 export function renderCodeBlock(text: string, language: string, message?: { remote?: string }) {
   const highlighted = (value: string) => highlightCode(value, language) ?? escape(value);
   const html = message
-    ? githubMessageReferences(text, message.remote)
+    ? githubTextReferences(text, message.remote)
         .map(({ href, text }) => (href ? link(href, escape(text)) : highlighted(text)))
         .join('')
     : highlighted(text);

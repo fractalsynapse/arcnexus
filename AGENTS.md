@@ -122,6 +122,23 @@ Record a changelog entry for visible changes. Use
 Agents integrate only after verified acceptance, green required CI and required
 review. The architect controls production actions.
 
+Before starting replacement work, switching away from an unfinished delivery,
+or cleaning up, inspect the issue, PR, branch commits, and every associated
+worktree for unique changes. Reuse the existing issue and branch for the same
+work. Commit and push intended changes on that issue-linked branch and record
+the exact commit and next step before handing off. Never use stash. When a delivery
+supersedes another branch, compare its changes with staging, including squashed
+changes, and reconcile anything missing before closing it.
+
+After the staging merge and its required checks pass, verify the delivered
+changes, retire the delivery branch locally and on the remote, and remove its
+old worktrees. Preserve unfinished work on an active issue-linked branch or,
+when explicitly deferred, in a verified recovery archive with its issue,
+acceptance criteria, and commit or worktree snapshot recorded. Delete a branch
+or worktree only after verifying that all its unique work is delivered or
+recoverable. Leave the primary checkout clean on staging and keep main and
+staging aligned with their corresponding remote branches.
+
 ## CodeGraph
 
 If `.codegraph/` exists, use CodeGraph to locate or understand code before searching

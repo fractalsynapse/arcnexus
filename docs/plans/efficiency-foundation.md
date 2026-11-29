@@ -73,6 +73,36 @@ with useful approved refinement and staging delivery. Main and releases remain
 separate. This checklist supersedes continuing the retained delivery against its
 known missing capabilities; retain its checkpoints and failed observations.
 
+### Deferred work
+
+The repository cleanup records the remaining acceptance and evidence here so the
+old tickets can close. The following work remains pending.
+
+- [#615](https://github.com/fractalsynapse/arcnexus/issues/615) requires three
+  consecutive successful live refinement rounds. Verify checkpoint and receipt
+  recovery without duplicate writes or PRs, preserve complete diagnostics and
+  answers, and record native confinement, exact staging CI, and live acceptance
+  separately. Execution-path changes restart the streak.
+- [#634](https://github.com/fractalsynapse/arcnexus/issues/634) requires offline
+  specification validation to reject the same activity and profile operation
+  category mismatch as CLI inspection. Reuse the declaration sources, preserve
+  host-only semantics, and report the component, activity, operation, and profile
+  category. The ticket records the isolated fixture and CLI result.
+- [#674](https://github.com/fractalsynapse/arcnexus/issues/674) requires
+  deduplicating supplier and correction evidence in steward requests. Keep
+  every original artifact, finding, current diagnostic, answer, receipt, and
+  authorized read available through the existing evidence indexes. Cover a
+  supplier-origin correction followed by local self-review repair and caller
+  resumption. Preserve check repair, supplier answer routing, checkpoint reuse,
+  and inspect and activation parity. Measure request composition, time, and
+  tokens before and after using the run 102 evidence in the ticket.
+- [#680](https://github.com/fractalsynapse/arcnexus/issues/680) has controlled
+  regression evidence from [#682](https://github.com/fractalsynapse/arcnexus/pull/682).
+  Live acceptance still requires a steward to correct its own required-check
+  failure or route foreign work to the accountable supplier with valid evidence
+  before claiming completion. Compare subsequent outputs and repair routes with
+  retained attempts 106 and 107, with assembled verification still required.
+
 ## Observed problem and desired behavior
 
 At checklist creation, the retained quality-check prerequisite had not reached staging. Its latest
