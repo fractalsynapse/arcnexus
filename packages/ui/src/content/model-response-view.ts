@@ -40,8 +40,10 @@ function responseSections(value: object): TabSection[] {
 
 function fieldTabTitle(name: string, titles: Set<string>) {
   const label = fieldLabel(name);
-  let title = titles.has(label) ? `${label} (${name === label ? 'field' : name})` : label;
-  while (titles.has(title)) title += ' (field)';
+  let title = label;
+  for (let index = 1; titles.has(title); index += 1) {
+    title = `${label} (field${index === 1 ? '' : ` ${index}`})`;
+  }
   titles.add(title);
   return title;
 }
@@ -49,7 +51,7 @@ function fieldTabTitle(name: string, titles: Set<string>) {
 function fieldLabel(name: string) {
   const words = name
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .replace(/[-_]+/g, ' ')
+    .replace(/[-_\s]+/g, ' ')
     .trim();
   return words.charAt(0).toUpperCase() + words.slice(1) || 'Unnamed field';
 }
