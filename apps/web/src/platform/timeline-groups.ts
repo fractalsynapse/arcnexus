@@ -3,6 +3,7 @@ import {
   objectiveReviewReady,
 } from '../../../../packages/planner/src/objective-review.js';
 import { architectureReviewLabel } from '../../../../packages/architecture/src/review.js';
+import type { ArchitectureReviewDecision } from '../../../../packages/architecture/src/review.js';
 import type { WorkflowReview } from '../../../../packages/coordination/src/workflow-review.js';
 import type { TimelineFrame } from './timeline-stream.js';
 import { AttemptWindow } from '../../../../packages/coordination/src/attempt-window.js';
@@ -13,6 +14,7 @@ export type Question = {
   scope?: string;
   question: string;
   answer?: string;
+  evidence?: string;
   review?: WorkflowReview;
 };
 
@@ -69,6 +71,7 @@ type Observation = {
   actor?: ObservedActor;
   check?: CheckResult;
   clarification?: Question;
+  architectureDecision?: ArchitectureReviewDecision & { receipt?: string };
   outcome?: {
     kind?: string;
     reason?: string;
@@ -83,6 +86,7 @@ class TimelineProjection {
   readonly entries: TimelineEntry[] = [];
   private readonly calls = new Map<string, Operation>();
   private readonly questions = new Map<string, TimelineEntry>();
+  private readonly answeredQuestions = new Map<string, TimelineEntry>();
   private readonly messages = new Map<string, TimelineEntry>();
   private readonly responses = new Map<
     string,
@@ -115,6 +119,7 @@ class TimelineProjection {
     this.entries.length = 0;
     this.calls.clear();
     this.questions.clear();
+    this.answeredQuestions.clear();
     this.retainedDrafts = undefined;
     this.messages.clear();
     this.responses.clear();
@@ -133,6 +138,8 @@ class TimelineProjection {
       if (actor) this.activations.set(nativeStarted.activation, actor);
     }
     if (observation.nativeFinished) this.finishResponse(observation.nativeFinished);
+    if (observation.architectureDecision)
+      this.attachReview(frame, observation.architectureDecision);
     const actor = this.attribution(observation);
     if (clarification?.question) return this.addQuestion(frame, clarification, actor);
     if (onboardingSelection?.drafts?.length) {
@@ -209,11 +216,23 @@ class TimelineProjection {
   private addQuestion(frame: TimelineFrame, clarification: Question, actor?: ActivityAttribution) {
     const id =
       clarification.review?.id ?? JSON.stringify([clarification.scope, clarification.question]);
-    const entry = this.questions.get(id);
-    if (entry) {
-      entry.question = clarification;
-      entry.actor ??= actor;
-    } else this.questions.set(id, this.add(frame, { question: clarification, actor }));
+    const entry = this.questions.get(id) ?? this.add(frame, { question: clarification, actor });
+    entry.question = clarification;
+    entry.actor ??= actor;
+    this.questions.set(id, entry);
+    if (clarification.answer !== undefined && clarification.evidence && !clarification.review)
+      this.answeredQuestions.set(reviewReceipt(frame, clarification.evidence), entry);
+  }
+
+  /** Reopen legacy reviews only when a recorded host decision names the exact answer receipt. */
+  private attachReview(
+    frame: TimelineFrame,
+    { id, baseline, receipt }: NonNullable<Observation['architectureDecision']>,
+  ) {
+    if (!receipt) return;
+    const entry = this.answeredQuestions.get(reviewReceipt(frame, receipt));
+    if (entry?.question)
+      entry.question = { ...entry.question, review: { kind: 'architecture', id, baseline } };
   }
 
   /** Keep a tool's final state at the position where it first appeared. */
@@ -253,6 +272,10 @@ class TimelineProjection {
     this.entries.push(entry);
     return entry;
   }
+}
+
+function reviewReceipt(frame: TimelineFrame, path: string) {
+  return JSON.stringify([frame.taskID, path]);
 }
 
 function observedActor(actor?: ObservedActor): ActivityAttribution | undefined {

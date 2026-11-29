@@ -134,6 +134,42 @@ async function verifyFileViews(dialog: Locator) {
   assert.equal(await markdown.getAttribute('aria-pressed'), 'true');
 }
 
+test('a retained legacy architecture approval opens its exact proposal from Audit', async (t) => {
+  const { application, page } = await browserPage(t);
+  await reviewRoutes(page);
+  await page.route('**/architecture-review/events', (route) =>
+    route.fulfill({ contentType: 'text/event-stream', body: legacyReviewFeed() }),
+  );
+  await page.goto(new URL('/architect/', application.url).href);
+  await page.getByRole('tab', { name: 'Audit', exact: true }).click();
+  const log = page.getByRole('log');
+  await log.getByText('Human review', { exact: true }).click();
+  await log.getByRole('button', { name: /View architecture proposal/ }).click();
+  const dialog = page.getByRole('dialog', { name: architectureReviewLabel });
+  await dialog.getByRole('tab', { name: 'Changes (15)', exact: true }).waitFor();
+  assert.equal(await dialog.getByRole('button', { name: 'Approve batch' }).count(), 0);
+});
+
+function legacyReviewFeed() {
+  const evidence = 'retained/clarification.json';
+  const question = {
+    question: 'Review the exact documentation settings draft',
+    answer: 'approve',
+    evidence,
+  };
+  return observationFeed([
+    { clarification: question },
+    {
+      architectureDecision: {
+        id: review.id,
+        baseline: review.baseline,
+        action: 'approve',
+        receipt: evidence,
+      },
+    },
+  ]);
+}
+
 async function verifyMarkdownContent(full: Locator) {
   await full.getByRole('heading', { name: 'Sample standard', exact: true }).waitFor();
   assert.equal(await full.locator('.arc-mdx-visual').getAttribute('contenteditable'), 'false');
