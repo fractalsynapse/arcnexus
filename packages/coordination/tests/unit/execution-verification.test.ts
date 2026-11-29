@@ -166,6 +166,18 @@ test('a matching staging PR is available while hosted checks run', () => {
   );
 });
 
+test('a provider hold withdraws the previous PR until its identity is observed again', () => {
+  const observed = { publicationObserved: { branch: publication.branch, pull } };
+  const frames = [
+    ...publicationFrames,
+    frame(4, observed, child),
+    frame(5, { publicationHold: { branch: publication.branch, head: publication.head } }, child),
+  ];
+  assert.equal(executionDelivery(frames, root.taskID, 'architect', null).pull, undefined);
+  frames.push(frame(6, observed, child));
+  assert.equal(executionDelivery(frames, root.taskID, 'architect', null).pull?.url, url);
+});
+
 function frame(
   sequence: number,
   observation: unknown,

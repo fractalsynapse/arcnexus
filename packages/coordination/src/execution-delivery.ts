@@ -23,6 +23,7 @@ type Evidence = CandidateEdits & {
   publicationVerificationPending?: ProviderVerification;
   publicationVerification?: ProviderVerification;
   publicationCheckFailure?: { pr?: string; head?: string };
+  publicationHold?: unknown;
   verification?: unknown;
 };
 type DeliveryFacts = { issue?: string; publication?: Publication; pull?: Pull };
@@ -75,6 +76,7 @@ function addChangedPaths(
 }
 
 function observedPull(record: Evidence, publication: Publication, prior?: Pull): Pull | undefined {
+  if (record.publicationHold) return;
   const verification = record.publicationVerification ?? record.publicationVerificationPending;
   const verified = verification?.confirmedPull ?? verification?.pull;
   const raw = record.publicationObserved;
