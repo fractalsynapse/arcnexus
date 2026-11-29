@@ -6,6 +6,7 @@ import { architectureReviewLabel } from '../../../../packages/architecture/src/r
 import type { WorkflowReview } from '../../../../packages/coordination/src/workflow-review.js';
 import type { TimelineFrame } from './timeline-stream.js';
 import { AttemptWindow } from '../../../../packages/coordination/src/attempt-window.js';
+import { recordedPullReference } from '../../../../packages/coordination/src/execution-resources.js';
 
 export type CheckResult = { id: string; status?: number | string; diagnostic?: string };
 export type Question = {
@@ -141,9 +142,7 @@ class TimelineProjection {
   /** Show a delivery merge once even when its outcome is returned to a parent run. */
   private mirroredMerge({ run, parent }: TimelineFrame, outcome?: Observation['outcome']) {
     if (run === undefined || outcome?.kind !== 'merged' || !outcome.commit) return false;
-    const pull = outcome.evidence?.find((item) =>
-      /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+$/.test(item),
-    );
+    const pull = recordedPullReference(outcome.evidence);
     if (!pull) return false;
     const receipt = JSON.stringify([outcome.commit, pull]);
     const mirrored = this.childMerges.get(run)?.has(receipt) ?? false;

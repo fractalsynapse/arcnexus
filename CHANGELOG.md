@@ -52,6 +52,8 @@
 
 ### Changed
 
+- Share a compact run metrics overview and a live outcome checklist across Plan and Architect, with recorded issue and staging PR links (#770).
+
 - Grow command instructions up to the viewport limit and use shared expandable human questions and reviews in Timeline, Flow, and Audit (#770).
 
 - Restore the readable full event log in Audit, show each delivery merge once, and focus Timeline on agent activities and approvals. The JSONL export retains the full journal (#770).

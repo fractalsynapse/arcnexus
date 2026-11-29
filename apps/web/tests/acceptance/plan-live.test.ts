@@ -177,8 +177,24 @@ test('live metrics and the complete Planner report update with Event log disable
   await page.getByText('2.0K / 0.0K', { exact: true }).waitFor();
   await verifyReportTabs(page, outcome);
   assert.equal(await outcome.getByRole('link', { name: 'Issue #746' }).count(), 1);
-  assert.equal(await outcome.getByRole('link', { name: 'PR #747' }).count(), 1);
+  await verifyOverview(page, outcome);
 });
+
+async function verifyOverview(page: Page, outcome: Locator) {
+  const metrics = page.getByRole('region', { name: 'Planner metrics' });
+  await metrics.getByText('Wall time', { exact: true }).waitFor();
+  await metrics.getByText('Agent elapsed', { exact: true }).waitFor();
+  await metrics.getByText('91.5%', { exact: true }).waitFor();
+  const tools = metrics.locator('details').filter({ hasText: 'Tools by frequency' });
+  assert.equal(await tools.getAttribute('open'), null);
+  await tools.locator('summary').click();
+  await tools.getByText('list-files', { exact: true }).waitFor();
+  const checklist = outcome.getByRole('list', { name: 'Verification evidence' });
+  await checklist.getByText('Independent review', { exact: true }).waitFor();
+  await checklist.getByText('In progress', { exact: true }).waitFor();
+  const pr = outcome.getByRole('link', { name: 'Staging PR created', exact: true });
+  assert.equal(await pr.getAttribute('href'), 'https://github.com/example/plan/pull/747');
+}
 
 test('Planner goal links open new and existing files at delivery and removed files at capture', async (t) => {
   const delivered = 'd'.repeat(40);
@@ -234,9 +250,9 @@ test('elapsed clocks advance locally and token history uses recorded reports', a
   await page.clock.install();
   await page.goto(application.url);
   const metrics = page.getByRole('region', { name: 'Planner metrics' });
-  await metrics.getByText('00:01:00', { exact: true }).waitFor();
+  await metrics.getByText('01:00:00', { exact: true }).waitFor();
   await page.clock.runFor(1000);
-  await metrics.getByText('00:01:01', { exact: true }).waitFor();
+  await metrics.getByText('01:00:01', { exact: true }).waitFor();
   await metrics.getByText('00:00:16', { exact: true }).waitFor();
   const tokens = metrics.getByRole('button', { name: /1\.0K \/ 0\.0K.*Reported tokens/ });
   assert.equal(await tokens.count(), 1);
@@ -435,23 +451,32 @@ function planFixture(path: string, finished: boolean) {
       active: true,
       issue: '746',
       pull: { url: 'https://github.com/example/plan/pull/747' },
+      verificationProgress: { review: { state: 'active', detail: 'In progress' } },
       outcome: { summary: 'Mapping in progress.' },
       ...(finished && { report }),
     };
-  if (path.endsWith('/metrics'))
-    return {
-      wallElapsedMs: 3600000,
-      processingElapsedMs: 60000,
-      nativeElapsedMs: finished ? 45000 : 15000,
-      profiles: [{ activeActivations: finished ? 0 : 1 }],
-      usage: { input_tokens: { reported: finished ? 2000 : 1000 }, output_tokens: { reported: 0 } },
-    };
+  if (path.endsWith('/metrics')) return planMeasurements(finished);
+  if (path.endsWith('/tool-counts')) return { entries: [{ name: 'list-files', calls: 12 }] };
   if (path.endsWith('/token-history'))
     return {
       samples: [{ sequence: '6', timestamp: '2026-11-26T02:30:49.000Z', input: 1000, output: 0 }],
     };
   if (path.endsWith('/context')) return capturedContext;
   return planData('/api' + path);
+}
+
+function planMeasurements(finished: boolean) {
+  return {
+    wallElapsedMs: 3600000,
+    processingElapsedMs: 60000,
+    nativeElapsedMs: finished ? 45000 : 15000,
+    profiles: [{ activeActivations: finished ? 0 : 1 }],
+    usage: {
+      input_tokens: { reported: finished ? 2000 : 1000 },
+      output_tokens: { reported: 0 },
+      cached_input_tokens: { reported: finished ? 1830 : 915 },
+    },
+  };
 }
 
 const capturedContext = {

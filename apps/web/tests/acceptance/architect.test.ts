@@ -36,6 +36,13 @@ test('Architect resumes a selected failed delivery using only the execution iden
   await architectResponses(page, await responses(page));
   const admissions = await resumableArchitecture(page);
   await page.goto(new URL('/architect/', application.url).href);
+  const outcome = page.getByRole('region', { name: 'Architect outcome' });
+  assert.equal(
+    await outcome
+      .getByText('Execution failed', { exact: true })
+      .getAttribute('data-evidence-state'),
+    'failed',
+  );
   await page.getByRole('button', { name: 'Resume', exact: true }).click();
   assert.equal(admissions.length, 1);
   assert.deepEqual(Object.keys(admissions[0] as object), ['id']);
@@ -367,7 +374,13 @@ function architectData(path: string) {
       request: { input: 'Captured architect assessment.', options: {} },
     };
   if (path.includes('/older-run/'))
-    return { outcome: { kind: 'merged', commit: project.revision } };
+    return {
+      outcome: { kind: 'merged', commit: project.revision },
+      issue: '12',
+      pull: { url: 'https://github.com/example/plan/pull/13', state: 'merged' },
+      changedPaths: ['.arc/architecture/components/sample.yaml'],
+      verificationProgress: { ownership: { state: 'passed', detail: 'Passed' } },
+    };
   return {
     summary: 'Keep the accepted architecture.',
     evidence: [
@@ -382,8 +395,23 @@ async function verifyArchitectSelection(page: Page) {
   await page.getByRole('tab', { name: 'Information', exact: true }).click();
   const outcome = page.getByRole('region', { name: 'Architect outcome' });
   await chooseOption(page, 'Architect run', 'Run 1');
-  await outcome.getByText('Verified on staging', { exact: true }).waitFor();
+  assert.equal(
+    await outcome
+      .getByText('Verified on staging', { exact: true })
+      .getAttribute('data-evidence-state'),
+    'passed',
+  );
+  await verifyDeliveryReferences(outcome);
   assert.equal(await outcome.getByRole('link', { name: project.revision.slice(0, 8) }).count(), 1);
   await chooseOption(page, 'Architect run', 'Latest run');
   await outcome.getByText('No architecture changes proposed', { exact: true }).waitFor();
+}
+
+async function verifyDeliveryReferences(outcome: Locator) {
+  const check = outcome.getByRole('listitem').filter({ hasText: 'Ownership check' });
+  assert.equal(await check.getAttribute('data-evidence-state'), 'passed');
+  const link = outcome.getByRole('link', { name: 'Staging PR merged', exact: true });
+  assert.equal(await link.getAttribute('href'), 'https://github.com/example/plan/pull/13');
+  assert.equal(await link.getAttribute('target'), '_blank');
+  assert.match(await outcome.innerText(), /Issue #12\s+1 file changed\s+Staging PR merged/);
 }

@@ -221,14 +221,20 @@
 .arc-timeline-operation[data-operation-state='failed'] {
   --operation-accent: light-dark(#a13843, #ffabb3);
 }
-.arc-github-record {
-  display: grid;
-  gap: 2px;
-  padding: 6px 8px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
+.arc-outcome-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px var(--gap);
+  color: var(--muted);
+  font-size: var(--font-label);
 }
-.arc-github-record a {
+.arc-outcome-links > :is(a, span) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.arc-outcome-links a {
   color: var(--link);
 }
 .arc-file-metadata {

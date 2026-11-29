@@ -15,6 +15,7 @@ import {
   executionPhase,
   executionReference,
   executionResource,
+  recordedPullReference,
   type ExecutionPhase,
 } from '../execution-resources.js';
 import { loadExecutionEvents } from './execution-events.js';
@@ -25,6 +26,7 @@ import {
   architectureReview,
 } from '../../../architecture/src/review.js';
 import { readImportedTimeline } from './read-timeline.js';
+import { executionVerification, verificationProgress } from '../execution-verification.js';
 
 const selection = z.strictObject({ execution: z.string().min(1) });
 const currentSchema = executionReference.extend({
@@ -33,6 +35,7 @@ const currentSchema = executionReference.extend({
 });
 const outcomeSchema = executionReference.extend({
   outcome: z.unknown().nullable(),
+  verificationProgress,
   summary: z.string().optional(),
   purpose: z.string().optional(),
   proposal: architectureReview.optional(),
@@ -68,14 +71,7 @@ function projections(database: Client, resolve: ResolveJournalProject, phase: Ex
         entries: await listExecutionReferences(database, await remoteFor(scope), phase),
       }),
     ),
-    outcome: dataOperation(selection, outcomeSchema, async (scope, { execution }) => {
-      const { task, events } = await load(scope, execution);
-      return {
-        ...task,
-        ...executionResult(events, execution, task.attempt),
-        ...deliveryChanges(events),
-      };
-    }),
+    outcome: outcomeRead(load, phase),
     ...measurementReads(load),
   };
 }
@@ -84,6 +80,24 @@ type LoadExecution = (
   scope: DataScope,
   execution: string,
 ) => ReturnType<typeof loadExecutionEvents>;
+
+function outcomeRead(load: LoadExecution, phase: ExecutionPhase) {
+  return dataOperation(selection, outcomeSchema, async (scope, { execution }) => {
+    const { task, events } = await load(scope, execution);
+    const result = executionResult(events, execution, task.attempt);
+    return {
+      ...task,
+      ...result,
+      ...deliveryChanges(events, result.outcome),
+      verificationProgress: executionVerification(events, {
+        execution,
+        phase,
+        active: task.active,
+        outcome: result.outcome,
+      }),
+    };
+  });
+}
 
 function measurementReads(load: LoadExecution) {
   return {
@@ -100,32 +114,60 @@ function measurementReads(load: LoadExecution) {
   };
 }
 
+type Pull = { url: string; state?: string };
+type ProviderVerification = { pr?: string; pull?: Pull; confirmedPull?: Pull };
 type DeliveryEvidence = {
   issue?: string;
   publication?: { issue?: string };
-  publicationObserved?: { pull?: { url: string; state?: string } | null };
-  publicationVerification?: { pr?: string };
+  publicationObserved?: { pull?: Pull | null };
+  publicationVerificationPending?: ProviderVerification;
+  publicationVerification?: ProviderVerification;
+  publicationCheckFailure?: { pr?: string };
   plannerEdits?: { edits: { path: string }[] };
   editReceipt?: { path: string };
   architectureWrite?: { path: string };
 };
 
-function deliveryChanges(events: JournalEvent[]) {
+function deliveryChanges(events: JournalEvent[], outcome: unknown) {
   const changed = new Set<string>();
   let issue: string | undefined;
-  let pull: { url: string; state?: string } | undefined;
+  let pull: Pull | undefined;
   for (const { observation } of events) {
     const event = observation as DeliveryEvidence | null;
     if (!event) continue;
     issue = event.publication?.issue ?? event.issue ?? issue;
-    pull = event.publicationObserved?.pull ?? pull;
-    if (!pull && event.publicationVerification?.pr)
-      pull = { url: event.publicationVerification.pr };
+    pull = observedPull(event, pull);
     if (event.editReceipt) changed.add(event.editReceipt.path);
     if (event.architectureWrite) changed.add(event.architectureWrite.path);
     for (const edit of event.plannerEdits?.edits ?? []) changed.add(edit.path);
   }
-  return { changedPaths: [...changed], issue: typeof issue === 'string' ? issue : undefined, pull };
+  return {
+    changedPaths: [...changed],
+    issue: typeof issue === 'string' ? issue : undefined,
+    pull: mergedPull(outcome) ?? pull,
+  };
+}
+
+function observedPull(event: DeliveryEvidence, prior?: Pull) {
+  const verification = event.publicationVerification ?? event.publicationVerificationPending;
+  const observed =
+    verification?.confirmedPull ?? verification?.pull ?? event.publicationObserved?.pull;
+  const url = verification?.pr ?? event.publicationCheckFailure?.pr;
+  return observed ?? (url && url !== prior?.url ? { url } : prior);
+}
+
+function mergedPull(outcome: unknown): Pull | undefined {
+  if (
+    !outcome ||
+    typeof outcome !== 'object' ||
+    !('kind' in outcome) ||
+    outcome.kind !== 'merged' ||
+    !('evidence' in outcome) ||
+    !Array.isArray(outcome.evidence)
+  )
+    return;
+  const url = recordedPullReference(outcome.evidence);
+  if (url) return { url, state: 'merged' };
 }
 
 async function projectFor(resolve: ResolveJournalProject, scope: DataScope) {

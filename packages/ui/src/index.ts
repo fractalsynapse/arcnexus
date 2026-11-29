@@ -25,6 +25,7 @@ import './content/diff-colors.css';
 import './content/markdown.css';
 import './content/file-tree.css';
 import './content/run-views.css';
+import './content/run-summary.css';
 
 export { CommandPanel } from './commands/command-panel.js';
 export { CommandQuestion } from './commands/command-question.js';
@@ -60,6 +61,9 @@ export { MessageTimeline, type MessagePoint } from './content/message-timeline.j
 export { FileTree } from './content/file-tree.js';
 export { RunActor, type RunRole } from './content/run-actor.js';
 export { RunCard, type RunCardProps, type RunState } from './content/run-card.js';
+export { RunOutcome } from './content/run-outcome.js';
+export type { EvidenceItem } from './content/run-evidence.js';
+export { MetricBar } from './content/metric-bar.js';
 export { RunFlow, type RunHandoff } from './content/run-flow.js';
 export { RunAuditExport } from './content/run-audit-export.js';
 export { LocalTime } from './content/local-time.js';

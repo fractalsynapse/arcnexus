@@ -20,3 +20,12 @@ export function executionResource(phase: ExecutionPhase) {
 export function executionNotice(phase: ExecutionPhase) {
   return phase + '-change';
 }
+
+/** Identify a staging receipt's recorded pull request without inventing a link. */
+export function recordedPullReference(evidence?: readonly unknown[]) {
+  return evidence?.find(
+    (value): value is string =>
+      typeof value === 'string' &&
+      /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*$/.test(value),
+  );
+}

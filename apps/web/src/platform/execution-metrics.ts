@@ -2,6 +2,7 @@ import { createElement as h } from 'react';
 import {
   Disclosure,
   elapsedTime,
+  MetricBar,
   Readouts,
   TokenPair,
   Tooltip,
@@ -13,6 +14,7 @@ import { ExecutionTokenHistory } from './execution-token-history.js';
 
 type Reported = { reported?: number | null };
 export interface ExecutionMeasurements {
+  wallElapsedMs?: number | null;
   processingElapsedMs?: number | null;
   nativeElapsedMs?: number | null;
   profiles?: Array<{ activeActivations?: number }>;
@@ -40,71 +42,95 @@ export function ExecutionMetrics({
   };
   return h(
     'div',
-    { className: 'arc-platform-stack' },
-    h(Readouts, { values: metricRows(value, snapshot, tokens, label) }),
+    { className: 'arc-metric-overview' },
+    h(Readouts, { className: 'arc-metric-times', values: timeRows(snapshot) }),
+    h(TokenMetrics, { usage: value.usage, tokens }),
     h(
       Disclosure,
-      { label: 'Tools by frequency' },
+      { label: 'Tools by frequency', variant: 'section' },
       h(ToolFrequency, { path: path + '/tool-counts', refresh }),
     ),
   );
 }
 
 function useTickingTimes(value: ExecutionMeasurements, running: boolean) {
-  const offset = useElapsedClock(running && value.processingElapsedMs != null, value);
+  const offset = useElapsedClock(running, value);
   const native = (value.profiles ?? []).reduce(
     (count, profile) => count + (profile.activeActivations ?? 0),
     0,
   );
   return {
-    processing:
-      value.processingElapsedMs == null
-        ? value.processingElapsedMs
-        : value.processingElapsedMs + offset,
-    agent:
-      value.nativeElapsedMs == null
-        ? value.nativeElapsedMs
-        : value.nativeElapsedMs + offset * native,
+    wall: liveElapsed(value.wallElapsedMs, offset),
+    processing: liveElapsed(value.processingElapsedMs, offset),
+    agent: liveElapsed(value.nativeElapsedMs, offset * native),
   };
 }
 
-function metricRows(
-  value: ExecutionMeasurements,
-  { processing, agent }: ReturnType<typeof useTickingTimes>,
-  details: TokenDetails,
-  label: string,
-) {
-  const input = value.usage?.input_tokens?.reported;
-  const output = value.usage?.output_tokens?.reported;
-  const cached = value.usage?.cached_input_tokens?.reported;
-  const rate =
-    input != null && input > 0 && cached != null
-      ? ((cached / input) * 100).toFixed(1) + '%'
-      : 'Unavailable';
+function liveElapsed(milliseconds: number | null | undefined, offset: number) {
+  return milliseconds == null ? milliseconds : milliseconds + offset;
+}
+
+function timeRows({ wall, processing, agent }: ReturnType<typeof useTickingTimes>) {
   return [
     [
-      'Processing time',
+      'Wall time',
       h(MeasuredTime, {
-        milliseconds: processing,
-        label: 'Time spent processing ' + label + ', excluding time waiting between attempts',
+        milliseconds: wall,
+        label:
+          'Time since the first attempt, including waits between attempts' +
+          (processing == null ? '' : ' · Processing time ' + elapsedTime(processing)),
       }),
     ],
     [
       'Agent elapsed',
       h(MeasuredTime, { milliseconds: agent, label: 'Time spent in recorded agent activations' }),
     ],
-    ['Reported tokens', h(TokenPair, { input, output, details })],
-    ['Token cache rate', rate],
   ] as const;
+}
+
+function TokenMetrics({
+  usage,
+  tokens,
+}: {
+  usage: ExecutionMeasurements['usage'];
+  tokens: TokenDetails;
+}) {
+  const input = usage?.input_tokens?.reported;
+  const output = usage?.output_tokens?.reported;
+  const cached = usage?.cached_input_tokens?.reported;
+  const ratio = input != null && input > 0 && cached != null ? cached / input : undefined;
+  return h(
+    'div',
+    { className: 'arc-token-metrics' },
+    h(Readouts, {
+      values: [
+        ['Reported tokens', h(TokenPair, { input, output, details: tokens })],
+        ['Token cache rate', ratio == null ? 'Unavailable' : (ratio * 100).toFixed(1) + '%'],
+      ],
+    }),
+    ratio != null && h(MetricBar, { ratio }),
+  );
 }
 
 function ToolFrequency({ path, refresh }: { path: string; refresh?: string }) {
   const result = useResource<{ entries: Array<{ name: string; calls: number }> }>(path, refresh);
   if (result.error) return h('p', { role: 'alert' }, result.error);
-  if (!result.value) return null;
-  return result.value.entries.length
-    ? h(Readouts, { values: result.value.entries.map(({ name, calls }) => [name, calls] as const) })
-    : h('p', null, 'No tool calls recorded.');
+  if (!result.value) return h('p', { role: 'status' }, 'Loading tool counts…');
+  const { entries } = result.value;
+  if (!entries.length) return h('p', null, 'No tool calls recorded.');
+  const maximum = entries.reduce((peak, entry) => Math.max(peak, entry.calls), 0);
+  return h(
+    'ul',
+    { className: 'arc-tool-frequency', 'aria-label': 'Recorded tool calls' },
+    entries.map(({ name, calls }) =>
+      h(
+        'li',
+        { key: name },
+        h(Readouts, { values: [[name, calls]] }),
+        h(MetricBar, { ratio: maximum ? calls / maximum : 0 }),
+      ),
+    ),
+  );
 }
 
 function MeasuredTime({ milliseconds, label }: { milliseconds?: number | null; label: string }) {

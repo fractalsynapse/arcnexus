@@ -1,51 +1,40 @@
 import { createElement as h } from 'react';
-import { ExternalLink } from '../../../../packages/ui/src/index.js';
+import { CommitLink, ExternalLink, Icon } from '../../../../packages/ui/src/index.js';
 import { issueLink, pullLink } from './github-links.js';
+import type { RecordedOutcome } from './execution-outcome.js';
 
-function LinkedRecord({
-  href,
-  label,
-  state,
-  closed,
-}: {
-  href: string;
-  label: string;
-  state?: string;
-  closed?: boolean;
-}) {
-  const anchor = h(ExternalLink, { href }, label);
-  return h(
-    'span',
-    { className: 'arc-github-record' },
-    closed ? h('s', null, anchor) : anchor,
-    state && h('small', null, state),
-  );
-}
-
-interface RecordedLinks {
-  issue?: string;
-  pull?: { url: string; state?: string } | null;
-  outcome?: { kind?: string } | null;
-}
-
-export function OutcomeLinks({ value, remote }: { value: RecordedLinks; remote?: string }) {
-  const { outcome, issue, pull } = value;
+/** Keep repository references and the observed changed-file count together. */
+export function OutcomeLinks({ value, remote }: { value: RecordedOutcome; remote?: string }) {
+  const { outcome, issue, pull, changedPaths } = value;
   const issueUrl = issue && issueLink(remote, issue);
   const pullUrl = pull && pullLink(remote, pull.url);
   const merged = outcome?.kind === 'merged';
-  return (
-    (issueUrl || pullUrl) &&
-    h(
-      'div',
-      { className: 'arc-platform-inline arc-github-outcome' },
-      issueUrl && h(LinkedRecord, { href: issueUrl, label: 'Issue #' + issue }),
-      pullUrl &&
-        h(LinkedRecord, {
-          href: pullUrl,
-          label: 'PR #' + pullUrl.split('/').at(-1),
-          state: merged ? 'Merged' : pull?.state,
-          closed: merged || pull?.state === 'closed',
-        }),
-    )
+  const files = changedPaths?.length;
+  if (!issueUrl && !pullUrl && files === undefined && !(merged && outcome?.commit)) return null;
+  return h(
+    'div',
+    { className: 'arc-outcome-links' },
+    issueUrl && h(ExternalLink, { href: issueUrl }, h(Icon, { name: 'issue' }), 'Issue #' + issue),
+    files !== undefined &&
+      h(
+        'span',
+        null,
+        h(Icon, { name: 'file' }),
+        files + (files === 1 ? ' file changed' : ' files changed'),
+      ),
+    pullUrl &&
+      h(
+        ExternalLink,
+        { href: pullUrl },
+        h(Icon, { name: 'pull' }),
+        pullCaption(merged ? 'merged' : pull?.state),
+      ),
+    merged && outcome?.commit && h(CommitLink, { revision: outcome.commit, remote }),
   );
+}
+
+function pullCaption(state?: string) {
+  if (state?.toLowerCase() === 'merged') return 'Staging PR merged';
+  if (state?.toLowerCase() === 'closed') return 'Staging PR closed';
+  return 'Staging PR created';
 }
