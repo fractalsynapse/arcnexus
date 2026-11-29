@@ -7,7 +7,7 @@ export const suite = { owner: 'web-app', level: 'acceptance', tags: ['browser'] 
 
 test('Architect Outcome preserves chronology across returning agents and opens the same response', async (t) => {
   const { application, page } = await browserPage(t);
-  await outcomeResponses(page);
+  const requests = await outcomeResponses(page);
   await page.goto(new URL('/architect/', application.url).href);
   const outcome = page.getByRole('region', { name: 'Architect outcome' });
   await outcome.getByRole('list', { name: 'Verification evidence' }).waitFor();
@@ -15,11 +15,13 @@ test('Architect Outcome preserves chronology across returning agents and opens t
   const circles = group.getByRole('button', { name: /^Response \d/ });
   await circles.last().waitFor();
   assert.deepEqual(await circles.allTextContents(), ['1', '2', '3']);
+  assert.deepEqual(requests, []);
   await group.getByRole('button', { name: /Response 3.*Execution.*Testing/ }).click();
   await page
     .getByRole('dialog', { name: 'Final model response' })
     .getByText('Ownership checks passed.', { exact: true })
     .waitFor();
+  assert.deepEqual(requests, ['3']);
 });
 
 async function outcomeResponses(page: Page) {
@@ -36,21 +38,33 @@ async function outcomeResponses(page: Page) {
       json: {
         outcome: { kind: 'merged' },
         agentResponses: [
-          resultFixture('1', 'execution', 'implementation', 'First changes'),
-          resultFixture('2', 'reviewer', 'assessment', 'Review result'),
-          resultFixture('3', 'execution', 'testing', '**Ownership checks passed.**'),
+          resultFixture('1', 'execution', 'implementation'),
+          resultFixture('2', 'reviewer', 'assessment'),
+          resultFixture('3', 'execution', 'testing'),
         ],
       },
     }),
   );
+  return responseReads(page);
 }
 
-function resultFixture(sequence: string, component: string, activity: string, summary: string) {
+async function responseReads(page: Page) {
+  const requests: string[] = [];
+  await page.route('**/architect-run/agent-response?*', (route) => {
+    requests.push(new URL(route.request().url()).searchParams.get('sequence') ?? '');
+    return route.fulfill({
+      json: {
+        message: JSON.stringify({ kind: 'completed', summary: '**Ownership checks passed.**' }),
+      },
+    });
+  });
+  return requests;
+}
+
+function resultFixture(sequence: string, component: string, activity: string) {
   return {
-    key: sequence,
     sequence,
     timestamp: null,
     actor: { component, activity },
-    message: JSON.stringify({ kind: 'completed', summary }),
   };
 }

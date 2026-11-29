@@ -1,20 +1,30 @@
 import { createElement as h } from 'react';
 import { ResponseGroups, type ResponseGroup } from '../../../../packages/ui/src/index.js';
-import type { ModelResponse } from '../../../../packages/coordination/src/execution-resources.js';
+import {
+  executionResponsePath,
+  type ModelResponseReference,
+} from '../../../../packages/coordination/src/execution-resources.js';
 import { displayName } from './display-name.js';
 import { ModelResponseLauncher } from './model-response-launcher.js';
 import { actorRole } from './run-observation.js';
+import { useExecution } from './execution-scope.js';
+
+type Group = Omit<ResponseGroup, 'responses'> & {
+  component?: string;
+  responses: ResponseGroup['responses'][number][];
+};
 
 /** Group consecutive responses by agent so a return handoff stays at its recorded position. */
-export function AgentOutcomes({ responses = [] }: { responses?: readonly ModelResponse[] }) {
-  const groups: Array<
-    Omit<ResponseGroup, 'responses'> & {
-      component?: string;
-      responses: ResponseGroup['responses'][number][];
-    }
-  > = [];
+export function AgentOutcomes({
+  responses = [],
+}: {
+  responses?: readonly ModelResponseReference[];
+}) {
+  const { detail } = useExecution();
+  if (!detail) return null;
+  const groups: Group[] = [];
   for (const [index, response] of responses.entries()) {
-    const { key, actor } = response;
+    const { sequence: key, actor } = response;
     const component = actor?.component;
     const role = actorRole(actor);
     let group = groups.at(-1);
@@ -28,11 +38,20 @@ export function AgentOutcomes({ responses = [] }: { responses?: readonly ModelRe
       };
       groups.push(group);
     }
-    group.responses.push({ key, content: responseLauncher(response, index + 1) });
+    group.responses.push({ key, content: responseLauncher(response, detail, index + 1) });
   }
   return h(ResponseGroups, { groups });
 }
 
-function responseLauncher({ actor, message, timestamp }: ModelResponse, number: number) {
-  return h(ModelResponseLauncher, { message, actor, finalResponse: { timestamp }, number });
+function responseLauncher(
+  { actor, sequence, timestamp }: ModelResponseReference,
+  detail: string,
+  number: number,
+) {
+  return h(ModelResponseLauncher, {
+    path: executionResponsePath(detail, sequence),
+    actor,
+    finalResponse: { timestamp },
+    number,
+  });
 }

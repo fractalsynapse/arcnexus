@@ -134,7 +134,10 @@ class TimelineProjection {
     const { clarification, message, outcome, onboardingSelection } = observation;
     const result = this.responses.accept(frame);
     const finalEntry = result && this.messages.get(result.key);
-    if (finalEntry) finalEntry.finalResponse = { timestamp: result.timestamp };
+    if (finalEntry) {
+      finalEntry.message = result.message;
+      finalEntry.finalResponse = { timestamp: result.timestamp };
+    }
     if (observation.architectureDecision)
       this.attachReview(frame, observation.architectureDecision);
     const actor = this.attribution(observation);
@@ -192,7 +195,7 @@ class TimelineProjection {
     if (!text) return false;
     const key = nativeMessageKey(frame, nativeEvent?.activation, item?.id);
     const entry = this.messages.get(key) ?? this.add(frame, { message: text, actor });
-    entry.message = text;
+    if (!entry.finalResponse) entry.message = text;
     this.messages.set(key, entry);
     return true;
   }

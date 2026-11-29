@@ -4,12 +4,12 @@ import type { ExecutionOutcomeProps } from './execution-display.js';
 import { ExecutionOutcome, type RecordedOutcome } from './execution-outcome.js';
 import { ArchitectResume } from './architect-resume.js';
 import { AgentOutcomes } from './agent-outcomes.js';
-import type { ModelResponse } from '../../../../packages/coordination/src/execution-resources.js';
+import type { ModelResponseReference } from '../../../../packages/coordination/src/execution-resources.js';
 
 interface ArchitectResult extends RecordedOutcome {
   execution?: string;
   decision?: ArchitectureReviewDecision;
-  agentResponses?: readonly ModelResponse[];
+  agentResponses?: readonly ModelResponseReference[];
 }
 
 /** Show the decision, delivery links and available actions for the selected Architect run. */

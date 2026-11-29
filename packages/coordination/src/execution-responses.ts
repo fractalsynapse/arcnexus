@@ -13,6 +13,8 @@ export const modelResponse = z.object({
   actor: actorSchema.optional(),
 });
 export type ModelResponse = z.output<typeof modelResponse>;
+export const modelResponseReference = modelResponse.omit({ key: true, message: true });
+export type ModelResponseReference = z.output<typeof modelResponseReference>;
 type Actor = z.output<typeof actorSchema>;
 type Frame = { sequence: string; timestamp: string | null; run?: number; observation: unknown };
 type NativeResponse = {

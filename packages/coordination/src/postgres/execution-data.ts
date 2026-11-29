@@ -25,7 +25,11 @@ import {
   architectureReview,
 } from '../../../architecture/src/review.js';
 import { executionDelivery } from '../execution-delivery.js';
-import { collectExecutionResponses, modelResponse } from '../execution-responses.js';
+import {
+  collectExecutionResponses,
+  modelResponse,
+  modelResponseReference,
+} from '../execution-responses.js';
 import { readImportedTimeline } from './read-timeline.js';
 import { executionVerification, verificationProgress } from '../execution-verification.js';
 
@@ -37,7 +41,7 @@ const currentSchema = executionReference.extend({
 const outcomeSchema = executionReference.extend({
   outcome: z.unknown().nullable(),
   verificationProgress,
-  agentResponses: z.array(modelResponse).optional(),
+  agentResponses: z.array(modelResponseReference).optional(),
   summary: z.string().optional(),
   purpose: z.string().optional(),
   proposal: architectureReview.optional(),
@@ -74,6 +78,7 @@ function projections(database: Client, resolve: ResolveJournalProject, phase: Ex
       }),
     ),
     outcome: outcomeRead(load, phase),
+    ...(phase === 'architect' && { 'agent-response': agentResponseRead(load) }),
     ...measurementReads(load),
   };
 }
@@ -97,9 +102,28 @@ function outcomeRead(load: LoadExecution, phase: ExecutionPhase) {
         active: task.active,
         outcome: result.outcome,
       }),
-      ...(phase === 'architect' && { agentResponses: collectExecutionResponses(events) }),
+      ...(phase === 'architect' && {
+        agentResponses: collectExecutionResponses(events).map(({ sequence, timestamp, actor }) => ({
+          sequence,
+          timestamp,
+          actor,
+        })),
+      }),
     };
   });
+}
+
+function agentResponseRead(load: LoadExecution) {
+  return dataOperation(
+    selection.extend({ sequence: z.string().regex(/^\d+$/) }),
+    modelResponse.pick({ message: true }),
+    async (scope, { execution, sequence }) => {
+      const { events } = await load(scope, execution);
+      const response = collectExecutionResponses(events).find((item) => item.sequence === sequence);
+      if (!response) throw new Error('Final response is unavailable for this execution');
+      return { message: response.message };
+    },
+  );
 }
 
 function measurementReads(load: LoadExecution) {

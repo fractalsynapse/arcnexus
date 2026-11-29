@@ -321,6 +321,12 @@ test('the final response opens a readable dialog from Timeline and Audit', async
   await verifyFinalResponse(page);
 });
 
+const completedFixtureResponse = JSON.stringify({
+  kind: 'completed',
+  summary: '**Ownership checks passed.**',
+  evidence: ['packages/execution/src/check.ts'],
+});
+
 function finalResponseFeed(page: Page) {
   const activation = 'ownership-audit-response';
   const start = {
@@ -337,26 +343,24 @@ function finalResponseFeed(page: Page) {
       body: observationFeed([
         start,
         finalFixtureMessage(activation, 'progress', 'Checking the recorded evidence.'),
-        finalFixtureMessage(
-          activation,
-          'result',
-          JSON.stringify({
-            kind: 'completed',
-            summary: '**Ownership checks passed.**',
-            evidence: ['packages/execution/src/check.ts'],
-          }),
-        ),
+        finalFixtureMessage(activation, 'result', completedFixtureResponse),
+        finalFixtureMessage(activation, 'result', 'A late update', 'item.updated'),
         { nativeFinished: { activation, durationMs: 1200 } },
       ]),
     }),
   );
 }
 
-function finalFixtureMessage(activation: string, id: string, text: string) {
+function finalFixtureMessage(
+  activation: string,
+  id: string,
+  text: string,
+  type = 'item.completed',
+) {
   return {
     nativeEvent: {
       activation,
-      event: { type: 'item.completed', item: { id, type: 'agent_message', text } },
+      event: { type, item: { id, type: 'agent_message', text } },
     },
   };
 }

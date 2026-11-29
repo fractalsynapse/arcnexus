@@ -1,7 +1,18 @@
 import { z } from 'zod';
 import type { JournalEvent } from './journal-types.js';
 
-export { ExecutionResponses, nativeMessageKey, type ModelResponse } from './execution-responses.js';
+export {
+  ExecutionResponses,
+  nativeMessageKey,
+  type ModelResponseReference,
+} from './execution-responses.js';
+
+export const executionResponseRoute = '/agent-response';
+
+/** Identify the exact recorded result beneath the selected execution's resource. */
+export function executionResponsePath(detail: string, sequence: string) {
+  return detail + executionResponseRoute + '?sequence=' + encodeURIComponent(sequence);
+}
 
 export interface CandidateEdits {
   plannerEdits?: { edits: { path: string }[] };

@@ -6,6 +6,7 @@ import { architectureResumeRoute } from '../../../packages/commands/src/browser.
 import {
   executionPhase,
   executionResource,
+  executionResponseRoute,
   type ExecutionPhase,
 } from '../../../packages/coordination/src/execution-resources.js';
 
@@ -84,6 +85,13 @@ export const routes: readonly Route[] = [
     query: [],
   })),
   ...executionPhase.options.flatMap(executionRoutes),
+  {
+    path: '/architect-executions/{execution}' + executionResponseRoute,
+    resource: executionResource('architect'),
+    operation: 'agent-response',
+    parameter: 'execution',
+    query: ['sequence'],
+  },
   {
     path: '/architect-executions/{execution}/proposal',
     resource: executionResource('architect'),
