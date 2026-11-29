@@ -1,0 +1,38 @@
+.arc-button.arc-model-response-trigger {
+  justify-self: start;
+  max-inline-size: 100%;
+  color: var(--link);
+  background: var(--tint);
+  border-color: var(--link);
+  font-weight: 650;
+}
+.arc-model-response,
+.arc-model-fields {
+  display: grid;
+  gap: var(--gap);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.arc-model-fields {
+  margin: 0;
+}
+.arc-model-field {
+  padding: var(--gap);
+  background: var(--quiet);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.arc-model-field dt {
+  color: var(--muted);
+  font-size: var(--font-label);
+  font-weight: 650;
+  margin-block-end: 4px;
+}
+.arc-model-field dd {
+  margin: 0;
+  min-inline-size: 0;
+}
+.arc-model-field ul {
+  margin: 0;
+  padding-inline-start: 1.5em;
+}

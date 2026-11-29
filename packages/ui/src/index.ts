@@ -26,6 +26,7 @@ import './content/markdown.css';
 import './content/file-tree.css';
 import './content/run-views.css';
 import './content/run-summary.css';
+import './content/model-response.css';
 
 export { CommandPanel } from './commands/command-panel.js';
 export { CommandQuestion } from './commands/command-question.js';
@@ -58,6 +59,7 @@ export { DiffView, type FileDelta } from './content/diff-view.js';
 export { JsonView } from './content/json-view.js';
 export { AgentReport } from './content/agent-report.js';
 export { MessageTimeline, type MessagePoint } from './content/message-timeline.js';
+export { ModelResponseView } from './content/model-response-view.js';
 export { FileTree } from './content/file-tree.js';
 export { RunActor, type RunRole } from './content/run-actor.js';
 export { RunCard, type RunCardProps, type RunState } from './content/run-card.js';

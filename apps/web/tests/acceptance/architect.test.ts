@@ -305,6 +305,74 @@ async function verifyMessageReferences(
   );
 }
 
+test('the final response opens a readable dialog from Timeline and Audit', async (t) => {
+  const { application, page } = await browserPage(t, undefined, {
+    viewport: { width: 390, height: 660 },
+  });
+  await architectResponses(page, await responses(page));
+  await finalResponseFeed(page);
+  await page.goto(new URL('/architect/', application.url).href);
+  const log = page.getByRole('log');
+  await log.getByText('Ownership Audit Completion', { exact: true }).click();
+  await log.getByText('Review', { exact: true }).click();
+  await log.getByText('Checking the recorded evidence.', { exact: true }).waitFor();
+  await verifyFinalResponse(page);
+  await page.getByRole('tab', { name: 'Audit', exact: true }).click();
+  await verifyFinalResponse(page);
+});
+
+function finalResponseFeed(page: Page) {
+  const activation = 'ownership-audit-response';
+  const start = {
+    nativeStarted: {
+      activation,
+      component: 'execution',
+      activity: 'review',
+      milestone: 'ownership-audit-completion',
+    },
+  };
+  return page.route('**/architect-run/events', (route) =>
+    route.fulfill({
+      contentType: 'text/event-stream',
+      body: observationFeed([
+        start,
+        finalFixtureMessage(activation, 'progress', 'Checking the recorded evidence.'),
+        finalFixtureMessage(
+          activation,
+          'result',
+          JSON.stringify({
+            kind: 'completed',
+            summary: '**Ownership checks passed.**',
+            evidence: ['packages/execution/src/check.ts'],
+          }),
+        ),
+        { nativeFinished: { activation, durationMs: 1200 } },
+      ]),
+    }),
+  );
+}
+
+function finalFixtureMessage(activation: string, id: string, text: string) {
+  return {
+    nativeEvent: {
+      activation,
+      event: { type: 'item.completed', item: { id, type: 'agent_message', text } },
+    },
+  };
+}
+
+async function verifyFinalResponse(page: Page) {
+  const trigger = page.getByRole('button', { name: /^View final model response/ });
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: 'Final model response' });
+  await dialog.locator('strong').getByText('Ownership checks passed.').waitFor();
+  await dialog.getByText('packages/execution/src/check.ts', { exact: true }).waitFor();
+  await dialog.getByRole('tab', { name: 'JSON', exact: true }).click();
+  await dialog.getByText('"summary"', { exact: true }).waitFor();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await dialog.waitFor({ state: 'hidden' });
+}
+
 const failedArchitectRun = {
   execution: 'architect-run',
   outcome: { kind: 'failed', reason: 'Delivery stopped' },

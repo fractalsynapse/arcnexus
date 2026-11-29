@@ -14,8 +14,8 @@ export type DialogButtonProps = {
   expandable?: boolean;
   onOpenChange?(open: boolean): void;
 } & (
-  | { icon: IconName; label?: never; hint?: never; className?: never }
-  | { icon?: never; label: string; hint?: string; className?: string }
+  | { icon: IconName; label?: never; hint?: never; className?: never; buttonIcon?: never }
+  | { icon?: never; label: string; hint?: string; className?: string; buttonIcon?: IconName }
 );
 
 /** Open a shared dialog with the frame theme and return focus to its trigger. */
@@ -54,7 +54,8 @@ function dialogTrigger(
     title,
     label,
     className,
-  }: Pick<DialogButtonProps, 'icon' | 'title' | 'label' | 'className'>,
+    buttonIcon,
+  }: Pick<DialogButtonProps, 'icon' | 'title' | 'label' | 'className' | 'buttonIcon'>,
   action: {
     ref: Ref<HTMLButtonElement>;
     'aria-haspopup': 'dialog';
@@ -63,5 +64,9 @@ function dialogTrigger(
 ) {
   return icon !== undefined
     ? h(IconButton, { ...action, icon, label: title })
-    : h(Button, { ...action, className, 'aria-label': label + ' · ' + title }, label);
+    : h(
+        Button,
+        { ...action, className, icon: buttonIcon, 'aria-label': label + ' · ' + title },
+        label,
+      );
 }

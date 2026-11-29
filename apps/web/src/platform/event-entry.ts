@@ -23,7 +23,7 @@ interface EntryProps {
 
 /** Keep the status message and its expandable tool calls together. */
 export function EventEntry({ entry, execution, command, binding, role }: EntryProps) {
-  const { timestamp, message, question, operations, actor } = entry;
+  const { timestamp, message, finalResponse, question, operations, actor } = entry;
   return h(
     'article',
     { className: 'arc-plan-event' },
@@ -35,7 +35,7 @@ export function EventEntry({ entry, execution, command, binding, role }: EntryPr
         role && h(RunActor, { role }),
         actor && h(EventActivity, { actor }),
       ),
-    message && h(TimelineMessage, { message }),
+    message && h(TimelineMessage, { message, finalResponse, actor }),
     question && h(EventQuestion, { question, command, binding, execution }),
     !!operations.length && h(OperationGroup, { operations, execution }),
   );

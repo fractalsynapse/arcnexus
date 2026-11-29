@@ -20,6 +20,7 @@ export type TimelineEntry = {
   key: string;
   timestamp: string | null;
   message?: string;
+  finalResponse?: { timestamp: string | null };
   question?: Question;
   actor?: ActivityAttribution;
   operations: Operation[];
@@ -48,9 +49,11 @@ type Observation = {
   message?: string;
   onboardingSelection?: { drafts: { title: string }[] };
   nativeStarted?: ObservedActor & { activation: string };
+  nativeFinished?: { activation: string; failure?: unknown };
   nativeEvent?: {
     activation?: string;
     event?: {
+      type?: string;
       item?: {
         id?: string;
         type?: string;
@@ -81,6 +84,10 @@ class TimelineProjection {
   private readonly calls = new Map<string, Operation>();
   private readonly questions = new Map<string, TimelineEntry>();
   private readonly messages = new Map<string, TimelineEntry>();
+  private readonly responses = new Map<
+    string,
+    { entry: TimelineEntry; timestamp: string | null }
+  >();
   private readonly activations = new Map<string, ActivityAttribution>();
   private readonly childMerges = new Map<number, Set<string>>();
   private count = 0;
@@ -110,6 +117,7 @@ class TimelineProjection {
     this.questions.clear();
     this.retainedDrafts = undefined;
     this.messages.clear();
+    this.responses.clear();
     this.activations.clear();
     this.childMerges.clear();
   }
@@ -124,6 +132,7 @@ class TimelineProjection {
       const actor = observedActor(nativeStarted);
       if (actor) this.activations.set(nativeStarted.activation, actor);
     }
+    if (observation.nativeFinished) this.finishResponse(observation.nativeFinished);
     const actor = this.attribution(observation);
     if (clarification?.question) return this.addQuestion(frame, clarification, actor);
     if (onboardingSelection?.drafts?.length) {
@@ -178,13 +187,22 @@ class TimelineProjection {
     const text = item?.type === 'agent_message' ? item.text : undefined;
     if (!text) return false;
     const identity = item?.id && JSON.stringify([frame.run, nativeEvent?.activation, item.id]);
-    const entry = identity && this.messages.get(identity);
-    if (entry) entry.message = text;
-    else {
-      const message = this.add(frame, { message: text, actor });
-      if (identity) this.messages.set(identity, message);
-    }
+    const previous = identity ? this.messages.get(identity) : undefined;
+    const entry = previous ?? this.add(frame, { message: text, actor });
+    entry.message = text;
+    if (identity) this.messages.set(identity, entry);
+    const activation = nativeEvent?.activation;
+    if (activation && nativeEvent.event?.type === 'item.completed')
+      this.responses.set(activation, { entry, timestamp: frame.timestamp });
     return true;
+  }
+
+  /** Mirror the harness selection of the last completed message for a successful invocation. */
+  private finishResponse({ activation, failure }: NonNullable<Observation['nativeFinished']>) {
+    const response = this.responses.get(activation);
+    if (response && failure === undefined)
+      response.entry.finalResponse = { timestamp: response.timestamp };
+    this.responses.delete(activation);
   }
 
   /** Update a question in place when its journaled decision arrives. */
@@ -230,7 +248,7 @@ class TimelineProjection {
   }
 
   /** Start one status group at the original observation time. */
-  private add(frame: TimelineFrame, value: MessageOrQuestion = {}) {
+  private add(frame: TimelineFrame, value: MessageOrQuestion = {}): TimelineEntry {
     const entry = { key: frame.sequence, timestamp: frame.timestamp, operations: [], ...value };
     this.entries.push(entry);
     return entry;

@@ -33,9 +33,11 @@ function milestoneCard(group: ActivityGroup, scope: RunViewScope) {
       key: group.id,
       title: displayName(group.milestone),
       role: first.role,
+      roleLabel: 'Milestone',
       name: first.actor && displayName(first.actor.component),
       timestamp: first.timestamp,
-      details: group.rows.length + (group.rows.length === 1 ? ' activity' : ' activities'),
+      details:
+        group.rows.length + (group.rows.length === 1 ? ' agent activity' : ' agent activities'),
       state: status(group.rows.at(-1)?.state, scope.active),
       defaultOpen: group.rows.some(({ state }) => state === 'Running' || state === 'Waiting'),
     },

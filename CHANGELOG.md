@@ -52,6 +52,8 @@
 
 ### Changed
 
+- Show final model responses in a shared dialog from the event views and distinguish milestone groups from agent attempts (#770).
+
 - Share a compact run metrics overview and a live outcome checklist across Plan and Architect, with recorded issue and staging PR links (#770).
 
 - Grow command instructions up to the viewport limit and use shared expandable human questions and reviews in Timeline, Flow, and Audit (#770).
