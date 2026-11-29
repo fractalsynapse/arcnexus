@@ -58,7 +58,7 @@ test('Architect traces a supplier repair and keeps both receipts in Audit', asyn
   const detail = page.getByRole('region', { name: 'Selected handoff' });
   await detail.getByText('Delivery Direction', { exact: true }).waitFor();
   await page.getByRole('button', { name: /Cli App → Execution/ }).click();
-  await detail.getByText('CLI needs the native fixture.', { exact: true }).waitFor();
+  await detail.getByText(supplierLink.request.reason, { exact: true }).waitFor();
   await detail.getByText('Native Fixture', { exact: true }).waitFor();
   await page.getByRole('tab', { name: 'Audit', exact: true }).click();
   assert.equal(await log.getByText('merged', { exact: true }).count(), 2);
@@ -72,11 +72,12 @@ const supplierPlan = {
   ],
 };
 
+const supplierLink = {
+  milestone: 'native-fixture',
+  request: { owner: 'execution', requester: 'cli-work', reason: 'CLI needs the native fixture.' },
+};
+
 function supplierRepairFeed() {
-  const supplier = {
-    milestone: 'native-fixture',
-    request: { owner: 'execution', requester: 'cli-work', reason: 'CLI needs the native fixture.' },
-  };
   const merge = { outcome: { kind: 'merged', commit: project.revision } };
   const observations = [
     { architectureDelivery: 'approved-proposal' },
@@ -91,7 +92,7 @@ function supplierRepairFeed() {
     },
     { nativeFinished: { activation: 'direction' } },
     { plan: supplierPlan },
-    { plan: supplierPlan, supplier },
+    { plan: supplierPlan, supplier: supplierLink },
     ...fixtureAttempt('first', 'The fixture needs a repair.', 'repair'),
     ...fixtureAttempt('retry', 'The fixture passed after repair.', 'completed'),
     merge,
@@ -174,8 +175,9 @@ async function verifyMessageReferences(
   sha: string,
   href: string,
 ) {
-  await log.getByText(/Checked the captured revision/).waitFor();
-  const text = await log.innerText();
+  const message = log.getByText(/Checked the captured revision/);
+  await message.scrollIntoViewIfNeeded();
+  const text = await message.innerText();
   assert.ok(!text.includes(sha));
   const short = sha.slice(0, 8);
   assert.ok(text.includes(`against ${short}:docs/guide.md and commit abc12345`));
