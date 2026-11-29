@@ -1,3 +1,5 @@
+import { legacyIssueCreationFailure } from '../../../collaboration/src/issue-failure.js';
+
 const objectId = '(?:[a-f0-9]{64}|[a-f0-9]{40})';
 const urlTail = '[^\\s<>"\\x27\\x60]+';
 const githubUrl = `https://github\\.com/[\\w.-]+/[\\w.-]+/(?:commit/${objectId}(?![\\w/-])(?:[?#]${urlTail})?|blob/${objectId}/${urlTail})`;
@@ -43,13 +45,17 @@ export function githubCommitReference(revision: string, remote?: string): Refere
   };
 }
 
+/** Format a plain message with the same preprocessing used by Markdown messages. */
+export function githubMessageReferences(text: string, remote?: string): ReferencePart[] {
+  return githubTextReferences(displayMessageText(text), remote);
+}
+
 /** Link commit refs and preserve ordinary text, GitHub file links and unrelated digests. */
-export function githubMessageReferences(
-  text: string,
+export function githubTextReferences(
+  display: string,
   remote?: string,
   preceding = '',
 ): ReferencePart[] {
-  const display = displayMessageText(text);
   const parts: ReferencePart[] = [];
   let start = 0;
   for (const match of display.matchAll(references)) {
@@ -71,9 +77,9 @@ export function githubMessageReferences(
   return parts.filter(({ text }) => text);
 }
 
-/** Remove internal annotations before a human-facing format splits the message into tokens. */
+/** Normalize retained failures and remove internal annotations before formatting a message. */
 export function displayMessageText(text: string) {
-  return text.replace(taskMarkers, '');
+  return (legacyIssueCreationFailure(text) ?? text).replace(taskMarkers, '');
 }
 
 function explicitReference(url: string): ReferencePart {

@@ -73,3 +73,20 @@ test('malformed GitHub-looking paths remain visible without crashing the rendere
     [{ text: url.replace('/commit/', '/blob/') + '/guide.md' }],
   );
 });
+
+test('historical GitHub issue failures use the current message in Markdown and plain text', () => {
+  const command = 'Command failed: /usr/bin/gh issue create --title fixture';
+  const diagnostic = 'GraphQL: Title is too long (maximum is 256 characters) (createIssue)';
+  const cases = [
+    [
+      command + '\n' + diagnostic,
+      'GitHub rejected the tracking issue because its title was too long.',
+    ],
+    [command + '\nConnection reset', 'GitHub could not create the tracking issue.'],
+  ] as const;
+  for (const [source, summary] of cases) {
+    assert.deepEqual(githubMessageReferences(source, remote), [{ text: summary }]);
+    assert.equal(renderMarkdown(source, { remote, breaks: true }).trim(), '<p>' + summary + '</p>');
+    assert.ok(renderMarkdown(source, { remote }).includes('/usr/bin/gh issue create'));
+  }
+});

@@ -144,6 +144,8 @@
 
 ### Fixed
 
+- Show readable GitHub issue creation errors in historical timeline entries using the shared message renderer (#767).
+
 - Render Plan outcomes, timeline messages, and clarifications in Markdown with short GitHub commit links (#764).
 
 - Keep clarification questions and answers in their run timeline, render them as Markdown with wrapping, and instruct agents across projects to use Markdown for every human-facing response (#703).
