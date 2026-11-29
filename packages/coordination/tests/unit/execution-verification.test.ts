@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { executionVerification } from '../../src/execution-verification.js';
+import { executionDelivery } from '../../src/execution-delivery.js';
 import type { JournalEvent } from '../../src/journal-types.js';
 
 export const suite = { owner: 'coordination', level: 'unit', tags: ['regression'] } as const;
@@ -79,6 +80,90 @@ test('a cancelled run does not continue to pulse at the old approval gate', () =
       expected,
     );
   }
+});
+
+test('new candidate verification clears the previous candidate’s staging failure', () => {
+  const frames = [
+    frame(1, { verdict: { kind: 'accepted' }, publicationCheckFailure: {} }),
+    frame(2, { verification: { checks: [{ status: null }] } }),
+    frame(3, { verdict: { kind: 'blocked' } }),
+  ];
+  const progress = executionVerification(frames, {
+    ...selection,
+    active: false,
+    outcome: { kind: 'blocked' },
+  });
+  assert.equal(progress.checks?.state, 'failed');
+  assert.equal(progress.staging, undefined);
+});
+
+test('single-objective approval uses the host record and ignores model text', () => {
+  const plan = { ...selection, phase: 'plan' } as const;
+  const frames = [frame(1, { objectiveChangeReview: { state: 'waiting' } })];
+  assert.equal(executionVerification(frames, plan).approval?.state, 'active');
+  frames.push(
+    frame(2, { nativeEvent: { event: { item: { text: 'Objective change approved' } } } }),
+  );
+  assert.equal(executionVerification(frames, plan).approval?.state, 'active');
+  frames.push(
+    frame(3, {
+      phase: 'planning',
+      message: 'Objective change approved',
+      evidence: ['retained/4-objective-decision.md'],
+    }),
+  );
+  assert.equal(executionVerification(frames, plan).approval?.state, 'passed');
+  frames.push(frame(4, { objectiveChangeReview: { state: 'declined' } }));
+  assert.equal(executionVerification(frames, plan).approval?.state, 'failed');
+});
+
+const publication = { branch: '12-task', issue: '12', target: 'staging', head: 'exact-head' };
+const url = 'https://github.com/example/project/pull/13';
+const pull = { url, head: publication.head, target: publication.target, state: 'open' };
+const publicationFrames = [
+  frame(
+    1,
+    { issue: '99', publication, editReceipt: { path: 'supplier.md' } },
+    { ...child, run: 2 },
+  ),
+  frame(2, { architectureDelivery: proposal.id }),
+  frame(3, { publication, editReceipt: { path: 'architecture.md' } }, child),
+];
+
+test('delivery links exclude supplier tasks and require the pinned PR head and target', () => {
+  for (const unrelated of [
+    { ...pull, target: 'main', state: 'merged' },
+    { ...pull, head: 'other' },
+  ]) {
+    const observed = frame(
+      4,
+      { publicationObserved: { branch: publication.branch, pull: unrelated } },
+      child,
+    );
+    assert.deepEqual(
+      executionDelivery([...publicationFrames, observed], root.taskID, 'architect', null),
+      {
+        issue: '12',
+        changedPaths: ['architecture.md'],
+        pull: undefined,
+      },
+    );
+  }
+});
+
+test('a matching staging PR is available while hosted checks run', () => {
+  const pending = frame(
+    4,
+    { publicationVerificationPending: { head: publication.head, pr: url, pull } },
+    child,
+  );
+  assert.deepEqual(
+    executionDelivery([...publicationFrames, pending], root.taskID, 'architect', null).pull,
+    {
+      url,
+      state: 'open',
+    },
+  );
 });
 
 function frame(

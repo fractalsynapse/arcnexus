@@ -4,6 +4,10 @@ import { guideMetadataID } from './guide-index.js';
 
 export const objectiveReviewLabel = 'Review objective recommendations';
 export const objectiveReviewReady = 'Objective recommendations are ready for review';
+export const objectiveChangeMessages = {
+  approved: 'Objective change approved',
+  declined: 'Objective change declined',
+} as const;
 
 const prose = z.string().refine((value) => Boolean(value.trim()), 'Supply nonblank text');
 const citation = z.strictObject({

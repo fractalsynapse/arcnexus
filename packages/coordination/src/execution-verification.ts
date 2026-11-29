@@ -1,9 +1,17 @@
 import { z } from 'zod';
-import { checkMatches } from '../../execution/src/check-result.js';
+import { checkMatches } from '../../foundation/src/index.js';
 import type { HostTask } from '../../execution/src/index.js';
-import { readObjectiveDecision } from '../../planner/src/objective-review.js';
+import {
+  objectiveChangeMessages,
+  readObjectiveDecision,
+} from '../../planner/src/objective-review.js';
 import type { ArchitectureReviewDecision } from '../../architecture/src/review.js';
-import type { ExecutionPhase } from './execution-resources.js';
+import {
+  candidateEdited,
+  executionObservations,
+  type CandidateEdits,
+  type ExecutionPhase,
+} from './execution-resources.js';
 import type { JournalEvent } from './journal-types.js';
 import type { WorkflowReview } from './workflow-review.js';
 
@@ -19,11 +27,13 @@ export type VerificationProgress = z.output<typeof verificationProgress>;
 type Step = z.output<typeof step>;
 type Check = Awaited<ReturnType<HostTask['check']>>;
 type Gate = { review?: WorkflowReview; answer?: string };
-type Observation = {
-  architectureDelivery?: string;
+type Observation = CandidateEdits & {
   architectureProposal?: { proposal?: { id: string; baseline: string } };
   architectureDecision?: ArchitectureReviewDecision;
   clarification?: Gate;
+  objectiveChangeReview?: { state?: 'waiting' | 'approved' | 'declined' };
+  message?: string;
+  evidence?: readonly string[];
   recommendationAssessment?: { selected?: readonly unknown[] };
   operation?: { name?: string; phase?: string };
   check?: Check;
@@ -32,7 +42,6 @@ type Observation = {
   nativeStarted?: { component?: string; activity?: string; role?: string };
   verdict?: { kind?: string };
   publication?: unknown;
-  publicationObserved?: { pull?: unknown };
   publicationVerificationPending?: unknown;
   publicationVerification?: unknown;
   publicationCheckFailure?: unknown;
@@ -47,7 +56,7 @@ export function executionVerification(events: readonly JournalEvent[], selection
     outcome && typeof outcome === 'object' && 'kind' in outcome ? outcome.kind : undefined;
   const progress: VerificationProgress = {};
   let proposal: NonNullable<Observation['architectureProposal']>['proposal'];
-  for (const { root, record } of scopedObservations(events, execution, phase)) {
+  for (const { root, record } of executionObservations<Observation>(events, execution, phase)) {
     if (root) {
       proposal = record.architectureProposal?.proposal ?? proposal;
       const decision = approval(record, phase, proposal);
@@ -61,40 +70,14 @@ export function executionVerification(events: readonly JournalEvent[], selection
   return progress;
 }
 
-/** Keep supplier evidence out of the main decision while including the Architect delivery child. */
-function* scopedObservations(
-  events: readonly JournalEvent[],
-  execution: string,
-  phase: ExecutionPhase,
-) {
-  const entries = events.map((frame) => ({
-    ...frame,
-    record: frame.observation as Observation | null,
-  }));
-  const roots = new Set(entries.filter(({ taskID }) => taskID === execution).map(({ run }) => run));
-  const delivery = entries.findLastIndex(
-    ({ taskID, record }) => taskID === execution && !!record?.architectureDelivery,
-  );
-  for (const [index, { taskID, parent, record }] of entries.entries()) {
-    if (!record) continue;
-    const root = taskID === execution;
-    const deliveryChild =
-      phase === 'architect' &&
-      delivery >= 0 &&
-      index > delivery &&
-      parent !== undefined &&
-      roots.has(parent);
-    if (root || deliveryChild) yield { root, record };
-  }
-}
-
 function approval(
   record: Observation,
   phase: ExecutionPhase,
   proposal?: NonNullable<Observation['architectureProposal']>['proposal'],
 ): Step | undefined {
   const gate = record.clarification;
-  if (phase === 'plan') return objectiveApproval(gate, record.recommendationAssessment);
+  if (phase === 'plan')
+    return objectiveChange(record) ?? objectiveApproval(gate, record.recommendationAssessment);
   const choice = record.architectureDecision;
   if (choice && choice.id === proposal?.id && choice.baseline === proposal.baseline)
     return approvalDecision(choice.action);
@@ -103,6 +86,23 @@ function approval(
     (gate?.review && 'kind' in gate.review && gate.answer === undefined)
   )
     return { state: 'active', detail: 'Awaiting approval' };
+}
+
+/** Read the host's exact single-objective receipt, including retained logs predating the typed marker. */
+function objectiveChange({
+  objectiveChangeReview,
+  phase,
+  message,
+  evidence,
+}: Observation): Step | undefined {
+  const state = objectiveChangeReview?.state;
+  if (state === 'waiting') return { state: 'active', detail: 'Awaiting approval' };
+  if (state === 'approved') return approvalDecision('approve');
+  if (state === 'declined') return approvalDecision('decline');
+  if (phase === 'planning' && evidence?.some((item) => item.endsWith('objective-decision.md'))) {
+    if (message === objectiveChangeMessages.approved) return approvalDecision('approve');
+    if (message === objectiveChangeMessages.declined) return approvalDecision('decline');
+  }
 }
 
 function objectiveApproval(
@@ -135,6 +135,12 @@ function checked(ok: boolean): Step {
 }
 
 function updateVerification(progress: VerificationProgress, record: Observation) {
+  if (candidateEdited(record)) {
+    delete progress.ownership;
+    delete progress.checks;
+    clearFinalEvidence(progress);
+  }
+  if (record.verification) clearFinalEvidence(progress);
   const { checks } = record.verification ?? {};
   if (checks?.length) progress.checks = checked(checks.every((check) => checkMatches(check)));
   else if (record.phase === 'verification' && !progress.checks)
@@ -145,6 +151,11 @@ function updateVerification(progress: VerificationProgress, record: Observation)
   if (owned) progress.ownership = owned;
   if (review) progress.review = review;
   if (publication) progress.staging = publication;
+}
+
+function clearFinalEvidence(progress: VerificationProgress) {
+  delete progress.review;
+  delete progress.staging;
 }
 
 function independentReview({ verdict, nativeStarted }: Observation): Step | undefined {
@@ -164,11 +175,7 @@ function staging(record: Observation): Step | undefined {
     return { state: 'failed', detail: 'Staging verification interrupted' };
   if (record.publicationVerification)
     return { state: 'active', detail: 'PR checks passed · Confirming staging' };
-  if (
-    record.publication ||
-    record.publicationObserved?.pull ||
-    record.publicationVerificationPending
-  )
+  if (record.publication || record.publicationVerificationPending)
     return { state: 'active', detail: 'In progress' };
 }
 

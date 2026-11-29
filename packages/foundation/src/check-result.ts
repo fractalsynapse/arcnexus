@@ -1,10 +1,11 @@
-import type { CheckResult, CheckScope } from './check.js';
+type CheckObservation = {
+  status: number | null | 'not-applicable';
+  prerequisite?: string;
+  diagnostic?: string;
+};
 
 /** Require an actual observed result before it can satisfy an operation expectation. */
-export function checkMatches(
-  result: CheckResult,
-  expected: NonNullable<CheckScope['expected']> = 'pass',
-) {
+export function checkMatches(result: CheckObservation, expected: 'pass' | 'fail' = 'pass') {
   return (
     typeof result.status === 'number' &&
     !result.prerequisite &&

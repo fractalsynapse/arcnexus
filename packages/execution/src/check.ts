@@ -15,7 +15,7 @@ import { checkMounts } from './check-sandbox.js';
 import { qualityObservation } from './quality-observation.js';
 import type { QualityScope } from '../../foundation/src/index.js';
 export { checkEnvironment } from './check-sandbox.js';
-export { checkMatches } from './check-result.js';
+export { checkMatches } from '../../foundation/src/index.js';
 
 export interface CheckScope<Activity extends string = string> {
   owner: string;
