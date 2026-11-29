@@ -75,8 +75,14 @@ async function answerTimelineQuestion(page: Page, trigger: Locator) {
   await page.getByRole('tab', { name: 'Audit' }).click();
   await trigger.click();
   assert.equal(await dialog.getByLabel('Answer').inputValue(), testAnswer);
-  await dialog.getByRole('button', { name: 'Send answer' }).click();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('tab', { name: 'Timeline' }).click();
+  await trigger.press('Enter');
+  await dialog.getByRole('button', { name: 'Send answer' }).press('Enter');
   await dialog.waitFor({ state: 'hidden' });
+  const summary = page.locator('.arc-run-card[data-run-role="human"] summary');
+  await summary.filter({ hasText: 'Answered' }).waitFor();
+  assert.equal(await summary.evaluate((element) => element === document.activeElement), true);
   await page.reload();
   await page.getByRole('tab', { name: 'Audit' }).click();
 }

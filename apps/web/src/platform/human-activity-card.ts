@@ -15,7 +15,7 @@ export function HumanActivityCard({ scope, entry }: { scope: RunViewScope; entry
   return h(
     RunCard,
     {
-      key: answered ? completed : waiting ? 'waiting' : 'historical',
+      resetOn: answered ? completed : waiting ? 'waiting' : 'historical',
       role: 'human',
       roleLabel: question.review ? 'Human review' : 'Human question',
       timestamp: entry.timestamp,

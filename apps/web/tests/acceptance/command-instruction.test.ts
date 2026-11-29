@@ -31,3 +31,22 @@ test('the instruction grows for wrapped and multiline text and shrinks when clea
   await instruction.fill('');
   assert.ok((await size()).visible < mobile.visible);
 });
+
+test('a command panel taller than the viewport stays reachable from the page', async (t) => {
+  const { page, application } = await browserPage(t, undefined, {
+    viewport: { width: 390, height: 660 },
+  });
+  await page.goto(application.url);
+  await page.getByRole('button', { name: 'Expand command panel', exact: true }).click();
+  const panel = page.getByRole('contentinfo', { name: 'Command controls' });
+  const instruction = panel.getByRole('textbox', { name: 'Instruction optional' });
+  const position = () => panel.evaluate((footer) => getComputedStyle(footer).position);
+  await instruction.fill('Keep all of the acceptance evidence visible.\n'.repeat(80));
+  assert.equal(await position(), 'relative');
+  assert.equal(
+    await instruction.evaluate((field) => field.clientHeight === field.scrollHeight),
+    true,
+  );
+  await instruction.fill('');
+  assert.equal(await position(), 'sticky');
+});

@@ -1,4 +1,11 @@
-import { useSyncExternalStore, useState, useId, createElement as h } from 'react';
+import {
+  useSyncExternalStore,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useId,
+  createElement as h,
+} from 'react';
 import { Dialog } from '../controls/dialog.js';
 import { useMedia } from '../hooks/use-media.js';
 import type { CommandState, CommandBinding, Operation } from './command-binding.js';
@@ -21,9 +28,11 @@ export function CommandPanel(dock: DockProps) {
   const [metrics, setMetrics] = useState(false);
   const collapsed = override ?? mobile;
   const body = useId();
+  const footer = useDockPosition();
   return h(
     'footer',
     {
+      ref: footer,
       className: 'arc-command-panel',
       'aria-label': 'Command controls',
       'data-collapsed': collapsed || undefined,
@@ -42,6 +51,30 @@ export function CommandPanel(dock: DockProps) {
       h(RoundMetrics, { state }),
     ),
   );
+}
+
+function useDockPosition() {
+  const footer = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const element = footer.current;
+    if (!element) return;
+    const viewport = window.visualViewport;
+    const update = () => {
+      element.toggleAttribute(
+        'data-in-flow',
+        element.offsetHeight >= (viewport?.height ?? window.innerHeight),
+      );
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    (viewport ?? window).addEventListener('resize', update);
+    update();
+    return () => {
+      observer.disconnect();
+      (viewport ?? window).removeEventListener('resize', update);
+    };
+  }, []);
+  return footer;
 }
 
 function DockControls({

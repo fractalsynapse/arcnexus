@@ -15,6 +15,9 @@
   padding: 12px var(--pad);
   border-top: 1px solid var(--line);
 }
+.arc-command-panel[data-in-flow] {
+  position: relative;
+}
 .arc-command-panel[data-collapsed] {
   padding-block: 2px;
 }

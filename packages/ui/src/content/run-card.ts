@@ -24,11 +24,12 @@ export interface RunCardProps {
   state?: RunState;
   details?: ReactNode;
   defaultOpen?: boolean;
+  resetOn?: string;
 }
 
 /** Present a compact activity with optional nested work and observed state. */
 export function RunCard(props: PropsWithChildren<RunCardProps>) {
-  const { role, defaultOpen, children } = props;
+  const { role, defaultOpen, resetOn, children } = props;
   const label = cardLabel(props);
   return h(
     'article',
@@ -36,7 +37,7 @@ export function RunCard(props: PropsWithChildren<RunCardProps>) {
     children
       ? h(
           Disclosure,
-          { label: h(Fragment, null, h(Icon, { name: 'down' }), label), defaultOpen },
+          { label: h(Fragment, null, h(Icon, { name: 'down' }), label), defaultOpen, resetOn },
           children,
         )
       : label,
