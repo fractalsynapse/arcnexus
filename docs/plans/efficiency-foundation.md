@@ -79,7 +79,8 @@ known missing capabilities; retain its checkpoints and failed observations.
   operation category check during offline specification validation. Its
   regression rejects a model activity's mismatch with the profile, operation,
   category and activity in the diagnostic, then accepts the corrected mapping
-  alongside a host-only activity.
+  alongside a host-only activity. Both validation paths require an actual
+  list of categories.
 - [#674](https://github.com/fractalsynapse/arcnexus/issues/674) projects the
   originating supplier request once when the scheduled request carries the
   same finding. The request regression follows the journal through a supplier

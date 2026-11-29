@@ -98,9 +98,9 @@ class SpecificationFixture {
   }
 
   /** Bind the same operation in a model activity and a host-only activity. */
-  bindOperation(category: string): void {
+  bindOperation(categories: string | readonly string[]): void {
     this.definition('operations', { id: 'read-fixture', category: 'project-tool', tool: 'read' });
-    this.definition('execution-profiles', { id: 'fixture', operationCategories: [category] });
+    this.definition('execution-profiles', { id: 'fixture', operationCategories: categories });
     const activity = { ...inspect, operations: ['read-fixture'] };
     this.definition('components', {
       id: 'project',
@@ -187,16 +187,27 @@ test('uniquely owned tracked specifications pass the real checker without source
 
 test('offline validation rejects the operation/profile mismatch without requiring a host profile', (t) => {
   const fixture = new SpecificationFixture(t);
-  fixture.bindOperation('build');
+  fixture.bindOperation(['build']);
   const invalid = fixture.run();
   assert.equal(invalid.status, 1, invalid.stdout);
   assert.match(
     invalid.stderr,
     /project\/planning: Operation read-fixture is outside profile fixture categories \(project-tool\)/,
   );
-  fixture.bindOperation('project-tool');
+  fixture.bindOperation(['project-tool']);
   const valid = fixture.run();
   assert.equal(valid.status, 0, valid.stderr);
+});
+
+test('an operation category requires a list and cannot match text inside a profile scalar', (t) => {
+  const fixture = new SpecificationFixture(t);
+  fixture.bindOperation('not-project-tool');
+  const invalid = fixture.run();
+  assert.equal(invalid.status, 1, invalid.stdout);
+  assert.match(
+    invalid.stderr,
+    /project\/planning: profile fixture operationCategories must be a list of category strings/,
+  );
 });
 
 test('specification collisions identify every conflicting component on each affected path', (t) => {

@@ -28,9 +28,15 @@ export function assertOperationCategory(
   profile: Capture['profiles'][string],
   scope?: string,
 ) {
-  if (!profile.operationCategories.includes(category))
+  const prefix = scope ? scope + ': ' : '';
+  const categories = profile.operationCategories;
+  if (!Array.isArray(categories) || categories.some((entry) => typeof entry !== 'string'))
     throw new Error(
-      `${scope ? scope + ': ' : ''}Operation ${id} is outside profile ${profile.id} categories (${category})`,
+      `${prefix}profile ${profile.id} operationCategories must be a list of category strings`,
+    );
+  if (!categories.includes(category))
+    throw new Error(
+      `${prefix}Operation ${id} is outside profile ${profile.id} categories (${category})`,
     );
 }
 
