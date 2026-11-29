@@ -40,13 +40,16 @@ test('a command panel taller than the viewport stays reachable from the page', a
   await page.getByRole('button', { name: 'Expand command panel', exact: true }).click();
   const panel = page.getByRole('contentinfo', { name: 'Command controls' });
   const instruction = panel.getByRole('textbox', { name: 'Instruction optional' });
+  const inFlow = panel.and(page.locator('[data-in-flow]'));
   const position = () => panel.evaluate((footer) => getComputedStyle(footer).position);
   await instruction.fill('Keep all of the acceptance evidence visible.\n'.repeat(80));
+  await inFlow.waitFor({ state: 'attached' });
   assert.equal(await position(), 'relative');
   assert.equal(
     await instruction.evaluate((field) => field.clientHeight === field.scrollHeight),
     true,
   );
   await instruction.fill('');
+  await inFlow.waitFor({ state: 'detached' });
   assert.equal(await position(), 'sticky');
 });
