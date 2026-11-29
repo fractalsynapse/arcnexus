@@ -54,7 +54,7 @@
 
 - Show chronological groups of agent results below Architect verification evidence (#770).
 
-- Show final model responses in a shared dialog from the event views and distinguish milestone groups from agent attempts (#770).
+- Show final model responses in a shared dialog with readable field tabs and a separate JSON viewer. Distinguish milestone groups from agent attempts (#770).
 
 - Share a compact run metrics overview and a live outcome checklist across Plan and Architect, with recorded issue and staging PR links (#770).
 

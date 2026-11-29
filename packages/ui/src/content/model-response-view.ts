@@ -1,64 +1,81 @@
-import { createElement as h, type ReactNode } from 'react';
-import { Tabs } from '../controls/tabs.js';
+import { createElement as h, type ReactElement, type ReactNode } from 'react';
+import { Tabs, type TabSection } from '../controls/tabs.js';
 import { GitReferenceText } from './git-reference-text.js';
 import { JsonView } from './json-view.js';
 import { MarkdownView } from './markdown-view.js';
 
-/** Render the complete recorded response with readable fields and a structured fallback. */
+/** Give each recorded field a readable view and retain the complete JSON separately. */
 export function ModelResponseView({ value, metadata }: { value: unknown; metadata?: ReactNode }) {
-  const json = value !== null && typeof value === 'object';
   return h(
     'div',
     { className: 'arc-model-response' },
     metadata,
-    json
+    value !== null && typeof value === 'object'
       ? h(Tabs, {
           label: 'Response presentation',
           divided: true,
-          sections: [
-            { title: 'Response', content: h(ResponseFields, { value }) },
-            { title: 'JSON', content: h(JsonView, { value, renderString: referenceText }) },
-          ],
+          sections: responseSections(value),
         })
-      : responseValue(value),
+      : h(ResponseValue, { value }),
   );
 }
 
-function ResponseFields({ value }: { value: object }) {
-  if (Array.isArray(value)) return responseValue(value);
+function responseSections(value: object): TabSection[] {
   const fields = Object.entries(value);
   const summary = fields.findIndex(([name]) => name === 'summary');
   if (summary > 0) fields.unshift(fields.splice(summary, 1)[0]!);
-  return h(
-    'dl',
-    { className: 'arc-model-fields' },
-    fields.map(([name, data]) =>
-      h(
-        'div',
-        { key: name, className: 'arc-model-field' },
-        h('dt', null, fieldLabel(name)),
-        h('dd', null, responseValue(data)),
-      ),
-    ),
-  );
+  const sections = fields.map(([name, field]) => ({
+    id: 'field:' + name,
+    title: Array.isArray(value) ? 'Item ' + (Number(name) + 1) : fieldLabel(name),
+    content: h(ResponseValue, { value: field }),
+  }));
+  if (!sections.length)
+    sections.push({ id: 'empty', title: 'Response', content: h(ResponseValue, { value }) });
+  return [
+    ...sections,
+    { id: 'json', title: 'JSON', content: h(JsonView, { value, renderString: referenceText }) },
+  ];
 }
 
 function fieldLabel(name: string) {
-  const words = name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[-_]+/g, ' ');
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  const words = name
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[-_]+/g, ' ')
+    .trim();
+  return words.charAt(0).toUpperCase() + words.slice(1) || 'Unnamed field';
 }
 
-function responseValue(value: unknown): ReactNode {
-  if (typeof value === 'string') return h(MarkdownView, { content: value, message: true });
-  if (Array.isArray(value) && value.length && value.every((item) => typeof item === 'string'))
-    return h(
-      'ul',
-      null,
-      value.map((content, index) =>
-        h('li', { key: index }, h(MarkdownView, { content, message: true })),
+function ResponseValue({ value }: { value: unknown }): ReactElement {
+  if (typeof value === 'string')
+    return value ? h(MarkdownView, { content: value, message: true }) : h('p', null, 'Empty text');
+  if (Array.isArray(value))
+    return value.length
+      ? h(
+          'ol',
+          { className: 'arc-model-items' },
+          value.map((item, index) => h('li', { key: index }, h(ResponseValue, { value: item }))),
+        )
+      : h('p', null, 'No items');
+  if (value !== null && typeof value === 'object') return h(ResponseFields, { value });
+  if (typeof value === 'boolean') return h('p', null, value ? 'Yes' : 'No');
+  return h('p', null, value == null ? 'No value' : String(value));
+}
+
+function ResponseFields({ value }: { value: object }): ReactElement {
+  const fields = Object.entries(value);
+  if (!fields.length) return h('p', null, 'No fields');
+  return h(
+    'dl',
+    { className: 'arc-model-fields' },
+    fields.map(([name, field]) =>
+      h(
+        'div',
+        { key: name },
+        h('dt', null, fieldLabel(name)),
+        h('dd', null, h(ResponseValue, { value: field })),
       ),
-    );
-  return h(JsonView, { value, renderString: referenceText });
+    ),
+  );
 }
 
 function referenceText(text: string) {
