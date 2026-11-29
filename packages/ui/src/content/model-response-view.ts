@@ -24,9 +24,10 @@ function responseSections(value: object): TabSection[] {
   const fields = Object.entries(value);
   const summary = fields.findIndex(([name]) => name === 'summary');
   if (summary > 0) fields.unshift(fields.splice(summary, 1)[0]!);
+  const titles = new Set(['JSON']);
   const sections = fields.map(([name, field]) => ({
     id: 'field:' + name,
-    title: Array.isArray(value) ? 'Item ' + (Number(name) + 1) : fieldLabel(name),
+    title: Array.isArray(value) ? 'Item ' + (Number(name) + 1) : fieldTabTitle(name, titles),
     content: h(ResponseValue, { value: field }),
   }));
   if (!sections.length)
@@ -35,6 +36,14 @@ function responseSections(value: object): TabSection[] {
     ...sections,
     { id: 'json', title: 'JSON', content: h(JsonView, { value, renderString: referenceText }) },
   ];
+}
+
+function fieldTabTitle(name: string, titles: Set<string>) {
+  const label = fieldLabel(name);
+  let title = titles.has(label) ? `${label} (${name === label ? 'field' : name})` : label;
+  while (titles.has(title)) title += ' (field)';
+  titles.add(title);
+  return title;
 }
 
 function fieldLabel(name: string) {

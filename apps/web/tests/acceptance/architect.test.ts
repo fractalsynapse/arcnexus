@@ -326,6 +326,7 @@ const completedFixtureResponse = JSON.stringify({
   summary: '**Ownership checks passed.**',
   evidence: ['packages/execution/src/check.ts'],
   details: { checks: [{ name: '**Ownership audit**', passed: true }], source: null },
+  JSON: 'Model-provided explanation',
 });
 
 function finalResponseFeed(page: Page) {
@@ -377,6 +378,8 @@ async function verifyFinalResponse(page: Page) {
   await dialog.locator('strong').getByText('Ownership audit', { exact: true }).waitFor();
   await dialog.getByText('Yes', { exact: true }).waitFor();
   assert.equal(await dialog.locator('.arc-structured-entry').count(), 0);
+  await dialog.getByRole('tab', { name: 'JSON (field)', exact: true }).click();
+  await dialog.getByText('Model-provided explanation', { exact: true }).waitFor();
   await dialog.getByRole('tab', { name: 'JSON', exact: true }).click();
   await dialog.getByText('"summary"', { exact: true }).waitFor();
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
