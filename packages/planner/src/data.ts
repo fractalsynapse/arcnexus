@@ -92,6 +92,7 @@ function guideList(kind: GuideKind, open: ReturnType<typeof guideResources>['ope
     const capture = await open(scope, input.revision);
     return {
       revision: capture.source.revision,
+      root: guideDirectory(capture, kind),
       entries: listEntries(kind, capture, input.search),
     };
   });

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Locator, Page } from 'playwright';
+import { observationFeed } from '../fixtures/observation-feed.js';
 import { browserPage, project, responses } from '../fixtures/plan-browser.js';
 import {
   architectureReviewLabel,
@@ -165,19 +166,10 @@ function recoveredReview() {
     { message: 'Delivery resumed' },
     { outcome: { kind: 'merged' } },
   ];
-  return observations
-    .map((observation, index) => {
-      const sequence = String(index + 1);
-      const frame = {
-        sequence,
-        taskID: receipt.execution,
-        run: index < 4 ? 1 : 2,
-        timestamp: null,
-        observation,
-      };
-      return `id: ${sequence}\nevent: observation\ndata: ${JSON.stringify(frame)}\n\n`;
-    })
-    .join('');
+  return observationFeed(observations, (index) => ({
+    taskID: receipt.execution,
+    run: index < 4 ? 1 : 2,
+  }));
 }
 
 async function verifyProposalLayout(dialog: Locator) {

@@ -17,6 +17,7 @@ export class NativeObservation {
     input: TaskContext,
   ) {
     const request = task.store('native-request.json', JSON.stringify(view.request, null, 2));
+    const milestone = (input.milestone as { id?: string })?.id;
     this.activation = task.artifact('codex.jsonl');
     this.stderr = task.artifact('codex.stderr.log');
     task.note({
@@ -27,7 +28,8 @@ export class NativeObservation {
         stderr: this.stderr,
         workspace:
           task.branch && task.worktree ? git(task.worktree, 'rev-parse', 'HEAD') : undefined,
-        assignment: input.readOnly ? (input.milestone as { id?: string })?.id : undefined,
+        milestone,
+        assignment: input.readOnly ? milestone : undefined,
       },
     });
   }
@@ -124,6 +126,7 @@ function itemMetadata(item: NativeItem) {
 /** Name the actual selected profile and model without duplicating the complete retained request. */
 function actorAttribution(task: HostTask, view: AgentInspection) {
   return {
+    role: view.actor,
     component: view.component,
     activity: view.activity,
     profile: task.capture.components[view.component]?.activities[view.activity]?.profile,

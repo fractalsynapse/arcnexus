@@ -1,6 +1,6 @@
-import { createElement as h } from 'react';
-import { Tooltip, WorkspaceLink } from '../../../../packages/ui/src/index.js';
-import { guideLink, guideRelativePath, type Guide, type FileFamily } from './guide.js';
+import { createElement as h, type ReactElement } from 'react';
+import { FileTree, Icon, Tooltip, WorkspaceLink } from '../../../../packages/ui/src/index.js';
+import { guideLink, guideName, guideRelativePath, type Guide, type FileFamily } from './guide.js';
 
 interface ListProps {
   entries: readonly Guide[];
@@ -9,41 +9,56 @@ interface ListProps {
   project: string;
   revision?: string;
   changed: ReadonlySet<string>;
+  root: string;
+  filter?: string;
 }
 
 /** Present the compact, linked file rows and their retained change status. */
-export function GuideList({ entries, kind, project, revision, changed, heading }: ListProps) {
-  if (!entries.length) return h('p', { role: 'status' }, 'No files match these filters.');
-  return h(
-    'ul',
-    { className: 'arc-guide-list', 'aria-label': heading },
-    entries.map((entry) =>
-      h(GuideRow, {
-        key: entry.id,
-        entry,
-        kind,
-        project,
-        revision,
-        changed: changed.has(entry.path),
-      }),
-    ),
-  );
-}
-
-function GuideRow({
-  entry,
+export function GuideList({
+  entries,
   kind,
   project,
   revision,
   changed,
-}: Omit<ListProps, 'entries' | 'changed' | 'heading'> & { entry: Guide; changed: boolean }) {
+  heading,
+  root,
+  filter,
+}: ListProps): ReactElement {
+  return h(FileTree, {
+    key: kind,
+    root,
+    label: heading,
+    filter,
+    files: entries.map((entry) => {
+      const modified = changed.has(entry.path);
+      return {
+        id: entry.id,
+        path: guideRelativePath(entry),
+        changed: modified,
+        content: h(GuideRow, { entry, kind, project, revision, changed: modified }),
+      };
+    }),
+  });
+}
+
+type RowProps = Pick<ListProps, 'kind' | 'project' | 'revision'> & {
+  entry: Guide;
+  changed: boolean;
+};
+
+function GuideRow({ entry, kind, project, revision, changed }: RowProps) {
   const href = guideLink(kind, entry.id, project, revision);
-  const link = h(WorkspaceLink, { href }, guideRelativePath(entry));
+  const link = h(WorkspaceLink, { href }, guideName(entry));
   const description = entry.description ?? entry.name ?? entry.path;
   return h(
-    'li',
+    'div',
     { className: 'arc-guide-row', 'data-changed': changed ? '' : undefined },
-    h(Tooltip, { label: description }, link),
+    h(
+      'span',
+      { className: 'arc-guide-name' },
+      h(Icon, { name: 'file' }),
+      h(Tooltip, { label: description }, link),
+    ),
     entry.priority !== undefined &&
       h(
         'span',

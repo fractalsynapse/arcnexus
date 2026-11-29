@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test, { type TestContext } from 'node:test';
 import type { Locator, Page } from 'playwright';
 import { serveApi } from '../../../api/src/serve.js';
@@ -25,11 +26,18 @@ const report = {
   sources: [{ path: 'docs/charter.md', quote: 'Captured charter excerpt.' }],
 };
 
-test('Plan can switch from a messages-only timeline to its full log and startup context', async (t) => {
+const plannerStarted = {
+  activation: 'planner-capture',
+  component: 'planner',
+  activity: 'planning',
+};
+
+test('Plan exposes the nested timeline, Flow, and a complete downloadable Audit', async (t) => {
   const opening =
-    messageFrame(1) +
+    messageFrame(1, 201, { nativeStarted: plannerStarted }) +
     messageFrame(2, undefined, { message: undefined, operation: { name: 'list-files' } }) +
-    reviewerFrames();
+    reviewerFrames() +
+    messageFrame(5, 201, { message: undefined, unusual: { retained: true } });
   const fixture = await gateway(t, opening);
   const { application, page } = await browserPage(t, new URL(fixture.url));
   await preferenceRoutes(page);
@@ -40,16 +48,35 @@ test('Plan can switch from a messages-only timeline to its full log and startup 
   const tabs = page.getByRole('tablist', { name: 'Event log' });
   assert.equal(await tabs.evaluate((list) => getComputedStyle(list).justifyContent), 'center');
   assert.equal(
-    await tabs.getByRole('tab', { name: 'Messages' }).getAttribute('aria-selected'),
+    await tabs.getByRole('tab', { name: 'Timeline' }).getAttribute('aria-selected'),
     'true',
   );
-  assert.equal(await log.getByText('1 operation', { exact: true }).count(), 0);
-  await tabs.getByRole('tab', { name: 'Full log' }).click();
+  assert.equal(await log.getByText('list-files', { exact: true }).count(), 0);
+  await tabs.getByRole('tab', { name: 'Flow' }).click();
+  await page.getByRole('button', { name: /Planner → Reviewer/ }).waitFor();
+  await tabs.getByRole('tab', { name: 'Audit' }).click();
   await log.getByText('Reviewer · Assessment', { exact: true }).waitFor();
   await log.getByText('1 operation', { exact: true }).click();
   await log.getByText('list-files', { exact: true }).waitFor();
+  await verifyAuditDownload(page);
   await verifyContextFormatting(page);
 });
+
+async function verifyAuditDownload(page: Page) {
+  const pending = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export Audit' }).click();
+  const download = await pending;
+  assert.match(download.suggestedFilename(), /\.jsonl$/);
+  const frames = (await readFile(await download.path(), 'utf8'))
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  assert.deepEqual(
+    frames.map(({ sequence }) => sequence),
+    ['1', '2', '3', '4', '5'],
+  );
+  assert.deepEqual(frames.at(-1)?.observation.unusual, { retained: true });
+}
 
 function reviewerFrames() {
   const activation = 'reviewer-capture';

@@ -61,13 +61,13 @@ async function answerTimelineQuestion(page: Page, trigger: Locator) {
   await verifyQuestionBody(dialog);
   await dialog.getByLabel('Answer').fill(testAnswer);
   await dialog.getByRole('button', { name: 'Close' }).click();
-  await page.getByRole('tab', { name: 'Full log' }).click();
+  await page.getByRole('tab', { name: 'Audit' }).click();
   await trigger.click();
   assert.equal(await dialog.getByLabel('Answer').inputValue(), testAnswer);
   await dialog.getByRole('button', { name: 'Send answer' }).click();
   await dialog.waitFor({ state: 'hidden' });
   await page.reload();
-  await page.getByRole('tab', { name: 'Full log' }).click();
+  await page.getByRole('tab', { name: 'Audit' }).click();
 }
 
 async function verifyRetainedAnswer(page: Page, timeline: Locator, trigger: Locator) {
@@ -77,7 +77,7 @@ async function verifyRetainedAnswer(page: Page, timeline: Locator, trigger: Loca
     await timeline.getByText('Approve this proposed change?', { exact: true }).count(),
     1,
   );
-  await page.getByRole('tab', { name: 'Messages' }).click();
+  await page.getByRole('tab', { name: 'Timeline' }).click();
   await timeline.locator('strong').getByText('verified baseline', { exact: true }).waitFor();
   assert.equal(await trigger.count(), 0);
 }
@@ -297,10 +297,10 @@ async function timelineReview(page: Page) {
   });
   await review.waitFor();
   await assertSingleReviewEntry(timeline);
-  await page.getByRole('tab', { name: 'Full log' }).click();
+  await page.getByRole('tab', { name: 'Audit' }).click();
   await review.waitFor();
   await assertSingleReviewEntry(timeline);
-  await page.getByRole('tab', { name: 'Messages' }).click();
+  await page.getByRole('tab', { name: 'Timeline' }).click();
   assert.equal(
     await page
       .getByRole('contentinfo', { name: 'Command controls' })

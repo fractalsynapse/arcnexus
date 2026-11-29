@@ -3,7 +3,7 @@ import type { definitionSchemas } from './catalog-schema.js';
 import { createHash } from 'node:crypto';
 import { parse } from 'yaml';
 import type { ProjectSource } from './source.js';
-import { catalogRoot, definitionPath, projectCatalogPath } from './catalog-paths.js';
+import { catalogDirectory, definitionPath, projectCatalogPath } from './catalog-paths.js';
 
 export { catalogRoot, definitionPath, projectCatalogPath } from './catalog-paths.js';
 
@@ -112,7 +112,7 @@ export function load<T extends Definition>(
   source: Pick<ProjectSource, 'paths' | 'read'>,
   family: string,
 ) {
-  const prefix = `${catalogRoot}/${family}/`;
+  const prefix = catalogDirectory(family) + '/';
   const paths = source.paths
     .filter((path) => path.startsWith(prefix) && path.endsWith('.yaml'))
     .sort();

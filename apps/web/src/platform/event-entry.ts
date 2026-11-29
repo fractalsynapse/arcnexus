@@ -2,6 +2,8 @@ import { createElement as h } from 'react';
 import {
   Disclosure,
   LocalTime,
+  RunActor,
+  type RunRole,
   type CommandBinding,
   type CommandState,
 } from '../../../../packages/ui/src/index.js';
@@ -16,19 +18,21 @@ interface EntryProps {
   execution?: string;
   command: CommandState;
   binding: CommandBinding;
+  role?: RunRole;
 }
 
 /** Keep the status message and its expandable tool calls together. */
-export function EventEntry({ entry, execution, command, binding }: EntryProps) {
+export function EventEntry({ entry, execution, command, binding, role }: EntryProps) {
   const { timestamp, message, question, operations, actor } = entry;
   return h(
     'article',
     { className: 'arc-plan-event' },
-    (timestamp || actor) &&
+    (timestamp || actor || role) &&
       h(
         'header',
         { className: 'arc-platform-inline' },
         h(LocalTime, { timestamp }),
+        role && h(RunActor, { role }),
         actor && h(EventActivity, { actor }),
       ),
     message && h(TimelineMessage, { message }),

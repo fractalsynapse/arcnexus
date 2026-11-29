@@ -1,12 +1,7 @@
 import { createElement as h } from 'react';
-import {
-  LiveConnectionNotice,
-  Tabs,
-  type CommandBinding,
-} from '../../../../packages/ui/src/index.js';
-import { EventTimeline } from './event-timeline.js';
+import { LiveConnectionNotice, type CommandBinding } from '../../../../packages/ui/src/index.js';
+import { EventViews } from './event-views.js';
 import { useExecution } from './execution-scope.js';
-import { groupTimeline } from './timeline-groups.js';
 import { useTimeline } from './use-timeline.js';
 
 /** Follow the selected execution and display only its ordered, retained observations. */
@@ -17,9 +12,8 @@ export function EventDisplay({ binding }: { binding: CommandBinding }) {
   if (history.error && !events) return h('p', { role: 'alert' }, history.error);
   if (history.value && !execution)
     return h('p', null, 'No recorded ' + label.title + ' execution.');
-  const view = {
+  const scope = {
     label: label.events,
-    entries: groupTimeline(timeline.frames, execution, recorded?.attempt),
     execution,
     command,
     binding,
@@ -31,12 +25,6 @@ export function EventDisplay({ binding }: { binding: CommandBinding }) {
     'div',
     { className: 'arc-platform-stack' },
     timeline.disconnected && h(LiveConnectionNotice, { label: 'Event log updates disconnected' }),
-    h(Tabs, {
-      label: 'Event log',
-      sections: [
-        { title: 'Messages', content: h(EventTimeline, { ...view, messagesOnly: true }) },
-        { title: 'Full log', content: h(EventTimeline, view) },
-      ],
-    }),
+    h(EventViews, { scope, frames: timeline.frames, attempt: recorded?.attempt }),
   );
 }

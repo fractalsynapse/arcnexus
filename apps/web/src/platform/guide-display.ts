@@ -2,7 +2,13 @@ import { architectureFamily } from '../../../../packages/architecture/src/file-d
 import { createElement as h, useDeferredValue, useState } from 'react';
 import { GuideFilters, type GuideFilter } from './guide-filters.js';
 import { GuideList } from './guide-list.js';
-import { guideRelativePath, type Guide, type GuideCollection, type FileFamily } from './guide.js';
+import {
+  guideRelativePath,
+  guideRoot,
+  type Guide,
+  type GuideCollection,
+  type FileFamily,
+} from './guide.js';
 import { useExecution } from './execution-scope.js';
 import { deliveredPlanRevision, type PlanOutcome } from './plan-outcome.js';
 import { useResource } from './resource.js';
@@ -41,12 +47,18 @@ export function GuideDisplay() {
           entries: visibleGuides(entries, filter, changed),
           kind: filter.kind,
           heading,
+          root: files.value.root ?? guideRoot(filter.kind, entries[0]),
+          filter: filterKey(filter),
           project: project.id,
           revision: historical ? files.value.revision : undefined,
           changed,
         })
       : !error && h('p', { role: 'status' }, 'Loading ' + heading + '…'),
   );
+}
+
+function filterKey({ search, topics, changed }: GuideFilter) {
+  if (search.trim() || topics.length || changed) return JSON.stringify([search, topics, changed]);
 }
 
 function useFileExplorer() {
