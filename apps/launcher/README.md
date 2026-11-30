@@ -49,7 +49,10 @@ to use their configured `codex exec` credentials.
 
 Enable the managed assignment after its live Host qualification. Drain active
 or held receipts on the existing binding before switching a project, so that
-retained evidence and its authorizing runtime still match.
+retained evidence and its authorizing runtime still match. A failed start
+records private diagnostics under the receipt's state directory. If the init
+never reached claim readiness, its slot remains available for other receipts.
+Reconnect the launcher after correcting the reported startup prerequisite.
 
 ### App Server account qualification
 

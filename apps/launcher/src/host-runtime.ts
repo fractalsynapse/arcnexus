@@ -6,7 +6,7 @@ import { hostAssignmentSchema, type HostAssignment } from './host-assignment.js'
 import { docker, verifyHostImage } from './docker-host-image.js';
 import { hostPolicyIdentity, matchesHostPolicy, withHostPolicy } from './host-policy.js';
 import { provisionHostCheckout, regularPath } from './host-workspace.js';
-import { hostBecameReady, waitForHost } from './host-readiness.js';
+import { retainManagedFailure, waitForHost } from './host-readiness.js';
 import { managedCodexWorker as endpoint } from '../../../packages/execution/src/app-server.js';
 import type { ManagedWorkers } from './managed-workers.js';
 
@@ -431,19 +431,9 @@ async function bootManagedHost(
     workers.track(name, id, lease);
     return { id, name, alreadyRunning: false };
   } catch (error) {
-    if (id) await discardUnclaimedHost(id);
-    await workers.release(name, lease);
-    throw error;
-  }
-}
-
-/** Free a failed startup only when its stopped init never announced claim readiness. */
-async function discardUnclaimedHost(id: string) {
-  try {
-    await docker('stop', id);
-    if (!(await hostBecameReady(id))) await docker('container', 'rm', id);
-  } catch (error) {
-    console.error('Unable to verify pre-claim worker cleanup: ' + (error as Error).message);
+    return retainManagedFailure(id, config.storage, error).finally(() =>
+      workers.release(name, lease),
+    );
   }
 }
 

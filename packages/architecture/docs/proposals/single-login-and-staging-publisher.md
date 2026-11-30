@@ -83,7 +83,9 @@ respective live qualification.
   parent, and [B](https://github.com/fractalsynapse/arcnexus-publisher-qualification/pull/2)
   reused its PR after a stale-base refusal and merged without a new GitHub
   approval. Both exact landing commits passed the required push check.
-  GitHub refused the current-base synthetic candidate whose required CI failed.
+  GitHub refused both a current-base candidate with failed required CI
+  and a merge retargeted after the publisher's final identity read.
+  The conflicting candidate retained its original PR after repair.
   Protected publication consumes the exact independent ArcNexus verdict and
   honors external gates already configured.
   Declared native post-merge checks run in a separate checkout of the exact
