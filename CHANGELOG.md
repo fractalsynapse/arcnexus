@@ -9,6 +9,7 @@
 - Add a managed Codex App Server binding with one device-code sign-in and receipt-scoped worker and tool transport (#774).
 
 - Add an opt-in staging publisher for hosted tasks, Plan, and Architect with exact candidate fencing, independent ArcNexus review, and landed-commit checks (#774).
+- Let an authorized maintainer submit a contributor's exact PR head through Commands and preserve the linked issue, branch, and PR through staging delivery (#774).
 
 - Admit independent hosted task goals in the same project with separate Host claims, execution workspaces, and receipt controls (#770).
 

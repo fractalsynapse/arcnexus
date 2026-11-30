@@ -11,7 +11,13 @@ import { githubPages, squashArguments, title } from './github-transport.js';
 import { decodeGitHubResponse, retryRead } from './read.js';
 import { GitHubCheckFailure, type ProviderCheck } from './check-failure.js';
 import { readGitHubChecks } from './github-checks.js';
-import { branchHeadArguments, observedBranchHead } from './repository-read.js';
+import { GitHubTransport } from './git-transport.js';
+import { isPublicationBinding } from './github-app-read.js';
+import {
+  assertContributorAdvance,
+  observeContributor,
+  type ContributorPush,
+} from './contributor-pull.js';
 import { managedRepository } from './managed-checkout.js';
 import { GitHubIssueCreationFailure } from './issue-failure.js';
 import {
@@ -27,6 +33,7 @@ import {
   GitHubReviewRejection,
   publishedPull,
   pullNumber,
+  pullQueryArguments,
   pullReviewQuery,
   reviewDecision,
   type GitHubPullObservation,
@@ -39,6 +46,7 @@ export { verifyBoundCommit } from './repository-read.js';
 export { GitHubCheckFailure } from './check-failure.js';
 export { combineStagingRequirements, type StagingCIPolicy } from './staging-ci.js';
 export { GitHubIssueCreationFailure, legacyIssueTitleRejection } from './issue-failure.js';
+export type { ContributorPull, ContributorPush } from './contributor-pull.js';
 export {
   GitHubPullReadFailure,
   GitHubReviewRejection,
@@ -158,22 +166,19 @@ ${marker}`,
 
   /** Observe the exact remote ref. An absent ref and an unavailable query are distinct. */
   async remoteHead(branch: string): Promise<string | undefined> {
-    const { stdout } = await run(
-      '/usr/bin/git',
-      [
-        '-c',
-        'credential.helper=',
-        '-c',
-        'credential.helper=!/usr/bin/gh auth git-credential',
-        ...branchHeadArguments(`https://github.com/${this.repository}.git`, branch),
-      ],
-      {
-        signal: this.signal,
-        maxBuffer: Infinity,
-        env: { ...(await this.environment()), GIT_TERMINAL_PROMPT: '0' },
-      },
+    return this.gitTransport().remoteHead(branch);
+  }
+
+  /** Inspect the admitted contributor's exact head, branch, destination, and linked issue. */
+  contributorPullRequest(number: string, target: string) {
+    const pr = `https://github.com/${this.repository}/pull/${number}`;
+    return observeContributor(
+      this.query.bind(this),
+      this.repository,
+      pr,
+      target,
+      isPublicationBinding(this.credential),
     );
-    return observedBranchHead(stdout, branch);
   }
 
   /** Fetch an already observed immutable commit without changing the checkout or branch. */
@@ -214,26 +219,25 @@ ${marker}`,
       (previous && !/^[a-f0-9]{40}$/.test(previous))
     )
       throw new Error('Invalid verified publication identity');
-    await run(
-      '/usr/bin/git',
-      [
-        '-c',
-        'core.hooksPath=/dev/null',
-        '-c',
-        'credential.helper=',
-        '-c',
-        'credential.helper=!/usr/bin/gh auth git-credential',
-        'push',
-        `--force-with-lease=refs/heads/${branch}:${previous}`,
-        `https://github.com/${this.repository}.git`,
-        `${head}:refs/heads/${branch}`,
-      ],
-      {
-        cwd: worktree,
-        signal: this.signal,
-        maxBuffer: Infinity,
-        env: { ...(await this.environment()), GIT_TERMINAL_PROMPT: '0' },
-      },
+    await this.gitTransport().push(worktree, branch, head, previous);
+  }
+
+  /** Update an admitted contributor ref only when it retains the exact observed head. */
+  async pushContributor(worktree: string, input: ContributorPush) {
+    const number = pullNumber(input.pr, this.repository);
+    const observed = await this.contributorPullRequest(String(number), input.target);
+    assertContributorAdvance(input, observed);
+    const git = this.gitTransport();
+    await git.assertFastForward(worktree, input.previous, input.head);
+    await git.push(worktree, input.branch, input.head, input.previous);
+  }
+
+  /** Reuse the same trusted Git transport for ordinary and contributor publication. */
+  private gitTransport() {
+    return new GitHubTransport(
+      `https://github.com/${this.repository}.git`,
+      this.signal,
+      this.environment.bind(this),
     );
   }
 
@@ -346,7 +350,7 @@ ${marker}`,
   ) {
     const read = slot === 'pull' ? 'PR identity' : 'PR confirmation';
     return this.pullRead(read, evidence, async () => {
-      const current = await this.observe(evidence.pr, branch);
+      const current = await this.boundPublication(evidence.pr, branch);
       evidence[slot] = current;
       if (
         current.head !== evidence.head ||
@@ -408,7 +412,7 @@ ${marker}`,
     const result = await this.pullRead(
       'merge confirmation',
       { repository: this.repository, pr, head },
-      () => this.observe(pr),
+      () => this.boundPublication(pr),
     );
     if (result.state !== 'merged' || result.head !== head || !result.commit)
       throw new Error(`GitHub did not confirm the verified merge: ${pr}`);
@@ -416,7 +420,7 @@ ${marker}`,
   }
 
   /** Recognize the canonical PR and retrieve only its publication identity. */
-  private async observe(pr: string, branch?: string) {
+  async boundPublication(pr: string, branch?: string) {
     const number = pullNumber(pr, this.repository);
     const value = await this.query(['api', `repos/${this.repository}/pulls/${number}`]);
     return decodeGitHubResponse(value, `PR ${number}`, () =>
@@ -426,20 +430,8 @@ ${marker}`,
 
   /** Read the authoritative aggregate review decision without expanding CI contexts. */
   private async review(pr: PublishedPull) {
-    const [owner, name] = this.repository.split('/');
     const number = pullNumber(pr.url, this.repository);
-    const value = await this.query([
-      'api',
-      'graphql',
-      '-f',
-      `query=${pullReviewQuery}`,
-      '-f',
-      `owner=${owner}`,
-      '-f',
-      `name=${name}`,
-      '-F',
-      `number=${number}`,
-    ]);
+    const value = await this.query(pullQueryArguments(pullReviewQuery, this.repository, number));
     return decodeGitHubResponse(value, `PR ${number} review`, () =>
       reviewDecision(JSON.parse(value), pr),
     );

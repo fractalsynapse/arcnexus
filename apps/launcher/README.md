@@ -12,8 +12,10 @@ point `ARC_LAUNCHER_ARTIFACTS` at that container path. The Connection manager
 lists the Linux architectures and enables downloads for staged builds.
 `GET /launcher-builds` advertises the available targets and checksums.
 
-Builds for this release require a Linux host with Docker. Use the
-[Host setup](../host/README.md) to configure and register the launcher.
+Builds for this release require a Linux host with Docker. Load the
+[AppArmor policy](../host/README.md#isolated-hosted-workflow-setup) on the machine
+running Docker before registering the launcher. The one-time installation uses
+two shell commands. The same setup describes database and image configuration.
 
 ## Provider worker capacity
 

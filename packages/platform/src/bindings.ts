@@ -34,6 +34,7 @@ const configuration = z.strictObject({
       provider: z.uuid().optional(),
       evidence: evidenceRoots.optional(),
       github: githubBinding.optional(),
+      contributorMaintainer: id.optional(),
     }),
   ),
 });
@@ -48,6 +49,7 @@ export function bindings(file: string) {
     verify: (remote: string, reference?: string, currentRevision?: string) =>
       verifyProject(architecture, projects.get(remote), reference, currentRevision),
     evidence: (remote: string) => projects.get(remote)?.evidence,
+    contributorMaintainer: (remote: string) => projects.get(remote)?.contributorMaintainer,
     hosted: (remote: string) => projects.get(remote)?.hosted === true,
     provider: (remote: string) => projects.get(remote)?.provider,
     assigned(provider: string) {

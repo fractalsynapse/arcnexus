@@ -11,6 +11,12 @@ interface AppBinding {
 const installation = z.object({ id: z.int().positive(), app_id: z.int().positive().optional() });
 const accessToken = z.object({ token: z.string().min(1), expires_at: z.string().optional() });
 type Permissions = Record<string, 'read' | 'write'>;
+const publications = new WeakSet<(remote: string) => Promise<string>>();
+
+/** Recognize the trusted Contents-write binding when GitHub omits App viewer permissions. */
+export function isPublicationBinding(value?: (remote: string) => Promise<string>) {
+  return value !== undefined && publications.has(value);
+}
 
 /** Resolve the exact repository's installation and request only its read access. */
 export async function githubAppReadToken(remote: string, binding: AppBinding) {
@@ -20,7 +26,7 @@ export async function githubAppReadToken(remote: string, binding: AppBinding) {
 /** Keep a repository's publication token inside its trusted Host adapter. */
 export function githubAppPublication(remote: string, binding: AppBinding) {
   let credential: z.output<typeof accessToken> | undefined;
-  return async (requested: string) => {
+  const publish = async (requested: string) => {
     if (requested !== remote) throw new Error('The GitHub App is bound to another repository');
     if (!credential?.expires_at || Date.parse(credential.expires_at) <= Date.now()) {
       credential = await installationToken(remote, binding, {
@@ -35,6 +41,8 @@ export function githubAppPublication(remote: string, binding: AppBinding) {
     }
     return credential.token;
   };
+  publications.add(publish);
+  return publish;
 }
 
 /** Mint a narrow token whose installation attests the exclusive staging actor. */

@@ -3,6 +3,8 @@ import { digest, editFingerprint, protectedFingerprint, type ObservedEdit } from
 import { Architecture } from '../../architecture/src/index.js';
 import type { HostTask } from './index.js';
 import { git, gitBlob, gitChangedPaths } from './git.js';
+import { boundContributor } from './contributor-import.js';
+import { AgentActivityHold } from '../../agent/src/index.js';
 import { architectureCheckpoint } from './architecture-edits.js';
 
 interface CommitCheckpoint {
@@ -105,14 +107,42 @@ async function observeCheckpoint(
 ) {
   const provider = task.provider(signal);
   const observed = await provider.remoteHead(branch);
+  const contributor = boundContributor(task);
+  if (contributor && (!observed || (observed !== saved.head && observed !== saved.previous)))
+    throw new AgentActivityHold(
+      'Contributor branch changed or is unavailable. Authorize a new head to continue.',
+      [],
+    );
   if (observed && observed !== saved.head && observed !== saved.previous)
     throw new Error(`Remote checkpoint changed for ${branch}`);
   if (observed === saved.head) await ensureObject(task, branch, saved.head, signal);
   ensureLocal(task, branch, saved, latest);
   if (observed === saved.head) return;
-  await provider.push(task.capture.source.root, branch, saved.head, observed);
+  await pushCheckpoint(task, provider, branch, saved.head, observed, contributor);
   if ((await provider.remoteHead(branch)) !== saved.head)
     throw new Error(`GitHub did not confirm checkpoint ${saved.head}`);
+}
+
+/** Update a contributor ref only through its bound, ancestry-checked transport. */
+async function pushCheckpoint(
+  task: HostTask,
+  provider: ReturnType<HostTask['provider']>,
+  branch: string,
+  head: string,
+  observed: string | undefined,
+  contributor: ReturnType<typeof boundContributor>,
+) {
+  const { root } = task.capture.source;
+  if (contributor)
+    await provider.pushContributor(root, {
+      pr: contributor.pr,
+      issue: contributor.issue,
+      branch,
+      target: task.config.base,
+      head: head,
+      previous: observed!,
+    });
+  else await provider.push(root, branch, head, observed);
 }
 
 /** Fetch a recorded checkpoint object if the local ref and workspace were removed. */

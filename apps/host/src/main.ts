@@ -108,7 +108,7 @@ async function hostContext(
     }),
   );
   await context.use(commandsPlugin);
-  return context;
+  return { commands: context.commands, publisher };
 }
 
 async function publicationBinding(
@@ -140,16 +140,26 @@ async function serve(
     // Docker starts a new init only after the previous init for this assigned container stopped.
     if (process.pid === 1)
       await requests.recover(assignment, (worker) => worker === assignment.worker);
-    const { commands } = await hostContext(assignment, requests, harness);
-    console.log(hostedReady);
     const signal = managed ? AbortSignal.any([managed, controller.signal]) : controller.signal;
-    await serveHostedRequests(requests, commands, assignment, signal);
-    managed?.throwIfAborted();
+    await runHostLoop(assignment, requests, harness, signal);
   } finally {
     process.off('SIGINT', stop);
     process.off('SIGTERM', stop);
     await database.end();
   }
+}
+
+/** Start only after native services are composed, retaining the exact publisher capability. */
+async function runHostLoop(
+  assignment: ReturnType<typeof assignedProject>,
+  requests: WorkflowRequests,
+  harness: ReturnType<typeof appServerHarnessPlugin> | undefined,
+  signal: AbortSignal,
+) {
+  const { commands, publisher } = await hostContext(assignment, requests, harness);
+  const contributorPublication = Boolean(publisher && assignment.parallel);
+  console.log(hostedReady);
+  await serveHostedRequests(requests, commands, { ...assignment, contributorPublication }, signal);
 }
 
 await main();

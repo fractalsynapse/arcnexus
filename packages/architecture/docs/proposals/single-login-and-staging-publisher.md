@@ -75,7 +75,7 @@ respective live qualification.
 - Local publisher tests exercise the exact request and PostgreSQL claim,
   movement of staging, retargeting, provider denial, a lost reply and post-merge
   checks. The [public synthetic repository](https://github.com/fractalsynapse/arcnexus-publisher-qualification)
-  has independent review and status rules and passing staging push CI. Live
+  has independent review and status rules and passing staging push CI.
   The installed App now has the dedicated synthetic writer rule. The fixture
   requires zero GitHub approvers. On GitHub, the ordinary credential was refused,
   [A's](https://github.com/fractalsynapse/arcnexus-publisher-qualification/pull/1)
@@ -91,9 +91,9 @@ respective live qualification.
   Declared native post-merge checks run in a separate checkout of the exact
   landed commit. Standalone hosted Plan and Architect have opt-in receipt-scoped
   publication and fenced recovery. Live qualification remains separate.
-- Existing contributor PRs require an accepted contract for the trusted import
-  of an exact external tree and reuse of the existing PR. The current
+- The architect approved exact amendment `a021fcb4` in Codex. It updates
   [Execution](../../../execution/contract.md) and
-  [Delivery](../../../delivery/contract.md) obligations still govern. The
-  [exact proposed contributor amendment](contributor-pr-admission.patch)
-  records the import and bound PR rules for approval.
+  [Delivery](../../../delivery/contract.md) for the trusted import and existing PR
+  binding. A trusted gateway maintainer grant enables exact-head submission.
+  Full live qualification still requires the normal Host policy and a real
+  contributor run through independent review and protected delivery.

@@ -10,6 +10,11 @@ const text = z
   .string()
   .refine((value) => Boolean(value.trim()), { message: 'Supply nonblank command input' });
 
+const contributor = z.strictObject({
+  pr: z.string().regex(/^[1-9][0-9]*$/),
+  head: z.string().regex(/^[a-f0-9]{40}$/),
+});
+
 export const workflowRequest = z.discriminatedUnion('command', [
   z
     .strictObject({
@@ -24,7 +29,17 @@ export const workflowRequest = z.discriminatedUnion('command', [
         mode ? !objective && !draft : !focus && (!objective || !draft),
       'Submit a recommendation focus, objective, or exact guide edit',
     ),
-  z.strictObject({ command: z.literal('task_run'), goal: text.optional() }),
+  z
+    .strictObject({
+      command: z.literal('task_run'),
+      goal: text.optional(),
+      contributor: contributor.optional(),
+    })
+    .refine(
+      ({ contributor, goal }) =>
+        !contributor || goal === 'Review contributor pull request #' + contributor.pr,
+      'Use the contributor pull request as the task identity',
+    ),
   z
     .strictObject({
       command: z.literal('architecture_update'),
@@ -45,6 +60,7 @@ type PlanRequest = Extract<WorkflowRequest, { command: 'task_plan' }>;
 type RetainedWorkflow = {
   invocation: string;
   parallel?: boolean;
+  contributorPrincipal?: string;
   documentationDirectories?: string[];
   continuation?: ArchitectureContinuation;
 };
@@ -63,7 +79,7 @@ export async function dispatchWorkflow(
     case 'task_plan':
       return dispatchPlan(commands, directory, selection, observer, signal, retained);
     case 'task_run':
-      return dispatchTask(commands, directory, selection.goal, observer, signal, retained);
+      return dispatchTask(commands, directory, selection, observer, signal, retained);
     case 'architecture_update':
       return commands.updateArchitecture(
         directory,
@@ -80,14 +96,31 @@ export async function dispatchWorkflow(
 function dispatchTask(
   commands: Context['commands'],
   directory: string,
-  goal: string | undefined,
+  { goal, contributor }: Extract<WorkflowRequest, { command: 'task_run' }>,
   observer: TaskObserver,
   signal: AbortSignal,
   retained?: RetainedWorkflow,
 ) {
   if (goal === undefined) return commands.runRound(directory, observer, signal);
   const scope = retained?.parallel ? 'hosted:' + retained.invocation : undefined;
-  return commands.runTask({ directory, goal, scope }, observer, signal);
+  if (contributor && (!scope || !retained?.contributorPrincipal))
+    return {
+      kind: 'invalid' as const,
+      reason: 'Contributor admission requires a protected Host receipt',
+      evidence: [],
+    };
+  return commands.runTask(
+    {
+      directory,
+      goal,
+      scope,
+      ...(contributor && {
+        contributor: { ...contributor, principal: retained!.contributorPrincipal! },
+      }),
+    },
+    observer,
+    signal,
+  );
 }
 
 function dispatchPlan(

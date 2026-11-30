@@ -37,6 +37,7 @@ export {
   retireDocumentationDiscoveryMigration,
 } from './postgres/documentation-schema.js';
 export * from './postgres/parallel-schema.js';
+export { contributorReceiptMigration } from './postgres/contributor-receipt-schema.js';
 export { hostedCoordinationMigration } from './postgres/hosted-schema.js';
 export { hostSessionMigration } from './postgres/session-schema.js';
 export { workflowRuntimeMigration } from './postgres/workflow-runtime-schema.js';

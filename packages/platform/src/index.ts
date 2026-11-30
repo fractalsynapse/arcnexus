@@ -138,6 +138,7 @@ async function projectResources(
       if (!target || !configuration.hosted(target.remote)) return undefined;
       return {
         ...target,
+        contributorMaintainer: configuration.contributorMaintainer(target.remote),
         stagingHead: (baseline) => configuration.stagingHead(target.remote, baseline),
         documentationDirectories: () =>
           context.catalog.documentationDirectories(scope.principal, target.id),

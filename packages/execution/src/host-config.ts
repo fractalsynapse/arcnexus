@@ -16,6 +16,7 @@ export interface HostConfig {
   base: string;
   fresh: boolean;
   documentationDirectories?: string[];
+  contributor?: import('../../workflow/src/index.js').TaskInput['contributor'];
   storage: string;
   runtime?: RuntimeImage;
   github?: GitHubCredential;

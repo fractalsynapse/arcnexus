@@ -1,4 +1,4 @@
-import { hostTask, type HostTask } from '../../execution/src/index.js';
+import { boundContributor, hostTask, type HostTask } from '../../execution/src/index.js';
 import type { Candidate, Verdict } from '../../verification/src/index.js';
 import type { TaskObserver, TaskOutcome, TaskSession } from '../../workflow/src/index.js';
 import { StagingIntegrationUnavailable } from '../../coordination/src/index.js';
@@ -7,7 +7,7 @@ import {
   StagingBaseMoved,
   StagingProviderUnavailable,
 } from './staging-integration.js';
-import { publish, type Publication } from './publication.js';
+import { observePublication, publish, type Publication } from './publication.js';
 import {
   GitHubCheckFailure,
   type GuardedMergeResult,
@@ -51,9 +51,11 @@ export async function integrate(
     throw new Error('Delivery requires an accepting verdict for this candidate');
   const task = hostTask(session);
   const verification = acceptedIdentity(task, candidate, verdict);
+  const imported = boundContributor(task);
   const { branch, issue, head } = task.commit(candidate);
   const publication = {
     target: task.config.base,
+    ...(imported && { contributor: { pr: imported.pr, issue: imported.issue } }),
     branch,
     issue,
     head,
@@ -99,7 +101,7 @@ export async function resume(
 /** Observe PR and branch facts before continuing publication or returning to engineering. */
 async function refreshUnmerged(task: HostTask, publication: Publication, signal: AbortSignal) {
   const provider = task.provider(signal);
-  const pull = await provider.publication(publication.branch);
+  const pull = await observePublication(publication, provider);
   task.note({ publicationObserved: { branch: publication.branch, pull: pull ?? null } });
   if (pull && pull.target !== publication.target)
     throw new Error(`GitHub publication target changed: ${pull.url}`);
@@ -144,7 +146,7 @@ function recover(
   if (
     publication.target !== task.config.base ||
     !/^\d+$/.test(publication.issue) ||
-    publication.branch !== `${publication.issue}-task` ||
+    !matchesSource(task, publication) ||
     ![publication.head, publication.parent, publication.candidate].every((id) =>
       /^[a-f0-9]{40}$/.test(id),
     )
@@ -152,6 +154,19 @@ function recover(
     throw new Error('The retained publication has no matching accepted candidate');
   validateRetainedAcceptance(publication, events);
   return publication;
+}
+
+/** Require the original imported PR binding or the normal generated issue branch. */
+function matchesSource(task: HostTask, publication: Publication) {
+  const imported = boundContributor(task);
+  if (!imported)
+    return !publication.contributor && publication.branch === `${publication.issue}-task`;
+  return (
+    publication.branch === imported.branch &&
+    publication.contributor?.pr === imported.pr &&
+    publication.contributor.issue === imported.issue &&
+    imported.issue.endsWith('/issues/' + publication.issue)
+  );
 }
 
 /** Retain provider facts and the verified staging result for this attempt. */
@@ -163,6 +178,8 @@ async function deliver(
 ): Promise<TaskOutcome> {
   const { head, target } = publication;
   try {
+    if (publication.contributor && (!publisher || !task.journal.parallelPublication))
+      throw new PublicationHold('Contributor publication requires the protected staging publisher');
     const checks =
       publisher && task.journal.parallelPublication
         ? await ProtectedChecks.prepare(task, publication, signal)

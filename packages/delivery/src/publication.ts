@@ -12,6 +12,7 @@ import type { VerificationIdentity } from '../../verification/src/index.js';
 export interface Publication {
   verification?: VerificationIdentity;
   target: string;
+  contributor?: { pr: string; issue: string };
   branch: string;
   head: string;
   issue: string;
@@ -21,7 +22,8 @@ export interface Publication {
 
 interface PublicationActions {
   provider: Pick<GitHub, 'publication' | 'remoteHead' | 'push' | 'pull' | 'verify' | 'merge'> &
-    GuardedProvider;
+    GuardedProvider &
+    Partial<Pick<GitHub, 'boundPublication' | 'contributorPullRequest'>>;
   withLease?: Journal['withStagingIntegration'];
   protectedMerge?: GuardedProvider['mergeExact'];
   externalCI?: StagingCIPolicy;
@@ -34,7 +36,9 @@ interface PublicationActions {
 
 /** Inspect the provider before each uncertain effect and keep one path for first runs and retries. */
 export async function publish(publication: Publication, actions: PublicationActions) {
-  const { provider, record } = actions;
+  const { provider, record, withLease, protectedMerge } = actions;
+  if (publication.contributor && (!withLease || !protectedMerge))
+    throw new PublicationHold('Contributor publication requires the protected staging publisher');
   const { branch, target, head, issue, candidate } = publication;
   const observed = await observePull(publication, actions);
   if (observed) {
@@ -105,13 +109,52 @@ async function observePull(
   { provider, record, withLease }: PublicationActions,
 ) {
   const { branch, head, target } = publication;
-  const pull = await provider.publication(branch);
+  const pull = await observePublication(publication, provider);
   record({ publicationObserved: { branch, pull: pull ?? null } });
   if (pull && (pull.head !== head || pull.target !== target)) {
     const message = `GitHub publication does not match the retained candidate: ${pull.url}`;
     throw withLease ? new PublicationHold(message) : new Error(message);
   }
   return pull;
+}
+
+/** Resolve the originally bound contributor PR directly and reconfirm its open issue association. */
+export async function observePublication(
+  { contributor, branch, target }: Publication,
+  provider: Pick<
+    PublicationActions['provider'],
+    'publication' | 'boundPublication' | 'contributorPullRequest'
+  >,
+) {
+  if (!contributor) return provider.publication(branch);
+  const pull = await provider.boundPublication?.(contributor.pr, branch);
+  if (!pull || pull.url !== contributor.pr)
+    throw new PublicationHold(
+      'Cannot confirm the exact contributor pull request: ' + contributor.pr,
+    );
+  if (pull.state === 'open')
+    await reconfirmContributor(provider, contributor, { branch, target, head: pull.head });
+  return pull;
+}
+
+/** Observe the linked issue against the same live branch identity before publishing. */
+async function reconfirmContributor(
+  provider: Pick<PublicationActions['provider'], 'contributorPullRequest'>,
+  contributor: NonNullable<Publication['contributor']>,
+  { branch, target, head }: Pick<Publication, 'branch' | 'target' | 'head'>,
+) {
+  const number = contributor.pr.split('/').at(-1)!;
+  const request = await provider.contributorPullRequest?.(number, target);
+  if (
+    !request ||
+    request.pr !== contributor.pr ||
+    request.head !== head ||
+    request.issue !== contributor.issue ||
+    request.branch !== branch
+  )
+    throw new PublicationHold(
+      'The contributor pull request, head, branch or issue changed: ' + contributor.pr,
+    );
 }
 
 /** Retain the head-pinned provider evidence before attempting or confirming integration. */

@@ -73,6 +73,36 @@ isolated project binding can enable hosted commands and select the admitted
 provider UUID. See the [Host setup](../host/README.md) and
 [architecture proposal](../../docs/plans/mockup/architecture-proposals/data-sdk-and-gateways.md).
 
+## Submit an existing staging PR
+
+A trusted gateway binding can set `contributorMaintainer` to the authenticated
+operator ID for the bound repository. Enable this for a maintainer-controlled
+gateway with a protected staging publisher and a Host GitHub App credential
+that can update the contributor branch. Leave the field absent for projects
+without that grant. On GitHub, manually link one open issue from the same
+repository to the PR in the Development sidebar. The PR must be open, ready
+for review and target the configured staging branch.
+
+Submit through the same platform CLI, REST or MCP workflow endpoint. Send the
+PR number as a decimal string and its exact current GitHub head:
+
+```json
+{
+  "id": "<request UUID>",
+  "request": {
+    "command": "task_run",
+    "goal": "Review contributor pull request #17",
+    "contributor": { "pr": "17", "head": "<full head SHA>" }
+  }
+}
+```
+
+The Host verifies the source and issue before it admits the imported bytes.
+The same authorized head reuses its receipt. A contributor's own update requires
+a new submission authorizing that exact head. A supported repair keeps the
+existing issue, branch and PR, then repeats the affected checks and internal
+ArcNexus review before staging publication.
+
 ## Browser command controls
 
 The browser follows `GET /projects/{project}/live` with

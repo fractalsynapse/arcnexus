@@ -16,6 +16,7 @@ interface Assignment {
   worker: string;
   runtime?: RuntimeImage;
   request?: string;
+  contributorPublication?: boolean;
 }
 
 /** Run one durably admitted command using the normal Host services and journal. */
@@ -34,6 +35,7 @@ export async function runHostedRequest(
     dispatchWorkflow(commands, owner.directory, command, observer, active, {
       invocation: request.id,
       parallel: request.parallel,
+      contributorPrincipal: owner.contributorPublication ? request.principal : undefined,
       documentationDirectories: request.documentationDirectories ?? undefined,
       continuation: request.continuation ?? undefined,
     }),

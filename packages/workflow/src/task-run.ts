@@ -86,12 +86,12 @@ export class TaskRun {
     if (recorded && this.input.planning !== 'exploration') return recorded;
     this.plan = saved.findLast((event) => 'plan' in event)?.plan;
     const setup = () => prepareTaskWorkspace(this.services, this.session, this.input, this.signal);
-    if (this.input.guide) await setup();
+    if (this.input.guide || this.input.contributor) await setup();
     if (!this.plan) {
       const planning = await this.startPlanning();
       if (planning) return planning;
     }
-    if (!this.input.guide) await setup();
+    if (!this.input.guide && !this.input.contributor) await setup();
     const held = await this.restore();
     if (held || this.plan!.milestones[this.completed]) return held;
     try {

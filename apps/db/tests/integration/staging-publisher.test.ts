@@ -15,12 +15,7 @@ test(
   'trusted staging dispatch requires the exact fenced receipt, accepted tree and one claimed effect',
   { skip: !url },
   async (t) => {
-    const { directory, database, project, setup, sqlite } = await fixture(t);
-    const native = sqlite.admit(project, 'Initialize test project');
-    assert(native instanceof Journal);
-    native.finish({ kind: 'satisfied' });
-    native.close();
-    await setup.cutover(directory, project);
+    const { database, project } = await hostedRepository(t, 'Initialize test project');
     const peer = await connect();
     t.after(() => peer.end());
     const { journal, receipt, worker } = await admitted(database, project);
@@ -33,12 +28,7 @@ test(
   'a project-exclusive Architect receipt can reconcile its child publication through the same fence',
   { skip: !url },
   async (t) => {
-    const { directory, database, project, setup, sqlite } = await fixture(t);
-    const native = sqlite.admit(project, 'Initialize Architect publication');
-    assert(native instanceof Journal);
-    native.finish({ kind: 'satisfied' });
-    native.close();
-    await setup.cutover(directory, project);
+    const { database, project } = await hostedRepository(t, 'Initialize Architect publication');
     const authority = await exclusiveReceipt(database, project);
     const { requests, owner, caller, coordination } = authority;
     const root = coordination.admit(project, 'Architect');
@@ -63,6 +53,51 @@ test(
     await resumeChild(authority, child.taskID);
   },
 );
+
+test(
+  'the same maintainer PR and head retains one receipt after the original settles',
+  { skip: !url },
+  async (t) => {
+    const { database, project } = await hostedRepository(
+      t,
+      'Initialize contributor receipt project',
+    );
+    const requests = new WorkflowRequests(database);
+    const caller = { remote: project, principal: 'contributor-maintainer' };
+    const owner = {
+      remote: project,
+      worker: 'contributor-worker',
+      request: randomUUID(),
+      revision: 'staging',
+    };
+    const request = {
+      command: 'task_run',
+      goal: 'Review contributor pull request #17',
+      contributor: { pr: '17', head: 'a'.repeat(40) },
+    };
+    await requests.submit(caller, owner.request, request, owner.revision);
+    const claim = await requests.claim(owner);
+    assert.equal(claim?.principal, caller.principal);
+    await requests.settle(owner, owner.request, { kind: 'blocked' });
+    await assert.rejects(requests.submit(caller, randomUUID(), request, owner.revision), /busy/);
+    assert.equal((await requests.replay(caller, undefined, request))?.id, owner.request);
+    const next = { ...request, contributor: { ...request.contributor, head: 'b'.repeat(40) } };
+    assert.notEqual(
+      (await requests.submit(caller, randomUUID(), next, owner.revision)).id,
+      owner.request,
+    );
+  },
+);
+
+async function hostedRepository(t: Parameters<typeof fixture>[0], purpose: string) {
+  const { directory, database, project, setup, sqlite } = await fixture(t);
+  const native = sqlite.admit(project, purpose);
+  assert(native instanceof Journal);
+  native.finish({ kind: 'satisfied' });
+  native.close();
+  await setup.cutover(directory, project);
+  return { database, project };
+}
 
 async function exclusiveReceipt(database: Awaited<ReturnType<typeof connect>>, project: string) {
   const owner = {

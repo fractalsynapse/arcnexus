@@ -10,7 +10,7 @@ import type {
   TaskOutcome,
   TaskSession,
 } from '../../workflow/src/index.js';
-import { checkpoint, stageCheckedTree } from './checkpoint.js';
+import { checkpoint, reconcileCheckpoint, stageCheckedTree } from './checkpoint.js';
 import { assignmentImplementationRepair, validateAssignmentPlan } from './guided-work.js';
 import { candidateDiff, git } from './git.js';
 import { goalRound, observeGoal, recordAdmission, stagingCapture } from './goals.js';
@@ -98,6 +98,7 @@ export class Execution {
     return {
       ...preflight(selected, this.storage, fresh, this.coordination.independentHosted),
       documentationDirectories: input.documentationDirectories,
+      contributor: input.contributor,
       runtime: this.runtime,
       github: this.github,
       harness: this.harness,
@@ -172,6 +173,7 @@ export class Execution {
     signal.throwIfAborted();
     const task = hostTask(session);
     if (!task.worktree) throw new Error('The plan produced no candidate worktree');
+    if (task.config.contributor) await reconcileCheckpoint(task, signal);
     await verifyPreparedStaging(task, signal);
     const digest = stageCheckedTree(task);
     const unchanged =

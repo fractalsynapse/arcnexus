@@ -43,6 +43,23 @@ export const pullReviewQuery = `query($owner: String!, $name: String!, $number: 
   }
 }`;
 
+/** Read a pull request through the same repository-bound GraphQL variables. */
+export function pullQueryArguments(query: string, repository: string, number: number) {
+  const [owner, name] = repository.split('/');
+  return [
+    'api',
+    'graphql',
+    '-f',
+    `query=${query}`,
+    '-f',
+    `owner=${owner}`,
+    '-f',
+    `name=${name}`,
+    '-F',
+    `number=${number}`,
+  ];
+}
+
 /** Bind a provider read to a canonical pull request inside the configured repository. */
 export function pullNumber(pr: string, repository: string) {
   const match = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/([1-9]\d*)$/.exec(pr);

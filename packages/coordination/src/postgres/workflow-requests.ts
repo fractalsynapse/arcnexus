@@ -1,4 +1,3 @@
-import type { WorkflowReview } from '../workflow-review.js';
 import { finishRetainedRound } from './retained-round.js';
 import { reconcileHosted } from './reconcile.js';
 import { workflowReceiptChannel } from './workflow-receipts-schema.js';
@@ -7,6 +6,9 @@ import type { RuntimeImage } from '../../../foundation/src/runtime-image.js';
 import type { Client } from 'pg';
 import type { ArchitectureContinuation } from '../architecture-continuation.js';
 import { readImportedTimeline } from './read-timeline.js';
+import type { ClaimedReceipt, WorkflowGate, WorkflowReceipt } from './workflow-receipt-types.js';
+
+export type { WorkflowGate, WorkflowReceipt } from './workflow-receipt-types.js';
 
 const store = 'arcnexus_coordination.workflow_requests';
 const awaitingStaging = `outcome->>'resume'='staging' OR EXISTS (
@@ -16,26 +18,6 @@ const awaitingStaging = `outcome->>'resume'='staging' OR EXISTS (
 const columns = `id, request, revision, runtime, state, execution, gate, outcome, version::text,
    logical_task IS NOT NULL AS parallel,
    (state='finished' AND COALESCE((${awaitingStaging}),false)) AS reconcilable`;
-
-export interface WorkflowGate {
-  id: string;
-  question: string;
-  review?: WorkflowReview;
-}
-
-export interface WorkflowReceipt {
-  id: string;
-  request: unknown;
-  revision: string;
-  runtime: RuntimeImage | null;
-  state: 'queued' | 'running' | 'waiting' | 'finished';
-  execution: string | null;
-  gate: WorkflowGate | null;
-  outcome: unknown;
-  version: string;
-  parallel: boolean;
-  reconcilable?: boolean;
-}
 
 const cancelledOutcome = { kind: 'cancelled', reason: 'Cancelled by operator', evidence: [] };
 
@@ -106,11 +88,11 @@ export class WorkflowRequests {
     return existing;
   }
 
-  /** Replay a matching admission without observing a new staging revision. */
-  async replay(caller: Caller, id: string, request: unknown) {
+  /** Replay exact admission by ID, or by an authorized contributor selection. */
+  async replay(caller: Caller, id: string | undefined, request: unknown) {
     const { rows } = await this.database.query<WorkflowReceipt>(
-      `SELECT ${columns} FROM ${store} WHERE project=$1 AND principal=$2 AND id=$3 AND request=$4::jsonb AND NOT documentation_only`,
-      [caller.remote, caller.principal, id, JSON.stringify(request)],
+      `SELECT ${columns} FROM ${store} WHERE project=$1 AND principal=$2 AND ($3::uuid IS NULL OR id=$3) AND request=$4::jsonb AND NOT documentation_only ORDER BY ordinal DESC FETCH FIRST ROW ONLY`,
+      [caller.remote, caller.principal, id ?? null, JSON.stringify(request)],
     );
     return rows[0];
   }
@@ -291,13 +273,7 @@ export class WorkflowRequests {
   /** Transfer the pending request to a Host with the verified revision and retained image. */
   async claim(owner: Worker & { revision: string }) {
     const runtime = owner.runtime ? JSON.stringify(owner.runtime) : null;
-    const { rows } = await this.database.query<
-      WorkflowReceipt & {
-        reply: string | null;
-        documentationDirectories: string[] | null;
-        continuation: ArchitectureContinuation | null;
-      }
-    >(
+    const { rows } = await this.database.query<ClaimedReceipt>(
       `UPDATE ${store} SET state='running',worker=$2,scoped_claim=$5,runtime=COALESCE(runtime,$4::jsonb)
        WHERE id=(
          SELECT id FROM ${store}
@@ -308,7 +284,7 @@ export class WorkflowRequests {
        ) AND NOT EXISTS (
          SELECT 1 FROM ${store} WHERE project=$1 AND worker=$2 AND state='running'
        )
-       RETURNING ${columns},reply,documentation_directories AS "documentationDirectories",continuation`,
+       RETURNING ${columns},principal,reply,documentation_directories AS "documentationDirectories",continuation`,
       [owner.remote, owner.worker, owner.revision, runtime, owner.request ?? null],
     );
     if (!rows[0]) await this.verifyQueuedImage(owner, runtime);

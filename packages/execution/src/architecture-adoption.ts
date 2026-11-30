@@ -1,3 +1,4 @@
+import { validateContributorOwnership } from './contributor-import.js';
 import { join } from 'node:path';
 import { validateProposalCatalog } from '../../architecture/src/proposal-catalog.js';
 import {
@@ -168,6 +169,7 @@ function validateStewardApprovals(task: HostTask, proposal: ArchitectureProposal
 
 /** Revalidate the accepted pending activities and actual checked owners without reconstructing the plan. */
 export function validateRetainedWork(task: HostTask, capture: Capture) {
+  validateContributorOwnership(task, capture);
   const events = task.history();
   const plan = events.findLast((event) => 'plan' in event)?.plan as Plan | undefined;
   const position = events.findLast((event) => 'position' in event)?.position;
