@@ -25,7 +25,7 @@ for (const [phase, actor] of [
     assert.deepEqual(requests, []);
     await group.getByRole('button', { name: /Response 3.*Execution.*Testing/ }).click();
     const dialog = page.getByRole('dialog', { name: 'Final model response' });
-    await dialog.getByText('Ownership checks passed.', { exact: true }).waitFor();
+    await verifyOutcomeDialog(dialog);
     assert.deepEqual(requests, ['3']);
     await dialog.getByRole('button', { name: 'Close', exact: true }).click();
     assert.equal(
@@ -35,6 +35,15 @@ for (const [phase, actor] of [
       true,
     );
   });
+}
+
+async function verifyOutcomeDialog(dialog: ReturnType<Page['getByRole']>) {
+  await dialog.getByText('Ownership checks passed.', { exact: true }).waitFor();
+  assert.equal(await dialog.getByRole('tab', { name: 'Candidate', exact: true }).count(), 0);
+  await dialog.getByRole('tab', { name: 'Checks', exact: true }).click();
+  await dialog.getByText('owner-tests', { exact: true }).waitFor();
+  await dialog.getByRole('tab', { name: 'JSON', exact: true }).click();
+  await dialog.getByText('"candidate"', { exact: true }).waitFor();
 }
 
 async function verifyRollup(group: ReturnType<Page['getByRole']>) {
@@ -93,7 +102,11 @@ async function responseReads(page: Page, execution: string) {
     requests.push(new URL(route.request().url()).searchParams.get('sequence') ?? '');
     return route.fulfill({
       json: {
-        message: JSON.stringify({ kind: 'completed', summary: '**Ownership checks passed.**' }),
+        message: JSON.stringify({ kind: 'completed', candidate: 'internal-identity' }),
+        result: {
+          summary: '**Ownership checks passed.**',
+          checks: [{ check: 'owner-tests', result: 'Passed' }],
+        },
       },
     });
   });

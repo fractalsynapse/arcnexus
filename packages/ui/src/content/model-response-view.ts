@@ -5,22 +5,30 @@ import { JsonView } from './json-view.js';
 import { MarkdownView } from './markdown-view.js';
 
 /** Give each recorded field a readable view and retain the complete JSON separately. */
-export function ModelResponseView({ value, metadata }: { value: unknown; metadata?: ReactNode }) {
+export function ModelResponseView({
+  value,
+  result,
+  metadata,
+}: {
+  value: unknown;
+  result?: Record<string, unknown>;
+  metadata?: ReactNode;
+}) {
   return h(
     'div',
     { className: 'arc-model-response' },
     metadata,
-    value !== null && typeof value === 'object'
+    result || (value !== null && typeof value === 'object')
       ? h(Tabs, {
           label: 'Response presentation',
           divided: true,
-          sections: responseSections(value),
+          sections: responseSections(result ?? (value as object), value),
         })
       : h(ResponseValue, { value }),
   );
 }
 
-function responseSections(value: object): TabSection[] {
+function responseSections(value: object, raw: unknown): TabSection[] {
   const fields = Object.entries(value);
   const summary = fields.findIndex(([name]) => name === 'summary');
   if (summary > 0) fields.unshift(fields.splice(summary, 1)[0]!);
@@ -34,7 +42,11 @@ function responseSections(value: object): TabSection[] {
     sections.push({ id: 'empty', title: 'Response', content: h(ResponseValue, { value }) });
   return [
     ...sections,
-    { id: 'json', title: 'JSON', content: h(JsonView, { value, renderString: referenceText }) },
+    {
+      id: 'json',
+      title: 'JSON',
+      content: h(JsonView, { value: raw, renderString: referenceText }),
+    },
   ];
 }
 

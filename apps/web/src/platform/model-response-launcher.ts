@@ -47,12 +47,16 @@ function ResponseContent({
   metadata,
   path,
 }: Parameters<typeof ModelResponseView>[0] & { message?: string; path?: string }) {
-  const response = useResource<{ message: string }>(path);
+  const response = useResource<{ message: string; result?: Record<string, unknown> }>(path);
   if (response.error) return h('p', { role: 'alert' }, response.error);
   if (path && !response.value) return h('p', { role: 'status' }, 'Loading response…');
   const text = response.value?.message ?? message;
   const parsed = text === undefined ? value : parseResponse(text, true);
-  return h(ModelResponseView, { value: parsed === undefined ? text : parsed, metadata });
+  return h(ModelResponseView, {
+    value: parsed === undefined ? text : parsed,
+    result: response.value?.result,
+    metadata,
+  });
 }
 
 function responseButton(title: string, actor?: TimelineEntry['actor'], number?: number) {

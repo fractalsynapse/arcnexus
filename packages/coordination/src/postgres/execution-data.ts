@@ -25,11 +25,8 @@ import {
   architectureReview,
 } from '../../../architecture/src/review.js';
 import { executionDelivery } from '../execution-delivery.js';
-import {
-  collectExecutionResponses,
-  modelResponse,
-  modelResponseReference,
-} from '../execution-responses.js';
+import { modelResponseReference } from '../execution-responses.js';
+import { collectExecutionOutcomes, executionOutcomeResponse } from '../execution-outcomes.js';
 import { readImportedTimeline } from './read-timeline.js';
 import { executionVerification, verificationProgress } from '../execution-verification.js';
 
@@ -102,7 +99,7 @@ function outcomeRead(load: LoadExecution, phase: ExecutionPhase) {
         active: task.active,
         outcome: result.outcome,
       }),
-      agentResponses: collectExecutionResponses(events).map(({ sequence, timestamp, actor }) => ({
+      agentResponses: collectExecutionOutcomes(events).map(({ sequence, timestamp, actor }) => ({
         sequence,
         timestamp,
         actor,
@@ -114,12 +111,12 @@ function outcomeRead(load: LoadExecution, phase: ExecutionPhase) {
 function agentResponseRead(load: LoadExecution) {
   return dataOperation(
     selection.extend({ sequence: z.string().regex(/^\d+$/) }),
-    modelResponse.pick({ message: true }),
+    executionOutcomeResponse,
     async (scope, { execution, sequence }) => {
       const { events } = await load(scope, execution);
-      const response = collectExecutionResponses(events).find((item) => item.sequence === sequence);
+      const response = collectExecutionOutcomes(events).find((item) => item.sequence === sequence);
       if (!response) throw new Error('Final response is unavailable for this execution');
-      return { message: response.message };
+      return { message: response.message, result: response.result };
     },
   );
 }

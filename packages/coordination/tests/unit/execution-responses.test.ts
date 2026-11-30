@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { collectExecutionResponses, nativeMessageKey } from '../../src/execution-responses.js';
+import { collectExecutionOutcomes } from '../../src/execution-outcomes.js';
+import type { JournalEvent } from '../../src/journal-types.js';
 
 export const suite = { owner: 'coordination', level: 'unit', tags: ['regression'] } as const;
 
@@ -55,4 +57,85 @@ function message(activation: string, id: string, text: string) {
       event: { type: 'item.completed', item: { id, text, type: 'agent_message' } },
     },
   };
+}
+
+test('activity outcomes pair completed replies with scoped receipts and skip interruptions', () => {
+  const results = collectExecutionOutcomes(stewardObservations());
+  assert.deepEqual(
+    results.map(({ result }) => result),
+    [
+      {
+        summary: 'Added coverage.',
+        filesChanged: ['packages/execution/tests/regression.test.ts'],
+        checks: [{ check: 'owner-tests', result: 'Failed as expected', detail: undefined }],
+      },
+    ],
+  );
+});
+
+function stewardObservations() {
+  return journal([
+    started('a', 'execution', 'testing'),
+    { editReceipt: { path: 'packages/execution/tests/regression.test.ts' } },
+    message('a', 'final', '{"kind":"completed","summary":"Added coverage."}'),
+    { nativeFinished: { activation: 'a' } },
+    { check: { id: 'irrelevant', status: 0 } },
+    {
+      check: { id: 'owner-tests', status: 1 },
+      scope: { owner: 'execution', activity: 'testing', expected: 'fail' },
+    },
+    { activation: { owner: 'execution', step: 'testing', outcome: { kind: 'completed' } } },
+    started('b', 'execution', 'testing'),
+    { projectRequest: { kind: 'question' } },
+    message('b', 'question', '{"summary":"Awaiting an answer."}'),
+    { nativeFinished: { activation: 'b' } },
+    started('c', 'execution', 'implementation'),
+    message('c', 'repair', '{"kind":"repair","reason":"Return to testing."}'),
+    { nativeFinished: { activation: 'c' } },
+  ]);
+}
+
+test('a retained reviewer verdict uses the descriptions in the plan for the same task', () => {
+  const [plan] = journal([
+    {
+      plan: {
+        milestones: [
+          {
+            owner: 'execution',
+            criteria: [{ id: 'native-check', description: 'Native checks preserve confinement.' }],
+          },
+        ],
+      },
+    },
+  ]);
+  const review = journal([
+    started('a', 'reviewer', 'assessment'),
+    message('a', 'review', '{"kind":"accepted","candidate":"internal-id"}'),
+    { nativeFinished: { activation: 'a' } },
+    {
+      verdict: { kind: 'accepted', criteria: ['native-check'], evidence: ['/artifacts/check.log'] },
+    },
+  ]).map((frame) => ({ ...frame, run: 2, sequence: String(Number(frame.sequence) + 1) }));
+  const [outcome] = collectExecutionOutcomes([plan!, ...review]);
+  assert.deepEqual(outcome?.result, {
+    summary: 'Independent review accepted the candidate.',
+    criteria: [{ steward: 'execution', criterion: 'Native checks preserve confinement.' }],
+    evidence: ['check.log'],
+  });
+  assert.match(outcome!.message, /internal-id/);
+});
+
+function journal(observations: readonly unknown[]): JournalEvent[] {
+  return observations.map((observation, index) => ({
+    observation,
+    sequence: String(index + 1),
+    run: 1,
+    taskID: 'task',
+    goalID: 'goal',
+    timestamp: null,
+  }));
+}
+
+function started(activation: string, component: string, activity: string) {
+  return { nativeStarted: { activation, component, activity } };
 }

@@ -52,7 +52,7 @@
 
 ### Changed
 
-- Roll up final responses by activity below Plan and Architect verification evidence. Keep steward handoffs in order and open each numbered response in the shared dialog (#770).
+- Roll up substantive agent outcomes below Plan and Architect verification evidence. Open a readable result with recorded changes, checks, or review criteria and the original reply. Keep questions, handoffs, and retries in the timeline (#770).
 
 - Show final model responses in a shared dialog with readable field tabs and a separate JSON viewer. Distinguish milestone groups from agent attempts (#770).
 

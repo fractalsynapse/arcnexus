@@ -310,29 +310,44 @@ async function verifyPlanAgentResponse(
   const responsePath = '/agent-response?sequence=6';
   const selected = await context.api(new Request(address + responsePath, { headers }));
   assert.equal(selected.status, 200);
-  assert.deepEqual(await selected.json(), { message });
+  assert.deepEqual(await selected.json(), { message, result: { summary: message } });
+  const acknowledgement = await context.api(
+    new Request(address + '/agent-response?sequence=8', { headers }),
+  );
+  assert.notEqual(acknowledgement.status, 200);
   const otherPhase = address.replace('/plan-executions/', '/architect-executions/');
   const mismatched = await context.api(new Request(otherPhase + responsePath, { headers }));
   assert.notEqual(mismatched.status, 200);
 }
 
 async function seedPlanAgentResponse(repository: string, execution: string) {
-  const activation = 'final-plan';
   const actor = { component: 'planner', activity: 'planning' };
   const message = 'Reviewed all captured objectives.';
-  await append(repository, execution, 5, 'started', { nativeStarted: { activation, ...actor } }, 3);
-  const item = { id: 'model-result', type: 'agent_message', text: message };
-  await append(
-    repository,
-    execution,
-    6,
-    'result',
-    {
-      nativeEvent: { activation, event: { type: 'item.completed', item } },
-    },
-    3,
-  );
-  await append(repository, execution, 7, 'finished', { nativeFinished: { activation } }, 3);
+  for (const [sequence, activation, text] of [
+    [6, 'final-plan', message],
+    [8, 'question', '{}'],
+  ] as const) {
+    const item = { id: activation, type: 'agent_message', text };
+    await append(
+      repository,
+      execution,
+      sequence,
+      'result',
+      {
+        nativeStarted: { activation, ...actor },
+        nativeEvent: { activation, event: { type: 'item.completed', item } },
+      },
+      3,
+    );
+    await append(
+      repository,
+      execution,
+      sequence + 1,
+      'finished',
+      { nativeFinished: { activation } },
+      3,
+    );
+  }
   return { actor, message };
 }
 
