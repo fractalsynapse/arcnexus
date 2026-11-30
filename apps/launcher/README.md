@@ -17,9 +17,10 @@ Builds for this release require a Linux host with Docker. Use the
 
 ## Provider worker capacity
 
-Set `ARC_HOST_CONCURRENCY` on the launcher service to set the number of
-concurrent workers for one registered provider across its assigned projects.
-The default is three. A free worker slot takes the next ready receipt. The
+Pass a concurrency value to `configure <api-url> <mcp-url> [concurrency]`
+to set the worker capacity across the provider's assigned projects. The
+connected launcher and manual starts use the same saved value. The
+default is three. A free worker slot takes the next ready receipt. The
 launcher reconciles existing workers after reconnect and retains a failed
 worker's slot for recovery of its receipt. A successful exit releases the
 slot after the Host has settled the receipt or saved its durable hold.

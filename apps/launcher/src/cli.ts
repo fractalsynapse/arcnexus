@@ -33,8 +33,9 @@ async function connect(command: 'register' | 'status' | 'connect', file?: string
 }
 
 const [command, api, mcp, accountHome] = process.argv.slice(2);
-if (command === 'configure' && api && mcp && process.argv.length === 5) {
-  configure(api, mcp);
+if (command === 'configure' && api && mcp && process.argv.length <= 6) {
+  configure(api, mcp, accountHome);
+  console.log('Launcher worker concurrency: ' + settings().concurrency);
   console.log('Launcher endpoints configured');
 } else if (
   command === 'codex-account' &&
@@ -74,6 +75,6 @@ if (command === 'configure' && api && mcp && process.argv.length === 5) {
   await connect(command, api);
 } else {
   throw new Error(
-    'Use configure <api-url> <mcp-url>, doctor, register (code via stdin), status, connect [assignments.json], start <assignment.json>, or codex-account <status|login|browser-login> <codex-executable> <private-account-directory>',
+    'Use configure <api-url> <mcp-url> [concurrency], doctor, register (code via stdin), status, connect [assignments.json], start <assignment.json>, or codex-account <status|login|browser-login> <codex-executable> <private-account-directory>',
   );
 }

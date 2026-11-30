@@ -74,7 +74,7 @@ function configuredReceipts(provider: string, assigned: readonly ConfiguredHost[
       ]),
     ),
   ];
-  return new ReceiptHosts(providerRuntime(provider, paths), configuredHostConcurrency());
+  return new ReceiptHosts(providerRuntime(provider, paths), configuredHostConcurrency);
 }
 
 function providerRuntime(provider: string, paths: readonly string[]) {

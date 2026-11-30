@@ -28,7 +28,7 @@ export class ReceiptHosts {
   /** Use one capacity setting regardless of the projects or credential bindings offered. */
   constructor(
     private readonly runtime: ReceiptRuntime,
-    private readonly concurrency = hostConcurrency(),
+    private readonly concurrency = () => hostConcurrency(),
   ) {}
 
   /** Preserve arrival order until a safe local slot is available. */
@@ -84,7 +84,7 @@ export class ReceiptHosts {
         console.error('No available authenticated Codex home for hosted receipt ' + target.id);
       return;
     }
-    if (!providerHasSlot(occupied, slot, this.concurrency)) return;
+    if (!providerHasSlot(occupied, slot, this.concurrency())) return;
     const launched = await this.runtime.start(launchBinding(offer, slot.credentials), offer.staged);
     const key = offerKey(target);
     if (

@@ -154,7 +154,7 @@ class CapacityFixture {
       start: async (input) => this.start(hostAssignmentSchema.parse(input).request!),
       wait: (id, signal) => this.wait(id, signal),
     };
-    return new ReceiptHosts(runtime, this.capacity);
+    return new ReceiptHosts(runtime, () => this.capacity ?? hostConcurrency());
   }
 
   /** Preserve existing live workers and only record a start for a new process. */
