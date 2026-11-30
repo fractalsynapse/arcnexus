@@ -77,8 +77,8 @@ binding. Project and receipt identity still gate every mutation.
 
 Drain and stop existing Hosts before applying the PostgreSQL migration. Run
 the existing DB setup command with the runtime role credentials so the gateways
-and Host receive their staging-fence grants. Start updated launchers with one independently authenticated Codex home per
-concurrent slot. The launcher mounts a distinct worktree and state directory
+and Host receive their staging-fence grants. Start updated launchers with one
+independently authenticated Codex home per concurrent slot. The launcher mounts a distinct worktree and state directory
 for each assigned receipt and preserves them for recovery.
 
 Staging writes require a provider mechanism that protects both the reviewed

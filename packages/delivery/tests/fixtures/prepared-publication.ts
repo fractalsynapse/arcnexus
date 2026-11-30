@@ -53,6 +53,7 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
   withIntegrationLease?: HostTask['journal']['withStagingIntegration'];
   repairFailedCheck = false;
   stagingSteward?: (task: HostTask) => void;
+  stagingInitialEdit?: (task: HostTask) => void;
   readonly stagingFindings: Rejection[][] = [];
   recoveryContinuation?: 'replay' | 'question';
 
@@ -96,6 +97,7 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
             return { kind: 'completed', evidence: [] };
           }
           if (milestone.id === 'correct-required-check') this.correctBaseline(task);
+          if (!this.interrupted) this.stagingInitialEdit?.(task);
           return this.activate(task, agent);
         },
       },
@@ -142,11 +144,9 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
   }
 
   /** Change checked bytes through the same editable boundary used by the real steward. */
-  repairCheckedFile(task: HostTask, content: string) {
-    const before = readFileSync(join(task.worktree!, 'checked.txt'), 'utf8');
-    task.edits('work', 'implementation', [
-      { path: 'checked.txt', expected: textDigest(before), content },
-    ]);
+  repairCheckedFile(task: HostTask, content: string, path = 'checked.txt') {
+    const before = readFileSync(join(task.worktree!, path), 'utf8');
+    task.edits('work', 'implementation', [{ path, expected: textDigest(before), content }]);
   }
 
   /** Retain each native source artifact once in the enclosing check log before temporary cleanup. */
@@ -451,4 +451,34 @@ function recoveryPlan(): Plan {
       },
     ],
   };
+}
+
+/** Secure actual checked bytes and a human answer before starting final publication. */
+export async function prepared(fixture: PreparedRecoveryFixture) {
+  const result = await fixture.run();
+  assert.equal(result.kind, 'failed');
+  assert.match(result.reason, /Interrupted after checked receipt and verbatim answer/);
+  const task = fixture.tasks[0]!;
+  const history = fixture.observed.at(-1)!;
+  assert.equal(fixture.git('show', '7-task:checked.txt') + '\n', checked);
+  assert(history.some((event) => JSON.stringify(event).includes(answer.replace(/\n/g, '\\n'))));
+  return { task: task.taskID, history, checkpoint: fixture.git('rev-parse', '7-task') };
+}
+
+/** Track guarded merge markers while using the native execution and recovery path. */
+export function withIntegrationLease(fixture: PreparedRecoveryFixture) {
+  let pending = false;
+  let begun = 0;
+  fixture.withIntegrationLease = (run) =>
+    run({
+      pending,
+      async begin() {
+        pending = true;
+        begun++;
+      },
+      async resolved() {
+        pending = false;
+      },
+    });
+  return () => ({ pending, begun });
 }

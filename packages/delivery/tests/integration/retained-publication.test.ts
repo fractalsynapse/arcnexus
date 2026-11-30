@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import nativeTest from 'node:test';
-import { PreparedRecoveryFixture, answer, checked } from '../fixtures/prepared-publication.js';
+import {
+  PreparedRecoveryFixture,
+  checked,
+  prepared,
+  withIntegrationLease,
+} from '../fixtures/prepared-publication.js';
 import { PublicationProvider } from '../fixtures/publication-provider.js';
 
 export const suite = {
@@ -21,18 +26,6 @@ type AcceptanceEvent = {
   };
   verdict?: import('../../../verification/src/index.js').Verdict;
 };
-
-/** Secure actual checked bytes and a human answer before starting final publication. */
-async function prepared(fixture: PreparedRecoveryFixture) {
-  const result = await fixture.run();
-  assert.equal(result.kind, 'failed');
-  assert.match(result.reason, /Interrupted after checked receipt and verbatim answer/);
-  const task = fixture.tasks[0]!;
-  const history = fixture.observed.at(-1)!;
-  assert.equal(fixture.git('show', '7-task:checked.txt') + '\n', checked);
-  assert(history.some((event) => JSON.stringify(event).includes(answer.replace(/\n/g, '\\n'))));
-  return { task: task.taskID, history, checkpoint: fixture.git('rev-parse', '7-task') };
-}
 
 /** Assert exact durable inputs, rather than accepting a generic merged status as recovery. */
 function preserved(
@@ -260,23 +253,6 @@ function assertStagingRepair(
     (checked + sibling + 'owner repaired').trim(),
   );
   assert.deepEqual(lease, { begun: 1, pending: false });
-}
-
-function withIntegrationLease(fixture: PreparedRecoveryFixture) {
-  let pending = false;
-  let begun = 0;
-  fixture.withIntegrationLease = (run) =>
-    run({
-      pending,
-      async begin() {
-        pending = true;
-        begun++;
-      },
-      async resolved() {
-        pending = false;
-      },
-    });
-  return () => ({ pending, begun });
 }
 
 /** Prove that the same run assessed new bytes and integrated with the newer exact parent. */

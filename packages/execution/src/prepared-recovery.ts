@@ -1,4 +1,4 @@
-import { resolvedConflictTree, stagingConflict } from './staging-repair.js';
+import { resolvedConflictTree, stagingConflict, textConflictPaths } from './staging-repair.js';
 import { git } from './git.js';
 import { validateRetainedWork } from './architecture-adoption.js';
 import type { HostTask } from './index.js';
@@ -115,7 +115,7 @@ export function mergeCheckpoint(
       task.capture.source.root,
       'merge-tree',
       '--write-tree',
-      ...(task.journal.parallelPublication ? ['--name-only', '-z'] : []),
+      ...(task.journal.parallelPublication ? ['-z'] : []),
       checkpoint,
       revision,
     );
@@ -142,11 +142,16 @@ function resolveMergeFailure(
   const diagnostic = [failure.message, output.replaceAll('\0', '\n'), failure.stderr?.toString()]
     .filter(Boolean)
     .join('\n');
-  const [tree, ...paths] = output.split('\0\0')[0]!.split('\0').filter(Boolean);
-  if (!task.journal.parallelPublication || failure.status !== 1 || !paths.length || !tree)
+  const [tree, ...entries] = output.split('\0\0')[0]!.split('\0').filter(Boolean);
+  if (!task.journal.parallelPublication || failure.status !== 1 || !entries.length || !tree)
     throw new Error(diagnostic, { cause: error });
-  const files = [...new Set(paths)].sort();
-  const resolved = resolvedConflictTree(task, { checkpoint, revision, paths: files }, tree);
+  const files = textConflictPaths(task, [expected, checkpoint, revision], entries, diagnostic);
+  const resolved = resolvedConflictTree(
+    task,
+    { checkpoint, revision, paths: files },
+    tree,
+    expected,
+  );
   if (resolved) return resolved;
   throw stagingConflict(task, expected, checkpoint, revision, files, diagnostic);
 }

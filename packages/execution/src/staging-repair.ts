@@ -3,7 +3,7 @@ import { StagingRepairRequired } from '../../workflow/src/index.js';
 import type { Milestone } from '../../direction/src/index.js';
 import { team } from '../../team/src/index.js';
 import type { HostTask } from './index.js';
-import { git, gitBlob, replaceTreeFiles, type GitTreeFile } from './git.js';
+import { git, gitBlob, mergeCheckedFile, replaceTreeFiles, type GitTreeFile } from './git.js';
 import { digest, requiresArchitectureApproval, type ObservedEdit } from './edits.js';
 
 interface Finding {
@@ -75,36 +75,65 @@ export interface Conflict {
   paths: readonly string[];
 }
 
-/** Use checked repairs of every unresolved file to produce a tree without Git conflict markers. */
-export function resolvedConflictTree(task: HostTask, current: Conflict, tree: string) {
-  const history = task.observations<{
-    stagingConflict?: Conflict & { identity: string };
-    stagingRepair?: string;
-    owner?: string;
-    edits?: readonly ObservedEdit[];
-  }>();
+interface ConflictHistory {
+  stagingConflict?: Conflict & { identity: string };
+  stagingRepair?: string;
+  owner?: string;
+  edits?: readonly ObservedEdit[];
+}
+
+/** Replace Git's conflict markers with a checked repair that retains incoming changes. */
+export function resolvedConflictTree(
+  task: HostTask,
+  current: Conflict,
+  tree: string,
+  expected: string,
+) {
+  const approved = approvedConflict(task, current);
+  if (!approved) return;
+  const { root } = task.capture.source;
+  const { checkpoint, revision } = approved.original;
+  if (git(root, 'merge-base', '--all', checkpoint, revision) !== expected)
+    throw new AgentActivityHold(
+      'Reconcile the ambiguous staging conflict ancestry before retrying',
+      [],
+    );
+  const files = current.paths.map((path) =>
+    checkedResolution(task, current.checkpoint, tree, path, approved.edits, {
+      original: checkpoint,
+      base: expected,
+      incoming: revision,
+    }),
+  );
+  if (files.every((file): file is GitTreeFile => file !== undefined))
+    return replaceTreeFiles(root, tree, files);
+}
+
+/** Locate the exact conflict and the subsequent accepted correction for the same staging base. */
+function approvedConflict(task: HostTask, current: Conflict) {
+  const history = task.observations<ConflictHistory>();
   const prior = history.findLastIndex(
     ({ stagingConflict }) =>
       stagingConflict?.revision === current.revision &&
       current.paths.every((path) => stagingConflict.paths.includes(path)),
   );
-  const conflict = history[prior]?.stagingConflict;
-  const root = task.capture.source.root;
+  const original = history[prior]?.stagingConflict;
   if (
-    !conflict ||
-    git(root, 'merge-base', current.checkpoint, conflict.checkpoint) !== conflict.checkpoint
+    !original ||
+    git(task.capture.source.root, 'merge-base', current.checkpoint, original.checkpoint) !==
+      original.checkpoint
   )
     return;
   const approved = history.findIndex(
-    (event, index) => index > prior && event.stagingRepair === conflict.identity,
+    (event, index) => index > prior && event.stagingRepair === original.identity,
   );
-  if (approved < 0) return;
-  const subsequent = history.slice(approved + 1);
-  const files = current.paths.map((path) =>
-    checkedResolution(task, current.checkpoint, tree, path, subsequent),
-  );
-  if (files.every((file): file is GitTreeFile => file !== undefined))
-    return replaceTreeFiles(root, tree, files);
+  if (approved >= 0) return { original, edits: history.slice(approved + 1) };
+}
+
+interface OriginalInputs {
+  original: string;
+  base: string;
+  incoming: string;
 }
 
 /** Validate the committed file against the owning steward's exact post-conflict checked write. */
@@ -113,7 +142,8 @@ function checkedResolution(
   checkpoint: string,
   tree: string,
   path: string,
-  events: readonly { owner?: string; edits?: readonly ObservedEdit[] }[],
+  events: readonly ConflictHistory[],
+  inputs: OriginalInputs,
 ) {
   const found = team.ownerFor(Object.values(task.capture.components), path);
   if (found.kind !== 'owned' || requiresArchitectureApproval(task.capture, path)) return;
@@ -124,11 +154,92 @@ function checkedResolution(
   if (!checked || checked.before === checked.after) return;
   const root = task.capture.source.root;
   const source = treeFile(root, checkpoint, path);
-  if (!source) return checked.after === null ? { path } : undefined;
-  if (!source.regular || checked.after !== digest(gitBlob(root, source.blob))) return;
+  if (!source?.regular || checked.after !== digest(gitBlob(root, source.blob))) return;
   const merged = treeFile(root, tree, path);
-  if (!merged || merged.regular)
-    return { path, entry: { mode: merged?.mode ?? source.mode, blob: source.blob } };
+  if (!merged?.regular) throw unsupportedConflict(path);
+  const blob = mergeConflictFile(task, path, source.blob, inputs);
+  return { path, entry: { mode: merged.mode, blob } };
+}
+
+/** Apply checked changes relative to the original issue bytes, rejecting new overlap. */
+function mergeConflictFile(
+  task: HostTask,
+  path: string,
+  repaired: string,
+  revisions: OriginalInputs,
+) {
+  const { root } = task.capture.source;
+  const original = treeFile(root, revisions.original, path);
+  const incoming = treeFile(root, revisions.incoming, path);
+  const base = treeFile(root, revisions.base, path);
+  if (!original?.regular || !incoming?.regular || (base && !base.regular))
+    throw unsupportedConflict(path);
+  try {
+    return mergeCheckedFile(root, {
+      original: original.blob,
+      incoming: incoming.blob,
+      base: base?.blob,
+      repaired,
+    });
+  } catch (error) {
+    const failure = error as Error & { stdout?: Buffer; stderr?: Buffer };
+    const log = [failure.message, failure.stdout?.toString(), failure.stderr?.toString()]
+      .filter(Boolean)
+      .join('\n');
+    throw new AgentActivityHold(
+      `Reconcile the checked repair with incoming staging changes in ${path} before retrying`,
+      [task.store('staging-file-conflict.log', log)],
+    );
+  }
+}
+
+/** Keep unmergeable file types out of the text-only conflict path. */
+function unsupportedConflict(path: string, evidence: readonly string[] = []) {
+  return new AgentActivityHold(
+    `Reconcile the structural staging conflict in ${path} before retrying`,
+    evidence,
+  );
+}
+
+/** Validate the actual Git conflict tuples before a same-path textual repair. */
+export function textConflictPaths(
+  task: HostTask,
+  revisions: readonly [string, string, string],
+  records: readonly string[],
+  diagnostic: string,
+) {
+  const entries = new Map<string, Map<string, string>>();
+  for (const record of records) {
+    const match = /^(\d+ [a-f0-9]+) ([123])\t(.+)$/s.exec(record);
+    if (!match)
+      throw new AgentActivityHold(
+        'Reconcile the unsupported Git staging conflict before retrying',
+        [task.store('staging-conflict.log', diagnostic)],
+      );
+    const stages = entries.get(match[3]!) ?? new Map<string, string>();
+    stages.set(match[2]!, match[1]!);
+    entries.set(match[3]!, stages);
+  }
+  const { root } = task.capture.source;
+  for (const [path, stages] of entries)
+    if (!samePathConflict(root, revisions, path, stages))
+      throw unsupportedConflict(path, [task.store('staging-conflict.log', diagnostic)]);
+  return [...entries.keys()].sort();
+}
+
+/** Reject rename lineage, missing sides, and non-regular files before applying checked text. */
+function samePathConflict(
+  root: string,
+  revisions: readonly [string, string, string],
+  path: string,
+  stages: ReadonlyMap<string, string>,
+) {
+  return revisions.every((revision, index) => {
+    const entry = treeFile(root, revision, path);
+    const stage = stages.get(String(index + 1));
+    if (!entry) return index === 0 && stage === undefined;
+    return entry.regular && stage === `${entry.mode} ${entry.blob}`;
+  });
 }
 
 /** Preserve a path-resolved conflict and the incoming bytes without changing the issue worktree. */
@@ -142,7 +253,6 @@ export function stagingConflict(
 ) {
   const root = task.capture.source.root;
   const evidence = [task.store('staging-conflict.log', diagnostic)];
-  for (const path of paths) requireRegularConflict(root, checkpoint, revision, path, evidence);
   const required = conflictOwners(task, paths, evidence);
   const patch = git(
     root,
@@ -161,24 +271,6 @@ export function stagingConflict(
   const identity = JSON.stringify([revision, paths, candidate]);
   task.note({ stagingConflict: { checkpoint, revision, paths, identity } });
   return stagingRepair(task, identity, required, evidence);
-}
-
-/** Distinguish ordinary checked files from structural conflicts that cannot be safely rewritten. */
-function requireRegularConflict(
-  root: string,
-  checkpoint: string,
-  revision: string,
-  path: string,
-  evidence: readonly string[],
-) {
-  const sides = [treeFile(root, checkpoint, path), treeFile(root, revision, path)].filter(
-    (entry) => entry !== undefined,
-  );
-  if (!sides.length || sides.some((entry) => !entry.regular))
-    throw new AgentActivityHold(
-      `Reconcile the structural staging conflict in ${path} before retrying`,
-      evidence,
-    );
 }
 
 /** Read the exact path entry and identify the modes supported by checked file edits. */
