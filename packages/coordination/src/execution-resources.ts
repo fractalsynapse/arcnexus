@@ -15,7 +15,7 @@ export function executionResponsePath(detail: string, sequence: string) {
   return detail + executionResponseRoute + '?sequence=' + encodeURIComponent(sequence);
 }
 
-export interface CandidateEdits {
+export interface CandidateEdits extends StewardEdits {
   plannerEdits?: { edits: { path: string }[] };
   editReceipt?: { path: string };
   architectureWrite?: { path: string };
@@ -33,8 +33,13 @@ export function recordedStewardEdits({ owner, activity, edits }: StewardEdits) {
 }
 
 /** Identify a new candidate tree from the same receipts used for the changed-file count. */
-export function candidateEdited({ plannerEdits, editReceipt, architectureWrite }: CandidateEdits) {
-  return Boolean(plannerEdits || editReceipt || architectureWrite);
+export function candidateEdited(record: CandidateEdits) {
+  return Boolean(
+    record.plannerEdits ||
+    record.editReceipt ||
+    record.architectureWrite ||
+    recordedStewardEdits(record).length,
+  );
 }
 
 export const executionPhase = z.enum(['plan', 'architect']);

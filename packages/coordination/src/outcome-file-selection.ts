@@ -1,5 +1,7 @@
 import { isAbsolute } from 'node:path';
-import { collectExecutionOutcomes } from './execution-outcomes.js';
+import type { CheckedEdit } from '../../execution/src/index.js';
+import { textDigest } from '../../foundation/src/index.js';
+import { collectExecutionOutcomes, type PlannerEditReceipt } from './execution-outcomes.js';
 import { evidenceReference } from './outcome-fields.js';
 import type { JournalEvent } from './journal-types.js';
 
@@ -10,6 +12,7 @@ type Files = {
   artifact?: string;
   revision?: string;
   before?: string | null;
+  expected?: string | null;
 };
 
 /** Resolve an opaque artifact or a listed project path from one recorded result. */
@@ -26,7 +29,7 @@ export function selectOutcomeFile(
   const approvedPath = filePaths(result).includes(selection);
   if (!approvedPath) return;
   const snapshot = facts.find(({ nativeStarted }) => nativeStarted)?.nativeStarted?.revision;
-  const proposed = proposedContent(response, selection);
+  const proposed = proposedContent(response, selection, retained);
   if (proposed) return { ...proposed, revision: snapshot };
   const edited = result.filesChanged?.includes(selection);
   const checkpoint = edited
@@ -56,15 +59,23 @@ function filePaths(result: Result['result']) {
   ];
 }
 
-function proposedContent({ result, facts }: Result, path: string): Files | undefined {
+function proposedContent(
+  { result, facts }: Result,
+  path: string,
+  retained: readonly JournalEvent[],
+): Files | undefined {
   if (result.proposedFiles?.includes(path)) {
     const proposal = facts.find(({ architectureProposal }) => architectureProposal?.proposal)
       ?.architectureProposal?.proposal;
     const architecture = proposal?.files.find((file) => file.path === path);
     if (architecture) return architecture;
-    const edits = facts.find(({ plannerEdits }) => plannerEdits)?.plannerEdits?.edits;
-    const planned = edits?.find((edit) => edit.path === path);
-    if (planned) return planned;
+    const record = facts.find(({ plannerEdits }) => plannerEdits);
+    const planned = record?.plannerEdits?.edits.find((edit) => edit.path === path);
+    if (planned)
+      return {
+        ...planned,
+        before: planned.content === null ? plannerPreimage(retained, record, planned) : undefined,
+      };
   }
   if (!result.drafts?.some((draft) => draft.path === path)) return;
   const batch = facts.find(({ objectiveRecommendation }) => objectiveRecommendation)
@@ -72,6 +83,22 @@ function proposedContent({ result, facts }: Result, path: string): Files | undef
   if (!Array.isArray(batch?.drafts)) return;
   const draft: { content?: unknown } | undefined = batch.drafts.find((item) => item?.path === path);
   if (typeof draft?.content === 'string') return { path, content: draft.content };
+}
+
+function plannerPreimage(events: readonly JournalEvent[], record: unknown, edit: CheckedEdit) {
+  if (!edit.expected) return;
+  const index = events.findIndex(({ observation }) => observation === record);
+  if (index < 0) return;
+  const task = events[index]?.taskID;
+  for (const event of events.slice(0, index).reverse()) {
+    if (event.taskID !== task) continue;
+    const value = event.observation as PlannerEditReceipt | null;
+    const match = value?.plannerEdits?.edits.find(
+      ({ path, content }) =>
+        path === edit.path && typeof content === 'string' && textDigest(content) === edit.expected,
+    );
+    if (typeof match?.content === 'string') return match.content;
+  }
 }
 
 function selectedArtifact(

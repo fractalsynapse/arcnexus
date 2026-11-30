@@ -1,6 +1,7 @@
 import { isAbsolute } from 'node:path';
 import type { ProjectSource } from '../../../architecture/src/source.js';
 import { dataOperation, type DataScope } from '../../../data/src/index.js';
+import { textDigest } from '../../../foundation/src/index.js';
 import { z } from 'zod';
 import { executionDelivery } from '../execution-delivery.js';
 import { executionObservations, type ExecutionPhase } from '../execution-resources.js';
@@ -21,6 +22,7 @@ type Selection = {
   before?: string | null;
   artifact?: string;
   revision?: string;
+  expected?: string | null;
 };
 
 /** Serve only files referenced by the selected execution or one of its retained outcomes. */
@@ -108,16 +110,18 @@ async function fileContent(
 async function removedProposal(
   readers: ExecutionFileReaders,
   scope: DataScope,
-  { path, before, revision }: Selection,
+  { path, before, revision, expected }: Selection,
   captured: string,
 ) {
   const content = before ?? (await sourceText(readers, scope, revision ?? captured, path));
+  const matches =
+    content !== undefined && (expected === undefined || textDigest(content) === expected);
   return textFile(
     path,
-    content ?? null,
-    content === undefined
-      ? 'Proposed removal. The earlier version is unavailable.'
-      : 'Proposed removal. Showing the version before removal.',
+    matches ? content : null,
+    matches
+      ? 'Proposed removal. Showing the version before removal.'
+      : 'Proposed removal. The earlier version is unavailable.',
   );
 }
 

@@ -130,9 +130,14 @@ const publicationFrames = [
   frame(3, { publication, editReceipt: { path: 'architecture.md' } }, child),
 ];
 
-test('delivery lists host-applied steward edits once alongside architecture writes', () => {
-  const changes = frame(
+test('host-applied edits appear once and invalidate prior candidate evidence', () => {
+  const accepted = frame(
     4,
+    { verdict: { kind: 'accepted' }, publicationVerification: { confirmedPull: pull } },
+    child,
+  );
+  const changes = frame(
+    5,
     {
       owner: 'execution',
       activity: 'implementation',
@@ -140,10 +145,16 @@ test('delivery lists host-applied steward edits once alongside architecture writ
     },
     child,
   );
-  assert.deepEqual(
-    executionDelivery([...publicationFrames, changes], root.taskID, 'architect', null).changedPaths,
-    ['architecture.md', 'host-record.md'],
-  );
+  const events = [...publicationFrames, accepted];
+  assert.equal(executionVerification(events, selection).review?.state, 'passed');
+  assert.equal(executionDelivery(events, root.taskID, 'architect', null).pull?.url, url);
+  events.push(changes);
+  assert.deepEqual(executionDelivery(events, root.taskID, 'architect', null), {
+    issue: '12',
+    changedPaths: ['architecture.md', 'host-record.md'],
+    pull: undefined,
+  });
+  assert.equal(executionVerification(events, selection).review, undefined);
 });
 
 test('delivery links exclude supplier tasks and require the pinned PR head and target', () => {

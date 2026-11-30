@@ -1,5 +1,6 @@
 import type { ArchitectureProposalDetail } from '../../architecture/src/review.js';
 import type { Plan } from '../../direction/src/index.js';
+import type { CheckedEdit } from '../../execution/src/index.js';
 import { checkMatches } from '../../foundation/src/index.js';
 import type { Verdict } from '../../verification/src/index.js';
 import {
@@ -17,38 +18,40 @@ import {
   type ResultFields,
 } from './outcome-fields.js';
 
-type Fact = StewardEdits & {
-  nativeStarted?: { activation: string; revision?: string };
-  nativeFinished?: { activation: string };
-  nativeEvent?: { activation: string; event?: { item?: { type?: string } } };
-  scope?: { owner: string; activity: string; expected?: 'pass' | 'fail' };
-  check?: {
-    id: string;
-    status: number | null | 'not-applicable';
-    reason?: string;
-    diagnostic?: string;
-    prerequisite?: string;
+export type PlannerEditReceipt = { plannerEdits?: { edits: readonly CheckedEdit[] } };
+
+type Fact = StewardEdits &
+  PlannerEditReceipt & {
+    nativeStarted?: { activation: string; revision?: string };
+    nativeFinished?: { activation: string };
+    nativeEvent?: { activation: string; event?: { item?: { type?: string } } };
+    scope?: { owner: string; activity: string; expected?: 'pass' | 'fail' };
+    check?: {
+      id: string;
+      status: number | null | 'not-applicable';
+      reason?: string;
+      diagnostic?: string;
+      prerequisite?: string;
+    };
+    editReceipt?: { path: string };
+    checkpoint?: { head: string };
+    architectureProposal?: { proposal?: ArchitectureProposalDetail };
+    architectureAssessment?: { summary: string };
+    plannerProposal?: { proposal?: Record<string, unknown> };
+    objectiveRecommendation?: { batch?: Record<string, unknown> };
+    verdict?: Verdict;
+    researchResult?: { component: string; unavailable?: boolean };
+    plan?: Plan;
+    assessment?: { summary?: string };
+    activation?: { owner: string; step: string; outcome: { kind: string } };
+    projectRequest?: { kind: string };
+    architectureResponseRepair?: unknown;
+    plannerResponseRepair?: unknown;
+    stewardRepair?: unknown;
+    researchResponseRepair?: unknown;
+    reviewerResponseRepair?: unknown;
+    reviewerCitationRepair?: unknown;
   };
-  editReceipt?: { path: string };
-  checkpoint?: { head: string };
-  architectureProposal?: { proposal?: ArchitectureProposalDetail };
-  architectureAssessment?: { summary: string };
-  plannerProposal?: { proposal?: Record<string, unknown> };
-  plannerEdits?: { edits: readonly { path: string; content: string | null }[] };
-  objectiveRecommendation?: { batch?: Record<string, unknown> };
-  verdict?: Verdict;
-  researchResult?: { component: string; unavailable?: boolean };
-  plan?: Plan;
-  assessment?: { summary?: string };
-  activation?: { owner: string; step: string; outcome: { kind: string } };
-  projectRequest?: { kind: string };
-  architectureResponseRepair?: unknown;
-  plannerResponseRepair?: unknown;
-  stewardRepair?: unknown;
-  researchResponseRepair?: unknown;
-  reviewerResponseRepair?: unknown;
-  reviewerCitationRepair?: unknown;
-};
 
 type Window = { activation: string; plan?: Plan; facts: Fact[] };
 

@@ -3,8 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
+import { textDigest } from '../../../../packages/foundation/src/index.js';
 import { apiPlugin } from '../../src/index.js';
 import { append, hostedDatabase, hostedFixture } from '../fixtures/hosted-platform.js';
+import { firstGoal as capturedGoal } from '../fixtures/project.js';
 
 export const suite = { owner: 'api-app', level: 'acceptance', tags: ['postgresql'] } as const;
 
@@ -31,7 +33,8 @@ test(
     });
     assert.notEqual((await read(file(log, '3'))).status, 200);
     assert.notEqual((await read(file(unretained.key, '3'))).status, 200);
-    await verifyRemoval(await read(file(firstGoal, '6')));
+    await verifyRemoval(await read(file(firstGoal, '6')), /# First goal/);
+    await verifyRemoval(await read(file(firstGoal, '10')), /# Corrected goal/);
   },
 );
 
@@ -63,10 +66,10 @@ async function fileFixture(t: TestContext) {
   };
 }
 
-async function verifyRemoval(removal: Response) {
+async function verifyRemoval(removal: Response, heading: RegExp) {
   assert.equal(removal.status, 200);
   const removed = await removal.json();
-  assert.match(removed.content, /# First goal/);
+  assert.match(removed.content, heading);
   assert.match(removed.note, /before removal/);
 }
 
@@ -87,7 +90,33 @@ async function seedPlannerRemoval(
   await append(repository, execution, 7, 'finish', {
     nativeFinished: { activation },
     plannerProposal: { proposal: { summary: 'Remove an outdated goal.' } },
-    plannerEdits: { edits: [{ path, expected: 'digest', content: null }] },
+    plannerEdits: { edits: [{ path, expected: textDigest(capturedGoal), content: null }] },
+  });
+  await seedCorrectedRemoval(repository, execution, path, revision);
+}
+
+async function seedCorrectedRemoval(
+  repository: string,
+  execution: string,
+  path: string,
+  revision: string,
+) {
+  const corrected = '# Corrected goal\n';
+  await append(repository, execution, 8, 'retained correction', {
+    plannerEdits: { edits: [{ path, expected: null, content: corrected }] },
+  });
+  const activation = 'planning-correction';
+  await append(repository, execution, 9, 'plan', {
+    nativeStarted: { activation, component: 'planner', activity: 'planning', revision },
+  });
+  const item = { id: 'correction', type: 'agent_message', text: '{"ratings":[]}' };
+  await append(repository, execution, 10, 'message', {
+    nativeEvent: { activation, event: { type: 'item.completed', item } },
+  });
+  await append(repository, execution, 11, 'finish', {
+    nativeFinished: { activation },
+    plannerProposal: { proposal: { summary: 'Remove the rejected correction.' } },
+    plannerEdits: { edits: [{ path, expected: textDigest(corrected), content: null }] },
   });
 }
 
