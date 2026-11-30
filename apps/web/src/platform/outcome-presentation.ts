@@ -1,5 +1,5 @@
 import { createElement as h, Fragment, type ReactNode } from 'react';
-import { MarkdownView, OutcomeCard } from '../../../../packages/ui/src/index.js';
+import { MarkdownView, OutcomeCard, OutcomeList } from '../../../../packages/ui/src/index.js';
 import type { OutcomeResult } from '../../../../packages/coordination/src/outcome-schema.js';
 import { displayName } from './display-name.js';
 import { OutcomeFileExplorer, type OutcomeFileScope } from './outcome-file-explorer.js';
@@ -24,10 +24,7 @@ type FileList = (
 
 function workflowCards(result: OutcomeResult, files: FileList) {
   return {
-    milestones: () =>
-      cards(result.milestones, ({ title, steward, criteria, activities }) =>
-        card(displayName(title), displayName(steward), prose(criteria), activityList(activities)),
-      ),
+    milestones: () => cards(result.milestones, milestoneCard),
     criteria: () =>
       cards(result.criteria, ({ criterion, steward }) =>
         card(steward ? displayName(steward) : 'Criterion', 'Accepted', markdown(criterion)),
@@ -39,9 +36,32 @@ function workflowCards(result: OutcomeResult, files: FileList) {
       ),
     assignments: () =>
       cards(result.assignments, ({ steward, purpose, files: paths }) =>
-        card(displayName(steward), 'Assigned', markdown(purpose), files(paths, 'Assigned files')),
+        card(
+          displayName(steward),
+          'Assigned',
+          detailSection('Purpose', markdown(purpose)),
+          paths.length > 0 && detailSection('Assigned files', files(paths, 'Assigned files')),
+        ),
       ),
   };
+}
+
+function milestoneCard({
+  title,
+  steward,
+  criteria,
+  activities,
+}: NonNullable<OutcomeResult['milestones']>[number]) {
+  return card(
+    displayName(title),
+    displayName(steward),
+    criteria.length > 0 &&
+      detailSection(
+        'Acceptance criteria',
+        cards(criteria, (criterion) => card(undefined, undefined, markdown(criterion))),
+      ),
+    activities.length > 0 && detailSection('Activity sequence', activityList(activities)),
+  );
 }
 
 function findings(result: OutcomeResult, files: FileList) {
@@ -51,9 +71,9 @@ function findings(result: OutcomeResult, files: FileList) {
       card(
         steward ? displayName(steward) : 'Finding',
         'Returned',
-        markdown(criterion),
-        markdown(reason),
-        files(evidence, 'Finding evidence'),
+        detailSection('Criterion', markdown(criterion)),
+        detailSection('Reason', markdown(reason)),
+        evidence.length > 0 && detailSection('Evidence', files(evidence, 'Finding evidence')),
       ),
   );
 }
@@ -116,16 +136,10 @@ function citationCards(
 }
 
 function cards<T>(items: readonly T[] | undefined, render: (item: T) => ReactNode) {
-  return items?.length
-    ? h(
-        'ol',
-        { className: 'arc-outcome-cards' },
-        items.map((item, index) => h('li', { key: index }, render(item))),
-      )
-    : undefined;
+  return items?.length ? h(OutcomeList<T>, { items, render }) : undefined;
 }
 
-function card(title: string, state?: string, ...children: ReactNode[]) {
+function card(title?: string, state?: string, ...children: ReactNode[]) {
   return h(OutcomeCard, { title, state }, ...children);
 }
 
@@ -133,18 +147,14 @@ function markdown(content: string) {
   return h(MarkdownView, { content, message: true });
 }
 
-function prose(items: readonly string[]) {
-  return h(
-    'ul',
-    null,
-    items.map((item, index) => h('li', { key: index }, markdown(item))),
-  );
+function detailSection(label: string, children: ReactNode) {
+  return h('section', { className: 'arc-outcome-card-section' }, h('h5', null, label), children);
 }
 
 function activityList(activities: readonly string[]) {
   return h(
     'ol',
-    { className: 'arc-outcome-activities' },
+    { className: 'arc-outcome-activities', role: 'list' },
     activities.map((activity, index) => h('li', { key: index }, displayName(activity))),
   );
 }

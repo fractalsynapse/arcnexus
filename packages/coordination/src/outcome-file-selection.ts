@@ -6,11 +6,12 @@ import { evidenceReference } from './outcome-fields.js';
 import type { JournalEvent } from './journal-types.js';
 
 type Result = ReturnType<typeof collectExecutionOutcomes>[number];
-type Files = {
+export type OutcomeFileSelection = {
   path: string;
   content?: string | null;
   artifact?: string;
   revision?: string;
+  baseline?: string;
   before?: string | null;
   expected?: string | null;
 };
@@ -21,14 +22,15 @@ export function selectOutcomeFile(
   sequence: string,
   selection: string,
   retained: readonly JournalEvent[],
-): Files | undefined {
+): OutcomeFileSelection | undefined {
   const response = collectExecutionOutcomes(events).find((item) => item.sequence === sequence);
   if (!response) return;
   if (selection.startsWith('evidence:')) return selectedArtifact(response, selection, retained);
   const { result, facts } = response;
   const approvedPath = filePaths(result).includes(selection);
   if (!approvedPath) return;
-  const snapshot = facts.find(({ nativeStarted }) => nativeStarted)?.nativeStarted?.revision;
+  const start = facts.find(({ nativeStarted }) => nativeStarted)?.nativeStarted;
+  const snapshot = start?.revision;
   const proposed = proposedContent(response, selection, retained);
   if (proposed) return { ...proposed, revision: snapshot };
   const edited = result.filesChanged?.includes(selection);
@@ -39,6 +41,7 @@ export function selectOutcomeFile(
   return {
     path: selection,
     revision: citation?.revision ?? checkpoint ?? (edited ? undefined : snapshot),
+    baseline: checkpoint && !citation ? (start?.workspace ?? snapshot) : undefined,
   };
 }
 
@@ -63,7 +66,7 @@ function proposedContent(
   { result, facts }: Result,
   path: string,
   retained: readonly JournalEvent[],
-): Files | undefined {
+): OutcomeFileSelection | undefined {
   if (result.proposedFiles?.includes(path)) {
     const proposal = facts.find(({ architectureProposal }) => architectureProposal?.proposal)
       ?.architectureProposal?.proposal;
@@ -74,7 +77,7 @@ function proposedContent(
     if (planned)
       return {
         ...planned,
-        before: planned.content === null ? plannerPreimage(retained, record, planned) : undefined,
+        before: planned.expected === null ? null : plannerPreimage(retained, record, planned),
       };
   }
   if (!result.drafts?.some((draft) => draft.path === path)) return;
@@ -82,7 +85,7 @@ function proposedContent(
     ?.objectiveRecommendation?.batch;
   if (!Array.isArray(batch?.drafts)) return;
   const draft: { content?: unknown } | undefined = batch.drafts.find((item) => item?.path === path);
-  if (typeof draft?.content === 'string') return { path, content: draft.content };
+  if (typeof draft?.content === 'string') return { path, before: null, content: draft.content };
 }
 
 function plannerPreimage(events: readonly JournalEvent[], record: unknown, edit: CheckedEdit) {
@@ -105,7 +108,7 @@ function selectedArtifact(
   { result, facts }: Result,
   key: string,
   retained: readonly JournalEvent[],
-): Files | undefined {
+): OutcomeFileSelection | undefined {
   const listed = [
     ...(result.evidence ?? []),
     ...(Array.isArray(result.findings) ? result.findings.flatMap(({ evidence }) => evidence) : []),

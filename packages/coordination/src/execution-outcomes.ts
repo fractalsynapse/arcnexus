@@ -22,7 +22,7 @@ export type PlannerEditReceipt = { plannerEdits?: { edits: readonly CheckedEdit[
 
 type Fact = StewardEdits &
   PlannerEditReceipt & {
-    nativeStarted?: { activation: string; revision?: string };
+    nativeStarted?: { activation: string; revision?: string; workspace?: string };
     nativeFinished?: { activation: string };
     nativeEvent?: { activation: string; event?: { item?: { type?: string } } };
     scope?: { owner: string; activity: string; expected?: 'pass' | 'fail' };

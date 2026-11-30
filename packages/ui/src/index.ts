@@ -65,6 +65,7 @@ export { responseActivityIcon } from './content/response-activity-icon.js';
 export { FileTree } from './content/file-tree.js';
 export { CodeView } from './content/code-view.js';
 export { OutcomeCard } from './content/outcome-card.js';
+export { OutcomeList } from './content/outcome-list.js';
 export { RunActor, type RunRole } from './content/run-actor.js';
 export { RunCard, type RunCardProps, type RunState } from './content/run-card.js';
 export { RunOutcome } from './content/run-outcome.js';

@@ -3,6 +3,8 @@ import { Tabs, type TabSection } from '../controls/tabs.js';
 import { GitReferenceText } from './git-reference-text.js';
 import { JsonView } from './json-view.js';
 import { MarkdownView } from './markdown-view.js';
+import { OutcomeCard } from './outcome-card.js';
+import { OutcomeList } from './outcome-list.js';
 
 /** Give each recorded field a readable view and retain the complete JSON separately. */
 export function ModelResponseView({
@@ -35,13 +37,15 @@ function responseSections(
   raw: unknown,
   renderField?: (key: string) => ReactNode | undefined,
 ): TabSection[] {
-  const fields = Object.entries(value);
+  const fields: [string, unknown][] = Array.isArray(value)
+    ? [['response', value]]
+    : Object.entries(value);
   const summary = fields.findIndex(([name]) => name === 'summary');
   if (summary > 0) fields.unshift(fields.splice(summary, 1)[0]!);
   const titles = new Set(['JSON']);
   const sections = fields.map(([name, field]) => ({
     id: 'field:' + name,
-    title: Array.isArray(value) ? 'Item ' + (Number(name) + 1) : fieldTabTitle(name, titles),
+    title: fieldTabTitle(name, titles),
     content: renderField?.(name) ?? h(ResponseValue, { value: field }),
   }));
   if (!sections.length)
@@ -78,13 +82,10 @@ function ResponseValue({ value }: { value: unknown }): ReactElement {
   if (typeof value === 'string')
     return value ? h(MarkdownView, { content: value, message: true }) : h('p', null, 'Empty text');
   if (Array.isArray(value))
-    return value.length
-      ? h(
-          'ol',
-          { className: 'arc-model-items' },
-          value.map((item, index) => h('li', { key: index }, h(ResponseValue, { value: item }))),
-        )
-      : h('p', null, 'No items');
+    return h(OutcomeList<unknown>, {
+      items: value,
+      render: (item) => h(OutcomeCard, null, h(ResponseValue, { value: item })),
+    });
   if (value !== null && typeof value === 'object') return h(ResponseFields, { value });
   if (typeof value === 'boolean') return h('p', null, value ? 'Yes' : 'No');
   return h('p', null, value == null ? 'No value' : String(value));

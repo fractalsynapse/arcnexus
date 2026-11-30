@@ -68,4 +68,10 @@ export const outcomeFile = z.strictObject({
   path: text,
   content: text.nullable(),
   note: text.optional(),
+  diff: z
+    .union([
+      z.strictObject({ before: text.nullable() }),
+      z.strictObject({ removed: z.literal(true) }),
+    ])
+    .optional(),
 });

@@ -1,7 +1,7 @@
 import { createElement as h, type ReactElement } from 'react';
-import { DialogButton, FileTree, Icon, WorkspaceLink } from '../../../../packages/ui/src/index.js';
+import { DialogButton, FileTree } from '../../../../packages/ui/src/index.js';
+import { executionFileRoute } from '../../../../packages/coordination/src/execution-resources.js';
 import { OutcomeFileReader } from './outcome-file-reader.js';
-import { outcomeFileAddress, outcomeFilePage } from './outcome-file-route.js';
 
 type File = { path: string; key: string };
 export type OutcomeFileScope = { detail: string; sequence?: string };
@@ -34,28 +34,16 @@ export function OutcomeFileExplorer({
   });
 }
 
-function fileRow({ path, key }: File, scope: OutcomeFileScope) {
-  const address = outcomeFileAddress(scope.detail, key, scope.sequence);
-  return h(
-    'div',
-    { className: 'arc-outcome-file-row' },
-    h(DialogButton, {
-      title: path,
-      label: path.split('/').at(-1) ?? path,
-      accessibleLabel: 'Read ' + path,
-      buttonIcon: 'file',
-      className: 'arc-outcome-file-button',
-      expandable: true,
-      children: h(OutcomeFileReader, { address }),
-    }),
-    h(
-      WorkspaceLink,
-      {
-        href: outcomeFilePage(address),
-        className: 'arc-link',
-        'aria-label': 'Open file page for ' + path,
-      },
-      h(Icon, { name: 'expand' }),
-    ),
-  );
+function fileRow({ path, key }: File, { detail, sequence }: OutcomeFileScope) {
+  const query = new URLSearchParams({ file: key });
+  if (sequence) query.set('sequence', sequence);
+  return h(DialogButton, {
+    title: path,
+    label: path.split('/').at(-1) ?? path,
+    accessibleLabel: 'Read ' + path,
+    buttonIcon: 'file',
+    className: 'arc-outcome-file-button',
+    expandable: true,
+    children: h(OutcomeFileReader, { address: detail + executionFileRoute + '?' + query }),
+  });
 }

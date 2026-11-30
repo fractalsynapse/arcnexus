@@ -6,19 +6,20 @@ export function OutcomeCard({
   state,
   children,
 }: {
-  title: ReactNode;
+  title?: ReactNode;
   state?: string;
   children?: ReactNode;
 }) {
   return h(
     'article',
     { className: 'arc-outcome-card' },
-    h(
-      'header',
-      null,
-      h('h4', null, title),
-      state && h('small', { className: 'arc-outcome-card-state' }, state),
-    ),
-    children,
+    (title || state) &&
+      h(
+        'header',
+        null,
+        title && h('h4', null, title),
+        state && h('small', { className: 'arc-outcome-card-state' }, state),
+      ),
+    h('div', { className: 'arc-outcome-card-body' }, children),
   );
 }

@@ -4,7 +4,6 @@ import { connectionManagementPlugin } from './connection-management-plugin.js';
 import { planPlugin } from './plan-plugin.js';
 import { architectFilePlugin, planFilePlugin } from './file-workspaces.js';
 import { projectManagementPlugin } from './project-management-plugin.js';
-import { outcomeFileWorkspace } from './outcome-file-workspace.js';
 import './platform.css';
 
 export const platformUiPlugin = {
@@ -17,6 +16,5 @@ export const platformUiPlugin = {
     await context.use(planFilePlugin);
     await context.use(architectPlugin);
     await context.use(architectFilePlugin);
-    await context.use(outcomeFileWorkspace);
   },
 };

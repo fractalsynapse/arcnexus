@@ -90,7 +90,10 @@ function FullFile({ file, renderContent }: FileDisplay & { renderContent: FileCo
 function DiffContent({ file }: FileDisplay) {
   const before = file.before ?? '';
   const after = file.after ?? '';
-  if (before === after) return h('p', null, 'No changes for this revision.');
+  if (before === after) {
+    if (file.before === file.after) return h('p', null, 'No changes for this revision.');
+    return h('p', null, file.before === null ? 'Empty file added.' : 'Empty file removed.');
+  }
   const lines = textChanges(before, after);
   return h(
     'pre',

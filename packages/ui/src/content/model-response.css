@@ -7,8 +7,7 @@
   font-weight: 650;
 }
 .arc-model-response,
-.arc-model-fields,
-.arc-model-items {
+.arc-model-fields {
   display: grid;
   gap: var(--gap);
   min-inline-size: 0;
@@ -22,8 +21,7 @@
 .arc-model-response p {
   margin-block: 0;
 }
-.arc-model-fields,
-.arc-model-items {
+.arc-model-fields {
   margin: 0;
 }
 .arc-model-fields {
@@ -39,9 +37,6 @@
 .arc-model-fields dd {
   margin: 0;
   min-inline-size: 0;
-}
-.arc-model-items {
-  padding-inline-start: 1.5em;
 }
 .arc-agent-responses {
   display: grid;
@@ -137,13 +132,10 @@
   margin: 0;
 }
 .arc-outcome-card {
-  display: grid;
-  gap: 8px;
   min-inline-size: 0;
   overflow-wrap: anywhere;
-  padding: var(--gap);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--quiet);
 }
 .arc-outcome-card > header {
@@ -151,11 +143,41 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 5px 8px;
+  gap: 6px var(--gap);
+  padding: calc(var(--gap) * 0.75) var(--gap);
+  border-block-end: 1px solid var(--line);
+  border-radius: inherit;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  background: var(--tint);
 }
 .arc-outcome-card h4,
-.arc-outcome-card :is(ul, ol, blockquote) {
+.arc-outcome-card h5,
+.arc-outcome-card blockquote {
   margin: 0;
+}
+.arc-outcome-card h4 {
+  font-size: 1em;
+}
+.arc-outcome-card-body,
+.arc-outcome-card-section {
+  display: grid;
+  min-inline-size: 0;
+  gap: calc(var(--gap) * 0.75);
+}
+.arc-outcome-card-body {
+  padding: var(--gap);
+}
+.arc-outcome-card-section + .arc-outcome-card-section {
+  border-block-start: 1px solid var(--line);
+  padding-block-start: var(--gap);
+}
+.arc-outcome-card-section h5 {
+  font-size: var(--font-label);
+  color: var(--muted);
+}
+.arc-outcome-card-section .arc-outcome-cards {
+  gap: 5px;
 }
 .arc-outcome-card-state {
   color: var(--link);
@@ -166,6 +188,20 @@
 .arc-outcome-activities {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 1.6em;
-  padding-inline-start: 1.6em;
+  gap: 5px 8px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  counter-reset: activity;
+}
+.arc-outcome-activities li {
+  counter-increment: activity;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 1em;
+}
+.arc-outcome-activities li::before {
+  content: counter(activity);
+  color: var(--muted);
+  margin-inline-end: 0.5em;
 }

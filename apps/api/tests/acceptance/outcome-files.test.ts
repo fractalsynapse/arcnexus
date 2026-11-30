@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -19,7 +20,9 @@ test(
       '/file?' + new URLSearchParams({ file: key, ...(sequence && { sequence }) });
     const changed = await read(file(firstGoal));
     assert.equal(changed.status, 200);
-    assert.match((await changed.json()).content, /# First goal/);
+    const delivered = await changed.json();
+    assert.match(delivered.content, /# Delivered goal/);
+    assert.deepEqual(delivered.diff, { before: capturedGoal });
     assert.notEqual((await read(file('registry.yaml'))).status, 200);
     const view = await read('/agent-response?sequence=3');
     const [entry, unretained] = (await view.json()).result.evidence;
@@ -39,7 +42,7 @@ test(
 );
 
 async function fileFixture(t: TestContext) {
-  const { token, platform, repository, root } = await hostedFixture(t, false, true);
+  const { token, platform, repository, root, directory } = await hostedFixture(t, false, true);
   const headers = { authorization: 'Bearer ' + token };
   const scope = await platform.authenticate(
     new Request('http://arc.test/', { headers }),
@@ -58,6 +61,7 @@ async function fileFixture(t: TestContext) {
   });
   await seedReview(repository, execution, log);
   await seedPlannerRemoval(repository, execution, firstGoal, project.revision);
+  await seedDelivery(repository, execution, directory, firstGoal);
   const address = 'http://arc.test/projects/' + project.id + '/plan-executions/' + execution;
   return {
     firstGoal,
@@ -66,11 +70,36 @@ async function fileFixture(t: TestContext) {
   };
 }
 
+async function seedDelivery(
+  repository: string,
+  execution: string,
+  directory: string,
+  path: string,
+) {
+  const git = (...args: string[]) =>
+    execFileSync('git', args, { cwd: directory, encoding: 'utf8' }).trim();
+  writeFileSync(join(directory, path), capturedGoal.replace('First goal', 'Delivered goal'));
+  git('add', path);
+  git(
+    '-c',
+    'user.name=Fixture',
+    '-c',
+    'user.email=fixture@example.com',
+    'commit',
+    '-qm',
+    'Delivery',
+  );
+  await append(repository, execution, 12, 'delivery', {
+    outcome: { kind: 'merged', commit: git('rev-parse', 'HEAD') },
+  });
+}
+
 async function verifyRemoval(removal: Response, heading: RegExp) {
   assert.equal(removal.status, 200);
   const removed = await removal.json();
   assert.match(removed.content, heading);
   assert.match(removed.note, /before removal/);
+  assert.deepEqual(removed.diff, { removed: true });
 }
 
 async function seedPlannerRemoval(

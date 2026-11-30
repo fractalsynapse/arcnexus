@@ -1,30 +1,49 @@
 import { createElement as h } from 'react';
-import { CodeView, MarkdownView, YamlView } from '../../../../packages/ui/src/index.js';
+import {
+  CodeView,
+  DiffView,
+  MarkdownView,
+  Tabs,
+  YamlView,
+} from '../../../../packages/ui/src/index.js';
 import { outcomeFile } from '../../../../packages/coordination/src/outcome-schema.js';
+import type { z } from 'zod';
 import { useResource } from './resource.js';
 
-/** Read the selected file lazily in the same read-only component on either surface. */
+/** Keep the selected file and its recorded comparison within the same popup. */
 export function OutcomeFileReader({ address }: { address: string }) {
-  return h(OutcomeFileContent, { file: useOutcomeFile(address) });
-}
-
-export function useOutcomeFile(address: string | undefined) {
   const read = useResource<unknown>(address);
-  const parsed = read.value === undefined ? undefined : outcomeFile.safeParse(read.value);
-  return { value: parsed?.data, unavailable: !!read.error || parsed?.success === false };
+  if (!read.error && read.value === undefined) return h('p', { role: 'status' }, 'Loading file…');
+  const parsed = outcomeFile.safeParse(read.value);
+  if (read.error || !parsed.success)
+    return h('p', { role: 'alert' }, 'File content is unavailable for this recorded result.');
+  return fileContent(parsed.data);
 }
 
-/** Render the validated recorded file through the same readers on both surfaces. */
-export function OutcomeFileContent({ file }: { file: ReturnType<typeof useOutcomeFile> }) {
-  if (file.unavailable)
-    return h('p', { role: 'alert' }, 'File content is unavailable for this recorded result.');
-  if (!file.value) return h('p', { role: 'status' }, 'Loading file…');
-  const { content, note, path } = file.value;
+function fileContent({ content, note, path, diff }: z.output<typeof outcomeFile>) {
+  const body = content !== null && fileBody(path, content);
+  const changes =
+    diff &&
+    h(DiffView, {
+      file:
+        'removed' in diff
+          ? { path, before: content, after: null }
+          : { path, before: diff.before, after: content },
+    });
   return h(
     'div',
     { className: 'arc-platform-stack' },
     note && h('p', null, note),
-    content !== null && fileBody(path, content),
+    changes
+      ? h(Tabs, {
+          label: 'File view',
+          divided: true,
+          sections: [
+            { title: 'Content', content: body },
+            { title: 'Diff', content: changes },
+          ],
+        })
+      : body,
   );
 }
 
