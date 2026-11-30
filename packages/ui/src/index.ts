@@ -29,6 +29,7 @@ import './content/run-summary.css';
 import './content/model-response.css';
 
 export { CommandPanel } from './commands/command-panel.js';
+export { ProposalReview } from './commands/proposal-review.js';
 export { ObjectiveReviewForm } from './commands/objective-review-form.js';
 export { CommandQuestion } from './commands/command-question.js';
 export { Button } from './controls/button.js';

@@ -1,105 +1,67 @@
-import {
-  createElement as h,
-  useState,
-  type ReactNode,
-  type ChangeEvent,
-  type SubmitEvent,
-} from 'react';
+import { createElement as h, type ChangeEvent, type ReactNode, type SubmitEvent } from 'react';
 import { Button } from '../controls/button.js';
-import { useCommandAction } from './use-command-action.js';
-import { Dialog } from '../controls/dialog.js';
+import { DialogButton } from '../controls/dialog-button.js';
 import { MarkdownView } from '../content/markdown-view.js';
+import { retainedGateDraft } from './retained-gate-draft.js';
+import { useGateSubmission } from './use-gate-submission.js';
 
 interface Props {
   question: string;
   send(answer: string): Promise<void>;
   identity?: string;
   label?: string;
-  customReview?: { title: string; expandable?: boolean; content(send: Props['send']): ReactNode };
+  customReview?: { title: string; content(send: Props['send']): ReactNode };
 }
 
-const drafts = new Map<string, string>();
+const useAnswerDraft = retainedGateDraft<string>();
 
-/** Keep a draft with this gate even while its dialog is closed. */
+/** Open either a written answer or a typed review through the same dialog control. */
 export function CommandQuestion({ question, send, identity, label, customReview }: Props) {
-  const [open, setOpen] = useState(false);
   const title = customReview?.title ?? 'Answer question';
-  const form = useAnswerForm({ question, send, identity }, setOpen);
-  const complete: Props['send'] = async (answer) => {
-    await send(answer);
-    setOpen(false);
+  return h(DialogButton, {
+    title,
+    label: label ?? title,
+    accessibleLabel: label ?? title,
+    expandable: !!customReview,
+    renderContent: (close) => {
+      const complete = async (answer: string) => {
+        await send(answer);
+        close();
+      };
+      return customReview
+        ? customReview.content(complete)
+        : h(AnswerForm, { question, send: complete, identity });
+    },
+  });
+}
+
+const failedAnswer = 'The answer could not be submitted.';
+
+function AnswerForm({ question, identity, send }: Pick<Props, 'question' | 'identity' | 'send'>) {
+  const draft = useAnswerDraft(identity, () => '');
+  const { pending, error, submit } = useGateSubmission(send, draft.clear, failedAnswer);
+  const complete = (event: SubmitEvent) => {
+    event.preventDefault();
+    if (draft.value.trim()) submit(draft.value);
   };
   return h(
-    'div',
-    { className: 'arc-command-question' },
-    h(QuestionTrigger, { label: label ?? title, open: () => setOpen(true) }),
-    h(
-      Dialog,
-      {
-        title,
-        open,
-        onClose: () => setOpen(false),
-        expandable: customReview && (customReview.expandable ?? true),
-      },
-      customReview ? customReview.content(complete) : h(AnswerForm, form),
-    ),
-  );
-}
-
-interface AnswerProps {
-  question: string;
-  answer: string;
-  setAnswer(value: string): void;
-  busy: boolean;
-  submit(event: SubmitEvent): void;
-  error: string;
-}
-
-function AnswerForm({ question, answer, setAnswer, busy, submit, error }: AnswerProps) {
-  return h(
     'form',
-    { className: 'arc-answer-form', onSubmit: submit },
+    { className: 'arc-answer-form', onSubmit: complete },
     h(MarkdownView, { content: question, message: true }),
     h(
       'label',
       null,
       'Answer',
       h('textarea', {
-        value: answer,
+        value: draft.value,
         required: true,
-        onChange: (event: ChangeEvent<HTMLTextAreaElement>) => setAnswer(event.currentTarget.value),
+        onChange: (event: ChangeEvent<HTMLTextAreaElement>) => {
+          const value = event.currentTarget.value;
+          draft.update(() => value);
+        },
       }),
     ),
-    h(Button, { type: 'submit', disabled: busy || !answer.trim() }, 'Send answer'),
+    h(Button, { type: 'submit', disabled: pending || !draft.value.trim() }, 'Send answer'),
     error && h('p', { role: 'alert' }, error),
   );
-}
-
-function QuestionTrigger({ label, open }: { label: string; open: () => void }) {
-  return h(Button, { 'aria-haspopup': 'dialog', onClick: open }, label);
-}
-
-function useAnswerForm({ question, send, identity }: Props, setOpen: (open: boolean) => void) {
-  const [answer, setAnswer] = useState(() => (identity ? (drafts.get(identity) ?? '') : ''));
-  const { pending: busy, error, perform } = useCommandAction();
-  const submit = (event: SubmitEvent) => {
-    event.preventDefault();
-    if (busy || !answer.trim()) return;
-    void perform(async () => {
-      await send(answer);
-      if (identity) drafts.delete(identity);
-      setOpen(false);
-    }, 'The answer could not be submitted.');
-  };
-  return {
-    question,
-    answer,
-    busy,
-    submit,
-    error,
-    setAnswer: (value: string) => {
-      if (identity) drafts.set(identity, value);
-      setAnswer(value);
-    },
-  };
 }

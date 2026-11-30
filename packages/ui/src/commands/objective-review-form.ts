@@ -1,24 +1,22 @@
-import { createElement as h, useState } from 'react';
+import { createElement as h, Fragment } from 'react';
 import type {
   ObjectiveDecision,
   ObjectiveDraft,
   ObjectiveReview,
 } from '../../../planner/src/objective-review.js';
 import { objectiveReviewReady } from '../../../planner/src/objective-review.js';
-import { MarkdownView } from '../content/markdown-view.js';
+import { FileContentView } from '../content/file-content-view.js';
 import {
   ObjectiveDraftDetails,
   ObjectiveReviewSummary,
 } from '../content/objective-draft-details.js';
-import { MarkdownEditor } from '../content/markdown-editor.js';
-import { splitMarkdown } from '../../../foundation/src/markdown-document.js';
+import { MarkdownFileEditor } from '../content/markdown-file-editor.js';
 import { SourceCitations } from '../content/source-citations.js';
 import { DiffView } from '../content/diff-view.js';
 import { CheckboxField } from '../controls/checkbox-field.js';
 import { Tabs } from '../controls/tabs.js';
-import { ReviewActions } from './review-actions.js';
-import { ReviewFeedback } from './review-feedback.js';
-import { useCommandAction } from './use-command-action.js';
+import { ProposalReview } from './proposal-review.js';
+import { useProposalDraft, type ProposalDraftState } from './proposal-draft.js';
 
 interface ReviewProps {
   review: ObjectiveReview;
@@ -26,181 +24,129 @@ interface ReviewProps {
   send(answer: string): Promise<void>;
 }
 
-interface DraftInput {
-  selected: string[];
-  edits: Record<string, string>;
-  feedback: string;
-}
-
-const retained = new Map<string, DraftInput>();
-
 export function ObjectiveReviewForm({ review, identity = review.id, send }: ReviewProps) {
-  const { input, change, submit, pending, error } = useDraftReview({ review, identity, send });
-  const draftState = { input, change, pending };
-  return h(
-    'div',
-    { className: 'arc-objective-review' },
-    h('p', null, objectiveReviewReady + '.'),
-    review.sourceChanges && h(ChangedSources, { sources: review.sourceChanges }),
-    h(ReviewDrafts, { review, ...draftState }),
-    h(ObjectiveReviewSummary, review),
-    h(RevisionFeedback, draftState),
-    h('small', null, 'Approving continues this run into goal refinement.'),
-    review.drafts.length > 1 && h(DraftSelections, { review, ...draftState }),
-    h(ObjectiveReviewActions, { review, input, pending, submit }),
-    error && h('p', { role: 'alert' }, error),
+  const draft = useProposalDraft(
+    identity,
+    review.drafts.map(({ id }) => id),
   );
+  const single = review.drafts.length === 1;
+  return h(ProposalReview, {
+    draft,
+    decision: {
+      send,
+      answer: (action) => objectiveDecision(action, draft),
+      approveLabel: single ? 'Approve draft' : 'Approve selected',
+      approveDisabled: !draft.selected.length,
+      help: 'Approving continues this run into goal refinement.',
+      selection: single ? undefined : (pending) => h(DraftSelections, { review, draft, pending }),
+    },
+    children: h(
+      Fragment,
+      null,
+      h('p', null, objectiveReviewReady + '.'),
+      review.sourceChanges && h(ChangedSources, { sources: review.sourceChanges }),
+      h(ReviewDrafts, { review, draft }),
+      h(ObjectiveReviewSummary, review),
+    ),
+  });
 }
 
-function ReviewDrafts({ review, ...state }: DraftState & { review: ObjectiveReview }) {
+function objectiveDecision(
+  action: ObjectiveDecision['action'],
+  draft: ProposalDraftState,
+): ObjectiveDecision {
+  if (action === 'approve') return { action, selected: [...draft.selected] };
+  if (action === 'revise')
+    return {
+      action,
+      edits: Object.fromEntries(draft.edits),
+      feedback: draft.feedback.trim() ? draft.feedback : undefined,
+    };
+  return { action };
+}
+
+function ReviewDrafts({ review, draft }: { review: ObjectiveReview; draft: ProposalDraftState }) {
   const drafts = review.drafts;
-  if (drafts.length === 1) return h(DraftReview, { draft: drafts[0]!, ...state });
+  if (drafts.length === 1) return h(DraftReview, { objective: drafts[0]!, draft });
   return h(Tabs, {
     label: 'Objective drafts',
-    sections: drafts.map((draft) => ({
-      id: draft.id,
-      title: draft.title,
-      content: h(DraftReview, { draft, ...state }),
+    divided: true,
+    sections: drafts.map((objective) => ({
+      id: objective.id,
+      title: objective.title,
+      content: h(DraftReview, { objective, draft }),
     })),
   });
 }
 
-function useDraftReview({ review, identity = review.id, send }: ReviewProps) {
-  const [input, setInput] = useState(
-    () =>
-      retained.get(identity) ?? {
-        selected: review.drafts.map(({ id }) => id),
-        edits: {},
-        feedback: '',
-      },
-  );
-  const { pending, error, perform } = useCommandAction();
-  const change = (patch: Partial<DraftInput>) => {
-    const next = { ...input, ...patch };
-    retained.set(identity, next);
-    setInput(next);
-  };
-  const submit = (decision: ObjectiveDecision) =>
-    void perform(async () => {
-      await send(JSON.stringify(decision));
-      retained.delete(identity);
-    }, 'The review could not be submitted.');
-  return { input, change, submit, pending, error };
-}
-
-type DraftState = { input: DraftInput; change(patch: Partial<DraftInput>): void; pending: boolean };
-
-function RevisionFeedback({ input, change, pending }: DraftState) {
-  return h(ReviewFeedback, {
-    value: input.feedback,
-    disabled: pending,
-    change: (feedback) => change({ feedback }),
-  });
-}
-
-type ReviewActionProps = Pick<DraftState, 'input' | 'pending'> & {
+function DraftSelections({
+  review,
+  draft,
+  pending,
+}: {
   review: ObjectiveReview;
-  submit(decision: ObjectiveDecision): void;
-};
-
-function DraftSelections({ review, ...state }: DraftState & { review: ObjectiveReview }) {
-  const { drafts } = review;
+  draft: ProposalDraftState;
+  pending: boolean;
+}) {
   return h(
     'fieldset',
     { className: 'arc-review-selections' },
     h('legend', null, 'Drafts to approve'),
-    h('small', null, `${state.input.selected.length} of ${drafts.length} selected`),
+    h('small', null, `${draft.selected.length} of ${review.drafts.length} selected`),
     h(
       'div',
       { className: 'arc-review-selection-list' },
-      drafts.map((draft) => h(DraftSelection, { key: draft.id, draft, ...state })),
+      review.drafts.map(({ id, title }) =>
+        h(CheckboxField, {
+          key: id,
+          label: title,
+          checked: draft.selected.includes(id),
+          disabled: pending,
+          onChange: (checked) => draft.select(id, checked),
+        }),
+      ),
     ),
   );
 }
 
-function ObjectiveReviewActions({ review, input, pending, submit }: ReviewActionProps) {
-  const feedback = input.feedback.trim() ? input.feedback : undefined;
-  const revised = !!feedback || Object.keys(input.edits).length > 0;
-  const singleDraft = review.drafts.length === 1;
-  return h(ReviewActions, {
-    pending,
-    decline: {
-      label: singleDraft ? 'Decline draft' : 'Decline batch',
-      onClick: () => submit({ action: 'decline' }),
-    },
-    revise: {
-      label: 'Review revisions',
-      disabled: !revised,
-      onClick: () => submit({ action: 'revise', edits: input.edits, feedback }),
-    },
-    approve: {
-      label: singleDraft ? 'Approve draft' : 'Approve selected',
-      disabled: revised || !input.selected.length,
-      onClick: () => submit({ action: 'approve', selected: input.selected }),
-    },
-  });
-}
-
-type DraftProps = DraftState & { draft: ObjectiveDraft };
+type DraftProps = { objective: ObjectiveDraft; draft: ProposalDraftState };
 
 function DraftReview(props: DraftProps) {
   return h(
     'section',
     { className: 'arc-review-draft' },
     h(DraftWording, props),
-    h(ObjectiveDraftDetails, { draft: props.draft }),
+    h(ObjectiveDraftDetails, { draft: props.objective }),
   );
 }
 
-function DraftSelection({ draft, input, change, pending }: DraftProps) {
-  return h(CheckboxField, {
-    label: draft.title,
-    checked: input.selected.includes(draft.id),
-    disabled: pending,
-    onChange: (checked) =>
-      change({
-        selected: checked
-          ? [...input.selected, draft.id]
-          : input.selected.filter((id) => id !== draft.id),
-      }),
-  });
-}
-
-function DraftWording({ draft, input, change }: DraftProps) {
-  const content = input.edits[draft.id] ?? draft.content;
+function DraftWording({ objective, draft }: DraftProps) {
+  const content = draft.edits.get(objective.id) ?? objective.content;
+  const diff =
+    objective.before !== null &&
+    h(DiffView, { file: { path: objective.path, before: objective.before, after: content } });
   return h(Tabs, {
     label: 'Objective wording',
+    divided: true,
     sections: [
       {
         title: 'Proposed objective',
-        content: h('section', { 'aria-label': 'Proposed objective' }, h(MarkdownView, { content })),
+        content: h(
+          'section',
+          { 'aria-label': 'Proposed objective' },
+          h(FileContentView, { path: objective.path, content, format: 'markdown' }),
+        ),
       },
-      ...(draft.before === null
-        ? []
-        : [
-            {
-              title: 'Changes',
-              content: h(DiffView, {
-                file: { path: draft.path, before: draft.before, after: content },
-              }),
-            },
-          ]),
+      ...(diff ? [{ title: 'Changes', content: diff }] : []),
       {
         title: 'Edit wording',
-        content: h(DraftEditor, {
+        content: h(MarkdownFileEditor, {
           content,
-          edit: (text) => change({ edits: changedDraft(input.edits, draft, text) }),
+          write: (text) => draft.edit(objective.id, text, objective.content),
         }),
       },
     ],
   });
-}
-
-function changedDraft(previous: Record<string, string>, draft: ObjectiveDraft, content: string) {
-  const edits = { ...previous };
-  if (content === draft.content) delete edits[draft.id];
-  else edits[draft.id] = content;
-  return edits;
 }
 
 function ChangedSources({ sources }: { sources: NonNullable<ObjectiveReview['sourceChanges']> }) {
@@ -210,9 +156,4 @@ function ChangedSources({ sources }: { sources: NonNullable<ObjectiveReview['sou
     h('h3', null, 'Previously cited evidence changed'),
     h(SourceCitations, { sources }),
   );
-}
-
-function DraftEditor({ content, edit }: { content: string; edit(content: string): void }) {
-  const { frontmatter, body } = splitMarkdown(content);
-  return h(MarkdownEditor, { body, edit: (value) => edit(frontmatter + value) });
 }

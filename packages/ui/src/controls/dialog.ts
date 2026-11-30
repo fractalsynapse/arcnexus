@@ -8,14 +8,17 @@ interface DialogProps {
   open: boolean;
   onClose: () => void;
   children?: ReactNode;
+  renderContent?(close: () => void): ReactNode;
   fullscreen?: boolean;
   expandable?: boolean;
 }
 
 /** Put all shell dialogs in the browser modal layer and return focus to their opener. */
-export function Dialog({ title, open, onClose, children, fullscreen, expandable }: DialogProps) {
+export function Dialog(props: DialogProps) {
+  const { title, open, onClose, fullscreen, expandable } = props;
   const dialog = useModalDialog(open);
   const heading = useId();
+  const close = () => dialog.current?.close();
   const [expanded, expand] = useState(false);
   return h(
     'dialog',
@@ -35,9 +38,17 @@ export function Dialog({ title, open, onClose, children, fullscreen, expandable 
       heading,
       expanded,
       toggle: expandable && !fullscreen ? () => expand(!expanded) : undefined,
-      close: () => dialog.current?.close(),
+      close,
     }),
-    open && h('div', { className: 'arc-dialog-body' }, children),
+    open && dialogBody(props, close),
+  );
+}
+
+function dialogBody({ children, renderContent }: DialogProps, close: () => void) {
+  return h(
+    'div',
+    { className: 'arc-dialog-body' },
+    renderContent ? renderContent(close) : children,
   );
 }
 

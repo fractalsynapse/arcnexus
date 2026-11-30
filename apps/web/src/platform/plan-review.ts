@@ -14,7 +14,6 @@ export const planReview: RunReviewAdapter = (review) => {
       label: objectiveReviewLabel,
       customReview: {
         title: objectiveReviewLabel,
-        expandable: false,
         content: (send) => h(ObjectiveReviewForm, { review, identity, send }),
       },
     }),

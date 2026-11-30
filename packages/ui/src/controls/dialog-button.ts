@@ -9,32 +9,35 @@ import type { IconName } from './icon.js';
 
 export type DialogButtonProps = {
   title: string;
-  children: ReactNode;
   fullscreen?: boolean;
   expandable?: boolean;
   onOpenChange?(open: boolean): void;
 } & (
-  | {
-      icon: IconName;
-      label?: never;
-      hint?: never;
-      className?: never;
-      buttonIcon?: never;
-      accessibleLabel?: never;
-    }
-  | {
-      icon?: never;
-      label: string;
-      hint?: string;
-      className?: string;
-      buttonIcon?: IconName;
-      accessibleLabel?: string;
-    }
-);
+  | { children: ReactNode; renderContent?: never }
+  | { children?: never; renderContent(close: () => void): ReactNode }
+) &
+  (
+    | {
+        icon: IconName;
+        label?: never;
+        hint?: never;
+        className?: never;
+        buttonIcon?: never;
+        accessibleLabel?: never;
+      }
+    | {
+        icon?: never;
+        label: string;
+        hint?: string;
+        className?: string;
+        buttonIcon?: IconName;
+        accessibleLabel?: string;
+      }
+  );
 
 /** Open a shared dialog with the frame theme and return focus to its trigger. */
 export function DialogButton(props: DialogButtonProps) {
-  const { hint, children, onOpenChange } = props;
+  const { hint, onOpenChange } = props;
   const trigger = useRef<HTMLButtonElement>(null);
   const [frame, setFrame] = useState<Element | null>(null);
   const close = () => {
@@ -58,7 +61,19 @@ export function DialogButton(props: DialogButtonProps) {
     Fragment,
     null,
     hint ? h(Tooltip, { label: hint }, button) : button,
-    frame && createPortal(h(Dialog, { ...props, open: true, onClose: close }, children), frame),
+    frame && dialogPortal(props, frame, close),
+  );
+}
+
+function dialogPortal(props: DialogButtonProps, frame: Element, close: () => void) {
+  const { title, fullscreen, expandable, renderContent, children } = props;
+  return createPortal(
+    h(
+      Dialog,
+      { title, fullscreen, expandable, renderContent, open: true, onClose: close },
+      children,
+    ),
+    frame,
   );
 }
 

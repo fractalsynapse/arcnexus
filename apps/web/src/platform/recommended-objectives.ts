@@ -4,6 +4,7 @@ import {
   MarkdownView,
   ObjectiveDraftDetails,
   ObjectiveReviewSummary,
+  ProposalReview,
 } from '../../../../packages/ui/src/index.js';
 import type {
   ObjectiveDraft,
@@ -35,15 +36,16 @@ function ObjectiveDocument({ draft }: { draft: ObjectiveDraft }) {
   return h(DialogButton, {
     label: draft.title,
     title: 'Objective draft',
-    children: h(
-      'section',
-      { className: 'arc-objective-review' },
-      h(
-        'section',
-        { 'aria-label': 'Objective wording' },
-        h(MarkdownView, { content: draft.content }),
-      ),
-      h(ObjectiveDraftDetails, { draft }),
-    ),
+    expandable: true,
+    children: h(ProposalReview, {
+      children: [
+        h(
+          'section',
+          { key: 'wording', 'aria-label': 'Objective wording' },
+          h(MarkdownView, { content: draft.content }),
+        ),
+        h(ObjectiveDraftDetails, { key: 'details', draft }),
+      ],
+    }),
   });
 }

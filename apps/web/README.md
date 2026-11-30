@@ -40,6 +40,10 @@ Their feature plugins supply the run's history source, inspection preview,
 verification steps, and review adapters. Plan adds objective recommendations
 through a command option contributed by the platform binding.
 
+Plan and Architect share the expandable proposal review, retained drafts,
+feedback, decision controls, and submission lifecycle. Their adapters provide
+the proposal content and encode each decision for its own recorded gate.
+
 A file workspace takes its families and file views from that feature's
 configuration. Each view supplies its resource, content format, and optional
 editor and submission behavior. The shared file workspace owns version
