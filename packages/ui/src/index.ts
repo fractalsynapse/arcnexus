@@ -29,6 +29,7 @@ import './content/run-summary.css';
 import './content/model-response.css';
 
 export { CommandPanel } from './commands/command-panel.js';
+export { ObjectiveReviewForm } from './commands/objective-review-form.js';
 export { CommandQuestion } from './commands/command-question.js';
 export { Button } from './controls/button.js';
 export { CheckboxField } from './controls/checkbox-field.js';
@@ -63,6 +64,8 @@ export { MessageTimeline, type MessagePoint } from './content/message-timeline.j
 export { ModelResponseView } from './content/model-response-view.js';
 export { ResponseGroups, type ResponseGroup } from './content/response-groups.js';
 export { responseActivityIcon } from './content/response-activity-icon.js';
+export { FileContentView, fileFormat, type FileFormat } from './content/file-content-view.js';
+export { MarkdownFileEditor } from './content/markdown-file-editor.js';
 export { FileTree } from './content/file-tree.js';
 export { CodeView } from './content/code-view.js';
 export { OutcomeCard } from './content/outcome-card.js';
@@ -96,6 +99,7 @@ export { ColorSchemes } from './theme/schemes/color-schemes.js';
 export { SchemeSelect } from './theme/schemes/scheme-select.js';
 export { UiRegistry } from './registry/ui-registry.js';
 export { uiPlugin } from './registry/ui-plugin.js';
+export type { CommandOption } from './commands/command-options.js';
 export type {
   CommandBinding,
   CommandRequest,

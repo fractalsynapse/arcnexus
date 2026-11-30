@@ -5,7 +5,7 @@ import { useExecution } from './execution-scope.js';
 
 /** Give the selected execution its recording time beside the workspace title. */
 export function ExecutionHeadingContext() {
-  const { recorded, updates, active, command, label } = useExecution();
+  const { recorded, updates, active, command, source, location } = useExecution();
   return h(
     'span',
     { className: 'arc-platform-inline', role: 'status' },
@@ -15,7 +15,7 @@ export function ExecutionHeadingContext() {
       h(
         'span',
         null,
-        command.command === label.title && command.status === 'Waiting'
+        source.command(command, location) && command.status === 'Waiting'
           ? 'Awaiting review'
           : 'Active',
       ),

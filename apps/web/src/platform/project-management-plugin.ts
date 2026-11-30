@@ -4,7 +4,8 @@ import { ActiveProject } from './active-project.js';
 import { ProjectManager } from './project-manager.js';
 import type { BrowserPlatform } from './browser-platform.js';
 import type { Project } from './project-session.js';
-import { fileRoute } from './guide.js';
+import type { UiRegistry } from '../../../../packages/ui/src/index.js';
+import { fileWorkspacePath } from './guide.js';
 
 function selectInitialProject({ gateway, session }: BrowserPlatform) {
   const initial = session.getSnapshot();
@@ -20,7 +21,7 @@ function selectInitialProject({ gateway, session }: BrowserPlatform) {
   return () => controller.abort();
 }
 
-function followProjectRevision({ session }: BrowserPlatform) {
+function followProjectRevision({ session }: BrowserPlatform, ui: UiRegistry) {
   let selected: string | undefined;
   const syncSelection = () => {
     const id = session.getSnapshot().project?.id;
@@ -29,7 +30,15 @@ function followProjectRevision({ session }: BrowserPlatform) {
     void session.refreshRevision();
   };
   const onFocus = () => {
-    if (!fileRoute(window.location.href)) void session.refreshRevision();
+    if (
+      !ui
+        .workspaces()
+        .some(
+          ({ parent, path, match }) =>
+            parent && path === fileWorkspacePath({ path: parent }) && match?.(window.location.href),
+        )
+    )
+      void session.refreshRevision();
   };
   const unsubscribe = session.subscribe(syncSelection);
   syncSelection();
@@ -45,7 +54,7 @@ export const projectManagementPlugin = {
   /** Pair the project manager's header entry with its composition-scoped selection. */
   apply(context: Context) {
     context.effect(() => selectInitialProject(context.webPlatform));
-    context.effect(() => followProjectRevision(context.webPlatform));
+    context.effect(() => followProjectRevision(context.webPlatform, context.ui));
     context.effect(() => context.ui.registerHeaderControl('projects', h(ProjectManager)));
     context.effect(() =>
       context.ui.registerWorkspaceContext(h('span', { role: 'status' }, h(ActiveProject))),

@@ -1,5 +1,5 @@
 import { createElement as h } from 'react';
-import { CheckboxField, DialogButton, Tooltip } from '../../../../packages/ui/src/index.js';
+import { CheckboxField, Tooltip } from '../../../../packages/ui/src/index.js';
 import type { WebCommands } from '../plugins/command-binding-plugin.js';
 import { ActiveProject } from './active-project.js';
 import { useFileScope } from './file-scope.js';
@@ -21,13 +21,8 @@ function FileActions({ binding }: { binding: WebCommands }) {
   return h(
     'div',
     { className: 'arc-platform-inline' },
-    route?.kind === 'goals' &&
-      h(DialogButton, {
-        icon: 'metrics',
-        title: 'Progress',
-        children: h('p', null, 'A verified measure is required to display goal progress.'),
-      }),
-    h(EditFile),
+    route?.family.actions,
+    route?.view.submission && h(EditFile),
     editing && h(SaveFile, { binding }),
   );
 }

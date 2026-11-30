@@ -1,6 +1,6 @@
 import { createElement as h } from 'react';
 import { WorkspaceLink } from '../../../../packages/ui/src/index.js';
-import { standardFileLink } from './guide.js';
+import { guideLink } from './guide.js';
 import { capturedVersion } from './file-revisions.js';
 import { useFileScope } from './file-scope.js';
 
@@ -21,11 +21,11 @@ export function FilePath() {
 /** Connect the standard definition and document using the selected, authorized capture. */
 function LinkedFile({ file }: { file: ReturnType<typeof useFileScope> }) {
   const { route, project, revision, document, detail } = file;
-  if (route?.kind !== 'standards' || !project || !detail.value) return null;
+  if (!route?.family.document || !project || !detail.value) return null;
   if (!document && !detail.value.entry.document) return null;
   const { version, fileRevision, linkedDefinitionRevision } = file;
   const historical = version && version !== capturedVersion ? fileRevision : undefined;
-  const href = standardFileLink(route.id, project.id, revision, {
+  const href = guideLink(route.workspace.run, route.family.id, route.id, project.id, revision, {
     document: document ? undefined : true,
     definitionRevision: document ? linkedDefinitionRevision : historical,
   });

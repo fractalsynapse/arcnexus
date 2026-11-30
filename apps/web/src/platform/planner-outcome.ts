@@ -1,20 +1,19 @@
 import { createElement as h, type ReactElement } from 'react';
 import { MarkdownView, ObjectiveReviewSummary } from '../../../../packages/ui/src/index.js';
-import { deliveredPlanRevision, type PlanOutcome } from './plan-outcome.js';
+import type { PlanOutcome } from './plan-outcome.js';
 import { RecommendedObjectives } from './recommended-objectives.js';
 import type { RecommendationAssessment } from '../../../../packages/planner/src/objective-review.js';
+import type { ExecutionOutcomeProps } from './execution-display.js';
 import { PlannerReport } from './planner-report.js';
-import { ExecutionOutcome } from './execution-outcome.js';
-
-export interface OutcomeProps {
-  value: PlanOutcome;
-  remote?: string;
-  project: string;
-  revision?: string;
-}
+import { deliveredRevision, ExecutionOutcome } from './execution-outcome.js';
 
 /** Present the recorded Plan disposition and its GitHub references. */
-export function PlannerOutcome({ value, remote, project, revision }: OutcomeProps): ReactElement {
+export function PlannerOutcome({
+  value,
+  remote,
+  project,
+  revision,
+}: ExecutionOutcomeProps<PlanOutcome>): ReactElement {
   const { active, outcome, report, recommendation } = value;
   if (
     !active &&
@@ -27,7 +26,7 @@ export function PlannerOutcome({ value, remote, project, revision }: OutcomeProp
       { value, remote, planned: 'Objective drafts retained' },
       h(RetainedRecommendations, { value: recommendation }),
     );
-  const delivered = deliveredPlanRevision(value);
+  const delivered = deliveredRevision(value);
   return h(
     ExecutionOutcome,
     { value, remote, planned: 'Planning complete' },

@@ -62,7 +62,6 @@ export function dockState({ receipt, canSubmit }: CurrentWorkflow, scope: string
   const busy = receipt && receipt.state !== 'finished';
   return {
     scope,
-    canRecommendObjectives: true,
     status: status(receipt, canSubmit),
     requestId: receipt?.id,
     supported: canSubmit && !busy ? supported : [],

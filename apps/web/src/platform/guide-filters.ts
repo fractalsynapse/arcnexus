@@ -1,9 +1,9 @@
 import { Fragment, createElement as h } from 'react';
 import { CheckboxField, SelectField, TopicPicker } from '../../../../packages/ui/src/index.js';
-import { guideType, type FileFamily } from './guide.js';
+import { type FileFamily } from './guide.js';
 
 export interface GuideFilter {
-  kind: FileFamily;
+  kind: string;
   order: 'priority' | 'updated' | 'name';
   search: string;
   topics: string[];
@@ -51,10 +51,10 @@ function GuideSelects({ filter, update, families }: Omit<FilterProps, 'topics'>)
   return h(
     Fragment,
     null,
-    h(SelectField<FileFamily>, {
+    h(SelectField<string>, {
       label: 'File type',
       value: filter.kind,
-      options: families.map((value) => ({ value, label: guideType(value, true) })),
+      options: families.map(({ id: value, label }) => ({ value, label })),
       onChange: (kind) => update({ ...filter, kind, topics: [] }),
     }),
     h(SelectField<GuideFilter['order']>, {

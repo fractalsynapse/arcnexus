@@ -52,6 +52,8 @@
 
 ### Changed
 
+- Configure Plan and Architect from shared agent-run and file workspaces, with reusable file viewers, reviews, and launch options (#770).
+
 - Roll up substantive agent outcomes below Plan and Architect verification evidence. Open a readable result with recorded changes, checks, or review criteria and the original reply. Keep questions, handoffs, and retries in the timeline (#770).
 
 - Browse typed outcome cards and open the recorded files from results or the changed-files count in the shared file tree and expandable reader (#770).

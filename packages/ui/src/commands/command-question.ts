@@ -1,9 +1,4 @@
 import {
-  objectiveReviewLabel,
-  type ObjectiveReview,
-} from '../../../planner/src/objective-review.js';
-import { ObjectiveReviewForm } from './objective-review-form.js';
-import {
   createElement as h,
   useState,
   type ReactNode,
@@ -20,16 +15,15 @@ interface Props {
   send(answer: string): Promise<void>;
   identity?: string;
   label?: string;
-  review?: ObjectiveReview;
-  customReview?: { title: string; content(send: Props['send']): ReactNode };
+  customReview?: { title: string; expandable?: boolean; content(send: Props['send']): ReactNode };
 }
 
 const drafts = new Map<string, string>();
 
 /** Keep a draft with this gate even while its dialog is closed. */
-export function CommandQuestion({ question, send, identity, label, review, customReview }: Props) {
+export function CommandQuestion({ question, send, identity, label, customReview }: Props) {
   const [open, setOpen] = useState(false);
-  const title = customReview?.title ?? (review ? objectiveReviewLabel : 'Answer question');
+  const title = customReview?.title ?? 'Answer question';
   const form = useAnswerForm({ question, send, identity }, setOpen);
   const complete: Props['send'] = async (answer) => {
     await send(answer);
@@ -38,19 +32,16 @@ export function CommandQuestion({ question, send, identity, label, review, custo
   return h(
     'div',
     { className: 'arc-command-question' },
-    h(QuestionTrigger, { label: review ? title : (label ?? title), open: () => setOpen(true) }),
+    h(QuestionTrigger, { label: label ?? title, open: () => setOpen(true) }),
     h(
       Dialog,
-      { title, open, onClose: () => setOpen(false), expandable: !!customReview },
-      review
-        ? h(ObjectiveReviewForm, {
-            review,
-            identity,
-            send: complete,
-          })
-        : customReview
-          ? customReview.content(complete)
-          : h(AnswerForm, form),
+      {
+        title,
+        open,
+        onClose: () => setOpen(false),
+        expandable: customReview && (customReview.expandable ?? true),
+      },
+      customReview ? customReview.content(complete) : h(AnswerForm, form),
     ),
   );
 }

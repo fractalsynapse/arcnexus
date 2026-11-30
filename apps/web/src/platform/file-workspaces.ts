@@ -8,13 +8,12 @@ import { FileInformation } from './file-information.js';
 import { FileContext } from './file-context.js';
 import { FilePath } from './file-path.js';
 import { FileRevisionSelector } from './file-revision-selector.js';
-import { architectFilesPath, fileRoute, guideName, planFilesPath } from './guide.js';
+import { fileRoute, fileWorkspacePath, guideName, type FileWorkspaceOptions } from './guide.js';
 import { FileScope, useFileScope } from './file-scope.js';
 
-function fileWorkspace(phase: 'plan' | 'architect') {
-  const plan = phase === 'plan';
-  const path = plan ? planFilesPath : architectFilesPath;
-  const label = plan ? 'Plan file' : 'Architect file';
+export function fileWorkspace(workspace: FileWorkspaceOptions) {
+  const path = fileWorkspacePath(workspace.run);
+  const label = workspace.run.label.title + ' file';
   return {
     inject: ['ui', 'webCommands'],
     /** Compose the dedicated file route from the same registry and panel shells. */
@@ -22,12 +21,13 @@ function fileWorkspace(phase: 'plan' | 'architect') {
       context.effect(() =>
         context.ui.register({
           path,
-          parent: '/' + phase + '/',
+          parent: workspace.run.path,
+          defaultOperation: workspace.command,
           label,
           defaultColumns: 2,
-          match: (link) => fileRoute(link)?.phase === phase,
+          match: (link) => !!fileRoute(workspace, link),
           title: () => h(FileTitle, { label }),
-          scope: FileScope,
+          scope: ({ children }) => h(FileScope, { workspace }, children),
           breadcrumbs: h(FileBreadcrumbs),
           titleAction: h(FileRevisionSelector),
           context: h(FileContext, { binding: context.webCommands }),
@@ -39,9 +39,6 @@ function fileWorkspace(phase: 'plan' | 'architect') {
     },
   };
 }
-
-export const planFilePlugin = fileWorkspace('plan');
-export const architectFilePlugin = fileWorkspace('architect');
 
 function FileTitle({ label }: { label: string }) {
   const { detail } = useFileScope();

@@ -1,12 +1,13 @@
 import { createElement as h } from 'react';
-import { LiveConnectionNotice, type CommandBinding } from '../../../../packages/ui/src/index.js';
+import { LiveConnectionNotice } from '../../../../packages/ui/src/index.js';
 import { EventViews } from './event-views.js';
 import { useExecution } from './execution-scope.js';
 import { useTimeline } from './use-timeline.js';
 
 /** Follow the selected execution and display only its ordered, retained observations. */
-export function EventDisplay({ binding }: { binding: CommandBinding }) {
-  const { project, history, events, execution, command, active, recorded, label } = useExecution();
+export function EventDisplay() {
+  const { project, history, events, execution, command, binding, active, recorded, label } =
+    useExecution();
   const timeline = useTimeline(events && events + '/events');
   if (!project) return h('p', null, 'Select a project to see ' + label.events.toLowerCase() + '.');
   if (history.error && !events) return h('p', { role: 'alert' }, history.error);

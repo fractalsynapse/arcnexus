@@ -15,6 +15,7 @@ import type {
 } from '../../../../packages/ui/src/index.js';
 import { dockState, followCommands, unavailable } from './command-stream.js';
 import { GatewayFailure } from './gateway-client.js';
+import { planLaunch, planLaunchOptions } from './plan-launch.js';
 import type { BrowserPlatform } from './browser-platform.js';
 
 type Connection = {
@@ -23,13 +24,11 @@ type Connection = {
   abort: AbortController;
   updates: number;
 };
-function launch({ operation, instruction, recommendObjectives }: CommandRequest): WorkflowRequest {
+function launch({ operation, instruction, options }: CommandRequest): WorkflowRequest {
   const input = instruction.trim() ? instruction : undefined;
   switch (operation) {
     case 'plan':
-      return recommendObjectives
-        ? { command: 'task_plan', mode: 'recommend-objectives', focus: input }
-        : { command: 'task_plan', objective: input };
+      return planLaunch(input, options);
     case 'architect':
       return { command: 'architecture_update', feedback: input };
     case 'run':
@@ -41,6 +40,7 @@ function launch({ operation, instruction, recommendObjectives }: CommandRequest)
 
 /** Keep the web dock bound to the selected project's durable command receipt. */
 class PlatformCommands implements CommandBinding {
+  readonly options = planLaunchOptions;
   private readonly subscriptions = new Subscriptions();
   private snapshot: CommandState = unavailable;
   private current?: CurrentWorkflow;

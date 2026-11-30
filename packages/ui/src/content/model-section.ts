@@ -2,6 +2,7 @@ import { createElement as h, Fragment } from 'react';
 import { isMap, parseDocument } from 'yaml';
 import { capturedDocuments } from './captured-documents.js';
 import { MarkdownView } from './markdown-view.js';
+import { FileContentView, fileFormat } from './file-content-view.js';
 import { YamlView } from './yaml-view.js';
 
 /** Render captured documents and structured values with their shared viewers. */
@@ -25,7 +26,11 @@ function documentBlocks(text: string, documents: ReturnType<typeof capturedDocum
       { key: start },
       preceding && h(MarkdownView, { content: preceding }),
       h('small', null, path),
-      /\.ya?ml$/i.test(path) ? h(YamlView, { content }) : h(MarkdownView, { content }),
+      h(FileContentView, {
+        path,
+        content,
+        format: fileFormat(path) === 'yaml' ? 'yaml' : 'markdown',
+      }),
     );
   });
   const trailing = text.slice(previous).trim();

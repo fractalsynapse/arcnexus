@@ -13,7 +13,7 @@ interface Capture {
 
 /** Load startup evidence only when the Context tab is open. */
 export function ExecutionStartupContext() {
-  const { root, phase, label, detail, recorded, refresh, history } = useExecution();
+  const { root, source, label, detail, recorded, refresh, history } = useExecution();
   const capture = useResource<Capture | null>(
     detail && detail + '/context',
     refresh,
@@ -21,17 +21,14 @@ export function ExecutionStartupContext() {
   );
   const hasNoCapture = capture.error || capture.value === null || (history.value && !recorded);
   const inspect = useResource<Capture & { placeholders: string[] }>(
-    root && hasNoCapture && !capture.value
-      ? root +
-          (phase === 'plan'
-            ? '/inspection?component=planner&activity=planning'
-            : '/inspection/architect')
+    root && source.inspection && hasNoCapture && !capture.value
+      ? root + source.inspection
       : undefined,
   );
   if (!root) return h('p', null, 'Select a project to inspect ' + label.actor + ' context.');
   if (capture.value) return capturedRequest(capture.value);
   if (inspect.value) return inspectPreview(inspect.value);
-  if (inspect.error || history.error)
+  if (inspect.error || history.error || (hasNoCapture && !source.inspection))
     return h('p', { role: 'status' }, label.actor + ' context is unavailable.');
   return h('p', { role: 'status' }, 'Loading ' + label.actor + ' context…');
 }

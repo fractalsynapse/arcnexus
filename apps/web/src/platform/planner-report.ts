@@ -4,15 +4,19 @@ import {
   AgentReport,
   DialogButton,
   MarkdownView,
+  OutcomeCard,
+  OutcomeList,
   SourceCitations,
   WorkspaceLink,
 } from '../../../../packages/ui/src/index.js';
 import type { RecommendationAssessment } from '../../../../packages/planner/src/objective-review.js';
 import { RecommendedObjectives } from './recommended-objectives.js';
 import type { GoalChange, Proposal, Rating } from '../../../../packages/planner/src/proposal.js';
-import { guideLink } from './guide.js';
+import { guideLink, type FileWorkspaceOptions } from './guide.js';
+import { useExecution } from './execution-scope.js';
 
 type Scope = { project: string; revision?: string; delivered?: string };
+type ReportScope = Scope & { run: FileWorkspaceOptions['run'] };
 
 /** Translate the retained Planner response into its named sections. */
 export function PlannerReport({
@@ -23,12 +27,13 @@ export function PlannerReport({
   report?: Proposal;
   recommendation?: RecommendationAssessment;
 }) {
+  const { source } = useExecution();
   return h(AgentReport, {
     label: 'Planner report',
     summary: report?.summary ?? recommendation?.summary ?? '',
     sections: [
       ...(recommendation ? [objectivesSection(recommendation, report)] : []),
-      ...(report ? reportSections(report, scope) : []),
+      ...(report ? reportSections(report, { ...scope, run: source }) : []),
     ],
   });
 }
@@ -44,10 +49,10 @@ function objectivesSection(recommendation: RecommendationAssessment, report?: Pr
   };
 }
 
-function reportSections(report: Proposal, scope: Scope) {
+function reportSections(report: Proposal, scope: ReportScope) {
   const changes = new Map(report.changes.map((change) => [change.id, change]));
   const rated = new Set(report.ratings.map(({ id }) => id));
-  const { project, revision } = scope;
+  const { revision } = scope;
   const comparison = report.comparison.map((content) =>
     h(MarkdownView, { content, message: true }),
   );
@@ -55,11 +60,11 @@ function reportSections(report: Proposal, scope: Scope) {
     listSection(
       'Ratings',
       report.ratings.map((rating) =>
-        h(GoalRating, { rating, goal: goalFile(rating.id, project, revision) }),
+        h(GoalRating, { rating, goal: goalFile(rating.id, scope, revision) }),
       ),
       'No goal ratings recorded.',
     ),
-    listSection('Comparison', comparison, 'No comparison recorded.', 'ol'),
+    listSection('Comparison', comparison, 'No comparison recorded.'),
     listSection('Changes', report.changes.map(proposedChange), 'No changes proposed.'),
     listSection(
       'Goal links',
@@ -75,24 +80,29 @@ function reportSections(report: Proposal, scope: Scope) {
 }
 
 /** Open the published goal, its captured preimage, or the retained proposal before delivery. */
-function goalReference(
-  id: string,
-  { project, revision, delivered }: Scope,
-  change?: GoalChange,
-  rated?: boolean,
-) {
+function goalReference(id: string, scope: ReportScope, change?: GoalChange, rated?: boolean) {
+  const { revision, delivered } = scope;
   if (!delivered && !rated && change?.content != null) return goalProposal(id, change.content, id);
-  return goalFile(id, project, change?.content === null ? revision : (delivered ?? revision));
+  return goalFile(id, scope, change?.content === null ? revision : (delivered ?? revision));
 }
 
-function goalFile(id: string, project: string, revision?: string) {
+function goalFile(id: string, { run, project }: ReportScope, revision?: string) {
   return revision
-    ? h(WorkspaceLink, { href: guideLink('goals', id, project, revision) }, id)
+    ? h(WorkspaceLink, { href: guideLink(run, 'goals', id, project, revision) }, id)
     : h('code', null, id);
 }
 
-function listSection(title: string, entries: readonly ReactNode[], empty: string, element?: 'ol') {
-  return { title, count: entries.length, content: items(entries, empty, element) };
+function listSection(title: string, entries: readonly ReactNode[], empty: string) {
+  return {
+    title,
+    count: entries.length,
+    content: entries.length
+      ? h(OutcomeList<ReactNode>, {
+          items: entries,
+          render: (entry) => h(OutcomeCard, null, entry),
+        })
+      : h('p', null, empty),
+  };
 }
 
 function GoalRating({ rating, goal }: { rating: Rating; goal: ReactNode }) {
@@ -166,14 +176,4 @@ function goalProposal(id: string, content: string, label: string) {
     title: 'Proposed document ' + id,
     children: h(MarkdownView, { content }),
   });
-}
-
-function items(entries: readonly ReactNode[], empty: string, element: 'ol' | 'ul' = 'ul') {
-  return entries.length
-    ? h(
-        element,
-        { className: 'arc-report-list' },
-        entries.map((entry, index) => h('li', { key: index }, entry)),
-      )
-    : h('p', null, empty);
 }

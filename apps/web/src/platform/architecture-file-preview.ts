@@ -1,13 +1,12 @@
-import { createElement as h, Fragment, useState, type ChangeEvent } from 'react';
+import { createElement as h, useState, type ChangeEvent } from 'react';
 import {
   CheckboxField,
-  Disclosure,
+  FileContentView,
+  fileFormat,
   GrowingTextarea,
-  MarkdownEditor,
+  MarkdownFileEditor,
   YamlEditor,
-  YamlView,
 } from '../../../../packages/ui/src/index.js';
-import { splitMarkdown } from '../../../../packages/foundation/src/markdown-document.js';
 import { catalogRoot } from '../../../../packages/architecture/src/catalog-paths.js';
 import { architectureFamily } from '../../../../packages/architecture/src/file-draft.js';
 import { definitionIssues } from '../../../../packages/architecture/src/catalog-schema.js';
@@ -23,8 +22,9 @@ export function ArchitectureFilePreview({
   content: string;
   write?: (content: string) => void;
 }) {
-  if (/\.ya?ml$/i.test(path)) return h(YamlReviewContent, { path, content, write });
-  if (/\.md$/i.test(path)) return markdownContent(content, write);
+  const format = fileFormat(path);
+  if (format === 'yaml') return h(YamlReviewContent, { path, content, write });
+  if (format === 'markdown') return h(MarkdownFileEditor, { content, write, showMetadata: true });
   return h(GrowingTextarea, {
     className: 'arc-architecture-textarea',
     'aria-label': 'File contents',
@@ -50,7 +50,7 @@ function YamlReviewContent({
       ? definition
         ? h(ArchitectureYamlEditor, { ...definition, content, write })
         : h(YamlEditor, { content, change: write })
-      : h(YamlView, { content }),
+      : h(FileContentView, { path, content }),
   );
 }
 
@@ -66,15 +66,4 @@ function proposedDefinition(path: string) {
   if (extra !== undefined || !filename?.endsWith('.yaml')) return;
   const family = architectureFamily.safeParse(group);
   if (family.success) return { family: family.data, id: filename.slice(0, -'.yaml'.length) };
-}
-
-function markdownContent(content: string, write?: (content: string) => void) {
-  const { body, metadata, frontmatter } = splitMarkdown(content);
-  return h(
-    Fragment,
-    null,
-    metadata &&
-      h(Disclosure, { label: 'File metadata', children: h(YamlView, { content: metadata }) }),
-    h(MarkdownEditor, { body, edit: write && ((text: string) => write(frontmatter + text)) }),
-  );
 }

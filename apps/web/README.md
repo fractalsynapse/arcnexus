@@ -32,6 +32,21 @@ For browser acceptance, install Chromium with
 through `ARC_CHROMIUM_PATH`. It exercises the built local entry and uses
 the same composition with a controlled binding for command interaction.
 
+## Shared agent workspaces
+
+Plan and Architect use the same workspace registration for Information, Context,
+run selection, event views, metrics, outcomes, and the file explorer.
+Their feature plugins supply the run's history source, inspection preview,
+verification steps, and review adapters. Plan adds objective recommendations
+through a command option contributed by the platform binding.
+
+A file workspace takes its families and file views from that feature's
+configuration. Each view supplies its resource, content format, and optional
+editor and submission behavior. The shared file workspace owns version
+selection, draft state, links, metadata presentation, and Changes. Use the
+same registrations for additional agent workspaces to keep the same panel
+and file behavior.
+
 ## Platform setup design preview
 
 From the repository root, run `npm run build`, then run

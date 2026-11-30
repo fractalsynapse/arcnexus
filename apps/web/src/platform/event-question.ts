@@ -1,19 +1,12 @@
 import { createElement as h } from 'react';
 import {
-  type ArchitectureReview,
-  architectureReviewLabel,
-  describeArchitectureDecision,
-  readArchitectureDecision,
-} from '../../../../packages/architecture/src/review.js';
-import { ArchitectureReviewContent } from './architecture-review-content.js';
-import { ArchitectureProposalDialog } from './architecture-proposal-dialog.js';
-import { readObjectiveDecision } from '../../../../packages/planner/src/objective-review.js';
-import {
   CommandQuestion,
   MarkdownView,
   type CommandBinding,
   type CommandState,
 } from '../../../../packages/ui/src/index.js';
+import { useExecution } from './execution-scope.js';
+import type { RunReview } from './run-review.js';
 import type { Question } from './timeline-groups.js';
 
 interface QuestionProps {
@@ -26,22 +19,23 @@ interface QuestionProps {
 export function EventQuestion({ question, command, binding, execution }: QuestionProps) {
   const gate = relatedGate(question, command, execution);
   const waiting = question.answer === undefined && !!gate;
-  const review = question.review;
-  const architecture = review && 'kind' in review ? review : undefined;
+  const { source } = useExecution();
+  const review = question.review && source.review?.(question.review);
   return h(
     'div',
     { className: 'arc-plan-question', 'data-waiting': waiting || undefined },
-    !waiting &&
-      review &&
-      h('strong', null, architecture ? 'Architecture review' : 'Objective review'),
+    !waiting && review && h('strong', null, review.label),
     !review && !waiting && h(QuestionSection, { label: 'Question', content: question.question }),
     question.answer !== undefined
       ? h(QuestionSection, {
-          label: review ? 'Decision' : 'Answer',
-          content: displayedAnswer(question, question.answer),
+          label: question.review ? 'Decision' : 'Answer',
+          content: displayedAnswer(review, question.answer),
         })
-      : gate && binding.answer && h(QuestionAction, { gate, binding, review, architecture }),
-    architecture && !waiting && h(ArchitectureProposalDialog, { review: architecture }),
+      : gate &&
+          binding.answer &&
+          (!question.review || review?.action) &&
+          h(QuestionAction, { gate, binding, review }),
+    !waiting && review?.receipt,
   );
 }
 
@@ -49,24 +43,17 @@ function QuestionAction({
   gate,
   binding,
   review,
-  architecture,
 }: {
   gate: NonNullable<CommandState['gate']>;
   binding: CommandBinding;
-  review?: Question['review'];
-  architecture?: ArchitectureReview;
+  review?: RunReview;
 }) {
   return h(CommandQuestion, {
     key: gate.key,
     identity: gate.key,
-    label: architecture ? architectureReviewLabel : 'Question',
+    label: 'Question',
     question: gate.question,
-    review: review && !('kind' in review) ? review : undefined,
-    customReview: architecture && {
-      title: architectureReviewLabel,
-      content: (send) =>
-        h(ArchitectureReviewContent, { review: architecture, identity: gate.key, send }),
-    },
+    ...review?.action?.(gate.key),
     send: (answer) => binding.answer!(gate.key, answer),
   });
 }
@@ -100,20 +87,9 @@ function QuestionSection({
   );
 }
 
-function displayedAnswer({ review }: Question, answer: string) {
-  if (!review) return answer;
+function displayedAnswer(review: RunReview | undefined, answer: string) {
   try {
-    if ('kind' in review)
-      return describeArchitectureDecision(readArchitectureDecision(answer, review));
-    const choice = readObjectiveDecision(answer, review);
-    if (choice.action === 'approve') {
-      const titles = review.drafts
-        .filter(({ id }) => choice.selected.includes(id))
-        .map(({ title }) => title);
-      return (review.readOnly ? 'Selected ' : 'Approved ') + titles.join(', ');
-    }
-    if (choice.action === 'revise') return choice.feedback ?? 'Submitted revised wording';
-    return 'Declined';
+    return review?.describe(answer) ?? answer;
   } catch {
     return answer;
   }

@@ -1,15 +1,17 @@
-import { Fragment, createElement as h } from 'react';
-import { TopicPicker } from '../../../../packages/ui/src/index.js';
-import { guideName, type Guide, type GuideCollection } from './guide.js';
+import { createElement as h, type ReactNode } from 'react';
+import { Readouts, TopicPicker } from '../../../../packages/ui/src/index.js';
+import { GuideTopicChips } from './guide-topic-chips.js';
+import { guideName, guideTopics, type Guide, type GuideCollection } from './guide.js';
 import { useFileScope } from './file-scope.js';
 import { useResource } from './resource.js';
 
-/** Display the selected revision and share its metadata draft with the editor. */
+/** Show one readout for every file and mount metadata inputs only when editing. */
 export function FileInformation() {
   const file = useFileScope();
   const { detail, project, editing, collection, revision, route } = file;
+  const metadata = route?.view.guideMetadata;
   const catalog = useResource<GuideCollection>(
-    editing && route?.phase === 'plan' && collection
+    editing && metadata && collection
       ? collection + '?' + new URLSearchParams({ revision: revision ?? '' })
       : undefined,
   );
@@ -17,71 +19,63 @@ export function FileInformation() {
   if (detail.error) return h('p', { role: 'alert' }, detail.error);
   if (!detail.value) return h('p', { role: 'status' }, 'Loading file information…');
   const { entry } = detail.value;
-  if (route?.phase === 'architect')
-    return h(
-      'div',
-      { className: 'arc-field' },
-      h('span', null, 'Name'),
-      h('strong', null, guideName(entry)),
-    );
+  return editing && metadata
+    ? h(MetadataInputs, { file, entry, topics: guideTopics(catalog.value?.entries) })
+    : h(Readouts, { values: metadataValues(entry, metadata) });
+}
 
-  const topics = [...new Set(catalog.value?.entries.flatMap((item) => item.topics ?? []))].sort();
-  return h(
-    'div',
-    { className: 'arc-file-metadata' },
-    h(MetadataInputs, { file, entry }),
-    h(FileTopics, { file, entry, topics }),
-  );
+function metadataValues(entry: Guide, metadata?: boolean) {
+  const values: [string, ReactNode][] = [['Name', (metadata && entry.name) || guideName(entry)]];
+  if (metadata && entry.priority !== undefined) values.push(['Priority', entry.priority]);
+  if (metadata && entry.topics?.length)
+    values.push(['Topics', h(GuideTopicChips, { topics: entry.topics })]);
+  return values;
 }
 
 type FileState = ReturnType<typeof useFileScope>;
 
-function MetadataInputs({ entry, file }: { entry: Guide; file: FileState }) {
-  const { fields, editing, setFields } = file;
+function MetadataInputs({
+  entry,
+  file,
+  topics,
+}: {
+  entry: Guide;
+  file: FileState;
+  topics: string[];
+}) {
+  const { fields, setFields } = file;
   return h(
-    Fragment,
-    null,
+    'div',
+    { className: 'arc-file-metadata' },
+    h(NameInput, { entry, file }),
+    h(PriorityInput, { entry, file }),
     h(
-      'label',
-      null,
-      'Name',
-      h('input', {
-        value: fields.name ?? entry.name ?? guideName(entry),
-        readOnly: !editing,
-        onChange: (event) => setFields({ name: event.currentTarget.value }),
+      'div',
+      { className: 'arc-file-topics' },
+      h(TopicPicker, {
+        options: topics,
+        selected: fields.topics ?? entry.topics ?? [],
+        change: (topics) => setFields({ topics }),
+        creatable: true,
       }),
     ),
-    h(PriorityInput, { entry, file }),
   );
 }
 
-function FileTopics({ entry, file, topics }: { entry: Guide; file: FileState; topics: string[] }) {
-  const { fields, editing, setFields } = file;
+function NameInput({ entry, file }: { entry: Guide; file: FileState }) {
   return h(
-    'div',
-    { className: 'arc-file-topics' },
-    editing
-      ? h(TopicPicker, {
-          options: topics,
-          selected: fields.topics ?? entry.topics ?? [],
-          change: (topics) => setFields({ topics }),
-          creatable: true,
-        })
-      : h(
-          'div',
-          { className: 'arc-field' },
-          h('span', null, 'Topics'),
-          h(
-            'div',
-            { className: 'arc-guide-topics' },
-            (entry.topics ?? []).map((topic) => h('small', { key: topic }, topic)),
-          ),
-        ),
+    'label',
+    null,
+    'Name',
+    h('input', {
+      value: file.fields.name ?? entry.name ?? guideName(entry),
+      onChange: (event) => file.setFields({ name: event.currentTarget.value }),
+    }),
   );
 }
 
 function PriorityInput({ entry, file }: { entry: Guide; file: FileState }) {
-  const { fields, editing, setFields } = file;
+  const { fields, setFields } = file;
   return h(
     'label',
     null,
@@ -89,7 +83,6 @@ function PriorityInput({ entry, file }: { entry: Guide; file: FileState }) {
     h('input', {
       type: 'number',
       value: fields.priority ?? entry.priority ?? '',
-      readOnly: !editing,
       onChange: (event) => {
         const priority = event.currentTarget.valueAsNumber;
         if (Number.isSafeInteger(priority)) setFields({ priority });

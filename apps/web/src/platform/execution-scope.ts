@@ -7,31 +7,42 @@ import {
   useSyncExternalStore,
   type PropsWithChildren,
 } from 'react';
+import { type ExecutionReference } from '../../../../packages/coordination/src/execution-resources.js';
 import {
-  executionResource,
-  type ExecutionPhase,
-  type ExecutionReference,
-} from '../../../../packages/coordination/src/execution-resources.js';
-import type { CommandBinding, CommandState } from '../../../../packages/ui/src/index.js';
+  useWorkspaceRoute,
+  type CommandBinding,
+  type CommandState,
+} from '../../../../packages/ui/src/index.js';
 import { useResource } from './resource.js';
 import { usePlatformSession } from './session.js';
 import { useExecutionChanges } from './execution-changes.js';
 import { useBrowserPlatform } from './browser-platform.js';
+import type { AgentRunSource } from './agent-run-source.js';
 
-export const executionLabels = {
-  plan: { title: 'Plan', actor: 'Planner', events: 'Planning events' },
-  architect: { title: 'Architect', actor: 'Architect', events: 'Architecture events' },
-} as const;
-type ExecutionScopeProps = { binding: CommandBinding; phase: ExecutionPhase };
+type ExecutionScopeProps = { binding: CommandBinding; source: AgentRunSource };
+type ExecutionSelectionProps = ExecutionScopeProps & {
+  location: string;
+  root?: string;
+  collection?: string;
+};
 const scopeContext = createContext<ReturnType<typeof useExecutionSelection> | undefined>(undefined);
 
-/** Reset run selection when the project or process changes. */
+/** Reset run selection whenever the selected journal collection changes. */
 export function ExecutionScope(props: PropsWithChildren<ExecutionScopeProps>) {
   const { project } = usePlatformSession();
-  return h(ExecutionSelection, { ...props, key: JSON.stringify([project?.id, props.phase]) });
+  const { path: location } = useWorkspaceRoute();
+  const root = project && '/projects/' + encodeURIComponent(project.id);
+  const collection = root && props.source.collection(root, location);
+  return h(ExecutionSelection, {
+    ...props,
+    root,
+    collection,
+    location,
+    key: collection ?? props.source.path,
+  });
 }
 
-function ExecutionSelection({ children, ...props }: PropsWithChildren<ExecutionScopeProps>) {
+function ExecutionSelection({ children, ...props }: PropsWithChildren<ExecutionSelectionProps>) {
   return h(scopeContext.Provider, { value: useExecutionSelection(props) }, children);
 }
 
@@ -42,25 +53,21 @@ export function useExecution() {
   return scope;
 }
 
-function useExecutionSelection({ binding, phase }: ExecutionScopeProps) {
+function useExecutionSelection(props: ExecutionSelectionProps) {
+  const { binding, source, collection, location } = props;
   const { project } = usePlatformSession();
   const command = useSyncExternalStore(binding.subscribe, binding.getSnapshot);
   useRefreshAfterDelivery(project?.id, command);
-  const label = executionLabels[phase];
-  const phaseCommand = command.command === label.title ? command : undefined;
-  const choice = useExecutionChoice(phaseCommand);
-  const root = project && '/projects/' + encodeURIComponent(project.id);
-  const collection = root && root + '/' + executionResource(phase);
-  const { updates, refresh, history } = useExecutionHistory(phase, collection, phaseCommand);
+  const { label, notice } = source;
+  const selectedCommand = source.command(command, location) ? command : undefined;
+  const choice = useExecutionChoice(selectedCommand);
+  const { updates, refresh, history } = useExecutionHistory(notice, collection, selectedCommand);
   const entries = history.value?.entries;
-  const view = selectExecution(collection, phaseCommand, entries, choice.selected);
+  const view = selectExecution(collection, selectedCommand, entries, choice.selected);
   return {
+    ...props,
     project,
-    binding,
-    root,
-    phase,
     label,
-    collection,
     history,
     entries,
     ...choice,
@@ -79,8 +86,8 @@ function useRefreshAfterDelivery(project?: string, command?: CommandState) {
   }, [session, project, completed]);
 }
 
-function useExecutionHistory(phase: ExecutionPhase, collection?: string, command?: CommandState) {
-  const updates = useExecutionChanges(phase, collection);
+function useExecutionHistory(notice: string, collection?: string, command?: CommandState) {
+  const updates = useExecutionChanges(notice, collection);
   const refresh = [command?.requestId, command?.execution, command?.status, updates.epoch].join(
     ':',
   );
