@@ -1,0 +1,375 @@
+diff --git a/.arc/architecture/accepted-limits.md b/.arc/architecture/accepted-limits.md
+--- a/.arc/architecture/accepted-limits.md
++++ b/.arc/architecture/accepted-limits.md
+@@ -13,7 +13,7 @@
+ | --- | --- | --- | --- |
+ | CODE-FILE | Maintained code after formatting | 500 physical lines per file, including comments and blank lines | Human-provided AGENTS.md instructions: “maintained code files must fit within 500 physical lines”. See [TypeScript standard](../../docs/foundation/typescript-standard.md). |
+ | CODE-FUNCTION | Functions, methods, constructors and callbacks after formatting | 30 physical lines, including comments and blank lines | Same explicit instruction: “functions, methods, constructors, and callbacks within 30, including comments and blank lines.” |
+-| PROJECT-WRITER | Agent execution within a project | One active agent activation and one sequential project writer | Human restart direction: “sequential, non-containerized, single-worktree and branch”; approved implementation plan: “one project writer across the foreground refinement invocation”. See [Execution](../../packages/execution/contract.md) and [Coordination](../../packages/coordination/contract.md). |
++| PROJECT-WRITER | Standalone development, project-exclusive workflows and each hosted execution | One standalone or exclusive project writer, one active writer and activation per admitted execution, and one fenced staging integration writer per repository | Human restart direction and exact approval of the parallel task execution amendment. See [Execution](../../packages/execution/contract.md) and [Coordination](../../packages/coordination/contract.md). |
+ | CHECKED-FILE | An acknowledged model checked edit | Exactly one maintained file per edit | Human instruction: “require the steward to write one file at a time”. See [Execution](../../packages/execution/contract.md). |
+ | MILESTONE-OWNER | An accepted milestone | Exactly one accountable component owner | Human-provided AGENTS.md instructions: “Each milestone has exactly one accountable owner”. See [plan template](plan-template.md). |
+ | REFINEMENT-ROUNDS | Requested refinement invocation | Positive integer round count supplied by the caller; default one round | Human-approved implementation plan: “Default to one round; require a positive integer.” This authorizes the requested count, not a separate automatic maximum. |
+diff --git a/docs/interface/arcnexus-project.md b/docs/interface/arcnexus-project.md
+--- a/docs/interface/arcnexus-project.md
++++ b/docs/interface/arcnexus-project.md
+@@ -5,8 +5,11 @@
+ ## Obligations
+
+ A project is one Git repository, one knowledge root, one component and check catalog,
+-one sequential lane, and one store. Resolve the project from a working directory and
+-verify the canonical Git remote. The project definition supplies its identity,
++and one authoritative store. Resolve the project from a working directory and verify the
++canonical Git remote. Standalone development uses one sequential lane. Hosted independent
++task invocations may execute concurrently in isolated lanes with one owner per logical
++task. Plan, Architect, inventory Run and refinement hold the project-exclusive lane.
++Staging integration always serializes per repository. The project definition supplies its identity,
+ bindings, shared references and delivery policy. Credentials remain outside source.
+ The component types are project, app and plugin. Each declares its purpose,
+ measurable objectives and constraints, owned roots, and its activity map. An app
+@@ -27,7 +30,7 @@
+ accepted contract. Add a service seam for an actual consumer or a responsibility that
+ must be independently replaceable.
+
+-Plan uses the ordinary project lane. Admission resolves the approved catalog,
++Plan uses the exclusive project lane. Admission resolves the approved catalog,
+ write authority, checks, revision, bindings identity and trusted plugin
+ composition. A project that needs setup exposes the missing prerequisite
+ before Plan starts. The same Plan flow is available once it is resolved.
+@@ -68,3 +71,4 @@
+ | PRJ-14 | A target repository plugin declaration cannot execute privileged host code or replace the application composition. |
+ | PRJ-15 | The CLI app owns `apps/cli`, the Commands plugin owns `packages/commands`, and the project owner owns neither path. Both the app and plugin expose their own complete component specifications. |
+ | PRJ-16 | A repository awaiting catalog or write setup reports the missing prerequisite. Once set up, its verified repository identity enters the same Plan flow as an existing project. Documentation directories are captured with project settings and grant no authority. |
++| PRJ-17 | Independent hosted tasks for one repository can use separate lanes and immutable admitted bases. Project-exclusive work refuses a conflicting admission. Per-task authority, staging verification and production authority remain in force. |
+diff --git a/docs/interface/registry.yaml b/docs/interface/registry.yaml
+--- a/docs/interface/registry.yaml
++++ b/docs/interface/registry.yaml
+@@ -17,12 +17,17 @@
+     file: docs/interface/arcnexus-project.md
+     owner: architecture
+     stage: locked
+-    digest: 3576083bae5a4446adda961474204b37531bf2dad12ca1fced970bccb9331f37
++    digest: 3cbfd385f2a0b5c6175b073fb1dfabc94f8611d35910b30fc67ad1924fbbdac3
+     dependsOn: []
+-    scenarios: 16
++    scenarios: 17
+     acceptedBy: Adrian Webb (architect)
+     acceptedAt: '2026-11-26'
+     history:
++      - stage: locked
++        digest: 3576083bae5a4446adda961474204b37531bf2dad12ca1fced970bccb9331f37
++        file: docs/interface/arcnexus-project.md
++        revision: 75ef3e840264ded9689046a41cce37d2facc0712
++        note: Superseded upon recorded exact approval of the hosted parallel task execution amendment.
+       - stage: locked
+         digest: cf2d0a0092edaa0077caad848bb0057b1c2185d7c3be9d656cc418ec5b581886
+         file: docs/interface/arcnexus-project.md
+@@ -466,14 +471,19 @@
+     file: packages/coordination/contract.md
+     owner: coordination
+     stage: locked
+-    digest: 7031264e3f98e2e6267e82deb8a500c052d917b92cb58830e08d07cca7879755
++    digest: ee1b670b2854363fd32710c00c81f23951e08d01f3227e0da675ca6c5c07e2b6
+     dependsOn:
+       - arcnexus/project
+       - arcnexus/architecture-model
+-    scenarios: 25
++    scenarios: 26
+     acceptedBy: Adrian Webb (architect)
+     acceptedAt: '2026-11-24'
+     history:
++      - stage: locked
++        digest: 7031264e3f98e2e6267e82deb8a500c052d917b92cb58830e08d07cca7879755
++        file: packages/coordination/contract.md
++        revision: 75ef3e840264ded9689046a41cce37d2facc0712
++        note: Superseded upon recorded exact approval of the hosted parallel task execution amendment.
+       - stage: locked
+         digest: d7f8f7f0f543629e676344996410148ecefb1d4900bf7bc04a9a50b198e7b7e0
+         file: packages/coordination/contract.md
+@@ -560,15 +570,20 @@
+     file: packages/execution/contract.md
+     owner: execution
+     stage: locked
+-    digest: 7c5045440e70e5dfd261f94a71f4904b34198ae4977ca77bd3ed0a1018599af2
++    digest: 67c07874a3fd0aa6e38cbee437d189f9f6bb9f1c1a6c821a7305e31f1c6be66c
+     dependsOn:
+       - arcnexus/project
+       - arcnexus/architecture-model
+       - arcnexus/coordination
+-    scenarios: 33
++    scenarios: 34
+     acceptedBy: Adrian Webb (architect)
+     acceptedAt: '2026-11-24'
+     history:
++      - stage: locked
++        digest: 7c5045440e70e5dfd261f94a71f4904b34198ae4977ca77bd3ed0a1018599af2
++        file: packages/execution/contract.md
++        revision: 75ef3e840264ded9689046a41cce37d2facc0712
++        note: Superseded upon recorded exact approval of the hosted parallel task execution amendment.
+       - stage: locked
+         digest: e2031bb86c09fe081e3dd64109fb42c7457c6ecf2fb066f73cc0a7ed23bbde7b
+         file: packages/execution/contract.md
+@@ -822,16 +837,21 @@
+     file: packages/delivery/contract.md
+     owner: delivery
+     stage: locked
+-    digest: 7ebf668802da09518c77b00239ea2f789d7a5aafc0c7c38d0aee2137fb1d342c
++    digest: e674c7d5e34fbde93b7cdfda0ddd4915409c5401845c2e247288937a3528a38f
+     dependsOn:
+       - arcnexus/project
+       - arcnexus/coordination
+       - arcnexus/verification
+       - arcnexus/collaboration-provider
+-    scenarios: 13
++    scenarios: 14
+     acceptedBy: Adrian Webb (architect)
+     acceptedAt: '2026-11-15'
+     history:
++      - stage: locked
++        digest: 7ebf668802da09518c77b00239ea2f789d7a5aafc0c7c38d0aee2137fb1d342c
++        file: packages/delivery/contract.md
++        revision: 75ef3e840264ded9689046a41cce37d2facc0712
++        note: Superseded upon recorded exact approval of the hosted parallel task execution amendment.
+       - stage: locked
+         digest: f14980311960c856fdaf169ecb7ce4a43014b3182fae85df743b51b4761d3519
+         file: packages/delivery/contract.md
+@@ -967,9 +987,14 @@
+       - arcnexus/agent
+       - arcnexus/architecture-model
+       - arcnexus/workflow
+-    digest: 285ac50786406230f1e094d2f52af8a6052950cafb9e213e49ba6704958b8deb
+-    scenarios: 9
+-    history:
++    digest: f06d6137a1269cf2ee914311fc49afa6340f7a585ac1702217ce04fe318947d5
++    scenarios: 10
++    history:
++      - stage: proposed
++        digest: 285ac50786406230f1e094d2f52af8a6052950cafb9e213e49ba6704958b8deb
++        file: packages/commands/contract.md
++        revision: 75ef3e840264ded9689046a41cce37d2facc0712
++        note: Superseded upon recorded exact approval of the hosted parallel task execution amendment.
+       - stage: proposed
+         digest: 10fab582e3a67d82b425dc2f805beea3bd8b8c51c1e865bd6d12545719f5107c
+         file: packages/commands/contract.md
+@@ -1100,9 +1125,14 @@
+       - arcnexus/coordination
+       - arcnexus/verification
+       - arcnexus/delivery
+-    digest: e53f408fc70b9a7d17ebb78ba2841bed1986e72e3a3958e11ec3afb2cee77abe
+-    scenarios: 15
+-    history:
++    digest: 6bea7fd6aa4ddb3b4c4ecb7c6c542f52c8a5d771a1b5cf25bd4cab7ce65c8182
++    scenarios: 16
++    history:
++      - stage: proposed
++        digest: e53f408fc70b9a7d17ebb78ba2841bed1986e72e3a3958e11ec3afb2cee77abe
++        file: packages/workflow/contract.md
++        revision: 75ef3e840264ded9689046a41cce37d2facc0712
++        note: Superseded upon recorded exact approval of the hosted parallel task execution amendment.
+       - stage: proposed
+         digest: ea3f85dcc06cf7e243522e537e82dfaad576ffc8993c2b9cf02dd2682f2071e6
+         file: packages/workflow/contract.md
+diff --git a/packages/commands/contract.md b/packages/commands/contract.md
+--- a/packages/commands/contract.md
++++ b/packages/commands/contract.md
+@@ -32,6 +32,14 @@
+ read. Approval, revision feedback and decline identify the exact proposal and
+ baseline. Reject mismatched or unrecognized decisions before application. Keep
+ existing CLI approval and decline input bound to the same exact gate.
++
++Hosted Commands expose permission-scoped command receipts for a project and a
++specific execution, plus resumable observations and live receipt changes for
++that execution. Web, REST, MCP and connected CLI adapters use the same admission
++and receipt identity. Submission acknowledgment, live updates, gate decisions,
++cancellation and restart are correlated to the exact receipt. Older observations
++cannot replace newer receipt state. Compatibility views of the latest command
++cannot be used to target an action on another execution.
+
+ The hosted inspection projection can select the configured architect component
+ and activity from the pinned project when the caller requests the Architect
+@@ -96,3 +104,4 @@
+ | CMD-7 | A nonterminal consumer invokes `checkOwnership` through Commands composed with the real public Architecture service. A working tree containing multiple uncovered paths and ownership collisions returns the complete inventory and every finding, including all colliding owner identities, with the same order and source identity as Architecture's audit. No terminal handles or exit-code policy are required. |
+ | CMD-8 | Calling `checkOwnership` from a nested project directory resolves the same repository root, remote and HEAD revision as calling from its root. Candidate ownership declarations and nonignored untracked paths are audited without changing source, the Git index or active captured authority, and without task admission, durable task writes, worktree creation, provider activation or upstream effects. Invalid project input preserves Architecture's error instead of returning a fabricated clean result. |
+ | CMD-9 | CLI and hosted Architect approval use the same exact batch and durable gate. A hosted revision answer retains feedback, and a stale, foreign or invalid answer grants no approval. |
++| CMD-10 | Observe two admitted tasks and independently reconnect, answer or cancel by execution and receipt through the shared data and command interfaces. Independent stream order and out-of-order responses do not change another task’s displayed state or controls. |
+diff --git a/packages/coordination/contract.md b/packages/coordination/contract.md
+--- a/packages/coordination/contract.md
++++ b/packages/coordination/contract.md
+@@ -4,17 +4,28 @@
+
+ ## Obligations
+
+-Own one authoritative store per verified repository, one sequential active task
+-and one project writer. Standalone projects may use SQLite. A project assigned
+-to the hosted platform uses PostgreSQL after an explicitly verified cutover.
+-Refinement retains that writer across sequential phase and task
+-sessions. Completing an inner task does not release a live outer invocation's
+-writer. Standalone commands use the same admission and journal lifecycle. A
+-second invocation is refused; there is no parallel child admission or second lock
+-store. A dead writer is reconciled through the existing restart path. A hosted
+-writer must prove ownership across processes and containers. Loss of ownership
+-prevents further effects and requires reconciliation before replacement.
+-Use the observed state of uncertain upstream effects before retrying them.
++Own one authoritative store per verified repository. Standalone SQLite retains
++one sequential active task and project writer. A project assigned to the hosted
++platform uses PostgreSQL after an explicitly verified cutover. In that store,
++atomically classify and admit a request as either a standalone hosted task or a
++project-exclusive invocation. A hosted task has a unique active logical task
++identity within the project and an exclusive fenced writing lease for its own
++execution. Replaying a receipt is idempotent. A different request for the same
++active logical task or for an incompatible lane is refused without creating a
++request. Plan, Architect, inventory Run and refinement reserve the exclusive
++lane from admission through completion, including approval waits and sequential
++children. Completing a child cannot release the parent reservation. A waiting
++task retains its admission and gate while a Host claim can be released.
++
++Allocate and fence admission, task claims and the staging integration lease in the
++same PostgreSQL authority. Claims and fences are valid across processes and
++containers. Cancellation, recovery, questions, evidence and terminal outcomes name
++the exact execution and receipt. Loss of a fence prevents further effects and the
++replacement first reconciles uncertain upstream effects. Restart recovers only
++the affected execution. Keep the authoritative journal append-only and use
++project and execution scoped cursors for authorized observations. During rollout,
++drain existing hosted writers, preserve their receipts and journals, and activate
++the new admission policy only after all participating Hosts can enforce it.
+
+ Hosted cutover requires quiescing the SQLite writer, preserving the source
+ store, and verifying the imported project identity, event sequences, approvals,
+@@ -30,7 +41,7 @@
+ from retained records. The existing journal and external artifacts supply the
+ canonical live timeline: ordered identities, timestamps, correlations and complete
+ host/provider observations. Read-only subscribers can follow persisted events
+-without another store or writer. Record approved model transitions and the version
++without another store or competing writer for the same execution. Record approved model transitions and the version
+ used by each activation; a restart reconciles an interrupted transition before work.
+ Derive live and final elapsed-time, reported-token and attributable-cost summaries
+ from these records overall and by profile, component, activity and phase. Preserve
+@@ -59,8 +70,8 @@
+
+ | ID | Observation |
+ | --- | --- |
+-| CO-1 | A fresh project initializes one authoritative backend; no other store or writer is activated for the same project. |
+-| CO-2 | A second writer opening the same project store is refused with the active goal id, and no queue row is created. |
++| CO-1 | A fresh project initializes one authoritative backend. Every admitted execution and lease uses the same authoritative store. |
++| CO-2 | A conflicting standalone, project-exclusive or duplicate logical task writer is refused with the active identity. No duplicate or incompatible request is created. |
+ | CO-3 | `put` with a stale `expectedVersion` fails and leaves the entity unchanged. |
+ | CO-4 | Re-`put` of identical content for the same id is idempotent: one row, one event. |
+ | CO-5 | Every status literal in the store's vocabulary is reachable by at least one transition and consumed by at least one reader; an unused literal fails this scenario. |
+@@ -77,13 +88,14 @@
+ | CO-17 | The same goal text always resolves to the same goal id, and a single-character change produces a different id; a 4,000-character goal still resolves to one digest and one plan file. |
+ | CO-18 | A hand-edited committed plan is reproduced away by the next render, and a render that disagrees with store state is reported rather than trusted. |
+ | CO-20 | An escalation is stored as an `escalation` entity carrying its reason, goal identity, plan revision, open steps and evidence references; it reads as one owner waiting on another, is replayable as a directive input, and resolving it closes the entity without rewriting the goal or its acceptance. |
+-| CO-21 | Refinement, phase and task sessions use one authoritative store and one project writer. A second invocation is refused throughout phase transitions and approval pauses, and a finished child cannot release the live outer writer. |
++| CO-21 | Refinement, phase and task sessions retain the project-exclusive reservation through phase transitions and approval waits. A competing invocation is refused while the reservation exists and a finished child cannot release it. |
+ | CO-22 | Restart during a phase, approval pause or goal restores its exact logical identity, proposal and first unfinished position. Completed phases and goals are not repeated, and the next fresh round captures the new inventory. |
+ | CO-23 | Approval names the exact baseline and content. Missing, unknown or mismatched approval cannot advance the cursor. A safe runtime change records its identity and reconciles uncertain effects before continuation. |
+ | CO-24 | A subscriber receives persisted observations in order while work is running. Restart preserves the observed prefix, model transition, correlations and complete artifact references without a competing log store. |
+ | CO-25 | Live and final time/token/profile summaries reconcile to retained records. Missing provider usage remains unknown, cost estimates retain their pricing basis, and later assessments receive the measured findings. |
+-| CO-26 | Concurrent hosted callers for the same project can observe one journal. One obtains the writer, and a stale writer cannot continue when its ownership is lost. |
++| CO-26 | Distinct admitted hosted tasks may hold different execution leases at the same time. Competing claims on the same execution yield one writer. A stale writer cannot continue and its recovery preserves sibling executions. |
+ | CO-27 | A verified import preserves event identities, pending approvals and unfinished positions. A mismatch leaves cutover unavailable and the original store available for recovery. |
++| CO-28 | Two hosted tasks waiting or running in one project retain distinct receipts and cursors. Answering, cancelling, reconnecting to or recovering either one leaves the other task’s gate, journal, claim and outcome intact. |
+
+ ## Deferred
+
+diff --git a/packages/delivery/contract.md b/packages/delivery/contract.md
+--- a/packages/delivery/contract.md
++++ b/packages/delivery/contract.md
+@@ -11,6 +11,17 @@
+ accepted final tree. Checkpoint availability confers no integration authority. Observe CI and configured review. The provider merges the
+ verified head when authorized and returns the merge identity. Store that result once.
+ Use milestone attribution from the single worktree instead of steward branches.
++
++Coordinate the staging effect through the repository-scoped fenced integration
++lease. Reobserve the PR head and the verified staging target inside that
++boundary. Merge only through a provider operation that guarantees both
++identities at integration time, or a protected serial integration mechanism
++with equivalent guarantees. If either identity changed or the provider cannot
++establish the guarantee, retain a named hold or return stale evidence for
++accountable repair. Release the integration lease while awaiting unrelated
++checks or human action. Reconcile uncertain in-flight effects before another
++holder can integrate. A rebased or rebuilt candidate follows fresh affected
++verification, independent acceptance and the original issue and PR before retry.
+
+ A pending check or review leaves the delivery pending. An unavailable external
+ prerequisite is a named hold. It is distinct from approval of objectives, goals or
+@@ -44,6 +55,7 @@
+ | DE-15 | The delivery record holds ids and digests only; no Git object content is duplicated into the store, and the store survives a repository garbage collection unchanged. |
+ | DE-16 | Two sequential owners retain attribution in one candidate and one PR, without allocating branches per steward. |
+ | DE-17 | Uncertain publication is reconciled before retry. A publication-discovered engineering defect returns for accountable repair, then refreshed affected checks and independent review. The existing issue and PR are reused without editing a candidate during publication. |
++| DE-18 | Two candidates prepared from the same staging head cannot both publish against that head. After the first integrates, the second retains its issue and PR and must present refreshed affected checks and an applicable independent verdict for the new staging target. A lost merge response creates no duplicate effect. |
+
+ ## Deferred
+
+diff --git a/packages/execution/contract.md b/packages/execution/contract.md
+--- a/packages/execution/contract.md
++++ b/packages/execution/contract.md
+@@ -4,12 +4,12 @@
+
+ ## Obligations
+
+-Run one host process and one activation at a time per project. A registered
++Run one active Host claim and one activation at a time per execution. Project-exclusive invocations retain their sequential child path. A registered
+ launcher may start the trusted Host composition inside a project-specific
+ container under the approved gateway deployment. Resolve the assigned image
+ from trusted deployment configuration. Record its exact identity and use it
+ for recovery unless an approved runtime adoption replaces it. Preserve native
+-confinement, isolated project worktrees and credentials, and the single writer.
++confinement and one fenced writer per execution. Concurrent tasks use isolated worktrees, process trees, writable runtime paths and provider sessions. Shared credentials may only be used through a provider-supported mechanism that protects concurrent session state and credential refresh. Enforce the claimed execution on checked edits, evidence, remote effects and cleanup.
+ The caller, imported project files and installed toolchain cannot grant new
+ operation permissions or select an unapproved runtime. Prepare one
+ issue-linked task branch from its recorded staging base and one private worktree
+@@ -19,7 +19,7 @@
+ Architect batch under the shared issue before an assignment starts. Subsequent
+ steward contract drafting uses read-only access to the committed issue worktree.
+ Director-requested research before plan acceptance uses the same read-only source
+-as planning. Research uses the existing sequential lane and
++as planning. Research stays inside the requesting execution and
+ can invoke only its mapped read-only project tools. The execution provider controls built-in web access. All milestones contribute in order to the same branch. Record each activation outcome,
+ attribution and evidence. Commit checked changes and push an issue-linked checkpoint
+ through Collaboration before advancing. An unchanged activation records an event. Assemble one candidate by snapshotting the
+@@ -163,6 +163,7 @@
+ | EX-32 | A real confined activation and command check cannot persist changes outside the checked writer, including through generated output, a filesystem alias or a changed target during a write. Positive evidence shows a correctly scoped edit persists with its receipt. |
+ | EX-33 | A staged, unstaged or untracked source delta without a matching authorized receipt blocks checkpoint publication and assembled review, even after restart or an approved ownership transition. |
+ | EX-34 | The approved Architect and steward batches produce distinct issue-branch commits. Dependent activations and source tools read the current committed bytes, including after restart. A committed definition whose prerequisite is unavailable remains readable while its execution capability stays unavailable. |
++| EX-35 | Native hosted activations for independent tasks overlap. Each uses its own admitted base, worktree, checked writer, evidence scope and authorized provider session. Cancellation or Host loss on one execution cannot stop, adopt authority for or clean up the other. |
+
+ ## Deferred
+
+diff --git a/packages/workflow/contract.md b/packages/workflow/contract.md
+--- a/packages/workflow/contract.md
++++ b/packages/workflow/contract.md
+@@ -104,8 +104,8 @@
+ verified priority-ordered inventory after the first two phases and invokes the
+ Director for every goal regardless of existing passing measures. Every new round
+ reassesses guides and consumes prior results; no-change assessments remain valid.
+-Use the existing Coordination store and one project writer across sequential
+-phase and task sessions. A pending approval preserves the exact phase and proposal.
++Use the existing Coordination store and retain the project-exclusive reservation
++across sequential phase and task sessions. A pending approval preserves the exact phase and proposal.
+ Restart resumes the same invocation and first unfinished position without duplicate
+ issues, edits or PRs. Runtime updates may be adopted only at a recorded validated
+ safe boundary, with uncertain effects reconciled before continuing. The same
+@@ -113,6 +113,17 @@
+ timing and reported usage overall and per profile. Later Plan and Architect
+ assessments consume these measurements to optimize useful outcomes, reliability
+ and attributable cost without adding quantitative work limits.
++
++A hosted explicit single-task Run may overlap another independent hosted
++single-task Run under separate admitted scopes. Each runs the same Director,
++milestones, independent review and delivery lifecycle with its admitted inputs.
++Plan, Architect, unqualified inventory Run and refinement remain project-exclusive.
++A supplier, repair, approval pause or retry inside a run uses that execution's
++existing sequencing and retained history. Completing or cancelling one invocation
++cannot advance another. Workflow routes a stale staging basis or conflict back to
++the accountable owner and preserves the original accepted criteria and valid
++receipts. A changed assembled tree or staging basis requires fresh affected
++verification and an applicable independent verdict before publication.
+
+ ## Project and task loops
+
+@@ -147,3 +158,4 @@
+ | WFL-13 | A pending Architect review resumes after restart. Revision feedback produces a freshly reviewable batch within the same execution. Approval of that batch continues to the next authorized stage without a separate application confirmation. |
+ | WFL-14 | The Architect approval and committed application occur before Director activates for assignments. Each affected steward receives a separate exact human approval. Its approved file commit precedes dependent work. Decline at the initial Architect gate creates no delivery issue or PR. |
+ | WFL-15 | An approved multi-owner delivery retains one issue, branch, staging PR and Architect timeline across owner approvals, retries and restart. A later declined required batch holds integration and preserves earlier checkpoints. A failed required Architect check prevents independent review. |
++| WFL-16 | Explicit hosted task invocations can overlap and each retains its own ordered milestones, question handling, checkpoints, issue and staging PR. Inventory and refinement still preserve their sequential accepted order. |

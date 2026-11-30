@@ -37,8 +37,11 @@ the same composition with a controlled binding for command interaction.
 Plan and Architect use the same workspace registration for Information, Context,
 run selection, event views, metrics, outcomes, and the file explorer.
 Their feature plugins supply the run's history source, inspection preview,
-verification steps, and review adapters. Plan adds objective recommendations
-through a command option contributed by the platform binding.
+verification steps, and review adapters. Each feature contributes its hosted
+launch request, command options and timeline gate routing through Cordis. The
+shared transport reads those registrations, and a disposed feature withdraws
+its launch and options. File saves use the existing Commands request through
+the same transport, with each file family providing its own request builder.
 
 A run link pins the project and execution from the feature's collection. The
 Latest run choice follows the current execution. An explicit selection survives

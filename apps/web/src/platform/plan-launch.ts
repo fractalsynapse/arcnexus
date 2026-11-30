@@ -1,5 +1,5 @@
 import type { CommandOption } from '../../../../packages/ui/src/index.js';
-import type { WorkflowRequest } from '../../../../packages/commands/src/index.js';
+import type { CommandContribution } from './command-catalog.js';
 
 const recommendations = {
   id: 'recommend-objectives',
@@ -8,13 +8,12 @@ const recommendations = {
   defaultChecked: true,
 } as const satisfies CommandOption;
 
-export const planLaunchOptions = [recommendations];
-
-export function planLaunch(
-  instruction?: string,
-  options?: Readonly<Record<string, boolean>>,
-): WorkflowRequest {
-  return options?.[recommendations.id]
-    ? { command: 'task_plan', mode: 'recommend-objectives', focus: instruction }
-    : { command: 'task_plan', objective: instruction };
-}
+export const planLaunch = {
+  operation: recommendations.operation,
+  command: 'task_plan',
+  options: [recommendations],
+  request: (instruction, options) =>
+    options?.[recommendations.id]
+      ? { command: 'task_plan', mode: 'recommend-objectives', focus: instruction }
+      : { command: 'task_plan', objective: instruction },
+} satisfies CommandContribution;

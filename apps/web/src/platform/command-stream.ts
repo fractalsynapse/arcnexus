@@ -3,22 +3,12 @@ import {
   type CurrentWorkflow,
   type Receipt,
 } from '../../../../packages/commands/src/browser.js';
-import {
-  operations,
-  type CommandState,
-  type Operation,
-} from '../../../../packages/ui/src/index.js';
+import { operations, type CommandState } from '../../../../packages/ui/src/index.js';
 import { followGatewayEvents } from './gateway-events.js';
 import type { GatewayClient } from './gateway-client.js';
+import type { CommandCatalog } from './command-catalog.js';
 
 export const unavailable: CommandState = { status: 'Unavailable', supported: [] };
-const supported: readonly Operation[] = ['plan', 'architect', 'run'];
-
-const commandOperations: Partial<Record<Receipt['request']['command'], Operation>> = {
-  task_plan: 'plan',
-  task_run: 'run',
-  architecture_update: 'architect',
-};
 
 /** Follow the latest scoped receipt through the same browser API transport as other displays. */
 export function followCommands(
@@ -61,27 +51,32 @@ function status(receipt: Receipt | null, canSubmit: boolean): CommandState['stat
   return canSubmit ? 'Idle' : 'Unavailable';
 }
 
-export function dockState({ receipt, canSubmit }: CurrentWorkflow, scope: string): CommandState {
+export function dockState(
+  { receipt, canSubmit }: CurrentWorkflow,
+  scope: string,
+  catalog: CommandCatalog,
+): CommandState {
   const busy = receipt && receipt.state !== 'finished';
-  const operation = receipt && commandOperations[receipt.request.command];
+  const contribution = receipt ? catalog.receipt(receipt.request.command) : undefined;
+  const operation = contribution?.operation;
   return {
     scope,
     status: status(receipt, canSubmit),
     requestId: receipt?.id,
-    supported: canSubmit && !busy ? supported : [],
+    supported: canSubmit && !busy ? catalog.supported : [],
     canCancel: Boolean(busy),
-    operation: operation ?? undefined,
-    command: operation ? operations[operation] : receipt ? 'Refine' : undefined,
-    execution: receipt?.execution ?? undefined,
-    gate:
-      receipt?.state === 'waiting' && receipt.gate
-        ? {
-            ...receipt.gate,
-            key: receipt.id + '/' + receipt.gate.id,
-            inTimeline:
-              receipt.request.command === 'task_plan' ||
-              receipt.request.command === 'architecture_update',
-          }
+    operation,
+    command: operation
+      ? operations[operation]
+      : receipt?.request.command === 'refine'
+        ? 'Refine'
         : undefined,
+    execution: receipt?.execution ?? undefined,
+    gate: waitingGate(receipt, contribution?.timeline),
   };
+}
+
+function waitingGate(receipt: Receipt | null, inTimeline?: boolean): CommandState['gate'] {
+  if (receipt?.state !== 'waiting' || !receipt.gate) return;
+  return { ...receipt.gate, key: receipt.id + '/' + receipt.gate.id, inTimeline };
 }

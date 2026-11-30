@@ -14,8 +14,12 @@ function planFamily(id: GuideKind, label: string, actions?: FileFamily['actions'
       format: 'markdown',
       guideMetadata: true,
       submission: (binding, draft) =>
-        binding.saveGuide &&
-        (() => binding.saveGuide!({ ...draft, kind: id === 'objectives' ? id : undefined })),
+        binding.submitWorkflow &&
+        (() =>
+          binding.submitWorkflow!({
+            command: 'task_plan',
+            draft: { ...draft, kind: id === 'objectives' ? id : undefined },
+          })),
     },
   };
 }

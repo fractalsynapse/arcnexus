@@ -1,11 +1,10 @@
-import type { ArchitectureFileDraft } from '../../../../packages/architecture/src/file-draft.js';
+import type { WorkflowRequest } from '../../../../packages/commands/src/index.js';
 import type { Context } from 'cordis';
 import type { CommandBinding } from '../../../../packages/ui/src/index.js';
-import type { GuideDraft } from '../../../../packages/planner/src/guide-draft.js';
 
 export type WebCommands = CommandBinding & {
-  saveGuide?(draft: GuideDraft): Promise<void>;
-  saveArchitecture?(draft: ArchitectureFileDraft): Promise<void>;
+  submitWorkflow?(request: WorkflowRequest): Promise<void>;
+  resumeArchitect?(execution: string, id: string): Promise<void>;
 };
 
 declare module 'cordis' {

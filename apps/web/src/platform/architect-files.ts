@@ -21,9 +21,13 @@ export function architectureFileView(family: ArchitectureFamily, document = fals
     editable: document ? (entry) => entry.editable === true : undefined,
     returnToRun: true,
     submission: (binding, draft) =>
-      binding.saveArchitecture &&
+      binding.submitWorkflow &&
       (document || !definitionIssues(family, draft.id, draft.content).length)
-        ? () => binding.saveArchitecture!({ ...draft, family, ...(document && { document: true }) })
+        ? () =>
+            binding.submitWorkflow!({
+              command: 'architecture_update',
+              draft: { ...draft, family, ...(document && { document: true }) },
+            })
         : undefined,
   };
 }

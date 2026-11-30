@@ -1,5 +1,6 @@
 import { createElement as h, type ComponentType, type PropsWithChildren } from 'react';
 import type { Context } from 'cordis';
+import type { CommandContribution } from './command-catalog.js';
 import type { AgentRunSource } from './agent-run-source.js';
 import type { DisplayRegistration } from '../../../../packages/ui/src/index.js';
 import type { FileWorkspaceOptions } from './guide.js';
@@ -16,13 +17,14 @@ interface AgentWorkspaceOptions<T> {
   source: AgentRunSource;
   outcome: ComponentType<ExecutionOutcomeProps<T>>;
   files?: FileWorkspaceOptions;
+  launch?: Omit<CommandContribution, 'timeline'>;
 }
 
 /** Compose the shared displays around the feature's own resource and outcome. */
 export function agentWorkspace<T>(options: AgentWorkspaceOptions<T>) {
   const { source } = options;
   return {
-    inject: ['ui', 'webCommands'],
+    inject: ['ui', 'webCommands', 'webCommandCatalog'],
     async apply(context: Context) {
       const binding = context.webCommands;
       const { path } = source;
@@ -38,6 +40,9 @@ export function agentWorkspace<T>(options: AgentWorkspaceOptions<T>) {
       if (options.files) await context.use(fileWorkspace(options.files));
       for (const display of workspaceDisplays(options))
         context.effect(() => context.ui.registerDisplay(path, display));
+      const { launch } = options;
+      if (launch)
+        context.effect(() => context.webCommandCatalog.register({ ...launch, timeline: true }));
     },
   };
 }

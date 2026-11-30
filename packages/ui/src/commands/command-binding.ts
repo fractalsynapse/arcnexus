@@ -40,7 +40,6 @@ export interface CommandState {
 
 export interface CommandBinding {
   options?: readonly CommandOption[];
-  resumeArchitect?(execution: string, id: string): Promise<void>;
   getSnapshot(): CommandState;
   subscribe(listener: () => void): () => void;
   submit?(request: CommandRequest): Promise<void>;

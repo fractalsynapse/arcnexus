@@ -52,6 +52,8 @@
 
 ### Changed
 
+- Register Plan, Architect, and Run launch behavior through Cordis feature contributions (#770).
+
 - Give selected Plan and Architect runs stable links and keep file navigation and live controls scoped to the selected run. Ignore late navigation and superseded command receipts (#770).
 
 - Share proposal dialogs, retained drafts, feedback, approval controls, and submission handling across Plan and Architect (#770).

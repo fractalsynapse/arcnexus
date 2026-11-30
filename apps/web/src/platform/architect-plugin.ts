@@ -20,4 +20,13 @@ const files = {
   command: agentRoutes.architect.defaultOperation,
   families: architectFiles,
 } as const;
-export const architectPlugin = agentWorkspace({ source, outcome: ArchitectOutcome, files });
+export const architectPlugin = agentWorkspace({
+  source,
+  outcome: ArchitectOutcome,
+  files,
+  launch: {
+    operation: 'architect',
+    command: 'architecture_update',
+    request: (feedback) => ({ command: 'architecture_update', feedback }),
+  },
+});

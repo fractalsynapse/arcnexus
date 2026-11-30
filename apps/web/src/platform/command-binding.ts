@@ -1,4 +1,3 @@
-import type { ArchitectureFileDraft } from '../../../../packages/architecture/src/file-draft.js';
 import { Subscriptions } from '../../../../packages/ui/src/index.js';
 import type { Context } from 'cordis';
 import {
@@ -7,15 +6,11 @@ import {
   type CurrentWorkflow,
 } from '../../../../packages/commands/src/browser.js';
 import type { WorkflowRequest } from '../../../../packages/commands/src/index.js';
-import type { GuideDraft } from '../../../../packages/planner/src/guide-draft.js';
-import type {
-  CommandBinding,
-  CommandRequest,
-  CommandState,
-} from '../../../../packages/ui/src/index.js';
+import type { CommandRequest, CommandState } from '../../../../packages/ui/src/index.js';
 import { dockState, followCommands, unavailable } from './command-stream.js';
 import { GatewayFailure } from './gateway-client.js';
-import { planLaunch, planLaunchOptions } from './plan-launch.js';
+import type { CommandCatalog } from './command-catalog.js';
+import type { WebCommands } from '../plugins/command-binding-plugin.js';
 import type { BrowserPlatform } from './browser-platform.js';
 
 type Connection = {
@@ -25,23 +20,8 @@ type Connection = {
   updates: number;
   superseded: Set<string>;
 };
-function launch({ operation, instruction, options }: CommandRequest): WorkflowRequest {
-  const input = instruction.trim() ? instruction : undefined;
-  switch (operation) {
-    case 'plan':
-      return planLaunch(input, options);
-    case 'architect':
-      return { command: 'architecture_update', feedback: input };
-    case 'run':
-      return { command: 'task_run', goal: input };
-    case 'steer':
-      throw new Error('This provider does not accept live steering.');
-  }
-}
-
 /** Keep the web dock bound to the selected project's durable command receipt. */
-class PlatformCommands implements CommandBinding {
-  readonly options = planLaunchOptions;
+class PlatformCommands implements WebCommands {
   private readonly subscriptions = new Subscriptions();
   private snapshot: CommandState = unavailable;
   private current?: CurrentWorkflow;
@@ -50,14 +30,19 @@ class PlatformCommands implements CommandBinding {
   private sequence = 0;
 
   /** Bind commands to the same active project and client as the browser displays. */
-  constructor(private readonly platform: BrowserPlatform) {}
+  constructor(
+    private readonly platform: BrowserPlatform,
+    private readonly catalog: CommandCatalog,
+  ) {}
 
   /** Observe the active browser scope until the Cordis plugin is disposed. */
   mount() {
     const unsubscribe = this.platform.session.subscribe(this.connect);
+    const unregister = this.catalog.subscribe(() => this.updateDock());
     this.connect();
     return () => {
       unsubscribe();
+      unregister();
       this.connection?.abort.abort();
     };
   }
@@ -69,17 +54,20 @@ class PlatformCommands implements CommandBinding {
   subscribe = this.subscriptions.subscribe;
 
   /** Send the selected dock instruction using the Commands owner's request variants. */
-  submit = (input: CommandRequest) => this.submitWorkflow(launch(input));
+  async submit({ operation, instruction, options }: CommandRequest) {
+    const launch = this.catalog.launch(operation);
+    if (!launch) throw new Error('This command is unavailable in the current application.');
+    await this.submitWorkflow(launch.request(instruction.trim() || undefined, options));
+  }
+
+  /** Expose just the options contributed by installed command features. */
+  get options() {
+    return this.catalog.options;
+  }
 
   /** Resume a selected Architect execution using the original server-retained request. */
   resumeArchitect = (execution: string, id: string) =>
     this.mutate(architectureResumePath(execution), { id });
-
-  /** Submit the operator's exact revision-bound guide draft through the shared command receipt. */
-  saveGuide = (draft: GuideDraft) => this.submitWorkflow({ command: 'task_plan', draft });
-
-  saveArchitecture = (draft: ArchitectureFileDraft) =>
-    this.submitWorkflow({ command: 'architecture_update', draft });
 
   /** Start one refinement round, matching the foreground default. */
   refine = () => this.submitWorkflow({ command: 'refine', rounds: '1' });
@@ -100,8 +88,11 @@ class PlatformCommands implements CommandBinding {
   }
 
   /** Keep the submission UUID stable if the result was lost and the user retries. */
-  private async submitWorkflow(request: WorkflowRequest) {
-    if (!this.snapshot.supported.length)
+  async submitWorkflow(request: WorkflowRequest) {
+    const { supported } = this.snapshot;
+    const launch = this.catalog.receipt(request.command);
+    const allowed = launch ? supported.includes(launch.operation) : request.command === 'refine';
+    if (!supported.length || !allowed)
       throw new Error('Commands are unavailable for this project.');
     const fingerprint = JSON.stringify(request);
     if (this.submission?.fingerprint !== fingerprint)
@@ -134,7 +125,9 @@ class PlatformCommands implements CommandBinding {
       superseded: same ? prior!.superseded : new Set<string>(),
     };
     this.connection = scope;
-    this.publish(this.current ? dockState(this.current, id) : { ...unavailable, scope: id });
+    this.publish(
+      this.current ? dockState(this.current, id, this.catalog) : { ...unavailable, scope: id },
+    );
     this.listen(scope);
   };
 
@@ -177,8 +170,14 @@ class PlatformCommands implements CommandBinding {
       scope.updates += 1;
     }
     this.current = { ...value, receipt };
+    this.updateDock();
+  }
+
+  /** Refresh observers after the receipt or the installed command features change. */
+  private updateDock() {
+    if (!this.current || !this.connection) return;
     this.publish({
-      ...dockState(this.current, scope.id),
+      ...dockState(this.current, this.connection.id, this.catalog),
       disconnected: this.snapshot.disconnected,
     });
   }
@@ -215,10 +214,10 @@ class PlatformCommands implements CommandBinding {
 }
 
 export const platformCommandsPlugin = {
-  inject: ['webPlatform'],
+  inject: ['webPlatform', 'webCommandCatalog'],
   /** Publish the REST-backed command binding only in the operator platform composition. */
   apply(context: Context) {
-    const commands = new PlatformCommands(context.webPlatform);
+    const commands = new PlatformCommands(context.webPlatform, context.webCommandCatalog);
     context.provide('webCommands', commands);
     context.effect(() => commands.mount());
   },

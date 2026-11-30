@@ -8,11 +8,7 @@ import {
   type PropsWithChildren,
 } from 'react';
 import { type ExecutionReference } from '../../../../packages/coordination/src/execution-resources.js';
-import {
-  useWorkspaceRoute,
-  type CommandBinding,
-  type CommandState,
-} from '../../../../packages/ui/src/index.js';
+import { useWorkspaceRoute, type CommandState } from '../../../../packages/ui/src/index.js';
 import { useResource } from './resource.js';
 import type { Project } from './session.js';
 import { useLinkedProject } from './linked-project.js';
@@ -20,7 +16,9 @@ import { executionAddress, executionPath, executionRoute } from './execution-rou
 import { useExecutionChanges } from './execution-changes.js';
 import type { AgentRunSource } from './agent-run-source.js';
 
-type ExecutionScopeProps = { binding: CommandBinding; source: AgentRunSource };
+import type { WebCommands } from '../plugins/command-binding-plugin.js';
+
+type ExecutionScopeProps = { binding: WebCommands; source: AgentRunSource };
 type ExecutionSelectionProps = ExecutionScopeProps & {
   location: string;
   project?: Project;

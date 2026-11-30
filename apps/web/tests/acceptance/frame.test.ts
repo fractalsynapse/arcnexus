@@ -353,7 +353,7 @@ function fieldPalette(element: Element) {
   return [style.backgroundColor, style.borderColor, style.color];
 }
 
-test('platform compositions isolate the gateway, active project, and timeline cursor', async (t) => {
+test('platform compositions isolate projects, cursors and hosted command contributions', async (t) => {
   const page = await browser.newPage();
   t.after(() => page.close());
   await page.goto(fixture.url);
@@ -361,6 +361,7 @@ test('platform compositions isolate the gateway, active project, and timeline cu
     received: ['left', 'right'],
     rightProject: 'right',
     rightCursor: undefined,
+    commands: { before: [], registered: ['plan', 'recommend-objectives'], disposed: [] },
   });
 });
 

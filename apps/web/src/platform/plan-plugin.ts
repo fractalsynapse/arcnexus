@@ -2,6 +2,7 @@ import { agentRoutes } from '../plugins/workspace-plugin.js';
 import { agentWorkspace } from './agent-workspace.js';
 import { phaseRun } from './agent-run-source.js';
 import { PlannerOutcome } from './planner-outcome.js';
+import { planLaunch } from './plan-launch.js';
 import { planFiles } from './plan-files.js';
 import { planReview } from './plan-review.js';
 
@@ -20,4 +21,9 @@ const files = {
   command: agentRoutes.plan.defaultOperation,
   families: planFiles,
 } as const;
-export const planPlugin = agentWorkspace({ source, outcome: PlannerOutcome, files });
+export const planPlugin = agentWorkspace({
+  source,
+  outcome: PlannerOutcome,
+  files,
+  launch: planLaunch,
+});

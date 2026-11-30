@@ -1,0 +1,47 @@
+{
+  "status": "proposed; not applied; no approval asserted",
+  "baseline": "75ef3e840264ded9689046a41cce37d2facc0712",
+  "patchSha256": "5d2083c5c7a4b71212897c385772fe7fe2225d44ff690358163fefd3433bb7b6",
+  "changes": [
+    {
+      "path": ".arc/architecture/accepted-limits.md",
+      "before": "4b11e5e069b19dc1ab36eb2baecc84962d1b3bccef1d571caf3d9cc5709936e8",
+      "after": "cec9bec4aa7b22d8e59e066948d6c724f146c568d5d689e051591bccf9ac0726"
+    },
+    {
+      "path": "docs/interface/arcnexus-project.md",
+      "before": "3576083bae5a4446adda961474204b37531bf2dad12ca1fced970bccb9331f37",
+      "after": "3cbfd385f2a0b5c6175b073fb1dfabc94f8611d35910b30fc67ad1924fbbdac3"
+    },
+    {
+      "path": "docs/interface/registry.yaml",
+      "before": "1980eb379824aa1f1871d508c087239354cb39d1fc2e9a5aa65e79b4d981666c",
+      "after": "6e67003cac23f1b3aad01c14c5aafb6144a1a847d2f2e6b787eb708828954c4e"
+    },
+    {
+      "path": "packages/commands/contract.md",
+      "before": "285ac50786406230f1e094d2f52af8a6052950cafb9e213e49ba6704958b8deb",
+      "after": "f06d6137a1269cf2ee914311fc49afa6340f7a585ac1702217ce04fe318947d5"
+    },
+    {
+      "path": "packages/coordination/contract.md",
+      "before": "7031264e3f98e2e6267e82deb8a500c052d917b92cb58830e08d07cca7879755",
+      "after": "ee1b670b2854363fd32710c00c81f23951e08d01f3227e0da675ca6c5c07e2b6"
+    },
+    {
+      "path": "packages/delivery/contract.md",
+      "before": "7ebf668802da09518c77b00239ea2f789d7a5aafc0c7c38d0aee2137fb1d342c",
+      "after": "e674c7d5e34fbde93b7cdfda0ddd4915409c5401845c2e247288937a3528a38f"
+    },
+    {
+      "path": "packages/execution/contract.md",
+      "before": "7c5045440e70e5dfd261f94a71f4904b34198ae4977ca77bd3ed0a1018599af2",
+      "after": "67c07874a3fd0aa6e38cbee437d189f9f6bb9f1c1a6c821a7305e31f1c6be66c"
+    },
+    {
+      "path": "packages/workflow/contract.md",
+      "before": "e53f408fc70b9a7d17ebb78ba2841bed1986e72e3a3958e11ec3afb2cee77abe",
+      "after": "6bea7fd6aa4ddb3b4c4ecb7c6c542f52c8a5d771a1b5cf25bd4cab7ce65c8182"
+    }
+  ]
+}
