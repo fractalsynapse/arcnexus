@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { verifyDialogExpansion } from '../fixtures/browser-dialog.js';
+import { verifyDialogExpansion, verifyPendingAnswer } from '../fixtures/browser-dialog.js';
 import test from 'node:test';
 import type { Locator, Page, Route } from 'playwright';
 import { chooseOption } from '../fixtures/browser-select.js';
@@ -79,7 +79,7 @@ async function answerTimelineQuestion(page: Page, trigger: Locator) {
   await dialog.getByRole('button', { name: 'Close' }).click();
   await page.getByRole('tab', { name: 'Timeline' }).click();
   await trigger.press('Enter');
-  await dialog.getByRole('button', { name: 'Send answer' }).press('Enter');
+  await verifyPendingAnswer(dialog, trigger, testAnswer);
   await dialog.waitFor({ state: 'hidden' });
   const summary = page.locator('.arc-run-card[data-run-role="human"] summary');
   await summary.filter({ hasText: 'Answered' }).waitFor();

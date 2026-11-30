@@ -12,3 +12,33 @@ export async function verifyDialogExpansion(dialog: Locator) {
   await dialog.getByRole('button', { name: 'Collapse dialog', exact: true }).click();
   assert.equal((await dialog.boundingBox())?.width, original?.width);
 }
+
+/** Reopening a question while its answer is in flight preserves its draft and submission. */
+export async function verifyPendingAnswer(dialog: Locator, trigger: Locator, answer: string) {
+  const page = dialog.page();
+  let release = () => {};
+  let received = () => {};
+  const request = new Promise<void>((resolve) => {
+    received = resolve;
+  });
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/commands/*/answer', async (route) => {
+    received();
+    await pending;
+    await route.fallback();
+  });
+  const send = dialog.getByRole('button', { name: 'Send answer' });
+  try {
+    await send.press('Enter');
+    await request;
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    await trigger.click();
+    assert.equal(await dialog.getByLabel('Answer').inputValue(), answer);
+    assert.equal(await send.isDisabled(), true, 'The same gate already has a pending answer');
+  } finally {
+    release();
+  }
+}

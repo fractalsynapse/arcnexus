@@ -17,6 +17,7 @@ export function useProposalDraft(identity: string, initialSelection: readonly st
   }));
   return {
     ...value,
+    identity,
     clear,
     setFeedback: (feedback: string) => update((current) => ({ ...current, feedback })),
     edit(key: string, content: string, original: string) {

@@ -43,7 +43,12 @@ function ProposalDecision({
   draft: ProposalDraftState;
   decision: ProposalDecisionOptions;
 }) {
-  const { pending, error, submit } = useGateSubmission(decision.send, draft.clear, failedReview);
+  const { pending, error, submit } = useGateSubmission(
+    draft.identity,
+    decision.send,
+    draft.clear,
+    failedReview,
+  );
   return h(
     'div',
     { className: 'arc-proposal-decision' },

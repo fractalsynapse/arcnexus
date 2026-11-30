@@ -39,7 +39,7 @@ const failedAnswer = 'The answer could not be submitted.';
 
 function AnswerForm({ question, identity, send }: Pick<Props, 'question' | 'identity' | 'send'>) {
   const draft = useAnswerDraft(identity, () => '');
-  const { pending, error, submit } = useGateSubmission(send, draft.clear, failedAnswer);
+  const { pending, error, submit } = useGateSubmission(identity, send, draft.clear, failedAnswer);
   const complete = (event: SubmitEvent) => {
     event.preventDefault();
     if (draft.value.trim()) submit(draft.value);
