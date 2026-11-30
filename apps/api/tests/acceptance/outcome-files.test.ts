@@ -92,7 +92,13 @@ async function seedDelivery(
     execFileSync('git', args, { cwd: directory, encoding: 'utf8' }).trim();
   const captured = git('rev-parse', 'HEAD');
   await append(repository, execution, 12, 'prior publication', {
-    publication: { head: captured, parent: captured },
+    publication: {
+      head: captured,
+      parent: captured,
+      branch: '12-outcome-files',
+      target: 'staging',
+      issue: '12',
+    },
   });
   const baseRevision = commitChange(git, join(directory, path), upstreamGoal, 'Upstream');
   const content = upstreamGoal.replace('Upstream goal', 'Delivered goal');
