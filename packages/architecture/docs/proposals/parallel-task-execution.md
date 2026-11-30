@@ -1,11 +1,9 @@
 # Run independent hosted tasks concurrently
 
-**Pending exact approval.** The [patch](parallel-task-execution.patch) and
-[digest manifest](parallel-task-execution.json) contain the proposed changes to
-Project, Coordination, Direction, Execution, Workflow, Commands, Delivery, CLI,
-and the accepted writer limit. The approval must name the patch and delegate application.
-The Architecture registry builder generates the exact digest and history changes.
-Its approval annotations are conditional on the recorded human decision.
+**Approved and applied.** The architect approved `50c7b5b5` and authorized
+Codex to apply its exact bytes. The [patch](parallel-task-execution.patch)
+and [digest manifest](parallel-task-execution.json) identify the approved
+baseline, locked files and registry changes.
 
 ## Execution and delivery
 
@@ -71,9 +69,20 @@ registered displays. Plain React components, hooks and resource helpers stay
 within those plugins. The trusted browser entry chooses the installed features
 and supplies the current navigation manifest.
 
-The remaining parallel seam is the command transport. Current hosted
-snapshots expose one receipt per project, and journal notifications are
-project-wide. Execution-specific receipt reads and subscriptions should enter
-the shared browser command binding once, with feature plugins supplying their
-own projections. Run and Release can reuse the UI without creating a second
-command transport or another journal.
+Run uses the same agent workspace plugin registration and panel projections.
+Receipt-specific reads and subscriptions enter through the shared command
+binding. Project and receipt identity still gate every mutation.
+
+## Deployment and verification
+
+Drain and stop existing Hosts before applying the PostgreSQL migration. Run
+the existing DB setup command with the runtime role credentials so the gateways
+and Host receive their staging-fence grants. Start updated launchers with one independently authenticated Codex home per
+concurrent slot. The launcher mounts a distinct worktree and state directory
+for each assigned receipt and preserves them for recovery.
+
+Staging writes require a provider mechanism that protects both the reviewed
+PR head and reviewed staging base at merge time. The currently configured
+GitHub adapter surfaces a hold when it cannot supply that guarantee. An
+unresolved staging effect retains its receipt and takes priority over later
+staging attempts until it is reconciled.

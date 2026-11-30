@@ -80,3 +80,22 @@ for private managed reads. Run the launcher under a service manager with
 restart on failure. A closed or failed assignment stream exits nonzero so
 the service can reconnect and reread the pending assignment. API, Web and
 launcher stream logs share a connection ID and omit stream contents and secrets.
+
+## Independent hosted tasks
+
+An assignment notice for an explicit hosted task pins a durable request as well
+as its revision. Its Host claims only that request and releases the Worker on
+completion or a retained answer gate. Standalone and project-exclusive
+workflows retain their existing serial admission.
+
+To contribute parallel capacity, configure `parallelCredentials` in the local
+assignment as an array of independently authenticated private Codex homes.
+The launcher leases a home to one Host process at a time. Authenticate
+independent sessions directly in those homes and reserve them for the launcher.
+Without a separate pool, the launcher can use the existing private Codex home
+once it is authenticated directly and available. Drain a running legacy Host
+and remove its stopped container before reusing its home for pinned assignments. If a pinned Host stops before
+settlement, its home remains available for recovery of that exact receipt.
+Each independent request receives a private checkout and state path. The
+gateway evidence mount must include the project state root and its receipt
+subdirectories.

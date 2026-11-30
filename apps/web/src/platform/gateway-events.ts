@@ -1,4 +1,7 @@
-import { readServerEvents } from '../../../../packages/foundation/src/server-events.js';
+import {
+  readServerEvents,
+  serverEvent,
+} from '../../../../packages/foundation/src/server-events.js';
 import { gatewayConnected, gatewayUnavailable, retryableGatewayStatus } from '../gateway-status.js';
 import { GatewayFailure, type GatewayClient } from './gateway-client.js';
 
@@ -166,15 +169,13 @@ async function readInjectedStream(gateway: GatewayClient, path: string, stream: 
   if (!response.body || !response.headers.get('content-type')?.startsWith('text/event-stream'))
     return false;
   await readServerEvents(response.body, (frame) => {
-    const name = /^event: (.+)$/m.exec(frame)?.[1];
+    const { name, data, id } = serverEvent(frame);
     if (signal.aborted || !name) return;
     if (name === gatewayConnected || name === gatewayUnavailable) {
       connection(name === gatewayConnected);
       return;
     }
     if (!kinds(kind).includes(name)) return;
-    const data = /^data: (.+)$/m.exec(frame)?.[1];
-    const id = /^id: (.+)$/m.exec(frame)?.[1];
     if (data) {
       connection(true);
       receive(JSON.parse(data) as unknown, id, name);

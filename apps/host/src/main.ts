@@ -17,14 +17,18 @@ import { configureGitHub } from './github-binding.js';
 import { prepareCodexBinding } from './codex-binding.js';
 
 const path = z.string().refine(isAbsolute);
-const assignmentSchema = z.strictObject({
-  remote: z.string().regex(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\.git$/),
-  directory: path,
-  storage: path,
-  runtime: runtimeImageSchema,
-  githubAppId: z.string().min(1).optional(),
-  revision: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
-});
+const assignmentSchema = z
+  .strictObject({
+    remote: z.string().regex(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\.git$/),
+    directory: path,
+    storage: path,
+    runtime: runtimeImageSchema,
+    githubAppId: z.string().min(1).optional(),
+    request: z.uuid().optional(),
+    parallel: z.boolean().optional(),
+    revision: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
+  })
+  .refine(({ request, parallel }) => !parallel || request !== undefined);
 
 function assignedProject() {
   const file = process.env.ARC_HOST_ASSIGNMENT_FILE;
@@ -66,6 +70,7 @@ async function hostContext(assignment: ReturnType<typeof assignedProject>) {
       worker,
       runtime,
       connectionString,
+      ...(assignment.parallel && { request: assignment.request }),
       github: assignment.githubAppId ? configureGitHub(assignment.directory, remote) : undefined,
     }),
   );

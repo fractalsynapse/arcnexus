@@ -9,6 +9,7 @@ import {
   currentWorkflow,
   workflowAnswer,
   workflowReceipt,
+  workflowReceipts,
   workflowSelection,
   workflowSubmission,
 } from './browser.js';
@@ -33,17 +34,10 @@ async function caller(scope: DataScope, resolve: Resolve) {
 
 function operations(data: Data, requests: WorkflowRequests, resolve: Resolve) {
   return {
-    current: dataOperation(z.strictObject({}), currentWorkflow, async (scope) => {
-      const binding = await caller(scope, resolve);
-      return currentWorkflow.parse({
-        canSubmit: await data.allows(scope, resource, 'create'),
-        receipt: (await requests.current(binding)) ?? null,
-      });
-    }),
+    current: currentOperation(data, requests, resolve),
     create: submitOperation(requests, resolve),
-    read: dataOperation(workflowSelection, workflowReceipt, async (scope, { id }) =>
-      workflowReceipt.parse(await requests.read(await caller(scope, resolve), id)),
-    ),
+    ...receiptReads(requests, resolve),
+    retry: retryOperation(data, requests, resolve),
     cancel: dataOperation(workflowSelection, workflowReceipt, async (scope, { id }) =>
       workflowReceipt.parse(await requests.cancel(await caller(scope, resolve), id)),
     ),
@@ -54,6 +48,45 @@ function operations(data: Data, requests: WorkflowRequests, resolve: Resolve) {
       (scope) => data.allows(scope, resource, 'create'),
     ),
   };
+}
+
+function currentOperation(data: Data, requests: WorkflowRequests, resolve: Resolve) {
+  return dataOperation(z.strictObject({}), currentWorkflow, async (scope) => {
+    const binding = await caller(scope, resolve);
+    const canSubmit = await data.allows(scope, resource, 'create');
+    return currentWorkflow.parse({
+      canSubmit,
+      canSubmitTask: canSubmit && (await requests.acceptsIndependentTask(binding)),
+      receipt: (await requests.current(binding)) ?? null,
+    });
+  });
+}
+
+function receiptReads(requests: WorkflowRequests, resolve: Resolve) {
+  return {
+    list: dataOperation(z.strictObject({}), workflowReceipts, async (scope) =>
+      workflowReceipts.parse({ entries: await requests.list(await caller(scope, resolve)) }),
+    ),
+    read: dataOperation(workflowSelection, workflowReceipt, async (scope, { id }) =>
+      workflowReceipt.parse(await requests.read(await caller(scope, resolve), id)),
+    ),
+    execution: dataOperation(
+      z.strictObject({ execution: z.string().min(1) }),
+      workflowReceipt,
+      async (scope, { execution }) =>
+        workflowReceipt.parse(
+          await requests.readExecution(await caller(scope, resolve), execution),
+        ),
+    ),
+  };
+}
+
+function retryOperation(data: Data, requests: WorkflowRequests, resolve: Resolve) {
+  return dataOperation(workflowSelection, workflowReceipt, async (scope, { id }) => {
+    if (!(await data.allows(scope, resource, 'create')))
+      throw new Error('Data operation not authorized');
+    return workflowReceipt.parse(await requests.retryIntegration(await caller(scope, resolve), id));
+  });
 }
 
 function answerOperation(requests: WorkflowRequests, resolve: Resolve) {
@@ -73,14 +106,16 @@ function answerOperation(requests: WorkflowRequests, resolve: Resolve) {
 function submitOperation(requests: WorkflowRequests, resolve: Resolve) {
   return dataOperation(workflowSubmission, workflowReceipt, async (scope, input) => {
     const binding = await caller(scope, resolve);
-    const { request } = input;
+    const { request, id } = input;
+    const retained = await requests.replay(binding, id, request);
+    if (retained) return workflowReceipt.parse(retained);
     const draft =
       request.command === 'task_plan'
         ? request.draft
         : request.command === 'architecture_update'
           ? (request.draft ?? request.documentation)
           : undefined;
-    const revision = await submissionRevision(binding, request.command);
+    const revision = await submissionRevision(binding, request);
     if (draft && draft.revision !== revision)
       throw new Error('Refresh the project before submitting an edit from a different revision');
     const directories =
@@ -93,13 +128,17 @@ function submitOperation(requests: WorkflowRequests, resolve: Resolve) {
   });
 }
 
-/** Capture the current verified staging head when starting fresh Plan and Architect work. */
+/** Capture the current verified staging head when starting fresh Plan, Architect, and independent task work. */
 async function submissionRevision(
   binding: NonNullable<Awaited<ReturnType<Resolve>>>,
-  command: z.output<typeof workflowSubmission>['request']['command'],
+  request: z.output<typeof workflowSubmission>['request'],
 ) {
-  if (!binding.stagingHead || (command !== 'task_plan' && command !== 'architecture_update'))
-    return binding.revision;
+  const { command } = request;
+  const needsHead =
+    command === 'task_plan' ||
+    command === 'architecture_update' ||
+    (command === 'task_run' && request.goal !== undefined);
+  if (!binding.stagingHead || !needsHead) return binding.revision;
   const revision = await binding.stagingHead(binding.revision);
   if (!revision) throw new Error('Unable to verify the project staging revision');
   return revision;

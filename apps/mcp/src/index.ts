@@ -20,10 +20,25 @@ const tools: Record<string, { resource: string; operation: string; description: 
     operation: 'current',
     description: 'Find your active workflow or most recent retained command receipt.',
   },
+  list_workflows: {
+    resource: 'workflow-requests',
+    operation: 'list',
+    description: 'List your independent and retained workflow receipts.',
+  },
+  retry_workflow_integration: {
+    resource: 'workflow-requests',
+    operation: 'retry',
+    description: 'Resume reconciliation of an uncertain staging effect on the exact receipt.',
+  },
   read_workflow: {
     resource: 'workflow-requests',
     operation: 'read',
     description: 'Read the current state and execution identity of your submitted request.',
+  },
+  read_workflow_execution: {
+    resource: 'workflow-requests',
+    operation: 'execution',
+    description: 'Resolve the authorized receipt for an exact retained execution.',
   },
   cancel_workflow: {
     resource: 'workflow-requests',

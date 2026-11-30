@@ -70,6 +70,22 @@ class PlatformCommands implements WebCommands {
   resumeArchitect = (execution: string, id: string) =>
     this.mutate(architectureResumePath(execution), { id });
 
+  /** Bind actions to the explicitly selected receipt rather than today's latest result. */
+  receiptActions = (receipt: string) => ({
+    answer: (key: string, answer: string) => {
+      const prefix = receipt + '/';
+      if (!key.startsWith(prefix))
+        return Promise.reject(new Error('This question belongs to another task.'));
+      return this.mutate(
+        '/' + prefix + 'answer',
+        { gate: key.slice(prefix.length), answer },
+        receipt,
+      );
+    },
+    cancel: () => this.mutate('/' + receipt + '/cancel', undefined, receipt),
+    retry: () => this.mutate('/' + receipt + '/retry', undefined, receipt),
+  });
+
   /** Start one refinement round, matching the foreground default. */
   refine = () => this.submitWorkflow({ command: 'refine', rounds: '1' });
 
@@ -78,14 +94,14 @@ class PlatformCommands implements WebCommands {
     const receipt = this.current?.receipt;
     if (!receipt?.gate || this.snapshot.gate?.key !== key)
       throw new Error('This question is no longer open.');
-    await this.mutate('/' + receipt.id + '/answer', { gate: receipt.gate.id, answer });
+    await this.receiptActions(receipt.id).answer(key, answer);
   }
 
   /** Cancel the same receipt the dock rendered. */
   async cancel(request: string) {
     if (this.current?.receipt?.id !== request || !this.snapshot.canCancel)
       throw new Error('This run is no longer active.');
-    await this.mutate('/' + request + '/cancel');
+    await this.receiptActions(request).cancel();
   }
 
   /** Keep the submission UUID stable if the result was lost and the user retries. */
@@ -95,6 +111,8 @@ class PlatformCommands implements WebCommands {
     const allowed = launch ? supported.includes(launch.operation) : request.command === 'refine';
     if (!supported.length || !allowed)
       throw new Error('Commands are unavailable for this project.');
+    if (this.snapshot.canCancel && request.command === 'task_run' && request.goal === undefined)
+      throw new Error('Enter a task goal to run alongside an active execution.');
     const fingerprint = JSON.stringify(request);
     if (this.submission?.fingerprint !== fingerprint)
       this.submission = { id: crypto.randomUUID(), fingerprint };
@@ -147,14 +165,17 @@ class PlatformCommands implements WebCommands {
   }
 
   /** Post to the captured scope and keep a newer streamed receipt if it already arrived. */
-  private async mutate(path: string, input?: object) {
+  private async mutate(path: string, input?: object, receipt?: string) {
     const scope = this.connection;
     if (!scope) throw new Error('Select an active project.');
     const previous = this.current?.receipt?.id;
     const updates = scope.updates;
     const response = await this.post(scope, path, input);
     if (this.connection !== scope || !this.current) return;
+    // Versioned receipts arrive on the authoritative current stream. Its active selection may rotate.
+    if (response.version) return;
     const current = this.current.receipt?.id;
+    if (receipt && (response.id !== receipt || current !== receipt)) return;
     if (current !== previous || (scope.updates !== updates && current === response.id)) return;
     this.receive(scope, { ...this.current, receipt: response });
   }
@@ -164,7 +185,14 @@ class PlatformCommands implements WebCommands {
     if (this.connection !== scope) return;
     const previous = this.current?.receipt;
     const next = value.receipt;
-    const outdated = !!previous && (!next || scope.superseded.has(next.id));
+    const outdated =
+      !!previous &&
+      (!next ||
+        (!next.version && scope.superseded.has(next.id)) ||
+        (previous.id === next.id &&
+          !!previous.version &&
+          !!next.version &&
+          BigInt(next.version) < BigInt(previous.version)));
     const receipt = outdated ? previous : next;
     if (!outdated) {
       if (previous && previous.id !== receipt?.id) scope.superseded.add(previous.id);

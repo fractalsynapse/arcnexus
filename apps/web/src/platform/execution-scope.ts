@@ -9,11 +9,14 @@ import {
 } from 'react';
 import { type ExecutionReference } from '../../../../packages/coordination/src/execution-resources.js';
 import { useWorkspaceRoute, type CommandState } from '../../../../packages/ui/src/index.js';
+import { commandStatus, waitingGate } from './command-stream.js';
+import { useExecutionReceipt } from './execution-receipt.js';
 import { useResource } from './resource.js';
 import type { Project } from './session.js';
 import { useLinkedProject } from './linked-project.js';
 import { executionAddress, executionPath, executionRoute } from './execution-route.js';
 import { useExecutionChanges } from './execution-changes.js';
+import { useTimeline } from './use-timeline.js';
 import type { AgentRunSource } from './agent-run-source.js';
 
 import type { WebCommands } from '../plugins/command-binding-plugin.js';
@@ -82,15 +85,55 @@ function useExecutionSelection(props: ExecutionSelectionProps) {
   const { updates, refresh, history } = useExecutionHistory(notice, collection, selectedCommand);
   const entries = history.value?.entries;
   const view = selectExecution(collection, selectedCommand, entries, selected);
+  const exact = useExactExecution(source.exactReceipt, props.root, view);
   return {
     ...props,
     label,
     history,
     entries,
     ...view,
-    live: selectedCommand?.execution === view.execution ? selectedCommand : undefined,
+    ...scopedCommand(binding, view, selectedCommand, exact.receipt),
+    timeline: exact.timeline,
     updates,
-    refresh: view.active ? refresh : (view.recorded?.updatedAt ?? undefined),
+    refresh: exact.refresh ?? (view.active ? refresh : (view.recorded?.updatedAt ?? undefined)),
+  };
+}
+
+function useExactExecution(
+  exact: boolean | undefined,
+  root: string | undefined,
+  { execution, events }: ReturnType<typeof selectExecution>,
+) {
+  const receipt = useExecutionReceipt(exact ? root : undefined, execution);
+  const path = exact && events ? events + '/events' : undefined;
+  const timeline = useTimeline(path, true);
+  const refresh = exact
+    ? [receipt?.version, timeline.frames.at(-1)?.sequence].join(':')
+    : undefined;
+  return { receipt, timeline: path ? timeline : undefined, refresh };
+}
+
+function scopedCommand(
+  binding: WebCommands,
+  view: ReturnType<typeof selectExecution>,
+  selected?: CommandState,
+  receipt?: ReturnType<typeof useExecutionReceipt>,
+) {
+  const live = receipt
+    ? {
+        status: commandStatus(receipt, false),
+        gate: waitingGate(receipt, true),
+        execution: receipt.execution ?? undefined,
+        supported: [],
+      }
+    : selected?.execution === view.execution
+      ? selected
+      : undefined;
+  return {
+    live,
+    receipt,
+    exact: receipt && binding.receiptActions?.(receipt.id),
+    active: receipt ? receipt.state !== 'finished' : view.active,
   };
 }
 

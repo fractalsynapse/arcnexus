@@ -14,6 +14,7 @@ export class PublicationProvider {
   unavailable = false;
   branchUnavailable = false;
   moveDuringVerify = false;
+  onVerify?: () => void;
 
   /** Bind only external operations while real task services retain their own records. */
   constructor(
@@ -27,6 +28,15 @@ export class PublicationProvider {
       'merge',
       async (url: string, head: string, issue: string) => this.merge(url, head, issue),
     );
+  }
+
+  /** Expose a fake provider that enforces both integration identities atomically. */
+  enableExactMerge() {
+    const mergeExact = async (url: string, head: string, issue: string, expected: string) => {
+      assert.equal(this.fixture.git('rev-parse', 'staging'), expected);
+      return { kind: 'merged' as const, commit: this.merge(url, head, issue) };
+    };
+    Object.assign(this.fixture.provider, { mergeExact });
   }
 
   /** Observe complete upstream identities before any missing effect can be retried. */
@@ -48,13 +58,18 @@ export class PublicationProvider {
       this.calls.push('verify ' + head);
       assert.equal(url, this.pull?.url);
       assert.equal(head, this.pull?.head);
+      this.onVerify?.();
       if (this.moveDuringVerify) this.fixture.advance('later.txt', 'later staging work\n');
     });
-    mock.method(this.fixture.provider, 'confirm', async (commit: string, tree: string) => {
-      this.calls.push('confirm ' + commit);
-      assert.equal(this.fixture.git('rev-parse', commit + '^{tree}'), tree);
-      assert.equal(this.fixture.git('merge-base', commit, 'staging'), commit);
-    });
+    mock.method(this.fixture.provider, 'confirm', this.confirm.bind(this));
+  }
+
+  /** Verify the fixture merge independently from the modeled provider effect. */
+  private confirm(commit: string, tree: string, _target: string, parent?: string) {
+    this.calls.push('confirm ' + commit);
+    assert.equal(this.fixture.git('rev-parse', commit + '^{tree}'), tree);
+    assert.equal(this.fixture.git('merge-base', commit, 'staging'), commit);
+    if (parent) assert.equal(this.fixture.git('rev-parse', commit + '^'), parent);
   }
 
   /** Preserve an unavailable branch lookup as distinct from a successful PR observation. */

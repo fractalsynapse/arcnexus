@@ -11,6 +11,10 @@ export async function serveHostedRequests(
   assignment: Assignment,
   signal: AbortSignal,
 ) {
+  if (assignment.request) {
+    await runHostedRequest(requests, commands, assignment, signal);
+    return;
+  }
   const notifications = await requests.watch(assignment.remote, signal);
   try {
     while (!signal.aborted) {

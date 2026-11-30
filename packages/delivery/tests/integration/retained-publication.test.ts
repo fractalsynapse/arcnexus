@@ -150,6 +150,163 @@ test('another staging movement during recovered provider verification prevents m
   assert.equal(provider.opened, 1);
 });
 
+test('DE-18: GitHub without a protected exact-base merge retains the verified PR as blocked', async (t) => {
+  const fixture = new PreparedRecoveryFixture(t);
+  const provider = new PublicationProvider(fixture, t);
+  const lease = withIntegrationLease(fixture);
+  await prepared(fixture);
+  const result = await fixture.run();
+  assert(
+    result.kind === 'blocked' && /exact reviewed staging base/.test(result.reason),
+    JSON.stringify(result),
+  );
+  assert.equal(result.resume, 'staging');
+  assert(result.evidence.some((path) => path.endsWith('publication-provider-failure.log')));
+  assert.equal(provider.pull?.state, 'open');
+  assert.equal(provider.opened, 1);
+  assert.deepEqual(lease(), { begun: 0, pending: false });
+  assert(!provider.calls.some((call) => call.startsWith('merge ')));
+  provider.enableExactMerge();
+  assert.equal((await fixture.run()).kind, 'merged');
+  assert.equal(provider.opened, 1);
+  assert.equal(fixture.issues, 1);
+});
+
+for (const lostPush of [false, true]) {
+  test(`DE-18: same hosted task reassembles the retained PR after staging moves (lost push: ${lostPush})`, async (t) => {
+    const fixture = new PreparedRecoveryFixture(t, true);
+    const provider = new PublicationProvider(fixture, t);
+    provider.enableExactMerge();
+    const lease = withIntegrationLease(fixture);
+    const original = await prepared(fixture);
+    let staging: string | undefined;
+    provider.onVerify = () => {
+      if (staging) return;
+      staging = fixture.advanceImplementation();
+      if (lostPush) provider.lose = 'push';
+    };
+    const first = await fixture.run();
+    const result = lostPush ? await resumeCheckpointPush(fixture, provider, first) : first;
+    assert(result.kind === 'merged' && staging, JSON.stringify(result));
+    assert.equal(provider.opened, 1);
+    assert.deepEqual(lease(), { begun: 1, pending: false });
+    assert.equal(fixture.reviews.length, 2);
+    exactFreshAcceptance(fixture, result.commit, staging);
+    preserved(fixture, original);
+  });
+}
+
+/** Recheck that recovery observes the same issue checkpoint and does not repeat the successful push. */
+async function resumeCheckpointPush(
+  fixture: PreparedRecoveryFixture,
+  provider: PublicationProvider,
+  first: Awaited<ReturnType<PreparedRecoveryFixture['run']>>,
+) {
+  assert(
+    first.kind === 'blocked' && /Lost push acknowledgment/.test(first.reason),
+    JSON.stringify(first),
+  );
+  const checkpoint = provider.head;
+  assert(checkpoint);
+  const result = await fixture.run();
+  assert.equal(provider.calls.filter((call) => call === 'push ' + checkpoint).length, 1);
+  return result;
+}
+
+for (const scenario of ['conflict', 'owner-check', 'unchanged'] as const) {
+  test(`DE-18: accountable staging repair for ${scenario} preserves the original publication`, async (t) => {
+    const fixture = new PreparedRecoveryFixture(t, scenario === 'owner-check' ? 'staging' : true);
+    const provider = new PublicationProvider(fixture, t);
+    provider.enableExactMerge();
+    const lease = withIntegrationLease(fixture);
+    await prepared(fixture);
+    const sibling = 'Sibling checked bytes\n';
+    let staging: string | undefined;
+    fixture.stagingSteward = (task) => {
+      if (scenario !== 'unchanged')
+        fixture.repairCheckedFile(task, checked + sibling + 'owner repaired\n');
+    };
+    provider.onVerify = () => {
+      staging ??=
+        scenario === 'owner-check'
+          ? fixture.advanceImplementation()
+          : fixture.advanceImplementation('checked.txt', sibling);
+    };
+    const result = await fixture.run();
+    assert.equal(provider.opened, 1);
+    assert.equal(fixture.issues, 1);
+    assert.equal(fixture.stagingFindings.length, 1, JSON.stringify(result));
+    assertStagingRepair(result, fixture, lease(), scenario, staging, sibling);
+  });
+}
+
+function assertStagingRepair(
+  result: Awaited<ReturnType<PreparedRecoveryFixture['run']>>,
+  fixture: PreparedRecoveryFixture,
+  lease: { begun: number; pending: boolean },
+  scenario: string,
+  staging: string | undefined,
+  sibling: string,
+) {
+  if (scenario === 'unchanged') {
+    assert.equal(result.kind, 'blocked', JSON.stringify(result));
+    assert.deepEqual(lease, { begun: 0, pending: false });
+    return;
+  }
+  assert(result.kind === 'merged' && staging, JSON.stringify(result));
+  assert.equal(fixture.git('rev-parse', result.commit + '^'), staging);
+  assert.equal(
+    fixture.git('show', result.commit + ':checked.txt'),
+    (checked + sibling + 'owner repaired').trim(),
+  );
+  assert.deepEqual(lease, { begun: 1, pending: false });
+}
+
+function withIntegrationLease(fixture: PreparedRecoveryFixture) {
+  let pending = false;
+  let begun = 0;
+  fixture.withIntegrationLease = (run) =>
+    run({
+      pending,
+      async begin() {
+        pending = true;
+        begun++;
+      },
+      async resolved() {
+        pending = false;
+      },
+    });
+  return () => ({ pending, begun });
+}
+
+/** Prove that the same run assessed new bytes and integrated with the newer exact parent. */
+function exactFreshAcceptance(fixture: PreparedRecoveryFixture, commit: string, staging: string) {
+  const history = fixture.observed.at(-1)! as Array<
+    AcceptanceEvent & {
+      scope?: { owner: string; activity: string };
+      check?: { id: string; status: number; log: string };
+      stagingPreparation?: { revision: string };
+    }
+  >;
+  const refresh = history.findLastIndex((event) => event.stagingPreparation?.revision === staging);
+  assert(refresh >= 0);
+  for (const events of [history.slice(0, refresh), history.slice(refresh + 1)]) {
+    const owner = events.findLast((event) => event.scope?.owner === 'work')?.check;
+    assert(owner?.status === 0 && owner.id === 'fixture-check');
+  }
+  const accepted = history.flatMap(({ verdict }) =>
+    verdict?.kind === 'accepted' ? [verdict] : [],
+  );
+  assert.equal(accepted.length, 2);
+  assert.notEqual(accepted[0]?.candidate, accepted[1]?.candidate);
+  assert.equal(
+    history.findLast((event) => event.verification)?.verification?.identity.base,
+    staging,
+  );
+  assert.equal(fixture.git('rev-parse', commit + '^'), staging);
+  assert.equal(fixture.git('show', commit + ':staging.txt'), 'independent staging contribution');
+}
+
 /** Reject duplicate publication, missing fresh review and publication of the wrong tree or parent. */
 function recoveredMerge(
   fixture: PreparedRecoveryFixture,

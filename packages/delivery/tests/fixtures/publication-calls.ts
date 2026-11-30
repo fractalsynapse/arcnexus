@@ -1,0 +1,43 @@
+import type { PublishedPull } from '../../../collaboration/src/index.js';
+import type { Publication } from '../../src/index.js';
+
+export const accepted: Publication = {
+  target: 'staging',
+  branch: '10-task',
+  head: 'accepted-head',
+  issue: '10',
+  candidate: 'tree',
+  parent: 'reviewed-base',
+};
+export const url = 'https://github.com/example/target/pull/20';
+
+/** Record the exact provider calls without access to live GitHub. */
+export function fixture(pull?: PublishedPull, remoteBranch?: string) {
+  const calls: string[] = [];
+  const effect =
+    <T>(name: string, output: T) =>
+    async () => {
+      calls.push(name);
+      return output;
+    };
+  const provider = {
+    publication: effect('observe PR', pull),
+    async remoteHead(branch: string) {
+      calls.push(`observe ${branch}`);
+      return branch === 'staging' ? accepted.parent : remoteBranch;
+    },
+    push: effect('push', undefined),
+    pull: effect('open', url),
+    verify: effect('verify', undefined),
+    merge: effect('merge', 'integrated'),
+    confirm: effect('confirm', undefined),
+  };
+  return {
+    calls,
+    provider,
+    worktree: '/fixture/worktree',
+    goal: 'Deliver the goal',
+    validateLocal: () => calls.push('validate'),
+    record() {},
+  };
+}

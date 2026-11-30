@@ -12,19 +12,18 @@ import {
   type RevisionFeedback,
   type StandingGoalEvidence,
 } from '../../direction/src/index.js';
-import type { Candidate, Verdict } from '../../verification/src/index.js';
-import { PublicationCheckFailure } from '../../delivery/src/index.js';
+import type { Candidate } from '../../verification/src/index.js';
+import { TaskPublication } from './task-publication.js';
 import { activityRepair, replayableActivity, supplierRequestRepair } from './activity-repair.js';
 import {
   assessCandidate,
-  deliverAcceptedCandidate,
   plannerCorrection,
   requestPlan,
   prepareTaskWorkspace,
   answerTaskQuestion,
   reviewKey,
 } from './assembly.js';
-import { stopped, type Interrupted } from './services.js';
+import { StagingRepairRequired, stopped, type Interrupted } from './services.js';
 import { reviewedHold, supersededReviewedHold } from './reviewed-hold.js';
 import type {
   ActivityCheckpoint,
@@ -43,7 +42,8 @@ export class TaskRun {
   readonly evidence: string[] = [];
   private plan?: Plan;
   private standing?: StandingGoalEvidence;
-  private publicationFailure?: PublicationCheckFailure;
+  private readonly publication: TaskPublication;
+  private stagingRepair?: string;
   private completed = 0;
   private readonly activityPositions = new Map<string, number>();
   private readonly rejectedReviews = new Set<string>();
@@ -55,11 +55,13 @@ export class TaskRun {
     private readonly observer: TaskObserver,
     private readonly signal: AbortSignal,
     private readonly input: TaskInput,
-  ) {}
+  ) {
+    this.publication = new TaskPublication(services, session, signal, this.report.bind(this));
+  }
 
   /** Execute accepted milestones, re-plan on feedback and publish only an accepted candidate. */
   async execute(): Promise<TaskOutcome> {
-    const resumed = await this.resumeDelivery();
+    const resumed = await this.publication.resume();
     if (resumed) return resumed;
     const setup = await this.prepare();
     if (setup) return setup;
@@ -77,21 +79,6 @@ export class TaskRun {
     }
   }
 
-  /** Observe retained publication first and return failed checks to normal preparation. */
-  private async resumeDelivery() {
-    try {
-      return await this.services.delivery.resume?.(
-        this.session,
-        this.signal,
-        this.report.bind(this),
-      );
-    } catch (error) {
-      this.signal.throwIfAborted();
-      if (!(error instanceof PublicationCheckFailure)) throw error;
-      this.publicationFailure = error;
-    }
-  }
-
   /** Restore accepted work and establish the approved Architect checkpoint before planning. */
   private async prepare(): Promise<TaskOutcome | undefined> {
     const saved = this.session.history?.() ?? [];
@@ -105,7 +92,14 @@ export class TaskRun {
       if (planning) return planning;
     }
     if (!this.input.guide) await setup();
-    return this.restore();
+    const held = await this.restore();
+    if (held || this.plan!.milestones[this.completed]) return held;
+    try {
+      return await this.publication.restore();
+    } catch (error) {
+      if (!(error instanceof StagingRepairRequired)) throw error;
+      return this.repairStaging(error);
+    }
   }
 
   /** Give Direction the authored standing goal and measured staging context before admitting work. */
@@ -306,7 +300,11 @@ export class TaskRun {
       supplier = { milestone, request: reason };
     }
     this.plan = plan;
-    this.session.record(supplier ? { plan, supplier } : { plan });
+    this.session.record({
+      plan,
+      ...(supplier && { supplier }),
+      ...(this.stagingRepair && { stagingRepair: this.stagingRepair }),
+    });
   }
 
   /** Ask through the foreground observer and retain a blocked outcome if unanswered. */
@@ -420,36 +418,35 @@ export class TaskRun {
       phase: 'verification',
       message: 'Assembling the candidate for independent review',
     });
-    const { candidate, verdict } = await assessCandidate(
-      this.services,
-      this.session,
-      this.input,
-      plan,
-      this.signal,
-      this.rejectedReviews,
-    );
-    if (verdict.kind === 'blocked') return stopped('blocked', verdict.reason, verdict.evidence);
-    if (verdict.kind === 'rejected') return this.correct(candidate, verdict.findings);
-    return this.publish(candidate, verdict);
-  }
-
-  /** Reconcile provider facts before holding an unchanged publication finding. */
-  private async publish(candidate: Candidate, verdict: Extract<Verdict, { kind: 'accepted' }>) {
     try {
-      return await deliverAcceptedCandidate(
+      const { candidate, verdict } = await assessCandidate(
         this.services,
         this.session,
-        candidate,
-        verdict,
+        this.input,
+        plan,
         this.signal,
-        this.report.bind(this),
+        this.rejectedReviews,
       );
+      if (verdict.kind === 'blocked') return stopped('blocked', verdict.reason, verdict.evidence);
+      if (verdict.kind === 'rejected') return this.correct(candidate, verdict.findings);
+      return await this.publication.publish(candidate, verdict);
     } catch (error) {
-      this.signal.throwIfAborted();
-      if (!(error instanceof PublicationCheckFailure)) throw error;
-      if (this.publicationFailure?.identity === error.identity)
-        return stopped('blocked', error.message, error.evidence);
-      this.publicationFailure = error;
+      if (!(error instanceof StagingRepairRequired)) throw error;
+      return this.repairStaging(error);
+    }
+  }
+
+  /** Append one responsible correction for materially changed staging evidence. */
+  private async repairStaging(failure: StagingRepairRequired) {
+    const repeated = this.session
+      .history?.()
+      .some((event) => 'stagingRepair' in event && event.stagingRepair === failure.identity);
+    if (repeated) return stopped('blocked', failure.message, failure.evidence);
+    this.stagingRepair = failure.identity;
+    try {
+      return await this.revise({ kind: 'rejection', findings: failure.findings });
+    } finally {
+      this.stagingRepair = undefined;
     }
   }
 

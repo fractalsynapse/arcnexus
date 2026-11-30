@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Capture } from '../../../architecture/src/index.js';
-import { PublicationCheckFailure } from '../../../delivery/src/index.js';
+import { PublicationCheckFailure, StagingBaseMoved } from '../../../delivery/src/index.js';
 import { activities, type Milestone, type Plan } from '../../../direction/src/index.js';
 import { Workflow, type TaskEvent, type WorkflowServices } from '../../src/index.js';
 
@@ -39,6 +39,8 @@ class PublicationScenario implements WorkflowServices {
   private observed = false;
   recoverExternal = false;
   private recovered = false;
+  stale = false;
+  private refreshed = false;
 
   /** Select first publication, resumed publication or a genuine external hold. */
   constructor(
@@ -93,8 +95,17 @@ class PublicationScenario implements WorkflowServices {
       finish() {},
       close() {},
     }),
+    refreshStaging: async (_session, expected, observed) => {
+      assert.deepEqual([expected, observed], ['original-base', 'sibling-merge']);
+      this.calls.push('refresh staging');
+      this.refreshed = true;
+    },
     assemble: async () => ({
-      digest: this.corrected ? 'corrected-tree' : 'original-tree',
+      digest: this.refreshed
+        ? 'refreshed-tree'
+        : this.corrected
+          ? 'corrected-tree'
+          : 'original-tree',
       evidence: [],
     }),
   };
@@ -163,12 +174,17 @@ class PublicationScenario implements WorkflowServices {
   /** Keep one publication identity and expose only the corrected merge. */
   private async publish() {
     this.calls.push('publish');
-    if (!this.corrected && !this.recovered) this.fail();
+    if (this.stale) {
+      if (!this.refreshed) return this.fail();
+    } else if (!this.corrected && !this.recovered) {
+      this.fail();
+    }
     return { kind: 'merged' as const, commit: 'staging', evidence: ['same-pr'] };
   }
 
   /** Model the typed actual failure after Delivery retained its complete diagnostics. */
   private fail(): never {
+    if (this.stale) throw new StagingBaseMoved('staging', 'original-base', 'sibling-merge');
     this.observed = true;
     throw new PublicationCheckFailure(
       'Required check failed on the same PR',
@@ -227,3 +243,18 @@ test('a changed external gate is reconciled and succeeds without changing the ca
     'publish',
   ]);
 });
+
+for (const resumed of [false, true]) {
+  test('moved staging forces fresh independent review without replaying accepted work', async () => {
+    const scenario = new PublicationScenario(resumed);
+    scenario.stale = true;
+    const outcome = await scenario.run();
+    assert.deepEqual(outcome, { kind: 'merged', commit: 'staging', evidence: ['same-pr'] });
+    assert.deepEqual(scenario.calls, [
+      ...(resumed ? ['resume'] : ['original', 'review:original-tree', 'publish']),
+      'refresh staging',
+      'review:refreshed-tree',
+      'publish',
+    ]);
+  });
+}

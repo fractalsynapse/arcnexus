@@ -6,7 +6,7 @@ export interface RunViewScope {
   label: string;
   execution?: string;
   command?: CommandState;
-  binding: CommandBinding;
+  binding: Pick<CommandBinding, 'answer'>;
   active: boolean;
   path?: string;
   sequence?: string;

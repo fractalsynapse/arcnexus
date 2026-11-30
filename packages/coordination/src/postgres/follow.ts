@@ -39,13 +39,14 @@ export function postgresTimelineChanges(
   database.once('error', (error) => lifetime.abort(error));
   database.once('end', () => lifetime.abort());
   let listening: Promise<unknown> | undefined;
-  return async (scope, signal) => {
+  return async (scope, signal, selection) => {
     const remote = await resolve(scope);
     if (!remote) throw new Error('Project journal unavailable');
     const combined = AbortSignal.any([lifetime.signal, signal]);
     combined.throwIfAborted();
     await (listening ??= database.query('LISTEN ' + channel));
     combined.throwIfAborted();
-    return on(notifications, textDigest(remote), { signal: combined }) as AsyncIterator<void>;
+    const identity = selection?.execution ? remote + '/' + selection.execution : remote;
+    return on(notifications, textDigest(identity), { signal: combined }) as AsyncIterator<void>;
   };
 }

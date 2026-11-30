@@ -4,6 +4,8 @@
 
 ### Added
 
+- Admit independent hosted task goals in the same project with separate Host claims, execution workspaces, and receipt controls (#770).
+
 - Share a nested Timeline, handoff Flow, JSONL Audit export, and rooted Folder tree across Plan and Architect (#770).
 
 - Open a standard's linked Markdown in Architect File and submit exact edits through the owning steward's approval and delivery flow (#703).

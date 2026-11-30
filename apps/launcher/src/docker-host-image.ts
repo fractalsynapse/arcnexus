@@ -12,7 +12,16 @@ const executable = '/usr/bin/docker';
 
 /** Invoke the trusted local engine with explicit arguments and keep complete diagnostics. */
 export async function docker(...args: string[]) {
-  return (await run(executable, args, { encoding: 'utf8', maxBuffer: Infinity })).stdout;
+  return dockerCommand(args);
+}
+
+/** Observe a local Host's exit without tying it to the assignment stream's lifetime. */
+export async function waitForContainer(id: string, signal: AbortSignal) {
+  return (await dockerCommand(['wait', id], signal)).trim() === '0';
+}
+
+async function dockerCommand(args: string[], signal?: AbortSignal) {
+  return (await run(executable, args, { encoding: 'utf8', maxBuffer: Infinity, signal })).stdout;
 }
 
 interface Image {

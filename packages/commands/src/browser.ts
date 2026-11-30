@@ -15,6 +15,9 @@ export const workflowReceipt = z.strictObject({
     .strictObject({ id: z.string(), question: z.string(), review: workflowReview.optional() })
     .nullable(),
   outcome: z.unknown(),
+  version: z.string().regex(/^\d+$/).optional(),
+  parallel: z.boolean().optional(),
+  reconcilable: z.boolean().optional(),
 });
 
 export const workflowSubmission = workflowSelection.extend({ request: workflowRequest });
@@ -35,8 +38,11 @@ export const workflowAnswer = workflowSelection.extend({
 
 export const currentWorkflow = z.strictObject({
   canSubmit: z.boolean(),
+  canSubmitTask: z.boolean().optional(),
   receipt: workflowReceipt.nullable(),
 });
 
 export type CurrentWorkflow = z.output<typeof currentWorkflow>;
 export type Receipt = z.output<typeof workflowReceipt>;
+
+export const workflowReceipts = z.strictObject({ entries: z.array(workflowReceipt) });

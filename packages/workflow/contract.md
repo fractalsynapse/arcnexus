@@ -104,8 +104,8 @@ order for each requested round. The default count is one. Run captures the
 verified priority-ordered inventory after the first two phases and invokes the
 Director for every goal regardless of existing passing measures. Every new round
 reassesses guides and consumes prior results; no-change assessments remain valid.
-Use the existing Coordination store and one project writer across sequential
-phase and task sessions. A pending approval preserves the exact phase and proposal.
+Use the existing Coordination store and retain the project-exclusive reservation
+across sequential phase and task sessions. A pending approval preserves the exact phase and proposal.
 Restart resumes the same invocation and first unfinished position without duplicate
 issues, edits or PRs. Runtime updates may be adopted only at a recorded validated
 safe boundary, with uncertain effects reconciled before continuing. The same
@@ -113,6 +113,17 @@ lifecycle streams complete host/provider observations through Commands and recor
 timing and reported usage overall and per profile. Later Plan and Architect
 assessments consume these measurements to optimize useful outcomes, reliability
 and attributable cost without adding quantitative work limits.
+
+A hosted explicit single-task Run may overlap another independent hosted
+single-task Run under separate admitted scopes. Each runs the same Director,
+milestones, independent review and delivery lifecycle with its admitted inputs.
+Plan, Architect, unqualified inventory Run and refinement remain project-exclusive.
+A supplier, repair, approval pause or retry inside a run uses that execution's
+existing sequencing and retained history. Completing or cancelling one invocation
+cannot advance another. Workflow routes a stale staging basis or conflict back to
+the accountable owner and preserves the original accepted criteria and valid
+receipts. A changed assembled tree or staging basis requires fresh affected
+verification and an applicable independent verdict before publication.
 
 ## Project and task loops
 
@@ -134,7 +145,7 @@ separate [release boundary](../release/contract.md).
 | --- | --- |
 | WFL-1 | Commands submits a task, and Workflow invokes the Director, selected activities in plan order, the final Reviewer, and authorized host integration through their existing boundaries. |
 | WFL-2 | A supplier request or rejected verdict goes to Direction. The recorded revised plan controls what Workflow executes next. |
-| WFL-3 | A second goal cannot enter the same project lane. Cancellation retains progress and evidence through the existing Execution and Coordination services. |
+| WFL-3 | A competing goal cannot enter a standalone or exclusive lane, or acquire an active logical task identity. Cancellation retains progress and evidence for the addressed invocation through the existing Execution and Coordination services. |
 | WFL-4 | Inspecting an actor and activity creates no admitted task, workflow state or activation. |
 | WFL-5 | A correction that resolves a compiler error and exposes a different assertion failure returns the exact new finding to the accountable activity. Local rewinds remain within its milestone and preserve original ownership and acceptance without another Director call. |
 | WFL-6 | A repeated unchanged diagnostic with unchanged relevant inputs holds or explicitly escalates before another identical correction. Human approvals concern objectives and architecture. Unavailable external prerequisites retain named holds. |
@@ -147,3 +158,4 @@ separate [release boundary](../release/contract.md).
 | WFL-13 | A pending Architect review resumes after restart. Revision feedback produces a freshly reviewable batch within the same execution. Approval of that batch continues to the next authorized stage without a separate application confirmation. |
 | WFL-14 | The Architect approval and committed application occur before Director activates for assignments. Each affected steward receives a separate exact human approval. Its approved file commit precedes dependent work. Decline at the initial Architect gate creates no delivery issue or PR. |
 | WFL-15 | An approved multi-owner delivery retains one issue, branch, staging PR and Architect timeline across owner approvals, retries and restart. A later declined required batch holds integration and preserves earlier checkpoints. A failed required Architect check prevents independent review. |
+| WFL-16 | Explicit hosted task invocations can overlap and each retains its own ordered milestones, question handling, checkpoints, issue and staging PR. Inventory and refinement still preserve their sequential accepted order. |

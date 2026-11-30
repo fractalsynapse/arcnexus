@@ -44,7 +44,7 @@ function stopped(receipt: Receipt) {
   if (outcome.kind === 'round' && 'completed' in outcome && !outcome.completed) return 'Failed';
 }
 
-function status(receipt: Receipt | null, canSubmit: boolean): CommandState['status'] {
+export function commandStatus(receipt: Receipt | null, canSubmit: boolean): CommandState['status'] {
   if (receipt?.state === 'finished') return stopped(receipt) ?? 'Completed';
   if (receipt?.state === 'waiting') return 'Waiting';
   if (receipt?.state === 'queued' || receipt?.state === 'running') return 'Active';
@@ -52,7 +52,7 @@ function status(receipt: Receipt | null, canSubmit: boolean): CommandState['stat
 }
 
 export function dockState(
-  { receipt, canSubmit }: CurrentWorkflow,
+  { receipt, canSubmit, canSubmitTask }: CurrentWorkflow,
   scope: string,
   catalog: CommandCatalog,
 ): CommandState {
@@ -61,9 +61,11 @@ export function dockState(
   const operation = contribution?.operation;
   return {
     scope,
-    status: status(receipt, canSubmit),
+    status: commandStatus(receipt, canSubmit),
     requestId: receipt?.id,
-    supported: canSubmit && !busy ? catalog.supported : [],
+    supported: canSubmit
+      ? catalog.supported.filter((option) => !busy || (canSubmitTask && option === 'run'))
+      : [],
     canCancel: Boolean(busy),
     operation,
     command: operation
@@ -76,7 +78,7 @@ export function dockState(
   };
 }
 
-function waitingGate(receipt: Receipt | null, inTimeline?: boolean): CommandState['gate'] {
+export function waitingGate(receipt: Receipt | null, inTimeline?: boolean): CommandState['gate'] {
   if (receipt?.state !== 'waiting' || !receipt.gate) return;
   return { ...receipt.gate, key: receipt.id + '/' + receipt.gate.id, inTimeline };
 }

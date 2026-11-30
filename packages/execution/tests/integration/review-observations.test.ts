@@ -63,3 +63,28 @@ test('protected architecture writes invalidate earlier owner-check freshness', (
   assert.equal(observations[0]?.afterLastEdit, false);
   assert.equal(observations[0]?.candidate, undefined);
 });
+
+test('a prepared staging change keeps old owner checks historical until refreshed', () => {
+  const scope: StewardScope = { owner: 'execution', activity: 'testing' };
+  const check: CheckResult = {
+    id: 'owner-tests',
+    status: 0,
+    log: 'old.log',
+    command: 'npm',
+    args: ['test'],
+    cwd: '/repo',
+    durationMs: 1,
+  };
+  const candidate = { tree: 'new-tree', base: 'new-base' };
+  const operation = { id: check.id, name: 'Owner tests', category: 'test', network: false };
+  const observations = ownerReviewObservations(
+    [
+      { check, scope },
+      { stagingPreparation: { expected: 'previous-base', revision: candidate.base } },
+    ],
+    candidate,
+    { [check.id]: operation },
+  );
+  assert.deepEqual(observations, [{ check, scope, afterLastEdit: false }]);
+  assert.equal(ownerEvidenceDigest(observations, candidate.tree), undefined);
+});

@@ -44,6 +44,7 @@ export type WorkflowRequest = z.input<typeof workflowRequest>;
 type PlanRequest = Extract<WorkflowRequest, { command: 'task_plan' }>;
 type RetainedWorkflow = {
   invocation: string;
+  parallel?: boolean;
   documentationDirectories?: string[];
   continuation?: ArchitectureContinuation;
 };
@@ -62,9 +63,7 @@ export async function dispatchWorkflow(
     case 'task_plan':
       return dispatchPlan(commands, directory, selection, observer, signal, retained);
     case 'task_run':
-      return selection.goal === undefined
-        ? commands.runRound(directory, observer, signal)
-        : commands.runTask({ directory, goal: selection.goal }, observer, signal);
+      return dispatchTask(commands, directory, selection.goal, observer, signal, retained);
     case 'architecture_update':
       return commands.updateArchitecture(
         directory,
@@ -76,6 +75,19 @@ export async function dispatchWorkflow(
     case 'refine':
       return commands.refine(directory, selection.rounds, observer, signal);
   }
+}
+
+function dispatchTask(
+  commands: Context['commands'],
+  directory: string,
+  goal: string | undefined,
+  observer: TaskObserver,
+  signal: AbortSignal,
+  retained?: RetainedWorkflow,
+) {
+  if (goal === undefined) return commands.runRound(directory, observer, signal);
+  const scope = retained?.parallel ? 'hosted:' + retained.invocation : undefined;
+  return commands.runTask({ directory, goal, scope }, observer, signal);
 }
 
 function dispatchPlan(

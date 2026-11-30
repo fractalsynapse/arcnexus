@@ -8,9 +8,14 @@ import { Agent } from '../../../agent/src/index.js';
 import { GitHub } from '../../../collaboration/src/index.js';
 import { textDigest } from '../../../foundation/src/index.js';
 import { Coordination } from '../../../coordination/src/index.js';
-import { activities, track, type Plan } from '../../../direction/src/index.js';
+import { activities, track, type Plan, type Rejection } from '../../../direction/src/index.js';
 import { Workflow, type WorkflowServices } from '../../../workflow/src/index.js';
-import { Execution, hostTask, type HostTask } from '../../../execution/src/index.js';
+import {
+  Execution,
+  hostTask,
+  requireActivityVerification,
+  type HostTask,
+} from '../../../execution/src/index.js';
 import { RoundConsumptionFixture } from '../../../execution/tests/fixtures/round-consumption.js';
 import { verify } from '../../../verification/src/index.js';
 import { integrate, resume } from '../../src/index.js';
@@ -45,13 +50,19 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
   private head?: string;
   private interrupted = false;
   interruptNext = false;
+  withIntegrationLease?: HostTask['journal']['withStagingIntegration'];
   repairFailedCheck = false;
+  stagingSteward?: (task: HostTask) => void;
+  readonly stagingFindings: Rejection[][] = [];
   recoveryContinuation?: 'replay' | 'question';
 
   /** Commit explicit tools and ownership and bind an executable deterministic provider. */
-  constructor(private readonly context: TestContext) {
+  constructor(
+    private readonly context: TestContext,
+    verifyOwner: boolean | 'staging' = false,
+  ) {
     super(context);
-    this.configure();
+    this.configure(verifyOwner);
     const source = readFileSync(
       fileURLToPath(
         new URL('../../../execution/tests/fixtures/prepared-recovery-provider.js', import.meta.url),
@@ -80,6 +91,10 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
       agent: {
         execute: async (session, milestone) => {
           const task = hostTask(session);
+          if (milestone.id.startsWith('correct-staging-')) {
+            this.stagingSteward?.(task);
+            return { kind: 'completed', evidence: [] };
+          }
           if (milestone.id === 'correct-required-check') this.correctBaseline(task);
           return this.activate(task, agent);
         },
@@ -102,12 +117,36 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
         return { kind: 'plan', plan: recoveryPlan() };
       },
       revise: async (_session, plan, feedback) => {
-        assert(this.repairFailedCheck && feedback.kind === 'rejection');
-        assert(plan);
-        const correction = { ...plan.milestones[0]!, id: 'correct-required-check' };
+        assert(plan && feedback.kind === 'rejection');
+        const id = this.correctionId(feedback.findings);
+        const correction = { ...plan.milestones[0]!, id };
         return { kind: 'plan', plan: { ...plan, milestones: [...plan.milestones, correction] } };
       },
     };
+  }
+
+  /** Confirm the runtime routes the repair only to the fixture's accountable steward. */
+  private correctionId(findings: readonly Rejection[]) {
+    if (this.stagingSteward) {
+      assert(
+        findings.length &&
+          findings.every(
+            (finding) => finding.owner === 'work' && finding.criterion === criterion.id,
+          ),
+      );
+      this.stagingFindings.push([...findings]);
+      return 'correct-staging-' + this.stagingFindings.length;
+    }
+    assert(this.repairFailedCheck);
+    return 'correct-required-check';
+  }
+
+  /** Change checked bytes through the same editable boundary used by the real steward. */
+  repairCheckedFile(task: HostTask, content: string) {
+    const before = readFileSync(join(task.worktree!, 'checked.txt'), 'utf8');
+    task.edits('work', 'implementation', [
+      { path: 'checked.txt', expected: textDigest(before), content },
+    ]);
   }
 
   /** Retain each native source artifact once in the enclosing check log before temporary cleanup. */
@@ -166,6 +205,14 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
     return { oldBase, checkpoint, staging: this.git('rev-parse', 'HEAD') };
   }
 
+  /** Simulate an independent sibling landing implementation without changing guide authority. */
+  advanceImplementation(path = 'staging.txt', content = 'independent staging contribution\n') {
+    this.write(path, content);
+    this.git('add', path);
+    this.git('commit', '-m', 'Advance staging implementation');
+    return this.git('rev-parse', 'HEAD');
+  }
+
   /** Preserve production admission and preparation while isolating hosted transport. */
   private execution(execution: Execution): WorkflowServices['execution'] {
     return {
@@ -173,21 +220,36 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
         const task = await execution.admit(input, cancellation);
         assert(!('kind' in task), JSON.stringify(task));
         const admitted = hostTask(task);
-        this.tasks.push(admitted);
-        const close = admitted.close.bind(admitted);
-        this.context.mock.method(admitted, 'close', () => {
-          this.observed.push(admitted.observations());
-          close();
-        });
-        this.context.mock.method(admitted, 'provider', () => this.provider);
-        this.controlReviewer(admitted);
+        this.observeTask(admitted);
         return admitted;
       },
       prepare: (task, issue, cancellation) => execution.prepare(task, issue, cancellation),
+      refreshStaging: (task, expected, observed, cancellation) =>
+        execution.refreshStaging(task, expected, observed, cancellation),
       checkpoint: (task, activity, cancellation) =>
         execution.checkpoint(task, activity, cancellation),
       assemble: (task, cancellation) => execution.assemble(task, cancellation),
     };
+  }
+
+  /** Capture durable task state and substitute only external reviewer and integration holders. */
+  private observeTask(admitted: HostTask) {
+    this.tasks.push(admitted);
+    const close = admitted.close.bind(admitted);
+    this.context.mock.method(admitted, 'close', () => {
+      this.observed.push(admitted.observations());
+      close();
+    });
+    this.context.mock.method(admitted, 'provider', () => this.provider);
+    if (this.withIntegrationLease) {
+      this.context.mock.getter(admitted.journal, 'parallelPublication', () => true);
+      this.context.mock.method(
+        admitted.journal,
+        'withStagingIntegration',
+        this.withIntegrationLease,
+      );
+    }
+    this.controlReviewer(admitted);
   }
 
   /** Repair the accountable input through checked editing before Workflow checkpoints it. */
@@ -265,6 +327,11 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
       throw new Error('Interrupted after checked receipt and verbatim answer');
     }
     assert.deepEqual(result, { kind: 'completed', edits: [], checks: [] });
+    await requireActivityVerification(
+      task,
+      { component: 'work', activity: 'implementation' },
+      signal,
+    );
     return { kind: 'completed' as const, evidence: [] };
   }
 
@@ -300,7 +367,7 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
   }
 
   /** Commit a complete steward activity with actual mapped edit and question handlers. */
-  private configure() {
+  private configure(verifyOwner: boolean | 'staging') {
     const work = this.definition('components/work');
     work.owns = ['baseline', 'checked.txt', 'staging.txt', 'recovery-check.mjs'];
     work.activities = {
@@ -310,6 +377,9 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
         instructions: ['Preserve original acceptance'],
         operations: ['checked-edit', 'ask-question'],
         standards: [],
+        ...(verifyOwner && {
+          verification: [verifyOwner === 'staging' ? 'owner-staging-check' : 'fixture-check'],
+        }),
       },
     };
     this.write(catalog + '/components/work.yaml', work);
@@ -318,21 +388,27 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
       category: 'read',
       tool: 'edit',
     });
-    this.installChecks();
+    this.installChecks(verifyOwner === 'staging');
     this.git('add', '.');
     this.git('commit', '-m', 'Explicit prepared recovery activity');
   }
 
   /** Commit compiler output from the maintained TypeScript fixture and the original command. */
-  private installChecks() {
+  private installChecks(staging: boolean) {
     const script = readFileSync(new URL('./recovery-check.js', import.meta.url), 'utf8');
     this.write('recovery-check.mjs', script);
-    this.write(catalog + '/operations/fixture-check.yaml', {
-      id: 'fixture-check',
+    this.writeCheck('fixture-check', 'original');
+    if (staging) this.writeCheck('owner-staging-check', 'staging');
+  }
+
+  /** Define the fixture's checks through the captured Operations catalog. */
+  private writeCheck(id: string, phase: string) {
+    this.write(catalog + '/operations/' + id + '.yaml', {
+      id,
       category: 'check',
       tool: 'check',
       command: process.execPath,
-      args: ['recovery-check.mjs', 'original'],
+      args: ['recovery-check.mjs', phase],
       network: false,
     });
   }

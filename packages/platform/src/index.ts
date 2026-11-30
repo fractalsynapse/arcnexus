@@ -227,10 +227,10 @@ export async function openPlatform(options: PlatformOptions) {
   const requests = new WorkflowRequests(options.live?.control ?? options.database, notifications);
   const journalProject = async (scope: DataScope) =>
     (await context.catalog.resolve(scope.principal, scope.project))?.remote;
-  const followCommands: TimelineChanges = async (scope, signal) => {
+  const followCommands: TimelineChanges = async (scope, signal, selection) => {
     const remote = await journalProject(scope);
     if (!remote) throw new Error('Project unavailable');
-    return requests.watchReceipts(remote, signal);
+    return requests.watchReceipts(remote, signal, selection?.receipt);
   };
   return {
     context,

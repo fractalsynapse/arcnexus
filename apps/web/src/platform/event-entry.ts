@@ -17,7 +17,7 @@ interface EntryProps {
   entry: TimelineEntry;
   execution?: string;
   command?: CommandState;
-  binding: CommandBinding;
+  binding: Pick<CommandBinding, 'answer'>;
   role?: RunRole;
 }
 

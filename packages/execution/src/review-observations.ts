@@ -8,6 +8,7 @@ import type { HostTask } from './index.js';
 interface Event {
   editIntent?: unknown;
   architectureWrite?: unknown;
+  stagingPreparation?: unknown;
   edits?: unknown;
   check?: CheckResult;
   scope?: StewardScope;
@@ -28,7 +29,8 @@ export function ownerReviewObservations(
   operations?: Capture['operations'],
 ): OwnerObservation[] {
   const lastEdit = events.findLastIndex(
-    ({ editIntent, edits, architectureWrite }) => editIntent || edits || architectureWrite,
+    ({ editIntent, edits, architectureWrite, stagingPreparation }) =>
+      editIntent || edits || architectureWrite || stagingPreparation,
   );
   const unique = new Map<string, OwnerObservation>();
   for (const [index, { check, scope }] of events.entries()) {

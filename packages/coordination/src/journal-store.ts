@@ -1,3 +1,4 @@
+import type { StagingIntegration } from './staging-integration.js';
 import type { SQLOutputValue, SQLInputValue, StatementSync } from 'node:sqlite';
 
 export type JournalValue = SQLInputValue;
@@ -12,11 +13,17 @@ export interface JournalStore extends JournalReader {
   holder(): string;
   canReclaim(lease: unknown): boolean;
   guard(run?: number): void;
+  stagingIntegration?<T>(
+    run: number,
+    integrate: (lease: StagingIntegration) => Promise<T>,
+    signal?: AbortSignal,
+  ): Promise<T>;
   exec(sql: string): void;
   close(): void;
 }
 
 export interface JournalBackend {
+  independentHosted?: boolean;
   key(remote: string): string;
   open(remote: string): JournalStore;
 }

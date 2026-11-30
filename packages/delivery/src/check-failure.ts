@@ -4,6 +4,8 @@ import {
   GitHubReviewRejection,
   type GitHubPullObservation,
 } from '../../collaboration/src/index.js';
+import { StagingIntegrationUnavailable } from '../../coordination/src/index.js';
+import { PublicationHold, StagingBaseMoved } from './staging-integration.js';
 import type { Publication } from './publication.js';
 
 /** Return new provider evidence to Workflow without editing an accepted candidate. */
@@ -21,13 +23,8 @@ export class PublicationCheckFailure extends Error {
 
 /** Preserve full provider diagnostics and the reconciliation action without asserting absence. */
 export function retainProviderFailure(task: HostTask, publication: Publication, error: unknown) {
-  const source = error instanceof GitHubPullReadFailure ? error.cause : error;
-  const failure = source as { stdout?: string | Buffer; stderr?: string | Buffer } | undefined;
   const diagnostic = error instanceof Error ? (error.stack ?? error.message) : String(error);
-  const log = [diagnostic, failure?.stdout?.toString(), failure?.stderr?.toString()]
-    .filter((text) => text !== undefined)
-    .join('\n');
-  const evidence = [task.store('publication-provider-failure.log', log)];
+  const evidence = [task.store('publication-provider-failure.log', errorDetails(error))];
   if (error instanceof GitHubPullReadFailure)
     evidence.push(retainProviderObservation(task, error.observation, error.read));
   if (error instanceof GitHubReviewRejection)
@@ -39,12 +36,51 @@ export function retainProviderFailure(task: HostTask, publication: Publication, 
       candidate: publication.candidate,
       diagnostic,
       evidence,
-      requiredAction:
-        error instanceof GitHubPullReadFailure
-          ? `Obtain the ${error.read} for ${error.observation.pr} and reverify the retained publication before retrying effects`
-          : 'Resolve the provider diagnostic and observe PR and issue-branch facts before retrying effects',
+      requiredAction: requiredAction(error),
     },
   });
+  return error;
+}
+
+function requiredAction(error: unknown) {
+  if (error instanceof GitHubPullReadFailure)
+    return `Obtain the ${error.read} for ${error.observation.pr} and reverify the retained publication before retrying effects`;
+  if (error instanceof PublicationHold || error instanceof StagingIntegrationUnavailable)
+    return error.message;
+  return 'Resolve the provider diagnostic and observe PR and issue-branch facts before retrying effects';
+}
+
+/** Preserve failed provider observations and associated diagnostics beyond the error message. */
+function errorDetails(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  const command = error as Error & { stdout?: string | Buffer; stderr?: string | Buffer };
+  const causes = error instanceof AggregateError ? error.errors : [error.cause];
+  return [
+    error.stack ?? error.message,
+    command.stdout?.toString(),
+    command.stderr?.toString(),
+    ...causes.filter((cause) => cause !== undefined).map(errorDetails),
+  ]
+    .filter((detail) => detail !== undefined)
+    .join('\n');
+}
+
+/** Preserve the old acceptance and the exact staging observation for accountable reassembly. */
+export function retainStagingChange(
+  task: HostTask,
+  publication: Publication,
+  error: StagingBaseMoved,
+) {
+  const change = {
+    expected: error.expected,
+    observed: error.observed,
+    target: publication.target,
+    issue: publication.issue,
+    head: publication.head,
+  };
+  const evidence = task.store('publication-staging-changed.json', JSON.stringify(change, null, 2));
+  task.note({ publicationStagingChanged: { ...change, evidence } });
+  error.evidence = [evidence];
   return error;
 }
 

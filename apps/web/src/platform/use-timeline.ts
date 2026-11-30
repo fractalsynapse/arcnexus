@@ -8,15 +8,15 @@ import {
 import { followJournal } from './timeline-replay.js';
 
 /** Keep the applied cursor when a panel closes or its network connection ends. */
-export function useTimeline(path?: string) {
+export function useTimeline(path?: string, exact = false) {
   const platform = useBrowserPlatform();
   const [live, setLive] = useState<{ key: string; disconnected: boolean }>();
   useEffect(() => {
     if (!path) return;
-    return subscribeTimeline(platform, path, (disconnected) =>
+    return subscribeTimeline(platform, path, exact, (disconnected) =>
       setLive({ key: path, disconnected }),
     );
-  }, [platform, path]);
+  }, [exact, platform, path]);
   return {
     frames: (path && platform.timelines.get(path)?.frames) || [],
     disconnected: live?.key === path && live?.disconnected,
@@ -26,6 +26,7 @@ export function useTimeline(path?: string) {
 function subscribeTimeline(
   { gateway, timelines }: BrowserPlatform,
   path: string,
+  exact: boolean,
   notify: (disconnected: boolean) => void,
 ) {
   const controller = new AbortController();
@@ -37,7 +38,7 @@ function subscribeTimeline(
     for (const frame of batch) append(snapshot, frame);
     notify(false);
   };
-  if (!followJournal(gateway, path, signal, snapshot, read, connection)) {
+  if (exact || !followJournal(gateway, path, signal, snapshot, read, connection))
     followTimeline(
       gateway,
       path,
@@ -50,7 +51,6 @@ function subscribeTimeline(
         notify(false);
       },
     );
-  }
   return () => controller.abort();
 }
 

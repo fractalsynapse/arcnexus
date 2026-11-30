@@ -13,7 +13,7 @@ let database: Client | undefined;
 
 type Opening = Extract<SessionRequest, { kind: 'open' }>;
 
-async function open({ connectionString, project }: Opening) {
+async function open({ connectionString, project, worker, request }: Opening) {
   database = new Client({ connectionString });
   database.once('error', () => input.close());
   await database.connect();
@@ -22,13 +22,36 @@ async function open({ connectionString, project }: Opening) {
     [project],
   );
   if (!projectJoined.rowCount) throw new Error('Hosted project cutover has not been verified');
-  await database.query("SELECT set_config('arcnexus.project',$1,false)", [project]);
+  await database.query(
+    "SELECT set_config('arcnexus.project',$1,false), set_config('arcnexus.worker',$2,false), set_config('arcnexus.execution_request',$3,false)",
+    [project, worker, request ?? ''],
+  );
+  if (request) await checkReceipt(database, project, worker, request);
   for (const [table, columns] of Object.entries(fields)) {
     await database.query(`
       CREATE TEMP VIEW ${table} AS SELECT ${columns} FROM arcnexus_coordination.${table}
-      WHERE project=current_setting('arcnexus.project') WITH CHECK OPTION
+      WHERE project=current_setting('arcnexus.project')
+      ${request ? executionFilter(table) : ''} WITH CHECK OPTION
     `);
   }
+}
+
+async function checkReceipt(database: Client, project: string, worker: string, request: string) {
+  const ownership = await database.query(
+    `SELECT id FROM arcnexus_coordination.workflow_requests
+     WHERE project=$1 AND worker=$2 AND id=$3 AND state='running' AND logical_task IS NOT NULL`,
+    [project, worker, request],
+  );
+  if (!ownership.rowCount) throw new Error('The Host has no claim for this execution');
+}
+
+function executionFilter(table: string) {
+  const request = "current_setting('arcnexus.execution_request')::uuid";
+  if (table === 'runs') return 'AND request_id=' + request;
+  if (table === 'events')
+    return `AND EXISTS (SELECT 1 FROM arcnexus_coordination.runs r
+      WHERE r.project=events.project AND r.id=events.run AND r.request_id=${request})`;
+  return 'AND FALSE';
 }
 
 async function handle(message: SessionRequest): Promise<SessionResult> {

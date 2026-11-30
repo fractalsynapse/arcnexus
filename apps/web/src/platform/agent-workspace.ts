@@ -17,6 +17,7 @@ interface AgentWorkspaceOptions<T> {
   source: AgentRunSource;
   outcome: ComponentType<ExecutionOutcomeProps<T>>;
   files?: FileWorkspaceOptions;
+  controls?: ComponentType;
   launch?: Omit<CommandContribution, 'timeline'>;
 }
 
@@ -30,7 +31,7 @@ export function agentWorkspace<T>(options: AgentWorkspaceOptions<T>) {
       const { path } = source;
       context.effect(() =>
         context.ui.registerWorkspaceFeature(path, {
-          context: h(ExecutionHeadingContext),
+          context: h(ExecutionHeadingContext, { controls: options.controls }),
           sections: [{ title: 'Context', content: h(ExecutionStartupContext) }],
           titleAction: h(ExecutionSelector),
           scope: ({ children }: PropsWithChildren) =>

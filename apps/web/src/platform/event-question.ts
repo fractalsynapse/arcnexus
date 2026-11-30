@@ -12,7 +12,7 @@ import type { Question } from './timeline-groups.js';
 interface QuestionProps {
   question: Question;
   command?: CommandState;
-  binding: CommandBinding;
+  binding: Pick<CommandBinding, 'answer'>;
   execution?: string;
 }
 
@@ -45,7 +45,7 @@ function QuestionAction({
   review,
 }: {
   gate: NonNullable<CommandState['gate']>;
-  binding: CommandBinding;
+  binding: Pick<CommandBinding, 'answer'>;
   review?: RunReview;
 }) {
   const customReview = review?.action?.(gate.key);

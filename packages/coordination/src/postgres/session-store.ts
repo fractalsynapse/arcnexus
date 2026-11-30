@@ -7,12 +7,14 @@ import type {
   JournalValue,
 } from '../journal-store.js';
 import { SessionPeer } from './session-peer.js';
+import { postgresStagingIntegration } from './staging-integration.js';
 import { lockHostedProject } from './session-schema.js';
 
 export interface HostedProject {
   project: string;
   worker: string;
   connectionString: string;
+  request?: string;
 }
 
 type Parameter = JournalValue | Record<string, JournalValue>;
@@ -39,6 +41,7 @@ class PostgresStore implements JournalStore {
   private readonly peer = new SessionPeer();
   private readonly lease: string;
   readonly signal = this.peer.signal;
+  readonly stagingIntegration?: JournalStore['stagingIntegration'];
 
   /** Bind the trusted project and worker before accepting a journal query. */
   constructor(
@@ -52,7 +55,16 @@ class PostgresStore implements JournalStore {
         connectionString: project.connectionString,
         project: project.project,
         worker: project.worker,
+        request: project.request,
       });
+      if (project.request)
+        this.stagingIntegration = postgresStagingIntegration(
+          project.project,
+          project.request,
+          project.connectionString,
+          (run) => this.guard(run),
+          this.signal,
+        );
     } catch (error) {
       this.close();
       throw error;
@@ -72,6 +84,16 @@ class PostgresStore implements JournalStore {
   /** Refuse a stale writer across independent application processes. */
   guard(run?: number) {
     this.signal.throwIfAborted();
+    const { request, worker, project } = this.project;
+    if (
+      request &&
+      !this.query(
+        `SELECT id FROM arcnexus_coordination.workflow_requests
+         WHERE id=$1 AND worker=$2 AND project=$3 AND state='running'`,
+        [request, worker, project],
+      ).rows.length
+    )
+      this.peer.invalidate(new Error('Hosted command claim was lost'));
     if (run === undefined) return;
     if (
       !this.query('SELECT id FROM runs WHERE id=$1 AND lease=$2 AND active=1', [run, this.lease])
@@ -130,6 +152,7 @@ export function hostedProjectCoordination(project: HostedProject) {
     return identity;
   };
   const backend: JournalBackend = {
+    independentHosted: Boolean(project.request),
     key,
     open: (remote) => new PostgresStore(key(remote), project),
   };

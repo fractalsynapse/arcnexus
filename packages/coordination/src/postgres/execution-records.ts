@@ -4,6 +4,7 @@ import { projectJournals } from './retired-discovery.js';
 
 function capturedRevision(alias: string, phase: string) {
   return `CASE ${phase}::text
+        WHEN 'run' THEN ${alias}.content::jsonb#>>'{taskExecution,revision}'
         WHEN 'plan' THEN COALESCE(${alias}.content::jsonb#>>'{planningExecution,revision}',
           CASE WHEN ${alias}.content::jsonb ? 'plannerProposal' THEN ${alias}.content::jsonb->>'revision' END)
         WHEN 'architect' THEN COALESCE(${alias}.content::jsonb#>>'{architectureExecution,revision}',
@@ -37,7 +38,7 @@ const executions = `
     SELECT max(prior.run) AS run
     FROM arcnexus_coordination.runs r
     JOIN arcnexus_coordination.events prior ON prior.project=r.project AND prior.run=r.id
-    WHERE r.project=latest.project AND r.task_id=latest.task_id AND r.id<latest.id
+    WHERE $4 <> 'run' AND r.project=latest.project AND r.task_id=latest.task_id AND r.id<latest.id
       AND jsonb_typeof(prior.content::jsonb#>'{outcome,kind}')='string'
       AND prior.content::jsonb#>>'{outcome,kind}'<>'blocked'
       AND ($4 <> 'architect' OR prior.content::jsonb#>>'{outcome,kind}'<>'failed' OR (

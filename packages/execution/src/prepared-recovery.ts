@@ -1,3 +1,4 @@
+import { resolvedConflictTree, stagingConflict } from './staging-repair.js';
 import { git } from './git.js';
 import { validateRetainedWork } from './architecture-adoption.js';
 import type { HostTask } from './index.js';
@@ -17,6 +18,7 @@ interface History {
   verdict?: Verdict;
   checkpoint?: Checkpoint;
   confirmed?: string;
+  stagingPreparation?: { revision: string; preview?: { parent: string; tree: string } };
 }
 
 /** Permit repair of an observed open PR only when it belongs to a recorded accepted publication. */
@@ -25,8 +27,14 @@ export async function observePreparedPublication(task: HostTask, signal: AbortSi
   if (!pull) return;
   const history = task.observations<History>();
   const publication = history.findLast((event) => event.publication)?.publication;
-  const accepted = history.findLast((event) => event.verdict?.kind === 'accepted');
+  const accepted = history.findLast(
+    ({ verdict, candidate }) =>
+      verdict?.kind === 'accepted' &&
+      verdict.candidate === publication?.candidate &&
+      candidate?.digest === publication?.candidate,
+  );
   const confirmed = history.findLast((event) => event.confirmed)?.confirmed;
+  const checkpoint = history.findLast((event) => event.checkpoint)?.checkpoint;
   if (
     !publication ||
     publication.branch !== task.branch ||
@@ -34,10 +42,8 @@ export async function observePreparedPublication(task: HostTask, signal: AbortSi
     pull.state !== 'open' ||
     pull.target !== publication.target ||
     publication.target !== task.config.base ||
-    accepted?.candidate?.digest !== publication.candidate ||
-    accepted.verdict?.kind !== 'accepted' ||
-    accepted.verdict.candidate !== publication.candidate ||
-    (pull.head !== publication.head && pull.head !== confirmed)
+    !accepted ||
+    (pull.head !== publication.head && pull.head !== confirmed && pull.head !== checkpoint?.head)
   )
     throw new Error('An existing pull request must match a retained accepting publication');
   task.note({ publicationObserved: { branch: task.branch, pull } });
@@ -52,7 +58,11 @@ export async function recoverPrepared(task: HostTask, signal: AbortSignal) {
   if (!before || before === revision) return;
   const parent = await observedCheckpoint(task, before, history, signal);
   validateRetainedWork(task, task.capture);
-  const tree = mergeCheckpoint(root, parent, revision);
+  const prior = history.findLast((event) => event.stagingPreparation)?.stagingPreparation;
+  const tree =
+    prior?.revision === revision && prior.preview?.parent === parent
+      ? prior.preview.tree
+      : mergeCheckpoint(task, before, parent, revision);
   const head = git(
     root,
     'commit-tree',
@@ -93,13 +103,50 @@ async function observedCheckpoint(
   return checkpoint.head;
 }
 
-/** Merge retained changes normally and preserve Git's complete conflict output without moving a ref. */
-function mergeCheckpoint(root: string, checkpoint: string, revision: string) {
+/** Compute an exact Git merge tree while keeping the worktree clean and all refs untouched. */
+export function mergeCheckpoint(
+  task: HostTask,
+  expected: string,
+  checkpoint: string,
+  revision: string,
+) {
   try {
-    return git(root, 'merge-tree', '--write-tree', checkpoint, revision);
+    const output = git(
+      task.capture.source.root,
+      'merge-tree',
+      '--write-tree',
+      ...(task.journal.parallelPublication ? ['--name-only', '-z'] : []),
+      checkpoint,
+      revision,
+    );
+    return output.split('\0')[0]!;
   } catch (error) {
-    const failure = error as Error & { stdout?: string | Buffer; stderr?: string | Buffer };
-    const details = [failure.message, failure.stdout?.toString(), failure.stderr?.toString()];
-    throw new Error(details.filter(Boolean).join('\n'), { cause: error });
+    return resolveMergeFailure(task, expected, checkpoint, revision, error);
   }
+}
+
+/** Route genuine conflicts through checked owner work while preserving Git's complete error. */
+function resolveMergeFailure(
+  task: HostTask,
+  expected: string,
+  checkpoint: string,
+  revision: string,
+  error: unknown,
+) {
+  const failure = error as Error & {
+    status?: number;
+    stdout?: string | Buffer;
+    stderr?: string | Buffer;
+  };
+  const output = failure.stdout?.toString() ?? '';
+  const diagnostic = [failure.message, output.replaceAll('\0', '\n'), failure.stderr?.toString()]
+    .filter(Boolean)
+    .join('\n');
+  const [tree, ...paths] = output.split('\0\0')[0]!.split('\0').filter(Boolean);
+  if (!task.journal.parallelPublication || failure.status !== 1 || !paths.length || !tree)
+    throw new Error(diagnostic, { cause: error });
+  const files = [...new Set(paths)].sort();
+  const resolved = resolvedConflictTree(task, { checkpoint, revision, paths: files }, tree);
+  if (resolved) return resolved;
+  throw stagingConflict(task, expected, checkpoint, revision, files, diagnostic);
 }

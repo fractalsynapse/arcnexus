@@ -121,6 +121,7 @@ export function recordAdmission(
     journal.record({
       baseRevision: revision,
       ...(planning && { planningExecution: { revision } }),
+      ...(journal.parallelPublication && !journal.parent && { taskExecution: { revision } }),
     });
     return;
   }

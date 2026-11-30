@@ -59,7 +59,7 @@ export async function stagedHost(
   config: z.output<typeof stagedHostSchema>,
   revision: string,
 ): Promise<HostAssignment> {
-  const { stagingBranch, ...binding } = config;
+  const { stagingBranch, parallelCredentials: _parallelCredentials, ...binding } = config;
   const { remote, github, source } = binding;
   if (github && regularPath(github.privateKeyFile, false).mode & 0o077)
     throw new Error('Hosted GitHub App credential must be private');

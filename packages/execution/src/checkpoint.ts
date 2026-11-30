@@ -107,7 +107,7 @@ async function observeCheckpoint(
   const observed = await provider.remoteHead(branch);
   if (observed && observed !== saved.head && observed !== saved.previous)
     throw new Error(`Remote checkpoint changed for ${branch}`);
-  if (observed === saved.head) ensureObject(task, branch, saved.head);
+  if (observed === saved.head) await ensureObject(task, branch, saved.head, signal);
   ensureLocal(task, branch, saved, latest);
   if (observed === saved.head) return;
   await provider.push(task.capture.source.root, branch, saved.head, observed);
@@ -116,11 +116,12 @@ async function observeCheckpoint(
 }
 
 /** Fetch a recorded checkpoint object if the local ref and workspace were removed. */
-function ensureObject(task: HostTask, branch: string, commit: string) {
+async function ensureObject(task: HostTask, branch: string, commit: string, signal: AbortSignal) {
   const { root } = task.capture.source;
   try {
     git(root, 'cat-file', '-e', `${commit}^{commit}`);
   } catch {
+    if (task.journal.parallelPublication) return task.provider(signal).retainRevision(root, commit);
     git(root, 'fetch', '--no-tags', 'origin', `refs/heads/${branch}`);
     if (git(root, 'rev-parse', 'FETCH_HEAD^{commit}') !== commit)
       throw new Error(`Remote checkpoint changed while fetching ${branch}`);

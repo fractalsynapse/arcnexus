@@ -33,6 +33,14 @@ read. Approval, revision feedback and decline identify the exact proposal and
 baseline. Reject mismatched or unrecognized decisions before application. Keep
 existing CLI approval and decline input bound to the same exact gate.
 
+Hosted Commands expose permission-scoped command receipts for a project and a
+specific execution, plus resumable observations and live receipt changes for
+that execution. Web, REST, MCP and connected CLI adapters use the same admission
+and receipt identity. Submission acknowledgment, live updates, gate decisions,
+cancellation and restart are correlated to the exact receipt. Older observations
+cannot replace newer receipt state. Compatibility views of the latest command
+cannot be used to target an action on another execution.
+
 The hosted inspection projection can select the configured architect component
 and activity from the pinned project when the caller requests the Architect
 preview. It uses the same read-only inspection result as an explicit selection.
@@ -96,3 +104,4 @@ result and decide how their transport presents it.
 | CMD-7 | A nonterminal consumer invokes `checkOwnership` through Commands composed with the real public Architecture service. A working tree containing multiple uncovered paths and ownership collisions returns the complete inventory and every finding, including all colliding owner identities, with the same order and source identity as Architecture's audit. No terminal handles or exit-code policy are required. |
 | CMD-8 | Calling `checkOwnership` from a nested project directory resolves the same repository root, remote and HEAD revision as calling from its root. Candidate ownership declarations and nonignored untracked paths are audited without changing source, the Git index or active captured authority, and without task admission, durable task writes, worktree creation, provider activation or upstream effects. Invalid project input preserves Architecture's error instead of returning a fabricated clean result. |
 | CMD-9 | CLI and hosted Architect approval use the same exact batch and durable gate. A hosted revision answer retains feedback, and a stale, foreign or invalid answer grants no approval. |
+| CMD-10 | Observe two admitted tasks and independently reconnect, answer or cancel by execution and receipt through the shared data and command interfaces. Independent stream order and out-of-order responses do not change another task’s displayed state or controls. |

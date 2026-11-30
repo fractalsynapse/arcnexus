@@ -1,14 +1,16 @@
-import { createHash } from 'node:crypto';
+import { textDigest as digest } from '../../foundation/src/index.js';
 import type { Context } from 'cordis';
 import { sqliteBackend } from './sqlite-store.js';
 import type { JournalBackend, JournalStore } from './journal-store.js';
+import { type StagingIntegration, StagingIntegrationUnavailable } from './staging-integration.js';
+export { StagingIntegrationUnavailable };
 import { journalPath } from './journal-path.js';
 import {
   completedRefinementRounds,
   descendantEvents,
   researchReports,
-  verifiedTerminal,
-  recentFindings,
+  verifiedRun,
+  findings,
   readTimeline,
   readTimelineFile,
   type TimelineWindow,
@@ -33,6 +35,7 @@ export {
   documentationDiscoveryMigration,
   retireDocumentationDiscoveryMigration,
 } from './postgres/documentation-schema.js';
+export { hostedParallelMigration } from './postgres/parallel-schema.js';
 export { hostedCoordinationMigration } from './postgres/hosted-schema.js';
 export { hostSessionMigration } from './postgres/session-schema.js';
 export { workflowRuntimeMigration } from './postgres/workflow-runtime-schema.js';
@@ -84,6 +87,21 @@ export class Journal {
   /** Confirm the live writer before beginning protected Host effects. */
   assertWriter() {
     this.database.guard(this.run);
+  }
+
+  /** Hosted independent tasks require the shared staging integration boundary. */
+  get parallelPublication() {
+    return Boolean(this.database.stagingIntegration);
+  }
+
+  /** Protect a single staging effect with the backend's durable integration boundary. */
+  withStagingIntegration<T>(
+    integrate: (lease: StagingIntegration) => Promise<T>,
+    signal?: AbortSignal,
+  ) {
+    if (!this.database.stagingIntegration)
+      throw new StagingIntegrationUnavailable('No hosted staging integration lease is available');
+    return this.database.stagingIntegration(this.run, integrate, signal);
   }
 
   /** Expose the content identity independently of the logical task identity. */
@@ -204,15 +222,7 @@ export class Journal {
 
   /** Read recent observed failures and repairs for architectural assessment without creating another store. */
   findings() {
-    return this.database
-      .prepare(recentFindings)
-      .all()
-      .map(({ id, run, goal_id, content }) => ({
-        id,
-        run,
-        goal: goal_id,
-        observation: JSON.parse(String(content)) as unknown,
-      }));
+    return findings(this.database);
   }
 
   /** Read every completed refinement round across invocations in this verified project's event order. */
@@ -227,18 +237,7 @@ export class Journal {
 
   /** Read the observed verification and delivery events for this revision. */
   verifiedRun(revision: string) {
-    const terminal = this.database.prepare(verifiedTerminal).get(revision);
-    if (!terminal) return;
-    const events = this.database
-      .prepare(
-        `
-      SELECT content FROM events JOIN runs ON runs.id = events.run
-      WHERE task_id = ? AND events.id <= ? ORDER BY events.id
-    `,
-      )
-      .all(terminal.task_id!, terminal.id!)
-      .map(({ content }) => JSON.parse(String(content)) as unknown);
-    return { id: `run:${terminal.run}`, goalID: String(terminal.goal_id), events };
+    return verifiedRun(this.database, revision);
   }
 
   /** Close the connection. An unfinished task keeps its recorded position and lane. */
@@ -254,6 +253,11 @@ export class Coordination {
   /** Bind the native or hosted backend selected by the trusted composition. */
   constructor(private readonly storage: string | JournalBackend) {
     this.backend = typeof storage === 'string' ? sqliteBackend(storage) : storage;
+  }
+
+  /** Identify a checkout pinned by a trusted independent Host assignment. */
+  get independentHosted() {
+    return Boolean(this.backend.independentHosted);
   }
 
   /** Verify a supplied parent against this project's actual canonical journal file. */
@@ -483,10 +487,6 @@ function retained(database: JournalStore, task: string): RetainedRun | undefined
     .all(task)
     .map(({ content }) => JSON.parse(String(content)));
   return { run: Number(attempt.id), events };
-}
-
-function digest(text: string) {
-  return createHash('sha256').update(text).digest('hex');
 }
 
 function taskIdentity(goalID: string, scope?: string) {

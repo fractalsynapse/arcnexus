@@ -17,6 +17,7 @@ export interface AgentRunSource {
   command(state: CommandState, location: string): boolean;
   notice: string;
   inspection?: string;
+  exactReceipt?: boolean;
   evidence: readonly EvidenceStep[];
   review?: RunReviewAdapter;
 }
@@ -33,7 +34,7 @@ export function phaseRun(
     steps,
     label,
     ...options
-  }: Pick<AgentRunSource, 'inspection' | 'review'> & {
+  }: Pick<AgentRunSource, 'inspection' | 'review' | 'exactReceipt'> & {
     label: Omit<AgentRunSource['label'], 'title'>;
     steps: readonly EvidenceStep[];
   },

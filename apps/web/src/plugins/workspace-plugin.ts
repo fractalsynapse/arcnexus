@@ -3,7 +3,7 @@ import { createElement as h } from 'react';
 import type { Workspace } from '../../../../packages/ui/src/index.js';
 import { RefineButton } from '../refine-button.js';
 
-function agentRoute(operation: 'plan' | 'architect', label: string) {
+function agentRoute(operation: 'plan' | 'architect' | 'run', label: string) {
   return {
     path: '/' + operation + '/',
     label,
@@ -15,12 +15,13 @@ function agentRoute(operation: 'plan' | 'architect', label: string) {
 export const agentRoutes = {
   plan: agentRoute('plan', 'Plan'),
   architect: agentRoute('architect', 'Architect'),
+  run: agentRoute('run', 'Run'),
 };
 
 const workspaces = [
   agentRoutes.plan,
   agentRoutes.architect,
-  { path: '/run/', label: 'Run' },
+  agentRoutes.run,
   { path: '/release/', label: 'Release' },
 ] satisfies Workspace[];
 
