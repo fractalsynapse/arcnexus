@@ -15,16 +15,8 @@
     }
   ],
   "acceptance": {
-    "execution": [
-      "EX-33",
-      "EX-36",
-      "EX-37"
-    ],
-    "delivery": [
-      "DE-4",
-      "DE-19",
-      "DE-20"
-    ]
+    "execution": ["EX-33", "EX-36", "EX-37"],
+    "delivery": ["DE-4", "DE-19", "DE-20"]
   },
   "registry": "Updated with the approved contract hashes and prior identities.",
   "approval": {
