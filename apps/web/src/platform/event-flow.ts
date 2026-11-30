@@ -4,7 +4,7 @@ import { RunActivityList } from './run-activity-list.js';
 import { TimelineMessage } from './timeline-message.js';
 import type { RunActivity } from './run-activities.js';
 import type { RecordedHandoff } from './run-handoffs.js';
-import type { RunViewScope } from './event-timeline.js';
+import type { RunViewScope } from './run-event-log.js';
 import type { runLineage } from './run-lineage.js';
 
 /** Connect recorded routing decisions to the activities from the same scoped journal. */
@@ -24,7 +24,7 @@ export function EventFlow({
     handoffs,
     detail: ({ id }) => {
       const handoff = index.get(id)!;
-      const related = activities.filter((activity) => belongs(handoff, activity, descendsFrom));
+      const related = relatedActivities(handoff, activities, descendsFrom);
       return [
         handoff.reason && h(TimelineMessage, { key: 'reason', message: handoff.reason }),
         related.length
@@ -33,6 +33,20 @@ export function EventFlow({
       ];
     },
   });
+}
+
+function relatedActivities(
+  handoff: RecordedHandoff,
+  activities: readonly RunActivity[],
+  descendsFrom: ReturnType<typeof runLineage>,
+) {
+  const selected = new Set(
+    activities.filter((activity) => belongs(handoff, activity, descendsFrom)).map(({ id }) => id),
+  );
+  return activities.filter(
+    ({ id, parentActivity }) =>
+      selected.has(id) || (parentActivity && selected.has(parentActivity)),
+  );
 }
 
 function belongs(

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { serveApi } from '../../../api/src/serve.js';
-import { browserPage, planData, project } from '../fixtures/plan-browser.js';
+import { browserPage, planData, plannerActivity, project } from '../fixtures/plan-browser.js';
 
 export const suite = { owner: 'web-app', level: 'acceptance', tags: ['browser'] } as const;
 
@@ -92,11 +92,15 @@ class ProjectFeedFixture {
 }
 
 const execution = 'project-feed-example';
-const event = { sequence: '1', timestamp: null, observation: { message: 'Retained opening' } };
+const event = {
+  sequence: '1',
+  timestamp: null,
+  observation: { message: 'Retained opening', actor: plannerActivity },
+};
 const later = {
   ...event,
   sequence: '2',
-  observation: { message: 'Recovered without touching the page' },
+  observation: { ...event.observation, message: 'Recovered without touching the page' },
 };
 const command = { canSubmit: true, receipt: null };
 

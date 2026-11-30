@@ -144,15 +144,6 @@
   justify-content: space-between;
   gap: 6px;
 }
-.arc-audit-frame {
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
-  content-visibility: auto;
-  contain-intrinsic-block-size: auto calc(var(--font-label) + var(--gap) * 2);
-}
-.arc-audit-frame .arc-disclosure summary time {
-  color: var(--muted);
-}
 .arc-context-view {
   padding: var(--gap);
 }
@@ -171,10 +162,21 @@
   font-size: var(--font-label);
   font-weight: 600;
 }
-.arc-plan-timeline .arc-disclosure ul {
+.arc-timeline-operations {
   list-style: none;
   padding: 0;
   margin: 6px 0 0;
+}
+.arc-run-list > .arc-run-card[data-run-role='human'] {
+  margin-inline-start: var(--gap);
+}
+.arc-run-card[data-run-role='human'] > .arc-disclosure .arc-run-card-meta {
+  font-weight: 650;
+}
+.arc-run-card[data-run-role='human'] > .arc-disclosure > .arc-plan-event {
+  border: 0;
+  padding: 0;
+  background: transparent;
 }
 .arc-plan-question {
   display: grid;
@@ -189,6 +191,19 @@
 }
 .arc-plan-question[data-waiting] {
   border-inline-start: 3px solid var(--link);
+}
+.arc-plan-question-part {
+  display: grid;
+  min-inline-size: 0;
+  gap: 7px;
+  justify-self: stretch;
+  padding: 8px var(--gap);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--paper);
+}
+.arc-plan-question-part[data-response] {
+  background: var(--tint);
 }
 .arc-timeline-operation {
   display: flex;
@@ -206,14 +221,20 @@
 .arc-timeline-operation[data-operation-state='failed'] {
   --operation-accent: light-dark(#a13843, #ffabb3);
 }
-.arc-github-record {
-  display: grid;
-  gap: 2px;
-  padding: 6px 8px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
+.arc-outcome-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px var(--gap);
+  color: var(--muted);
+  font-size: var(--font-label);
 }
-.arc-github-record a {
+.arc-outcome-links > :is(a, span) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.arc-outcome-links a {
   color: var(--link);
 }
 .arc-file-metadata {
@@ -225,7 +246,19 @@
   grid-column: 1 / -1;
 }
 
-.arc-grow-textarea {
-  field-sizing: content;
+.arc-architecture-textarea {
   min-block-size: 3.25em;
+}
+.arc-outcome-file-button.arc-button {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding: 4px 6px;
+  border-color: transparent;
+  overflow-wrap: anywhere;
+  text-align: start;
+  background: transparent;
+  color: var(--link);
+}
+.arc-outcome-file-button svg {
+  flex: none;
 }

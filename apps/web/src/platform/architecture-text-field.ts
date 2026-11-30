@@ -1,4 +1,5 @@
 import { createElement as h, useId, type ChangeEvent } from 'react';
+import { GrowingTextarea } from '../../../../packages/ui/src/index.js';
 import { yamlValue, type YamlFields, type YamlPath } from './architecture-yaml-patch.js';
 
 type Properties = Pick<YamlFields, 'document' | 'update'> & {
@@ -29,7 +30,7 @@ export function ArchitectureTextField({
       update?.(path, event.currentTarget.value),
   };
   const field = multiline
-    ? h('textarea', { ...common, className: 'arc-grow-textarea', rows: 2 })
+    ? h(GrowingTextarea, { ...common, className: 'arc-architecture-textarea' })
     : h('input', common);
   if (hideLabel) return field;
   return h(

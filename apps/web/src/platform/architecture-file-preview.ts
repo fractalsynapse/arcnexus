@@ -2,6 +2,7 @@ import { createElement as h, Fragment, useState, type ChangeEvent } from 'react'
 import {
   CheckboxField,
   Disclosure,
+  GrowingTextarea,
   MarkdownEditor,
   YamlEditor,
   YamlView,
@@ -24,8 +25,8 @@ export function ArchitectureFilePreview({
 }) {
   if (/\.ya?ml$/i.test(path)) return h(YamlReviewContent, { path, content, write });
   if (/\.md$/i.test(path)) return markdownContent(content, write);
-  return h('textarea', {
-    className: 'arc-grow-textarea',
+  return h(GrowingTextarea, {
+    className: 'arc-architecture-textarea',
     'aria-label': 'File contents',
     value: content,
     readOnly: !write,

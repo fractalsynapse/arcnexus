@@ -1,18 +1,7 @@
 import { createElement as h } from 'react';
-import type { CommandBinding, CommandState } from '../../../../packages/ui/src/index.js';
 import { RunActivityList } from './run-activity-list.js';
 import type { RunActivity } from './run-activities.js';
-import { useTimelineTail } from './timeline-tail.js';
-
-export interface RunViewScope {
-  label: string;
-  execution?: string;
-  command: CommandState;
-  binding: CommandBinding;
-  active: boolean;
-  path?: string;
-  sequence?: string;
-}
+import { RunEventLog, type RunViewScope } from './run-event-log.js';
 
 /** Keep following the live page tail while showing collapsible activity attempts. */
 export function EventTimeline({
@@ -22,10 +11,6 @@ export function EventTimeline({
   scope: RunViewScope;
   activities: readonly RunActivity[];
 }) {
-  const tail = useTimelineTail(scope.path, scope.active, scope.sequence);
-  return h(
-    'div',
-    { role: 'log', 'aria-label': scope.label, className: 'arc-plan-timeline', ...tail },
-    h(RunActivityList, { scope, activities }),
-  );
+  const progression = activities.filter(({ role }) => role !== 'host');
+  return h(RunEventLog, { scope }, h(RunActivityList, { scope, activities: progression }));
 }

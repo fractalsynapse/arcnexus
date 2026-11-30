@@ -11,6 +11,7 @@ import {
 export interface RunActivity extends ObservationPosition {
   role: RunRole;
   actor?: ActivityAttribution;
+  parentActivity?: string;
   milestone?: string;
   state?: RunState;
   durationMs?: number;
@@ -40,12 +41,11 @@ function numberAttempts(rows: RunActivity[]) {
   }
 }
 
-/** Track independent activations and compact receipt identity for one recorded run. */
+/** Track independent activations for one recorded run. */
 class RunActivities {
   readonly rows: RunActivity[] = [];
   private readonly byActivation = new Map<string, RunActivity>();
   private readonly latest = new Map<string, RunActivity>();
-  private readonly merged = new Set<string>();
 
   /** Update the matching activation and leave independent host/human activity at its recorded position. */
   apply(frame: TimelineFrame, entry?: TimelineEntry) {
@@ -59,12 +59,12 @@ class RunActivities {
       finished.durationMs = record.nativeFinished.durationMs;
     }
     if (record.activation) this.checkpoint(position, record.activation);
-    if (!entry || this.duplicateMerge(record.outcome)) return;
+    if (!entry) return;
     const native = record.nativeEvent?.activation;
     const current = this.latest.get(position.scope);
     const target = native
       ? this.byActivation.get(native)
-      : sameActivity(entry.actor, current?.actor)
+      : sameActivity(entry.actor, current?.actor) || (entry.question && !entry.actor)
         ? current
         : undefined;
     if (target && !entry.question) appendEntry(target.entries, entry);
@@ -73,6 +73,7 @@ class RunActivities {
         ...position,
         role: entry.question ? 'human' : actorRole(entry.actor),
         actor: entry.actor,
+        parentActivity: entry.question ? target?.id : undefined,
         entries: [entry],
       });
   }
@@ -116,18 +117,6 @@ class RunActivities {
         state,
         entries: [],
       });
-  }
-
-  /** Collapse identical structured staging receipts in the overview only. */
-  private duplicateMerge(outcome: ReturnType<typeof observation>['outcome']) {
-    if (outcome?.kind !== 'merged' || !outcome.commit) return false;
-    const pull = outcome.evidence?.find((item) =>
-      /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+$/.test(item),
-    );
-    const key = JSON.stringify([outcome.commit, pull ?? null]);
-    if (this.merged.has(key)) return true;
-    this.merged.add(key);
-    return false;
   }
 }
 

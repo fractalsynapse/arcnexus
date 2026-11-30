@@ -5,7 +5,9 @@ import {
 import { architectureResumeRoute } from '../../../packages/commands/src/browser.js';
 import {
   executionPhase,
+  executionFileRoute,
   executionResource,
+  executionResponseRoute,
   type ExecutionPhase,
 } from '../../../packages/coordination/src/execution-resources.js';
 
@@ -19,6 +21,16 @@ type Route = {
   phase?: ExecutionPhase;
   query?: readonly string[];
 };
+
+const executionReads = [
+  ...['outcome', 'metrics', 'tool-counts', 'token-history'].map((operation) => ({
+    suffix: '/' + operation,
+    operation,
+    query: [],
+  })),
+  { suffix: executionResponseRoute, operation: 'agent-response', query: ['sequence'] },
+  { suffix: executionFileRoute, operation: 'file', query: ['file', 'sequence'] },
+];
 
 export const routes: readonly Route[] = [
   { path: '/settings', resource: 'project-settings', operation: 'read', query: [] },
@@ -123,12 +135,11 @@ function executionRoutes(phase: ExecutionPhase): Route[] {
   return [
     { path, resource, operation: 'list', query: [], stream: 'execution-changes', phase },
     { path: path + '/current', resource, operation: 'current', query: [] },
-    ...['outcome', 'metrics', 'tool-counts', 'token-history'].map((operation) => ({
-      path: detail + '/' + operation,
+    ...executionReads.map(({ suffix, ...read }) => ({
+      path: detail + suffix,
       resource,
-      operation,
       parameter: scoped.parameter,
-      query: [],
+      ...read,
     })),
     {
       path: detail + '/context',

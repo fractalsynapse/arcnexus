@@ -1,10 +1,17 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test, { type TestContext } from 'node:test';
 import type { Locator, Page } from 'playwright';
 import { serveApi } from '../../../api/src/serve.js';
-import { browserPage, openPlanTokenHistory, planData, project } from '../fixtures/plan-browser.js';
+import {
+  browserPage,
+  openPlanTokenHistory,
+  planData,
+  plannerActivity,
+  project,
+} from '../fixtures/plan-browser.js';
 import { preferenceRoutes } from '../fixtures/preferences.js';
+import { liveFeed } from '../fixtures/live-feed.js';
+import { downloadAudit } from '../fixtures/audit-download.js';
 
 export const suite = { owner: 'web-app', level: 'acceptance', tags: ['browser'] } as const;
 
@@ -28,16 +35,15 @@ const report = {
 
 const plannerStarted = {
   activation: 'planner-capture',
-  component: 'planner',
-  activity: 'planning',
+  ...plannerActivity,
 };
 
 test('Plan exposes the nested timeline, Flow, and a complete downloadable Audit', async (t) => {
   const opening =
     messageFrame(1, 201, { nativeStarted: plannerStarted }) +
-    messageFrame(2, undefined, { message: undefined, operation: { name: 'list-files' } }) +
+    messageFrame(2, 201, scopedPlannerCall) +
     reviewerFrames() +
-    messageFrame(5, 201, { message: undefined, unusual: { retained: true } });
+    messageFrame(6, 201, { message: undefined, unusual: { retained: true } });
   const fixture = await gateway(t, opening);
   const { application, page } = await browserPage(t, new URL(fixture.url));
   await preferenceRoutes(page);
@@ -51,29 +57,52 @@ test('Plan exposes the nested timeline, Flow, and a complete downloadable Audit'
     await tabs.getByRole('tab', { name: 'Timeline' }).getAttribute('aria-selected'),
     'true',
   );
-  assert.equal(await log.getByText('list-files', { exact: true }).count(), 0);
+  await verifyGroupedCall(log);
   await tabs.getByRole('tab', { name: 'Flow' }).click();
-  await page.getByRole('button', { name: /Planner → Reviewer/ }).waitFor();
+  await verifyFlowQuestion(page);
   await tabs.getByRole('tab', { name: 'Audit' }).click();
   await log.getByText('Reviewer · Assessment', { exact: true }).waitFor();
-  await log.getByText('1 operation', { exact: true }).click();
-  await log.getByText('list-files', { exact: true }).waitFor();
-  await verifyAuditDownload(page);
+  await verifyReadableAudit(page, log);
   await verifyContextFormatting(page);
 });
 
+const scopedPlannerCall = {
+  actor: undefined,
+  message: undefined,
+  operation: { name: 'list-files' },
+  scope: { owner: plannerActivity.component, activity: plannerActivity.activity },
+};
+
+async function verifyFlowQuestion(page: Page) {
+  await page.getByRole('button', { name: /Planner → Reviewer/ }).click();
+  const detail = page.getByRole('region', { name: 'Selected handoff' });
+  await detail.getByText('Reviewing staged work.').waitFor();
+  const question = detail.locator('summary').filter({ hasText: 'Human question' });
+  await question.waitFor();
+  assert.equal(await question.locator('..').getAttribute('open'), null);
+  await question.click();
+  await detail.getByText('Use the verified baseline.', { exact: true }).waitFor();
+}
+
+async function verifyReadableAudit(page: Page, log: Locator) {
+  assert.equal(await log.getByText('unusual', { exact: true }).count(), 0);
+  assert.equal(await log.getByText('Recorded event', { exact: true }).count(), 0);
+  await page.getByText('6 recorded events', { exact: true }).waitFor();
+  await verifyGroupedCall(log);
+  await verifyAuditDownload(page);
+}
+
+async function verifyGroupedCall(log: Locator) {
+  const group = log.locator('article.arc-plan-event').filter({ hasText: 'Message 1' });
+  await group.getByText('1 operation', { exact: true }).click();
+  await group.getByText('list-files', { exact: true }).waitFor();
+}
+
 async function verifyAuditDownload(page: Page) {
-  const pending = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export Audit' }).click();
-  const download = await pending;
-  assert.match(download.suggestedFilename(), /\.jsonl$/);
-  const frames = (await readFile(await download.path(), 'utf8'))
-    .trim()
-    .split('\n')
-    .map((line) => JSON.parse(line));
+  const frames = await downloadAudit<{ unusual?: { retained: boolean } }>(page);
   assert.deepEqual(
     frames.map(({ sequence }) => sequence),
-    ['1', '2', '3', '4', '5'],
+    ['1', '2', '3', '4', '5', '6'],
   );
   assert.deepEqual(frames.at(-1)?.observation.unusual, { retained: true });
 }
@@ -93,6 +122,11 @@ function reviewerFrames() {
           item: { id: 'status', type: 'agent_message', text: 'Reviewing staged work.' },
         },
       },
+    }) +
+    messageFrame(5, 201, {
+      message: undefined,
+      actor: { component: 'reviewer', activity: 'assessment' },
+      clarification: { question: 'Which baseline?', answer: 'Use the verified baseline.' },
     })
   );
 }
@@ -144,8 +178,24 @@ test('live metrics and the complete Planner report update with Event log disable
   await page.getByText('2.0K / 0.0K', { exact: true }).waitFor();
   await verifyReportTabs(page, outcome);
   assert.equal(await outcome.getByRole('link', { name: 'Issue #746' }).count(), 1);
-  assert.equal(await outcome.getByRole('link', { name: 'PR #747' }).count(), 1);
+  await verifyOverview(page, outcome);
 });
+
+async function verifyOverview(page: Page, outcome: Locator) {
+  const metrics = page.getByRole('region', { name: 'Planner metrics' });
+  await metrics.getByText('Wall time', { exact: true }).waitFor();
+  await metrics.getByText('Agent elapsed', { exact: true }).waitFor();
+  await metrics.getByText('91.5%', { exact: true }).waitFor();
+  const tools = metrics.locator('details').filter({ hasText: 'Tools by frequency' });
+  assert.equal(await tools.getAttribute('open'), null);
+  await tools.locator('summary').click();
+  await tools.getByText('list-files', { exact: true }).waitFor();
+  const checklist = outcome.getByRole('list', { name: 'Verification evidence' });
+  await checklist.getByText('Independent review', { exact: true }).waitFor();
+  await checklist.getByText('In progress', { exact: true }).waitFor();
+  const pr = outcome.getByRole('link', { name: 'Staging PR created', exact: true });
+  assert.equal(await pr.getAttribute('href'), 'https://github.com/example/plan/pull/747');
+}
 
 test('Planner goal links open new and existing files at delivery and removed files at capture', async (t) => {
   const delivered = 'd'.repeat(40);
@@ -201,9 +251,9 @@ test('elapsed clocks advance locally and token history uses recorded reports', a
   await page.clock.install();
   await page.goto(application.url);
   const metrics = page.getByRole('region', { name: 'Planner metrics' });
-  await metrics.getByText('00:01:00', { exact: true }).waitFor();
+  await metrics.getByText('01:00:00', { exact: true }).waitFor();
   await page.clock.runFor(1000);
-  await metrics.getByText('00:01:01', { exact: true }).waitFor();
+  await metrics.getByText('01:00:01', { exact: true }).waitFor();
   await metrics.getByText('00:00:16', { exact: true }).waitFor();
   const tokens = metrics.getByRole('button', { name: /1\.0K \/ 0\.0K.*Reported tokens/ });
   assert.equal(await tokens.count(), 1);
@@ -329,7 +379,7 @@ function messageFrame(sequence: number, run?: number, detail?: object) {
     run,
     taskID: 'plan-live',
     timestamp: null,
-    observation: { message: 'Message ' + sequence, ...detail },
+    observation: { actor: plannerActivity, message: 'Message ' + sequence, ...detail },
   };
   return 'id: cursor-' + sequence + '\nevent: observation\ndata: ' + JSON.stringify(frame) + '\n\n';
 }
@@ -372,28 +422,6 @@ async function gateway(t: TestContext, opening = '') {
   };
 }
 
-function liveFeed(opening: string) {
-  let changes: ReadableStreamDefaultController<Uint8Array> | undefined;
-  const send = (frame: string) => changes?.enqueue(new TextEncoder().encode(frame));
-  return {
-    send,
-    close: () => changes?.close(),
-    response: () =>
-      new Response(
-        new ReadableStream<Uint8Array>({
-          start(controller) {
-            changes = controller;
-            if (opening) send(opening);
-          },
-          cancel() {
-            changes = undefined;
-          },
-        }),
-        { headers: { 'Content-Type': 'text/event-stream' } },
-      ),
-  };
-}
-
 function planFixture(path: string, finished: boolean) {
   if (path.endsWith('/plan-executions'))
     return { entries: [{ execution: 'plan-live', revision: project.revision, active: true }] };
@@ -402,23 +430,32 @@ function planFixture(path: string, finished: boolean) {
       active: true,
       issue: '746',
       pull: { url: 'https://github.com/example/plan/pull/747' },
+      verificationProgress: { review: { state: 'active', detail: 'In progress' } },
       outcome: { summary: 'Mapping in progress.' },
       ...(finished && { report }),
     };
-  if (path.endsWith('/metrics'))
-    return {
-      wallElapsedMs: 3600000,
-      processingElapsedMs: 60000,
-      nativeElapsedMs: finished ? 45000 : 15000,
-      profiles: [{ activeActivations: finished ? 0 : 1 }],
-      usage: { input_tokens: { reported: finished ? 2000 : 1000 }, output_tokens: { reported: 0 } },
-    };
+  if (path.endsWith('/metrics')) return planMeasurements(finished);
+  if (path.endsWith('/tool-counts')) return { entries: [{ name: 'list-files', calls: 12 }] };
   if (path.endsWith('/token-history'))
     return {
       samples: [{ sequence: '6', timestamp: '2026-11-26T02:30:49.000Z', input: 1000, output: 0 }],
     };
   if (path.endsWith('/context')) return capturedContext;
   return planData('/api' + path);
+}
+
+function planMeasurements(finished: boolean) {
+  return {
+    wallElapsedMs: 3600000,
+    processingElapsedMs: 60000,
+    nativeElapsedMs: finished ? 45000 : 15000,
+    profiles: [{ activeActivations: finished ? 0 : 1 }],
+    usage: {
+      input_tokens: { reported: finished ? 2000 : 1000 },
+      output_tokens: { reported: 0 },
+      cached_input_tokens: { reported: finished ? 1830 : 915 },
+    },
+  };
 }
 
 const capturedContext = {

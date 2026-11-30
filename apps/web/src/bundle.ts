@@ -12,6 +12,8 @@ export async function bundleWeb(entry: string, output: string) {
     minify: true,
     platform: 'browser',
     format: 'esm',
+    splitting: true,
+    chunkNames: 'assets/[name]-[hash]',
     define: { 'process.env.NODE_ENV': '"production"' },
     loader: { '.webp': 'file' },
     assetNames: 'assets/[name]-[hash]',

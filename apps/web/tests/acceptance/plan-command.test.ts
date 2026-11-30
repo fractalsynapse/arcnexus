@@ -8,6 +8,7 @@ import {
   browserPage,
   fixtureGoal,
   fixtureContent,
+  plannerActivity,
   project,
   responses,
   selectProject,
@@ -33,6 +34,7 @@ test('Plan keeps the question and its answer in the timeline and wraps its Markd
   const trigger = timeline.getByRole('button', { name: 'Question', exact: true });
   await trigger.waitFor();
   assert.equal(await trigger.count(), 1);
+  await verifyPendingHumanQuestion(timeline);
   await verifyTimelineMarkdown(timeline);
   await answerTimelineQuestion(page, trigger);
   await verifyRetainedAnswer(page, timeline, trigger);
@@ -45,7 +47,16 @@ test('Plan keeps the question and its answer in the timeline and wraps its Markd
   );
 });
 
-const testAnswer = 'Use the **verified baseline**.';
+const testAnswer = 'Use the **verified baseline**.\n\n- Record the results separately.';
+
+async function verifyPendingHumanQuestion(timeline: Locator) {
+  const row = timeline.locator('article.arc-run-card[data-run-role="human"]');
+  await row
+    .locator('details[open] > summary')
+    .getByText('Human question', { exact: true })
+    .waitFor();
+  assert.ok(await row.evaluate((card) => parseFloat(getComputedStyle(card).marginInlineStart) > 0));
+}
 
 async function verifyTimelineMarkdown(timeline: Locator) {
   await timeline.locator('strong').getByText('Preparing checks.', { exact: true }).waitFor();
@@ -62,15 +73,26 @@ async function answerTimelineQuestion(page: Page, trigger: Locator) {
   await dialog.getByLabel('Answer').fill(testAnswer);
   await dialog.getByRole('button', { name: 'Close' }).click();
   await page.getByRole('tab', { name: 'Audit' }).click();
+  await humanSummary(page.getByRole('log'), 'Human question').click();
   await trigger.click();
   assert.equal(await dialog.getByLabel('Answer').inputValue(), testAnswer);
-  await dialog.getByRole('button', { name: 'Send answer' }).click();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('tab', { name: 'Timeline' }).click();
+  await trigger.press('Enter');
+  await dialog.getByRole('button', { name: 'Send answer' }).press('Enter');
   await dialog.waitFor({ state: 'hidden' });
+  const summary = page.locator('.arc-run-card[data-run-role="human"] summary');
+  await summary.filter({ hasText: 'Answered' }).waitFor();
+  assert.equal(await summary.evaluate((element) => element === document.activeElement), true);
   await page.reload();
   await page.getByRole('tab', { name: 'Audit' }).click();
 }
 
 async function verifyRetainedAnswer(page: Page, timeline: Locator, trigger: Locator) {
+  const summary = humanSummary(timeline, 'Human question');
+  await summary.waitFor();
+  assert.equal(await summary.locator('..').getAttribute('open'), null);
+  await summary.click();
   await timeline.locator('strong').getByText('verified baseline', { exact: true }).waitFor();
   assert.equal(await trigger.count(), 0);
   assert.equal(
@@ -78,8 +100,20 @@ async function verifyRetainedAnswer(page: Page, timeline: Locator, trigger: Loca
     1,
   );
   await page.getByRole('tab', { name: 'Timeline' }).click();
-  await timeline.locator('strong').getByText('verified baseline', { exact: true }).waitFor();
+  const card = humanSummary(timeline, 'Human question').locator('..');
+  await card.locator('summary').waitFor();
+  assert.equal(await card.getAttribute('open'), null);
+  await card.locator('summary').click();
+  const question = card.getByRole('region', { name: 'Question', exact: true });
+  const answer = card.getByRole('region', { name: 'Answer', exact: true });
+  await question.getByText('Approve this proposed change?', { exact: true }).waitFor();
+  await answer.locator('strong').getByText('verified baseline', { exact: true }).waitFor();
+  assert.equal(await answer.getByRole('listitem').count(), 1);
   assert.equal(await trigger.count(), 0);
+}
+
+function humanSummary(timeline: Locator, label: string) {
+  return timeline.locator('summary').filter({ hasText: label });
 }
 
 const questionPath = 'packages/execution/' + 'candidate/'.repeat(30) + 'verification.test.ts';
@@ -297,7 +331,11 @@ async function timelineReview(page: Page) {
   });
   await review.waitFor();
   await assertSingleReviewEntry(timeline);
+  assert.equal(await timeline.getByText('Reading project docs', { exact: true }).count(), 0);
   await page.getByRole('tab', { name: 'Audit' }).click();
+  await timeline.getByText('Reading project docs', { exact: true }).waitFor();
+  assert.equal(await review.count(), 0);
+  await humanSummary(timeline, 'Human review').click();
   await review.waitFor();
   await assertSingleReviewEntry(timeline);
   await page.getByRole('tab', { name: 'Timeline' }).click();
@@ -322,7 +360,6 @@ async function assertSingleReviewEntry(timeline: Locator) {
     0,
   );
   assert.equal(await timeline.getByText('Documented recovery requirements.').count(), 0);
-  assert.equal(await timeline.getByText('Reading project docs', { exact: true }).count(), 1);
 }
 
 async function assertObjectiveWording(dialog: Locator) {
@@ -415,6 +452,7 @@ async function commandTimeline(page: Page, receipt: Receipt, requests: { body: u
 function clarificationObservations(question: string, requests: { body: unknown }[]) {
   return [
     {
+      actor: plannerActivity,
       nativeEvent: {
         event: {
           item: { type: 'agent_message', text: '**Preparing checks.**\nWaiting for your input.' },

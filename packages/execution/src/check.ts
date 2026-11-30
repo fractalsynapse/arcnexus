@@ -15,6 +15,7 @@ import { checkMounts } from './check-sandbox.js';
 import { qualityObservation } from './quality-observation.js';
 import type { QualityScope } from '../../foundation/src/index.js';
 export { checkEnvironment } from './check-sandbox.js';
+export { checkMatches } from '../../foundation/src/index.js';
 
 export interface CheckScope<Activity extends string = string> {
   owner: string;
@@ -34,19 +35,6 @@ export interface CheckResult {
   cwd: string;
   durationMs: number;
   log: string;
-}
-
-/** Require an actual observed result before it can satisfy an operation expectation. */
-export function checkMatches(
-  result: CheckResult,
-  expected: NonNullable<CheckScope['expected']> = 'pass',
-) {
-  return (
-    typeof result.status === 'number' &&
-    !result.prerequisite &&
-    !result.diagnostic &&
-    (result.status === 0) === (expected === 'pass')
-  );
 }
 
 /** Record inapplicability or run the captured operation in a networkless overlay. */

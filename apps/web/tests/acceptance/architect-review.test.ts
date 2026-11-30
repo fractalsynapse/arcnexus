@@ -84,8 +84,18 @@ test('Architect keeps the answered review in the timeline after recovering deliv
   );
   await page.goto(new URL('/architect/', application.url).href);
   const log = page.getByRole('log');
+  await page.getByRole('tab', { name: 'Audit', exact: true }).click();
   await log.getByText('Delivery resumed', { exact: true }).waitFor();
-  assert.equal(await log.getByText('Batch approved', { exact: true }).count(), 1);
+  await page.getByRole('tab', { name: 'Timeline', exact: true }).click();
+  const card = log
+    .locator('details')
+    .filter({ has: page.getByText('Human review', { exact: true }) });
+  await card.locator('summary').waitFor();
+  assert.equal(await card.getAttribute('open'), null);
+  await card.locator('summary').click();
+  const approval = card.getByText('Batch approved', { exact: true });
+  await approval.waitFor();
+  assert.equal(await approval.count(), 1);
   await log.getByRole('button', { name: 'View architecture proposal' }).click();
   const dialog = page.getByRole('dialog', { name: architectureReviewLabel });
   await dialog.getByRole('tab', { name: 'Changes (15)', exact: true }).waitFor();
@@ -122,6 +132,42 @@ async function verifyFileViews(dialog: Locator) {
   await markdown.click();
   await dialog.getByLabel(/Changes for .*sample\.md/).waitFor();
   assert.equal(await markdown.getAttribute('aria-pressed'), 'true');
+}
+
+test('a retained legacy architecture approval opens its exact proposal from Audit', async (t) => {
+  const { application, page } = await browserPage(t);
+  await reviewRoutes(page);
+  await page.route('**/architecture-review/events', (route) =>
+    route.fulfill({ contentType: 'text/event-stream', body: legacyReviewFeed() }),
+  );
+  await page.goto(new URL('/architect/', application.url).href);
+  await page.getByRole('tab', { name: 'Audit', exact: true }).click();
+  const log = page.getByRole('log');
+  await log.getByText('Human review', { exact: true }).click();
+  await log.getByRole('button', { name: /View architecture proposal/ }).click();
+  const dialog = page.getByRole('dialog', { name: architectureReviewLabel });
+  await dialog.getByRole('tab', { name: 'Changes (15)', exact: true }).waitFor();
+  assert.equal(await dialog.getByRole('button', { name: 'Approve batch' }).count(), 0);
+});
+
+function legacyReviewFeed() {
+  const evidence = 'retained/clarification.json';
+  const question = {
+    question: 'Review the exact documentation settings draft',
+    answer: 'approve',
+    evidence,
+  };
+  return observationFeed([
+    { clarification: question },
+    {
+      architectureDecision: {
+        id: review.id,
+        baseline: review.baseline,
+        action: 'approve',
+        receipt: evidence,
+      },
+    },
+  ]);
 }
 
 async function verifyMarkdownContent(full: Locator) {

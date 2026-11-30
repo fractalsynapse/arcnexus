@@ -32,16 +32,13 @@ export function EventQuestion({ question, command, binding, execution }: Questio
     'div',
     { className: 'arc-plan-question', 'data-waiting': waiting || undefined },
     !waiting &&
-      h(
-        'strong',
-        null,
-        architecture ? 'Architecture review' : review ? 'Objective review' : 'Question',
-      ),
-    !review && !waiting && h(MarkdownView, { content: question.question, message: true }),
+      review &&
+      h('strong', null, architecture ? 'Architecture review' : 'Objective review'),
+    !review && !waiting && h(QuestionSection, { label: 'Question', content: question.question }),
     question.answer !== undefined
-      ? h(AnsweredQuestion, {
-          answer: displayedAnswer(question, question.answer),
-          review: !!review,
+      ? h(QuestionSection, {
+          label: review ? 'Decision' : 'Answer',
+          content: displayedAnswer(question, question.answer),
         })
       : gate && binding.answer && h(QuestionAction, { gate, binding, review, architecture }),
     architecture && !waiting && h(ArchitectureProposalDialog, { review: architecture }),
@@ -74,7 +71,8 @@ function QuestionAction({
   });
 }
 
-function relatedGate(question: Question, command: CommandState, execution?: string) {
+/** Resolve the current gate before exposing an answer control for this journal entry. */
+export function relatedGate(question: Question, command: CommandState, execution?: string) {
   const { gate } = command;
   if (!gate || command.execution !== execution) return;
   const matches = question.review
@@ -83,12 +81,22 @@ function relatedGate(question: Question, command: CommandState, execution?: stri
   return matches ? gate : undefined;
 }
 
-function AnsweredQuestion({ answer, review }: { answer: string; review: boolean }) {
+function QuestionSection({
+  label,
+  content,
+}: {
+  label: 'Question' | 'Answer' | 'Decision';
+  content: string;
+}) {
   return h(
-    'div',
-    null,
-    review ? null : h('strong', null, 'Answer'),
-    h(MarkdownView, { content: answer, message: true }),
+    'section',
+    {
+      className: 'arc-plan-question-part',
+      'aria-label': label,
+      'data-response': label !== 'Question' || undefined,
+    },
+    h('strong', null, label),
+    h(MarkdownView, { content, message: true }),
   );
 }
 

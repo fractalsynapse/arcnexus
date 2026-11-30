@@ -17,7 +17,7 @@ async function readArtifact(roots: readonly string[], path: string) {
     throw new Error('Recorded evidence is outside the mounted Host storage');
   const file = await lstat(path);
   if (!file.isFile() || file.nlink !== 1) throw new Error('Recorded evidence is unavailable');
-  return JSON.parse(await readFile(path, 'utf8')) as unknown;
+  return readFile(path, 'utf8');
 }
 
 async function canonicalRoot(root: string) {
@@ -27,8 +27,17 @@ async function canonicalRoot(root: string) {
 
 /** Read only recorded JSON files under canonical, trusted evidence mounts. */
 export async function readHostEvidence(roots: EvidenceRoots, sources: readonly string[]) {
-  const directories = await Promise.all(
-    (typeof roots === 'string' ? [roots] : roots).map(canonicalRoot),
+  const directories = await evidenceDirectories(roots);
+  return Promise.all(
+    sources.map(async (source) => JSON.parse(await readArtifact(directories, source)) as unknown),
   );
-  return Promise.all(sources.map((source) => readArtifact(directories, source)));
+}
+
+/** Read a journal-authorized text artifact through the same mounted evidence boundary. */
+export async function readHostText(roots: EvidenceRoots, source: string) {
+  return readArtifact(await evidenceDirectories(roots), source);
+}
+
+function evidenceDirectories(roots: EvidenceRoots) {
+  return Promise.all((typeof roots === 'string' ? [roots] : roots).map(canonicalRoot));
 }

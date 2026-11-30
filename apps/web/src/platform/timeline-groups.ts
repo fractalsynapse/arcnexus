@@ -3,15 +3,22 @@ import {
   objectiveReviewReady,
 } from '../../../../packages/planner/src/objective-review.js';
 import { architectureReviewLabel } from '../../../../packages/architecture/src/review.js';
+import type { ArchitectureReviewDecision } from '../../../../packages/architecture/src/review.js';
 import type { WorkflowReview } from '../../../../packages/coordination/src/workflow-review.js';
 import type { TimelineFrame } from './timeline-stream.js';
 import { AttemptWindow } from '../../../../packages/coordination/src/attempt-window.js';
+import {
+  ExecutionResponses,
+  nativeMessageKey,
+  recordedPullReference,
+} from '../../../../packages/coordination/src/execution-resources.js';
 
 export type CheckResult = { id: string; status?: number | string; diagnostic?: string };
 export type Question = {
   scope?: string;
   question: string;
   answer?: string;
+  evidence?: string;
   review?: WorkflowReview;
 };
 
@@ -19,6 +26,7 @@ export type TimelineEntry = {
   key: string;
   timestamp: string | null;
   message?: string;
+  finalResponse?: { timestamp: string | null };
   question?: Question;
   actor?: ActivityAttribution;
   operations: Operation[];
@@ -47,9 +55,11 @@ type Observation = {
   message?: string;
   onboardingSelection?: { drafts: { title: string }[] };
   nativeStarted?: ObservedActor & { activation: string };
+  nativeFinished?: { activation: string; failure?: unknown };
   nativeEvent?: {
     activation?: string;
     event?: {
+      type?: string;
       item?: {
         id?: string;
         type?: string;
@@ -65,7 +75,14 @@ type Observation = {
   actor?: ObservedActor;
   check?: CheckResult;
   clarification?: Question;
-  outcome?: { kind?: string; reason?: string; summary?: string };
+  architectureDecision?: ArchitectureReviewDecision & { receipt?: string };
+  outcome?: {
+    kind?: string;
+    reason?: string;
+    summary?: string;
+    commit?: string;
+    evidence?: readonly string[];
+  };
 };
 
 /** Incrementally group committed frames as the same retained stream grows. */
@@ -73,8 +90,10 @@ class TimelineProjection {
   readonly entries: TimelineEntry[] = [];
   private readonly calls = new Map<string, Operation>();
   private readonly questions = new Map<string, TimelineEntry>();
+  private readonly answeredQuestions = new Map<string, TimelineEntry>();
   private readonly messages = new Map<string, TimelineEntry>();
-  private readonly activations = new Map<string, ActivityAttribution>();
+  private responses = new ExecutionResponses();
+  private readonly childMerges = new Map<number, Set<string>>();
   private count = 0;
   private start = 0;
   private retainedDrafts?: { title: string }[];
@@ -100,9 +119,11 @@ class TimelineProjection {
     this.entries.length = 0;
     this.calls.clear();
     this.questions.clear();
+    this.answeredQuestions.clear();
     this.retainedDrafts = undefined;
     this.messages.clear();
-    this.activations.clear();
+    this.responses = new ExecutionResponses();
+    this.childMerges.clear();
   }
 
   /** Route status messages, questions and check results to their shared timeline. */
@@ -110,11 +131,15 @@ class TimelineProjection {
     const observation = frame.observation as Observation | null;
     if (!observation || questionNotice(observation, this.entries.at(-1)?.question?.question))
       return;
-    const { clarification, message, outcome, onboardingSelection, nativeStarted } = observation;
-    if (nativeStarted) {
-      const actor = observedActor(nativeStarted);
-      if (actor) this.activations.set(nativeStarted.activation, actor);
+    const { clarification, message, outcome, onboardingSelection } = observation;
+    const result = this.responses.accept(frame);
+    const finalEntry = result && this.messages.get(result.key);
+    if (finalEntry) {
+      finalEntry.message = result.message;
+      finalEntry.finalResponse = { timestamp: result.timestamp };
     }
+    if (observation.architectureDecision)
+      this.attachReview(frame, observation.architectureDecision);
     const actor = this.attribution(observation);
     if (clarification?.question) return this.addQuestion(frame, clarification, actor);
     if (onboardingSelection?.drafts?.length) {
@@ -122,18 +147,40 @@ class TimelineProjection {
       return;
     }
     if (this.addNativeMessage(frame, observation.nativeEvent, actor)) return;
-    if (message || outcome) {
+    const mirrored = this.mirroredMerge(frame, outcome);
+    if (message || (outcome && !mirrored)) {
       this.add(frame, { actor, message: message ?? outcomeMessage(outcome, this.retainedDrafts) });
       return;
     }
     this.addOperation(frame, observation, actor);
   }
 
+  /** Show a delivery merge once even when its outcome is returned to a parent run. */
+  private mirroredMerge({ run, parent }: TimelineFrame, outcome?: Observation['outcome']) {
+    if (run === undefined || outcome?.kind !== 'merged' || !outcome.commit) return false;
+    const pull = recordedPullReference(outcome.evidence);
+    if (!pull) return false;
+    const receipt = JSON.stringify([outcome.commit, pull]);
+    const mirrored = this.childMerges.get(run)?.has(receipt) ?? false;
+    if (parent !== undefined) {
+      const receipts = this.childMerges.get(parent) ?? new Set<string>();
+      receipts.add(receipt);
+      this.childMerges.set(parent, receipts);
+    }
+    return mirrored;
+  }
+
   /** Attribute observations from the captured activation or the operation's explicit scope. */
   private attribution({ nativeEvent, nativeStarted, operation, scope, actor }: Observation) {
-    if (nativeEvent?.activation) return this.activations.get(nativeEvent.activation);
-    return observedActor(
-      actor ?? operation ?? nativeStarted ?? { component: scope?.owner, activity: scope?.activity },
+    const activation = nativeEvent?.activation
+      ? this.responses.actor(nativeEvent.activation)
+      : undefined;
+    return (
+      activation ??
+      observedActor(actor) ??
+      observedActor(operation) ??
+      observedActor(nativeStarted) ??
+      observedActor({ component: scope?.owner, activity: scope?.activity })
     );
   }
 
@@ -146,13 +193,10 @@ class TimelineProjection {
     const item = nativeEvent?.event?.item;
     const text = item?.type === 'agent_message' ? item.text : undefined;
     if (!text) return false;
-    const identity = item?.id && JSON.stringify([frame.run, nativeEvent?.activation, item.id]);
-    const entry = identity && this.messages.get(identity);
-    if (entry) entry.message = text;
-    else {
-      const message = this.add(frame, { message: text, actor });
-      if (identity) this.messages.set(identity, message);
-    }
+    const key = nativeMessageKey(frame, nativeEvent?.activation, item?.id);
+    const entry = this.messages.get(key) ?? this.add(frame, { message: text, actor });
+    if (!entry.finalResponse) entry.message = text;
+    this.messages.set(key, entry);
     return true;
   }
 
@@ -160,11 +204,23 @@ class TimelineProjection {
   private addQuestion(frame: TimelineFrame, clarification: Question, actor?: ActivityAttribution) {
     const id =
       clarification.review?.id ?? JSON.stringify([clarification.scope, clarification.question]);
-    const entry = this.questions.get(id);
-    if (entry) {
-      entry.question = clarification;
-      entry.actor ??= actor;
-    } else this.questions.set(id, this.add(frame, { question: clarification, actor }));
+    const entry = this.questions.get(id) ?? this.add(frame, { question: clarification, actor });
+    entry.question = clarification;
+    entry.actor ??= actor;
+    this.questions.set(id, entry);
+    if (clarification.answer !== undefined && clarification.evidence && !clarification.review)
+      this.answeredQuestions.set(reviewReceipt(frame, clarification.evidence), entry);
+  }
+
+  /** Reopen legacy reviews only when a recorded host decision names the exact answer receipt. */
+  private attachReview(
+    frame: TimelineFrame,
+    { id, baseline, receipt }: NonNullable<Observation['architectureDecision']>,
+  ) {
+    if (!receipt) return;
+    const entry = this.answeredQuestions.get(reviewReceipt(frame, receipt));
+    if (entry?.question)
+      entry.question = { ...entry.question, review: { kind: 'architecture', id, baseline } };
   }
 
   /** Keep a tool's final state at the position where it first appeared. */
@@ -199,15 +255,19 @@ class TimelineProjection {
   }
 
   /** Start one status group at the original observation time. */
-  private add(frame: TimelineFrame, value: MessageOrQuestion = {}) {
+  private add(frame: TimelineFrame, value: MessageOrQuestion = {}): TimelineEntry {
     const entry = { key: frame.sequence, timestamp: frame.timestamp, operations: [], ...value };
     this.entries.push(entry);
     return entry;
   }
 }
 
-function observedActor(actor: ObservedActor): ActivityAttribution | undefined {
-  return actor.component && actor.activity
+function reviewReceipt(frame: TimelineFrame, path: string) {
+  return JSON.stringify([frame.taskID, path]);
+}
+
+function observedActor(actor?: ObservedActor): ActivityAttribution | undefined {
+  return actor?.component && actor.activity
     ? { component: actor.component, activity: actor.activity }
     : undefined;
 }

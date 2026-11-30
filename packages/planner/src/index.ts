@@ -18,7 +18,7 @@ import { guideDirectory, guideIndex, guideRecord, withGuideID } from './guide-in
 import type { GuideDraft } from './guide-draft.js';
 import { ObjectiveRecommendations } from './objective-recommendation.js';
 import { generatePlannerResponse, validatePlannerResponse } from './model-response.js';
-import type { ObjectiveDraft } from './objective-review.js';
+import { objectiveChangeMessages, type ObjectiveDraft } from './objective-review.js';
 import { plannerActivity as selection, plannerAssignment } from './assignment.js';
 import { decodeProposal, type Proposal } from './proposal.js';
 import {
@@ -292,6 +292,7 @@ async function reviewObjective(
 ) {
   const patch = showPatch([edit]);
   const key = textDigest(JSON.stringify([task.capture.source.revision, edit]));
+  task.note({ objectiveChangeReview: { id: key, state: 'waiting' } });
   const answer = await dialogue.decide(
     { milestone: `Objective review ${key}`, assignment: '', acceptance: [], evidence: [] },
     `Review this exact objective change. Reply approve to authorize it, or skip to decline.\n\n${patch}`,
@@ -299,9 +300,11 @@ async function reviewObjective(
   );
   const approved = answer.trim().toLowerCase() === 'approve';
   const evidence = task.store('objective-decision.md', `Decision: ${answer}\n\n${patch}\n`);
+  const state = approved ? 'approved' : 'declined';
+  task.note({ objectiveChangeReview: { id: key, state, evidence } });
   progress({
     phase: 'planning',
-    message: approved ? 'Objective change approved' : 'Objective change declined',
+    message: objectiveChangeMessages[state],
     evidence: [evidence],
   });
   return approved;

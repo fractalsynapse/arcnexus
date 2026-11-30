@@ -4,6 +4,7 @@ import type { Locator, Page } from 'playwright';
 import { browserPage, project, responses } from '../fixtures/plan-browser.js';
 import { chooseOption } from '../fixtures/browser-select.js';
 import { observationFeed } from '../fixtures/observation-feed.js';
+import { downloadAudit } from '../fixtures/audit-download.js';
 
 export const suite = { owner: 'web-app', level: 'acceptance', tags: ['browser'] } as const;
 
@@ -35,12 +36,19 @@ test('Architect resumes a selected failed delivery using only the execution iden
   await architectResponses(page, await responses(page));
   const admissions = await resumableArchitecture(page);
   await page.goto(new URL('/architect/', application.url).href);
+  const outcome = page.getByRole('region', { name: 'Architect outcome' });
+  assert.equal(
+    await outcome
+      .getByText('Execution failed', { exact: true })
+      .getAttribute('data-evidence-state'),
+    'failed',
+  );
   await page.getByRole('button', { name: 'Resume', exact: true }).click();
   assert.equal(admissions.length, 1);
   assert.deepEqual(Object.keys(admissions[0] as object), ['id']);
 });
 
-test('Architect traces a supplier repair and keeps both receipts in Audit', async (t) => {
+test('Architect traces a supplier repair and displays one merge receipt', async (t) => {
   const { application, page } = await browserPage(t);
   await page.setViewportSize({ width: 360, height: 780 });
   await architectResponses(page, await responses(page));
@@ -52,12 +60,28 @@ test('Architect traces a supplier repair and keeps both receipts in Audit', asyn
   await log.getByText('Native Fixture', { exact: true }).click();
   await log.getByText('Testing · Attempt 3', { exact: true }).click();
   await log.getByText('The fixture passed after repair.', { exact: true }).waitFor();
-  assert.equal(await log.getByText('merged', { exact: true }).count(), 1);
+  assert.equal(await log.getByText('merged', { exact: true }).count(), 0);
+  assert.equal(await log.getByText('Delivery resumed', { exact: true }).count(), 0);
   await verifySupplierFlow(page);
   await page.getByRole('tab', { name: 'Audit', exact: true }).click();
-  assert.equal(await log.getByText('merged', { exact: true }).count(), 2);
+  await log.getByText('Delivery resumed', { exact: true }).waitFor();
+  assert.equal(await log.getByText('merged', { exact: true }).count(), 1);
+  await verifyMergedRecords(page);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 });
+
+async function verifyMergedRecords(page: Page) {
+  const frames = await downloadAudit<{ outcome?: { kind: string } }>(page);
+  assert.deepEqual(
+    frames
+      .filter(({ observation }) => observation.outcome?.kind === 'merged')
+      .map(({ run, parent }) => [run, parent]),
+    [
+      [3, 2],
+      [2, undefined],
+    ],
+  );
+}
 
 async function verifySupplierFlow(page: Page) {
   await page.getByRole('tab', { name: 'Flow', exact: true }).click();
@@ -147,8 +171,13 @@ const priorCheckFrames = [
   },
 ];
 
+const deliveryOutcome = {
+  kind: 'merged',
+  commit: project.revision,
+  evidence: [project.remote.replace(/\.git$/, '') + '/pull/42'],
+};
+
 function supplierRepairFeed() {
-  const merge = { outcome: { kind: 'merged', commit: project.revision } };
   const observations = [
     { architectureDelivery: 'approved-proposal' },
     { message: 'Delivery resumed' },
@@ -165,14 +194,18 @@ function supplierRepairFeed() {
     ...priorCheckFrames,
     { plan: supplierPlan, supplier: supplierLink },
     ...supplierAttempts,
-    merge,
-    merge,
+    { outcome: deliveryOutcome },
+    { outcome: { ...deliveryOutcome, evidence: [...deliveryOutcome.evidence, 'parent record'] } },
   ];
   return observationFeed(observations, (index) =>
-    index < 2
-      ? { taskID: 'architect-run', run: index + 1 }
-      : { taskID: 'delivery-run', run: 3, parent: 2 },
+    supplierRepairScope(index, observations.length - 1),
   );
+}
+
+function supplierRepairScope(index: number, last: number) {
+  if (index === 0) return { taskID: 'architect-run', run: 1 };
+  if (index === 1 || index === last) return { taskID: 'architect-run', run: 2 };
+  return { taskID: 'delivery-run', run: 3, parent: 2 };
 }
 
 function fixtureRepair(reason: string) {
@@ -236,7 +269,11 @@ test('Architect messages link shortened revisions and preserve readable paths', 
     sha +
     ':docs/guide.md and commit abc12345. See ' +
     href;
-  const frame = JSON.stringify({ sequence: '1', timestamp: null, observation: { message } });
+  const frame = JSON.stringify({
+    sequence: '1',
+    timestamp: null,
+    observation: { message, actor: { component: 'architecture', activity: 'updating' } },
+  });
   await page.route('**/architect-run/events', (route) =>
     route.fulfill({
       contentType: 'text/event-stream',
@@ -266,6 +303,87 @@ async function verifyMessageReferences(
     await links.evaluateAll((elements) => elements.map((element) => element.getAttribute('href'))),
     [href, href, href],
   );
+}
+
+test('the final response opens a readable dialog from Timeline and Audit', async (t) => {
+  const { application, page } = await browserPage(t, undefined, {
+    viewport: { width: 390, height: 660 },
+  });
+  await architectResponses(page, await responses(page));
+  await finalResponseFeed(page);
+  await page.goto(new URL('/architect/', application.url).href);
+  const log = page.getByRole('log');
+  await log.getByText('Ownership Audit Completion', { exact: true }).click();
+  await log.getByText('Review', { exact: true }).click();
+  await log.getByText('Checking the recorded evidence.', { exact: true }).waitFor();
+  await verifyFinalResponse(page);
+  await page.getByRole('tab', { name: 'Audit', exact: true }).click();
+  await verifyFinalResponse(page);
+});
+
+const completedFixtureResponse = JSON.stringify({
+  kind: 'completed',
+  summary: '**Ownership checks passed.**',
+  evidence: ['packages/execution/src/check.ts'],
+  details: { checks: [{ name: '**Ownership audit**', passed: true }], source: null },
+  JSON: 'Model-provided explanation',
+});
+
+function finalResponseFeed(page: Page) {
+  const activation = 'ownership-audit-response';
+  const start = {
+    nativeStarted: {
+      activation,
+      component: 'execution',
+      activity: 'review',
+      milestone: 'ownership-audit-completion',
+    },
+  };
+  return page.route('**/architect-run/events', (route) =>
+    route.fulfill({
+      contentType: 'text/event-stream',
+      body: observationFeed([
+        start,
+        finalFixtureMessage(activation, 'progress', 'Checking the recorded evidence.'),
+        finalFixtureMessage(activation, 'result', completedFixtureResponse),
+        finalFixtureMessage(activation, 'result', 'A late update', 'item.updated'),
+        { nativeFinished: { activation, durationMs: 1200 } },
+      ]),
+    }),
+  );
+}
+
+function finalFixtureMessage(
+  activation: string,
+  id: string,
+  text: string,
+  type = 'item.completed',
+) {
+  return {
+    nativeEvent: {
+      activation,
+      event: { type, item: { id, type: 'agent_message', text } },
+    },
+  };
+}
+
+async function verifyFinalResponse(page: Page) {
+  const trigger = page.getByRole('button', { name: /^View final model response/ });
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: 'Final model response' });
+  await dialog.locator('strong').getByText('Ownership checks passed.').waitFor();
+  await dialog.getByRole('tab', { name: 'Evidence', exact: true }).click();
+  await dialog.getByText('packages/execution/src/check.ts', { exact: true }).waitFor();
+  await dialog.getByRole('tab', { name: 'Details', exact: true }).click();
+  await dialog.locator('strong').getByText('Ownership audit', { exact: true }).waitFor();
+  await dialog.getByText('Yes', { exact: true }).waitFor();
+  assert.equal(await dialog.locator('.arc-structured-entry').count(), 0);
+  await dialog.getByRole('tab', { name: 'JSON (field)', exact: true }).click();
+  await dialog.getByText('Model-provided explanation', { exact: true }).waitFor();
+  await dialog.getByRole('tab', { name: 'JSON', exact: true }).click();
+  await dialog.getByText('"summary"', { exact: true }).waitFor();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await dialog.waitFor({ state: 'hidden' });
 }
 
 const failedArchitectRun = {
@@ -337,7 +455,13 @@ function architectData(path: string) {
       request: { input: 'Captured architect assessment.', options: {} },
     };
   if (path.includes('/older-run/'))
-    return { outcome: { kind: 'merged', commit: project.revision } };
+    return {
+      outcome: { kind: 'merged', commit: project.revision },
+      issue: '12',
+      pull: { url: 'https://github.com/example/plan/pull/13', state: 'merged' },
+      changedPaths: ['.arc/architecture/components/sample.yaml'],
+      verificationProgress: { ownership: { state: 'passed', detail: 'Passed' } },
+    };
   return {
     summary: 'Keep the accepted architecture.',
     evidence: [
@@ -352,8 +476,23 @@ async function verifyArchitectSelection(page: Page) {
   await page.getByRole('tab', { name: 'Information', exact: true }).click();
   const outcome = page.getByRole('region', { name: 'Architect outcome' });
   await chooseOption(page, 'Architect run', 'Run 1');
-  await outcome.getByText('Verified on staging', { exact: true }).waitFor();
+  assert.equal(
+    await outcome
+      .getByText('Verified on staging', { exact: true })
+      .getAttribute('data-evidence-state'),
+    'passed',
+  );
+  await verifyDeliveryReferences(outcome);
   assert.equal(await outcome.getByRole('link', { name: project.revision.slice(0, 8) }).count(), 1);
   await chooseOption(page, 'Architect run', 'Latest run');
   await outcome.getByText('No architecture changes proposed', { exact: true }).waitFor();
+}
+
+async function verifyDeliveryReferences(outcome: Locator) {
+  const check = outcome.getByRole('listitem').filter({ hasText: 'Ownership check' });
+  assert.equal(await check.getAttribute('data-evidence-state'), 'passed');
+  const link = outcome.getByRole('link', { name: 'Staging PR merged', exact: true });
+  assert.equal(await link.getAttribute('href'), 'https://github.com/example/plan/pull/13');
+  assert.equal(await link.getAttribute('target'), '_blank');
+  assert.match(await outcome.innerText(), /Issue #12\s+1 file changed\s+Staging PR merged/);
 }

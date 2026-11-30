@@ -1,0 +1,198 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import test, { type TestContext } from 'node:test';
+import { textDigest } from '../../../../packages/foundation/src/index.js';
+import { apiPlugin } from '../../src/index.js';
+import { append, hostedDatabase, hostedFixture } from '../fixtures/hosted-platform.js';
+import { firstGoal as capturedGoal } from '../fixtures/project.js';
+
+export const suite = { owner: 'api-app', level: 'acceptance', tags: ['postgresql'] } as const;
+
+test(
+  'execution file reads are bound to recorded project files and opaque review evidence',
+  { skip: !hostedDatabase },
+  async (t) => {
+    const { read, publish, firstGoal, log } = await fileFixture(t);
+    const file = (key: string, sequence?: string) =>
+      '/file?' + new URLSearchParams({ file: key, ...(sequence && { sequence }) });
+    const pending = await read(file(firstGoal));
+    assert.deepEqual(await pending.json(), {
+      path: firstGoal,
+      content: capturedGoal,
+      note: 'Showing the captured version before delivery.',
+    });
+    await publish();
+    await verifyCommitDiff(await read(file(firstGoal)));
+    assert.notEqual((await read(file('registry.yaml'))).status, 200);
+    const view = await read('/agent-response?sequence=3');
+    const [entry, unretained] = (await view.json()).result.evidence;
+    assert.equal(entry.path, 'recorded-check.log');
+    assert.ok(!JSON.stringify(entry).includes(log));
+    const artifact = await read(file(entry.key, '3'));
+    assert.equal(artifact.status, 200);
+    assert.deepEqual(await artifact.json(), {
+      path: 'recorded-check.log',
+      content: 'Repository format passed.\n',
+    });
+    assert.notEqual((await read(file(log, '3'))).status, 200);
+    assert.notEqual((await read(file(unretained.key, '3'))).status, 200);
+    await verifyRemoval(await read(file(firstGoal, '6')), /# First goal/);
+    await verifyRemoval(await read(file(firstGoal, '10')), /# Corrected goal/);
+  },
+);
+
+async function fileFixture(t: TestContext) {
+  const { token, platform, repository, root, directory } = await hostedFixture(t, false, true);
+  const headers = { authorization: 'Bearer ' + token };
+  const scope = await platform.authenticate(
+    new Request('http://arc.test/', { headers }),
+    'platform',
+  );
+  assert.ok(scope);
+  const project = await platform.context.catalog.add(scope.principal, { remote: repository });
+  await platform.context.use(apiPlugin(platform.authenticate));
+  const execution = randomUUID();
+  const firstGoal = '.arc/goals/first.md';
+  const log = join(root, 'recorded-check.log');
+  writeFileSync(log, 'Repository format passed.\n');
+  await append(repository, execution, 1, 'started', {
+    planningExecution: { revision: project.revision },
+    editReceipt: { path: firstGoal },
+  });
+  await seedReview(repository, execution, log);
+  await seedPlannerRemoval(repository, execution, firstGoal, project.revision);
+  const address = 'http://arc.test/projects/' + project.id + '/plan-executions/' + execution;
+  return {
+    firstGoal,
+    log,
+    publish: () => seedDelivery(repository, execution, directory, firstGoal),
+    read: (suffix: string) => platform.context.api(new Request(address + suffix, { headers })),
+  };
+}
+
+async function verifyCommitDiff(changed: Response) {
+  assert.equal(changed.status, 200);
+  const delivered = await changed.json();
+  assert.match(delivered.content, /# Delivered goal/);
+  assert.deepEqual(delivered.diff, { before: upstreamGoal });
+}
+
+const upstreamGoal = capturedGoal.replace('First goal', 'Upstream goal');
+
+async function seedDelivery(
+  repository: string,
+  execution: string,
+  directory: string,
+  path: string,
+) {
+  const git = (...args: string[]) =>
+    execFileSync('git', args, { cwd: directory, encoding: 'utf8' }).trim();
+  const captured = git('rev-parse', 'HEAD');
+  await append(repository, execution, 12, 'prior publication', {
+    publication: {
+      head: captured,
+      parent: captured,
+      branch: '12-outcome-files',
+      target: 'staging',
+      issue: '12',
+    },
+  });
+  const baseRevision = commitChange(git, join(directory, path), upstreamGoal, 'Upstream');
+  const content = upstreamGoal.replace('Upstream goal', 'Delivered goal');
+  const head = commitChange(git, join(directory, path), content, 'Delivery');
+  await append(repository, execution, 13, 'resumed delivery', {
+    baseRevision,
+    checkpoint: { head, parent: baseRevision },
+  });
+}
+
+function commitChange(
+  git: (...args: string[]) => string,
+  path: string,
+  content: string,
+  message: string,
+) {
+  writeFileSync(path, content);
+  git('add', path);
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', 'commit', '-qm', message);
+  return git('rev-parse', 'HEAD');
+}
+
+async function verifyRemoval(removal: Response, heading: RegExp) {
+  assert.equal(removal.status, 200);
+  const removed = await removal.json();
+  assert.match(removed.content, heading);
+  assert.match(removed.note, /before removal/);
+  assert.deepEqual(removed.diff, { removed: true });
+}
+
+async function seedPlannerRemoval(
+  repository: string,
+  execution: string,
+  path: string,
+  revision: string,
+) {
+  const activation = 'planning';
+  const item = { id: 'result', type: 'agent_message', text: '{"ratings":[]}' };
+  await append(repository, execution, 5, 'plan', {
+    nativeStarted: { activation, component: 'planner', activity: 'planning', revision },
+  });
+  await append(repository, execution, 6, 'message', {
+    nativeEvent: { activation, event: { type: 'item.completed', item } },
+  });
+  await append(repository, execution, 7, 'finish', {
+    nativeFinished: { activation },
+    plannerProposal: { proposal: { summary: 'Remove an outdated goal.' } },
+    plannerEdits: { edits: [{ path, expected: textDigest(capturedGoal), content: null }] },
+  });
+  await seedCorrectedRemoval(repository, execution, path, revision);
+}
+
+async function seedCorrectedRemoval(
+  repository: string,
+  execution: string,
+  path: string,
+  revision: string,
+) {
+  const corrected = '# Corrected goal\n';
+  await append(repository, execution, 8, 'retained correction', {
+    plannerEdits: { edits: [{ path, expected: null, content: corrected }] },
+  });
+  const activation = 'planning-correction';
+  await append(repository, execution, 9, 'plan', {
+    nativeStarted: { activation, component: 'planner', activity: 'planning', revision },
+  });
+  const item = { id: 'correction', type: 'agent_message', text: '{"ratings":[]}' };
+  await append(repository, execution, 10, 'message', {
+    nativeEvent: { activation, event: { type: 'item.completed', item } },
+  });
+  await append(repository, execution, 11, 'finish', {
+    nativeFinished: { activation },
+    plannerProposal: { proposal: { summary: 'Remove the rejected correction.' } },
+    plannerEdits: { edits: [{ path, expected: textDigest(corrected), content: null }] },
+  });
+}
+
+async function seedReview(repository: string, execution: string, log: string) {
+  const activation = 'review';
+  const unretained = log + '.unretained';
+  writeFileSync(unretained, 'Mounted file without an artifact receipt.\n');
+  const verdict = {
+    kind: 'accepted',
+    candidate: 'candidate',
+    criteria: [],
+    evidence: [log, unretained],
+  };
+  await append(repository, execution, 2, 'review', {
+    nativeStarted: { activation, component: 'reviewer', activity: 'assessment' },
+    artifact: log,
+  });
+  const item = { id: 'result', type: 'agent_message', text: JSON.stringify(verdict) };
+  await append(repository, execution, 3, 'message', {
+    nativeEvent: { activation, event: { type: 'item.completed', item } },
+  });
+  await append(repository, execution, 4, 'finish', { nativeFinished: { activation }, verdict });
+}

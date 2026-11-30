@@ -26,6 +26,12 @@ Recorded on 2026-11-25 from explicit human instructions in this conversation:
 | ---------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | WEB-DIFF-CONTEXT | Context displayed in generated browser unified diffs | Up to three unchanged lines on each side of a change, combined when ranges overlap | Human request: “show the changes with 3 lines of context on each side with line numbers (basically the unified diff)”. Applies to presentation only. |
 
+Recorded on 2026-11-29 from explicit human instructions in this conversation:
+
+| ID                 | Scope                                                     | Approved limit                                                                                                                         | Human approval evidence                                                                                                                                                                                                                               |
+| ------------------ | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| WEB-COMMAND-HEIGHT | Browser command panel and its expanding instruction field | The entire panel occupies at most three quarters of the viewport height. Instruction text remains editable when it exceeds that space. | Human instruction on PR #772: “the command panel instruction input can not expand above three quarters of the screen so it never breaks out of the screen containment and so a little bit of the underlying page and the header links still show up.” |
+
 No research request length, report length, source count, unresolved-question count,
 research-history count, Planner document size, or context truncation cap has an
 approval entry. Such limits are not authorized.

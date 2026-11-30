@@ -1,4 +1,11 @@
-import { useSyncExternalStore, useState, useId, createElement as h } from 'react';
+import {
+  useSyncExternalStore,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useId,
+  createElement as h,
+} from 'react';
 import { Dialog } from '../controls/dialog.js';
 import { useMedia } from '../hooks/use-media.js';
 import type { CommandState, CommandBinding, Operation } from './command-binding.js';
@@ -24,6 +31,7 @@ export function CommandPanel(dock: DockProps) {
   return h(
     'footer',
     {
+      ref: useDockViewport(),
       className: 'arc-command-panel',
       'aria-label': 'Command controls',
       'data-collapsed': collapsed || undefined,
@@ -44,6 +52,29 @@ export function CommandPanel(dock: DockProps) {
   );
 }
 
+/** Follow the visible screen when the browser zooms or a keyboard covers the layout viewport. */
+function useDockViewport() {
+  const footer = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const element = footer.current;
+    const viewport = window.visualViewport;
+    if (!element || !viewport) return;
+    const update = () => {
+      const hidden = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+      element.style.setProperty('--arc-command-viewport', viewport.height + 'px');
+      element.style.setProperty('--arc-command-bottom-inset', hidden + 'px');
+    };
+    viewport.addEventListener('resize', update);
+    viewport.addEventListener('scroll', update);
+    update();
+    return () => {
+      viewport.removeEventListener('resize', update);
+      viewport.removeEventListener('scroll', update);
+    };
+  }, []);
+  return footer;
+}
+
 function DockControls({
   body,
   collapsed,
@@ -57,7 +88,7 @@ function DockControls({
   return [
     h(
       'div',
-      { id: body, hidden: collapsed, key: 'composer' },
+      { id: body, hidden: collapsed, key: 'composer', className: 'arc-command-inputs' },
       h(Composer, { ...dock, state, key: state.scope }),
     ),
     state.gate &&

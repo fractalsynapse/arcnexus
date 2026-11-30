@@ -8,7 +8,11 @@
   --link: #fff;
   z-index: var(--arc-layer-command-console);
   position: sticky;
-  inset-block-end: 0;
+  inset-block-end: var(--arc-command-bottom-inset, 0px);
+  display: flex;
+  flex-direction: column;
+  max-block-size: calc(var(--arc-command-viewport, 100dvb) * 0.75);
+  overflow-y: auto;
   color-scheme: dark;
   color: var(--ink);
   background: #282b30;
@@ -22,9 +26,15 @@
   inline-size: 30px;
   min-block-size: 30px;
 }
+.arc-command-inputs:not([hidden]) {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  min-block-size: 0;
+}
 .arc-composer {
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content auto;
+  grid-template-rows: minmax(0, auto);
   grid-template-areas: 'instruction operation send';
   align-items: end;
   gap: 9px;
@@ -32,6 +42,13 @@
 }
 .arc-instruction {
   grid-area: instruction;
+  grid-template-rows: auto minmax(0, auto);
+  align-self: stretch;
+  min-block-size: 0;
+}
+.arc-instruction textarea {
+  max-block-size: 100%;
+  overflow-y: auto;
 }
 .arc-instruction small {
   font-weight: 400;
@@ -50,10 +67,6 @@
 .arc-command-panel .arc-stop:hover:not(:disabled) {
   background: #bd3443;
 }
-.arc-composer textarea {
-  display: block;
-  resize: vertical;
-}
 .arc-operation-options,
 .arc-composer-error {
   grid-column: 1 / -1;
@@ -65,6 +78,7 @@
   gap: 8px;
 }
 .arc-command-readout {
+  flex: none;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;

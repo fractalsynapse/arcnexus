@@ -19,12 +19,12 @@ test('live panels keep their data during a gateway outage and reconnect without 
   const fixture = await liveGateway(t);
   const { application, page } = await browserPage(t, new URL(fixture.url));
   await page.goto(application.url);
+  await page.getByRole('tab', { name: 'Audit', exact: true }).click();
   const log = page.getByRole('log', { name: 'Planning events' });
   const metrics = page.getByRole('region', { name: 'Planner metrics' });
   const opening = log.getByText(original, { exact: true });
   await opening.waitFor();
   await metrics.getByText('1.0K / 0.0K', { exact: true }).waitFor();
-  await page.getByRole('tab', { name: 'Audit', exact: true }).click();
   await log.getByText('1 operation', { exact: true }).click();
   await log.getByText('Passed', { exact: true }).waitFor();
   fixture.interrupt();
@@ -35,6 +35,7 @@ test('live panels keep their data during a gateway outage and reconnect without 
   fixture.restore();
   await log.getByText('After the outage', { exact: true }).waitFor();
   await metrics.getByText('2.0K / 0.0K', { exact: true }).waitFor();
+  await log.getByText('Human question', { exact: true }).click();
   await log.getByRole('button', { name: 'Question', exact: true }).waitFor();
   await page
     .getByRole('status', { name: /updates disconnected/ })

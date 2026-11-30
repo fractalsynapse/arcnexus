@@ -1,9 +1,10 @@
 import { createElement as h } from 'react';
 import { elapsedTime, RunCard, type RunState } from '../../../../packages/ui/src/index.js';
 import { EventEntry } from './event-entry.js';
+import { HumanActivityCard } from './human-activity-card.js';
 import { displayName } from './display-name.js';
 import type { RunActivity } from './run-activities.js';
-import type { RunViewScope } from './event-timeline.js';
+import type { RunViewScope } from './run-event-log.js';
 
 type ActivityGroup = { id: string; rows: RunActivity[]; milestone?: string; scope: string };
 
@@ -32,9 +33,11 @@ function milestoneCard(group: ActivityGroup, scope: RunViewScope) {
       key: group.id,
       title: displayName(group.milestone),
       role: first.role,
+      roleLabel: 'Milestone',
       name: first.actor && displayName(first.actor.component),
       timestamp: first.timestamp,
-      details: group.rows.length + (group.rows.length === 1 ? ' activity' : ' activities'),
+      details:
+        group.rows.length + (group.rows.length === 1 ? ' agent activity' : ' agent activities'),
       state: status(group.rows.at(-1)?.state, scope.active),
       defaultOpen: group.rows.some(({ state }) => state === 'Running' || state === 'Waiting'),
     },
@@ -54,6 +57,8 @@ function groups(activities: readonly RunActivity[]) {
 }
 
 function activityCard(row: RunActivity, scope: RunViewScope) {
+  if (row.role === 'human' && row.entries[0])
+    return h(HumanActivityCard, { key: row.id, scope, entry: row.entries[0] });
   const entries = row.entries.map((entry) =>
     h(EventEntry, { key: entry.key, ...scope, entry, role: row.role }),
   );

@@ -15,7 +15,7 @@ export async function loadExecutionEvents(
   const task = await readExecutionReference(database, remote, phase, execution);
   if (!task) throw new Error('Execution unavailable for this phase');
   const { events } = await readImportedTimeline(database, remote, execution);
-  return { task, events: currentAttemptEvents(events, execution, task.attempt) };
+  return { task, retained: events, events: currentAttemptEvents(events, execution, task.attempt) };
 }
 
 function currentAttemptEvents(events: JournalEvent[], execution: string, attempt?: string) {

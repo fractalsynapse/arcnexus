@@ -16,10 +16,7 @@ export interface RunObservation {
     assignment?: string;
   };
   nativeFinished?: { activation: string; failure?: string; durationMs?: number };
-  nativeEvent?: {
-    activation: string;
-    event?: { type?: string; item?: { text?: string; type?: string } };
-  };
+  nativeEvent?: { activation: string };
   plan?: Plan;
   supplier?: Extract<TaskEvent, { plan: Plan }>['supplier'];
   feedback?: Feedback;
@@ -34,7 +31,6 @@ export interface RunObservation {
     reason?: string;
   };
   projectReply?: { scope: string; owner: string; answer: string };
-  outcome?: { kind?: string; commit?: string; evidence?: string[] };
 }
 
 /** The gateway retains observations of older and newer shapes in a single replay. */
