@@ -20,7 +20,7 @@ test(
     assert.match((await changed.json()).content, /# First goal/);
     assert.notEqual((await read(file('registry.yaml'))).status, 200);
     const view = await read('/agent-response?sequence=3');
-    const [entry] = (await view.json()).result.evidence;
+    const [entry, unretained] = (await view.json()).result.evidence;
     assert.equal(entry.path, 'recorded-check.log');
     assert.ok(!JSON.stringify(entry).includes(log));
     const artifact = await read(file(entry.key, '3'));
@@ -30,6 +30,8 @@ test(
       content: 'Repository format passed.\n',
     });
     assert.notEqual((await read(file(log, '3'))).status, 200);
+    assert.notEqual((await read(file(unretained.key, '3'))).status, 200);
+    await verifyRemoval(await read(file(firstGoal, '6')));
   },
 );
 
@@ -52,6 +54,7 @@ async function fileFixture(t: TestContext) {
     editReceipt: { path: firstGoal },
   });
   await seedReview(repository, execution, log);
+  await seedPlannerRemoval(repository, execution, firstGoal, project.revision);
   const address = 'http://arc.test/projects/' + project.id + '/plan-executions/' + execution;
   return {
     firstGoal,
@@ -60,9 +63,44 @@ async function fileFixture(t: TestContext) {
   };
 }
 
+async function verifyRemoval(removal: Response) {
+  assert.equal(removal.status, 200);
+  const removed = await removal.json();
+  assert.match(removed.content, /# First goal/);
+  assert.match(removed.note, /before removal/);
+}
+
+async function seedPlannerRemoval(
+  repository: string,
+  execution: string,
+  path: string,
+  revision: string,
+) {
+  const activation = 'planning';
+  const item = { id: 'result', type: 'agent_message', text: '{"ratings":[]}' };
+  await append(repository, execution, 5, 'plan', {
+    nativeStarted: { activation, component: 'planner', activity: 'planning', revision },
+  });
+  await append(repository, execution, 6, 'message', {
+    nativeEvent: { activation, event: { type: 'item.completed', item } },
+  });
+  await append(repository, execution, 7, 'finish', {
+    nativeFinished: { activation },
+    plannerProposal: { proposal: { summary: 'Remove an outdated goal.' } },
+    plannerEdits: { edits: [{ path, expected: 'digest', content: null }] },
+  });
+}
+
 async function seedReview(repository: string, execution: string, log: string) {
   const activation = 'review';
-  const verdict = { kind: 'accepted', candidate: 'candidate', criteria: [], evidence: [log] };
+  const unretained = log + '.unretained';
+  writeFileSync(unretained, 'Mounted file without an artifact receipt.\n');
+  const verdict = {
+    kind: 'accepted',
+    candidate: 'candidate',
+    criteria: [],
+    evidence: [log, unretained],
+  };
   await append(repository, execution, 2, 'review', {
     nativeStarted: { activation, component: 'reviewer', activity: 'assessment' },
     artifact: log,

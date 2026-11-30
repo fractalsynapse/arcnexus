@@ -1,8 +1,8 @@
-import { createElement as h } from 'react';
+import { createContext, createElement as h, useContext, type PropsWithChildren } from 'react';
 import type { Context } from 'cordis';
 import { useWorkspaceRoute } from '../../../../packages/ui/src/index.js';
 import { executionPhase } from '../../../../packages/coordination/src/execution-resources.js';
-import { OutcomeFileReader } from './outcome-file-reader.js';
+import { OutcomeFileContent, useOutcomeFile } from './outcome-file-reader.js';
 import { outcomeFilePagePath, readOutcomeFilePage } from './outcome-file-route.js';
 
 export const outcomeFileWorkspace = {
@@ -16,6 +16,7 @@ export const outcomeFileWorkspace = {
           parent: '/' + phase + '/',
           label: 'File reader',
           match: (path) => readOutcomeFilePage(path)?.phase === phase,
+          scope: RecordedFileScope,
           title: OutcomeFileTitle,
           content: h(OutcomeFilePage),
         }),
@@ -23,12 +24,20 @@ export const outcomeFileWorkspace = {
   },
 };
 
-function OutcomeFileTitle() {
+const recordedFile = createContext<ReturnType<typeof useOutcomeFile>>({
+  value: undefined,
+  unavailable: true,
+});
+
+function RecordedFileScope({ children }: PropsWithChildren) {
   const route = readOutcomeFilePage(useWorkspaceRoute().path);
-  return route?.path ?? 'File reader';
+  return h(recordedFile.Provider, { value: useOutcomeFile(route?.address) }, children);
+}
+
+function OutcomeFileTitle() {
+  return useContext(recordedFile).value?.path ?? 'File reader';
 }
 
 function OutcomeFilePage() {
-  const route = readOutcomeFilePage(useWorkspaceRoute().path);
-  return route ? h(OutcomeFileReader, { address: route.address }) : null;
+  return h(OutcomeFileContent, { file: useContext(recordedFile) });
 }

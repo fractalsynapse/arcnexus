@@ -2,8 +2,10 @@ import {
   candidateEdited,
   executionObservations,
   recordedPullReference,
+  recordedStewardEdits,
   type CandidateEdits,
   type ExecutionPhase,
+  type StewardEdits,
 } from './execution-resources.js';
 import type { JournalEvent } from './journal-types.js';
 
@@ -16,16 +18,17 @@ type ProviderVerification = {
   pull?: PullObservation;
   confirmedPull?: PullObservation;
 };
-type Evidence = CandidateEdits & {
-  issue?: string;
-  publication?: Publication;
-  publicationObserved?: { branch: string; pull?: PullObservation | null };
-  publicationVerificationPending?: ProviderVerification;
-  publicationVerification?: ProviderVerification;
-  publicationCheckFailure?: { pr?: string; head?: string };
-  publicationHold?: unknown;
-  verification?: unknown;
-};
+type Evidence = CandidateEdits &
+  StewardEdits & {
+    issue?: string;
+    publication?: Publication;
+    publicationObserved?: { branch: string; pull?: PullObservation | null };
+    publicationVerificationPending?: ProviderVerification;
+    publicationVerification?: ProviderVerification;
+    publicationCheckFailure?: { pr?: string; head?: string };
+    publicationHold?: unknown;
+    verification?: unknown;
+  };
 type DeliveryFacts = { issue?: string; publication?: Publication; pull?: Pull };
 
 /** Resolve recorded file changes and links for the selected run's own staging candidate. */
@@ -66,11 +69,14 @@ function deliveryFacts(record: Evidence, prior: DeliveryFacts): DeliveryFacts {
   };
 }
 
-function addChangedPaths(
-  changed: Set<string>,
-  { editReceipt, architectureWrite, plannerEdits }: Evidence,
-) {
-  for (const edit of [editReceipt, architectureWrite, ...(plannerEdits?.edits ?? [])]) {
+function addChangedPaths(changed: Set<string>, record: Evidence) {
+  const { editReceipt, architectureWrite, plannerEdits } = record;
+  for (const edit of [
+    editReceipt,
+    architectureWrite,
+    ...(plannerEdits?.edits ?? []),
+    ...recordedStewardEdits(record),
+  ]) {
     if (edit?.path) changed.add(edit.path);
   }
 }

@@ -1,3 +1,4 @@
+import { isAbsolute } from 'node:path';
 import type { ProjectSource } from '../../../architecture/src/source.js';
 import { dataOperation, type DataScope } from '../../../data/src/index.js';
 import { z } from 'zod';
@@ -6,10 +7,11 @@ import { executionObservations, type ExecutionPhase } from '../execution-resourc
 import { selectOutcomeFile } from '../outcome-file-selection.js';
 import { outcomeFile } from '../outcome-schema.js';
 import type { loadExecutionEvents } from './execution-events.js';
+import { readHostText, type EvidenceRoots } from './host-evidence.js';
 
 export interface ExecutionFileReaders {
   source(scope: DataScope, revision: string): Promise<ProjectSource | undefined>;
-  evidence(scope: DataScope, source: string): Promise<string>;
+  evidence(scope: DataScope): Promise<EvidenceRoots | undefined>;
 }
 
 type Load = (scope: DataScope, execution: string) => ReturnType<typeof loadExecutionEvents>;
@@ -35,9 +37,9 @@ export function executionFileRead(
     }),
     outcomeFile,
     async (scope, { execution, file, sequence }) => {
-      const { events, task } = await load(scope, execution);
+      const { events, retained, task } = await load(scope, execution);
       const selected = sequence
-        ? selectOutcomeFile(events, sequence, file)
+        ? selectOutcomeFile(events, sequence, file, retained)
         : deliveredFile(events, execution, phase, file);
       if (!selected) throw new Error('File is unavailable in this execution result');
       const revision = deliveryRevision(events, execution, phase) ?? task.revision;
@@ -79,14 +81,14 @@ async function fileContent(
   revision: string,
   captured: string,
 ) {
-  const { path, artifact, content, before } = selected;
-  if (artifact?.startsWith('/')) return textFile(path, await readers.evidence(scope, artifact));
-  if (content !== undefined)
-    return textFile(
-      path,
-      content ?? before ?? null,
-      content === null ? 'Proposed removal' : 'Proposed file',
-    );
+  const { path, artifact, content } = selected;
+  if (artifact && isAbsolute(artifact)) {
+    const roots = await readers.evidence(scope);
+    if (!roots) throw new Error('This project has no mounted Host evidence');
+    return textFile(path, await readHostText(roots, artifact));
+  }
+  if (content === null) return removedProposal(readers, scope, selected, captured);
+  if (content !== undefined) return textFile(path, content, 'Proposed file');
   const pinned = selected.revision ?? revision;
   const repoPath = artifact ?? path;
   const text = await sourceText(readers, scope, pinned, repoPath);
@@ -100,6 +102,22 @@ async function fileContent(
     previous === undefined
       ? 'This file is unavailable at the recorded revision.'
       : 'Showing the captured version before removal.',
+  );
+}
+
+async function removedProposal(
+  readers: ExecutionFileReaders,
+  scope: DataScope,
+  { path, before, revision }: Selection,
+  captured: string,
+) {
+  const content = before ?? (await sourceText(readers, scope, revision ?? captured, path));
+  return textFile(
+    path,
+    content ?? null,
+    content === undefined
+      ? 'Proposed removal. The earlier version is unavailable.'
+      : 'Proposed removal. Showing the version before removal.',
   );
 }
 

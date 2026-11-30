@@ -51,7 +51,7 @@ function fileRow({ path, key }: File, scope: OutcomeFileScope) {
     h(
       WorkspaceLink,
       {
-        href: outcomeFilePage(address, path),
+        href: outcomeFilePage(address),
         className: 'arc-link',
         'aria-label': 'Open file page for ' + path,
       },

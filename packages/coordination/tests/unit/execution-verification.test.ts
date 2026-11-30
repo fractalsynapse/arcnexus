@@ -130,6 +130,22 @@ const publicationFrames = [
   frame(3, { publication, editReceipt: { path: 'architecture.md' } }, child),
 ];
 
+test('delivery lists host-applied steward edits once alongside architecture writes', () => {
+  const changes = frame(
+    4,
+    {
+      owner: 'execution',
+      activity: 'implementation',
+      edits: [{ path: 'architecture.md' }, { path: 'host-record.md' }],
+    },
+    child,
+  );
+  assert.deepEqual(
+    executionDelivery([...publicationFrames, changes], root.taskID, 'architect', null).changedPaths,
+    ['architecture.md', 'host-record.md'],
+  );
+});
+
 test('delivery links exclude supplier tasks and require the pinned PR head and target', () => {
   for (const unrelated of [
     { ...pull, target: 'main', state: 'merged' },

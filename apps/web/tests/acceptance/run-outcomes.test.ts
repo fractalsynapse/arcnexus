@@ -148,6 +148,10 @@ test('the outcome file tree opens a read-only reader and links to the same full 
   const literal = page.locator('pre code').getByText('<script>literal</script>', { exact: true });
   await literal.waitFor();
   assert.equal(await page.locator('pre .hljs-keyword').count(), 0);
+  const alias = new URL(page.url());
+  alias.searchParams.set('path', 'unrelated.txt');
+  await page.goto(alias.href);
+  await page.getByRole('heading', { name: 'notes.custom-format', exact: true }).waitFor();
 });
 
 async function fixtureFileReader(page: Page) {

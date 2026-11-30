@@ -1,3 +1,4 @@
+import { isAbsolute } from 'node:path';
 import { collectExecutionOutcomes } from './execution-outcomes.js';
 import { evidenceReference } from './outcome-fields.js';
 import type { JournalEvent } from './journal-types.js';
@@ -16,16 +17,17 @@ export function selectOutcomeFile(
   events: readonly JournalEvent[],
   sequence: string,
   selection: string,
+  retained: readonly JournalEvent[],
 ): Files | undefined {
   const response = collectExecutionOutcomes(events).find((item) => item.sequence === sequence);
   if (!response) return;
-  if (selection.startsWith('evidence:')) return selectedArtifact(response, selection);
+  if (selection.startsWith('evidence:')) return selectedArtifact(response, selection, retained);
   const { result, facts } = response;
   const approvedPath = filePaths(result).includes(selection);
   if (!approvedPath) return;
-  const proposed = proposedContent(response, selection);
-  if (proposed) return proposed;
   const snapshot = facts.find(({ nativeStarted }) => nativeStarted)?.nativeStarted?.revision;
+  const proposed = proposedContent(response, selection);
+  if (proposed) return { ...proposed, revision: snapshot };
   const edited = result.filesChanged?.includes(selection);
   const checkpoint = edited
     ? facts.findLast(({ checkpoint }) => checkpoint)?.checkpoint?.head
@@ -72,7 +74,11 @@ function proposedContent({ result, facts }: Result, path: string): Files | undef
   if (typeof draft?.content === 'string') return { path, content: draft.content };
 }
 
-function selectedArtifact({ result, facts }: Result, key: string): Files | undefined {
+function selectedArtifact(
+  { result, facts }: Result,
+  key: string,
+  retained: readonly JournalEvent[],
+): Files | undefined {
   const listed = [
     ...(result.evidence ?? []),
     ...(Array.isArray(result.findings) ? result.findings.flatMap(({ evidence }) => evidence) : []),
@@ -86,5 +92,12 @@ function selectedArtifact({ result, facts }: Result, key: string): Files | undef
         ? verdict.findings.flatMap(({ evidence }) => evidence)
         : [];
   const artifact = sources.find((source) => evidenceReference(source).key === key);
-  if (artifact) return { path: listed.path, artifact };
+  if (artifact && (!isAbsolute(artifact) || hasArtifactReceipt(retained, artifact)))
+    return { path: listed.path, artifact };
+}
+
+function hasArtifactReceipt(events: readonly JournalEvent[], artifact: string) {
+  return events.some(
+    ({ observation }) => (observation as { artifact?: string } | null)?.artifact === artifact,
+  );
 }

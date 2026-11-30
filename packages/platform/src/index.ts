@@ -1,4 +1,3 @@
-import { readHostText } from '../../coordination/src/postgres/host-evidence.js';
 import { agentPlugin } from '../../agent/src/index.js';
 import type { ExecutionPhase } from '../../coordination/src/execution-resources.js';
 import { architectureFileDataPlugin } from '../../architecture/src/file-data.js';
@@ -168,10 +167,8 @@ function executionFileReaders(
       const remote = await journal(scope);
       if (remote) return (await configuration.capture(remote, revision))?.source;
     },
-    async evidence(scope: DataScope, path: string) {
-      const binding = await evidence(scope);
-      if (!binding) throw new Error('This project has no mounted Host evidence');
-      return readHostText(binding.roots, path);
+    async evidence(scope: DataScope) {
+      return (await evidence(scope))?.roots;
     },
   };
 }

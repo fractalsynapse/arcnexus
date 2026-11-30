@@ -14,15 +14,15 @@ export function outcomeFileAddress(detail: string, file: string, sequence?: stri
   return detail + executionFileRoute + '?' + query;
 }
 
-export function outcomeFilePage(address: string, path: string) {
+export function outcomeFilePage(address: string) {
   const phase =
     addressPattern.exec(address.split('?')[0] ?? '')?.[1] === 'architect' ? 'architect' : 'plan';
-  return outcomeFilePagePath(phase) + '?' + new URLSearchParams({ address, path });
+  return outcomeFilePagePath(phase) + '?' + new URLSearchParams({ address });
 }
 
 const addressPattern =
   /^\/projects\/[a-zA-Z0-9-]+\/(plan|architect)-executions\/[a-zA-Z0-9_-]+\/file$/;
-const fileRoute = z.object({ address: z.string(), path: z.string() });
+const fileRoute = z.object({ address: z.string() });
 
 /** Keep full-page reads confined to the same execution file resource used by dialogs. */
 export function readOutcomeFilePage(location: string) {
@@ -33,5 +33,5 @@ export function readOutcomeFilePage(location: string) {
   if (!address || address.origin !== url.origin) return;
   const phase = addressPattern.exec(address.pathname)?.[1] as ExecutionPhase | undefined;
   if (!phase || url.pathname !== outcomeFilePagePath(phase)) return;
-  return { address: address.pathname + address.search, path: route.data.path, phase };
+  return { address: address.pathname + address.search, phase };
 }

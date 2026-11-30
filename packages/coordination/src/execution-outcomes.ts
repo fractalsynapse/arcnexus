@@ -8,6 +8,7 @@ import {
   type ModelResponse,
 } from './execution-responses.js';
 import type { JournalEvent } from './journal-types.js';
+import { recordedStewardEdits, type StewardEdits } from './execution-resources.js';
 import { outcomeResultSchema } from './outcome-schema.js';
 import {
   architectureResult,
@@ -16,7 +17,7 @@ import {
   type ResultFields,
 } from './outcome-fields.js';
 
-export type OutcomeFact = {
+type Fact = StewardEdits & {
   nativeStarted?: { activation: string; revision?: string };
   nativeFinished?: { activation: string };
   nativeEvent?: { activation: string; event?: { item?: { type?: string } } };
@@ -30,9 +31,6 @@ export type OutcomeFact = {
   };
   editReceipt?: { path: string };
   checkpoint?: { head: string };
-  owner?: string;
-  activity?: string;
-  edits?: readonly { path: string }[];
   architectureProposal?: { proposal?: ArchitectureProposalDetail };
   architectureAssessment?: { summary: string };
   plannerProposal?: { proposal?: Record<string, unknown> };
@@ -51,8 +49,6 @@ export type OutcomeFact = {
   reviewerResponseRepair?: unknown;
   reviewerCitationRepair?: unknown;
 };
-
-type Fact = OutcomeFact;
 
 type Window = { activation: string; plan?: Plan; facts: Fact[] };
 
@@ -231,10 +227,11 @@ function stewardResult(
 
 function observedFiles(facts: readonly Fact[], actor: ModelResponse['actor'], finish: number) {
   const paths = new Set<string>();
-  for (const [index, { editReceipt, owner, activity, edits }] of facts.entries()) {
+  for (const [index, fact] of facts.entries()) {
+    const { editReceipt, owner, activity } = fact;
     if (index < finish && editReceipt) paths.add(editReceipt.path);
     if (owner === actor?.component && activity === actor?.activity)
-      for (const { path } of edits ?? []) paths.add(path);
+      for (const { path } of recordedStewardEdits(fact)) paths.add(path);
   }
   return [...paths];
 }

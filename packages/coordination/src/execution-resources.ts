@@ -21,6 +21,17 @@ export interface CandidateEdits {
   architectureWrite?: { path: string };
 }
 
+export interface StewardEdits {
+  owner?: string;
+  activity?: string;
+  edits?: readonly { path: string }[];
+}
+
+/** Recognize the Host receipt for edits made under a named steward activity. */
+export function recordedStewardEdits({ owner, activity, edits }: StewardEdits) {
+  return owner && activity ? (edits ?? []) : [];
+}
+
 /** Identify a new candidate tree from the same receipts used for the changed-file count. */
 export function candidateEdited({ plannerEdits, editReceipt, architectureWrite }: CandidateEdits) {
   return Boolean(plannerEdits || editReceipt || architectureWrite);
