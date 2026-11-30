@@ -302,7 +302,7 @@ async function verifyPlanAgentResponse(
   repository: string,
   execution: string,
 ) {
-  const { actor, message } = await seedPlanAgentResponse(repository, execution);
+  const { actor, message, summary } = await seedPlanAgentResponse(repository, execution);
   const projection = await context.api(new Request(address + '/outcome', { headers }));
   assert.deepEqual((await projection.json()).agentResponses, [
     { sequence: '6', timestamp: null, actor },
@@ -310,7 +310,7 @@ async function verifyPlanAgentResponse(
   const responsePath = '/agent-response?sequence=6';
   const selected = await context.api(new Request(address + responsePath, { headers }));
   assert.equal(selected.status, 200);
-  assert.deepEqual(await selected.json(), { message, result: { summary: message } });
+  assert.deepEqual(await selected.json(), { message, result: { summary } });
   const acknowledgement = await context.api(
     new Request(address + '/agent-response?sequence=8', { headers }),
   );
@@ -322,7 +322,9 @@ async function verifyPlanAgentResponse(
 
 async function seedPlanAgentResponse(repository: string, execution: string) {
   const actor = { component: 'planner', activity: 'planning' };
-  const message = 'Reviewed all captured objectives.';
+  const summary = 'Reviewed all captured objectives.';
+  const batch = { summary, drafts: [] };
+  const message = JSON.stringify(batch);
   for (const [sequence, activation, text] of [
     [6, 'final-plan', message],
     [8, 'question', '{}'],
@@ -339,16 +341,11 @@ async function seedPlanAgentResponse(repository: string, execution: string) {
       },
       3,
     );
-    await append(
-      repository,
-      execution,
-      sequence + 1,
-      'finished',
-      { nativeFinished: { activation } },
-      3,
-    );
+    const retained = text === message ? { objectiveRecommendation: { batch } } : {};
+    const finished = { nativeFinished: { activation }, ...retained };
+    await append(repository, execution, sequence + 1, 'finished', finished, 3);
   }
-  return { actor, message };
+  return { actor, message, summary };
 }
 
 function planUsage(activation: string, input_tokens: number) {

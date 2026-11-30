@@ -29,18 +29,23 @@ type Fact = {
     prerequisite?: string;
   };
   editReceipt?: { path: string };
+  owner?: string;
+  activity?: string;
+  edits?: readonly { path: string }[];
   architectureProposal?: { proposal?: ArchitectureProposalDetail };
   architectureAssessment?: { summary: string };
   plannerProposal?: { proposal?: Record<string, unknown> };
   objectiveRecommendation?: { batch?: Record<string, unknown> };
   verdict?: Verdict;
+  researchResult?: { component: string; unavailable?: boolean };
   plan?: Plan;
   assessment?: { summary?: string };
   activation?: { owner: string; step: string; outcome: { kind: string } };
   projectRequest?: { kind: string };
   architectureResponseRepair?: unknown;
   plannerResponseRepair?: unknown;
-  stewardResponseRepair?: unknown;
+  stewardRepair?: unknown;
+  researchResponseRepair?: unknown;
   reviewerResponseRepair?: unknown;
   reviewerCitationRepair?: unknown;
 };
@@ -90,76 +95,85 @@ function outcomeWindows(events: readonly JournalEvent[]) {
 }
 
 function outcomeResult(response: ModelResponse, window?: Window): ResultFields | undefined {
+  if (!window) return;
   const raw = responseFields(response.message);
-  const facts = window?.facts ?? [];
-  if (facts.some(unresolvedResponse) || nonterminal.has(raw.kind)) return;
-  const recorded = recordedFields(raw, facts, window?.plan);
+  const finish = window.facts.findIndex(
+    ({ nativeFinished }) => nativeFinished?.activation === window.activation,
+  );
+  if (finish < 0 || !raw) return;
+  if (window.facts.some(unresolvedResponse) || nonterminal.has(raw.kind)) return;
+  const recorded = recordedFields(
+    raw,
+    { ...window, facts: window.facts.slice(finish) },
+    response.actor,
+  );
   if (recorded) return cleanFields(recorded);
-  if (raw.kind === 'completed') return stewardResult(raw, response.actor, facts);
-  if (requiresReceipt.has(raw.kind) || (raw.changes && raw.consequences && raw.purpose)) return;
-  if (
-    response.actor?.component === 'planner' &&
-    response.actor.activity === 'planning' &&
-    (raw.ratings || raw.drafts)
-  )
-    return;
-  return cleanFields(raw);
+  if (raw.kind === 'completed') return stewardResult(raw, response.actor, window.facts, finish);
 }
 
-function recordedFields(raw: ResultFields, facts: readonly Fact[], assessmentPlan?: Plan) {
-  const proposal = facts.find(({ architectureProposal }) => architectureProposal?.proposal)
-    ?.architectureProposal?.proposal;
-  if (proposal) return architectureResult(proposal);
-  const assessment = facts.find(
-    ({ architectureAssessment }) => architectureAssessment,
-  )?.architectureAssessment;
-  if (assessment) return { summary: assessment.summary, evidence: raw.evidence };
-  const verdict = facts.find(({ verdict }) => verdict)?.verdict;
-  if (verdict) return reviewerResult(verdict, assessmentPlan);
+function recordedFields(raw: ResultFields, window: Window, actor: ModelResponse['actor']) {
+  const { facts } = window;
+  const architecture = recordedArchitecture(raw, window);
+  if (architecture) return architecture;
+  const verdict = facts.find(({ verdict }) => verdict?.kind === raw.kind)?.verdict;
+  if (verdict && verdict.kind !== 'blocked' && verdict.candidate === raw.candidate)
+    return reviewerResult(verdict, window.plan);
   if (raw.kind === 'plan') {
     const plan = facts.find(({ plan }) => plan)?.plan;
     return plan && directorResult(plan);
   }
-  const planning = facts.find(
-    ({ plannerProposal, objectiveRecommendation }) =>
-      plannerProposal?.proposal || objectiveRecommendation?.batch,
-  );
-  const report = planning?.plannerProposal?.proposal ?? planning?.objectiveRecommendation?.batch;
-  if (report) return report;
   if (raw.kind === 'satisfied')
     return { summary: facts.find(({ assessment }) => assessment?.summary)?.assessment?.summary };
+  if (raw.kind === 'research-report' && actor?.activity === 'research') {
+    const result = facts.find(
+      ({ researchResult }) => researchResult?.component === actor.component,
+    )?.researchResult;
+    if (result && !result.unavailable) return raw;
+  }
+  if (Array.isArray(raw.drafts))
+    return facts.find(({ objectiveRecommendation }) => objectiveRecommendation?.batch)
+      ?.objectiveRecommendation?.batch;
+  if (Array.isArray(raw.ratings))
+    return facts.find(({ plannerProposal }) => plannerProposal?.proposal)?.plannerProposal
+      ?.proposal;
+}
+
+function recordedArchitecture(raw: ResultFields, { activation, facts }: Window) {
+  if (raw.kind === 'proposal' || raw.kind === 'confirm-draft' || (raw.purpose && raw.changes)) {
+    const proposal = facts.find(({ architectureProposal }) => {
+      const proposal = architectureProposal?.proposal;
+      return (
+        proposal && (!proposal.contribution || proposal.contribution.activation === activation)
+      );
+    })?.architectureProposal?.proposal;
+    if (proposal) return architectureResult(proposal);
+  }
+  if (raw.kind !== 'no-change') return;
+  const assessment = facts.find(
+    ({ architectureAssessment }) => architectureAssessment,
+  )?.architectureAssessment;
+  if (assessment) return { summary: assessment.summary, evidence: raw.evidence };
 }
 
 const nonterminal = new Set<unknown>(['question', 'supplier', 'research', 'repair', 'blocked']);
-const requiresReceipt = new Set<unknown>([
-  'accepted',
-  'rejected',
-  'proposal',
-  'no-change',
-  'confirm-draft',
-  'plan',
-  'satisfied',
-]);
 
 function unresolvedResponse(fact: Fact) {
   return (
     fact.projectRequest ||
     fact.plannerResponseRepair ||
-    fact.stewardResponseRepair ||
+    fact.stewardRepair ||
+    fact.researchResponseRepair ||
     fact.architectureResponseRepair ||
     fact.reviewerResponseRepair ||
     fact.reviewerCitationRepair
   );
 }
 
-function responseFields(message: string): ResultFields {
+function responseFields(message: string): ResultFields | undefined {
   try {
     const value: unknown = JSON.parse(message);
     if (value && typeof value === 'object' && !Array.isArray(value)) return value as ResultFields;
-    return typeof value === 'string' ? { summary: value } : {};
-  } catch {
-    return { summary: message };
-  }
+  } catch {}
 }
 
 const internalFields = new Set(['id', 'kind', 'candidate', 'verification', 'baseline', 'revision']);
@@ -178,24 +192,36 @@ function cleanFields(fields: ResultFields) {
   return entries.length ? Object.fromEntries(entries) : undefined;
 }
 
-function stewardResult(raw: ResultFields, actor: ModelResponse['actor'], facts: readonly Fact[]) {
+function stewardResult(
+  raw: ResultFields,
+  actor: ModelResponse['actor'],
+  facts: readonly Fact[],
+  finish: number,
+) {
   const checkpoint = facts.findIndex(
-    ({ activation }) =>
-      activation?.owner === actor?.component && activation?.step === actor?.activity,
+    ({ activation }, index) =>
+      index >= finish &&
+      activation?.owner === actor?.component &&
+      activation?.step === actor?.activity,
   );
   if (facts[checkpoint]?.activation?.outcome.kind !== 'completed') return;
   const observed = checkpoint >= 0 ? facts.slice(0, checkpoint + 1) : facts;
-  const finish = observed.findIndex(({ nativeFinished }) => nativeFinished);
-  const files = new Set(
-    observed
-      .slice(0, finish < 0 ? undefined : finish)
-      .flatMap(({ editReceipt }) => editReceipt?.path ?? []),
-  );
+  const files = observedFiles(observed, actor, finish);
   return cleanFields({
     summary: raw.summary ?? raw.answer,
-    filesChanged: [...files],
+    filesChanged: files,
     checks: observedChecks(observed, actor, finish),
   });
+}
+
+function observedFiles(facts: readonly Fact[], actor: ModelResponse['actor'], finish: number) {
+  const paths = new Set<string>();
+  for (const [index, { editReceipt, owner, activity, edits }] of facts.entries()) {
+    if (index < finish && editReceipt) paths.add(editReceipt.path);
+    if (owner === actor?.component && activity === actor?.activity)
+      for (const { path } of edits ?? []) paths.add(path);
+  }
+  return [...paths];
 }
 
 function observedChecks(facts: readonly Fact[], actor: ModelResponse['actor'], finish: number) {

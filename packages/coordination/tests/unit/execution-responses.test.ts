@@ -66,7 +66,10 @@ test('activity outcomes pair completed replies with scoped receipts and skip int
     [
       {
         summary: 'Added coverage.',
-        filesChanged: ['packages/execution/tests/regression.test.ts'],
+        filesChanged: [
+          'packages/execution/tests/regression.test.ts',
+          'packages/execution/tests/retained.test.ts',
+        ],
         checks: [{ check: 'owner-tests', result: 'Failed as expected', detail: undefined }],
       },
     ],
@@ -80,6 +83,11 @@ function stewardObservations() {
     message('a', 'final', '{"kind":"completed","summary":"Added coverage."}'),
     { nativeFinished: { activation: 'a' } },
     { check: { id: 'irrelevant', status: 0 } },
+    {
+      owner: 'execution',
+      activity: 'testing',
+      edits: [{ path: 'packages/execution/tests/retained.test.ts' }],
+    },
     {
       check: { id: 'owner-tests', status: 1 },
       scope: { owner: 'execution', activity: 'testing', expected: 'fail' },
@@ -96,30 +104,26 @@ function stewardObservations() {
 }
 
 test('a retained reviewer verdict uses the descriptions in the plan for the same task', () => {
-  const [plan] = journal([
-    {
-      plan: {
-        milestones: [
-          {
-            owner: 'execution',
-            criteria: [{ id: 'native-check', description: 'Native checks preserve confinement.' }],
-          },
-        ],
-      },
-    },
-  ]);
+  const description = 'Native checks preserve confinement.';
+  const criteria = [{ id: 'native-check', description }];
+  const [plan] = journal([{ plan: { milestones: [{ owner: 'execution', criteria }] } }]);
   const review = journal([
     started('a', 'reviewer', 'assessment'),
     message('a', 'review', '{"kind":"accepted","candidate":"internal-id"}'),
     { nativeFinished: { activation: 'a' } },
     {
-      verdict: { kind: 'accepted', criteria: ['native-check'], evidence: ['/artifacts/check.log'] },
+      verdict: {
+        kind: 'accepted',
+        candidate: 'internal-id',
+        criteria: ['native-check'],
+        evidence: ['/artifacts/check.log'],
+      },
     },
   ]).map((frame) => ({ ...frame, run: 2, sequence: String(Number(frame.sequence) + 1) }));
   const [outcome] = collectExecutionOutcomes([plan!, ...review]);
   assert.deepEqual(outcome?.result, {
     summary: 'Independent review accepted the candidate.',
-    criteria: [{ steward: 'execution', criterion: 'Native checks preserve confinement.' }],
+    criteria: [{ steward: 'execution', criterion: description }],
     evidence: ['check.log'],
   });
   assert.match(outcome!.message, /internal-id/);
@@ -139,3 +143,28 @@ function journal(observations: readonly unknown[]): JournalEvent[] {
 function started(activation: string, component: string, activity: string) {
   return { nativeStarted: { activation, component, activity } };
 }
+
+test('a finished harness reply enters Outcome only after the workflow records its result', () => {
+  const outcomes = collectExecutionOutcomes(
+    journal([
+      started('a', 'execution', 'research'),
+      message('a', 'research', '{"kind":"research-report","summary":"Unsupported result."}'),
+      { nativeFinished: { activation: 'a' } },
+      { researchResponseRepair: { diagnostic: 'Missing sources' } },
+      started('b', 'direction', 'planning'),
+      message('b', 'malformed', '{"summary":"Revision not accepted."}'),
+      { nativeFinished: { activation: 'b' } },
+      started('c', 'commands', 'documentation'),
+      message('c', 'draft', '{"purpose":"Incomplete protected draft."}'),
+      { nativeFinished: { activation: 'c' } },
+      started('d', 'execution', 'research'),
+      message('d', 'report', '{"kind":"research-report","summary":"Compared both options."}'),
+      { nativeFinished: { activation: 'd' } },
+      { researchResult: { component: 'execution' } },
+    ]),
+  );
+  assert.deepEqual(
+    outcomes.map(({ result }) => result),
+    [{ summary: 'Compared both options.' }],
+  );
+});
