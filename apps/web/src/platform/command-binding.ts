@@ -6,7 +6,7 @@ import {
   workflowReceipt,
   type CurrentWorkflow,
 } from '../../../../packages/commands/src/browser.js';
-import type { WorkflowRequest } from '../../../../packages/commands/src/request.js';
+import type { WorkflowRequest } from '../../../../packages/commands/src/index.js';
 import type { GuideDraft } from '../../../../packages/planner/src/guide-draft.js';
 import type {
   CommandBinding,

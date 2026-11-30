@@ -1,5 +1,5 @@
 import type { CommandOption } from '../../../../packages/ui/src/index.js';
-import type { WorkflowRequest } from '../../../../packages/commands/src/request.js';
+import type { WorkflowRequest } from '../../../../packages/commands/src/index.js';
 
 const recommendations = {
   id: 'recommend-objectives',
