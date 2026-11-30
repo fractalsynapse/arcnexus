@@ -2,9 +2,10 @@
 
 **Pending exact approval.** The [patch](parallel-task-execution.patch) and
 [digest manifest](parallel-task-execution.json) contain the proposed changes to
-Project, Coordination, Execution, Workflow, Commands, Delivery, and the
-accepted writer limit. The approval must name the patch and delegate application.
-The registry history in the draft is conditional on that decision.
+Project, Coordination, Direction, Execution, Workflow, Commands, Delivery, CLI,
+and the accepted writer limit. The approval must name the patch and delegate application.
+The Architecture registry builder generates the exact digest and history changes.
+Its approval annotations are conditional on the recorded human decision.
 
 ## Execution and delivery
 

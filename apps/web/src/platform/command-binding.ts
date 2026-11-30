@@ -57,7 +57,8 @@ class PlatformCommands implements WebCommands {
   async submit({ operation, instruction, options }: CommandRequest) {
     const launch = this.catalog.launch(operation);
     if (!launch) throw new Error('This command is unavailable in the current application.');
-    await this.submitWorkflow(launch.request(instruction.trim() || undefined, options));
+    const input = instruction.trim() ? instruction : undefined;
+    await this.submitWorkflow(launch.request(input, options));
   }
 
   /** Expose just the options contributed by installed command features. */

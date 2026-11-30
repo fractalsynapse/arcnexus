@@ -10,6 +10,29 @@ diff --git a/.arc/architecture/accepted-limits.md b/.arc/architecture/accepted-l
  | CHECKED-FILE | An acknowledged model checked edit | Exactly one maintained file per edit | Human instruction: “require the steward to write one file at a time”. See [Execution](../../packages/execution/contract.md). |
  | MILESTONE-OWNER | An accepted milestone | Exactly one accountable component owner | Human-provided AGENTS.md instructions: “Each milestone has exactly one accountable owner”. See [plan template](plan-template.md). |
  | REFINEMENT-ROUNDS | Requested refinement invocation | Positive integer round count supplied by the caller; default one round | Human-approved implementation plan: “Default to one round; require a positive integer.” This authorizes the requested count, not a separate automatic maximum. |
+diff --git a/apps/cli/contract.md b/apps/cli/contract.md
+--- a/apps/cli/contract.md
++++ b/apps/cli/contract.md
+@@ -77,7 +77,9 @@
+ for changes. A completed mapping or an already recorded objective may exit 0
+ without a new staging merge. Missing project setup is reported as a prerequisite.
+ Exit 1 represents a failed or blocked run, exit 2 invalid or unavailable input,
+-and exit 130 cancellation. Refuse a second active task in the same project.
++and exit 130 cancellation. Standalone admission refuses a second active task
++in the same project. Connected execution follows the hosted admission policy
++and requires an exact receipt for each operation on an admitted task.
+ `arcnexus architecture check-ownership` is an available command with the separate
+ read-only audit output and exit meanings defined below. Other verbs, option modes
+ and launch surfaces are reserved for later qualification.
+@@ -182,7 +184,7 @@
+ | --- | --- |
+ | GW-1 | A task launched from a nested directory resolves the project, shows progress and exits 0 only after verified staging integration. |
+ | GW-2 | Bare `task run` evaluates the goal inventory sequentially, reporting each result. Owner-free goals may complete with revision-applicable Director evidence or a verified merge, without a preplanning owner test. A missing or invalid inventory, empty explicit goal, or second positional is exit 2 without admitting a task. |
+-| GW-3 | `task run` while another goal holds the lane is exit 2 naming the active goal; no queue row is created. |
++| GW-3 | Standalone `task run` while another goal holds the lane is exit 2 naming the active goal; no queue row is created. A connected invocation uses the hosted Coordination policy. An answer, cancellation or reconnect names the exact receipt. |
+ | GW-5 | Stopping through foreground SIGINT retains checked edits, the branch and evidence. Execution removes its worktree after preservation. A later invocation observes any uncertain effect before acting. |
+ | GW-6 | An unanswered human-only question results in exit 1 with a question and evidence reference. |
+ | GW-7 | `SIGINT` during execution exits 130 with retained evidence and no orphaned process. |
 diff --git a/docs/interface/arcnexus-project.md b/docs/interface/arcnexus-project.md
 --- a/docs/interface/arcnexus-project.md
 +++ b/docs/interface/arcnexus-project.md
@@ -44,7 +67,18 @@ diff --git a/docs/interface/arcnexus-project.md b/docs/interface/arcnexus-projec
 diff --git a/docs/interface/registry.yaml b/docs/interface/registry.yaml
 --- a/docs/interface/registry.yaml
 +++ b/docs/interface/registry.yaml
-@@ -17,12 +17,17 @@
+@@ -8,20 +8,20 @@
+   editorDelegation: Explicit architect approval for a named change and base,
+     applied by a named editor or the trusted host.
+   approvalRecord: 'Exact proposal intent
+-    89aa378a484772e8c0971526b33371f06c9a25d0060f42adbff4fea1941cfdb8; human
++    ce91e66ea7705dfb1b3dece887e87e758c501ab2ed939d4ed48ee4de1719f543; human
+     approval is required and recorded in Coordination before host application.'
+-  approvedBase: f8539918568f3944ee4a7e2356f5b4514add6a52
++  approvedBase: 75ef3e840264ded9689046a41cce37d2facc0712
+ contracts:
+   - id: arcnexus/project
+     type: project
      file: docs/interface/arcnexus-project.md
      owner: architecture
      stage: locked
@@ -54,17 +88,112 @@ diff --git a/docs/interface/registry.yaml b/docs/interface/registry.yaml
 -    scenarios: 16
 +    scenarios: 17
      acceptedBy: Adrian Webb (architect)
-     acceptedAt: '2026-11-26'
+-    acceptedAt: '2026-11-26'
++    acceptedAt: '2026-11-30'
      history:
-+      - stage: locked
-+        digest: 3576083bae5a4446adda961474204b37531bf2dad12ca1fced970bccb9331f37
-+        file: docs/interface/arcnexus-project.md
-+        revision: 75ef3e840264ded9689046a41cce37d2facc0712
-+        note: Superseded upon recorded exact approval of the hosted parallel task execution amendment.
        - stage: locked
          digest: cf2d0a0092edaa0077caad848bb0057b1c2185d7c3be9d656cc418ec5b581886
-         file: docs/interface/arcnexus-project.md
-@@ -466,14 +471,19 @@
+@@ -95,10 +95,35 @@
+         revision: 32a59d7149170a2bac76592b5d59d1c95b0dab02
+         note: Replaced by human-reviewed proposal intent
+           9cdcb32d0c8a79eb407e2daef7a073d9e0428e4770672205b3898db154a8da8b.
++      - id: arcnexus/project
++        type: project
++        file: docs/interface/arcnexus-project.md
++        owner: architecture
++        stage: locked
++        digest: 3576083bae5a4446adda961474204b37531bf2dad12ca1fced970bccb9331f37
++        dependsOn: []
++        scenarios: 16
++        acceptedBy: Adrian Webb (architect)
++        acceptedAt: 2026-11-26
++        approvalRecord: Exact proposal intent
++          d142800428057eee126fb4cd129c5e6d9e597723c012ba3c081ee7e61c90cc8c;
++          architect approval and named-editor delegation are required in Codex
++          chat before application.
++        stewardshipRecord: "Architect approved steward ownership, release relocation and
++          the architecture component name in Codex chat on 2026-11-15. Base:
++          ff08a26ce1f7b6fb8de0087e72c12884e1ad5c87. Issue #454."
++        amendmentRecord: "Architect approved the Team, checkpoint and goal-round
++          proposal in Codex chat. Base:
++          e73aedb283eecbe2f80b482923b2ae6eced1a6bf. Issue #522."
++        efficiencyAmendmentRecord: Conditional on exact human approval in Codex chat for
++          issue 615; approved host/editor delegation must be recorded before
++          this proposal is applied.
++        revision: 75ef3e840264ded9689046a41cce37d2facc0712
++        note: Replaced by human-reviewed proposal intent
++          ce91e66ea7705dfb1b3dece887e87e758c501ab2ed939d4ed48ee4de1719f543.
+     approvalRecord: 'Exact proposal intent
+-      d142800428057eee126fb4cd129c5e6d9e597723c012ba3c081ee7e61c90cc8c;
+-      architect approval and named-editor delegation are required in Codex chat
+-      before application.'
++      ce91e66ea7705dfb1b3dece887e87e758c501ab2ed939d4ed48ee4de1719f543;
++      foreground human approval recorded in Coordination.'
+     stewardshipRecord: 'Architect approved steward ownership, release relocation and
+       the architecture component name in Codex chat on 2026-11-15. Base:
+       ff08a26ce1f7b6fb8de0087e72c12884e1ad5c87. Issue #454.'
+@@ -134,13 +159,13 @@
+     file: apps/cli/contract.md
+     owner: cli-app
+     stage: locked
+-    digest: e1fc53562d77e1fde8ed17e2bcd85db5ab0346708acc53214f15a76751cb6129
++    digest: f3d49a3d75aabfbb98e04ab72d519cefa1734f10aad653c2ac73a427d174cf0a
+     dependsOn:
+       - arcnexus/project
+       - arcnexus/commands
+     scenarios: 30
+     acceptedBy: Adrian Webb (architect)
+-    acceptedAt: '2026-11-28'
++    acceptedAt: '2026-11-30'
+     history:
+       - stage: locked
+         digest: ce61c0eed36f1eb3e12d983c72d07d54df12491535d0bf71ac8555595f54a24b
+@@ -309,8 +334,32 @@
+         revision: f8539918568f3944ee4a7e2356f5b4514add6a52
+         note: Replaced by human-reviewed proposal intent
+           89aa378a484772e8c0971526b33371f06c9a25d0060f42adbff4fea1941cfdb8.
++      - id: arcnexus/cli-gateway
++        type: gateway
++        file: apps/cli/contract.md
++        owner: cli-app
++        stage: locked
++        digest: e1fc53562d77e1fde8ed17e2bcd85db5ab0346708acc53214f15a76751cb6129
++        dependsOn:
++          - arcnexus/project
++          - arcnexus/commands
++        scenarios: 30
++        acceptedBy: Adrian Webb (architect)
++        acceptedAt: 2026-11-28
++        approvalRecord: Exact proposal intent
++          89aa378a484772e8c0971526b33371f06c9a25d0060f42adbff4fea1941cfdb8;
++          foreground human approval recorded in Coordination.
++        amendmentRecord: "Architect approved the exact self-healing refinement amendment
++          in Codex chat for issue #615. Base:
++          fc6df1e8755764adfc133fbc2776257a9c6e1bbb."
++        efficiencyAmendmentRecord: Conditional on exact human approval in Codex chat for
++          issue 615; approved host/editor delegation must be recorded before
++          this proposal is applied.
++        revision: 75ef3e840264ded9689046a41cce37d2facc0712
++        note: Replaced by human-reviewed proposal intent
++          ce91e66ea7705dfb1b3dece887e87e758c501ab2ed939d4ed48ee4de1719f543.
+     approvalRecord: 'Exact proposal intent
+-      89aa378a484772e8c0971526b33371f06c9a25d0060f42adbff4fea1941cfdb8;
++      ce91e66ea7705dfb1b3dece887e87e758c501ab2ed939d4ed48ee4de1719f543;
+       foreground human approval recorded in Coordination.'
+     amendmentRecord: 'Architect approved the exact self-healing refinement amendment
+       in Codex chat for issue #615. Base:
+@@ -337,8 +386,8 @@
+         revision: 01e83a82c1fbdc1e929f7d6774e7068297e783b3
+         acceptedBy: Adrian Webb (architect)
+         acceptedAt: '2026-11-19'
+-        note: Superseded by exact amendment 3562677a approved by the human
+-          architect on 2026-11-28.
++        note: Superseded by exact amendment 3562677a approved by the human architect on
++          2026-11-28.
+       - stage: locked
+         digest: 84ff34f2b86e30aa35c2638b6a3538e96d69ccc97245e85344b0bea98f2f2fd7
+         file: packages/architecture/contract.md
+@@ -466,13 +515,13 @@
      file: packages/coordination/contract.md
      owner: coordination
      stage: locked
@@ -76,22 +205,54 @@ diff --git a/docs/interface/registry.yaml b/docs/interface/registry.yaml
 -    scenarios: 25
 +    scenarios: 26
      acceptedBy: Adrian Webb (architect)
-     acceptedAt: '2026-11-24'
+-    acceptedAt: '2026-11-24'
++    acceptedAt: '2026-11-30'
      history:
-+      - stage: locked
-+        digest: 7031264e3f98e2e6267e82deb8a500c052d917b92cb58830e08d07cca7879755
-+        file: packages/coordination/contract.md
-+        revision: 75ef3e840264ded9689046a41cce37d2facc0712
-+        note: Superseded upon recorded exact approval of the hosted parallel task execution amendment.
        - stage: locked
          digest: d7f8f7f0f543629e676344996410148ecefb1d4900bf7bc04a9a50b198e7b7e0
-         file: packages/coordination/contract.md
-@@ -560,15 +570,20 @@
+@@ -546,11 +595,35 @@
+         revision: 0fd3290678d3fc219a2ec0b60c54287066b94cad
+         note: Replaced by human-reviewed proposal intent
+           57286449936ee6102d7dc6c3943c3a575d027f071fe0081a4e5e69cceb549095.
++      - id: arcnexus/coordination
++        type: library
++        file: packages/coordination/contract.md
++        owner: coordination
++        stage: locked
++        digest: 7031264e3f98e2e6267e82deb8a500c052d917b92cb58830e08d07cca7879755
++        dependsOn:
++          - arcnexus/project
++          - arcnexus/architecture-model
++        scenarios: 25
++        acceptedBy: Adrian Webb (architect)
++        acceptedAt: 2026-11-24
++        amendmentRecord: "Architect approved the exact self-healing refinement amendment
++          in Codex chat for issue #615. Base:
++          fc6df1e8755764adfc133fbc2776257a9c6e1bbb."
++        approvalRecord: Exact proposal intent
++          57286449936ee6102d7dc6c3943c3a575d027f071fe0081a4e5e69cceb549095;
++          foreground human approval recorded in Coordination.
++        efficiencyAmendmentRecord: Conditional on exact human approval in Codex chat for
++          issue 615; approved host/editor delegation must be recorded before
++          this proposal is applied.
++        revision: 75ef3e840264ded9689046a41cce37d2facc0712
++        note: Replaced by human-reviewed proposal intent
++          ce91e66ea7705dfb1b3dece887e87e758c501ab2ed939d4ed48ee4de1719f543.
+     amendmentRecord: 'Architect approved the exact self-healing refinement amendment
+       in Codex chat for issue #615. Base:
+       fc6df1e8755764adfc133fbc2776257a9c6e1bbb.'
+     approvalRecord: "Exact proposal intent
+-      57286449936ee6102d7dc6c3943c3a575d027f071fe0081a4e5e69cceb549095;
++      ce91e66ea7705dfb1b3dece887e87e758c501ab2ed939d4ed48ee4de1719f543;
+       foreground human approval recorded in Coordination."
+     efficiencyAmendmentRecord: >-
+       Conditional on exact human approval in Codex chat for issue 615; approved
+@@ -560,14 +633,14 @@
      file: packages/execution/contract.md
      owner: execution
      stage: locked
 -    digest: 7c5045440e70e5dfd261f94a71f4904b34198ae4977ca77bd3ed0a1018599af2
-+    digest: 67c07874a3fd0aa6e38cbee437d189f9f6bb9f1c1a6c821a7305e31f1c6be66c
++    digest: bc5def10a0cd868acbd369eae7d5fd5c669e4603bd2cbfd2279266bbfe5ec677
      dependsOn:
        - arcnexus/project
        - arcnexus/architecture-model
@@ -99,17 +260,131 @@ diff --git a/docs/interface/registry.yaml b/docs/interface/registry.yaml
 -    scenarios: 33
 +    scenarios: 34
      acceptedBy: Adrian Webb (architect)
-     acceptedAt: '2026-11-24'
+-    acceptedAt: '2026-11-24'
++    acceptedAt: '2026-11-30'
      history:
-+      - stage: locked
-+        digest: 7c5045440e70e5dfd261f94a71f4904b34198ae4977ca77bd3ed0a1018599af2
-+        file: packages/execution/contract.md
-+        revision: 75ef3e840264ded9689046a41cce37d2facc0712
-+        note: Superseded upon recorded exact approval of the hosted parallel task execution amendment.
        - stage: locked
          digest: e2031bb86c09fe081e3dd64109fb42c7457c6ecf2fb066f73cc0a7ed23bbde7b
+@@ -575,8 +648,8 @@
+         revision: 01e83a82c1fbdc1e929f7d6774e7068297e783b3
+         acceptedBy: Adrian Webb (architect)
+         acceptedAt: '2026-11-24'
+-        note: Superseded by exact amendment 3562677a approved by the human
+-          architect on 2026-11-28.
++        note: Superseded by exact amendment 3562677a approved by the human architect on
++          2026-11-28.
+       - stage: locked
+         digest: 6a4d048c3c165da0ea9f15b8e93667ec8bf55a5c2be9c7ba95b67927e2f53f2a
          file: packages/execution/contract.md
-@@ -822,16 +837,21 @@
+@@ -649,6 +722,31 @@
+         revision: 0fd3290678d3fc219a2ec0b60c54287066b94cad
+         note: Replaced by human-reviewed proposal intent
+           57286449936ee6102d7dc6c3943c3a575d027f071fe0081a4e5e69cceb549095.
++      - id: arcnexus/execution
++        type: library
++        file: packages/execution/contract.md
++        owner: execution
++        stage: locked
++        digest: 7c5045440e70e5dfd261f94a71f4904b34198ae4977ca77bd3ed0a1018599af2
++        dependsOn:
++          - arcnexus/project
++          - arcnexus/architecture-model
++          - arcnexus/coordination
++        scenarios: 33
++        acceptedBy: Adrian Webb (architect)
++        acceptedAt: 2026-11-24
++        amendmentRecord: "Architect approved the exact self-healing refinement amendment
++          in Codex chat for issue #615. Base:
++          fc6df1e8755764adfc133fbc2776257a9c6e1bbb."
++        efficiencyAmendmentRecord: Conditional on exact human approval in Codex chat for
++          issue 615; approved host/editor delegation must be recorded before
++          this proposal is applied.
++        approvalRecord: Exact proposal intent
++          57286449936ee6102d7dc6c3943c3a575d027f071fe0081a4e5e69cceb549095;
++          foreground human approval recorded in Coordination.
++        revision: 75ef3e840264ded9689046a41cce37d2facc0712
++        note: Replaced by human-reviewed proposal intent
++          ce91e66ea7705dfb1b3dece887e87e758c501ab2ed939d4ed48ee4de1719f543.
+     amendmentRecord: 'Architect approved the exact self-healing refinement amendment
+       in Codex chat for issue #615. Base:
+       fc6df1e8755764adfc133fbc2776257a9c6e1bbb.'
+@@ -656,14 +754,14 @@
+       Conditional on exact human approval in Codex chat for issue 615; approved
+       host/editor delegation must be recorded before this proposal is applied.
+     approvalRecord: Exact proposal intent
+-      57286449936ee6102d7dc6c3943c3a575d027f071fe0081a4e5e69cceb549095;
++      ce91e66ea7705dfb1b3dece887e87e758c501ab2ed939d4ed48ee4de1719f543;
+       foreground human approval recorded in Coordination.
+   - id: arcnexus/direction
+     type: library
+     file: packages/direction/contract.md
+     owner: direction
+     stage: locked
+-    digest: 7c7f6ce526abee8634146c763df7cce6614ff257b862210f26958cf2000207ec
++    digest: ff14dab1efda73eebaed932db43484ed174c3f650235fcdf9d5b0cb7cab05937
+     dependsOn:
+       - arcnexus/project
+       - arcnexus/architecture-model
+@@ -671,7 +769,7 @@
+       - arcnexus/team
+     scenarios: 20
+     acceptedBy: Adrian Webb (architect)
+-    acceptedAt: '2026-11-17'
++    acceptedAt: '2026-11-30'
+     history:
+       - stage: locked
+         digest: 40939c10a70abe3a451fc79a1ec0bb878573fb753e69c3b20ea177b827a7ee82
+@@ -679,8 +777,8 @@
+         revision: 01e83a82c1fbdc1e929f7d6774e7068297e783b3
+         acceptedBy: Adrian Webb (architect)
+         acceptedAt: '2026-11-17'
+-        note: Superseded by exact amendment 3562677a approved by the human
+-          architect on 2026-11-28.
++        note: Superseded by exact amendment 3562677a approved by the human architect on
++          2026-11-28.
+       - stage: locked
+         digest: b065e5f7fb4c5701eb8a68ca5a41a5a2cd091373f0b8581a021f465a4418531e
+         file: packages/direction/contract.md
+@@ -737,9 +835,35 @@
+           human gate, a locked-contract conflict inserts a change-request gate
+           into the sequence, and the stewardship directive is reserved rather
+           than deferred silently\n"
+-    approvalRecord: 'Architect approved explicit activities, Team, CLI app ownership
+-      and transport-neutral Commands in Codex chat on 2026-11-15. Base:
+-      5b081f8ab10248daac6a966e88c4525324f5e15b. Issue #454.'
++      - id: arcnexus/direction
++        type: library
++        file: packages/direction/contract.md
++        owner: direction
++        stage: locked
++        digest: 7c7f6ce526abee8634146c763df7cce6614ff257b862210f26958cf2000207ec
++        dependsOn:
++          - arcnexus/project
++          - arcnexus/architecture-model
++          - arcnexus/coordination
++          - arcnexus/team
++        scenarios: 20
++        acceptedBy: Adrian Webb (architect)
++        acceptedAt: 2026-11-17
++        approvalRecord: "Architect approved explicit activities, Team, CLI app ownership
++          and transport-neutral Commands in Codex chat on 2026-11-15. Base:
++          5b081f8ab10248daac6a966e88c4525324f5e15b. Issue #454."
++        amendmentRecord: "Architect approved the exact self-healing refinement amendment
++          in Codex chat for issue #615. Base:
++          fc6df1e8755764adfc133fbc2776257a9c6e1bbb."
++        efficiencyAmendmentRecord: Conditional on exact human approval in Codex chat for
++          issue 615; approved host/editor delegation must be recorded before
++          this proposal is applied.
++        revision: 75ef3e840264ded9689046a41cce37d2facc0712
++        note: Replaced by human-reviewed proposal intent
++          ce91e66ea7705dfb1b3dece887e87e758c501ab2ed939d4ed48ee4de1719f543.
++    approvalRecord: 'Exact proposal intent
++      ce91e66ea7705dfb1b3dece887e87e758c501ab2ed939d4ed48ee4de1719f543;
++      foreground human approval recorded in Coordination.'
+     amendmentRecord: 'Architect approved the exact self-healing refinement amendment
+       in Codex chat for issue #615. Base:
+       fc6df1e8755764adfc133fbc2776257a9c6e1bbb.'
+@@ -822,15 +946,15 @@
      file: packages/delivery/contract.md
      owner: delivery
      stage: locked
@@ -123,52 +398,132 @@ diff --git a/docs/interface/registry.yaml b/docs/interface/registry.yaml
 -    scenarios: 13
 +    scenarios: 14
      acceptedBy: Adrian Webb (architect)
-     acceptedAt: '2026-11-15'
+-    acceptedAt: '2026-11-15'
++    acceptedAt: '2026-11-30'
      history:
-+      - stage: locked
-+        digest: 7ebf668802da09518c77b00239ea2f789d7a5aafc0c7c38d0aee2137fb1d342c
-+        file: packages/delivery/contract.md
-+        revision: 75ef3e840264ded9689046a41cce37d2facc0712
-+        note: Superseded upon recorded exact approval of the hosted parallel task execution amendment.
        - stage: locked
          digest: f14980311960c856fdaf169ecb7ce4a43014b3182fae85df743b51b4761d3519
-         file: packages/delivery/contract.md
-@@ -967,9 +987,14 @@
+@@ -862,9 +986,32 @@
+           answer or external action, and publication scope today is the CLI plus
+           an npm package with container, runner and installer targets
+           reserved\n"
++      - id: arcnexus/delivery
++        type: library
++        file: packages/delivery/contract.md
++        owner: delivery
++        stage: locked
++        digest: 7ebf668802da09518c77b00239ea2f789d7a5aafc0c7c38d0aee2137fb1d342c
++        dependsOn:
++          - arcnexus/project
++          - arcnexus/coordination
++          - arcnexus/verification
++          - arcnexus/collaboration-provider
++        scenarios: 13
++        acceptedBy: Adrian Webb (architect)
++        acceptedAt: 2026-11-15
++        amendmentRecord: "Architect approved the exact self-healing refinement amendment
++          in Codex chat for issue #615. Base:
++          fc6df1e8755764adfc133fbc2776257a9c6e1bbb."
++        revision: 75ef3e840264ded9689046a41cce37d2facc0712
++        note: Replaced by human-reviewed proposal intent
++          ce91e66ea7705dfb1b3dece887e87e758c501ab2ed939d4ed48ee4de1719f543.
+     amendmentRecord: 'Architect approved the exact self-healing refinement amendment
+       in Codex chat for issue #615. Base:
+       fc6df1e8755764adfc133fbc2776257a9c6e1bbb.'
++    approvalRecord: Exact proposal intent
++      ce91e66ea7705dfb1b3dece887e87e758c501ab2ed939d4ed48ee4de1719f543;
++      foreground human approval recorded in Coordination.
+   - id: arcnexus/release
+     type: release
+     file: packages/release/contract.md
+@@ -967,8 +1114,8 @@
        - arcnexus/agent
        - arcnexus/architecture-model
        - arcnexus/workflow
 -    digest: 285ac50786406230f1e094d2f52af8a6052950cafb9e213e49ba6704958b8deb
 -    scenarios: 9
--    history:
 +    digest: f06d6137a1269cf2ee914311fc49afa6340f7a585ac1702217ce04fe318947d5
 +    scenarios: 10
-+    history:
-+      - stage: proposed
-+        digest: 285ac50786406230f1e094d2f52af8a6052950cafb9e213e49ba6704958b8deb
-+        file: packages/commands/contract.md
-+        revision: 75ef3e840264ded9689046a41cce37d2facc0712
-+        note: Superseded upon recorded exact approval of the hosted parallel task execution amendment.
+     history:
        - stage: proposed
          digest: 10fab582e3a67d82b425dc2f805beea3bd8b8c51c1e865bd6d12545719f5107c
-         file: packages/commands/contract.md
-@@ -1100,9 +1125,14 @@
+@@ -1025,6 +1172,26 @@
+         revision: cfacdfce5e70592ae08b55b7c49ec9eb37052aa3
+         note: Replaced by human-reviewed proposal intent
+           012d99fceb5535ab0107ac98adf59878bd20312a432aecf92170495309a29a99.
++      - id: arcnexus/commands
++        type: library
++        file: packages/commands/contract.md
++        owner: commands
++        stage: proposed
++        dependsOn:
++          - arcnexus/agent
++          - arcnexus/architecture-model
++          - arcnexus/workflow
++        digest: 285ac50786406230f1e094d2f52af8a6052950cafb9e213e49ba6704958b8deb
++        scenarios: 9
++        amendmentRecord: "Architect approved the exact self-healing refinement amendment
++          in Codex chat for issue #615. Base:
++          fc6df1e8755764adfc133fbc2776257a9c6e1bbb."
++        efficiencyAmendmentRecord: Conditional on exact human approval in Codex chat for
++          issue 615; approved host/editor delegation must be recorded before
++          this proposal is applied.
++        revision: 75ef3e840264ded9689046a41cce37d2facc0712
++        note: Replaced by human-reviewed proposal intent
++          ce91e66ea7705dfb1b3dece887e87e758c501ab2ed939d4ed48ee4de1719f543.
+     amendmentRecord: 'Architect approved the exact self-healing refinement amendment
+       in Codex chat for issue #615. Base:
+       fc6df1e8755764adfc133fbc2776257a9c6e1bbb.'
+@@ -1100,15 +1267,15 @@
        - arcnexus/coordination
        - arcnexus/verification
        - arcnexus/delivery
 -    digest: e53f408fc70b9a7d17ebb78ba2841bed1986e72e3a3958e11ec3afb2cee77abe
 -    scenarios: 15
--    history:
-+    digest: 6bea7fd6aa4ddb3b4c4ecb7c6c542f52c8a5d771a1b5cf25bd4cab7ce65c8182
++    digest: 8c08248c34a3ea1a504d1051c29d40d6800f91bc2cfc65cea0e3feb144668906
 +    scenarios: 16
-+    history:
-+      - stage: proposed
-+        digest: e53f408fc70b9a7d17ebb78ba2841bed1986e72e3a3958e11ec3afb2cee77abe
-+        file: packages/workflow/contract.md
-+        revision: 75ef3e840264ded9689046a41cce37d2facc0712
-+        note: Superseded upon recorded exact approval of the hosted parallel task execution amendment.
+     history:
        - stage: proposed
          digest: ea3f85dcc06cf7e243522e537e82dfaad576ffc8993c2b9cf02dd2682f2071e6
          file: packages/workflow/contract.md
+         revision: 01e83a82c1fbdc1e929f7d6774e7068297e783b3
+-        note: Superseded by exact amendment 3562677a approved by the human
+-          architect on 2026-11-28.
++        note: Superseded by exact amendment 3562677a approved by the human architect on
++          2026-11-28.
+       - stage: proposed
+         digest: 1fc7557dd5b85f39c17c85ba8d0cad55bd4fda8a9af5a32a4e00d0cf2195daf9
+         file: packages/workflow/contract.md
+@@ -1155,6 +1322,29 @@
+         revision: 32a59d7149170a2bac76592b5d59d1c95b0dab02
+         note: Replaced by human-reviewed proposal intent
+           9cdcb32d0c8a79eb407e2daef7a073d9e0428e4770672205b3898db154a8da8b.
++      - id: arcnexus/workflow
++        type: library
++        file: packages/workflow/contract.md
++        owner: workflow
++        stage: proposed
++        dependsOn:
++          - arcnexus/agent
++          - arcnexus/direction
++          - arcnexus/execution
++          - arcnexus/coordination
++          - arcnexus/verification
++          - arcnexus/delivery
++        digest: e53f408fc70b9a7d17ebb78ba2841bed1986e72e3a3958e11ec3afb2cee77abe
++        scenarios: 15
++        amendmentRecord: "Architect approved the exact self-healing refinement amendment
++          in Codex chat for issue #615. Base:
++          fc6df1e8755764adfc133fbc2776257a9c6e1bbb."
++        efficiencyAmendmentRecord: Conditional on exact human approval in Codex chat for
++          issue 615; approved host/editor delegation must be recorded before
++          this proposal is applied.
++        revision: 75ef3e840264ded9689046a41cce37d2facc0712
++        note: Replaced by human-reviewed proposal intent
++          ce91e66ea7705dfb1b3dece887e87e758c501ab2ed939d4ed48ee4de1719f543.
+     amendmentRecord: 'Architect approved the exact self-healing refinement amendment
+       in Codex chat for issue #615. Base:
+       fc6df1e8755764adfc133fbc2776257a9c6e1bbb.'
 diff --git a/packages/commands/contract.md b/packages/commands/contract.md
 --- a/packages/commands/contract.md
 +++ b/packages/commands/contract.md
@@ -301,6 +656,30 @@ diff --git a/packages/delivery/contract.md b/packages/delivery/contract.md
 
  ## Deferred
 
+diff --git a/packages/direction/contract.md b/packages/direction/contract.md
+--- a/packages/direction/contract.md
++++ b/packages/direction/contract.md
+@@ -16,7 +16,10 @@
+ the director to place a supplier milestone before dependent work. A request for an
+ answer links the complete recorded supplier reply to the original requesting
+ milestone before it resumes. Execute the
+-sequence in one lane. Stewards can propose corrections and escalations. The
++sequence in the requesting execution's lane. Independent admitted hosted
++executions each retain a separate plan, position, issue and acceptance. Reuse or
++repair in one plan cannot change another plan's authority or milestone order.
++Stewards can propose corrections and escalations. The
+ director decides sequencing and preserves the original acceptance and authority.
+
+ A missing component or a conflict with a locked clause becomes a proposal and a
+@@ -75,7 +78,7 @@
+ | DI-13 | A human clarification records its requesting actor and position. The original activity receives the complete recorded answer on continuation, including after restart without a duplicate prompt. |
+ | DI-14 | The plan render after `revise` differs from the previous render only in the fields the observation changed, so plan evolution is reviewable as a diff. |
+ | DI-15 | The same planner handles the initial sequence and a supplier request without a separate admission or retirement process. |
+-| DI-16 | Two goals in the same project cannot both be planned: the lane is busy, and the second is refused rather than queued. |
++| DI-16 | Conflicting standalone or project-exclusive work is refused rather than queued. Independently admitted hosted goals can both be planned and revised without changing each other’s retained plan, position, issue or acceptance. |
+ | DI-17 | A verified staging goal closes after the configured checks and review are observed and the provider reports its merge identity. The host can integrate once gates are satisfied. |
+ | DI-19 | The first build refuses a component-scoped workday directive with a stated reason. |
+ | DI-20 | The director selects a supplier from a Team view. An unowned resource or ownership collision is reported with affected resources and owners instead of guessing a recipient. A supplier request grants no write authority. |
 diff --git a/packages/execution/contract.md b/packages/execution/contract.md
 --- a/packages/execution/contract.md
 +++ b/packages/execution/contract.md
@@ -328,6 +707,15 @@ diff --git a/packages/execution/contract.md b/packages/execution/contract.md
  can invoke only its mapped read-only project tools. The execution provider controls built-in web access. All milestones contribute in order to the same branch. Record each activation outcome,
  attribution and evidence. Commit checked changes and push an issue-linked checkpoint
  through Collaboration before advancing. An unchanged activation records an event. Assemble one candidate by snapshotting the
+@@ -149,7 +149,7 @@
+ | EX-18 | Each activation records its resolved profile/model/settings. A profile change during a task requires an approved model adoption boundary and cannot be inferred from usage measurements or a model request. Historical activations retain their actual profile. |
+ | EX-20 | Planning a step under one activity and attempting it after a later bucket has opened is refused, and the refusal names the open earlier items; reordering the same plan into canonical buckets runs unchanged. |
+ | EX-21 | An activation whose every bucket is closed while a criterion of the goal is unmet is recorded as failed, and no checklist state can mark it accepted. |
+-| EX-19 | Two lanes for two different projects can exist in one process without interference: the lane is obtained per project, holds no process-global mutable state, and neither activation observes the other's workspace, store or evidence. |
++| EX-19 | Two lanes for two different projects can exist in one process without interference: admission and execution hold no process-global mutable state, and neither activation observes the other's workspace, store or evidence. |
+ | EX-22 | A failed operation resumes its caller with exact diagnostics and retained receipts. A successful checkpointed file and a complete answered question are reused after restart without another write or prompt. |
+ | EX-23 | A component with no suite runs its other applicable declared quality checks. A real lint or type failure reaches its accountable activity before progression; assembled checks remain required. |
+ | EX-24 | A declared native observation uses the configured real provider through production assembly and records its actual request, versions, result and failure logs. It cannot silently substitute simulation or another profile. |
 @@ -163,6 +163,7 @@
  | EX-32 | A real confined activation and command check cannot persist changes outside the checked writer, including through generated output, a filesystem alias or a changed target during a write. Positive evidence shows a correctly scoped edit persists with its receipt. |
  | EX-33 | A staged, unstaged or untracked source delta without a matching authorized receipt blocks checkpoint publication and assembled review, even after restart or an approved ownership transition. |
@@ -368,6 +756,15 @@ diff --git a/packages/workflow/contract.md b/packages/workflow/contract.md
 
  ## Project and task loops
 
+@@ -134,7 +145,7 @@
+ | --- | --- |
+ | WFL-1 | Commands submits a task, and Workflow invokes the Director, selected activities in plan order, the final Reviewer, and authorized host integration through their existing boundaries. |
+ | WFL-2 | A supplier request or rejected verdict goes to Direction. The recorded revised plan controls what Workflow executes next. |
+-| WFL-3 | A second goal cannot enter the same project lane. Cancellation retains progress and evidence through the existing Execution and Coordination services. |
++| WFL-3 | A competing goal cannot enter a standalone or exclusive lane, or acquire an active logical task identity. Cancellation retains progress and evidence for the addressed invocation through the existing Execution and Coordination services. |
+ | WFL-4 | Inspecting an actor and activity creates no admitted task, workflow state or activation. |
+ | WFL-5 | A correction that resolves a compiler error and exposes a different assertion failure returns the exact new finding to the accountable activity. Local rewinds remain within its milestone and preserve original ownership and acceptance without another Director call. |
+ | WFL-6 | A repeated unchanged diagnostic with unchanged relevant inputs holds or explicitly escalates before another identical correction. Human approvals concern objectives and architecture. Unavailable external prerequisites retain named holds. |
 @@ -147,3 +158,4 @@
  | WFL-13 | A pending Architect review resumes after restart. Revision feedback produces a freshly reviewable batch within the same execution. Approval of that batch continues to the next authorized stage without a separate application confirmation. |
  | WFL-14 | The Architect approval and committed application occur before Director activates for assignments. Each affected steward receives a separate exact human approval. Its approved file commit precedes dependent work. Decline at the initial Architect gate creates no delivery issue or PR. |

@@ -207,11 +207,9 @@ test('Plan defaults to recommendations and reviews selected source-backed drafts
   const actions = await commandResponses(page, objectiveReviewFixture);
   await page.goto(application.url);
   await selectProject(page);
-  assert.equal(
-    await page.getByRole('checkbox', { name: 'Recommend objectives' }).isChecked(),
-    true,
-  );
   await assertPlanOptions(page);
+  const focus = '  Check the documented recovery path.  ';
+  await page.getByRole('textbox', { name: /Instruction/ }).fill(focus);
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await selectObjectiveSubset(page);
   const submitted = actions[0]!;
@@ -220,6 +218,7 @@ test('Plan defaults to recommendations and reviews selected source-backed drafts
     request: {
       command: 'task_plan',
       mode: 'recommend-objectives',
+      focus,
     },
   });
   assert.deepEqual(actions[1]?.body, {
