@@ -79,6 +79,7 @@ export function appServerThreadParameters(
   webSearch: string,
   tools: string,
 ) {
+  const profile = 'arcnexus';
   return {
     cwd,
     environments: [{ environmentId, cwd, runtimeWorkspaceRoots: [cwd] }],
@@ -86,12 +87,13 @@ export function appServerThreadParameters(
     allowProviderModelFallback: false,
     ephemeral: true,
     approvalPolicy: 'never',
-    permissions: 'arcnexus',
+    permissions: profile,
     config: {
+      default_permissions: profile,
       features: codexTrustFeatures,
       mcp_servers: { arcnexus: codexMcpBinding(tools) },
       permissions: {
-        arcnexus: {
+        [profile]: {
           filesystem: { ':minimal': 'read', [cwd]: 'read' },
           network: { enabled: false },
         },

@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import test from 'node:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test, { type TestContext } from 'node:test';
+import { configureRuntimeRoles } from '../../src/runtime-roles.js';
 import {
   Journal,
   WorkflowRequests,
@@ -16,11 +20,15 @@ test(
   { skip: !url },
   async (t) => {
     const { database, project } = await hostedRepository(t, 'Initialize test project');
-    const peer = await connect();
-    t.after(() => peer.end());
+    await configurePublisherRole(database);
+    const [first, peer] = await Promise.all([publisherConnection(t), publisherConnection(t)]);
     const { journal, receipt, worker } = await admitted(database, project);
     t.after(() => journal.close());
-    await exerciseClaim(database, peer, journal, { remote: project, receipt, worker });
+    await exerciseClaim(first, peer, journal, { remote: project, receipt, worker });
+    await assert.rejects(
+      first.query('UPDATE arcnexus_coordination.pending_staging SET project=project WHERE false'),
+      /permission denied/,
+    );
   },
 );
 
@@ -88,6 +96,28 @@ test(
     );
   },
 );
+
+async function configurePublisherRole(database: Awaited<ReturnType<typeof connect>>) {
+  const directory = mkdtempSync(join(tmpdir(), 'arc-publisher-role-'));
+  const password = join(directory, 'api');
+  const previous = process.env.ARC_API_DB_PASSWORD_FILE;
+  writeFileSync(password, randomUUID(), { mode: 0o600 });
+  process.env.ARC_API_DB_PASSWORD_FILE = password;
+  try {
+    await configureRuntimeRoles(database);
+  } finally {
+    if (previous) process.env.ARC_API_DB_PASSWORD_FILE = previous;
+    else delete process.env.ARC_API_DB_PASSWORD_FILE;
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+async function publisherConnection(t: TestContext) {
+  const database = await connect();
+  t.after(() => database.end());
+  await database.query('SET ROLE arc_api');
+  return database;
+}
 
 async function hostedRepository(t: Parameters<typeof fixture>[0], purpose: string) {
   const { directory, database, project, setup, sqlite } = await fixture(t);

@@ -98,6 +98,11 @@ test('App Server activity retains streaming messages and tools, and selects the 
   assert.match(transcript, /"input_tokens":24/);
   assert.match(transcript, /"type":"mcp_tool_call"/);
   assert.equal(port.calls[0]?.params.approvalPolicy, 'never');
+  const parameters = port.calls[0]?.params;
+  assert.equal(
+    (parameters?.config as { default_permissions: string }).default_permissions,
+    parameters?.permissions,
+  );
   assert.deepEqual(port.calls.find(({ method }) => method === 'turn/start')?.params.outputSchema, {
     type: 'object',
   });
