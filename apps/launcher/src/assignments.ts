@@ -10,8 +10,15 @@ import {
   type HostAssignment,
   type HostNotice,
 } from './host-assignment.js';
-import { availableReceiptHost, occupiedProviderHosts, startHost } from './host-runtime.js';
+import {
+  availableManagedHost,
+  availableReceiptHost,
+  occupiedProviderHosts,
+  startHost,
+} from './host-runtime.js';
 import { waitForContainer } from './docker-host-image.js';
+import { withCodexAccount } from './codex-account.js';
+import { ManagedWorkers } from './managed-workers.js';
 import { providerDispatch } from './provider-dispatch.js';
 import { configuredHostConcurrency, providerLockFile } from './settings.js';
 import { stagedHost } from './host-workspace.js';
@@ -27,36 +34,74 @@ export async function serveAssignments(
   file?: string,
 ) {
   const assigned = readAssignments(file);
+  if (![...assigned.values()].some(({ appServer }) => appServer))
+    return consumeAssignments(body, provider, assigned);
+  const executable = process.env.ARC_LAUNCHER_CODEX_EXECUTABLE;
+  const home = process.env.ARC_LAUNCHER_CODEX_HOME;
+  if (!executable || !home)
+    throw new Error('Configure the approved managed Codex executable and private account');
+  return withCodexAccount(executable, home, async (account) => {
+    if ((await account.mode()) !== 'chatgpt')
+      throw new Error('Sign in to the launcher-owned Codex account before connecting');
+    const workers = new ManagedWorkers(account.connection);
+    try {
+      return await consumeAssignments(body, provider, assigned, workers);
+    } finally {
+      account.connection.close();
+      await workers.close();
+    }
+  });
+}
+
+async function consumeAssignments(
+  body: ReadableStream<Uint8Array<ArrayBuffer>>,
+  provider: string,
+  assigned: Map<string, ConfiguredHost>,
+  workers?: ManagedWorkers,
+) {
   const captured = new Map<string, HostAssignment>();
-  const receipts = configuredReceipts(provider, [...assigned.values()]);
+  const receipts = configuredReceipts(provider, [...assigned.values()], workers);
   try {
-    await readServerEvents(body, async (frame) => {
-      const target = assignmentNotice(frame);
-      if (!target) return;
-      const config = assigned.get(identity(target)) ?? assigned.get(target.project);
-      if (!config) {
-        console.error('No locally approved Host for ' + identity(target));
-        return;
-      }
-      try {
-        await launchAssignedHost(receipts, captured, config, target);
-      } catch (error) {
-        console.error(error instanceof Error ? error.message : String(error));
-      }
-    });
+    await readServerEvents(
+      body,
+      (frame) => dispatchAssignment(assigned, receipts, captured, frame),
+      workers?.signal,
+    );
   } finally {
     receipts.close();
+  }
+}
+
+async function dispatchAssignment(
+  assigned: Map<string, ConfiguredHost>,
+  receipts: ReceiptHosts,
+  captured: Map<string, HostAssignment>,
+  frame: string,
+) {
+  const target = assignmentNotice(frame);
+  if (!target) return;
+  const config = assigned.get(identity(target)) ?? assigned.get(target.project);
+  if (!config) {
+    console.error('No locally approved Host for ' + identity(target));
+    return;
+  }
+  try {
+    await launchAssignedHost(receipts, captured, config, target);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
   }
 }
 
 /** Start an explicitly assigned fixture only when it fits the registered provider's worker pool. */
 export function startProviderHost(provider: string, input: unknown) {
   const assignment = hostAssignmentSchema.parse(input);
+  if (!assignment.credentials)
+    throw new Error('Dispatch managed workers through the connected provider');
   const paths = [assignment.credentials];
   const { occupied, available, dispatch, start } = providerRuntime(provider, paths);
   return dispatch(async () => {
     const workers = await occupied();
-    const slot = await available(paths, assignment.request, assignment.project);
+    const slot = await available(paths, assignment.request, assignment.project, assignment);
     if (!providerHasSlot(workers, slot, configuredHostConcurrency()))
       throw new Error(
         'The provider has no available worker and credential slot for this assignment',
@@ -65,24 +110,41 @@ export function startProviderHost(provider: string, input: unknown) {
   });
 }
 
-function configuredReceipts(provider: string, assigned: readonly ConfiguredHost[]) {
+function configuredReceipts(
+  provider: string,
+  assigned: readonly ConfiguredHost[],
+  workers?: ManagedWorkers,
+) {
   const paths = [
     ...new Set(
       assigned.flatMap(({ credentials, parallelCredentials }) => [
-        credentials,
+        ...(credentials ? [credentials] : []),
         ...(parallelCredentials ?? []),
       ]),
     ),
   ];
-  return new ReceiptHosts(providerRuntime(provider, paths), configuredHostConcurrency);
+  return new ReceiptHosts(providerRuntime(provider, paths, workers), configuredHostConcurrency);
 }
 
-function providerRuntime(provider: string, paths: readonly string[]) {
+function providerRuntime(provider: string, paths: readonly string[], workers?: ManagedWorkers) {
   return {
-    available: availableReceiptHost,
+    available: (
+      credentials: readonly string[],
+      request: string | undefined,
+      project: string,
+      capture: HostAssignment,
+    ) =>
+      capture.appServer && request
+        ? availableManagedHost(provider, request, project)
+        : availableReceiptHost(credentials, request, project),
     occupied: () => occupiedProviderHosts(provider, paths),
-    start: (assignment: unknown, staged?: boolean) => startHost(assignment, staged, provider),
-    wait: waitForContainer,
+    start: (assignment: unknown, staged?: boolean) =>
+      startHost(assignment, staged, provider, workers),
+    wait: async (id: string, signal: AbortSignal) => {
+      const clean = await waitForContainer(id, signal);
+      await workers?.exited(id);
+      return clean;
+    },
     dispatch: providerDispatch(providerLockFile(provider)),
   };
 }
@@ -100,11 +162,18 @@ async function launchAssignedHost(
   config: ConfiguredHost,
   target: HostNotice,
 ) {
-  const pin = await captureHost(captured, config, target);
+  const capturedHost = await captureHost(captured, config, target);
+  const managed = target.id && config.appServer;
+  const pin = managed
+    ? { ...capturedHost, credentials: undefined, seedCredentials: undefined }
+    : { ...capturedHost, appServer: undefined };
+  const paths =
+    (target.parallel && config.parallelCredentials) ||
+    (config.credentials ? [config.credentials] : []);
   return receipts.offer(
     pin,
     target,
-    (target.parallel && config.parallelCredentials) || [config.credentials],
+    managed ? [] : paths,
     !!target.id || 'stagingBranch' in config,
   );
 }
@@ -141,7 +210,7 @@ function readAssignments(file?: string) {
 }
 
 function verifyCredentialPools(configured: ConfiguredHost[]) {
-  const serial = configured.map(({ credentials }) => credentials);
+  const serial = configured.flatMap(({ credentials }) => (credentials ? [credentials] : []));
   const parallel = configured.flatMap(({ parallelCredentials }) => parallelCredentials ?? []);
   for (const [index, path] of parallel.entries()) {
     if ([...serial, ...parallel.slice(0, index)].some((other) => overlaps(path, other)))

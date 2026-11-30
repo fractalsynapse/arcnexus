@@ -1,7 +1,13 @@
 import { execFile } from 'node:child_process';
-import { stagingCheckRequirements, verifyIntegratedCI, waitForGitHubCI } from './staging-ci.js';
+import {
+  checksSatisfyPolicy,
+  reviewOnlyChecks,
+  stagingChecks,
+  waitForGitHubCI,
+  type StagingCIPolicy,
+} from './staging-ci.js';
 import { promisify } from 'node:util';
-import { githubPages, squashArguments } from './github-transport.js';
+import { githubPages, squashArguments, title } from './github-transport.js';
 import { decodeGitHubResponse, retryRead } from './read.js';
 import { GitHubCheckFailure, type ProviderCheck } from './check-failure.js';
 import { readGitHubChecks } from './github-checks.js';
@@ -14,7 +20,6 @@ import {
   recordEarlierChecks,
   recordPolledChecks,
   requireRetainedSuites,
-  successfulChecks,
   type ProviderCISnapshot,
 } from './github-ci-coverage.js';
 import {
@@ -32,6 +37,7 @@ import {
 export { isTransientReadFailure } from './read.js';
 export { verifyBoundCommit } from './repository-read.js';
 export { GitHubCheckFailure } from './check-failure.js';
+export { combineStagingRequirements, type StagingCIPolicy } from './staging-ci.js';
 export { GitHubIssueCreationFailure, legacyIssueTitleRejection } from './issue-failure.js';
 export {
   GitHubPullReadFailure,
@@ -47,6 +53,7 @@ interface VerificationTarget {
   base: string;
   state: string;
   branch?: string;
+  policy?: StagingCIPolicy;
 }
 
 /** Use the trusted GitHub CLI for scoped tracking and publication operations. */
@@ -62,6 +69,17 @@ export class GitHub {
     const match = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\.git$/.exec(remote);
     if (!match?.[1]) throw new Error('A canonical GitHub repository is required');
     this.repository = match[1];
+  }
+
+  /** Observe applicable CI policy and verify required checks at the exact merged identity. */
+  get stagingChecks() {
+    return stagingChecks(
+      this.repository,
+      this.signal,
+      (path) => this.query(['api', path]),
+      (evidence, prior) => this.checks(evidence, 'checks', prior),
+      this.failedCheck.bind(this),
+    );
   }
 
   /** Create the issue that identifies this admitted task. */
@@ -228,9 +246,10 @@ ${marker}`,
     branch?: string,
     observe?: GitHubVerificationObserver,
     beforeWait?: () => Promise<void>,
+    policy?: StagingCIPolicy,
   ) {
     const pinned = { repository: this.repository, pr, head };
-    const target = { base, state, branch };
+    const target = { base, state, branch, policy };
     let earlierChecks: GitHubPullObservation['earlierChecks'];
     let previous: ProviderCISnapshot | undefined;
     for (;;) {
@@ -243,27 +262,6 @@ ${marker}`,
       await beforeWait?.();
       await waitForGitHubCI(this.signal);
     }
-  }
-
-  /** Check the confirmed integrated object against staging's applicable CI policy. */
-  async verifyStagingPush(
-    pr: string,
-    commit: string,
-    target: string,
-    observe?: GitHubVerificationObserver,
-  ) {
-    const policy = await this.query([
-      'api',
-      `repos/${this.repository}/rules/branches/${encodeURIComponent(target)}`,
-    ]);
-    return verifyIntegratedCI({
-      pinned: { repository: this.repository, pr, head: commit },
-      required: stagingCheckRequirements(JSON.parse(policy)),
-      read: (evidence, prior) => this.checks(evidence, 'checks', prior),
-      fault: (check, evidence) => this.failedCheck(check, evidence),
-      observe,
-      signal: this.signal,
-    });
   }
 
   /** Decide from fresh provider facts and retain partial facts when an in-flight read is cancelled. */
@@ -301,13 +299,16 @@ ${marker}`,
     previous?: ProviderCISnapshot,
   ) {
     const current = await this.verificationPull(evidence, target, 'pull');
-    const initial = await this.checks(evidence, 'checks', previous);
+    const initial =
+      target.policy?.length === 0
+        ? reviewOnlyChecks()
+        : await this.checks(evidence, 'checks', previous);
     const review = await this.pullRead('review decision', evidence, () => this.review(current));
     evidence.reviewDecision = review;
     if (
       review === 'CHANGES_REQUESTED' ||
       review === 'REVIEW_REQUIRED' ||
-      !successfulChecks(initial)
+      !checksSatisfyPolicy(initial, target.policy)
     )
       return { ...initial, review, reviewCurrent: false, confirmationChanged: false };
 
@@ -321,11 +322,14 @@ ${marker}`,
     target: VerificationTarget,
     initial: Awaited<ReturnType<typeof readGitHubChecks>>,
   ) {
-    const confirmed = await this.checks(evidence, 'confirmedChecks', {
-      checks: initial.observedChecks,
-      suites: initial.suites,
-    });
-    const ready = successfulChecks(confirmed);
+    const confirmed =
+      target.policy?.length === 0
+        ? initial
+        : await this.checks(evidence, 'confirmedChecks', {
+            checks: initial.observedChecks,
+            suites: initial.suites,
+          });
+    const ready = checksSatisfyPolicy(confirmed, target.policy);
     // Preserve terminal failures observed after review, even when the provider reread is green.
     const failed = confirmed.failed ?? confirmed.progress.failure;
     const changed = !failed && confirmationChanged(initial, confirmed, ready);
@@ -482,11 +486,6 @@ ${marker}`,
     const token = await this.credential('https://github.com/' + this.repository + '.git');
     return { ...process.env, GH_TOKEN: token };
   }
-}
-
-/** Use only the first line of the goal as the provider title. */
-function title(goal: string) {
-  return goal.trim().split('\n')[0]!;
 }
 
 export { boundBranchHead, managedRepository, type CheckoutGit } from './managed-checkout.js';

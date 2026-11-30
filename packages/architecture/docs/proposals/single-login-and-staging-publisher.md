@@ -70,15 +70,25 @@ respective live qualification.
   and reported a different scoped MCP tool for each thread. The launcher confirmed
   one managed ChatGPT account using device-code authentication, then read and
   refreshed it after restarting the trusted process. The full live test stopped before inference when Docker could not apply the required
-  `arcnexus-host` profile. It must be rerun on the normal Host policy.
+  `arcnexus-host` profile. The production receipt-scoped bridge is now wired.
+  The test must be rerun on the normal Host policy before activation.
 - Local publisher tests exercise the exact request and PostgreSQL claim,
   movement of staging, retargeting, provider denial, a lost reply and post-merge
   checks. The [public synthetic repository](https://github.com/fractalsynapse/arcnexus-publisher-qualification)
   has independent review and status rules and passing staging push CI. Live
-  publication requires the GitHub App installation and the dedicated writer rule.
-  The gateway currently confirms the required push CI for the exact result.
-  Declared native post-merge operations and protected publication for sequential
-  Plan and Architect runs are still required before repository-wide rollout.
+  The installed App now has the dedicated synthetic writer rule. The fixture
+  requires zero GitHub approvers. On GitHub, the ordinary credential was refused,
+  [A's](https://github.com/fractalsynapse/arcnexus-publisher-qualification/pull/1)
+  discarded merge response was reconciled against the exact landed tree and
+  parent, and [B](https://github.com/fractalsynapse/arcnexus-publisher-qualification/pull/2)
+  reused its PR after a stale-base refusal and merged without a new GitHub
+  approval. Both exact landing commits passed the required push check.
+  GitHub refused the current-base synthetic candidate whose required CI failed.
+  Protected publication consumes the exact independent ArcNexus verdict and
+  honors external gates already configured.
+  Declared native post-merge checks run in a separate checkout of the exact
+  landed commit. Standalone hosted Plan and Architect have opt-in receipt-scoped
+  publication and fenced recovery. Live qualification remains separate.
 - Existing contributor PRs require an accepted contract for the trusted import
   of an exact external tree and reuse of the existing PR. The current
   [Execution](../../../execution/contract.md) and

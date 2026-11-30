@@ -1,5 +1,5 @@
 import { StagingIntegrationUnavailable, type Journal } from '../../coordination/src/index.js';
-import type { GitHub } from '../../collaboration/src/index.js';
+import type { GitHub, StagingCIPolicy } from '../../collaboration/src/index.js';
 
 import {
   StagingEffect,
@@ -24,6 +24,7 @@ interface PublicationActions {
     GuardedProvider;
   withLease?: Journal['withStagingIntegration'];
   protectedMerge?: GuardedProvider['mergeExact'];
+  externalCI?: StagingCIPolicy;
   worktree: string;
   goal: string;
   title?: string;
@@ -137,6 +138,7 @@ function verifyPublication(
     actions.withLease && state === 'OPEN'
       ? () => confirmWaitingBasis(publication, actions, pr)
       : undefined,
+    actions.externalCI,
   );
 }
 

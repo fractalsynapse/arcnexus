@@ -2,12 +2,17 @@
 export async function readServerEvents(
   body: ReadableStream<Uint8Array<ArrayBuffer>>,
   receive: (frame: string) => void | Promise<void>,
+  signal?: AbortSignal,
 ) {
   const reader = body.pipeThrough(new TextDecoderStream()).getReader();
+  const cancel = () => reader.cancel().catch(() => {});
+  signal?.addEventListener('abort', cancel, { once: true });
   let pending = '';
   try {
     for (;;) {
+      signal?.throwIfAborted();
       const chunk = await reader.read();
+      signal?.throwIfAborted();
       if (chunk.done) return;
       pending += chunk.value;
       let boundary = pending.indexOf('\n\n');
@@ -18,7 +23,8 @@ export async function readServerEvents(
       }
     }
   } finally {
-    await reader.cancel().catch(() => {});
+    signal?.removeEventListener('abort', cancel);
+    await cancel();
     reader.releaseLock();
   }
 }

@@ -26,23 +26,27 @@ async function open({ connectionString, project, worker, request }: Opening) {
     "SELECT set_config('arcnexus.project',$1,false), set_config('arcnexus.worker',$2,false), set_config('arcnexus.execution_request',$3,false)",
     [project, worker, request ?? ''],
   );
-  if (request) await checkReceipt(database, project, worker, request);
+  const independent = request && (await checkReceipt(database, project, worker, request));
   for (const [table, columns] of Object.entries(fields)) {
     await database.query(`
       CREATE TEMP VIEW ${table} AS SELECT ${columns} FROM arcnexus_coordination.${table}
       WHERE project=current_setting('arcnexus.project')
-      ${request ? executionFilter(table) : ''} WITH CHECK OPTION
+      ${independent ? executionFilter(table) : ''} WITH CHECK OPTION
     `);
   }
 }
 
 async function checkReceipt(database: Client, project: string, worker: string, request: string) {
-  const ownership = await database.query(
-    `SELECT id FROM arcnexus_coordination.workflow_requests
-     WHERE project=$1 AND worker=$2 AND id=$3 AND state='running' AND logical_task IS NOT NULL`,
+  const {
+    rows: [claim],
+  } = await database.query<{ independent: boolean }>(
+    `SELECT logical_task IS NOT NULL AS independent FROM arcnexus_coordination.workflow_requests
+     WHERE project=$1 AND worker=$2 AND id=$3 AND state='running' AND scoped_claim=id
+       AND (logical_task IS NOT NULL OR arcnexus_coordination.exclusive_publication(request,continuation))`,
     [project, worker, request],
   );
-  if (!ownership.rowCount) throw new Error('The Host has no claim for this execution');
+  if (!claim) throw new Error('The Host has no claim for this execution');
+  return claim.independent;
 }
 
 function executionFilter(table: string) {

@@ -17,6 +17,7 @@ export interface CodexActivation {
 }
 
 export interface CodexHarness {
+  readonly mcpSocketDirectory?: string;
   activate(activation: CodexActivation): Promise<unknown>;
 }
 

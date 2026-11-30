@@ -6,9 +6,9 @@
 
 - Configure a provider-wide rolling Host worker pool with a default of three across assigned projects (#774).
 
-- Add a managed Codex App Server qualification path with device-code sign-in, activity-scoped tools, and turn cancellation (#774).
+- Add a managed Codex App Server binding with one device-code sign-in and receipt-scoped worker and tool transport (#774).
 
-- Add an opt-in staging publisher for independent hosted task receipts, with exact candidate fencing and post-merge checks (#774).
+- Add an opt-in staging publisher for hosted tasks, Plan, and Architect with exact candidate fencing, independent ArcNexus review, and landed-commit checks (#774).
 
 - Admit independent hosted task goals in the same project with separate Host claims, execution workspaces, and receipt controls (#770).
 

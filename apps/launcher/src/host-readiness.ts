@@ -5,7 +5,7 @@ import { docker } from './docker-host-image.js';
 
 /** Report readiness only after the assigned container finishes its startup probes. */
 export async function waitForHost(id: string) {
-  const since = (await docker('inspect', '--format', '{{.State.StartedAt}}', id)).trim();
+  const since = await processStart(id);
   const child = spawn('/usr/bin/docker', ['logs', '--follow', '--since', since, id], {
     stdio: ['ignore', 'pipe', 'ignore'],
   });
@@ -17,4 +17,15 @@ export async function waitForHost(id: string) {
     lines.close();
     child.kill();
   }
+}
+
+/** Check the stopped container's exact init log before dropping an unclaimed receipt slot. */
+export async function hostBecameReady(id: string) {
+  const since = await processStart(id);
+  const observed = await docker('logs', '--since', since, id);
+  return observed.split('\n').includes(hostedReady);
+}
+
+async function processStart(id: string) {
+  return (await docker('inspect', '--format', '{{.State.StartedAt}}', id)).trim();
 }

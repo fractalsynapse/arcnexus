@@ -15,6 +15,7 @@ export interface HostedProject {
   worker: string;
   connectionString: string;
   request?: string;
+  exclusivePublication?: boolean;
 }
 
 type Parameter = JournalValue | Record<string, JournalValue>;
@@ -89,7 +90,7 @@ class PostgresStore implements JournalStore {
       request &&
       !this.query(
         `SELECT id FROM arcnexus_coordination.workflow_requests
-         WHERE id=$1 AND worker=$2 AND project=$3 AND state='running'`,
+         WHERE id=$1 AND worker=$2 AND project=$3 AND state='running' AND scoped_claim=id`,
         [request, worker, project],
       ).rows.length
     )
@@ -152,7 +153,8 @@ export function hostedProjectCoordination(project: HostedProject) {
     return identity;
   };
   const backend: JournalBackend = {
-    independentHosted: Boolean(project.request),
+    independentHosted: Boolean(project.request) && !project.exclusivePublication,
+    exclusiveReceipt: project.exclusivePublication ? project.request : undefined,
     key,
     open: (remote) => new PostgresStore(key(remote), project),
   };

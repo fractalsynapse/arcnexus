@@ -5,6 +5,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv';
 import type { AgentInspection } from '../../architecture/src/index.js';
+import { managedToolPath } from './app-server-endpoint.js';
 import type { readToolFile } from './tool-files.js';
 
 type Binding = AgentInspection['request']['options']['tools'][number];
@@ -45,18 +46,22 @@ export class LocalMcp {
     );
   }
 
-  /** Bind to an ephemeral loopback endpoint owned by this activation. */
-  async start() {
+  /** Bind to loopback or the receipt-local socket exposed to the trusted launcher. */
+  async start(directory?: string) {
+    const socketPath = directory && managedToolPath(directory, this.path);
     await new Promise<void>((resolve, reject) => {
       this.listener.once('error', reject);
-      this.listener.listen(0, '127.0.0.1', () => {
+      const ready = () => {
         this.listener.off('error', reject);
         resolve();
-      });
+      };
+      if (socketPath) this.listener.listen(socketPath, ready);
+      else this.listener.listen(0, '127.0.0.1', ready);
     });
     const address = this.listener.address();
-    if (!address || typeof address === 'string') throw new Error('No local MCP endpoint');
-    return `http://127.0.0.1:${address.port}${this.path}`;
+    if (!address) throw new Error('No local MCP endpoint');
+    const host = typeof address === 'string' ? '127.0.0.1' : `127.0.0.1:${address.port}`;
+    return `http://${host}${this.path}`;
   }
 
   /** Stop accepting calls and wait for effects already in flight. */
@@ -69,7 +74,7 @@ export class LocalMcp {
   /** Serve one MCP exchange with no discoverable endpoint or remote origin. */
   private async serve(request: IncomingMessage, response: ServerResponse) {
     const address = this.listener.address();
-    const host = address && typeof address !== 'string' ? `127.0.0.1:${address.port}` : '';
+    const host = address && typeof address !== 'string' ? `127.0.0.1:${address.port}` : '127.0.0.1';
     if (request.url !== this.path || request.headers.host !== host || request.headers.origin) {
       response.writeHead(404).end();
       return;

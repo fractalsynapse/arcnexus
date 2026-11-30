@@ -49,7 +49,7 @@ function lifecycle(t: TestContext, alreadyRunning: boolean) {
     revision: capture.revision,
   } as const;
   return {
-    offer: () => hosts.offer(capture, target, [capture.credentials]),
+    offer: () => hosts.offer(capture, target, [assignment.credentials]),
     launched,
     depart: exit.resolve,
     restarted: restarted.promise,

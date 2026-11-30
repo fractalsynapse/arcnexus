@@ -36,3 +36,8 @@ export function squashArguments(pr: string, head: string, issue: string) {
     `Part of #${issue}.`,
   ];
 }
+
+/** Use only the first line of the goal as the provider title. */
+export function title(goal: string) {
+  return goal.trim().split('\n')[0]!;
+}

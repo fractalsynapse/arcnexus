@@ -12,6 +12,7 @@ import {
   GitHubCheckFailure,
   type GuardedMergeResult,
   type ProtectedStagingRequest,
+  type StagingCIPolicy,
 } from '../../collaboration/src/index.js';
 import {
   PublicationCheckFailure,
@@ -25,6 +26,7 @@ import {
   validateRetainedAcceptance,
   type PublicationHistory,
 } from './acceptance.js';
+import { ProtectedChecks } from './protected-checks.js';
 
 export { publish, type Publication } from './publication.js';
 export { StagingBaseMoved } from './staging-integration.js';
@@ -161,9 +163,18 @@ async function deliver(
 ): Promise<TaskOutcome> {
   const { head, target } = publication;
   try {
-    const { pr, commit } = await checkedPublication(task, publication, signal, publisher);
-    if (publisher && task.journal.parallelPublication)
-      await protectedPostMerge(task, pr, commit, target, signal);
+    const checks =
+      publisher && task.journal.parallelPublication
+        ? await ProtectedChecks.prepare(task, publication, signal)
+        : undefined;
+    const { pr, commit } = await checkedPublication(
+      task,
+      publication,
+      signal,
+      publisher,
+      checks?.external,
+    );
+    await checks?.verify(pr, commit);
     task.store('staging-merge.json', JSON.stringify({ pr, head, commit, target }));
     return { kind: 'merged', commit, evidence: [pr, ...task.evidence] };
   } catch (error) {
@@ -181,34 +192,34 @@ function publicationFailure(task: HostTask, signal: AbortSignal, error: unknown)
 }
 
 /** Retain complete hosted failure evidence before returning it to the ordinary task loop. */
-async function checkedPublication(
+function checkedPublication(
   task: HostTask,
   publication: Publication,
   signal: AbortSignal,
   publisher?: HostedStagingPublisher,
+  externalCI?: StagingCIPolicy,
 ) {
-  try {
-    return await publish(publication, {
-      provider: task.provider(signal),
-      worktree: task.capture.source.root,
-      goal: task.goal,
-      title: task.trackingTitle,
-      validateLocal: () =>
-        task.validatePublication(
-          publication.branch,
-          publication.head,
-          publication.parent,
-          publication.candidate,
-        ),
-      record: (event) => task.note(event),
-      protectedMerge: bindPublisher(task, publication, signal, publisher),
-      withLease: task.journal.parallelPublication
-        ? (integrate) => task.journal.withStagingIntegration(integrate, signal)
-        : undefined,
-    });
-  } catch (error) {
+  return publish(publication, {
+    provider: task.provider(signal),
+    worktree: task.capture.source.root,
+    goal: task.goal,
+    title: task.trackingTitle,
+    validateLocal: () =>
+      task.validatePublication(
+        publication.branch,
+        publication.head,
+        publication.parent,
+        publication.candidate,
+      ),
+    record: (event) => task.note(event),
+    externalCI,
+    protectedMerge: bindPublisher(task, publication, signal, publisher),
+    withLease: task.journal.parallelPublication
+      ? (integrate) => task.journal.withStagingIntegration(integrate, signal)
+      : undefined,
+  }).catch((error: unknown) => {
     throw recordedFailure(task, publication, error);
-  }
+  });
 }
 
 /** Forward only the journaled identities of this exact protected attempt. */
@@ -224,33 +235,6 @@ function bindPublisher(
   const { run } = task.journal;
   return (pr: string) =>
     publisher({ remote, branch, target, head, parent, candidate, run, pr }, signal);
-}
-
-/** Wait on the integrated object after the short staging lease has been released. */
-async function protectedPostMerge(
-  task: HostTask,
-  pr: string,
-  commit: string,
-  target: string,
-  signal: AbortSignal,
-) {
-  task.note({ protectedStagingIntegrated: { pr, commit, target } });
-  try {
-    await task
-      .provider(signal)
-      .verifyStagingPush(pr, commit, target, (observation, state) =>
-        task.note({ protectedStagingChecks: observation, state }),
-      );
-  } catch (error) {
-    signal.throwIfAborted();
-    const reason = 'Verify post-merge checks for the integrated staging commit';
-    const evidence = task.store(
-      'staging-post-merge-failure.log',
-      error instanceof GitHubCheckFailure ? error.log : String(error),
-    );
-    task.note({ protectedStagingHold: { pr, commit, target, reason, evidence } });
-    throw new StagingProviderUnavailable(reason, { cause: error });
-  }
 }
 
 /** Preserve provider diagnostics without turning them into an engineering verdict. */

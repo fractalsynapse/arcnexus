@@ -74,3 +74,20 @@ test('trusted assignments expose only their local staging-publisher transport bi
     );
   }
 });
+
+test('managed Codex workers require an exact receipt and carry no account mount', () => {
+  const managed = {
+    ...assignment,
+    appServer: true,
+    request: '891c6289-dbe8-4b85-87c0-0193fa2dc0d1',
+    parallel: true,
+    credentials: undefined,
+  };
+  assert.equal(hostAssignmentSchema.parse(managed).appServer, true);
+  assert.equal(
+    hostAssignmentSchema.safeParse({ ...managed, credentials: assignment.credentials }).success,
+    false,
+  );
+  assert.equal(hostAssignmentSchema.safeParse({ ...managed, request: undefined }).success, false);
+  assert.equal(hostAssignmentSchema.safeParse({ ...managed, parallel: false }).success, true);
+});

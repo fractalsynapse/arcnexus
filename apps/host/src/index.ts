@@ -35,6 +35,7 @@ export function hostedHostPlugin(
   storage: string,
   assignment: HostedProject & {
     runtime?: RuntimeImage;
+    harness?: 'app-server';
     github?: GitHubCredential;
     stagingPublisher?: HostedStagingPublisher;
   },
@@ -45,6 +46,7 @@ export function hostedHostPlugin(
     assignment.runtime,
     assignment.github,
     assignment.stagingPublisher,
+    assignment.harness,
   );
 }
 
@@ -54,10 +56,11 @@ function mountHost(
   runtime?: RuntimeImage,
   github?: GitHubCredential,
   stagingPublisher?: HostedStagingPublisher,
+  harness?: 'app-server',
 ) {
   return async (context: Context) => {
     await context.use(coordination);
-    await context.use(executionPluginFor(storage, runtime, github));
+    await context.use(executionPluginFor(storage, runtime, github, harness));
     await context.use(plannerPlugin);
     await context.use(nativeWorkflow(stagingPublisher));
   };

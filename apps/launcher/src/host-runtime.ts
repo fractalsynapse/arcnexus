@@ -6,7 +6,9 @@ import { hostAssignmentSchema, type HostAssignment } from './host-assignment.js'
 import { docker, verifyHostImage } from './docker-host-image.js';
 import { hostPolicyIdentity, matchesHostPolicy, withHostPolicy } from './host-policy.js';
 import { provisionHostCheckout, regularPath } from './host-workspace.js';
-import { waitForHost } from './host-readiness.js';
+import { hostBecameReady, waitForHost } from './host-readiness.js';
+import { managedCodexWorker as endpoint } from '../../../packages/execution/src/app-server.js';
+import type { ManagedWorkers } from './managed-workers.js';
 
 const checkout = '/var/lib/arcnexus/repository';
 const storage = '/var/lib/arcnexus/state';
@@ -17,18 +19,21 @@ const githubKey = '/run/arcnexus/github-app.pem';
 const publisherToken = '/run/arcnexus/staging-publisher-token';
 
 function credentials(config: HostAssignment) {
+  if (config.appServer) return;
+  const home = config.credentials;
+  if (!home) throw new Error('Codex credentials are missing for this Host');
   if (config.parallel) {
-    verifyPrivatePath(config.credentials, true);
-    verifyPrivatePath(join(config.credentials, 'auth.json'), false);
+    verifyPrivatePath(home, true);
+    verifyPrivatePath(join(home, 'auth.json'), false);
     return;
   }
-  mkdirSync(config.credentials, { recursive: true, mode: 0o700 });
-  if (regularPath(config.credentials, true).mode & 0o077)
+  mkdirSync(home, { recursive: true, mode: 0o700 });
+  if (regularPath(home, true).mode & 0o077)
     throw new Error('Codex credential storage requires private directory permissions');
   if (!config.seedCredentials) return;
   const source = regularPath(config.seedCredentials, false);
   if (source.mode & 0o077) throw new Error('Codex credential source must be private');
-  const target = join(config.credentials, 'auth.json');
+  const target = join(home, 'auth.json');
   try {
     copyFileSync(config.seedCredentials, target, constants.COPYFILE_EXCL);
   } catch (error) {
@@ -112,7 +117,9 @@ function assignmentBody(config: HostAssignment, runtime: { image: string; base: 
 }
 
 function mountedStorage(config: HostAssignment) {
-  return config.parallel && config.request ? join(storage, config.request) : storage;
+  return (config.parallel || config.appServer) && config.request
+    ? join(storage, config.request)
+    : storage;
 }
 
 function mount(source: string, target: string, readOnly = false) {
@@ -143,7 +150,7 @@ function containerArguments(
     ...containerEnvironment(config, name),
     ...mount(config.checkout, checkout),
     ...mount(config.storage, mountedStorage(config)),
-    ...mount(config.credentials, credential),
+    ...(config.credentials ? mount(config.credentials, credential) : []),
     ...mount(config.database, database, true),
     ...mount(file, assignment, true),
     ...(config.github ? mount(config.github.privateKeyFile, githubKey, true) : []),
@@ -160,8 +167,7 @@ function containerEnvironment(config: HostAssignment, name: string) {
     'ARC_HOST_ASSIGNMENT_FILE=' + assignment,
     '--env',
     'ARC_HOST_DATABASE_URL_FILE=' + database,
-    '--env',
-    'CODEX_HOME=' + credential,
+    ...(config.credentials ? ['--env', 'CODEX_HOME=' + credential] : []),
     ...publisherEnvironment(config.stagingPublisher),
   ];
 }
@@ -267,6 +273,21 @@ export async function availableReceiptHost(
   };
 }
 
+/** Bind every managed worker to its receipt without reserving a credential mount. */
+export async function availableManagedHost(provider: string, request: string, project: string) {
+  const host = await existingHost(managedHostName(provider, request));
+  return {
+    managed: !host || host.Config.Labels['io.arcnexus.project'] === project,
+    credentials: undefined,
+    existing: host?.Id,
+    running: host?.State.Running ? [host.Id] : [],
+  };
+}
+
+function managedHostName(provider: string, request: string) {
+  return 'arcnexus-managed-' + textDigest(JSON.stringify([provider, request]));
+}
+
 function releasedHost(host: NonNullable<Awaited<ReturnType<typeof existingHost>>>) {
   return (
     host.State.Status === 'exited' &&
@@ -277,7 +298,7 @@ function releasedHost(host: NonNullable<Awaited<ReturnType<typeof existingHost>>
 
 /** Use request-specific mounts while retaining the evidence path inside the shared root. */
 function scopedHost(config: HostAssignment): HostAssignment {
-  if (!config.parallel || !config.request) return config;
+  if ((!config.parallel && !config.appServer) || !config.request) return config;
   mkdirSync(config.storage, { recursive: true, mode: 0o700 });
   regularPath(config.storage, true);
   return {
@@ -289,14 +310,36 @@ function scopedHost(config: HostAssignment): HostAssignment {
 }
 
 /** Start or reconcile only the locally approved private Host for this captured assignment. */
-export async function startHost(input: unknown, acceptStagedRevision = false, provider?: string) {
+export async function startHost(
+  input: unknown,
+  acceptStagedRevision = false,
+  provider?: string,
+  workers?: ManagedWorkers,
+) {
   const config = scopedHost(hostAssignmentSchema.parse(input));
   await verifyDataNetwork(config.network);
   if (config.egress) await verifyEgress(config.egress);
   const image = await verifyHostImage(config.image);
   const file = prepare(config);
-  const name = hostName(config.credentials);
   const binding = textDigest(JSON.stringify([config, hostPolicyIdentity]));
+  if (config.appServer) {
+    if (!provider || !workers || !config.request)
+      throw new Error('Managed Codex requires its connected launcher');
+    return startManagedHost(config, image, file, binding, provider, workers, config.request);
+  }
+  if (!config.credentials) throw new Error('The legacy Host requires local credentials');
+  return startLegacyHost(config, image, file, binding, provider, acceptStagedRevision);
+}
+
+async function startLegacyHost(
+  config: HostAssignment,
+  image: string,
+  file: string,
+  binding: string,
+  provider: string | undefined,
+  acceptStagedRevision: boolean,
+) {
+  const name = hostName(config.credentials!);
   const existing = await existingHost(name);
   if (
     existing?.Image === image &&
@@ -317,6 +360,103 @@ export async function startHost(input: unknown, acceptStagedRevision = false, pr
   await waitForHost(id);
   if (replaced) await docker('container', 'rm', replaced);
   return { id, name, alreadyRunning: false };
+}
+
+/** Restart only the exact receipt whose former broker is no longer available. */
+async function startManagedHost(
+  config: HostAssignment,
+  image: string,
+  file: string,
+  binding: string,
+  provider: string,
+  workers: ManagedWorkers,
+  request: string,
+) {
+  const name = managedHostName(provider, request);
+  const existing = await existingHost(name);
+  if (existing) {
+    assertManagedIdentity(existing, image, binding, config, provider);
+    if (existing.State.Running && workers.get(name)) {
+      await waitForHost(existing.Id);
+      return { id: existing.Id, name, alreadyRunning: true };
+    }
+    if (existing.State.Running) await docker('stop', existing.Id);
+    await docker('container', 'rm', existing.Id);
+  }
+  return bootManagedHost(config, image, file, name, binding, provider, workers);
+}
+
+/** Verify the retained Docker identity before touching the earlier receipt's worker process. */
+function assertManagedIdentity(
+  host: NonNullable<Awaited<ReturnType<typeof existingHost>>>,
+  image: string,
+  binding: string,
+  config: HostAssignment,
+  provider: string,
+) {
+  const labels = host.Config.Labels;
+  if (
+    !matchesHostPolicy(host) ||
+    host.Image !== image ||
+    labels['io.arcnexus.assignment'] !== binding ||
+    labels['io.arcnexus.request'] !== config.request ||
+    labels['io.arcnexus.project'] !== config.project ||
+    labels['io.arcnexus.provider'] !== provider
+  )
+    throw new Error('Managed Host differs from its retained receipt');
+}
+
+/** Provision only a pre-authorized worker and connect its executor before admitting a command. */
+async function bootManagedHost(
+  config: HostAssignment,
+  image: string,
+  file: string,
+  name: string,
+  binding: string,
+  provider: string,
+  workers: ManagedWorkers,
+) {
+  const lease = await workers.allocate(name, checkout, mountedStorage(config));
+  const args = [
+    ...containerArguments(config, file, name, binding, provider),
+    ...managedContainerArguments(lease),
+  ];
+  let id: string | undefined;
+  try {
+    id = await withHostPolicy(async (policy) =>
+      (await docker('run', '-d', ...policy, ...args, image)).trim(),
+    );
+    await lease.attach(id);
+    await waitForHost(id);
+    workers.track(name, id, lease);
+    return { id, name, alreadyRunning: false };
+  } catch (error) {
+    if (id) await discardUnclaimedHost(id);
+    await workers.release(name, lease);
+    throw error;
+  }
+}
+
+/** Free a failed startup only when its stopped init never announced claim readiness. */
+async function discardUnclaimedHost(id: string) {
+  try {
+    await docker('stop', id);
+    if (!(await hostBecameReady(id))) await docker('container', 'rm', id);
+  } catch (error) {
+    console.error('Unable to verify pre-claim worker cleanup: ' + (error as Error).message);
+  }
+}
+
+function managedContainerArguments(lease: Awaited<ReturnType<ManagedWorkers['allocate']>>) {
+  return [
+    '--publish',
+    '127.0.0.1::' + endpoint.executorPort,
+    '--env',
+    'ARC_HOST_MANAGED_CODEX=' +
+      JSON.stringify({ environment: lease.environment, digest: lease.digest }),
+    ...mount(lease.control, endpoint.control, true),
+    ...mount(lease.tools, endpoint.tools),
+  ];
 }
 
 async function verifyDataNetwork(network: string) {

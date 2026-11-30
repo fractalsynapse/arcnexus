@@ -11,7 +11,12 @@ type Offer = {
 };
 
 export interface ReceiptRuntime {
-  available: typeof availableReceiptHost;
+  available(
+    credentials: readonly string[],
+    request: string | undefined,
+    project: string,
+    capture: HostAssignment,
+  ): Promise<Awaited<ReturnType<typeof availableReceiptHost>> & { managed?: boolean }>;
   occupied: () => ReturnType<typeof occupiedProviderHosts>;
   start: typeof startHost;
   wait: typeof waitForContainer;
@@ -38,7 +43,7 @@ export class ReceiptHosts {
     credentials: readonly string[],
     staged = true,
   ) {
-    if (!credentials.length) {
+    if (!capture.appServer && !credentials.length) {
       console.error('No independently authenticated Codex homes for hosted receipt ' + target.id);
       return;
     }
@@ -76,10 +81,15 @@ export class ReceiptHosts {
   private async launch(offer: Offer) {
     const { target, credentials } = offer;
     const occupied = await this.runtime.occupied();
-    const slot = await this.runtime.available(credentials, target.id, target.project);
+    const slot = await this.runtime.available(
+      credentials,
+      target.id,
+      target.project,
+      offer.capture,
+    );
     if (this.lifetime.signal.aborted) return;
     for (const host of occupied) if (host.running) this.followExit(host.id);
-    if (!slot.credentials) {
+    if (!slot.managed && !slot.credentials) {
       if (!slot.running.length)
         console.error('No available authenticated Codex home for hosted receipt ' + target.id);
       return;
@@ -122,11 +132,11 @@ export class ReceiptHosts {
 /** Credit a live or unsettled worker's slot to the exact continuation that owns it. */
 export function providerHasSlot(
   occupied: Awaited<ReturnType<ReceiptRuntime['occupied']>>,
-  slot: { credentials?: string; existing?: string },
+  slot: { credentials?: string; existing?: string; managed?: boolean },
   concurrency: number,
 ) {
   return (
-    Boolean(slot.credentials) &&
+    Boolean(slot.managed || slot.credentials) &&
     (occupied.length < concurrency || occupied.some(({ id }) => id === slot.existing))
   );
 }
@@ -135,7 +145,7 @@ function offerKey(target: HostNotice) {
   return target.id ?? target.project;
 }
 
-function launchBinding({ capture, target }: Offer, credentials: string) {
+function launchBinding({ capture, target }: Offer, credentials?: string) {
   return {
     ...capture,
     credentials,

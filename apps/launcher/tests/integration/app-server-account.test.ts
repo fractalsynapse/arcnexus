@@ -1,18 +1,22 @@
 import assert from 'node:assert/strict';
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { z } from 'zod';
 import type { AgentInspection } from '../../../../packages/architecture/src/index.js';
 import {
+  AppServerConnection,
   AppServerHarness,
+  managedCodexWorker as endpoint,
   type AppServerPort,
 } from '../../../../packages/execution/src/app-server.js';
 import { LocalMcp } from '../../../../packages/execution/src/mcp.js';
 import { withCodexAccount, type CodexAccount } from '../../src/codex-account.js';
 import { docker } from '../../src/docker-host-image.js';
+import { ManagedWorkers } from '../../src/managed-workers.js';
 import { withHostPolicy } from '../../src/host-policy.js';
 
 export const suite = { owner: 'launcher-app', level: 'integration', tags: ['live'] } as const;
@@ -34,15 +38,20 @@ test(
     context.after(() => rmSync(work, { recursive: true, force: true }));
     await withCodexAccount(executable, accountHome, async (account) => {
       assert.equal(await account.mode(), 'chatgpt', 'Sign in once through the launcher first');
-      const prepared = await Promise.all(
-        ['first', 'second', 'third'].map((id) =>
-          prepareWorker(context, account.connection, work, id, image, model),
-        ),
-      );
-      await qualifyTurns(
-        account,
-        prepared.map((start) => start()),
-      );
+      const bridge = new ManagedWorkers(account.connection);
+      try {
+        const prepared = await Promise.all(
+          ['first', 'second', 'third'].map((id) =>
+            prepareWorker(context, account.connection, bridge, work, id, image, model),
+          ),
+        );
+        await qualifyTurns(
+          account,
+          prepared.map((start) => start()),
+        );
+      } finally {
+        await bridge.close();
+      }
     });
   },
 );
@@ -79,23 +88,19 @@ async function qualifyTurns(account: CodexAccount, workers: Worker[]) {
 async function prepareWorker(
   context: TestContext,
   server: AppServerPort,
+  bridge: ManagedWorkers,
   parent: string,
   id: string,
   image: string,
   model: string,
 ) {
-  const workspace = join(parent, id);
-  mkdirSync(workspace);
-  const marker = randomBytes(24).toString('hex');
-  writeFileSync(
-    join(workspace, 'AGENTS.md'),
-    `Record this exact marker in your final response.\n\n${marker}\n`,
-  );
-  await registerEnvironment(context, server, image, id, workspace);
-  const { entered, release, binding, url } = await prepareWorkerTools(context, id);
+  const { workspace, marker } = fixtureWorkspace(parent, id);
+  const { lease, relay } = await registerEnvironment(context, bridge, image, id, workspace);
+  const { entered, release, binding, url } = await prepareWorkerTools(context, id, lease.tools);
+  const port = assertToolConnection(server, relay, binding.name);
   return () => {
     const controller = new AbortController();
-    const reply = new AppServerHarness(assertToolConnection(server, binding.name), id).activate({
+    const reply = new AppServerHarness(port, lease.environment).activate({
       executable: '/usr/local/bin/codex',
       view: qualificationPrompt(model, binding),
       log: join(workspace, 'transcript.jsonl'),
@@ -107,38 +112,50 @@ async function prepareWorker(
   };
 }
 
+function fixtureWorkspace(parent: string, id: string) {
+  const workspace = join(parent, id);
+  mkdirSync(workspace);
+  const marker = randomBytes(24).toString('hex');
+  writeFileSync(
+    join(workspace, 'AGENTS.md'),
+    `Record this exact marker in your final response.\n\n${marker}\n`,
+  );
+  return { workspace, marker };
+}
+
 async function registerEnvironment(
   context: TestContext,
-  server: AppServerPort,
+  bridge: ManagedWorkers,
   image: string,
   id: string,
   workspace: string,
 ) {
-  const token = randomBytes(32).toString('base64url');
-  const digest = createHash('sha256').update(token).digest('hex');
-  const container = await startExecutor(image, workspace, digest);
+  const lease = await bridge.allocate(id, '/workspace', '/workspace');
+  const container = await startExecutor(image, workspace, lease.digest);
   context.after(() => docker('stop', container));
   await docker('exec', container, 'sh', '-c', 'test ! -e ~/.codex/auth.json');
-  const port = (await docker('port', container, '8765/tcp')).trim();
-  assert.match(port, /^127\.0\.0\.1:\d+$/);
-  await server.request('environment/add', {
-    environmentId: id,
-    execServerUrl: 'ws://' + port,
-    authBearerToken: token,
-  });
-  const { cwd } = z
-    .object({ cwd: z.string() })
-    .parse(await server.request('environment/info', { environmentId: id }));
-  assert.equal(cwd, 'file:///workspace');
+  await lease.attach(container);
+  const socket = createConnection(join(lease.control, endpoint.listener));
+  context.after(() => socket.destroy());
+  const relay = new AppServerConnection(socket, socket);
+  await relay.request('worker/ready', {});
+  return { lease, relay };
 }
 
 function startExecutor(image: string, workspace: string, digest: string) {
   const volume = 'type=bind,src=' + workspace + ',dst=/workspace,readonly';
-  const runtime = ['--publish', '127.0.0.1::8765', '--mount', volume, '--workdir', '/workspace'];
+  const runtime = [
+    '--publish',
+    '127.0.0.1::' + endpoint.executorPort,
+    '--mount',
+    volume,
+    '--workdir',
+    '/workspace',
+  ];
   const executor = [
     'exec-server',
     '--listen',
-    'ws://0.0.0.0:8765',
+    'ws://0.0.0.0:' + endpoint.executorPort,
     '--ws-auth',
     'capability-token',
     '--ws-token-sha256',
@@ -152,7 +169,7 @@ function startExecutor(image: string, workspace: string, digest: string) {
 
 type Binding = AgentInspection['request']['options']['tools'][number];
 
-async function prepareWorkerTools(context: TestContext, id: string) {
+async function prepareWorkerTools(context: TestContext, id: string, toolsDirectory: string) {
   let arrived!: () => void;
   let release!: () => void;
   const entered = new Promise<void>((resolve) => (arrived = resolve));
@@ -172,7 +189,7 @@ async function prepareWorkerTools(context: TestContext, id: string) {
     },
     () => {},
   );
-  const url = await tools.start();
+  const url = await tools.start(toolsDirectory);
   context.after(() => tools.close());
   return { entered, release, binding, url };
 }
@@ -202,9 +219,13 @@ function qualificationPrompt(model: string, tool: Binding): AgentInspection {
   };
 }
 
-function assertToolConnection(server: AppServerPort, tool: string): AppServerPort {
+function assertToolConnection(
+  server: AppServerPort,
+  relay: AppServerPort,
+  tool: string,
+): AppServerPort {
   return {
-    subscribe: server.subscribe.bind(server),
+    subscribe: relay.subscribe.bind(relay),
     async request(method, params) {
       if (method === 'turn/start') {
         const inventory = z
@@ -219,7 +240,7 @@ function assertToolConnection(server: AppServerPort, tool: string): AppServerPor
           [tool],
         );
       }
-      return server.request(method, params);
+      return relay.request(method, params);
     },
   };
 }

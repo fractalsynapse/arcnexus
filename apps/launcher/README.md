@@ -37,10 +37,23 @@ assignment field `"stagingPublisher":{"url":"http://api/internal/staging-publish
 The private transport token is mounted read-only. The staging publisher retains
 its GitHub credentials on its own side of that connection.
 
+### Managed App Server workers
+
+Set `"appServer": true` on a locally approved assignment to select the shared
+App Server for its exact workflow receipts. Set `ARC_LAUNCHER_CODEX_EXECUTABLE`
+and `ARC_LAUNCHER_CODEX_HOME` on the launcher service. Sign in once with
+`codex-account login` before connecting. The process owns the private managed
+account. Each worker mounts its own checkout, state, and broker sockets. Worker
+tool and executor calls use separate capabilities. Legacy assignments continue
+to use their configured `codex exec` credentials.
+
+Enable the managed assignment after its live Host qualification. Drain active
+or held receipts on the existing binding before switching a project, so that
+retained evidence and its authorizing runtime still match.
+
 ### App Server account qualification
 
-The existing Host assignment continues to use its configured `codex exec`
-binding. App Server qualification uses one launcher-owned managed ChatGPT account.
+App Server qualification uses one launcher-owned managed ChatGPT account.
 Create the account in a dedicated private directory outside project checkouts and
 never put that directory in a worker mount. The launcher serializes access to this
 account directory and keeps App Server on stdio. The `login` command uses a
@@ -53,8 +66,8 @@ node dist/apps/launcher/src/cli.js codex-account status /path/to/codex /path/to/
 
 Use the approved App Server executable and an approved AMD64 Host image containing the
 compatible `codex exec-server` binary. Load the normal [Host policy](../host/README.md)
-before running the qualification below. It binds only to loopback, opens three
-worker containers, checks each worker's tool inventory, and exercises cancellation
+before running the qualification below. It opens three workers through the same private launcher broker,
+checks each worker's tool inventory, and exercises cancellation
 while the trusted server refreshes its managed login. Make sure the selected model
 is enabled for the qualification account.
 

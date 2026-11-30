@@ -20,7 +20,7 @@ export function postgresStagingIntegration(
       await client.connect();
       await client.query(`SELECT pg_advisory_lock(${key})`, [project]);
       return await integrate(
-        await stagingLease(client, project, request, () => {
+        await stagingLease(client, project, request, run, () => {
           lifetime.throwIfAborted();
           guard(run);
         }),
@@ -45,27 +45,55 @@ function stagingConnection(connectionString: string, signal: AbortSignal, operat
   return { client, lifetime, close };
 }
 
-async function stagingLease(client: Client, project: string, request: string, guard: () => void) {
+async function stagingLease(
+  client: Client,
+  project: string,
+  request: string,
+  run: number,
+  guard: () => void,
+) {
   guard();
   const {
+    rows: [active],
+  } = await client.query<{ task_id: string }>(
+    'SELECT task_id FROM arcnexus_coordination.runs WHERE project=$1 AND request_id=$2 AND id=$3 AND active=1',
+    [project, request, run],
+  );
+  if (!active)
+    throw new StagingIntegrationUnavailable('The publishing run no longer owns the receipt');
+  const {
     rows: [prior],
-  } = await client.query<{ request_id: string }>(
-    `SELECT request_id FROM ${pending} WHERE project=$1`,
+  } = await client.query<{ request_id: string; publication_task: string }>(
+    `SELECT request_id,publication_task FROM ${pending} WHERE project=$1`,
     [project],
   );
-  if (prior && prior.request_id !== request)
+  if (prior && (prior.request_id !== request || prior.publication_task !== active.task_id))
     throw new StagingIntegrationUnavailable('An earlier staging integration needs reconciliation');
-  const values = [project, request];
+  return publicationMarker(client, [project, request, active.task_id], Boolean(prior), guard);
+}
+
+function publicationMarker(
+  client: Client,
+  values: string[],
+  unfinished: boolean,
+  guard: () => void,
+) {
   return {
-    pending: Boolean(prior),
+    pending: unfinished,
     async begin() {
       guard();
-      await client.query(`INSERT INTO ${pending}(project,request_id) VALUES ($1,$2)`, values);
+      await client.query(
+        `INSERT INTO ${pending}(project,request_id,publication_task) VALUES ($1,$2,$3)`,
+        values,
+      );
       guard();
     },
     async resolved() {
       guard();
-      await client.query(`DELETE FROM ${pending} WHERE project=$1 AND request_id=$2`, values);
+      await client.query(
+        `DELETE FROM ${pending} WHERE project=$1 AND request_id=$2 AND publication_task=$3`,
+        values,
+      );
     },
   };
 }

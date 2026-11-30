@@ -1,6 +1,7 @@
 import { statSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import type { JournalReader } from './journal-store.js';
+import { textDigest as digest } from '../../foundation/src/index.js';
 import type { JournalEvent } from './journal-types.js';
 
 const retained = `
@@ -222,4 +223,28 @@ export function verifiedRun(database: JournalReader, revision: string) {
     .all(terminal.task_id!, terminal.id!)
     .map(({ content }) => JSON.parse(String(content)) as unknown);
   return { id: `run:${terminal.run}`, goalID: String(terminal.goal_id), events };
+}
+
+/** Resume an unfinished foreground cycle, or give the next completed assessment a fresh identity. */
+export function cycleIdentity(database: JournalReader, key: string) {
+  const row = database
+    .prepare(
+      `
+    SELECT runs.id, runs.task_id, (
+      SELECT json_extract(terminal.content, '$.outcome') FROM events terminal
+      WHERE terminal.run = runs.id AND json_type(terminal.content, '$.outcome') = 'object'
+      ORDER BY terminal.id DESC LIMIT 1
+    ) AS outcome
+    FROM runs JOIN events marker ON marker.run = runs.id
+    WHERE runs.parent_id IS NULL AND json_extract(marker.content, '$.cycle') = ?
+    ORDER BY runs.id DESC LIMIT 1
+  `,
+    )
+    .get(key);
+  if (!row) return key;
+  const outcome =
+    typeof row.outcome === 'string' ? (JSON.parse(row.outcome) as { kind: string }) : undefined;
+  const completed =
+    outcome?.kind === 'planned' || outcome?.kind === 'merged' || outcome?.kind === 'refined';
+  return completed ? digest(JSON.stringify([key, Number(row.id)])) : String(row.task_id);
 }

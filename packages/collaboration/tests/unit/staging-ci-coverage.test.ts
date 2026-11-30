@@ -5,10 +5,38 @@ import {
   head,
   pr,
   readyResponse,
+  review,
   successfulRun,
 } from '../fixtures/provider-results.js';
 
 export const suite = { owner: 'collaboration', level: 'unit', tags: ['delivery'] } as const;
+
+test('a verified native-only staging policy accepts the exact PR with no required GitHub approver', async (t) => {
+  const provider = new ProviderResults(t, (args) => {
+    assert(!args[1]?.includes('/commits/'), 'Optional external checks should not be awaited');
+    return args[1] === 'graphql'
+      ? JSON.stringify({ data: { repository: { pullRequest: review } } })
+      : readyResponse(args);
+  });
+  let state;
+  await provider.provider.verify(
+    pr,
+    head,
+    'staging',
+    'OPEN',
+    '1-task',
+    (_, next) => {
+      state = next;
+    },
+    async () => assert.fail('Unexpected GitHub approval gate'),
+    [],
+  );
+  assert.equal(state, 'verified');
+  assert.deepEqual(
+    provider.calls.map(([, path]) => path),
+    ['repos/example/project/pulls/99', 'graphql', 'repos/example/project/pulls/99'],
+  );
+});
 
 for (const onset of ['later poll', 'during read', 'run before suite']) {
   test(
@@ -26,7 +54,8 @@ for (const onset of ['later poll', 'during read', 'run before suite']) {
         return providerResponse(args, state.visible || Boolean(runFirst));
       });
       const observations: string[] = [];
-      await provider.provider.verifyStagingPush(pr, head, 'staging', (evidence, status) => {
+      const staging = provider.provider.stagingChecks;
+      await staging.verify(pr, head, await staging.policy('staging'), (evidence, status) => {
         observations.push(status);
         if (status === 'pending') state.visible = true;
         else
@@ -53,16 +82,16 @@ for (const foreign of [false, true]) {
         const subsequent = args[1]?.endsWith('/check-suites') && ++inventories > 1;
         return providerResponse(args, Boolean(foreign && subsequent), foreign);
       });
+      const staging = fixture.provider.stagingChecks;
       await assert.rejects(
-        fixture.provider.verifyStagingPush(pr, head, 'staging'),
+        staging.verify(pr, head, await staging.policy('staging')),
         foreign ? /check suite for a different head/ : /unlisted check suite/,
       );
     },
   );
 }
 
-function providerResponse(args: string[], visible: boolean, foreign = false) {
-  const path = args[1];
+function checkPolicy(path?: string) {
   if (path?.endsWith('/rules/branches/staging'))
     return JSON.stringify([
       {
@@ -70,6 +99,19 @@ function providerResponse(args: string[], visible: boolean, foreign = false) {
         parameters: { required_status_checks: [{ context: 'Staging deploy', integration_id: 8 }] },
       },
     ]);
+  if (path?.endsWith('/branches/staging'))
+    return JSON.stringify({
+      name: 'staging',
+      protection: {
+        required_status_checks: { enforcement_level: 'off', contexts: [], checks: [] },
+      },
+    });
+}
+
+function providerResponse(args: string[], visible: boolean, foreign = false) {
+  const path = args[1];
+  const policy = checkPolicy(path);
+  if (policy) return policy;
   const ids = visible ? [5, 6] : [5];
   const counts = { total_count: ids.length };
   if (path?.endsWith('/check-suites'))

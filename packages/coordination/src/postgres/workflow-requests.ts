@@ -131,7 +131,10 @@ export class WorkflowRequests {
       `SELECT NOT EXISTS (SELECT 1 FROM ${store}
         WHERE project=$1 AND state<>'finished' AND logical_task IS NULL)
         AND NOT EXISTS (SELECT 1 FROM arcnexus_coordination.runs
-          WHERE project=$1 AND active=1 AND NOT documentation_only AND request_id IS NULL) AS allowed`,
+          WHERE project=$1 AND active=1 AND NOT documentation_only AND request_id IS NULL)
+        AND NOT EXISTS (SELECT 1 FROM arcnexus_coordination.pending_staging effect
+          JOIN ${store} holder ON holder.id=effect.request_id
+          WHERE effect.project=$1 AND holder.logical_task IS NULL) AS allowed`,
       [caller.remote],
     );
     return rows[0]?.allowed ?? false;
@@ -141,7 +144,9 @@ export class WorkflowRequests {
   async retryIntegration(caller: Caller, id: string) {
     const { rows } = await this.database.query<WorkflowReceipt>(
       `UPDATE ${store} SET state='queued',outcome=NULL,cancellation=false,scoped_claim=NULL
-       WHERE project=$1 AND principal=$2 AND id=$3 AND state='finished' AND logical_task IS NOT NULL
+       WHERE project=$1 AND principal=$2 AND id=$3 AND state='finished'
+         AND (logical_task IS NOT NULL OR scoped_claim=id
+           AND arcnexus_coordination.exclusive_publication(request,continuation))
          AND (${awaitingStaging})
        RETURNING ${columns}`,
       [caller.remote, caller.principal, id],
@@ -266,6 +271,23 @@ export class WorkflowRequests {
     return rows;
   }
 
+  /** Select the protected path for an exact eligible guide receipt before constructing a Host. */
+  async protectsExclusivePublication(owner: Worker & { revision: string }) {
+    if (!owner.request) return false;
+    const { rowCount } = await this.database.query(
+      `SELECT id FROM ${store}
+       WHERE project=$1 AND worker IS NOT DISTINCT FROM
+         CASE WHEN state='running' THEN $2::text ELSE worker END
+         AND revision=$3 AND id=$4 AND state IN ('queued','running')
+         AND NOT documentation_only AND arcnexus_coordination.exclusive_publication(request,continuation)
+         AND (execution IS NULL OR EXISTS (SELECT 1 FROM arcnexus_coordination.runs AS history
+           WHERE history.project=workflow_requests.project AND history.request_id=workflow_requests.id
+             AND history.task_id=workflow_requests.execution AND history.parent_id IS NULL))`,
+      [owner.remote, owner.worker, owner.revision, owner.request],
+    );
+    return Boolean(rowCount);
+  }
+
   /** Transfer the pending request to a Host with the verified revision and retained image. */
   async claim(owner: Worker & { revision: string }) {
     const runtime = owner.runtime ? JSON.stringify(owner.runtime) : null;
@@ -344,12 +366,7 @@ export class WorkflowRequests {
         request.runtime.base !== owner.runtime.base)
     )
       throw imageUnavailable(request.runtime);
-    const retired = await reconcileHosted(
-      this.database,
-      owner.remote,
-      (worker) => worker === owner.worker,
-      request.parallel ? request.id : undefined,
-    );
+    const retired = await recoverWriter(this.database, owner, request);
     if (!retired && (await finishRetainedRound(this.database, owner, request.id))) return true;
     const terminal = !retired && (await this.recoveredOutcome(owner, request));
     if (terminal) await this.settle(owner, request.id, terminal);
@@ -438,6 +455,16 @@ export class WorkflowRequests {
     );
     if (!result.rowCount) throw new Error('Workflow request ownership was lost');
   }
+}
+
+/** Recover only the departed writer whose receipt or legacy project reservation was held. */
+async function recoverWriter(database: Client, owner: Worker, request: RetriedReceipt) {
+  const stopped = (worker: string) => worker === owner.worker;
+  if (request.parallel || owner.request) {
+    const retired = await reconcileHosted(database, owner.remote, stopped, request.id);
+    if (retired || request.parallel) return retired;
+  }
+  return reconcileHosted(database, owner.remote, stopped);
 }
 
 function approvedArchitecture(events: readonly { observation: unknown; run: number }[]) {

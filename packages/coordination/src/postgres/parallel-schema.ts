@@ -127,3 +127,4 @@ export const hostedParallelMigration = {
 };
 
 export { claimStagingDispatch, stagingPublisherMigration } from './staging-publisher.js';
+export { exclusiveStagingMigration } from './exclusive-staging-schema.js';

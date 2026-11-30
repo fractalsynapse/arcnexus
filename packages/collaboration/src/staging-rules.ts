@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { stagingCheckRequirements } from './staging-ci.js';
 
 type Read = (path: string) => Promise<unknown>;
 
@@ -38,7 +39,8 @@ const matchingRef = (refs: string[], ref: string) => refs.length === 1 && refs[0
 const exactStaging = ({ conditions: { ref_name: refs } }: Ruleset, ref: string) =>
   matchingRef(refs.include, ref) && refs.exclude.length === 0;
 const restrictsUpdates = (item: z.output<typeof rule>) =>
-  item.type === 'update' && item.parameters?.update_allows_fetch_and_merge === false;
+  item.type === 'update' &&
+  (item.parameters === undefined || item.parameters.update_allows_fetch_and_merge === false);
 
 /** Require independent writer, review and other-ref protections on the live provider. */
 export async function verifyStagingRules(read: Read, policy: StagingRules) {
@@ -49,10 +51,11 @@ export async function verifyStagingRules(read: Read, policy: StagingRules) {
   const [writer, checks, other] = await Promise.all(
     ids.map((id) => ruleDetails(read, repository, id)),
   );
+  await verifyNoUpstream(read, repository, [writer!, other!]);
   assertWriter(writer!, ref, policy.publisherApp);
   assertVerification(checks!, ref);
   assertOtherRefs(other!, ref, policy.publisherApp);
-  await assertEffective(read, policy);
+  await assertEffective(read, policy, stagingCheckRequirements(checks!.rules).length > 0);
 }
 
 async function ruleDetails(read: Read, repository: string, id: number) {
@@ -62,6 +65,21 @@ async function ruleDetails(read: Read, repository: string, id: number) {
   if (rule.id !== id || rule.source.toLowerCase() !== repository.toLowerCase())
     throw new Error('The pinned GitHub ruleset belongs to another repository');
   return rule;
+}
+
+/** GitHub can omit the update parameters. A standalone repository cannot sync a fork upstream. */
+async function verifyNoUpstream(read: Read, repository: string, policies: Ruleset[]) {
+  if (
+    !policies.some(({ rules }) =>
+      rules.some(({ type, parameters }) => type === 'update' && parameters === undefined),
+    )
+  )
+    return;
+  const observed = z
+    .object({ full_name: z.string(), fork: z.boolean() })
+    .parse(await read('repos/' + repository));
+  if (observed.fork || observed.full_name.toLowerCase() !== repository.toLowerCase())
+    throw new Error('The protected repository may have an upstream update path');
 }
 
 function assertWriter(rule: Ruleset, ref: string, app: number) {
@@ -85,18 +103,15 @@ function assertWriter(rule: Ruleset, ref: string, app: number) {
 
 function assertVerification(rule: Ruleset, ref: string) {
   const review = rule.rules.find(({ type }) => type === 'pull_request');
-  const checks = rule.rules.find(({ type }) => type === 'required_status_checks');
   const reviews = review?.parameters?.required_approving_review_count;
-  const contexts = checks?.parameters?.required_status_checks;
   if (
     !exactStaging(rule, ref) ||
     rule.bypass_actors.length !== 0 ||
     typeof reviews !== 'number' ||
-    reviews <= 0 ||
-    !Array.isArray(contexts) ||
-    contexts.length === 0
+    !Number.isInteger(reviews) ||
+    reviews < 0
   )
-    throw new Error('Staging has no separate, non-bypassed required review and checks');
+    throw new Error('Staging has no separate, non-bypassed pull request policy');
 }
 
 function assertOtherRefs(rule: Ruleset, ref: string, app: number) {
@@ -118,6 +133,7 @@ function assertOtherRefs(rule: Ruleset, ref: string, app: number) {
 async function assertEffective(
   read: Read,
   { repository, target, writerRuleset, verificationRuleset, otherRefsRuleset }: StagingRules,
+  requiredChecks: boolean,
 ) {
   const binding = z.array(z.object({ type: z.string(), ruleset_id: z.int().positive() }));
   const live = binding.parse(
@@ -129,7 +145,7 @@ async function assertEffective(
     !has(writerRuleset, 'update') ||
     !has(writerRuleset, 'deletion') ||
     !has(verificationRuleset, 'pull_request') ||
-    !has(verificationRuleset, 'required_status_checks') ||
+    has(verificationRuleset, 'required_status_checks') !== requiredChecks ||
     live.some(({ ruleset_id, type }) => ruleset_id === otherRefsRuleset || type === 'merge_queue')
   )
     throw new Error(

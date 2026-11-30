@@ -67,7 +67,9 @@ export class Execution {
           config.capture.source.remote,
           input.goal,
           config.fresh,
-          scope,
+          this.coordination.exclusiveReceipt
+            ? JSON.stringify([this.coordination.exclusiveReceipt, scope])
+            : scope,
           Boolean(
             input.architecture || input.scope === 'refine' || input.planning === 'recommendation',
           ),
@@ -87,7 +89,10 @@ export class Execution {
     const fresh = Boolean(
       parent || input.standing || input.planning || input.architecture || input.scope === 'refine',
     );
-    const selected = fresh ? stagingCapture(this.architecture, capture) : capture;
+    const selected =
+      fresh && !this.coordination.exclusiveReceipt
+        ? stagingCapture(this.architecture, capture)
+        : capture;
     if (input.continuation && selected.source.revision !== input.continuation.baseline)
       throw new Error('Staging has changed since approval. Start a new Architect run.');
     return {

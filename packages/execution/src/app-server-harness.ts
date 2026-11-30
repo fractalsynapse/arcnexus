@@ -30,6 +30,7 @@ export class AppServerHarness implements CodexHarness {
   constructor(
     private readonly server: AppServerPort,
     private readonly environmentId: string,
+    readonly mcpSocketDirectory?: string,
   ) {
     if (!environmentId) throw new Error('An explicit App Server worker environment is required');
   }
@@ -57,28 +58,47 @@ export class AppServerHarness implements CodexHarness {
     if (!posix.isAbsolute(cwd)) throw new Error('App Server requires an absolute worker path');
     const { thread } = z.object({ thread: identity }).parse(
       await this.server.request('thread/start', {
-        cwd,
-        environments: [{ environmentId: this.environmentId, cwd, runtimeWorkspaceRoots: [cwd] }],
-        model: options.model,
-        allowProviderModelFallback: false,
-        ephemeral: true,
-        approvalPolicy: 'never',
-        permissions: 'arcnexus',
-        config: {
-          features: codexTrustFeatures,
-          mcp_servers: { arcnexus: codexMcpBinding(tools.url) },
-          permissions: {
-            arcnexus: {
-              filesystem: { ':minimal': 'read', [cwd]: 'read' },
-              network: { enabled: false },
-            },
-          },
-          web_search: options.webSearchMode,
-        },
+        ...appServerThreadParameters(
+          this.environmentId,
+          cwd,
+          options.model,
+          options.webSearchMode,
+          tools.url,
+        ),
       }),
     );
     return thread.id;
   }
+}
+
+/** Reconstruct all native capabilities from trusted workspace and activity inputs. */
+export function appServerThreadParameters(
+  environmentId: string,
+  cwd: string,
+  model: string,
+  webSearch: string,
+  tools: string,
+) {
+  return {
+    cwd,
+    environments: [{ environmentId, cwd, runtimeWorkspaceRoots: [cwd] }],
+    model,
+    allowProviderModelFallback: false,
+    ephemeral: true,
+    approvalPolicy: 'never',
+    permissions: 'arcnexus',
+    config: {
+      features: codexTrustFeatures,
+      mcp_servers: { arcnexus: codexMcpBinding(tools) },
+      permissions: {
+        arcnexus: {
+          filesystem: { ':minimal': 'read', [cwd]: 'read' },
+          network: { enabled: false },
+        },
+      },
+      web_search: webSearch,
+    },
+  };
 }
 
 type CompletedTurn = z.output<typeof turnResult>;
@@ -219,10 +239,17 @@ declare module 'cordis' {
 }
 
 /** Install the App Server adapter only in a trusted host with a qualified, assigned environment. */
-export function appServerHarnessPlugin(server: AppServerPort, environment: string) {
+export function appServerHarnessPlugin(
+  server: AppServerPort,
+  environment: string,
+  mcpSocketDirectory?: string,
+) {
   return {
     apply(context: Context) {
-      context.provide('codexHarness', new AppServerHarness(server, environment));
+      context.provide(
+        'codexHarness',
+        new AppServerHarness(server, environment, mcpSocketDirectory),
+      );
     },
   };
 }

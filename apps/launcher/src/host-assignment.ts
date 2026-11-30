@@ -31,7 +31,8 @@ const host = z.strictObject({
   checkout: local,
   source: local.optional(),
   storage: local,
-  credentials: local,
+  credentials: local.optional(),
+  appServer: z.literal(true).optional(),
   seedCredentials: local.optional(),
   database: local,
   network: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]*_data$/),
@@ -79,10 +80,10 @@ export const hostAssignmentSchema = host
     request: z.uuid().optional(),
     parallel: z.boolean().optional(),
   })
-  .refine(
-    ({ request, parallel, seedCredentials }) =>
-      !parallel || (request !== undefined && seedCredentials === undefined),
-  );
+  .refine(({ request, parallel, appServer, credentials, seedCredentials }) => {
+    if (appServer) return Boolean(request && !credentials && !seedCredentials);
+    return Boolean(credentials && (!parallel || (request && !seedCredentials)));
+  });
 
 export type HostAssignment = z.output<typeof hostAssignmentSchema>;
 
@@ -94,5 +95,7 @@ export const stagedHostSchema = configuredHost.omit({ revision: true }).extend({
   stagingBranch: z.string().min(1),
 });
 
-export const configuredHostSchema = z.union([configuredHost, stagedHostSchema]);
+export const configuredHostSchema = z
+  .union([configuredHost, stagedHostSchema])
+  .refine(({ appServer, credentials }) => Boolean(credentials || appServer));
 export type ConfiguredHost = z.output<typeof configuredHostSchema>;

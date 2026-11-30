@@ -24,8 +24,8 @@ test('free provider capacity cannot take a credential home assigned to another r
   );
 });
 
-test('capacity applies across projects and the next queued receipt refills a released slot', async (t) => {
-  const fixture = new CapacityFixture(t);
+test('managed capacity applies across projects without allocating credential homes', async (t) => {
+  const fixture = new CapacityFixture(t, undefined, true);
   const workers = Array.from({ length: 5 }, () => fixture.receipt());
   for (const worker of workers) await fixture.offer(worker);
   assert.deepEqual(
@@ -94,6 +94,7 @@ class CapacityFixture {
   constructor(
     t: TestContext,
     private readonly capacity?: number,
+    private readonly managed = false,
   ) {
     this.hosts = this.connect();
     t.after(() => this.hosts.close());
@@ -112,8 +113,16 @@ class CapacityFixture {
 
   /** Submit an offer while retaining Docker state independently of the connection. */
   offer(target: Notice) {
-    const capture = hostAssignmentSchema.parse({ ...assignment, project: target.project });
-    return this.hosts.offer(capture, target, [capture.credentials]);
+    const options = this.managed
+      ? { appServer: true, credentials: undefined, request: target.id, parallel: true }
+      : {};
+    const capture = hostAssignmentSchema.parse({
+      ...assignment,
+      ...options,
+      project: target.project,
+    });
+    const paths = this.managed ? [] : [assignment.credentials];
+    return this.hosts.offer(capture, target, paths);
   }
 
   /** Replace the launcher without stopping any already occupied Docker slot. */
@@ -148,6 +157,7 @@ class CapacityFixture {
       occupied: async () => [...this.occupancy].map(([id, running]) => ({ id, running })),
       available: async (credentials, request) => ({
         credentials: credentials[0],
+        managed: this.managed,
         running: this.active(),
         existing: request && this.occupancy.has(request) ? request : undefined,
       }),

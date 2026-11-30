@@ -54,6 +54,10 @@ class GatewayFixture {
   target = 'staging';
   observedBase = candidate.parent;
   missingBypass = false;
+  omittedUpdateParameters = false;
+  fork = false;
+  reviewOnly = false;
+  approvals = 1;
   unauthorizedActor = false;
   unexpectedAncestry = false;
   status = 200;
@@ -104,6 +108,10 @@ class GatewayFixture {
     assert.equal(init?.redirect, 'error');
     const path = url.pathname.slice(('/repos/' + repository).length);
     const authorization = new Headers(init?.headers).get('authorization');
+    if (path === '') {
+      assert.equal(authorization, 'Bearer ' + reader);
+      return Response.json({ full_name: repository, fork: this.fork });
+    }
     if (path.startsWith('/rules')) {
       assert.equal(authorization, 'Bearer ' + reader);
       return Response.json(this.rules(path));
@@ -149,24 +157,25 @@ class GatewayFixture {
 
   /** Return independent rulesets and the applied branch view. */
   private rules(path: string) {
+    const updateRule = this.omittedUpdateParameters ? { type: 'update' } : update;
     const writer = {
       ...commonRuleset,
       id: 1,
-      rules: [update, deletion],
+      rules: [updateRule, deletion],
       conditions: ruleCondition([ref]),
       ...(this.missingBypass ? {} : { bypass_actors: [actor] }),
     };
     const verify = {
       ...commonRuleset,
       id: 2,
-      rules: [review, checks],
+      rules: this.reviewOnly ? [this.pullRule()] : [this.pullRule(), checks],
       conditions: ruleCondition([ref]),
       bypass_actors: [],
     };
     const other = {
       ...commonRuleset,
       id: 3,
-      rules: [update],
+      rules: [updateRule],
       conditions: ruleCondition(['~ALL'], [ref]),
       bypass_actors: this.unauthorizedActor ? [actor] : [otherActor],
     };
@@ -175,6 +184,11 @@ class GatewayFixture {
         rules.map(({ type }) => ({ ruleset_id: id, type })),
       );
     return [writer, verify, other].find(({ id }) => path === '/rulesets/' + id);
+  }
+
+  /** Model the explicit GitHub approval count without changing the PR-only rule. */
+  private pullRule() {
+    return { ...review, parameters: { required_approving_review_count: this.approvals } };
   }
 }
 
@@ -189,6 +203,20 @@ test('protected publisher requires Host authorization and performs one exact squ
     [{ merge_method: 'squash', sha: candidate.head }],
   );
   assert.equal((await fixture.submit()).status, 409);
+  assert.equal(fixture.effects.length, 1);
+});
+
+test('protected publisher preserves mandatory review when repository has no external status rule', async () => {
+  const fixture = new GatewayFixture();
+  fixture.reviewOnly = true;
+  assert.deepEqual(await (await fixture.submit()).json(), { kind: 'merged', commit: integrated });
+  assert.equal(fixture.effects.length, 1);
+});
+
+test('protected staging requires the PR and permits zero human approvers', async () => {
+  const fixture = new GatewayFixture();
+  fixture.approvals = 0;
+  assert.deepEqual(await (await fixture.submit()).json(), { kind: 'merged', commit: integrated });
   assert.equal(fixture.effects.length, 1);
 });
 
@@ -233,4 +261,17 @@ test('protected publisher separates definite rejection from an unknown acknowled
   assert.equal((await uncertain.submit()).status, 409);
   assert.equal((await uncertain.submit()).status, 409);
   assert.equal(uncertain.effects.length, 1);
+});
+
+test('omitted update parameters require a stand-alone repository with no upstream to sync', async () => {
+  const standalone = new GatewayFixture();
+  standalone.omittedUpdateParameters = true;
+  assert.equal((await (await standalone.submit()).json()).kind, 'merged');
+  const fork = new GatewayFixture();
+  fork.omittedUpdateParameters = true;
+  fork.fork = true;
+  const refused = await (await fork.submit()).json();
+  assert.equal(refused.kind, 'refused');
+  assert.match(refused.reason, /upstream update path/);
+  assert.deepEqual(fork.effects, []);
 });

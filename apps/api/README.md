@@ -151,10 +151,13 @@ The three separately configured rulesets must be active and repository-owned.
   restricts updates and deletions, with upstream fetch-and-merge disabled.
   Its sole bypass actor is the publisher App in For pull requests only mode.
 - The **staging verification** ruleset targets exactly `refs/heads/staging`.
-  It requires PR review and at least one required status context. Its bypass
-  list is empty. Direct squash must be enabled and the staging rules must
-  allow it. The matching required status contexts must also run on the
-  integrated staging commit. The publisher does not use a merge queue.
+  It requires a PR, has an empty bypass list, and sets the approving review
+  count to zero for ArcNexus-managed staging. The recorded ArcNexus independent
+  verdict is mandatory. Honor any configured GitHub review hold or request
+  for changes. Direct squash must be enabled and permitted by the staging
+  rules. Every required status context from effective rulesets or classic
+  branch protection must also run on the integrated commit. The publisher
+  does not use a merge queue.
 - The **other branch writers** ruleset includes all branches (`~ALL`) and
   excludes only `refs/heads/staging`. It restricts updates with upstream
   fetch-and-merge disabled. Configure the contributor teams or users and
@@ -174,10 +177,23 @@ squash the verified PR head. The all-other-branches rule covers a retarget
 after the last PR read, because GitHub's synchronous merge endpoint pins the
 head SHA but does not accept an expected target ref. [GitHub PR merge API](https://docs.github.com/en/rest/pulls/pulls?apiVersion=2026-03-10#merge-a-pull-request)
 
+In the project's catalog, use `checks.staging` to name existing confined
+operations that verify the landed commit. For example, a project could declare
+`checks.staging: [staging-smoke]` after defining a network-disabled check named
+`staging-smoke`. The Host loads this policy from the reviewed staging parent
+and runs it inside a disposable checkout of the confirmed merge commit.
+`checks.acceptance` still governs the candidate before merge. A project without
+required external CI needs declared Host staging checks. Incomplete provider
+policy or a failed landed check leaves the receipt held with its merge and
+check evidence.
+
 Apply the database migration during an authorized maintenance window after
-draining active publication attempts. Enable the rules separately, and keep
-them stable while testing the scoped execution. Before live rollout, prove the
-three applied rulesets, dedicated credentials, native protected merge and
-integrated-commit CI against a disposable repository. Existing contributor PR
-admission and exclusive Plan and Architect publication need their own trusted
-bindings before adopting this policy on a repository that uses those flows.
+draining active publication attempts and reconciling pending staging effects.
+Enable the rules separately, and keep them stable while testing the scoped
+execution. A publisher-bound Host uses the same fence for admitted standalone
+Plan and Architect receipts. Architect delivery claims authority through the
+active root and its independently reviewed delivery child. Complete existing
+legacy continuations before changing the repository writer rules. Before live
+rollout, prove the three rulesets, dedicated credentials, native protected merge
+and integrated-commit CI against a disposable repository. Existing contributor
+PR admission needs its own trusted binding.
