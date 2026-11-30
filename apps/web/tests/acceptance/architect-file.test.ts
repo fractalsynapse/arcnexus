@@ -206,6 +206,30 @@ test('saving an architecture file queues its exact YAML for Architect review', a
   ]);
 });
 
+test('a completed Architect file save does not redirect a newer workspace', async (t) => {
+  const { application, page } = await browserPage(t);
+  await responses(page);
+  const path = await operationRoute(page);
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await draftRoutes(page, pending);
+  await page.goto(new URL(path, application.url).href);
+  await page.getByRole('checkbox', { name: 'Edit' }).check();
+  await page.getByLabel('Command', { exact: true }).fill('pnpm');
+  const submitted = page.waitForRequest('**/commands');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await submitted;
+  await page
+    .getByRole('navigation', { name: 'Workspace' })
+    .getByRole('link', { name: 'Plan' })
+    .click();
+  release();
+  await page.getByRole('button', { name: 'Stop Architect', exact: true }).waitFor();
+  assert.equal(new URL(page.url()).pathname, '/plan/');
+});
+
 test('a standard opens its linked Markdown in the shared file editor', async (t) => {
   const { application, page } = await browserPage(t);
   await responses(page);
@@ -315,7 +339,7 @@ async function fileRoute(
   return path;
 }
 
-async function draftRoutes(page: Page) {
+async function draftRoutes(page: Page, pending?: Promise<void>) {
   const requests: unknown[] = [];
   await page.route('**/commands/current', (route) =>
     route.fulfill({
@@ -323,9 +347,10 @@ async function draftRoutes(page: Page) {
       body: 'event: command\ndata: {"canSubmit":true,"receipt":null}\n\n',
     }),
   );
-  await page.route('**/commands', (route) => {
+  await page.route('**/commands', async (route) => {
     const body = route.request().postDataJSON() as { id: string; request: unknown };
     requests.push(body.request);
+    if (pending) await pending;
     return route.fulfill({
       status: 202,
       json: {

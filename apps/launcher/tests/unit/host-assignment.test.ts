@@ -4,22 +4,7 @@ import { hostAssignmentSchema } from '../../src/index.js';
 
 export const suite = { owner: 'launcher-app', level: 'unit', tags: ['host'] } as const;
 
-const assignment = {
-  project: 'e1b458bb-5563-4c32-9977-27d9b3ebcc41',
-  remote: 'https://github.com/example/project.git',
-  revision: 'a'.repeat(40),
-  checkout: '/fixture/checkout',
-  storage: '/fixture/state',
-  credentials: '/fixture/credential',
-  database: '/fixture/database',
-  network: 'arcnexus_data',
-  image: {
-    source: 'registry',
-    ref: 'registry.test/arc/host@sha256:' + 'c'.repeat(64),
-    approvedImage: 'sha256:' + 'a'.repeat(64),
-    base: 'sha256:' + 'b'.repeat(64),
-  },
-};
+import { assignment } from '../fixtures/host-assignment.js';
 
 test('a Host assignment requires approved image identities and local absolute paths', () => {
   assert.equal(hostAssignmentSchema.safeParse(assignment).success, true);
@@ -42,4 +27,30 @@ test('trusted assignments can provision a local source and opt into separate Hos
   assert.deepEqual(hostAssignmentSchema.parse(hosted), hosted);
   assert.equal(hostAssignmentSchema.safeParse({ ...hosted, egress: 'host' }).success, false);
   assert.equal(hostAssignmentSchema.safeParse({ ...hosted, source: './source' }).success, false);
+});
+
+test('the isolated Host accepts a receipt-pinned parallel assignment', () => {
+  const receipt = '891c6289-dbe8-4b85-87c0-0193fa2dc0d1';
+  assert.deepEqual(
+    hostAssignmentSchema.parse({ ...assignment, request: receipt, parallel: true }),
+    {
+      ...assignment,
+      request: receipt,
+      parallel: true,
+    },
+  );
+  assert.equal(hostAssignmentSchema.safeParse({ ...assignment, parallel: true }).success, false);
+  assert.equal(
+    hostAssignmentSchema.safeParse({
+      ...assignment,
+      request: receipt,
+      parallel: true,
+      seedCredentials: '/fixture/other/auth.json',
+    }).success,
+    false,
+  );
+  assert.equal(
+    hostAssignmentSchema.safeParse({ ...assignment, request: '../foreign' }).success,
+    false,
+  );
 });

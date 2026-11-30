@@ -1,4 +1,5 @@
 import type { WorkflowReview } from '../../../coordination/src/workflow-review.js';
+import type { CommandOption } from './command-options.js';
 import type { TokenUsage } from '../content/token-pair.js';
 
 export const operations = {
@@ -14,7 +15,7 @@ export interface CommandRequest {
   operation: Operation;
   instruction: string;
   workspace: string;
-  recommendObjectives?: boolean;
+  options?: Readonly<Record<string, boolean>>;
 }
 
 export interface CommandState {
@@ -27,22 +28,22 @@ export interface CommandState {
     review?: WorkflowReview;
     inTimeline?: boolean;
   };
-  canRecommendObjectives?: boolean;
   disconnected?: boolean;
   canCancel?: boolean;
   supported: readonly Operation[];
   requestId?: string;
   command?: string;
+  operation?: Operation;
   execution?: string;
   metrics?: ReadonlyArray<readonly [label: string, value: string | TokenUsage]>;
 }
 
 export interface CommandBinding {
-  resumeArchitect?(execution: string, id: string): Promise<void>;
+  options?: readonly CommandOption[];
   getSnapshot(): CommandState;
   subscribe(listener: () => void): () => void;
   submit?(request: CommandRequest): Promise<void>;
   answer?(gate: string, answer: string): Promise<void>;
   refine?(): Promise<void>;
-  cancel?(): Promise<void>;
+  cancel?(request: string): Promise<void>;
 }

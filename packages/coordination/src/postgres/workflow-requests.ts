@@ -9,7 +9,13 @@ import type { ArchitectureContinuation } from '../architecture-continuation.js';
 import { readImportedTimeline } from './read-timeline.js';
 
 const store = 'arcnexus_coordination.workflow_requests';
-const columns = 'id, request, revision, runtime, state, execution, gate, outcome';
+const awaitingStaging = `outcome->>'resume'='staging' OR EXISTS (
+  SELECT 1 FROM arcnexus_coordination.pending_staging AS effect
+  WHERE effect.request_id=workflow_requests.id
+)`;
+const columns = `id, request, revision, runtime, state, execution, gate, outcome, version::text,
+   logical_task IS NOT NULL AS parallel,
+   (state='finished' AND COALESCE((${awaitingStaging}),false)) AS reconcilable`;
 
 export interface WorkflowGate {
   id: string;
@@ -26,6 +32,9 @@ export interface WorkflowReceipt {
   execution: string | null;
   gate: WorkflowGate | null;
   outcome: unknown;
+  version: string;
+  parallel: boolean;
+  reconcilable?: boolean;
 }
 
 const cancelledOutcome = { kind: 'cancelled', reason: 'Cancelled by operator', evidence: [] };
@@ -35,6 +44,7 @@ type Worker = {
   remote: string;
   worker: string;
   runtime?: RuntimeImage;
+  request?: string;
 };
 type RetriedReceipt = WorkflowReceipt & { continuation: ArchitectureContinuation | null };
 
@@ -56,8 +66,9 @@ export class WorkflowRequests {
   }
 
   /** Follow committed receipt changes independently of launcher wakeups. */
-  watchReceipts(remote: string, signal: AbortSignal) {
-    return subscribeWorkflowRequests(this.notifications, remote, signal, workflowReceiptChannel);
+  watchReceipts(remote: string, signal: AbortSignal, receipt?: string) {
+    const identity = receipt ? remote + '/' + receipt : remote;
+    return subscribeWorkflowRequests(this.notifications, identity, signal, workflowReceiptChannel);
   }
 
   /** Recover the operator's active command or their most recently submitted result. */
@@ -85,19 +96,58 @@ export class WorkflowRequests {
       INSERT INTO ${store} (project,principal,id,request,revision,state,documentation_directories)
       SELECT $1,$2,$3,$4::jsonb,$5,'queued',$6::jsonb
       WHERE EXISTS (SELECT 1 FROM arcnexus_coordination.hosted_projects WHERE project=$1)
-        AND ${idleProject}
       ON CONFLICT DO NOTHING RETURNING ${columns}
       `,
       [...values, JSON.stringify(documentationDirectories ?? null)],
     );
     if (entered.rows[0]) return entered.rows[0];
-    const existing = await this.database.query<WorkflowReceipt>(
+    const existing = await this.replay(caller, id, request);
+    if (!existing) throw new Error('Workflow request is unavailable or the project is busy');
+    return existing;
+  }
+
+  /** Replay a matching admission without observing a new staging revision. */
+  async replay(caller: Caller, id: string, request: unknown) {
+    const { rows } = await this.database.query<WorkflowReceipt>(
       `SELECT ${columns} FROM ${store} WHERE project=$1 AND principal=$2 AND id=$3 AND request=$4::jsonb AND NOT documentation_only`,
-      values.slice(0, 4),
+      [caller.remote, caller.principal, id, JSON.stringify(request)],
     );
-    if (!existing.rows[0])
-      throw new Error('Workflow request is unavailable or the project is busy');
-    return existing.rows[0];
+    return rows[0];
+  }
+
+  /** List only the caller's retained command receipts in submission order. */
+  async list(caller: Caller) {
+    const { rows } = await this.database.query<WorkflowReceipt>(
+      `SELECT ${columns} FROM ${store} WHERE project=$1 AND principal=$2 AND NOT documentation_only
+       ORDER BY ordinal DESC`,
+      [caller.remote, caller.principal],
+    );
+    return rows;
+  }
+
+  /** Check whether an independent goal may be submitted alongside the current command. */
+  async acceptsIndependentTask(caller: Caller) {
+    const { rows } = await this.database.query<{ allowed: boolean }>(
+      `SELECT NOT EXISTS (SELECT 1 FROM ${store}
+        WHERE project=$1 AND state<>'finished' AND logical_task IS NULL)
+        AND NOT EXISTS (SELECT 1 FROM arcnexus_coordination.runs
+          WHERE project=$1 AND active=1 AND NOT documentation_only AND request_id IS NULL) AS allowed`,
+      [caller.remote],
+    );
+    return rows[0]?.allowed ?? false;
+  }
+
+  /** Reopen the same execution only when its unresolved staging effect requires reconciliation. */
+  async retryIntegration(caller: Caller, id: string) {
+    const { rows } = await this.database.query<WorkflowReceipt>(
+      `UPDATE ${store} SET state='queued',outcome=NULL,cancellation=false,scoped_claim=NULL
+       WHERE project=$1 AND principal=$2 AND id=$3 AND state='finished' AND logical_task IS NOT NULL
+         AND (${awaitingStaging})
+       RETURNING ${columns}`,
+      [caller.remote, caller.principal, id],
+    );
+    if (!rows[0]) throw new Error('This workflow has no staging effect to reconcile');
+    return rows[0];
   }
 
   /** Read a receipt in the original initiating operator's scope. */
@@ -107,6 +157,18 @@ export class WorkflowRequests {
       [caller.remote, caller.principal, id],
     );
     if (!rows[0]) throw new Error('Workflow request unavailable');
+    return rows[0];
+  }
+
+  /** Resolve a logical execution to its most recent authorized receipt. */
+  async readExecution(caller: Caller, execution: string) {
+    const { rows } = await this.database.query<WorkflowReceipt>(
+      `SELECT ${columns} FROM ${store}
+       WHERE project=$1 AND principal=$2 AND execution=$3 AND NOT documentation_only
+       ORDER BY ordinal DESC LIMIT 1`,
+      [caller.remote, caller.principal, execution],
+    );
+    if (!rows[0]) throw new Error('Workflow execution unavailable');
     return rows[0];
   }
 
@@ -188,14 +250,20 @@ export class WorkflowRequests {
     return acknowledged.rows[0];
   }
 
-  /** Return the pinned revision only when a project needs an assigned Host. */
-  async loadAssignment(remote: string) {
-    const { rows } = await this.database.query<{ revision: string }>(
-      `SELECT revision FROM ${store}
-       WHERE project=$1 AND NOT documentation_only AND state IN ('queued','running')`,
+  /** Discover distinct launchable receipts without exposing request contents to launchers. */
+  async loadAssignments(remote: string) {
+    const { rows } = await this.database.query<{
+      id: string;
+      revision: string;
+      parallel: boolean;
+      state: 'queued' | 'running';
+    }>(
+      `SELECT id,revision,state,logical_task IS NOT NULL AS parallel FROM ${store}
+       WHERE project=$1 AND NOT documentation_only AND state IN ('queued','running')
+       ORDER BY ordinal`,
       [remote],
     );
-    return rows[0];
+    return rows;
   }
 
   /** Transfer the pending request to a Host with the verified revision and retained image. */
@@ -208,11 +276,18 @@ export class WorkflowRequests {
         continuation: ArchitectureContinuation | null;
       }
     >(
-      `UPDATE ${store} SET state='running',worker=$2,runtime=COALESCE(runtime,$4::jsonb)
-       WHERE project=$1 AND revision=$3 AND state='queued' AND NOT cancellation
-         AND NOT documentation_only AND (runtime IS NULL OR runtime=$4::jsonb)
+      `UPDATE ${store} SET state='running',worker=$2,scoped_claim=$5,runtime=COALESCE(runtime,$4::jsonb)
+       WHERE id=(
+         SELECT id FROM ${store}
+         WHERE project=$1 AND revision=$3 AND state='queued' AND NOT cancellation
+           AND NOT documentation_only AND (runtime IS NULL OR runtime=$4::jsonb)
+           AND (id=$5::uuid OR ($5 IS NULL AND logical_task IS NULL))
+         ORDER BY ordinal LIMIT 1 FOR UPDATE SKIP LOCKED
+       ) AND NOT EXISTS (
+         SELECT 1 FROM ${store} WHERE project=$1 AND worker=$2 AND state='running'
+       )
        RETURNING ${columns},reply,documentation_directories AS "documentationDirectories",continuation`,
-      [owner.remote, owner.worker, owner.revision, runtime],
+      [owner.remote, owner.worker, owner.revision, runtime, owner.request ?? null],
     );
     if (!rows[0]) await this.verifyQueuedImage(owner, runtime);
     return rows[0];
@@ -222,8 +297,9 @@ export class WorkflowRequests {
   private async verifyQueuedImage(owner: Worker & { revision: string }, runtime: string | null) {
     const { rows } = await this.database.query<{ runtime: RuntimeImage }>(
       `SELECT runtime FROM ${store} WHERE project=$1 AND revision=$2 AND state='queued'
-         AND NOT documentation_only AND runtime IS NOT NULL AND runtime IS DISTINCT FROM $3::jsonb`,
-      [owner.remote, owner.revision, runtime],
+         AND NOT documentation_only AND runtime IS NOT NULL AND runtime IS DISTINCT FROM $3::jsonb
+         AND (id=$4::uuid OR ($4 IS NULL AND logical_task IS NULL))`,
+      [owner.remote, owner.revision, runtime, owner.request ?? null],
     );
     if (rows[0]) throw imageUnavailable(rows[0].runtime);
   }
@@ -249,14 +325,16 @@ export class WorkflowRequests {
       `SELECT cancellation FROM ${store} WHERE project=$1 AND worker=$2 AND id=$3 AND state='running'`,
       [owner.remote, owner.worker, id],
     );
-    return rows[0]?.cancellation ?? false;
+    return rows[0]?.cancellation ?? true;
   }
 
   /** Reconcile the departed assigned worker before consuming its retained command. */
   async recover(owner: Worker, confirmStopped: (worker: string) => boolean | Promise<boolean>) {
     const { rows } = await this.database.query<RetriedReceipt>(
-      `SELECT ${columns},continuation FROM ${store} WHERE project=$1 AND worker=$2 AND state='running' AND NOT documentation_only`,
-      [owner.remote, owner.worker],
+      `SELECT ${columns},continuation FROM ${store}
+       WHERE project=$1 AND worker=$2 AND state='running' AND NOT documentation_only
+         AND (id=$3::uuid OR ($3 IS NULL AND logical_task IS NULL))`,
+      [owner.remote, owner.worker, owner.request ?? null],
     );
     const request = rows[0];
     if (!request || !(await confirmStopped(owner.worker))) return false;
@@ -270,6 +348,7 @@ export class WorkflowRequests {
       this.database,
       owner.remote,
       (worker) => worker === owner.worker,
+      request.parallel ? request.id : undefined,
     );
     if (!retired && (await finishRetainedRound(this.database, owner, request.id))) return true;
     const terminal = !retired && (await this.recoveredOutcome(owner, request));

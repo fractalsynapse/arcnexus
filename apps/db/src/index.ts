@@ -11,6 +11,7 @@ import {
   importSqliteJournal,
   cutoverSqliteJournal,
   hostedCoordinationMigration,
+  hostedParallelMigration,
   hostSessionMigration,
   workflowRequestsMigration,
   workflowDocumentationMigration,
@@ -41,6 +42,7 @@ const modelMigrations = [
   uiPreferencesMigration,
   workflowContinuationMigration,
   workflowAnswersMigration,
+  hostedParallelMigration,
 ];
 
 /** Refuse runtime schema mismatches before admitting requests. */

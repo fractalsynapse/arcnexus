@@ -1,13 +1,22 @@
 import { createElement as h, type ReactElement } from 'react';
+import { GuideTopicChips } from './guide-topic-chips.js';
 import { FileTree, Icon, Tooltip, WorkspaceLink } from '../../../../packages/ui/src/index.js';
-import { guideLink, guideName, guideRelativePath, type Guide, type FileFamily } from './guide.js';
+import {
+  guideLink,
+  guideName,
+  guideRelativePath,
+  type Guide,
+  type FileWorkspaceOptions,
+} from './guide.js';
 
 interface ListProps {
   entries: readonly Guide[];
-  kind: FileFamily;
+  kind: string;
+  run: FileWorkspaceOptions['run'];
   heading: string;
   project: string;
   revision?: string;
+  execution?: string;
   changed: ReadonlySet<string>;
   root: string;
   filter?: string;
@@ -16,16 +25,14 @@ interface ListProps {
 /** Present the compact, linked file rows and their retained change status. */
 export function GuideList({
   entries,
-  kind,
-  project,
-  revision,
   changed,
   heading,
   root,
   filter,
+  ...route
 }: ListProps): ReactElement {
   return h(FileTree, {
-    key: kind,
+    key: route.kind,
     root,
     label: heading,
     filter,
@@ -35,19 +42,19 @@ export function GuideList({
         id: entry.id,
         path: guideRelativePath(entry),
         changed: modified,
-        content: h(GuideRow, { entry, kind, project, revision, changed: modified }),
+        content: h(GuideRow, { entry, ...route, changed: modified }),
       };
     }),
   });
 }
 
-type RowProps = Pick<ListProps, 'kind' | 'project' | 'revision'> & {
+type RowProps = Pick<ListProps, 'kind' | 'run' | 'project' | 'revision' | 'execution'> & {
   entry: Guide;
   changed: boolean;
 };
 
-function GuideRow({ entry, kind, project, revision, changed }: RowProps) {
-  const href = guideLink(kind, entry.id, project, revision);
+function GuideRow({ entry, kind, run, project, revision, execution, changed }: RowProps) {
+  const href = guideLink(run, kind, entry.id, project, revision, { execution });
   const link = h(WorkspaceLink, { href }, guideName(entry));
   const description = entry.description ?? entry.name ?? entry.path;
   return h(
@@ -65,11 +72,7 @@ function GuideRow({ entry, kind, project, revision, changed }: RowProps) {
         { className: 'arc-guide-priority', 'aria-label': 'Priority ' + entry.priority },
         entry.priority,
       ),
-    h(
-      'span',
-      { className: 'arc-guide-topics' },
-      entry.topics?.map((topic) => h('small', { key: topic }, topic)),
-    ),
+    h(GuideTopicChips, { topics: entry.topics }),
     entry.updated &&
       h('time', { dateTime: entry.updated }, new Date(entry.updated).toLocaleDateString()),
     changed && h('small', { className: 'arc-guide-changed' }, 'Changed'),

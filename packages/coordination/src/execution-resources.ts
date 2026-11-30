@@ -42,7 +42,7 @@ export function candidateEdited(record: CandidateEdits) {
   );
 }
 
-export const executionPhase = z.enum(['plan', 'architect']);
+export const executionPhase = z.enum(['plan', 'architect', 'run']);
 export type ExecutionPhase = z.infer<typeof executionPhase>;
 
 export const executionReference = z.strictObject({

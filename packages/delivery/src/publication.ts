@@ -1,5 +1,12 @@
-import type { GitHub, PublishedPull } from '../../collaboration/src/index.js';
+import { StagingIntegrationUnavailable, type Journal } from '../../coordination/src/index.js';
+import type { GitHub } from '../../collaboration/src/index.js';
 
+import {
+  StagingEffect,
+  PublicationHold,
+  StagingBaseMoved,
+  type GuardedProvider,
+} from './staging-integration.js';
 import type { VerificationIdentity } from '../../verification/src/index.js';
 
 export interface Publication {
@@ -13,10 +20,9 @@ export interface Publication {
 }
 
 interface PublicationActions {
-  provider: Pick<
-    GitHub,
-    'publication' | 'remoteHead' | 'push' | 'pull' | 'verify' | 'merge' | 'confirm'
-  >;
+  provider: Pick<GitHub, 'publication' | 'remoteHead' | 'push' | 'pull' | 'verify' | 'merge'> &
+    GuardedProvider;
+  withLease?: Journal['withStagingIntegration'];
   worktree: string;
   goal: string;
   title?: string;
@@ -28,12 +34,11 @@ interface PublicationActions {
 export async function publish(publication: Publication, actions: PublicationActions) {
   const { provider, record } = actions;
   const { branch, target, head, issue, candidate } = publication;
-  const observed = await provider.publication(branch);
-  record({ publicationObserved: { branch, pull: observed ?? null } });
+  const observed = await observePull(publication, actions);
   if (observed) {
-    verifyPull(publication, observed);
     if (observed.state === 'merged' && observed.commit) {
       await verifyPublication(publication, actions, observed.url, 'MERGED');
+      if (actions.withLease) return guarded(publication, actions, observed.url, true);
       await provider.confirm(observed.commit, candidate, target);
       return { pr: observed.url, commit: observed.commit };
     }
@@ -43,27 +48,93 @@ export async function publish(publication: Publication, actions: PublicationActi
       throw new Error(`Remote publication branch changed: ${branch}`);
   }
   const pr = observed?.url ?? (await open(publication, actions));
+  await confirmWaitingBasis(publication, actions, pr);
   await verifyPublication(publication, actions, pr, 'OPEN');
-  await currentBase(publication, provider);
+  if (actions.withLease) return guarded(publication, actions, pr, false);
+  await currentBase(publication, actions);
   record({ publicationAction: 'merge', pr, head });
   const commit = await provider.merge(pr, head, issue);
   await provider.confirm(commit, candidate, target);
   return { pr, commit };
 }
 
+/** Discard an already stale candidate before waiting on its old provider checks. */
+async function confirmWaitingBasis(
+  publication: Publication,
+  actions: PublicationActions,
+  pr: string,
+) {
+  if (
+    !actions.withLease ||
+    (await actions.provider.remoteHead(publication.target)) === publication.parent
+  )
+    return;
+  await actions.withLease(async (lease) => {
+    if (lease.pending)
+      throw new StagingIntegrationUnavailable(
+        `Reconcile the unresolved staging merge at ${pr} before retrying`,
+      );
+    await currentBase(publication, actions);
+  });
+}
+
+function guarded(
+  publication: Publication,
+  actions: PublicationActions,
+  pr: string,
+  merged: boolean,
+) {
+  const { head, parent } = publication;
+  const effect = new StagingEffect(
+    publication,
+    actions.provider,
+    pr,
+    () => observePull(publication, actions),
+    () => currentBase(publication, actions),
+    () => actions.record({ publicationAction: 'merge', pr, head, parent }),
+  );
+  return actions.withLease!((lease) => effect.integrate(lease, merged));
+}
+
+/** Verify that each observed PR still corresponds to its retained candidate. */
+async function observePull(
+  publication: Publication,
+  { provider, record, withLease }: PublicationActions,
+) {
+  const { branch, head, target } = publication;
+  const pull = await provider.publication(branch);
+  record({ publicationObserved: { branch, pull: pull ?? null } });
+  if (pull && (pull.head !== head || pull.target !== target)) {
+    const message = `GitHub publication does not match the retained candidate: ${pull.url}`;
+    throw withLease ? new PublicationHold(message) : new Error(message);
+  }
+  return pull;
+}
+
 /** Retain the head-pinned provider evidence before attempting or confirming integration. */
 function verifyPublication(
-  { head, target, branch }: Publication,
-  { provider, record }: PublicationActions,
+  publication: Publication,
+  actions: PublicationActions,
   pr: string,
   state: 'OPEN' | 'MERGED',
 ) {
-  return provider.verify(pr, head, target, state, branch, (observation, result) =>
-    record(
-      result === 'pending'
-        ? { publicationVerificationPending: observation }
-        : { publicationVerification: observation },
-    ),
+  const { head, target, branch } = publication;
+  const { provider, record } = actions;
+  return provider.verify(
+    pr,
+    head,
+    target,
+    state,
+    branch,
+    (observation, result) =>
+      record(
+        result === 'pending'
+          ? { publicationVerificationPending: observation }
+          : { publicationVerification: observation },
+      ),
+    actions.withLease && state === 'OPEN'
+      ? () => confirmWaitingBasis(publication, actions, pr)
+      : undefined,
   );
 }
 
@@ -74,7 +145,7 @@ async function open(publication: Publication, actions: PublicationActions) {
   const remote = await provider.remoteHead(branch);
   record({ publicationObserved: { branch, head: remote ?? null } });
   if (remote && remote !== head) throw new Error(`Remote publication branch changed: ${branch}`);
-  await currentBase(publication, provider);
+  if (!actions.withLease) await currentBase(publication, actions);
   if (!remote) {
     actions.validateLocal();
     record({ publicationAction: 'push', branch, head });
@@ -89,14 +160,16 @@ async function open(publication: Publication, actions: PublicationActions) {
   );
 }
 
-/** Refuse a PR whose staging target or verified head changed. */
-function verifyPull(publication: Publication, pull: PublishedPull) {
-  if (pull.head !== publication.head || pull.target !== publication.target)
-    throw new Error(`GitHub publication does not match the retained candidate: ${pull.url}`);
-}
-
 /** Require the reviewed parent before creating or merging an unmerged publication. */
-async function currentBase(publication: Publication, provider: PublicationActions['provider']) {
-  if ((await provider.remoteHead(publication.target)) !== publication.parent)
-    throw new Error(`The reviewed staging base moved: ${publication.target}`);
+async function currentBase(
+  { target, parent }: Publication,
+  { provider, withLease }: PublicationActions,
+) {
+  const observed = await provider.remoteHead(target);
+  if (observed === parent) return;
+  if (withLease) {
+    if (observed) throw new StagingBaseMoved(target, parent, observed);
+    throw new PublicationHold(`Observe the exact staging head before integration: ${target}`);
+  }
+  throw new Error(`The reviewed staging base moved: ${target}`);
 }

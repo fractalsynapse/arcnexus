@@ -1,4 +1,3 @@
-import type { ArchitectureFileDraft } from '../../../../packages/architecture/src/file-draft.js';
 import { Subscriptions } from '../../../../packages/ui/src/index.js';
 import type { Context } from 'cordis';
 import {
@@ -6,15 +5,12 @@ import {
   workflowReceipt,
   type CurrentWorkflow,
 } from '../../../../packages/commands/src/browser.js';
-import type { WorkflowRequest } from '../../../../packages/commands/src/request.js';
-import type { GuideDraft } from '../../../../packages/planner/src/guide-draft.js';
-import type {
-  CommandBinding,
-  CommandRequest,
-  CommandState,
-} from '../../../../packages/ui/src/index.js';
+import type { WorkflowRequest } from '../../../../packages/commands/src/index.js';
+import type { CommandRequest, CommandState } from '../../../../packages/ui/src/index.js';
 import { dockState, followCommands, unavailable } from './command-stream.js';
 import { GatewayFailure } from './gateway-client.js';
+import type { CommandCatalog } from './command-catalog.js';
+import type { WebCommands } from '../plugins/command-binding-plugin.js';
 import type { BrowserPlatform } from './browser-platform.js';
 
 type Connection = {
@@ -22,25 +18,10 @@ type Connection = {
   id: string;
   abort: AbortController;
   updates: number;
+  superseded: Set<string>;
 };
-function launch({ operation, instruction, recommendObjectives }: CommandRequest): WorkflowRequest {
-  const input = instruction.trim() ? instruction : undefined;
-  switch (operation) {
-    case 'plan':
-      return recommendObjectives
-        ? { command: 'task_plan', mode: 'recommend-objectives', focus: input }
-        : { command: 'task_plan', objective: input };
-    case 'architect':
-      return { command: 'architecture_update', feedback: input };
-    case 'run':
-      return { command: 'task_run', goal: input };
-    case 'steer':
-      throw new Error('This provider does not accept live steering.');
-  }
-}
-
 /** Keep the web dock bound to the selected project's durable command receipt. */
-class PlatformCommands implements CommandBinding {
+class PlatformCommands implements WebCommands {
   private readonly subscriptions = new Subscriptions();
   private snapshot: CommandState = unavailable;
   private current?: CurrentWorkflow;
@@ -49,14 +30,19 @@ class PlatformCommands implements CommandBinding {
   private sequence = 0;
 
   /** Bind commands to the same active project and client as the browser displays. */
-  constructor(private readonly platform: BrowserPlatform) {}
+  constructor(
+    private readonly platform: BrowserPlatform,
+    private readonly catalog: CommandCatalog,
+  ) {}
 
   /** Observe the active browser scope until the Cordis plugin is disposed. */
   mount() {
     const unsubscribe = this.platform.session.subscribe(this.connect);
+    const unregister = this.catalog.subscribe(() => this.updateDock());
     this.connect();
     return () => {
       unsubscribe();
+      unregister();
       this.connection?.abort.abort();
     };
   }
@@ -68,17 +54,37 @@ class PlatformCommands implements CommandBinding {
   subscribe = this.subscriptions.subscribe;
 
   /** Send the selected dock instruction using the Commands owner's request variants. */
-  submit = (input: CommandRequest) => this.submitWorkflow(launch(input));
+  async submit({ operation, instruction, options }: CommandRequest) {
+    const launch = this.catalog.launch(operation);
+    if (!launch) throw new Error('This command is unavailable in the current application.');
+    const input = instruction.trim() ? instruction : undefined;
+    await this.submitWorkflow(launch.request(input, options));
+  }
+
+  /** Expose just the options contributed by installed command features. */
+  get options() {
+    return this.catalog.options;
+  }
 
   /** Resume a selected Architect execution using the original server-retained request. */
   resumeArchitect = (execution: string, id: string) =>
     this.mutate(architectureResumePath(execution), { id });
 
-  /** Submit the operator's exact revision-bound guide draft through the shared command receipt. */
-  saveGuide = (draft: GuideDraft) => this.submitWorkflow({ command: 'task_plan', draft });
-
-  saveArchitecture = (draft: ArchitectureFileDraft) =>
-    this.submitWorkflow({ command: 'architecture_update', draft });
+  /** Bind actions to the explicitly selected receipt rather than today's latest result. */
+  receiptActions = (receipt: string) => ({
+    answer: (key: string, answer: string) => {
+      const prefix = receipt + '/';
+      if (!key.startsWith(prefix))
+        return Promise.reject(new Error('This question belongs to another task.'));
+      return this.mutate(
+        '/' + prefix + 'answer',
+        { gate: key.slice(prefix.length), answer },
+        receipt,
+      );
+    },
+    cancel: () => this.mutate('/' + receipt + '/cancel', undefined, receipt),
+    retry: () => this.mutate('/' + receipt + '/retry', undefined, receipt),
+  });
 
   /** Start one refinement round, matching the foreground default. */
   refine = () => this.submitWorkflow({ command: 'refine', rounds: '1' });
@@ -88,19 +94,25 @@ class PlatformCommands implements CommandBinding {
     const receipt = this.current?.receipt;
     if (!receipt?.gate || this.snapshot.gate?.key !== key)
       throw new Error('This question is no longer open.');
-    await this.mutate('/' + receipt.id + '/answer', { gate: receipt.gate.id, answer });
+    await this.receiptActions(receipt.id).answer(key, answer);
   }
 
   /** Cancel the same receipt the dock rendered. */
-  async cancel() {
-    const receipt = this.current?.receipt;
-    if (receipt && this.snapshot.canCancel) await this.mutate('/' + receipt.id + '/cancel');
+  async cancel(request: string) {
+    if (this.current?.receipt?.id !== request || !this.snapshot.canCancel)
+      throw new Error('This run is no longer active.');
+    await this.receiptActions(request).cancel();
   }
 
   /** Keep the submission UUID stable if the result was lost and the user retries. */
-  private async submitWorkflow(request: WorkflowRequest) {
-    if (!this.snapshot.supported.length)
+  async submitWorkflow(request: WorkflowRequest) {
+    const { supported } = this.snapshot;
+    const launch = this.catalog.receipt(request.command);
+    const allowed = launch ? supported.includes(launch.operation) : request.command === 'refine';
+    if (!supported.length || !allowed)
       throw new Error('Commands are unavailable for this project.');
+    if (this.snapshot.canCancel && request.command === 'task_run' && request.goal === undefined)
+      throw new Error('Enter a task goal to run alongside an active execution.');
     const fingerprint = JSON.stringify(request);
     if (this.submission?.fingerprint !== fingerprint)
       this.submission = { id: crypto.randomUUID(), fingerprint };
@@ -124,9 +136,17 @@ class PlatformCommands implements CommandBinding {
     }
     if (!base) return this.publish(unavailable);
     const id = same && prior ? prior.id : String(++this.sequence);
-    const scope = { base, id, abort: new AbortController(), updates: 0 };
+    const scope = {
+      base,
+      id,
+      abort: new AbortController(),
+      updates: 0,
+      superseded: same ? prior!.superseded : new Set<string>(),
+    };
     this.connection = scope;
-    this.publish(this.current ? dockState(this.current, id) : { ...unavailable, scope: id });
+    this.publish(
+      this.current ? dockState(this.current, id, this.catalog) : { ...unavailable, scope: id },
+    );
     this.listen(scope);
   };
 
@@ -140,26 +160,53 @@ class PlatformCommands implements CommandBinding {
         if (this.connection === scope && !scope.abort.signal.aborted)
           this.publish({ ...this.snapshot, disconnected: !connected });
       },
-      (value) => {
-        if (this.connection !== scope) return;
-        scope.updates += 1;
-        this.current = value;
-        this.publish(dockState(value, scope.id));
-      },
+      (value) => this.receive(scope, value),
     );
   }
 
   /** Post to the captured scope and keep a newer streamed receipt if it already arrived. */
-  private async mutate(path: string, input?: object) {
+  private async mutate(path: string, input?: object, receipt?: string) {
     const scope = this.connection;
     if (!scope) throw new Error('Select an active project.');
+    const previous = this.current?.receipt?.id;
     const updates = scope.updates;
     const response = await this.post(scope, path, input);
     if (this.connection !== scope || !this.current) return;
-    if (scope.updates !== updates && this.current.receipt?.id === response.id) return;
-    this.current = { ...this.current, receipt: response };
+    // Versioned receipts arrive on the authoritative current stream. Its active selection may rotate.
+    if (response.version) return;
+    const current = this.current.receipt?.id;
+    if (receipt && (response.id !== receipt || current !== receipt)) return;
+    if (current !== previous || (scope.updates !== updates && current === response.id)) return;
+    this.receive(scope, { ...this.current, receipt: response });
+  }
+
+  /** Keep a newer admission even when an earlier receipt arrives from either transport. */
+  private receive(scope: Connection, value: CurrentWorkflow) {
+    if (this.connection !== scope) return;
+    const previous = this.current?.receipt;
+    const next = value.receipt;
+    const outdated =
+      !!previous &&
+      (!next ||
+        (!next.version && scope.superseded.has(next.id)) ||
+        (previous.id === next.id &&
+          !!previous.version &&
+          !!next.version &&
+          BigInt(next.version) < BigInt(previous.version)));
+    const receipt = outdated ? previous : next;
+    if (!outdated) {
+      if (previous && previous.id !== receipt?.id) scope.superseded.add(previous.id);
+      scope.updates += 1;
+    }
+    this.current = { ...value, receipt };
+    this.updateDock();
+  }
+
+  /** Refresh observers after the receipt or the installed command features change. */
+  private updateDock() {
+    if (!this.current || !this.connection) return;
     this.publish({
-      ...dockState(this.current, scope.id),
+      ...dockState(this.current, this.connection.id, this.catalog),
       disconnected: this.snapshot.disconnected,
     });
   }
@@ -186,16 +233,20 @@ class PlatformCommands implements CommandBinding {
 
   /** Publish one immutable state for all mounted consumers. */
   private publish(snapshot: CommandState) {
+    const completed =
+      snapshot.status === 'Completed' &&
+      (this.snapshot.status !== snapshot.status || this.snapshot.requestId !== snapshot.requestId);
     this.snapshot = snapshot;
     this.subscriptions.publish();
+    if (completed) void this.platform.session.refreshRevision();
   }
 }
 
 export const platformCommandsPlugin = {
-  inject: ['webPlatform'],
+  inject: ['webPlatform', 'webCommandCatalog'],
   /** Publish the REST-backed command binding only in the operator platform composition. */
   apply(context: Context) {
-    const commands = new PlatformCommands(context.webPlatform);
+    const commands = new PlatformCommands(context.webPlatform, context.webCommandCatalog);
     context.provide('webCommands', commands);
     context.effect(() => commands.mount());
   },

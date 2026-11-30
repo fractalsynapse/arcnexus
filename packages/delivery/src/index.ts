@@ -1,12 +1,19 @@
 import { hostTask, type HostTask } from '../../execution/src/index.js';
 import type { Candidate, Verdict } from '../../verification/src/index.js';
 import type { TaskObserver, TaskOutcome, TaskSession } from '../../workflow/src/index.js';
+import { StagingIntegrationUnavailable } from '../../coordination/src/index.js';
+import {
+  PublicationHold,
+  StagingBaseMoved,
+  StagingProviderUnavailable,
+} from './staging-integration.js';
 import { publish, type Publication } from './publication.js';
 import { GitHubCheckFailure } from '../../collaboration/src/index.js';
 import {
   PublicationCheckFailure,
   retainProviderFailure,
   retainProviderObservation,
+  retainStagingChange,
 } from './check-failure.js';
 import {
   acceptedIdentity,
@@ -16,6 +23,7 @@ import {
 } from './acceptance.js';
 
 export { publish, type Publication } from './publication.js';
+export { StagingBaseMoved, type GuardedMergeResult } from './staging-integration.js';
 export { PublicationCheckFailure } from './check-failure.js';
 
 /** Integrate only the exact candidate accepted by Verification and the provider's gates. */
@@ -65,7 +73,7 @@ export async function resume(
   try {
     if (await refreshUnmerged(task, publication, signal)) return stale;
   } catch (error) {
-    throw retainProviderFailure(task, publication, error);
+    return publicationFailure(task, signal, retainProviderFailure(task, publication, error));
   }
   progress({
     phase: 'delivery',
@@ -81,10 +89,10 @@ async function refreshUnmerged(task: HostTask, publication: Publication, signal:
   task.note({ publicationObserved: { branch: publication.branch, pull: pull ?? null } });
   if (pull && pull.target !== publication.target)
     throw new Error(`GitHub publication target changed: ${pull.url}`);
-  const confirmed = task
-    .observations<{ confirmed?: string }>()
-    .findLast((event) => event.confirmed)?.confirmed;
-  const known = [publication.head, confirmed];
+  const history = task.observations<{ confirmed?: string; checkpoint?: { head: string } }>();
+  const confirmed = history.findLast((event) => event.confirmed)?.confirmed;
+  const checkpoint = history.findLast((event) => event.checkpoint)?.checkpoint?.head;
+  const known = [publication.head, confirmed, checkpoint];
   if (pull && !known.includes(pull.head))
     throw new Error(`GitHub publication does not match the retained candidate: ${pull.url}`);
   if (pull && pull.state !== 'open') return false;
@@ -94,9 +102,21 @@ async function refreshUnmerged(task: HostTask, publication: Publication, signal:
     throw new Error(`Remote publication branch changed: ${publication.branch}`);
   if (pull && remote !== pull.head)
     throw new Error(`GitHub PR and issue branch conflict: ${pull.url}`);
-  return remote && remote !== publication.head
-    ? true
-    : !currentAcceptance(task, publication.candidate, publication.verification);
+  const needsAssembly =
+    Boolean(remote && remote !== publication.head) ||
+    !currentAcceptance(task, publication.candidate, publication.verification);
+  if (!needsAssembly || !task.journal.parallelPublication) return needsAssembly;
+  return canPrepare(task, publication, pull?.head);
+}
+
+/** Keep a possibly in-flight merge bound to its exact PR before engineering can continue. */
+async function canPrepare(task: HostTask, publication: Publication, observedHead?: string) {
+  const unresolved = await task.journal.withStagingIntegration(async ({ pending }) => pending);
+  if (unresolved && observedHead !== publication.head)
+    throw new PublicationHold(
+      `Reconcile the unresolved staging merge before changing its publication: ${publication.branch}`,
+    );
+  return !unresolved;
 }
 
 /** Recover the journaled publication without substituting current acceptance for its history. */
@@ -127,9 +147,22 @@ async function deliver(
   signal: AbortSignal,
 ): Promise<TaskOutcome> {
   const { head, target } = publication;
-  const { pr, commit } = await checkedPublication(task, publication, signal);
-  task.store('staging-merge.json', JSON.stringify({ pr, head, commit, target }));
-  return { kind: 'merged', commit, evidence: [pr, ...task.evidence] };
+  try {
+    const { pr, commit } = await checkedPublication(task, publication, signal);
+    task.store('staging-merge.json', JSON.stringify({ pr, head, commit, target }));
+    return { kind: 'merged', commit, evidence: [pr, ...task.evidence] };
+  } catch (error) {
+    return publicationFailure(task, signal, error);
+  }
+}
+
+function publicationFailure(task: HostTask, signal: AbortSignal, error: unknown): TaskOutcome {
+  signal.throwIfAborted();
+  if (error instanceof StagingIntegrationUnavailable || error instanceof StagingProviderUnavailable)
+    return { kind: 'blocked', resume: 'staging', reason: error.message, evidence: task.evidence };
+  if (error instanceof PublicationHold)
+    return { kind: 'blocked', reason: error.message, evidence: task.evidence };
+  throw error;
 }
 
 /** Retain complete hosted failure evidence before returning it to the ordinary task loop. */
@@ -148,6 +181,9 @@ async function checkedPublication(task: HostTask, publication: Publication, sign
           publication.candidate,
         ),
       record: (event) => task.note(event),
+      withLease: task.journal.parallelPublication
+        ? (integrate) => task.journal.withStagingIntegration(integrate, signal)
+        : undefined,
     });
   } catch (error) {
     throw recordedFailure(task, publication, error);
@@ -156,7 +192,9 @@ async function checkedPublication(task: HostTask, publication: Publication, sign
 
 /** Preserve provider diagnostics without turning them into an engineering verdict. */
 function recordedFailure(task: HostTask, publication: Publication, error: unknown) {
-  if (!(error instanceof GitHubCheckFailure)) throw retainProviderFailure(task, publication, error);
+  if (error instanceof StagingBaseMoved) return retainStagingChange(task, publication, error);
+  if (!(error instanceof GitHubCheckFailure))
+    return retainProviderFailure(task, publication, error);
   const evidence = [task.store('publication-check-failure.log', error.log)];
   if (error.observation) evidence.push(retainProviderObservation(task, error.observation));
   task.note({

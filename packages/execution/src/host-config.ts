@@ -20,16 +20,14 @@ export interface HostConfig {
 }
 
 /** Refuse dirty or unverified source and executable settings before writing a lane row. */
-export function preflight(capture: Capture, storage: string, freshCapture = false): HostConfig {
+export function preflight(
+  capture: Capture,
+  storage: string,
+  freshCapture = false,
+  admittedBase = false,
+): HostConfig {
   const { project, source } = capture;
-  const base = project.delivery?.baseBranch;
-  if (
-    !base ||
-    !/^[\w/-]+$/.test(base) ||
-    base === project.delivery?.protectedBranch ||
-    base === 'main'
-  )
-    throw new Error('Missing or unsafe captured staging branch');
+  const base = stagingBranch(project);
   if (storage === source.root || storage.startsWith(source.root + '/'))
     throw new Error('Application storage must be outside the project');
   const common = realpathSync(
@@ -41,12 +39,25 @@ export function preflight(capture: Capture, storage: string, freshCapture = fals
     throw new Error('The source revision changed during admission');
   const fresh =
     freshCapture ||
+    admittedBase ||
     git(source.root, 'ls-remote', '--exit-code', 'origin', `refs/heads/${base}`).split('\t')[0] ===
       source.revision;
   if (!project.checks?.acceptance?.length) throw new Error('Missing captured acceptance checks');
   new GitHub(source.remote, new AbortController().signal);
   if (!freshCapture) verifyNativeGuidance(capture, source.root);
   return { capture, common, executable: binding(project.bindings, common), base, fresh, storage };
+}
+
+function stagingBranch(project: Capture['project']) {
+  const base = project.delivery?.baseBranch;
+  if (
+    !base ||
+    !/^[\w/-]+$/.test(base) ||
+    base === project.delivery?.protectedBranch ||
+    base === 'main'
+  )
+    throw new Error('Missing or unsafe captured staging branch');
+  return base;
 }
 
 /** Resolve only the configured local executable, with no PATH fallback. */

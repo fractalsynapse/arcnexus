@@ -1,4 +1,5 @@
-.arc-objective-review,
+.arc-proposal-review,
+.arc-proposal-decision,
 .arc-review-draft,
 .arc-review-context,
 .arc-review-feedback,
@@ -7,7 +8,7 @@
   gap: var(--gap);
   min-inline-size: 0;
 }
-.arc-objective-review {
+.arc-proposal-review {
   gap: calc(1.5 * var(--gap));
 }
 .arc-review-selections {
@@ -29,21 +30,21 @@
   margin-block-start: 4px;
   overflow-wrap: anywhere;
 }
-.arc-objective-review .arc-tab {
+.arc-proposal-review .arc-tab {
   max-inline-size: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.arc-objective-review .arc-md-view {
+.arc-proposal-review .arc-md-view {
   line-height: 1.6;
 }
-.arc-objective-review .arc-disclosure {
+.arc-proposal-review .arc-disclosure {
   padding: var(--gap);
   border: 1px solid var(--line);
   border-radius: 7px;
   background: var(--quiet);
 }
-.arc-objective-review .arc-disclosure[open] > summary {
+.arc-proposal-review .arc-disclosure[open] > summary {
   padding-block-end: var(--gap);
   border-block-end: 1px solid var(--line);
   margin-block-end: var(--gap);

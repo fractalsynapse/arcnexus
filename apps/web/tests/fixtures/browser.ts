@@ -7,6 +7,7 @@ import type {
   CommandState,
 } from '../../../../packages/ui/src/index.js';
 import { mountWeb } from '../../src/composition.js';
+import { commandContributions } from './command-contributions.js';
 import { browserPlatformPlugin } from '../../src/platform/browser-platform.js';
 
 interface Fixture {
@@ -82,6 +83,7 @@ async function platformIsolation() {
     received,
     rightProject: right.session.getSnapshot().project?.id,
     rightCursor: right.timelines.get('/events')?.cursor,
+    commands: await commandContributions(),
   };
 }
 

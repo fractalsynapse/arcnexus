@@ -17,7 +17,7 @@ type Route = {
   operation: string;
   method?: 'POST' | 'PATCH';
   parameter?: string;
-  stream?: 'timeline' | 'commands' | 'execution-changes';
+  stream?: 'timeline' | 'commands' | 'receipt' | 'execution-changes';
   phase?: ExecutionPhase;
   query?: readonly string[];
 };
@@ -49,6 +49,7 @@ export const routes: readonly Route[] = [
     query: ['execution'],
   },
 
+  { path: '/commands', resource: 'workflow-requests', operation: 'list', query: [] },
   {
     method: 'POST',
     path: '/commands',
@@ -64,9 +65,25 @@ export const routes: readonly Route[] = [
     stream: 'commands',
   },
   {
+    path: '/commands/executions/{execution}',
+    resource: 'workflow-requests',
+    operation: 'execution',
+    parameter: 'execution',
+    query: [],
+  },
+  {
     path: '/commands/{id}',
     resource: 'workflow-requests',
     operation: 'read',
+    parameter: 'id',
+    query: [],
+    stream: 'receipt',
+  },
+  {
+    method: 'POST',
+    path: '/commands/{id}/retry',
+    resource: 'workflow-requests',
+    operation: 'retry',
     parameter: 'id',
     query: [],
   },

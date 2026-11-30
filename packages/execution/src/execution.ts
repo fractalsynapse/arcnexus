@@ -20,6 +20,12 @@ import { HostTask, hostTask } from './index.js';
 import { requireActivityVerification } from './steward-check.js';
 import { refreshArchitecture } from './architecture-edits.js';
 
+import {
+  refreshPreparedStaging,
+  restorePreparedStaging,
+  verifyPreparedStaging,
+} from './staging-preparation.js';
+
 /** Admit a clean project at its verified staging head before creating state. */
 export class Execution {
   /** Use only trusted architecture, coordination and application storage. */
@@ -83,7 +89,7 @@ export class Execution {
     if (input.continuation && selected.source.revision !== input.continuation.baseline)
       throw new Error('Staging has changed since approval. Start a new Architect run.');
     return {
-      ...preflight(selected, this.storage, fresh),
+      ...preflight(selected, this.storage, fresh, this.coordination.independentHosted),
       documentationDirectories: input.documentationDirectories,
       runtime: this.runtime,
       github: this.github,
@@ -111,8 +117,19 @@ export class Execution {
   /** Materialize the task branch at its recovered checkpoint before any steward activation. */
   async prepare(session: TaskSession, issue: string, signal: AbortSignal) {
     const task = hostTask(session);
+    await restorePreparedStaging(task, this.architecture, signal);
     await task.setupWorkspace(issue, signal);
     if (task.guide) await refreshArchitecture(task, task.guide.proposal.id, signal, false);
+  }
+
+  /** Reuse the retained issue branch when staging advances before hosted integration. */
+  refreshStaging(session: TaskSession, expected: string, observed: string, signal: AbortSignal) {
+    return refreshPreparedStaging(
+      hostTask(session),
+      this.architecture,
+      { expected, revision: observed },
+      signal,
+    );
   }
 
   /** Read a supplier answer without establishing a delivery issue or writable issue branch. */
@@ -147,6 +164,7 @@ export class Execution {
     signal.throwIfAborted();
     const task = hostTask(session);
     if (!task.worktree) throw new Error('The plan produced no candidate worktree');
+    await verifyPreparedStaging(task, signal);
     const digest = stageCheckedTree(task);
     const unchanged =
       digest === git(task.worktree, 'rev-parse', `${task.config.capture.source.revision}^{tree}`);

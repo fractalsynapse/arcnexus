@@ -1,15 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import test, { type TestContext } from 'node:test';
+import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { Context } from 'cordis';
+import type { Context } from 'cordis';
 import { Client } from 'pg';
 import {
-  Coordination,
+  type Coordination,
   Journal,
   WorkflowRequests,
   reconcileHosted,
@@ -17,35 +16,13 @@ import {
   readImportedTimeline,
   readOperationEvidence,
 } from '../../../../packages/coordination/src/index.js';
-import { databaseSetupPlugin } from '../../src/index.js';
 import {
   listExecutionReferences,
   readExecutionReference,
 } from '../../../../packages/coordination/src/postgres/execution-records.js';
 
 export const suite = { owner: 'db-app', level: 'integration', tags: ['postgresql'] } as const;
-const url = process.env.ARC_TEST_DATABASE_URL;
-
-async function connect() {
-  const client = new Client({ connectionString: url });
-  await client.connect();
-  return client;
-}
-
-async function fixture(t: TestContext) {
-  const directory = mkdtempSync(join(tmpdir(), 'arc-cutover-'));
-  const database = await connect();
-  t.after(async () => {
-    await database.end();
-    rmSync(directory, { recursive: true, force: true });
-  });
-  const context = new Context();
-  await context.use(databaseSetupPlugin(database));
-  await context.databaseSetup.migrate();
-  const project = 'https://github.com/example/' + randomUUID() + '.git';
-  const sqlite = new Coordination(directory);
-  return { directory, database, project, sqlite, setup: context.databaseSetup };
-}
+import { fixture, url } from '../fixtures/hosted-coordination.js';
 
 test(
   'cutover fences native admission and grants one durable hosted writer',

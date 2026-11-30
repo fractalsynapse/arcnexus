@@ -36,7 +36,7 @@ function Frame({ registry, commands }: Omit<FrameProps, 'preferences'>) {
   const workspaces = useSyncExternalStore(registry.subscribe, registry.workspaces);
   const controls = useSyncExternalStore(registry.subscribe, registry.headerControls);
   const context = useSyncExternalStore(registry.subscribe, registry.workspaceContext);
-  const { path, navigate, back } = useWorkspacePath();
+  const { path, navigate, open, back } = useWorkspacePath();
   const theme = useTheme();
   const roots = workspaces.filter((item) => !item.parent);
   const home = roots[0];
@@ -45,9 +45,7 @@ function Frame({ registry, commands }: Omit<FrameProps, 'preferences'>) {
   const active = workspace.parent ?? workspace.path;
   const defaultOperation =
     workspace.defaultOperation ?? roots.find((item) => item.path === active)?.defaultOperation;
-  const action = workspace.parent
-    ? h(Button, { icon: 'back', onClick: () => back(active) }, 'Back')
-    : workspace.headerAction;
+  const action = workspaceAction(workspace, path, back);
   const shell = h(
     'div',
     {
@@ -60,7 +58,17 @@ function Frame({ registry, commands }: Omit<FrameProps, 'preferences'>) {
     h(WorkspaceRegion, { workspace, path, theme, context }),
     h(CommandPanel, { binding: commands, workspace: active, defaultOperation }),
   );
-  return h(workspaceRoute.Provider, { value: { path, navigate } }, shell);
+  return h(workspaceRoute.Provider, { value: { path, navigate, open } }, shell);
+}
+
+function workspaceAction(workspace: Workspace, path: string, back: (fallback: string) => void) {
+  const parent = workspace.parent;
+  if (!parent) return workspace.headerAction;
+  return h(
+    Button,
+    { icon: 'back', onClick: () => back(workspace.backTarget?.(path) ?? parent) },
+    'Back',
+  );
 }
 
 function routedWorkspace(workspaces: readonly Workspace[], path: string) {

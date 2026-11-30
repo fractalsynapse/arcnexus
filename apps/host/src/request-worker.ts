@@ -15,6 +15,7 @@ interface Assignment {
   directory: string;
   worker: string;
   runtime?: RuntimeImage;
+  request?: string;
 }
 
 /** Run one durably admitted command using the normal Host services and journal. */
@@ -32,21 +33,30 @@ export async function runHostedRequest(
   const outcome = await withCancellation(requests, owner, request.id, signal, async (active) =>
     dispatchWorkflow(commands, owner.directory, command, observer, active, {
       invocation: request.id,
+      parallel: request.parallel,
       documentationDirectories: request.documentationDirectories ?? undefined,
       continuation: request.continuation ?? undefined,
     }),
   );
-  await observer.bind;
-  if (outcome.kind === 'cancelled' && observer.bind && !observer.terminal) return true;
-  await requests.settle(
-    owner,
-    request.id,
-    outcome,
-    outcome.kind === 'blocked' || (outcome.kind === 'round' && !outcome.completed)
-      ? observer.held
-      : undefined,
-  );
+  await settleResult(requests, owner, request.id, observer, outcome);
   return true;
+}
+
+/** Report a clean Host exit only once its retained claim has been relinquished. */
+async function settleResult(
+  requests: WorkflowRequests,
+  owner: Assignment,
+  id: string,
+  observer: RequestObserver,
+  outcome: Awaited<ReturnType<typeof dispatchWorkflow>>,
+) {
+  await observer.bind;
+  if (outcome.kind === 'cancelled' && observer.bind && !observer.terminal) {
+    if (owner.request) throw new Error('The interrupted receipt requires Host reconciliation');
+    return;
+  }
+  const waiting = outcome.kind === 'blocked' || (outcome.kind === 'round' && !outcome.completed);
+  await requests.settle(owner, id, outcome, waiting ? observer.held : undefined);
 }
 
 /** Bind a command to its retained execution and pass an answer to its exact originating gate. */

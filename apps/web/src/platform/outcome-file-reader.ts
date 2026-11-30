@@ -1,11 +1,5 @@
 import { createElement as h } from 'react';
-import {
-  CodeView,
-  DiffView,
-  FileViewTabs,
-  MarkdownView,
-  YamlView,
-} from '../../../../packages/ui/src/index.js';
+import { FileContentView, DiffView, FileViewTabs } from '../../../../packages/ui/src/index.js';
 import { outcomeFile } from '../../../../packages/coordination/src/outcome-schema.js';
 import type { z } from 'zod';
 import { useResource } from './resource.js';
@@ -21,7 +15,7 @@ export function OutcomeFileReader({ address }: { address: string }) {
 }
 
 function fileContent({ content, note, path, diff }: z.output<typeof outcomeFile>) {
-  const body = content !== null && fileBody(path, content);
+  const body = content !== null && h(FileContentView, { path, content });
   const changes =
     diff &&
     h(DiffView, {
@@ -38,10 +32,4 @@ function fileContent({ content, note, path, diff }: z.output<typeof outcomeFile>
       ? h(FileViewTabs, { content: body, diff: changes, contentFirst: true, divided: true })
       : body,
   );
-}
-
-function fileBody(path: string, content: string) {
-  if (/\.(?:md|mdx|markdown)$/i.test(path)) return h(MarkdownView, { content });
-  if (/\.ya?ml$/i.test(path)) return h(YamlView, { content });
-  return h(CodeView, { content, path });
 }

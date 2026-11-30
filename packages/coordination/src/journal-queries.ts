@@ -135,7 +135,7 @@ export const verifiedTerminal = `
   ORDER BY events.id DESC LIMIT 1
 `;
 
-export const recentFindings = `
+const recentFindings = `
   SELECT incident.id, incident.run, runs.goal_id, incident.content
   FROM events AS incident JOIN runs ON runs.id = incident.run
   WHERE (
@@ -193,4 +193,33 @@ export function completedRefinementRounds(database: JournalReader): JournalEvent
       timestamp: typeof row.recorded_at === 'string' ? row.recorded_at : null,
       observation: JSON.parse(String(row.content)) as unknown,
     }));
+}
+
+/** Read the recorded repairs in newest-first order. */
+export function findings(database: JournalReader) {
+  return database
+    .prepare(recentFindings)
+    .all()
+    .map(({ id, run, goal_id, content }) => ({
+      id,
+      run,
+      goal: goal_id,
+      observation: JSON.parse(String(content)) as unknown,
+    }));
+}
+
+/** Resolve the exact observed staging verification and its originating evidence. */
+export function verifiedRun(database: JournalReader, revision: string) {
+  const terminal = database.prepare(verifiedTerminal).get(revision);
+  if (!terminal) return;
+  const events = database
+    .prepare(
+      `
+      SELECT content FROM events JOIN runs ON runs.id = events.run
+      WHERE task_id = ? AND events.id <= ? ORDER BY events.id
+    `,
+    )
+    .all(terminal.task_id!, terminal.id!)
+    .map(({ content }) => JSON.parse(String(content)) as unknown);
+  return { id: `run:${terminal.run}`, goalID: String(terminal.goal_id), events };
 }

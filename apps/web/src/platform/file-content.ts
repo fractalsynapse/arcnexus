@@ -1,26 +1,22 @@
 import { createElement as h, type ReactElement } from 'react';
-import { splitMarkdown } from '../../../../packages/foundation/src/markdown-document.js';
-import { MarkdownEditor, MarkdownView, YamlView } from '../../../../packages/ui/src/index.js';
-import { ArchitectureYamlEditor } from './architecture-yaml-editor.js';
+import { FileContentEditor, FileContentView } from '../../../../packages/ui/src/index.js';
 import { useFileScope } from './file-scope.js';
 
-/** Share the standard Markdown renderer and editor with other file workspaces. */
+/** Render the file through the same viewers and editors used by the run dialogs. */
 export function FileContent(): ReactElement | null {
-  const { detail, project, editing, body, write, route, document } = useFileScope();
-  if (!project) return null;
+  const { detail, project, editing, body, write, route } = useFileScope();
+  if (!project || !route) return null;
   if (detail.error) return h('p', { role: 'alert' }, detail.error);
-  const value = detail.value;
-  if (!value) return h('p', { role: 'status' }, 'Loading file content…');
-  const content = value.content;
-  if (route?.phase === 'architect' && !document)
-    return editing
-      ? h(ArchitectureYamlEditor, {
-          family: route.kind,
-          id: value.entry.id,
-          content: body ?? content,
-          write,
-        })
-      : h(YamlView, { content });
-  if (!editing) return h(MarkdownView, { content });
-  return h(MarkdownEditor, { body: body ?? splitMarkdown(content).body, edit: write });
+  if (!detail.value) return h('p', { role: 'status' }, 'Loading file content…');
+  const { entry, content } = detail.value;
+  const { editor, format } = route.view;
+  if (!editing) return h(FileContentView, { path: entry.path, content, format });
+  if (editor) return h(editor, { entry, content: body ?? content, write });
+  return h(FileContentEditor, {
+    path: entry.path,
+    format,
+    content: format === 'markdown' ? content : (body ?? content),
+    write,
+    markdown: { draftBody: body, editBody: write },
+  });
 }

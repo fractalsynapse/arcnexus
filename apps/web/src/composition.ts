@@ -9,6 +9,7 @@ import { framePlugin } from './plugins/frame-plugin.js';
 import { workspacePlugin } from './plugins/workspace-plugin.js';
 import { preferencesPlugin } from './plugins/preferences-plugin.js';
 import { browserPlatformPlugin, type PlatformOptions } from './platform/browser-platform.js';
+import { commandCatalogPlugin } from './platform/command-catalog.js';
 import { platformCommandsPlugin } from './platform/command-binding.js';
 
 const unavailable: CommandState = { status: 'Unavailable', supported: [] };
@@ -31,6 +32,7 @@ export async function mountWeb(
   const context = new Context();
   await context.use(uiPlugin);
   await context.use(browserPlatformPlugin(platform));
+  await context.use(commandCatalogPlugin);
   await context.use(
     commands === 'hosted'
       ? platformCommandsPlugin

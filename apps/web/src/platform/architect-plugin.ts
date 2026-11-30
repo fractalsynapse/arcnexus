@@ -1,10 +1,32 @@
+import { agentRoutes } from '../plugins/workspace-plugin.js';
 import { agentWorkspace } from './agent-workspace.js';
+import { phaseRun } from './agent-run-source.js';
 import { ArchitectOutcome } from './architect-outcome.js';
+import { architectFiles } from './architect-files.js';
+import { architectReview } from './architect-review.js';
 
-import { GuideDisplay } from './guide-display.js';
+const source = phaseRun('architect', {
+  label: { actor: 'Architect', events: 'Architecture events' },
+  inspection: '/inspection/architect',
+  steps: [
+    ['approval', 'Architecture batch'],
+    ['ownership', 'Ownership check'],
+  ],
+  review: architectReview,
+});
 
+const files = {
+  run: source,
+  command: agentRoutes.architect.defaultOperation,
+  families: architectFiles,
+} as const;
 export const architectPlugin = agentWorkspace({
-  phase: 'architect',
+  source,
   outcome: ArchitectOutcome,
-  files: GuideDisplay,
+  files,
+  launch: {
+    operation: 'architect',
+    command: 'architecture_update',
+    request: (feedback) => ({ command: 'architecture_update', feedback }),
+  },
 });

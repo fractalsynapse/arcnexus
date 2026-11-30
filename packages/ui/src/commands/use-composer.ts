@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { Operation, CommandState } from './command-binding.js';
 import type { DockProps } from './command-panel.js';
+import { useCommandOptions } from './command-options.js';
 import { useCommandAction } from './use-command-action.js';
 
 const launchOperations: readonly Operation[] = ['plan', 'architect', 'run'];
@@ -16,14 +17,14 @@ export function useComposer(props: ComposerProps) {
   const command = useWorkspaceOperation(props);
   const { operation } = command;
   const enabled = Boolean(binding.submit && state.supported.includes(operation)) && !pending;
-  const recommendation = useRecommendation(operation, state);
+  const commandOptions = useCommandOptions(binding, operation, state);
   const send = useSubmit({
     binding,
     workspace,
     instruction,
     operation,
     enabled,
-    recommendation: recommendation?.checked,
+    commandOptions,
     setInstruction,
     perform,
   });
@@ -34,7 +35,7 @@ export function useComposer(props: ComposerProps) {
     enabled,
     send,
     error,
-    recommendation,
+    commandOptions,
   };
 }
 
@@ -64,21 +65,11 @@ function selectOperation(
   return options[0] ?? 'plan';
 }
 
-function useRecommendation(operation: Operation, state: CommandState) {
-  const [recommend, setRecommend] = useState(true);
-  if (operation !== 'plan' || !state.canRecommendObjectives || !state.supported.includes(operation))
-    return;
-  return {
-    checked: recommend,
-    onChange: setRecommend,
-  };
-}
-
 interface ComposerSubmission extends Pick<DockProps, 'binding' | 'workspace'> {
   instruction: string;
   operation: Operation;
   enabled: boolean;
-  recommendation?: boolean;
+  commandOptions: ReturnType<typeof useCommandOptions>;
   setInstruction(update: (current: string) => string): void;
   perform: ReturnType<typeof useCommandAction>['perform'];
 }
@@ -89,7 +80,7 @@ function useSubmit({
   instruction,
   operation,
   enabled,
-  recommendation,
+  commandOptions,
   setInstruction,
   perform,
 }: ComposerSubmission) {
@@ -101,8 +92,8 @@ function useSubmit({
         operation,
         instruction,
         workspace,
-        ...(recommendation !== undefined && {
-          recommendObjectives: recommendation,
+        ...(commandOptions.length > 0 && {
+          options: Object.fromEntries(commandOptions.map(({ id, checked }) => [id, checked])),
         }),
       });
       setInstruction((current) => (current === instruction ? '' : current));

@@ -1,5 +1,8 @@
-import { createElement as h, type ReactNode } from 'react';
-import type { ArchitectureProposalDetail } from '../../../architecture/src/review.js';
+import { createElement as h, Fragment, type ReactNode } from 'react';
+import type {
+  ArchitectureProposalDetail,
+  ArchitectureReviewDecision,
+} from '../../../architecture/src/review.js';
 import {
   architectureRevisionFeedback,
   summarizeRevisionFeedback,
@@ -7,13 +10,8 @@ import {
 import { Tabs } from '../controls/tabs.js';
 import { DiffView } from '../content/diff-view.js';
 import { MarkdownView } from '../content/markdown-view.js';
-import { ReviewActions } from './review-actions.js';
-import { ReviewFeedback } from './review-feedback.js';
-import { useCommandAction } from './use-command-action.js';
-import {
-  useArchitectureReviewDraft,
-  type ArchitectureReviewDraft,
-} from './architecture-review-draft.js';
+import { ProposalReview, type ProposalDecisionOptions } from './proposal-review.js';
+import { useProposalDraft, type ProposalDraftState } from './proposal-draft.js';
 
 interface Props {
   proposal: ArchitectureProposalDetail;
@@ -24,21 +22,21 @@ interface Props {
   validateContent(path: string, content: string): readonly string[];
 }
 
-type DecisionProps = Required<Pick<Props, 'proposal' | 'send'>> & {
-  draft: ArchitectureReviewDraft;
-  invalid: string[];
-};
-
-/** Review one complete, exact proposal using the shared tab and diff displays. */
+/** Review one complete, exact proposal using the shared review shell. */
 export function ArchitectureReviewForm(props: Props) {
-  const { proposal, baselineLink, identity, send, validateContent } = props;
-  const draft = useArchitectureReviewDraft(identity);
-  const invalid = Array.from(draft.files)
-    .filter(([path, text]) => validateContent(path, text).length)
-    .map(([path]) => path);
+  const draft = useProposalDraft(props.identity);
+  return h(ProposalReview, {
+    draft,
+    decision: decisionOptions(props, draft),
+    children: h(ProposalOverview, { ...props, draft }),
+  });
+}
+
+function ProposalOverview(props: Props & { draft: ProposalDraftState }) {
+  const { proposal, baselineLink, draft } = props;
   return h(
-    'section',
-    { className: 'arc-objective-review' },
+    Fragment,
+    null,
     proposal.contribution && h('strong', null, proposal.contribution.owner, ' · Contract approval'),
     h(MarkdownView, { content: proposal.purpose, message: true }),
     baselineLink && h('p', null, 'Baseline ', baselineLink),
@@ -47,14 +45,46 @@ export function ArchitectureReviewForm(props: Props) {
       divided: true,
       sections: proposalSections(props, draft),
     }),
-    send && h(ArchitectureDecisionForm, { proposal, draft, send, invalid }),
   );
 }
 
-function proposalSections(
-  { proposal, send, renderContent }: Props,
-  draft: ArchitectureReviewDraft,
+function decisionOptions(
+  { proposal, send, validateContent }: Props,
+  draft: ProposalDraftState,
+): ProposalDecisionOptions | undefined {
+  if (!send) return;
+  const invalid = Array.from(draft.edits)
+    .filter(([path, text]) => validateContent(path, text).length)
+    .map(([path]) => path);
+  return {
+    send,
+    answer: (action) => architectureDecision(action, proposal, draft),
+    approveLabel: 'Approve batch',
+    help: approvalHelp(draft, proposal),
+    validation:
+      invalid.length > 0
+        ? h('p', { role: 'alert' }, 'Fix validation errors in ' + invalid.join(', '))
+        : undefined,
+  };
+}
+
+function architectureDecision(
+  action: ArchitectureReviewDecision['action'],
+  proposal: ArchitectureProposalDetail,
+  draft: ProposalDraftState,
 ) {
+  const { id, baseline } = proposal;
+  return {
+    action,
+    id,
+    baseline,
+    ...(action === 'revise' && {
+      feedback: architectureRevisionFeedback(draft.feedback, draft.edits),
+    }),
+  };
+}
+
+function proposalSections({ proposal, send, renderContent }: Props, draft: ProposalDraftState) {
   return [
     ...proposalChanges(proposal, renderContent, send ? draft : undefined),
     ...(proposal.assignments?.length
@@ -72,7 +102,7 @@ function proposalSections(
 function proposalChanges(
   proposal: ArchitectureProposalDetail,
   renderContent: Props['renderContent'],
-  draft?: ArchitectureReviewDraft,
+  draft?: ProposalDraftState,
 ) {
   return [
     ...(proposal.requestedDraft
@@ -126,21 +156,19 @@ function assignmentList(assignments: NonNullable<ArchitectureProposalDetail['ass
 function proposalFileViews(
   source: ArchitectureProposalDetail['files'],
   render: Props['renderContent'],
-  draft?: ArchitectureReviewDraft,
+  draft?: ProposalDraftState,
 ) {
   const files = source.map(({ path, before, content }) => ({
     path,
     before,
-    after: draft?.files.get(path) ?? content,
+    after: draft?.edits.get(path) ?? content,
   }));
   return h(DiffView, {
     ...(files.length === 1 ? { file: files[0]! } : { files }),
     renderContent: (path, content) => {
       const original = source.find((file) => file.path === path)?.content;
       const write =
-        draft && original != null
-          ? (text: string) => draft.editFile(path, text, original)
-          : undefined;
+        draft && original != null ? (text: string) => draft.edit(path, text, original) : undefined;
       return render(path, content, write);
     },
   });
@@ -162,62 +190,10 @@ function items(entries: string[], empty: string) {
     : h('p', null, empty);
 }
 
-function ArchitectureDecisionForm({ proposal, draft, send, invalid }: DecisionProps) {
-  const { pending, error, perform } = useCommandAction();
-  const feedback = architectureRevisionFeedback(draft.feedback, draft.files);
-  const help = approvalHelp(draft, proposal);
-  const submit = (action: 'approve' | 'decline' | 'revise') =>
-    void perform(async () => {
-      const { id, baseline } = proposal;
-      await send(
-        JSON.stringify({ action, id, baseline, ...(action === 'revise' && { feedback }) }),
-      );
-      draft.clear();
-    }, 'The review could not be submitted.');
-  return h(
-    'div',
-    { className: 'arc-objective-review' },
-    h(ReviewFeedback, {
-      value: draft.feedback,
-      disabled: pending,
-      change: draft.setFeedback,
-    }),
-    h('small', null, help),
-    invalid.length > 0 &&
-      h('p', { role: 'alert' }, 'Fix validation errors in ' + invalid.join(', ')),
-    h(ArchitectureReviewActions, { pending, feedback, invalid: !!invalid.length, submit }),
-    error && h('p', { role: 'alert' }, error),
-  );
-}
-
-function approvalHelp(draft: ArchitectureReviewDraft, proposal: ArchitectureProposalDetail) {
-  if (draft.files.size)
+function approvalHelp(draft: ProposalDraftState, proposal: ArchitectureProposalDetail) {
+  if (draft.edits.size)
     return 'Request changes to send your file edits back to the owner for a new review.';
   if (proposal.requestedDraft)
     return 'Approve the assignment to send this draft to its owner for separate approval.';
   return 'Approving the whole batch continues this Architect run.';
-}
-
-function ArchitectureReviewActions({
-  pending,
-  feedback,
-  invalid,
-  submit,
-}: {
-  pending: boolean;
-  feedback: string;
-  invalid: boolean;
-  submit(action: 'approve' | 'decline' | 'revise'): void;
-}) {
-  const hasFeedback = Boolean(feedback.trim());
-  return h(ReviewActions, {
-    pending,
-    decline: { label: 'Decline', onClick: () => submit('decline') },
-    revise: {
-      label: 'Request changes',
-      onClick: () => submit('revise'),
-      disabled: !hasFeedback || invalid,
-    },
-    approve: { label: 'Approve batch', onClick: () => submit('approve'), disabled: hasFeedback },
-  });
 }

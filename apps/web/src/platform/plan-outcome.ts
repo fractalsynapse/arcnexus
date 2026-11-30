@@ -8,8 +8,3 @@ export interface PlanOutcome extends RecordedOutcome {
   recommendation?: RecommendationAssessment;
   retainedForOnboarding?: boolean;
 }
-
-/** Resolve the verified guide revision recorded by a completed delivery. */
-export function deliveredPlanRevision(value?: PlanOutcome) {
-  return value?.outcome?.kind === 'merged' ? value.outcome.commit : undefined;
-}

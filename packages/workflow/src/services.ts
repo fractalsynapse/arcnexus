@@ -57,6 +57,7 @@ export type TaskOutcome =
   | { kind: 'satisfied'; commit: string; summary: string; evidence: readonly string[] }
   | {
       kind: 'invalid' | 'blocked' | 'failed' | 'cancelled';
+      resume?: 'staging';
       reason: string;
       evidence: readonly string[];
     };
@@ -85,7 +86,7 @@ export type TaskEvent =
   | { invocation: { startedAt: string } }
   | { refinement: RefinementProgress }
   | { completedRound: CompletedRefinementRound }
-  | { plan: Plan; supplier?: SupplierLink }
+  | { plan: Plan; supplier?: SupplierLink; stagingRepair?: string }
   | {
       position: { completed: number; activities: Readonly<Record<string, number>> };
       repair?: ActivityRepair;
@@ -108,6 +109,19 @@ export interface TaskSession {
   history?(): readonly TaskEvent[];
   ask?: TaskObserver['answer'];
   listen?(observer: NonNullable<TaskObserver['event']>): void;
+}
+
+/** Return exact staging findings to the accepted task plan before independent review. */
+export class StagingRepairRequired extends AgentActivityHold {
+  /** Carry the stable input identity and original owner criteria through ordinary correction. */
+  constructor(
+    message: string,
+    evidence: readonly string[],
+    readonly identity: string,
+    readonly findings: readonly Rejection[],
+  ) {
+    super(message, evidence);
+  }
 }
 
 /** Hold the current task position while the requested human answer is unavailable. */
@@ -228,6 +242,12 @@ export interface WorkflowServices {
     applyGuide?(session: TaskSession, id: string, signal: AbortSignal): Promise<void>;
     observeGoal?(session: TaskSession, signal: AbortSignal): StandingGoalEvidence;
     prepare?(session: TaskSession, issue: string, signal: AbortSignal): Promise<void>;
+    refreshStaging?(
+      session: TaskSession,
+      expected: string,
+      observed: string,
+      signal: AbortSignal,
+    ): Promise<void>;
     prepareReadOnly?(session: TaskSession, signal: AbortSignal): void;
     validateAssignments?(session: TaskSession, plan: Plan): void;
     completeAssignment?(session: TaskSession, milestone: Milestone): ActivityCheckpoint | undefined;

@@ -4,12 +4,12 @@ Stage: **locked**. See the [registry](../../docs/interface/registry.yaml) for au
 
 ## Obligations
 
-Run one host process and one activation at a time per project. A registered
+Run one active Host claim and one activation at a time per execution. Project-exclusive invocations retain their sequential child path. A registered
 launcher may start the trusted Host composition inside a project-specific
 container under the approved gateway deployment. Resolve the assigned image
 from trusted deployment configuration. Record its exact identity and use it
 for recovery unless an approved runtime adoption replaces it. Preserve native
-confinement, isolated project worktrees and credentials, and the single writer.
+confinement and one fenced writer per execution. Concurrent tasks use isolated worktrees, process trees, writable runtime paths and provider sessions. Shared credentials may only be used through a provider-supported mechanism that protects concurrent session state and credential refresh. Enforce the claimed execution on checked edits, evidence, remote effects and cleanup.
 The caller, imported project files and installed toolchain cannot grant new
 operation permissions or select an unapproved runtime. Prepare one
 issue-linked task branch from its recorded staging base and one private worktree
@@ -19,7 +19,7 @@ delivery branch exists. After initial approval, write and commit the exact
 Architect batch under the shared issue before an assignment starts. Subsequent
 steward contract drafting uses read-only access to the committed issue worktree.
 Director-requested research before plan acceptance uses the same read-only source
-as planning. Research uses the existing sequential lane and
+as planning. Research stays inside the requesting execution and
 can invoke only its mapped read-only project tools. The execution provider controls built-in web access. All milestones contribute in order to the same branch. Record each activation outcome,
 attribution and evidence. Commit checked changes and push an issue-linked checkpoint
 through Collaboration before advancing. An unchanged activation records an event. Assemble one candidate by snapshotting the
@@ -149,7 +149,7 @@ publication, independent review and integration. Preserve valid prior work.
 | EX-18 | Each activation records its resolved profile/model/settings. A profile change during a task requires an approved model adoption boundary and cannot be inferred from usage measurements or a model request. Historical activations retain their actual profile. |
 | EX-20 | Planning a step under one activity and attempting it after a later bucket has opened is refused, and the refusal names the open earlier items; reordering the same plan into canonical buckets runs unchanged. |
 | EX-21 | An activation whose every bucket is closed while a criterion of the goal is unmet is recorded as failed, and no checklist state can mark it accepted. |
-| EX-19 | Two lanes for two different projects can exist in one process without interference: the lane is obtained per project, holds no process-global mutable state, and neither activation observes the other's workspace, store or evidence. |
+| EX-19 | Two lanes for two different projects can exist in one process without interference: admission and execution hold no process-global mutable state, and neither activation observes the other's workspace, store or evidence. |
 | EX-22 | A failed operation resumes its caller with exact diagnostics and retained receipts. A successful checkpointed file and a complete answered question are reused after restart without another write or prompt. |
 | EX-23 | A component with no suite runs its other applicable declared quality checks. A real lint or type failure reaches its accountable activity before progression; assembled checks remain required. |
 | EX-24 | A declared native observation uses the configured real provider through production assembly and records its actual request, versions, result and failure logs. It cannot silently substitute simulation or another profile. |
@@ -163,6 +163,7 @@ publication, independent review and integration. Preserve valid prior work.
 | EX-32 | A real confined activation and command check cannot persist changes outside the checked writer, including through generated output, a filesystem alias or a changed target during a write. Positive evidence shows a correctly scoped edit persists with its receipt. |
 | EX-33 | A staged, unstaged or untracked source delta without a matching authorized receipt blocks checkpoint publication and assembled review, even after restart or an approved ownership transition. |
 | EX-34 | The approved Architect and steward batches produce distinct issue-branch commits. Dependent activations and source tools read the current committed bytes, including after restart. A committed definition whose prerequisite is unavailable remains readable while its execution capability stays unavailable. |
+| EX-35 | Native hosted activations for independent tasks overlap. Each uses its own admitted base, worktree, checked writer, evidence scope and authorized provider session. Cancellation or Host loss on one execution cannot stop, adopt authority for or clean up the other. |
 
 ## Deferred
 

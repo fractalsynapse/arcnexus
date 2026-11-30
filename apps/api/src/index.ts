@@ -16,7 +16,7 @@ import {
   projectFeedHeader,
   projectFeedPath,
 } from '../../../packages/foundation/src/project-events.js';
-import { commandFrame, projectFeed } from './project-feed.js';
+import { commandFrame, projectFeed, receiptStream } from './project-feed.js';
 
 export type AuthenticateRequest = ResolveDataScope<Request>;
 
@@ -109,9 +109,13 @@ async function projectStream(
   input: Record<string, unknown>,
   live: LiveResources,
 ) {
-  const changes = stream === 'commands' ? live.commands : live.timeline;
+  const changes = stream === 'commands' || stream === 'receipt' ? live.commands : live.timeline;
   if (!changes) return problem(406, 'Live resource unavailable');
-  if (stream === 'timeline') return streamTimeline(data, scope, input, request, changes);
+  if (stream === 'receipt') return receiptStream(data, scope, input, request, changes);
+  if (stream === 'timeline')
+    return streamTimeline(data, scope, input, request, (selected, signal) =>
+      changes(selected, signal, { execution: String(input.execution) }),
+    );
   if (stream === 'execution-changes' && phase) {
     if (!(await data.allows(scope, resource, 'list'))) return problem(403, 'Operation unavailable');
     return scopedEventStream(

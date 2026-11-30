@@ -1,21 +1,20 @@
-import { createElement as h, useState, useSyncExternalStore, type MouseEvent } from 'react';
+import { createElement as h, useState, useSyncExternalStore } from 'react';
 import { Button, useCommandAction, useWorkspaceRoute } from '../../../../packages/ui/src/index.js';
 import type { WebCommands } from '../plugins/command-binding-plugin.js';
-import { definitionIssues } from '../../../../packages/architecture/src/catalog-schema.js';
 import { useFileScope } from './file-scope.js';
 
 /** Submit an exact draft for independent review at the bound project revision. */
 export function SaveFile({ binding }: { binding: WebCommands }) {
   const file = useFileScope();
-  const { navigate } = useWorkspaceRoute();
+  const { open } = useWorkspaceRoute();
   const commands = useSyncExternalStore(binding.subscribe, binding.getSnapshot);
   const { pending, perform, error } = useCommandAction();
   const [submitted, record] = useState<string>();
   const save = fileSubmission(file, binding);
   if (!save) return null;
-  const { content, phase, submit } = save;
+  const { content, command, returnTo, submit } = save;
   const current = file.canEdit;
-  const ready = submit && current && commands.supported.includes(phase);
+  const ready = submit && current && commands.supported.includes(command);
   const disabled = !ready || pending || submitted === content;
   return h(SaveControls, {
     disabled,
@@ -23,11 +22,11 @@ export function SaveFile({ binding }: { binding: WebCommands }) {
     pending,
     submitted: submitted === content,
     error,
-    submit: (event) =>
+    submit: () =>
       void perform(async () => {
         await submit!();
         record(content);
-        if (phase === 'architect') navigate?.(event, '/architect/');
+        if (returnTo) open?.(returnTo);
       }, 'The file draft could not be submitted.'),
   });
 }
@@ -38,28 +37,18 @@ function fileSubmission(file: ReturnType<typeof useFileScope>, binding: WebComma
     detail: { value },
     revision,
     draft: content,
-    document,
   } = file;
   if (!route || !value || !revision || content === undefined) return;
-  const { id } = value.entry;
-  const draft = { id, revision, content };
-  let submit: (() => Promise<void>) | undefined;
-  if (content !== value.content) {
-    if (route.phase === 'architect') {
-      const invalid = !document && definitionIssues(route.kind, id, content).length;
-      if (!invalid && binding.saveArchitecture)
-        submit = () =>
-          binding.saveArchitecture!({
-            ...draft,
-            family: route.kind,
-            ...(document && { document: true }),
-          });
-    } else if (binding.saveGuide) {
-      const kind = route.kind === 'objectives' ? 'objectives' : undefined;
-      submit = () => binding.saveGuide!({ ...draft, kind });
-    }
-  }
-  return { content, phase: route.phase, submit };
+  const { view, workspace } = route;
+  return {
+    content,
+    command: workspace.command,
+    returnTo: view.returnToRun ? workspace.run.path : undefined,
+    submit:
+      content !== value.content
+        ? view.submission?.(binding, { id: value.entry.id, revision, content })
+        : undefined,
+  };
 }
 
 function SaveControls({
@@ -75,7 +64,7 @@ function SaveControls({
   pending: boolean;
   submitted: boolean;
   error: string;
-  submit: (event: MouseEvent<HTMLButtonElement>) => void;
+  submit: () => void;
 }) {
   return h(
     'div',

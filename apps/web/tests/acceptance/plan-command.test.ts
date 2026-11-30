@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { verifyDialogExpansion, verifyPendingAnswer } from '../fixtures/browser-dialog.js';
 import test from 'node:test';
 import type { Locator, Page, Route } from 'playwright';
 import { chooseOption } from '../fixtures/browser-select.js';
@@ -15,7 +16,6 @@ import {
 } from '../fixtures/plan-browser.js';
 
 export const suite = { owner: 'web-app', level: 'acceptance', tags: ['browser'] } as const;
-
 test('Plan keeps the question and its answer in the timeline and wraps its Markdown dialog', async (t) => {
   const { application, page } = await browserPage(t, undefined, {
     viewport: { width: 390, height: 660 },
@@ -79,7 +79,7 @@ async function answerTimelineQuestion(page: Page, trigger: Locator) {
   await dialog.getByRole('button', { name: 'Close' }).click();
   await page.getByRole('tab', { name: 'Timeline' }).click();
   await trigger.press('Enter');
-  await dialog.getByRole('button', { name: 'Send answer' }).press('Enter');
+  await verifyPendingAnswer(dialog, trigger, testAnswer);
   await dialog.waitFor({ state: 'hidden' });
   const summary = page.locator('.arc-run-card[data-run-role="human"] summary');
   await summary.filter({ hasText: 'Answered' }).waitFor();
@@ -207,11 +207,9 @@ test('Plan defaults to recommendations and reviews selected source-backed drafts
   const actions = await commandResponses(page, objectiveReviewFixture);
   await page.goto(application.url);
   await selectProject(page);
-  assert.equal(
-    await page.getByRole('checkbox', { name: 'Recommend objectives' }).isChecked(),
-    true,
-  );
   await assertPlanOptions(page);
+  const focus = '  Check the documented recovery path.  ';
+  await page.getByRole('textbox', { name: /Instruction/ }).fill(focus);
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await selectObjectiveSubset(page);
   const submitted = actions[0]!;
@@ -220,6 +218,7 @@ test('Plan defaults to recommendations and reviews selected source-backed drafts
     request: {
       command: 'task_plan',
       mode: 'recommend-objectives',
+      focus,
     },
   });
   assert.deepEqual(actions[1]?.body, {
@@ -275,7 +274,7 @@ test('an invalid objective edit keeps its review open and is retained when reope
   const review = page.getByRole('dialog', { name: 'Review objective recommendations' });
   const editor = await editObjectiveSource(review);
   await editor.fill('   ');
-  await review.getByRole('button', { name: 'Review revisions' }).click();
+  await review.getByRole('button', { name: 'Request changes' }).click();
   await review.getByRole('alert').getByText(diagnostic).waitFor();
   await review.getByRole('button', { name: 'Close' }).click();
   await open.click();
@@ -364,6 +363,7 @@ async function assertSingleReviewEntry(timeline: Locator) {
 
 async function assertObjectiveWording(dialog: Locator) {
   await verifyEarlierCitation(dialog);
+  await verifyDialogExpansion(dialog);
   const wording = dialog.getByRole('region', { name: 'Proposed objective' });
   await wording.getByRole('heading', { name: 'Recovery' }).waitFor();
   assert.equal(await wording.getByText('handbook/operations/recovery.adoc').count(), 0);
@@ -371,12 +371,12 @@ async function assertObjectiveWording(dialog: Locator) {
   await dialog.getByText('Supporting information', { exact: true }).click();
   await dialog.getByText('Practice recovery and measure downtime.').waitFor();
   const feedback = dialog.getByLabel('Feedback for a revised proposal');
-  const revisions = dialog.getByRole('button', { name: 'Review revisions' });
+  const revisions = dialog.getByRole('button', { name: 'Request changes' });
   assert.deepEqual(
     await dialog
-      .getByRole('button', { name: /^(Decline batch|Review revisions|Approve selected)$/ })
+      .getByRole('button', { name: /^(Decline|Request changes|Approve selected)$/ })
       .allTextContents(),
-    ['Decline batch', 'Review revisions', 'Approve selected'],
+    ['Decline', 'Request changes', 'Approve selected'],
   );
   assert.equal(await revisions.isEnabled(), false);
   await feedback.fill('Explain how the review is measured.');

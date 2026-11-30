@@ -2,6 +2,7 @@ import { EventEmitter, on } from 'node:events';
 import type { Data, DataScope } from '../../../packages/data/src/index.js';
 import type { TimelineChanges } from '../../../packages/coordination/src/index.js';
 import type { ProjectFeedEvent } from '../../../packages/foundation/src/project-events.js';
+import { workflowSelection } from '../../../packages/commands/src/browser.js';
 import { scopedEventStream } from './scoped-event-stream.js';
 
 type Source = { kind: ProjectFeedEvent; subscribe: TimelineChanges };
@@ -34,6 +35,23 @@ export async function projectFeed(
 export async function commandFrame(data: Data, scope: DataScope) {
   const result = await data.invoke(scope, 'workflow-requests', 'current', {});
   return 'event: command\ndata: ' + JSON.stringify(result) + '\n\n';
+}
+
+/** Open an independently versioned live stream for the caller's exact workflow receipt. */
+export function receiptStream(
+  data: Data,
+  scope: DataScope,
+  input: unknown,
+  request: Request,
+  changes: TimelineChanges,
+) {
+  const selection = workflowSelection.parse(input);
+  const subscribe: TimelineChanges = (project, signal) =>
+    changes(project, signal, { receipt: selection.id });
+  return scopedEventStream(request, scope, subscribe, async () => {
+    const result = await data.invoke(scope, 'workflow-requests', 'read', selection);
+    return 'event: receipt\ndata: ' + JSON.stringify(result) + '\n\n';
+  });
 }
 
 function mergeChanges(sources: Source[]): TimelineChanges {

@@ -5,6 +5,7 @@ import { decodeGitHubResponse, retryRead } from './read.js';
 import { GitHubCheckFailure, type ProviderCheck } from './check-failure.js';
 import { readGitHubChecks } from './github-checks.js';
 import { branchHeadArguments, observedBranchHead } from './repository-read.js';
+import { managedRepository } from './managed-checkout.js';
 import { GitHubIssueCreationFailure } from './issue-failure.js';
 import {
   confirmationChanged,
@@ -156,8 +157,17 @@ ${marker}`,
     return observedBranchHead(stdout, branch);
   }
 
+  /** Fetch an already observed immutable commit without changing the checkout or branch. */
+  async retainRevision(directory: string, revision: string) {
+    this.signal.throwIfAborted();
+    const remote = `https://github.com/${this.repository}.git`;
+    const token = (await this.environment()).GH_TOKEN;
+    await managedRepository({ directory, remote, token, revision });
+    this.signal.throwIfAborted();
+  }
+
   /** Verify the merge contains the reviewed tree and remains in the captured staging branch. */
-  async confirm(commit: string, tree: string, target: string) {
+  async confirm(commit: string, tree: string, target: string, parent?: string) {
     if (!/^[a-f0-9]{40}$/.test(commit)) throw new Error('Invalid GitHub merge identity');
     const entry = JSON.parse(
       await this.query(['api', `repos/${this.repository}/commits/${commit}`]),
@@ -171,6 +181,7 @@ ${marker}`,
     if (
       entry.sha !== commit ||
       entry.commit?.tree?.sha !== tree ||
+      (parent !== undefined && (entry.parents?.length !== 1 || entry.parents[0]?.sha !== parent)) ||
       !['identical', 'ahead'].includes(comparison.status)
     )
       throw new Error('GitHub staging does not contain the reviewed publication tree');
@@ -215,6 +226,7 @@ ${marker}`,
     state = 'OPEN',
     branch?: string,
     observe?: GitHubVerificationObserver,
+    beforeWait?: () => Promise<void>,
   ) {
     const pinned = { repository: this.repository, pr, head };
     const target = { base, state, branch };
@@ -227,6 +239,7 @@ ${marker}`,
       previous = attempt.snapshot;
       if (recordPolledChecks(evidence)) observe?.(evidence, 'pending');
       earlierChecks = evidence.earlierChecks;
+      await beforeWait?.();
       await setTimeout(5_000, undefined, { signal: this.signal });
     }
   }

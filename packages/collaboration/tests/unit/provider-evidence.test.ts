@@ -353,3 +353,23 @@ test('a failed pinned check carries the complete provider job log without trimmi
   });
   assert.deepEqual(scenario.calls.at(-1), ['api', 'repos/example/project/actions/jobs/42/logs']);
 });
+
+test('a staging guard can abandon stale verification before the next provider poll', async (t) => {
+  let polls = 0;
+  const scenario = new ProviderResults(t, (args) => {
+    if (args[1]?.endsWith('/pulls/99')) polls++;
+    const response = readyResponse(args);
+    return args[1] === 'graphql'
+      ? response.replace('"reviewDecision":null', '"reviewDecision":"REVIEW_REQUIRED"')
+      : response;
+  });
+  const stale = new Error('Staging advanced during provider verification');
+  const guard = async () => {
+    throw stale;
+  };
+  await assert.rejects(
+    scenario.provider.verify(pr, head, 'staging', 'OPEN', undefined, undefined, guard),
+    (error) => error === stale,
+  );
+  assert.equal(polls, 1);
+});

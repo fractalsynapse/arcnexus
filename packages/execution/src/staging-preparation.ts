@@ -1,0 +1,156 @@
+import type { Architecture, Capture } from '../../architecture/src/index.js';
+import { mergeCheckpoint } from './prepared-recovery.js';
+import { stagingRepair } from './staging-repair.js';
+import { validateRetainedWork } from './architecture-adoption.js';
+import { requiresArchitectureApproval } from './edits.js';
+import { git, gitChangedPaths } from './git.js';
+import type { HostTask } from './index.js';
+import { checkFailureSignature, verifyActivity } from './steward-check.js';
+
+interface StagingPreparation {
+  expected: string;
+  revision: string;
+}
+
+/** Reconcile the exact candidate and issue branch against the latest observed staging. */
+export async function refreshPreparedStaging(
+  task: HostTask,
+  architecture: Architecture,
+  change: StagingPreparation,
+  signal: AbortSignal,
+) {
+  if (!task.journal.parallelPublication || !task.issue || !task.worktree)
+    throw new Error('Preparation requires a retained hosted task workspace and its issue');
+  if (change.revision === task.config.capture.source.revision) return;
+  if (change.expected !== task.config.capture.source.revision)
+    throw new Error('The retained staging refresh does not match this candidate');
+  const capture = await compatibleStaging(task, architecture, change.revision, signal);
+  if ((await task.provider(signal).remoteHead(task.config.base)) !== change.revision)
+    throw new Error('Observe the new staging head before retrying candidate preparation');
+  const parent = git(task.worktree, 'rev-parse', 'HEAD');
+  const tree = mergeCheckpoint(task, change.expected, parent, change.revision);
+  task.note({ stagingPreparation: { ...change, preview: { parent, tree } } });
+  task.cleanup();
+  task.capture = task.config.capture = capture;
+  await task.setupWorkspace(task.issue, signal);
+}
+
+/** Reapply a durable preparation intent after interruption without changing the admission identity. */
+export async function restorePreparedStaging(
+  task: HostTask,
+  architecture: Architecture,
+  signal: AbortSignal,
+) {
+  if (!task.journal.parallelPublication) return;
+  const history = task.observations<{
+    stagingPreparation?: StagingPreparation;
+    baseRevision?: string;
+  }>();
+  const preparation = history.findLast((event) => event.stagingPreparation)?.stagingPreparation;
+  if (!preparation) return;
+  const secured = history.findLast((event) => event.baseRevision)?.baseRevision;
+  const { revision } = preparation;
+  if (revision === task.config.capture.source.revision) return;
+  if (
+    secured !== revision &&
+    (await task.provider(signal).remoteHead(task.config.base)) !== revision
+  )
+    return;
+  const capture = await compatibleStaging(task, architecture, revision, signal);
+  task.capture = task.config.capture = capture;
+}
+
+/** Refuse changed authority and fetch only the immutable staging observation. */
+async function compatibleStaging(
+  task: HostTask,
+  architecture: Architecture,
+  revision: string,
+  signal: AbortSignal,
+) {
+  if (!/^[a-f0-9]{40}$/.test(revision)) throw new Error('Invalid observed staging revision');
+  const before = task.config.capture;
+  const { root } = before.source;
+  try {
+    git(root, 'cat-file', '-e', `${revision}^{commit}`);
+  } catch {
+    await task.provider(signal).retainRevision(root, revision);
+  }
+  requireDescendant(before, before.source.revision, revision);
+  const next = architecture.capture(root, revision);
+  const protectedPath = gitChangedPaths(root, before.source.revision, revision).find(
+    (path) =>
+      requiresArchitectureApproval(before, path) || requiresArchitectureApproval(next, path),
+  );
+  if (protectedPath)
+    throw new Error(`Reconcile the changed staging authority before retrying: ${protectedPath}`);
+  validateRetainedWork(task, next);
+  return next;
+}
+
+/** Refuse a staging rewrite rather than inheriting a different engineering history. */
+function requireDescendant(capture: Capture, basedOn: string, revision: string) {
+  if (git(capture.source.root, 'merge-base', basedOn, revision) !== basedOn)
+    throw new Error(
+      'The observed staging head does not descend from the retained engineering base',
+    );
+}
+
+/** Refresh configured steward verification before assembling the rebased candidate for independent review. */
+export async function verifyPreparedStaging(task: HostTask, signal: AbortSignal) {
+  if (!task.journal.parallelPublication || !task.worktree) return;
+  const history = task.observations<{
+    stagingPreparation?: StagingPreparation;
+    stagingPreparationVerified?: { revision: string; tree: string };
+  }>();
+  const revision = history.findLast((event) => event.stagingPreparation)?.stagingPreparation
+    ?.revision;
+  if (!revision || revision !== task.capture.source.revision) return;
+  const tree = git(task.worktree, 'rev-parse', 'HEAD^{tree}');
+  const verified = history.findLast(
+    (event) => event.stagingPreparationVerified,
+  )?.stagingPreparationVerified;
+  if (verified?.revision === revision && verified.tree === tree) return;
+  await verifyCompletedActivities(task, revision, tree, signal);
+  task.note({ stagingPreparationVerified: { revision, tree } });
+}
+
+/** Reuse the captured operations and expectations of completed activities without replaying agent work. */
+async function verifyCompletedActivities(
+  task: HostTask,
+  revision: string,
+  tree: string,
+  signal: AbortSignal,
+) {
+  const scopes = completedScopes(task);
+  for (const scope of scopes.values()) {
+    const failure = await verifyActivity(task, scope, signal);
+    if (failure)
+      throw stagingRepair(
+        task,
+        JSON.stringify([revision, tree, scope, failure.id, checkFailureSignature(failure.log)]),
+        [
+          {
+            ...scope,
+            reason: `Recheck ${scope.owner}/${scope.activity} against moved staging: ${failure.id} failed`,
+          },
+        ],
+        [failure.log],
+      );
+  }
+}
+
+/** Select every captured owner and step whose milestone already completed. */
+function completedScopes(task: HostTask) {
+  const history = task.history();
+  const plan = history.findLast((event) => 'plan' in event)?.plan;
+  const position = history.findLast((event) => 'position' in event)?.position;
+  const scopes = new Map<string, { owner: string; activity: string }>();
+  for (const milestone of plan?.milestones.slice(0, position?.completed ?? 0) ?? [])
+    for (const step of milestone.steps)
+      if (!step.inapplicable && step.activity !== 'release')
+        scopes.set(JSON.stringify([milestone.owner, step.activity]), {
+          owner: milestone.owner,
+          activity: step.activity,
+        });
+  return scopes;
+}

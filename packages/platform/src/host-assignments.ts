@@ -19,8 +19,10 @@ export function hostAssignments(
       while (!signal.aborted) {
         for (const { id, remote } of await catalog.list(binding.operator)) {
           if (!remotes.has(remote)) continue;
-          const assignment = await requests.loadAssignment(remote);
-          if (!signal.aborted && assignment) yield { project: id, ...assignment };
+          for (const assignment of await requests.loadAssignments(remote)) {
+            if (signal.aborted) return;
+            yield { project: id, ...assignment };
+          }
         }
         if ((await notices.next()).done) break;
       }

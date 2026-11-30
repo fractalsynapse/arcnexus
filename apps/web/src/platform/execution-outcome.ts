@@ -3,6 +3,7 @@ import { MarkdownView, RunOutcome, type EvidenceItem } from '../../../../package
 import type { VerificationProgress } from '../../../../packages/coordination/src/execution-verification.js';
 import type { ModelResponseReference } from '../../../../packages/coordination/src/execution-resources.js';
 import type { TaskOutcome } from '../../../../packages/workflow/src/services.js';
+import type { EvidenceStep } from './agent-run-source.js';
 import { useExecution } from './execution-scope.js';
 import { OutcomeLinks } from './outcome-links.js';
 import { AgentOutcomes } from './agent-outcomes.js';
@@ -20,6 +21,10 @@ export interface RecordedOutcome {
     reason?: string;
     commit?: string;
   } | null;
+}
+
+export function deliveredRevision(value?: RecordedOutcome) {
+  return value?.outcome?.kind === 'merged' ? value.outcome.commit : undefined;
 }
 
 const outcomes = {
@@ -42,14 +47,14 @@ export function ExecutionOutcome({
   remote?: string;
   planned: string;
 }>) {
-  const { phase } = useExecution();
+  const { source } = useExecution();
   const { active, outcome, verificationProgress } = value;
   return h(
     RunOutcome,
     {
       status: outcomeStatus(active, outcome?.kind, planned, verificationProgress),
       references: h(OutcomeLinks, { value, remote }),
-      evidence: evidenceItems(phase, verificationProgress, outcome?.kind),
+      evidence: evidenceItems(source.evidence, verificationProgress, outcome?.kind),
     },
     outcome?.reason && h(MarkdownView, { content: outcome.reason, message: true }),
     h(AgentOutcomes, { responses: value.agentResponses }),
@@ -71,16 +76,10 @@ function outcomeStatus(
 }
 
 function evidenceItems(
-  phase: string,
+  steps: readonly EvidenceStep[],
   progress?: VerificationProgress,
   kind?: TaskOutcome['kind'],
 ): EvidenceItem[] {
-  const steps: readonly (readonly [keyof VerificationProgress, string])[] = [
-    ['approval', phase === 'architect' ? 'Architecture batch' : 'Objective review'],
-    phase === 'architect' ? ['ownership', 'Ownership check'] : ['checks', 'Candidate checks'],
-    ['review', 'Independent review'],
-    ['staging', 'Staging verification'],
-  ];
   return steps.map(([key, label]) => ({
     label,
     ...(progress?.[key] ?? historicalStep(key, kind)),

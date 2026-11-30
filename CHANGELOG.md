@@ -4,6 +4,8 @@
 
 ### Added
 
+- Admit independent hosted task goals in the same project with separate Host claims, execution workspaces, and receipt controls (#770).
+
 - Share a nested Timeline, handoff Flow, JSONL Audit export, and rooted Folder tree across Plan and Architect (#770).
 
 - Open a standard's linked Markdown in Architect File and submit exact edits through the owning steward's approval and delivery flow (#703).
@@ -51,6 +53,14 @@
 - Let isolated gateways obtain repository-scoped read tokens from a GitHub App and provision HTTPS checkouts with the system CA bundle (#706).
 
 ### Changed
+
+- Register Plan, Architect, and Run launch behavior through Cordis feature contributions (#770).
+
+- Give selected Plan and Architect runs stable links and keep file navigation and live controls scoped to the selected run. Ignore late navigation and superseded command receipts (#770).
+
+- Share proposal dialogs, retained drafts, feedback, approval controls, and submission handling across Plan and Architect (#770).
+
+- Configure Plan and Architect from shared agent-run and file workspaces, with reusable file viewers, reviews, and launch options (#770).
 
 - Roll up substantive agent outcomes below Plan and Architect verification evidence. Open a readable result with recorded changes, checks, or review criteria and the original reply. Keep questions, handoffs, and retries in the timeline (#770).
 

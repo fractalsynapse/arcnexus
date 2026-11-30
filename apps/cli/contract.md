@@ -77,7 +77,9 @@ through the existing activity mappings. Assembled-candidate checks remain requir
 for changes. A completed mapping or an already recorded objective may exit 0
 without a new staging merge. Missing project setup is reported as a prerequisite.
 Exit 1 represents a failed or blocked run, exit 2 invalid or unavailable input,
-and exit 130 cancellation. Refuse a second active task in the same project.
+and exit 130 cancellation. Standalone admission refuses a second active task
+in the same project. Connected execution follows the hosted admission policy
+and requires an exact receipt for each operation on an admitted task.
 `arcnexus architecture check-ownership` is an available command with the separate
 read-only audit output and exit meanings defined below. Other verbs, option modes
 and launch surfaces are reserved for later qualification.
@@ -182,7 +184,7 @@ cannot establish delivery of this candidate's CLI.
 | --- | --- |
 | GW-1 | A task launched from a nested directory resolves the project, shows progress and exits 0 only after verified staging integration. |
 | GW-2 | Bare `task run` evaluates the goal inventory sequentially, reporting each result. Owner-free goals may complete with revision-applicable Director evidence or a verified merge, without a preplanning owner test. A missing or invalid inventory, empty explicit goal, or second positional is exit 2 without admitting a task. |
-| GW-3 | `task run` while another goal holds the lane is exit 2 naming the active goal; no queue row is created. |
+| GW-3 | Standalone `task run` while another goal holds the lane is exit 2 naming the active goal; no queue row is created. A connected invocation uses the hosted Coordination policy. An answer, cancellation or reconnect names the exact receipt. |
 | GW-5 | Stopping through foreground SIGINT retains checked edits, the branch and evidence. Execution removes its worktree after preservation. A later invocation observes any uncertain effect before acting. |
 | GW-6 | An unanswered human-only question results in exit 1 with a question and evidence reference. |
 | GW-7 | `SIGINT` during execution exits 130 with retained evidence and no orphaned process. |

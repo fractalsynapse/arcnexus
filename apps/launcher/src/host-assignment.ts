@@ -8,7 +8,7 @@ const local = z
 const revision = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/);
 const base = { approvedImage: imageDigest, base: imageDigest };
 
-export const hostAssignmentSchema = z.strictObject({
+const host = z.strictObject({
   project: z.uuid(),
   remote: z.string().regex(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\.git$/),
   revision,
@@ -45,10 +45,37 @@ export const hostAssignmentSchema = z.strictObject({
   ]),
 });
 
+/** A remote notice can identify a receipt, but cannot supply local runtime configuration. */
+export const hostNoticeSchema = host
+  .pick({ project: true, revision: true })
+  .extend({
+    id: z.uuid().optional(),
+    state: z.enum(['queued', 'running']).optional(),
+    parallel: z.boolean().optional(),
+  })
+  .refine(({ id, parallel }) => parallel === undefined || id !== undefined);
+
+export type HostNotice = z.output<typeof hostNoticeSchema>;
+
+export const hostAssignmentSchema = host
+  .extend({
+    request: z.uuid().optional(),
+    parallel: z.boolean().optional(),
+  })
+  .refine(
+    ({ request, parallel, seedCredentials }) =>
+      !parallel || (request !== undefined && seedCredentials === undefined),
+  );
+
 export type HostAssignment = z.output<typeof hostAssignmentSchema>;
 
+const configuredHost = host.extend({ parallelCredentials: z.array(local).optional() });
+
 /** Trust a project and staging branch once, then resolve each assignment to an exact revision. */
-export const stagedHostSchema = hostAssignmentSchema.omit({ revision: true }).extend({
+export const stagedHostSchema = configuredHost.omit({ revision: true }).extend({
   source: local,
   stagingBranch: z.string().min(1),
 });
+
+export const configuredHostSchema = z.union([configuredHost, stagedHostSchema]);
+export type ConfiguredHost = z.output<typeof configuredHostSchema>;

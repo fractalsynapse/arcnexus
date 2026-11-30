@@ -36,13 +36,14 @@ export async function reconcileHosted(
   database: Client,
   project: string,
   confirmStopped: (owner: string) => boolean | Promise<boolean>,
+  request?: string,
 ) {
   const current = await database.query<{ id: string; lease: string | null }>(
     `SELECT id,lease FROM ${store}.runs
      WHERE project=$1 AND active=1 AND parent_id IS NULL
-       AND NOT documentation_only
+       AND NOT documentation_only AND request_id IS NOT DISTINCT FROM $2::uuid
        AND EXISTS (SELECT 1 FROM ${store}.hosted_projects WHERE project=$1)`,
-    [project],
+    [project, request ?? null],
   );
   const run = current.rows[0];
   if (!run?.lease || !(await confirmStopped(worker(run.lease)))) return false;

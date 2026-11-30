@@ -5,6 +5,7 @@ import { journalChanges } from './journal-changes.js';
 export type TimelineChanges = (
   scope: DataScope,
   signal: AbortSignal,
+  selection?: { execution?: string; receipt?: string },
 ) => Promise<AsyncIterator<unknown>>;
 
 /** Use the same verified project resolution for read and change observation. */

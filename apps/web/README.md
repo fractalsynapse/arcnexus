@@ -32,6 +32,35 @@ For browser acceptance, install Chromium with
 through `ARC_CHROMIUM_PATH`. It exercises the built local entry and uses
 the same composition with a controlled binding for command interaction.
 
+## Shared agent workspaces
+
+Plan and Architect use the same workspace registration for Information, Context,
+run selection, event views, metrics, outcomes, and the file explorer.
+Their feature plugins supply the run's history source, inspection preview,
+verification steps, and review adapters. Each feature contributes its hosted
+launch request, command options and timeline gate routing through Cordis. The
+shared transport reads those registrations, and a disposed feature withdraws
+its launch and options. File saves use the existing Commands request through
+the same transport, with each file family providing its own request builder.
+
+A run link pins the project and execution from the feature's collection. The
+Latest run choice follows the current execution. An explicit selection survives
+reloads, new commands and navigation through captured files. Live status and
+gate actions apply only when the receipt matches the displayed execution.
+The hosted adapter follows one current receipt and one journal notification
+stream per project under the [Coordination writer contract](../../packages/coordination/contract.md).
+
+Plan and Architect share the expandable proposal review, retained drafts,
+feedback, decision controls, and submission lifecycle. Their adapters provide
+the proposal content and encode each decision for its own recorded gate.
+
+A file workspace takes its families and file views from that feature's
+configuration. Each view supplies its resource, content format, and optional
+editor and submission behavior. The shared file workspace owns version
+selection, draft state, links, metadata presentation, and Changes. Use the
+same registrations for additional agent workspaces to keep the same panel
+and file behavior.
+
 ## Platform setup design preview
 
 From the repository root, run `npm run build`, then run

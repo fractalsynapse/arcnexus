@@ -12,6 +12,17 @@ accepted final tree. Checkpoint availability confers no integration authority. O
 verified head when authorized and returns the merge identity. Store that result once.
 Use milestone attribution from the single worktree instead of steward branches.
 
+Coordinate the staging effect through the repository-scoped fenced integration
+lease. Reobserve the PR head and the verified staging target inside that
+boundary. Merge only through a provider operation that guarantees both
+identities at integration time, or a protected serial integration mechanism
+with equivalent guarantees. If either identity changed or the provider cannot
+establish the guarantee, retain a named hold or return stale evidence for
+accountable repair. Release the integration lease while awaiting unrelated
+checks or human action. Reconcile uncertain in-flight effects before another
+holder can integrate. A rebased or rebuilt candidate follows fresh affected
+verification, independent acceptance and the original issue and PR before retry.
+
 A pending check or review leaves the delivery pending. An unavailable external
 prerequisite is a named hold. It is distinct from approval of objectives, goals or
 architecture and cannot authorize an effect. Inspect provider state after an
@@ -44,6 +55,7 @@ before creating another. Ordinary staging retries require no new human approval.
 | DE-15 | The delivery record holds ids and digests only; no Git object content is duplicated into the store, and the store survives a repository garbage collection unchanged. |
 | DE-16 | Two sequential owners retain attribution in one candidate and one PR, without allocating branches per steward. |
 | DE-17 | Uncertain publication is reconciled before retry. A publication-discovered engineering defect returns for accountable repair, then refreshed affected checks and independent review. The existing issue and PR are reused without editing a candidate during publication. |
+| DE-18 | Two candidates prepared from the same staging head cannot both publish against that head. After the first integrates, the second retains its issue and PR and must present refreshed affected checks and an applicable independent verdict for the new staging target. A lost merge response creates no duplicate effect. |
 
 ## Deferred
 

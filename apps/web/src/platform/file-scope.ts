@@ -1,19 +1,21 @@
-import { createContext, createElement as h, useContext, useEffect, useState } from 'react';
+import { createContext, createElement as h, useContext, useState } from 'react';
 import type { PropsWithChildren } from 'react';
 import { useWorkspaceRoute } from '../../../../packages/ui/src/index.js';
 import { capturedVersion, useFileRevisions } from './file-revisions.js';
-import { fileRoute, type GuideFile } from './guide.js';
-import { usePlatformSession, type Project } from './session.js';
-import { useBrowserPlatform } from './browser-platform.js';
+import { fileRoute, type FileWorkspaceOptions, type GuideFile } from './guide.js';
+import type { Project } from './session.js';
+import { useLinkedProject } from './linked-project.js';
 import { useResource } from './resource.js';
-import { standardDocumentsResource } from '../../../../packages/architecture/src/file-draft.js';
 import { draftContent, type GuideFields } from './goal-content.js';
 
 const fileScope = createContext<ReturnType<typeof useFileState> | undefined>(undefined);
 
 /** Keep the file's capture, selected revision and unsaved draft shared across its panels. */
-export function FileScope({ children }: PropsWithChildren) {
-  const file = useFileState();
+export function FileScope({
+  children,
+  workspace,
+}: PropsWithChildren<{ workspace: FileWorkspaceOptions }>) {
+  const file = useFileState(workspace);
   return h(fileScope.Provider, { value: file }, children);
 }
 
@@ -23,8 +25,8 @@ export function useFileScope() {
   return file;
 }
 
-function useFileState() {
-  const source = useFileCapture();
+function useFileState(workspace: FileWorkspaceOptions) {
+  const source = useFileCapture(workspace);
   const { base, pinned, project, route, document, definitionRevision, revisions, revisionPending } =
     source;
   const initial = (!document && definitionRevision) || revisions.initial;
@@ -39,29 +41,33 @@ function useFileState() {
     ...state,
     ...selected,
     canEdit:
+      !!route?.view.submission &&
       !revisionPending &&
       !state.version &&
       selected.revision === project?.revision &&
-      (!document || selected.detail.value?.entry.editable === true),
+      (!route?.view.editable ||
+        (!!selected.detail.value && route.view.editable(selected.detail.value.entry))),
     draft:
       content === undefined
         ? undefined
-        : route?.phase === 'architect' && !document
+        : route?.view.format !== 'markdown'
           ? (state.body ?? content)
           : draftContent(content, state.body, state.fields),
   };
 }
 
 /** Resolve the route's pinned source before loading a file or its revisions. */
-function useFileCapture() {
+function useFileCapture(workspace: FileWorkspaceOptions) {
   const { path } = useWorkspaceRoute();
-  const route = fileRoute(path);
-  const { project, revisionPending } = useLinkedProject(path, route?.project);
+  const route = fileRoute(workspace, path);
+  const session = useLinkedProject(path, route?.project);
+  const project =
+    route?.project && route.project !== session.project?.id ? undefined : session.project;
+  const { revisionPending } = session;
   const address = fileAddress(route, project);
   const pinned = route?.revision ?? project?.revision;
-  const architecture = route?.phase === 'architect' ? route : undefined;
-  const document = !!architecture?.document;
-  const definitionRevision = architecture?.definitionRevision;
+  const document = route?.document ?? false;
+  const definitionRevision = route?.definitionRevision;
   const revisions = useFileRevisions(
     address.base,
     pinned,
@@ -100,32 +106,6 @@ function useFileDetail(
   };
 }
 
-/** Reopen a pinned file in its verified catalog project before reading or editing it. */
-function useLinkedProject(path: string, id?: string) {
-  const { gateway, session } = useBrowserPlatform();
-  const { project, revisionPending } = usePlatformSession();
-  useEffect(() => {
-    const initial = session.getSnapshot().project?.id;
-    if (!id || initial === id) return;
-    const controller = new AbortController();
-    void gateway
-      .read<Project>('/projects/' + encodeURIComponent(id), { signal: controller.signal })
-      .then(
-        (record) => {
-          if (
-            !controller.signal.aborted &&
-            initial === session.getSnapshot().project?.id &&
-            record.id === id
-          )
-            session.select(record);
-        },
-        () => {},
-      );
-    return () => controller.abort();
-  }, [gateway, session, path, id]);
-  return { project: id && id !== project?.id ? undefined : project, revisionPending };
-}
-
 function useFileDraft(identity: string, initial: string) {
   const fresh = (version = initial) => ({
     identity,
@@ -149,13 +129,9 @@ function useFileDraft(identity: string, initial: string) {
   };
 }
 
-function fileAddress(
-  route: ReturnType<typeof fileRoute>,
-  project: ReturnType<typeof usePlatformSession>['project'],
-) {
+function fileAddress(route: ReturnType<typeof fileRoute>, project?: Project) {
   if (!route || !project) return {};
-  const resource =
-    route.phase === 'architect' && route.document ? standardDocumentsResource : route.kind;
+  const { resource } = route.view;
   const collection = '/projects/' + encodeURIComponent(project.id) + '/' + resource;
   const base = collection + '/' + encodeURIComponent(route.id);
   return { collection, base };

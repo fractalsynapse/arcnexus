@@ -1,50 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { publish, type Publication } from '../../src/index.js';
+import { publish } from '../../src/index.js';
 import type { GitHubPullObservation, PublishedPull } from '../../../collaboration/src/index.js';
 
+import { accepted, fixture, url } from '../fixtures/publication-calls.js';
+
 export const suite = { owner: 'delivery', level: 'unit', tags: ['regression'] } as const;
-
-const accepted: Publication = {
-  target: 'staging',
-  branch: '10-task',
-  head: 'accepted-head',
-  issue: '10',
-  candidate: 'tree',
-  parent: 'reviewed-base',
-};
-const url = 'https://github.com/example/target/pull/20';
-
-/** Record the exact provider calls without access to live GitHub. */
-function fixture(pull?: PublishedPull, remoteBranch?: string) {
-  const calls: string[] = [];
-  const effect =
-    <T>(name: string, output: T) =>
-    async () => {
-      calls.push(name);
-      return output;
-    };
-  const provider = {
-    publication: effect('observe PR', pull),
-    async remoteHead(branch: string) {
-      calls.push(`observe ${branch}`);
-      return branch === 'staging' ? accepted.parent : remoteBranch;
-    },
-    push: effect('push', undefined),
-    pull: effect('open', url),
-    verify: effect('verify', undefined),
-    merge: effect('merge', 'integrated'),
-    confirm: effect('confirm', undefined),
-  };
-  return {
-    calls,
-    provider,
-    worktree: '/fixture/worktree',
-    goal: 'Deliver the goal',
-    validateLocal: () => calls.push('validate'),
-    record() {},
-  };
-}
 
 test('DE-5: a missing push is attempted only after remote absence is observed', async () => {
   const actions = fixture();

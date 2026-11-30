@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Route } from 'playwright';
+import type { Page, Route } from 'playwright';
 import { chooseOption, openSelect } from '../fixtures/browser-select.js';
 import { browserPage, fixtureGoal, project, responses } from '../fixtures/plan-browser.js';
 
@@ -29,11 +29,24 @@ test('latest Plan and Architect explorers open editable current files for every 
       await chooseOption(page, 'File type', type);
       await page.getByRole('link', { name: 'current-file', exact: true }).click();
       assert.equal(new URL(page.url()).searchParams.has('revision'), false);
+      await verifyCommonFilePanels(page);
       await page.getByRole('checkbox', { name: 'Edit', exact: true }).check();
       assert.equal(await page.getByLabel('File revision').textContent(), 'Latest revision');
     }
   }
 });
+
+async function verifyCommonFilePanels(page: Page) {
+  const information = page.getByRole('region', { name: 'File information' });
+  await information
+    .locator('dt')
+    .filter({ hasText: /^Name$/ })
+    .waitFor();
+  assert.equal(await information.getByRole('textbox', { name: 'Name' }).count(), 0);
+  await page.getByRole('region', { name: 'Content', exact: true }).waitFor();
+  const changes = page.getByRole('region', { name: 'Changes', exact: true });
+  await changes.getByLabel('Changes for current-file.md').waitFor();
+}
 
 test('historical explorers retain exact links and keep deleted files read-only', async (t) => {
   const { application, page } = await browserPage(t);

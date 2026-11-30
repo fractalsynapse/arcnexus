@@ -22,3 +22,12 @@ export async function readServerEvents(
     reader.releaseLock();
   }
 }
+
+/** Decode the named, single-line JSON frames emitted by the ArcNexus gateway. */
+export function serverEvent(frame: string) {
+  return {
+    name: /^event: (.+)$/m.exec(frame)?.[1],
+    data: /^data: (.+)$/m.exec(frame)?.[1],
+    id: /^id: (.+)$/m.exec(frame)?.[1],
+  };
+}

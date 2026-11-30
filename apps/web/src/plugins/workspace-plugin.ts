@@ -3,10 +3,25 @@ import { createElement as h } from 'react';
 import type { Workspace } from '../../../../packages/ui/src/index.js';
 import { RefineButton } from '../refine-button.js';
 
+function agentRoute(operation: 'plan' | 'architect' | 'run', label: string) {
+  return {
+    path: '/' + operation + '/',
+    label,
+    defaultColumns: 2,
+    defaultOperation: operation,
+  } as const;
+}
+
+export const agentRoutes = {
+  plan: agentRoute('plan', 'Plan'),
+  architect: agentRoute('architect', 'Architect'),
+  run: agentRoute('run', 'Run'),
+};
+
 const workspaces = [
-  { path: '/plan/', label: 'Plan', defaultColumns: 2 },
-  { path: '/architect/', label: 'Architect', defaultColumns: 2, defaultOperation: 'architect' },
-  { path: '/run/', label: 'Run' },
+  agentRoutes.plan,
+  agentRoutes.architect,
+  agentRoutes.run,
   { path: '/release/', label: 'Release' },
 ] satisfies Workspace[];
 

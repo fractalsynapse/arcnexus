@@ -1,13 +1,10 @@
-import { createElement as h, Fragment, useState, type ChangeEvent } from 'react';
+import { createElement as h, useState, type ComponentProps, type ReactElement } from 'react';
 import {
   CheckboxField,
-  Disclosure,
-  GrowingTextarea,
-  MarkdownEditor,
-  YamlEditor,
-  YamlView,
+  FileContentEditor,
+  FileContentView,
+  fileFormat,
 } from '../../../../packages/ui/src/index.js';
-import { splitMarkdown } from '../../../../packages/foundation/src/markdown-document.js';
 import { catalogRoot } from '../../../../packages/architecture/src/catalog-paths.js';
 import { architectureFamily } from '../../../../packages/architecture/src/file-draft.js';
 import { definitionIssues } from '../../../../packages/architecture/src/catalog-schema.js';
@@ -22,16 +19,10 @@ export function ArchitectureFilePreview({
   path: string;
   content: string;
   write?: (content: string) => void;
-}) {
-  if (/\.ya?ml$/i.test(path)) return h(YamlReviewContent, { path, content, write });
-  if (/\.md$/i.test(path)) return markdownContent(content, write);
-  return h(GrowingTextarea, {
-    className: 'arc-architecture-textarea',
-    'aria-label': 'File contents',
-    value: content,
-    readOnly: !write,
-    onChange: (event: ChangeEvent<HTMLTextAreaElement>) => write?.(event.currentTarget.value),
-  });
+}): ReactElement {
+  const format = fileFormat(path);
+  if (format === 'yaml') return h(YamlReviewContent, { path, content, write });
+  return h(FileContentEditor, { path, content, write, format, markdown: { showMetadata: true } });
 }
 
 /** Browse the standard YAML tree before entering the existing draft editor. */
@@ -39,7 +30,7 @@ function YamlReviewContent({
   path,
   content,
   write,
-}: Parameters<typeof ArchitectureFilePreview>[0]) {
+}: Pick<ComponentProps<typeof FileContentEditor>, 'path' | 'content' | 'write'>) {
   const [editing, edit] = useState(false);
   const definition = proposedDefinition(path);
   return h(
@@ -49,8 +40,8 @@ function YamlReviewContent({
     editing && write
       ? definition
         ? h(ArchitectureYamlEditor, { ...definition, content, write })
-        : h(YamlEditor, { content, change: write })
-      : h(YamlView, { content }),
+        : h(FileContentEditor, { path, content, write, format: 'yaml' })
+      : h(FileContentView, { path, content }),
   );
 }
 
@@ -66,15 +57,4 @@ function proposedDefinition(path: string) {
   if (extra !== undefined || !filename?.endsWith('.yaml')) return;
   const family = architectureFamily.safeParse(group);
   if (family.success) return { family: family.data, id: filename.slice(0, -'.yaml'.length) };
-}
-
-function markdownContent(content: string, write?: (content: string) => void) {
-  const { body, metadata, frontmatter } = splitMarkdown(content);
-  return h(
-    Fragment,
-    null,
-    metadata &&
-      h(Disclosure, { label: 'File metadata', children: h(YamlView, { content: metadata }) }),
-    h(MarkdownEditor, { body, edit: write && ((text: string) => write(frontmatter + text)) }),
-  );
 }

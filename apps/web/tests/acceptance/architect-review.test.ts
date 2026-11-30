@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { verifyDialogExpansion } from '../fixtures/browser-dialog.js';
 import test from 'node:test';
 import type { Locator, Page } from 'playwright';
 import { observationFeed } from '../fixtures/observation-feed.js';
@@ -66,7 +67,7 @@ async function verifyPurposeLink(dialog: Locator) {
 async function verifyReviewDraft(page: Page, dialog: Locator, trigger: Locator) {
   const feedback = dialog.getByLabel('Feedback for a revised proposal');
   await feedback.fill('Check the existing run first.');
-  await verifyProposalExpansion(page, dialog);
+  await verifyProposalExpansion(dialog);
   assert.equal(await feedback.inputValue(), 'Check the existing run first.');
   await dialog.getByRole('button', { name: 'Close' }).click();
   await trigger.click();
@@ -99,7 +100,7 @@ test('Architect keeps the answered review in the timeline after recovering deliv
   await log.getByRole('button', { name: 'View architecture proposal' }).click();
   const dialog = page.getByRole('dialog', { name: architectureReviewLabel });
   await dialog.getByRole('tab', { name: 'Changes (15)', exact: true }).waitFor();
-  await verifyProposalExpansion(page, dialog);
+  await verifyProposalExpansion(dialog);
   await verifyFileViews(dialog);
   assert.equal(await dialog.getByRole('button', { name: 'Approve batch' }).count(), 0);
 });
@@ -183,22 +184,14 @@ async function verifyYamlContent(full: Locator) {
   assert.equal(await full.getByRole('button', { name: 'View source' }).count(), 1);
 }
 
-async function verifyProposalExpansion(page: Page, dialog: Locator) {
+async function verifyProposalExpansion(dialog: Locator) {
   await dialog.getByRole('tab', { name: 'Changes (15)', exact: true }).click();
   await dialog.getByRole('tab', { name: 'Diff', exact: true }).click();
   const file = dialog.getByRole('button', { name: /service-14\.yaml/ });
   const diff = dialog.getByLabel(/Changes for .*service-14\.yaml/);
   await file.click();
-  const original = await dialog.boundingBox();
   await diff.waitFor();
-  const expand = dialog.getByRole('button', { name: 'Expand dialog', exact: true });
-  assert.equal(await expand.count(), 1, 'Proposal has the shared expansion control');
-  await expand.click();
-  const { width, height } = page.viewportSize()!;
-  assert.deepEqual(await dialog.boundingBox(), { x: 0, y: 0, width, height });
-  assert.equal(await file.getAttribute('aria-pressed'), 'true');
-  await dialog.getByRole('button', { name: 'Collapse dialog', exact: true }).click();
-  assert.equal((await dialog.boundingBox())!.width, original!.width);
+  await verifyDialogExpansion(dialog);
   assert.equal(await file.getAttribute('aria-pressed'), 'true');
 }
 

@@ -37,7 +37,7 @@ export type {
   WorkflowServices,
 } from './services.js';
 export type { StandingGoal } from '../../planner/src/inventory.js';
-export { ClarificationRequired, selfLinkedSupplier } from './services.js';
+export { ClarificationRequired, StagingRepairRequired, selfLinkedSupplier } from './services.js';
 export { localRepairIndex, localRepairTargets } from './activity-repair.js';
 
 declare module 'cordis' {
