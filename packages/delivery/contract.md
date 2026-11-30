@@ -7,9 +7,12 @@ Stage: **locked**. See the [registry](../../docs/interface/registry.yaml) for au
 Consume one assembled candidate, its retained engineering base and the accepting
 verification verdict. Match candidate digest and scope before performing an effect.
 Execution may commit and push checked intermediate checkpoints to the issue branch
-through Collaboration. Delivery opens one staging pull request for the independently
-accepted final tree. Checkpoint availability confers no integration authority. Observe CI and configured review. The provider merges the
-verified head when authorized and returns the merge identity. Store that result once.
+through Collaboration. Delivery opens one staging pull request for the
+independently accepted final tree, or binds the existing staging pull request
+authorized by the exact Execution contributor import receipt and the verified
+linked issue. Checkpoint availability confers no integration authority.
+Observe CI and configured review. The provider merges the verified head when
+authorized and returns the merge identity. Store that result once.
 Use milestone attribution from the single worktree instead of steward branches.
 
 Coordinate the staging effect through the repository-scoped fenced integration
@@ -35,8 +38,16 @@ provider before retrying through the same path. When publication reveals an
 engineering defect, return the actual failure to Workflow for accountable repair.
 Delivery cannot edit the accepted candidate. Changed work requires refreshed
 affected checks and an applicable independent verdict before publishing again.
-Retain the issue and existing PR identity; discover the existing publication
-before creating another. Ordinary staging retries require no new human approval.
+Retain the issue and existing PR identity. Discover the existing publication
+before creating another. An admitted contributor PR is the existing publication
+for that execution. Reconfirm its bound repository, issue, PR, source branch,
+reviewed head and exact staging destination through the existing fenced path.
+A changed reviewed head, tree or engineering base makes the applicable evidence
+stale and requires fresh affected checks and independent verification.
+An independently changed contributor head requires renewed bound authorization.
+Retain prior evidence and hold when the source cannot be safely updated. Do not
+replace the contributor PR or issue. Ordinary Host staging retries require no
+new human approval.
 
 ## Acceptance scenarios
 
@@ -45,7 +56,7 @@ before creating another. Ordinary staging retries require no new human approval.
 | DE-1 | A candidate without an accepting verdict cannot be captured; the refusal names the missing verdict. |
 | DE-2 | `capture` records the retained assembly base as the publication parent. A regression built from the **actual production assembled record**, not an assignment-shaped fixture, proves it; a fixture that hides the real record shape fails this scenario. |
 | DE-3 | Publishing from the architectural authority revision or from a verification checkout is refused with the three identities distinguished. |
-| DE-4 | The host opens one staging PR for the task, observes CI and configured review, requests provider merge of the verified head, and records the resulting identity. |
+| DE-4 | The host opens one staging PR for an ordinary task, observes CI and configured review, requests provider merge of the verified head, and records the resulting identity. |
 | DE-5 | A push whose outcome is unknown is followed by a provider inspection; the retry is justified by the observed state, and no blind replay occurs. The uncertainty alone does not raise a human gate. |
 | DE-5b | An observation showing an unavailable external prerequisite, including a missing credential or irreversible provider state, retains a named hold with the required action. It is not a request to approve routine implementation and never authorizes bypassing a delivery gate. |
 | DE-6 | A second delivery attempt for an already merged candidate is a no-op reporting the recorded merge identity, not a duplicate pull request. |
@@ -56,6 +67,8 @@ before creating another. Ordinary staging retries require no new human approval.
 | DE-16 | Two sequential owners retain attribution in one candidate and one PR, without allocating branches per steward. |
 | DE-17 | Uncertain publication is reconciled before retry. A publication-discovered engineering defect returns for accountable repair, then refreshed affected checks and independent review. The existing issue and PR are reused without editing a candidate during publication. |
 | DE-18 | Two candidates prepared from the same staging head cannot both publish against that head. After the first integrates, the second retains its issue and PR and must present refreshed affected checks and an applicable independent verdict for the new staging target. A lost merge response creates no duplicate effect. |
+| DE-19 | A maintainer-authorized contributor candidate uses the existing issue and PR, the same independent verification and provider gates, and one fenced integration. No new issue or PR is opened. Integrated identity and required staging checks are confirmed before reporting verified delivery. |
+| DE-20 | When staging moves or the contributor advances the head, prior evidence cannot authorize integration. The original issue, PR and provenance remain available, and the same PR proceeds only with matching authority and fresh affected checks and independent verification. A foreign fork, unwritable source or uncertain merge holds without a substitute PR or duplicate effect. |
 
 ## Deferred
 
