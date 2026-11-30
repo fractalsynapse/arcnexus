@@ -32,12 +32,12 @@ export function executionFileRead(
     outcomeFile,
     async (scope, { execution, file, sequence }) => {
       const { events, retained, task } = await load(scope, execution);
+      const delivery = deliveryRevisions(events, execution, phase, task.revision);
       const selected = sequence
         ? selectOutcomeFile(events, sequence, file, retained)
-        : deliveredFile(events, execution, phase, file, task.revision);
+        : deliveredFile(events, execution, phase, file, delivery.baseline);
       if (!selected) throw new Error('File is unavailable in this execution result');
-      const revision = deliveryRevision(events, execution, phase) ?? task.revision;
-      return fileContent(readers, scope, selected, revision, task.revision);
+      return fileContent(readers, scope, selected, delivery.head, task.revision);
     },
   );
 }
@@ -54,26 +54,36 @@ function deliveredFile(
     : undefined;
 }
 
-function deliveryRevision(
+function deliveryRevisions(
   events: Awaited<ReturnType<Load>>['events'],
   execution: string,
   phase: ExecutionPhase,
+  captured: string,
 ) {
-  type Fact = { outcome?: { kind: string; commit?: string }; checkpoint?: { head: string } };
+  type Fact = {
+    outcome?: { kind: string; commit?: string };
+    checkpoint?: { head: string };
+    publication?: { head: string; parent?: string };
+  };
   let merged: string | undefined;
-  let checkpoint: string | undefined;
+  let head: string | undefined;
+  let baseline = captured;
   for (const { record } of executionObservations<Fact>(events, execution, phase)) {
     if (record.outcome?.kind === 'merged') merged = record.outcome.commit ?? merged;
-    if (record.checkpoint) checkpoint = record.checkpoint.head;
+    if (record.checkpoint) head = record.checkpoint.head;
+    if (record.publication) {
+      head = record.publication.head;
+      baseline = record.publication.parent ?? captured;
+    }
   }
-  return merged ?? checkpoint;
+  return { head: merged ?? head, baseline };
 }
 
 async function fileContent(
   readers: ExecutionFileReaders,
   scope: DataScope,
   selected: OutcomeFileSelection,
-  revision: string,
+  revision: string | undefined,
   captured: string,
 ) {
   const { path, artifact, content } = selected;
@@ -83,14 +93,30 @@ async function fileContent(
     return textFile(path, await readHostText(roots, artifact));
   }
   if (content !== undefined) return proposedFile(readers, scope, selected, content, captured);
-  const pinned = selected.revision ?? revision;
+  return repositoryFile(readers, scope, selected, revision, captured);
+}
+
+async function repositoryFile(
+  readers: ExecutionFileReaders,
+  scope: DataScope,
+  selected: OutcomeFileSelection,
+  revision: string | undefined,
+  captured: string,
+) {
+  const { path, artifact, baseline } = selected;
+  if (selected.activityChange && !selected.revision)
+    return textFile(path, null, 'This activity has no recorded file revision.');
+  const pinned = selected.revision ?? revision ?? captured;
   const repoPath = artifact ?? path;
   const after = await sourceText(readers, scope, pinned, repoPath);
-  if (!selected.baseline) return textFile(path, after ?? null, unavailable(after));
-  const before =
-    pinned === selected.baseline
-      ? after
-      : await sourceText(readers, scope, selected.baseline, path);
+  if (!baseline || (!selected.revision && !revision)) {
+    const note =
+      baseline && typeof after === 'string'
+        ? 'Showing the captured version before delivery.'
+        : unavailable(after);
+    return textFile(path, after ?? null, note);
+  }
+  const before = pinned === baseline ? after : await sourceText(readers, scope, baseline, path);
   return comparedFile(path, before, after);
 }
 

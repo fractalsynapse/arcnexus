@@ -34,7 +34,7 @@ type Fact = StewardEdits &
       prerequisite?: string;
     };
     editReceipt?: { path: string };
-    checkpoint?: { head: string };
+    checkpoint?: { head: string; parent?: string };
     architectureProposal?: { proposal?: ArchitectureProposalDetail };
     architectureAssessment?: { summary: string };
     plannerProposal?: { proposal?: Record<string, unknown> };
@@ -68,10 +68,10 @@ export function collectExecutionOutcomes(events: readonly JournalEvent[]) {
   return collectExecutionResponses(events).flatMap((response) => {
     const window = windows.get(response.sequence);
     if (!window) return [];
-    const fields = outcomeResult(response, window);
-    const result = fields && outcomeResultSchema.safeParse(fields).data;
-    return result && Object.keys(result).length
-      ? [{ ...response, result, facts: window.facts }]
+    const projection = outcomeResult(response, window);
+    const result = projection?.fields && outcomeResultSchema.safeParse(projection.fields).data;
+    return projection && result && Object.keys(result).length
+      ? [{ ...response, result, facts: projection.facts }]
       : [];
   });
 }
@@ -102,8 +102,7 @@ function outcomeWindows(events: readonly JournalEvent[]) {
   return windows;
 }
 
-function outcomeResult(response: ModelResponse, window?: Window): ResultFields | undefined {
-  if (!window) return;
+function outcomeResult(response: ModelResponse, window: Window) {
   const raw = responseFields(response.message);
   const finish = window.facts.findIndex(
     ({ nativeFinished }) => nativeFinished?.activation === window.activation,
@@ -115,7 +114,7 @@ function outcomeResult(response: ModelResponse, window?: Window): ResultFields |
     { ...window, facts: window.facts.slice(finish) },
     response.actor,
   );
-  if (recorded) return cleanFields(recorded);
+  if (recorded) return { fields: cleanFields(recorded), facts: window.facts };
   if (raw.kind === 'completed') return stewardResult(raw, response.actor, window.facts, finish);
 }
 
@@ -219,13 +218,16 @@ function stewardResult(
       activation?.step === actor?.activity,
   );
   if (facts[checkpoint]?.activation?.outcome.kind !== 'completed') return;
-  const observed = checkpoint >= 0 ? facts.slice(0, checkpoint + 1) : facts;
+  const observed = facts.slice(0, checkpoint + 1);
   const files = observedFiles(observed, actor, finish);
-  return cleanFields({
-    summary: raw.summary ?? raw.answer,
-    filesChanged: files,
-    checks: observedChecks(observed, actor, finish),
-  });
+  return {
+    fields: cleanFields({
+      summary: raw.summary ?? raw.answer,
+      filesChanged: files,
+      checks: observedChecks(observed, actor, finish),
+    }),
+    facts: observed,
+  };
 }
 
 function observedFiles(facts: readonly Fact[], actor: ModelResponse['actor'], finish: number) {

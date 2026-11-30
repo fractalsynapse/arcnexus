@@ -2,8 +2,8 @@ import { createElement as h } from 'react';
 import {
   CodeView,
   DiffView,
+  FileViewTabs,
   MarkdownView,
-  Tabs,
   YamlView,
 } from '../../../../packages/ui/src/index.js';
 import { outcomeFile } from '../../../../packages/coordination/src/outcome-schema.js';
@@ -35,14 +35,7 @@ function fileContent({ content, note, path, diff }: z.output<typeof outcomeFile>
     { className: 'arc-platform-stack' },
     note && h('p', null, note),
     changes
-      ? h(Tabs, {
-          label: 'File view',
-          divided: true,
-          sections: [
-            { title: 'Content', content: body },
-            { title: 'Diff', content: changes },
-          ],
-        })
+      ? h(FileViewTabs, { content: body, diff: changes, contentFirst: true, divided: true })
       : body,
   );
 }

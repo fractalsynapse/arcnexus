@@ -12,6 +12,7 @@ export type OutcomeFileSelection = {
   artifact?: string;
   revision?: string;
   baseline?: string;
+  activityChange?: boolean;
   before?: string | null;
   expected?: string | null;
 };
@@ -37,11 +38,13 @@ export function selectOutcomeFile(
   const checkpoint = edited
     ? facts.findLast(({ checkpoint }) => checkpoint)?.checkpoint?.head
     : undefined;
+  const parent = facts.find(({ checkpoint }) => checkpoint)?.checkpoint?.parent;
   const citation = result.sourceChanges?.find(({ path }) => path === selection);
   return {
     path: selection,
     revision: citation?.revision ?? checkpoint ?? (edited ? undefined : snapshot),
-    baseline: checkpoint && !citation ? (start?.workspace ?? snapshot) : undefined,
+    baseline: checkpoint && !citation ? (start?.workspace ?? parent) : undefined,
+    activityChange: edited,
   };
 }
 

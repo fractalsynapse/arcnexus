@@ -56,6 +56,7 @@ export { TopicPicker } from './controls/topic-picker.js';
 export { WorkspaceLink } from './controls/workspace-link.js';
 export { useWorkspaceRoute } from './layouts/frame/workspace-route.js';
 export { DiffView, type FileDelta } from './content/diff-view.js';
+export { FileViewTabs } from './content/file-view-tabs.js';
 export { JsonView } from './content/json-view.js';
 export { AgentReport } from './content/agent-report.js';
 export { MessageTimeline, type MessagePoint } from './content/message-timeline.js';

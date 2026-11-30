@@ -3,6 +3,7 @@ import test from 'node:test';
 import { collectExecutionResponses, nativeMessageKey } from '../../src/execution-responses.js';
 import { collectExecutionOutcomes } from '../../src/execution-outcomes.js';
 import { evidenceReference } from '../../src/outcome-fields.js';
+import { selectOutcomeFile } from '../../src/outcome-file-selection.js';
 import type { JournalEvent } from '../../src/journal-types.js';
 
 export const suite = { owner: 'coordination', level: 'unit', tags: ['regression'] } as const;
@@ -77,6 +78,14 @@ test('activity outcomes pair completed replies with scoped receipts and skip int
   );
 });
 
+test('response file comparisons stop at the completed activity', () => {
+  const path = 'packages/execution/tests/regression.test.ts';
+  const events = stewardObservations();
+  const selected = selectOutcomeFile(events, '3', path, events);
+  assert.equal(selected?.baseline, 'before-activity');
+  assert.equal(selected?.revision, 'after-activity');
+});
+
 function stewardObservations() {
   return journal([
     started('a', 'execution', 'testing'),
@@ -93,7 +102,9 @@ function stewardObservations() {
       check: { id: 'owner-tests', status: 1 },
       scope: { owner: 'execution', activity: 'testing', expected: 'fail' },
     },
+    { checkpoint: { parent: 'before-activity', head: 'after-activity' } },
     { activation: { owner: 'execution', step: 'testing', outcome: { kind: 'completed' } } },
+    { checkpoint: { parent: 'after-activity', head: 'later-edit' } },
     started('b', 'execution', 'testing'),
     { projectRequest: { kind: 'question' } },
     message('b', 'question', '{"summary":"Awaiting an answer."}'),

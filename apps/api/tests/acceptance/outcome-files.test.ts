@@ -15,14 +15,17 @@ test(
   'execution file reads are bound to recorded project files and opaque review evidence',
   { skip: !hostedDatabase },
   async (t) => {
-    const { read, firstGoal, log } = await fileFixture(t);
+    const { read, publish, firstGoal, log } = await fileFixture(t);
     const file = (key: string, sequence?: string) =>
       '/file?' + new URLSearchParams({ file: key, ...(sequence && { sequence }) });
-    const changed = await read(file(firstGoal));
-    assert.equal(changed.status, 200);
-    const delivered = await changed.json();
-    assert.match(delivered.content, /# Delivered goal/);
-    assert.deepEqual(delivered.diff, { before: capturedGoal });
+    const pending = await read(file(firstGoal));
+    assert.deepEqual(await pending.json(), {
+      path: firstGoal,
+      content: capturedGoal,
+      note: 'Showing the captured version before delivery.',
+    });
+    await publish();
+    await verifyCommitDiff(await read(file(firstGoal)));
     assert.notEqual((await read(file('registry.yaml'))).status, 200);
     const view = await read('/agent-response?sequence=3');
     const [entry, unretained] = (await view.json()).result.evidence;
@@ -61,13 +64,20 @@ async function fileFixture(t: TestContext) {
   });
   await seedReview(repository, execution, log);
   await seedPlannerRemoval(repository, execution, firstGoal, project.revision);
-  await seedDelivery(repository, execution, directory, firstGoal);
   const address = 'http://arc.test/projects/' + project.id + '/plan-executions/' + execution;
   return {
     firstGoal,
     log,
+    publish: () => seedDelivery(repository, execution, directory, firstGoal),
     read: (suffix: string) => platform.context.api(new Request(address + suffix, { headers })),
   };
+}
+
+async function verifyCommitDiff(changed: Response) {
+  assert.equal(changed.status, 200);
+  const delivered = await changed.json();
+  assert.match(delivered.content, /# Delivered goal/);
+  assert.deepEqual(delivered.diff, { before: capturedGoal });
 }
 
 async function seedDelivery(

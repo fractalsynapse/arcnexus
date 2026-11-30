@@ -2,7 +2,7 @@ import { textChanges } from './line-changes.js';
 import type { DiffLine } from './line-changes.js';
 import { createElement as h, useState, type ReactNode } from 'react';
 import { Button } from '../controls/button.js';
-import { Tabs } from '../controls/tabs.js';
+import { FileViewTabs } from './file-view-tabs.js';
 import type { DiffSelection } from './diff-selection.js';
 
 export interface FileDelta {
@@ -59,16 +59,10 @@ type FileDisplay = { file: FileDelta } & ViewOptions;
 function FileViews({ file, renderContent }: FileDisplay) {
   const diff = h(DiffContent, { file });
   return renderContent
-    ? h(Tabs, {
+    ? h(FileViewTabs, {
         key: file.path,
-        label: 'File view',
-        sections: [
-          { title: 'Diff', content: diff },
-          {
-            title: 'Content',
-            content: h(FullFile, { file, renderContent }),
-          },
-        ],
+        diff,
+        content: h(FullFile, { file, renderContent }),
       })
     : diff;
 }

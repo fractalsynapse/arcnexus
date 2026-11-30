@@ -167,9 +167,7 @@ async function fixtureFileReader(page: Page) {
     const content =
       path === 'src/sample.py' ? 'def check():\n    return True\n' : '<script>literal</script>';
     const diff =
-      path === 'src/sample.py'
-        ? { before: 'def check():\n    return False\n', after: content }
-        : undefined;
+      path === 'src/sample.py' ? { before: 'def check():\n    return False\n' } : undefined;
     return route.fulfill({ json: { path, content, diff } });
   });
 }
