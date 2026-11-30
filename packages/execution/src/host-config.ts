@@ -5,12 +5,14 @@ import { parse } from 'yaml';
 import type { RuntimeImage } from '../../foundation/src/runtime-image.js';
 import type { Capture } from '../../architecture/src/index.js';
 import { GitHub, type GitHubCredential } from '../../collaboration/src/index.js';
+import type { CodexHarness } from './codex-harness.js';
 import { git } from './git.js';
 
 export interface HostConfig {
   capture: Capture;
   common: string;
   executable: string;
+  harness?: CodexHarness;
   base: string;
   fresh: boolean;
   documentationDirectories?: string[];

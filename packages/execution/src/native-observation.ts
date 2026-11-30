@@ -1,7 +1,7 @@
 import type { AgentInspection, TaskContext } from '../../architecture/src/index.js';
 import type { HostTask } from './index.js';
 import type { CodexObservation } from './codex-events.js';
-import { codex } from './codex.js';
+import { codexExecHarness } from './codex.js';
 import { git } from './git.js';
 
 /** Correlate one real provider invocation with its complete request, events and measured duration. */
@@ -59,11 +59,12 @@ export class NativeObservation {
   async run(schema: string | undefined, url: string, signal: AbortSignal) {
     let failure: unknown;
     try {
-      return await codex(this.task.config.executable, this.view, this.activation, signal, {
-        schema,
-        url,
-        stderr: this.stderr,
-        observe: (event) => this.record(event),
+      return await (this.task.config.harness ?? codexExecHarness).activate({
+        executable: this.task.config.executable,
+        view: this.view,
+        log: this.activation,
+        signal,
+        tools: { schema, url, stderr: this.stderr, observe: (event) => this.record(event) },
       });
     } catch (error) {
       failure = error;
@@ -107,6 +108,8 @@ interface NativeItem {
   id?: unknown;
   type?: unknown;
   text?: unknown;
+  phase?: unknown;
+  delta?: unknown;
   tool?: unknown;
   status?: unknown;
   exit_code?: unknown;
@@ -117,6 +120,8 @@ function itemMetadata(item: NativeItem) {
     id: item.id,
     type: item.type,
     ...(item.type === 'agent_message' && typeof item.text === 'string' && { text: item.text }),
+    ...(item.type === 'agent_message' && typeof item.delta === 'string' && { delta: item.delta }),
+    ...(typeof item.phase === 'string' && { phase: item.phase }),
     ...(item.type === 'mcp_tool_call' && typeof item.tool === 'string' && { tool: item.tool }),
     ...(typeof item.status === 'string' && { status: item.status }),
     ...(typeof item.exit_code === 'number' && { exit_code: item.exit_code }),

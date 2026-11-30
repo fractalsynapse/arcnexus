@@ -6,6 +6,7 @@ import { providerIdentitySchema } from '../../../packages/capacity/src/index.js'
 import { endpoint, type Identity } from './connection.js';
 
 const config = z.strictObject({ api: z.string(), mcp: z.string() });
+const concurrency = z.coerce.number().int().positive().default(3);
 const storedIdentity = z.strictObject({ api: z.string(), identity: providerIdentitySchema });
 
 const directory = join(
@@ -13,6 +14,22 @@ const directory = join(
   'arcnexus',
   'launcher',
 );
+
+/** Return the provider's positive worker count from trusted launcher configuration. */
+export function hostConcurrency(value?: string) {
+  return concurrency.parse(value);
+}
+
+/** Read the current service override before opening the provider's pool. */
+export function configuredHostConcurrency() {
+  return hostConcurrency(process.env.ARC_HOST_CONCURRENCY);
+}
+
+/** Locate the provider-specific lock beside the trusted enrollment configuration. */
+export function providerLockFile(provider: string) {
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  return join(directory, z.uuid().parse(provider) + '.lock');
+}
 
 function load(name: string) {
   try {

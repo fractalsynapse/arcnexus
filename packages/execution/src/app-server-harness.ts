@@ -1,0 +1,228 @@
+import type { Context } from 'cordis';
+import { appendFileSync } from 'node:fs';
+import { posix } from 'node:path';
+import { z } from 'zod';
+import { CodexEvents } from './codex-events.js';
+import { AppServerEvents, turnResult, type AppServerNotification } from './app-server-events.js';
+import {
+  codexMcpBinding,
+  codexTrustFeatures,
+  type CodexActivation,
+  type CodexHarness,
+} from './codex-harness.js';
+
+export type { AppServerNotification } from './app-server-events.js';
+
+export interface AppServerPort {
+  request(method: string, params: Record<string, unknown>): Promise<unknown>;
+  subscribe(
+    thread: string,
+    notify: (event: AppServerNotification) => void,
+    failure: (error: unknown) => void,
+  ): () => void;
+}
+
+const identity = z.object({ id: z.string().min(1) });
+
+/** Bind every activation to the exact credential-free environment selected by the trusted launcher. */
+export class AppServerHarness implements CodexHarness {
+  /** Bind activations to the environment admitted by the trusted launcher. */
+  constructor(
+    private readonly server: AppServerPort,
+    private readonly environmentId: string,
+  ) {
+    if (!environmentId) throw new Error('An explicit App Server worker environment is required');
+  }
+
+  /** Subscribe through the turn and unload the ephemeral thread after the last evidence. */
+  async activate(activation: CodexActivation) {
+    activation.signal.throwIfAborted();
+    const threadId = await this.startThread(activation);
+    const detach = () => this.server.request('thread/unsubscribe', { threadId });
+    let result: unknown;
+    try {
+      result = await new AppServerTurn(this.server, threadId, activation).run();
+    } catch (error) {
+      await detach().catch(() => {});
+      throw error;
+    }
+    await detach();
+    return result;
+  }
+
+  /** Apply the captured model, explicit remote workspace and only the activity's bound tools. */
+  private async startThread({ view, tools }: CodexActivation) {
+    const { options } = view.request;
+    const cwd = options.workingDirectory;
+    if (!posix.isAbsolute(cwd)) throw new Error('App Server requires an absolute worker path');
+    const { thread } = z.object({ thread: identity }).parse(
+      await this.server.request('thread/start', {
+        cwd,
+        environments: [{ environmentId: this.environmentId, cwd, runtimeWorkspaceRoots: [cwd] }],
+        model: options.model,
+        allowProviderModelFallback: false,
+        ephemeral: true,
+        approvalPolicy: 'never',
+        permissions: 'arcnexus',
+        config: {
+          features: codexTrustFeatures,
+          mcp_servers: { arcnexus: codexMcpBinding(tools.url) },
+          permissions: {
+            arcnexus: {
+              filesystem: { ':minimal': 'read', [cwd]: 'read' },
+              network: { enabled: false },
+            },
+          },
+          web_search: options.webSearchMode,
+        },
+      }),
+    );
+    return thread.id;
+  }
+}
+
+type CompletedTurn = z.output<typeof turnResult>;
+
+/** Keep per-turn state out of the shared account and cancel only the named thread and turn. */
+class AppServerTurn {
+  private readonly events = new AppServerEvents();
+  private readonly decoder;
+  private turn?: string;
+  private settled = false;
+  private interrupting?: Promise<unknown>;
+  private observationFailure?: unknown;
+  private readonly early: AppServerNotification[] = [];
+  private finish!: (turn: CompletedTurn) => void;
+  private fail!: (error: unknown) => void;
+  private readonly completed = new Promise<CompletedTurn>((resolve, reject) => {
+    this.finish = resolve;
+    this.fail = reject;
+  });
+
+  /** Create a decoder dedicated to this turn's retained observation path. */
+  constructor(
+    private readonly server: AppServerPort,
+    private readonly threadId: string,
+    private readonly activation: CodexActivation,
+  ) {
+    this.decoder = new CodexEvents(activation.log, activation.tools.observe);
+    void this.completed.catch(() => {});
+  }
+
+  /** Run a single turn and stop it before releasing activity tools or evidence. */
+  async run() {
+    const { signal, log } = this.activation;
+    signal.throwIfAborted();
+    appendFileSync(log, '', { mode: 0o600 });
+    const unsubscribe = this.server.subscribe(
+      this.threadId,
+      (event) => this.observe(event),
+      this.fail,
+    );
+    const interrupt = () => this.interrupt();
+    try {
+      await this.start();
+      signal.addEventListener('abort', interrupt, { once: true });
+      if (signal.aborted) interrupt();
+      const result = await this.completed;
+      this.settled = true;
+      signal.throwIfAborted();
+      return this.answer(result);
+    } finally {
+      signal.removeEventListener('abort', interrupt);
+      interrupt();
+      await this.interrupting;
+      unsubscribe();
+    }
+  }
+
+  /** Pin the new turn and replay observations emitted before the start reply. */
+  private async start() {
+    const { input, options } = this.activation.view.request;
+    const { turn } = z.object({ turn: identity }).parse(
+      await this.server.request('turn/start', {
+        threadId: this.threadId,
+        input: [{ type: 'text', text: input, text_elements: [] }],
+        effort: options.modelReasoningEffort,
+        outputSchema: options.outputSchema,
+      }),
+    );
+    this.turn = turn.id;
+    for (const event of this.early.splice(0)) this.observe(event);
+  }
+
+  /** Apply early or interleaved notices only after checking their turn identity. */
+  private observe(event: AppServerNotification) {
+    try {
+      if (!this.turn && (event.params.turnId || event.method === 'turn/completed'))
+        this.early.push(event);
+      else this.receive(event);
+    } catch (error) {
+      this.observationFailure ??= error;
+      this.interrupt();
+    }
+  }
+
+  /** Interrupt at most once, even if both cancellation and observation failure request it. */
+  private interrupt() {
+    if (this.turn && !this.settled)
+      this.interrupting ??= this.server
+        .request('turn/interrupt', { threadId: this.threadId, turnId: this.turn })
+        .catch((error: unknown) => {
+          this.observationFailure ??= error;
+        });
+  }
+
+  /** Write provider evidence before reporting a result or forwarding its normalized event. */
+  private receive(event: AppServerNotification) {
+    if (event.params.threadId !== this.threadId) return;
+    if (event.params.turnId && event.params.turnId !== this.turn) return;
+    const completed =
+      event.method === 'turn/completed' ? turnResult.parse(event.params.turn) : undefined;
+    if (completed && completed.id !== this.turn) return;
+    try {
+      this.record(event);
+    } finally {
+      if (completed) this.finish(completed);
+    }
+  }
+
+  /** Preserve the native frame even if its normalized schema changes. */
+  private record(event: AppServerNotification) {
+    let normalized;
+    try {
+      normalized = this.events.event(event);
+    } catch (error) {
+      appendFileSync(this.activation.log, JSON.stringify(event) + '\n');
+      throw error;
+    }
+    const record = JSON.stringify(normalized) + '\n';
+    appendFileSync(this.activation.log, record);
+    this.decoder.accept({ channel: 'stdout', text: record });
+  }
+
+  /** Fail closed after terminal cleanup when evidence or native execution failed. */
+  private answer(result: CompletedTurn) {
+    if (this.observationFailure !== undefined) throw this.observationFailure;
+    if (result.status !== 'completed')
+      throw new Error(
+        result.error?.message ?? `Codex turn ${result.status}; evidence: ${this.activation.log}`,
+      );
+    return this.decoder.answer();
+  }
+}
+
+declare module 'cordis' {
+  interface Context {
+    codexHarness: CodexHarness;
+  }
+}
+
+/** Install the App Server adapter only in a trusted host with a qualified, assigned environment. */
+export function appServerHarnessPlugin(server: AppServerPort, environment: string) {
+  return {
+    apply(context: Context) {
+      context.provide('codexHarness', new AppServerHarness(server, environment));
+    },
+  };
+}

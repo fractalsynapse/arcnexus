@@ -54,3 +54,23 @@ test('the isolated Host accepts a receipt-pinned parallel assignment', () => {
     false,
   );
 });
+
+test('trusted assignments expose only their local staging-publisher transport binding', () => {
+  const tokenFile = '/secrets/publisher-transport-token';
+  const url = 'http://api/internal/staging-publisher';
+  const scoped = { ...assignment, stagingPublisher: { url, tokenFile } };
+  assert.deepEqual(hostAssignmentSchema.parse(scoped), scoped);
+  for (const unsafe of [
+    url + '?token=secret',
+    url + '#secret',
+    url.replace('api', 'user:key@api'),
+  ]) {
+    assert.equal(
+      hostAssignmentSchema.safeParse({
+        ...assignment,
+        stagingPublisher: { url: unsafe, tokenFile },
+      }).success,
+      false,
+    );
+  }
+});

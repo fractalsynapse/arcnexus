@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { Context } from 'cordis';
-import { launcherPlugin, startHost } from './index.js';
-import { serveAssignments } from './assignments.js';
+import { launcherPlugin } from './index.js';
+import { withCodexAccount } from './codex-account.js';
+import { serveAssignments, startProviderHost } from './assignments.js';
 import { configure, identityFor, saveIdentity, settings } from './settings.js';
 
 async function connect(command: 'register' | 'status' | 'connect', file?: string) {
@@ -10,9 +11,10 @@ async function connect(command: 'register' | 'status' | 'connect', file?: string
   await context.use(launcherPlugin);
   const { api } = settings();
   if (command === 'connect') {
-    const stream = await context.launcher.connect(api, identityFor(api));
+    const identity = identityFor(api);
+    const stream = await context.launcher.connect(api, identity);
     console.log('Launcher online');
-    await serveAssignments(stream, file);
+    await serveAssignments(stream, identity.id, file);
     throw new Error('Launcher assignment stream closed');
   }
   if (command === 'status') {
@@ -30,10 +32,25 @@ async function connect(command: 'register' | 'status' | 'connect', file?: string
   console.log('Launcher pending admission: ' + identity.id);
 }
 
-const [command, api, mcp] = process.argv.slice(2);
+const [command, api, mcp, accountHome] = process.argv.slice(2);
 if (command === 'configure' && api && mcp && process.argv.length === 5) {
   configure(api, mcp);
   console.log('Launcher endpoints configured');
+} else if (
+  command === 'codex-account' &&
+  (api === 'status' || api === 'login' || api === 'browser-login') &&
+  mcp &&
+  accountHome &&
+  process.argv.length === 6
+) {
+  await withCodexAccount(mcp, accountHome, async (account) => {
+    if (api !== 'status')
+      await account.signIn(
+        (url, code) => console.log('Open ' + url + (code ? ' with code ' + code : '')),
+        api === 'browser-login' ? 'chatgpt' : 'chatgptDeviceCode',
+      );
+    console.log((await account.mode()) ?? 'signed out');
+  });
 } else if (command === 'doctor' && process.argv.length === 3) {
   const context = new Context();
   await context.use(launcherPlugin);
@@ -45,9 +62,11 @@ if (command === 'configure' && api && mcp && process.argv.length === 5) {
   const context = new Context();
   await context.use(launcherPlugin);
   const endpoints = settings();
-  const provider = await context.launcher.status(endpoints.api, identityFor(endpoints.api));
+  const identity = identityFor(endpoints.api);
+  const provider = await context.launcher.status(endpoints.api, identity);
   if (provider.state !== 'admitted') throw new Error('This launcher has not been admitted');
-  console.log(JSON.stringify(await startHost(JSON.parse(readFileSync(api, 'utf8')))));
+  const assignment = JSON.parse(readFileSync(api, 'utf8')) as unknown;
+  console.log(JSON.stringify(await startProviderHost(identity.id, assignment)));
 } else if (
   ((command === 'register' || command === 'status') && process.argv.length === 3) ||
   (command === 'connect' && !mcp)
@@ -55,6 +74,6 @@ if (command === 'configure' && api && mcp && process.argv.length === 5) {
   await connect(command, api);
 } else {
   throw new Error(
-    'Use configure <api-url> <mcp-url>, doctor, register (code via stdin), status, connect [assignments.json], or start <assignment.json>',
+    'Use configure <api-url> <mcp-url>, doctor, register (code via stdin), status, connect [assignments.json], start <assignment.json>, or codex-account <status|login|browser-login> <codex-executable> <private-account-directory>',
   );
 }

@@ -494,3 +494,5 @@ export type { HoldContext, StewardOutcome } from './hold-context.js';
 export { approvedArchitecture } from './architecture-edits.js';
 export { approveStewardBatch } from './steward-approval.js';
 export { activityVerificationIDs, requireActivityVerification } from './steward-check.js';
+
+export * from './app-server.js';

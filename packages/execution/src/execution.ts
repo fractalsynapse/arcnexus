@@ -14,6 +14,7 @@ import { checkpoint, stageCheckedTree } from './checkpoint.js';
 import { assignmentImplementationRepair, validateAssignmentPlan } from './guided-work.js';
 import { candidateDiff, git } from './git.js';
 import { goalRound, observeGoal, recordAdmission, stagingCapture } from './goals.js';
+import type { CodexHarness } from './codex-harness.js';
 import { preflight, type HostConfig } from './host-config.js';
 import { ownerEvidenceDigest } from './review-observations.js';
 import { HostTask, hostTask } from './index.js';
@@ -35,6 +36,7 @@ export class Execution {
     private readonly storage: string,
     private readonly runtime?: RuntimeImage,
     private readonly github?: GitHubCredential,
+    private readonly harness?: CodexHarness,
   ) {}
 
   /** Resolve the binding and capture the repository before claiming the project lane. */
@@ -93,6 +95,7 @@ export class Execution {
       documentationDirectories: input.documentationDirectories,
       runtime: this.runtime,
       github: this.github,
+      harness: this.harness,
     };
   }
 

@@ -3,32 +3,19 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { AgentInspection } from '../../architecture/src/index.js';
 import { execute } from './process.js';
-import { CodexEvents, type CodexObservation } from './codex-events.js';
+import { CodexEvents } from './codex-events.js';
+import {
+  codexMcpBinding,
+  codexTrustFeatures,
+  type CodexHarness,
+  type CodexTools,
+} from './codex-harness.js';
 export { InvalidCodexResponse } from './codex-events.js';
 
-interface NativeTools {
-  schema?: string;
-  url: string;
-  stderr?: string;
-  observe?(event: CodexObservation): void;
-}
-
-const unusedFeatures = [
-  'apps',
-  'browser_use',
-  'browser_use_external',
-  'hooks',
-  'image_generation',
-  'in_app_browser',
-  'multi_agent',
-  'plugins',
-  'shell_snapshot',
-  'shell_tool',
-  'skill_mcp_dependency_install',
-  'skill_search',
-  'unified_exec',
-  'view_image',
-];
+export const codexExecHarness: CodexHarness = {
+  activate: ({ executable, view, log, signal, tools }) =>
+    codex(executable, view, log, signal, tools),
+};
 
 /** Activate the installed Codex binding with the exact prepared prompt and isolated tools. */
 export async function codex(
@@ -36,7 +23,7 @@ export async function codex(
   view: AgentInspection,
   log: string,
   signal: AbortSignal,
-  tools: NativeTools,
+  tools: CodexTools,
 ): Promise<unknown> {
   const { input, options } = view.request;
   const cwd = options.workingDirectory;
@@ -68,7 +55,7 @@ function invocation(
   cwd: string,
   log: string,
   options: AgentInspection['request']['options'],
-  tools: NativeTools,
+  tools: CodexTools,
 ) {
   const params = [
     'exec',
@@ -103,8 +90,10 @@ function settings(
     'default_permissions="arcnexus"',
     `permissions.arcnexus.filesystem={":minimal"="read","/sys/fs/cgroup"="read",${JSON.stringify(realpathSync(executable))}="read",${JSON.stringify(cwd)}="read",${JSON.stringify(log.slice(0, log.lastIndexOf('/')))}="read"}`,
     'permissions.arcnexus.network.enabled=false',
-    ...unusedFeatures.map((feature) => `features.${feature}=false`),
-    `mcp_servers={arcnexus={url=${JSON.stringify(url)},required=true,default_tools_approval_mode="approve"}}`,
+    ...Object.keys(codexTrustFeatures).map((feature) => `features.${feature}=false`),
+    `mcp_servers={arcnexus={${Object.entries(codexMcpBinding(url))
+      .map(([key, value]) => `${key}=${JSON.stringify(value)}`)
+      .join(',')}}}`,
     `model_reasoning_effort=${JSON.stringify(options.modelReasoningEffort)}`,
     `web_search=${JSON.stringify(options.webSearchMode)}`,
   ];

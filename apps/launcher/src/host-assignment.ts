@@ -8,6 +8,22 @@ const local = z
 const revision = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/);
 const base = { approvedImage: imageDigest, base: imageDigest };
 
+const stagingPublisher = z.strictObject({
+  url: z.url().refine((value) => {
+    if (!URL.canParse(value)) return false;
+    const { protocol, username, password, pathname, search, hash } = new URL(value);
+    return (
+      (protocol === 'https:' || protocol === 'http:') &&
+      !username &&
+      !password &&
+      !search &&
+      !hash &&
+      pathname === '/internal/staging-publisher'
+    );
+  }),
+  tokenFile: local,
+});
+
 const host = z.strictObject({
   project: z.uuid(),
   remote: z.string().regex(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\.git$/),
@@ -23,6 +39,7 @@ const host = z.strictObject({
     .string()
     .regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]*_outbound$/)
     .optional(),
+  stagingPublisher: stagingPublisher.optional(),
   github: z.strictObject({ appId: z.string().min(1), privateKeyFile: local }).optional(),
   image: z.discriminatedUnion('source', [
     z.strictObject({ ...base, source: z.literal('base') }),

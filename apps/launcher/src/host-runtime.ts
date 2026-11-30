@@ -14,6 +14,7 @@ const credential = '/run/arcnexus/credential';
 const assignment = '/run/arcnexus/assignment.json';
 const database = '/run/arcnexus/database';
 const githubKey = '/run/arcnexus/github-app.pem';
+const publisherToken = '/run/arcnexus/staging-publisher-token';
 
 function credentials(config: HostAssignment) {
   if (config.parallel) {
@@ -67,6 +68,8 @@ function prepare(config: HostAssignment) {
   credentials(config);
   if (config.github && regularPath(config.github.privateKeyFile, false).mode & 0o077)
     throw new Error('Hosted GitHub App credential must be private');
+  if (config.stagingPublisher && regularPath(config.stagingPublisher.tokenFile, false).mode & 0o077)
+    throw new Error('Hosted staging publisher token must be private');
   return writeAssignment(config);
 }
 
@@ -119,7 +122,13 @@ function mount(source: string, target: string, readOnly = false) {
   ];
 }
 
-function containerArguments(config: HostAssignment, file: string, name: string, binding: string) {
+function containerArguments(
+  config: HostAssignment,
+  file: string,
+  name: string,
+  binding: string,
+  provider?: string,
+) {
   return [
     '--name',
     name,
@@ -130,7 +139,19 @@ function containerArguments(config: HostAssignment, file: string, name: string, 
     'io.arcnexus.assignment=' + binding,
     '--label',
     'io.arcnexus.project=' + config.project,
-    ...(config.request ? ['--label', 'io.arcnexus.request=' + config.request] : []),
+    ...assignmentLabels(config.request, provider),
+    ...containerEnvironment(config, name),
+    ...mount(config.checkout, checkout),
+    ...mount(config.storage, mountedStorage(config)),
+    ...mount(config.credentials, credential),
+    ...mount(config.database, database, true),
+    ...mount(file, assignment, true),
+    ...(config.github ? mount(config.github.privateKeyFile, githubKey, true) : []),
+  ];
+}
+
+function containerEnvironment(config: HostAssignment, name: string) {
+  return [
     '--env',
     'ARC_ISOLATED_REVIEW=1',
     '--env',
@@ -141,12 +162,25 @@ function containerArguments(config: HostAssignment, file: string, name: string, 
     'ARC_HOST_DATABASE_URL_FILE=' + database,
     '--env',
     'CODEX_HOME=' + credential,
-    ...mount(config.checkout, checkout),
-    ...mount(config.storage, mountedStorage(config)),
-    ...mount(config.credentials, credential),
-    ...mount(config.database, database, true),
-    ...mount(file, assignment, true),
-    ...(config.github ? mount(config.github.privateKeyFile, githubKey, true) : []),
+    ...publisherEnvironment(config.stagingPublisher),
+  ];
+}
+
+function publisherEnvironment(publisher: HostAssignment['stagingPublisher']) {
+  if (!publisher) return [];
+  return [
+    '--env',
+    'ARC_HOST_STAGING_PUBLISHER_URL=' + publisher.url,
+    '--env',
+    'ARC_HOST_STAGING_PUBLISHER_TOKEN_FILE=' + publisherToken,
+    ...mount(publisher.tokenFile, publisherToken, true),
+  ];
+}
+
+function assignmentLabels(receipt?: string, provider?: string) {
+  return [
+    ...(receipt ? ['--label', 'io.arcnexus.request=' + receipt] : []),
+    ...(provider ? ['--label', 'io.arcnexus.provider=' + provider] : []),
   ];
 }
 
@@ -161,7 +195,12 @@ async function existingHost(name: string) {
     '{{.ID}}',
   );
   if (!running.trim()) return undefined;
-  const rows = JSON.parse(await docker('container', 'inspect', name)) as Array<
+  return (await inspectHosts([name]))[0];
+}
+
+async function inspectHosts(ids: string[]) {
+  if (!ids.length) return [];
+  return JSON.parse(await docker('container', 'inspect', ...ids)) as Array<
     {
       Id: string;
       Image: string;
@@ -169,23 +208,52 @@ async function existingHost(name: string) {
       State: { Running: boolean; ExitCode: number; Status: string };
     } & Parameters<typeof matchesHostPolicy>[0]
   >;
-  return rows[0];
 }
 
 function hostName(credentials: string) {
   return 'arcnexus-host-' + textDigest(credentials);
 }
 
+/** Count actual active and unsettled workers, including pre-upgrade local assignments. */
+export async function occupiedProviderHosts(provider: string, credentials: readonly string[]) {
+  const output = await docker(
+    'container',
+    'ls',
+    '-aq',
+    '--filter',
+    'label=io.arcnexus.provider=' + provider,
+  );
+  const [providerHosts, legacyHosts] = await Promise.all([
+    inspectHosts(output.trim().split(/\s+/).filter(Boolean)),
+    Promise.all(credentials.map((path) => existingHost(hostName(path)))),
+  ]);
+  const containers = new Map(
+    [...providerHosts, ...legacyHosts].flatMap((host) => (host ? [[host.Id, host] as const] : [])),
+  );
+  return [...containers.values()].filter(occupied).map((host) => ({
+    id: host.Id,
+    running: host.State.Running,
+  }));
+}
+
+function occupied(host: NonNullable<Awaited<ReturnType<typeof existingHost>>>) {
+  return host.State.Running || (!!host.Config.Labels['io.arcnexus.request'] && !releasedHost(host));
+}
+
 /** Locate the same Host for recovery before offering a free credential to another receipt. */
-export async function availableReceiptHost(credentials: readonly string[], request: string) {
+export async function availableReceiptHost(
+  credentials: readonly string[],
+  request: string | undefined,
+  project: string,
+) {
   const slots = await Promise.all(
-    credentials.map(async (path) => ({
-      path,
-      host: await existingHost(hostName(path)),
-    })),
+    credentials.map(async (path) => ({ path, host: await existingHost(hostName(path)) })),
   );
   const retained = slots.filter(
-    ({ host }) => host?.Config.Labels['io.arcnexus.request'] === request,
+    ({ host }) =>
+      host &&
+      host.Config.Labels['io.arcnexus.request'] === request &&
+      host.Config.Labels['io.arcnexus.project'] === project,
   );
   const available =
     retained.find(({ host }) => host?.State.Running) ??
@@ -194,6 +262,7 @@ export async function availableReceiptHost(credentials: readonly string[], reque
     slots.find(({ host }) => !host || releasedHost(host));
   return {
     credentials: available?.path,
+    existing: available?.host?.Id,
     running: slots.flatMap(({ host }) => (host?.State.Running ? [host.Id] : [])),
   };
 }
@@ -220,7 +289,7 @@ function scopedHost(config: HostAssignment): HostAssignment {
 }
 
 /** Start or reconcile only the locally approved private Host for this captured assignment. */
-export async function startHost(input: unknown, acceptStagedRevision = false) {
+export async function startHost(input: unknown, acceptStagedRevision = false, provider?: string) {
   const config = scopedHost(hostAssignmentSchema.parse(input));
   await verifyDataNetwork(config.network);
   if (config.egress) await verifyEgress(config.egress);
@@ -241,7 +310,7 @@ export async function startHost(input: unknown, acceptStagedRevision = false) {
   }
   const replaced =
     existing && (await releaseHost(existing, name, image, config, acceptStagedRevision));
-  const args = containerArguments(config, file, name, binding);
+  const args = containerArguments(config, file, name, binding, provider);
   const id = await withHostPolicy(async (policy) =>
     (await docker('run', '-d', ...policy, ...args, image)).trim(),
   );

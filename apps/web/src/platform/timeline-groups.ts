@@ -65,6 +65,7 @@ type Observation = {
         type?: string;
         tool?: string;
         text?: string;
+        delta?: string;
         status?: string;
         exit_code?: number;
       };
@@ -191,10 +192,11 @@ class TimelineProjection {
     actor?: ActivityAttribution,
   ) {
     const item = nativeEvent?.event?.item;
-    const text = item?.type === 'agent_message' ? item.text : undefined;
-    if (!text) return false;
-    const key = nativeMessageKey(frame, nativeEvent?.activation, item?.id);
-    const entry = this.messages.get(key) ?? this.add(frame, { message: text, actor });
+    if (item?.type !== 'agent_message' || (!item.text && !item.delta)) return false;
+    const key = nativeMessageKey(frame, nativeEvent?.activation, item.id);
+    const existing = this.messages.get(key);
+    const text = item.text ?? (existing?.message ?? '') + (item.delta ?? '');
+    const entry = existing ?? this.add(frame, { message: text, actor });
     if (!entry.finalResponse) entry.message = text;
     this.messages.set(key, entry);
     return true;

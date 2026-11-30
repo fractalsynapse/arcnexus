@@ -4,14 +4,18 @@ import { readServerEvents } from '../../../packages/foundation/src/index.js';
 import { z } from 'zod';
 import {
   configuredHostSchema,
+  hostAssignmentSchema,
   hostNoticeSchema,
   type ConfiguredHost,
   type HostAssignment,
   type HostNotice,
 } from './host-assignment.js';
-import { startHost } from './host-runtime.js';
+import { availableReceiptHost, occupiedProviderHosts, startHost } from './host-runtime.js';
+import { waitForContainer } from './docker-host-image.js';
+import { providerDispatch } from './provider-dispatch.js';
+import { configuredHostConcurrency, providerLockFile } from './settings.js';
 import { stagedHost } from './host-workspace.js';
-import { ReceiptHosts } from './receipt-hosts.js';
+import { providerHasSlot, ReceiptHosts } from './receipt-hosts.js';
 
 const identity = ({ project, revision }: Pick<HostNotice, 'project' | 'revision'>) =>
   project + '/' + revision;
@@ -19,11 +23,12 @@ const identity = ({ project, revision }: Pick<HostNotice, 'project' | 'revision'
 /** Match only a project identity and revision approved on this machine. */
 export async function serveAssignments(
   body: ReadableStream<Uint8Array<ArrayBuffer>>,
+  provider: string,
   file?: string,
 ) {
   const assigned = readAssignments(file);
   const captured = new Map<string, HostAssignment>();
-  const parallel = new ReceiptHosts();
+  const receipts = configuredReceipts(provider, [...assigned.values()]);
   try {
     await readServerEvents(body, async (frame) => {
       const target = assignmentNotice(frame);
@@ -34,14 +39,52 @@ export async function serveAssignments(
         return;
       }
       try {
-        await launchAssignedHost(parallel, captured, config, target);
+        await launchAssignedHost(receipts, captured, config, target);
       } catch (error) {
         console.error(error instanceof Error ? error.message : String(error));
       }
     });
   } finally {
-    parallel.close();
+    receipts.close();
   }
+}
+
+/** Start an explicitly assigned fixture only when it fits the registered provider's worker pool. */
+export function startProviderHost(provider: string, input: unknown) {
+  const assignment = hostAssignmentSchema.parse(input);
+  const paths = [assignment.credentials];
+  const { occupied, available, dispatch, start } = providerRuntime(provider, paths);
+  return dispatch(async () => {
+    const workers = await occupied();
+    const slot = await available(paths, assignment.request, assignment.project);
+    if (!providerHasSlot(workers, slot, configuredHostConcurrency()))
+      throw new Error(
+        'The provider has no available worker and credential slot for this assignment',
+      );
+    return start(assignment, false);
+  });
+}
+
+function configuredReceipts(provider: string, assigned: readonly ConfiguredHost[]) {
+  const paths = [
+    ...new Set(
+      assigned.flatMap(({ credentials, parallelCredentials }) => [
+        credentials,
+        ...(parallelCredentials ?? []),
+      ]),
+    ),
+  ];
+  return new ReceiptHosts(providerRuntime(provider, paths), configuredHostConcurrency());
+}
+
+function providerRuntime(provider: string, paths: readonly string[]) {
+  return {
+    available: availableReceiptHost,
+    occupied: () => occupiedProviderHosts(provider, paths),
+    start: (assignment: unknown, staged?: boolean) => startHost(assignment, staged, provider),
+    wait: waitForContainer,
+    dispatch: providerDispatch(providerLockFile(provider)),
+  };
 }
 
 function assignmentNotice(frame: string) {
@@ -58,14 +101,12 @@ async function launchAssignedHost(
   target: HostNotice,
 ) {
   const pin = await captureHost(captured, config, target);
-  if (target.id)
-    return receipts.offer(
-      pin,
-      { ...target, id: target.id },
-      (target.parallel && config.parallelCredentials) || [config.credentials],
-    );
-  const launched = await startHost({ ...pin, request: target.id }, 'stagingBranch' in config);
-  console.log(JSON.stringify({ ...target, ...launched }));
+  return receipts.offer(
+    pin,
+    target,
+    (target.parallel && config.parallelCredentials) || [config.credentials],
+    !!target.id || 'stagingBranch' in config,
+  );
 }
 
 async function captureHost(
