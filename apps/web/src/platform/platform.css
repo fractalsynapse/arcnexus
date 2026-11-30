@@ -249,3 +249,23 @@
 .arc-architecture-textarea {
   min-block-size: 3.25em;
 }
+.arc-outcome-file-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 5px 8px;
+}
+.arc-outcome-file-button.arc-button {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding: 4px 6px;
+  border-color: transparent;
+  overflow-wrap: anywhere;
+  text-align: start;
+  background: transparent;
+  color: var(--link);
+}
+.arc-outcome-file-button svg {
+  flex: none;
+}

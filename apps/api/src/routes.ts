@@ -5,6 +5,7 @@ import {
 import { architectureResumeRoute } from '../../../packages/commands/src/browser.js';
 import {
   executionPhase,
+  executionFileRoute,
   executionResource,
   executionResponseRoute,
   type ExecutionPhase,
@@ -28,6 +29,7 @@ const executionReads = [
     query: [],
   })),
   { suffix: executionResponseRoute, operation: 'agent-response', query: ['sequence'] },
+  { suffix: executionFileRoute, operation: 'file', query: ['file', 'sequence'] },
 ];
 
 export const routes: readonly Route[] = [

@@ -58,7 +58,7 @@ async function serveAsset(directory: string, request: IncomingMessage, response:
     response.writeHead(405, { Allow: 'GET, HEAD' }).end();
     return;
   }
-  const asset = /^\/(?:app\.(js|css)|assets\/[\w-]+\.webp)$/.test(path);
+  const asset = /^\/(?:app\.(js|css)|assets\/[\w-]+\.(?:webp|js))$/.test(path);
   const relative = asset ? path.slice(1) : 'index.html';
   const extension = relative.split('.').at(-1) as keyof typeof types;
   try {

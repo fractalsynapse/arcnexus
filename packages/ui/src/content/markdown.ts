@@ -132,15 +132,20 @@ export function renderMarkdown(
 }
 
 /** Highlight a declared language with escaped token markup. */
-export function highlightCode(text: string, language: string) {
-  return language && highlight.getLanguage(language)
-    ? highlight.highlight(text, { language }).value
+export function highlightCode(text: string, language: string, engine = highlight) {
+  return language && engine.getLanguage(language)
+    ? engine.highlight(text, { language }).value
     : undefined;
 }
 
 /** Render a syntax-highlighted source block with the same escaping as Markdown. */
-export function renderCodeBlock(text: string, language: string, message?: { remote?: string }) {
-  const highlighted = (value: string) => highlightCode(value, language) ?? escape(value);
+export function renderCodeBlock(
+  text: string,
+  language: string,
+  message?: { remote?: string },
+  engine = highlight,
+) {
+  const highlighted = (value: string) => highlightCode(value, language, engine) ?? escape(value);
   const html = message
     ? githubTextReferences(text, message.remote)
         .map(({ href, text }) => (href ? link(href, escape(text)) : highlighted(text)))

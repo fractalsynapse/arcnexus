@@ -41,7 +41,12 @@ async function verifyOutcomeDialog(dialog: ReturnType<Page['getByRole']>) {
   await dialog.getByText('Ownership checks passed.', { exact: true }).waitFor();
   assert.equal(await dialog.getByRole('tab', { name: 'Candidate', exact: true }).count(), 0);
   await dialog.getByRole('tab', { name: 'Checks', exact: true }).click();
-  await dialog.getByText('owner-tests', { exact: true }).waitFor();
+  await dialog.locator('.arc-outcome-card').getByText('owner-tests', { exact: true }).waitFor();
+  await dialog.getByRole('tab', { name: 'Milestones', exact: true }).click();
+  await dialog
+    .locator('.arc-outcome-card')
+    .getByRole('heading', { name: 'Ownership Audit', exact: true })
+    .waitFor();
   await dialog.getByRole('tab', { name: 'JSON', exact: true }).click();
   await dialog.getByText('"candidate"', { exact: true }).waitFor();
 }
@@ -83,6 +88,7 @@ async function outcomeResponses(page: Page, phase: string) {
     route.fulfill({
       json: {
         outcome: { kind: 'merged' },
+        changedPaths: ['src/sample.py', 'notes.custom-format'],
         agentResponses: [
           resultFixture('1', 'execution', 'implementation'),
           resultFixture('2', 'reviewer', 'assessment'),
@@ -106,11 +112,60 @@ async function responseReads(page: Page, execution: string) {
         result: {
           summary: '**Ownership checks passed.**',
           checks: [{ check: 'owner-tests', result: 'Passed' }],
+          filesChanged: ['src/sample.py'],
+          milestones: [
+            {
+              title: 'ownership audit',
+              steward: 'execution',
+              criteria: ['All paths owned.'],
+              activities: ['testing'],
+            },
+          ],
         },
       },
     });
   });
   return requests;
+}
+
+test('the outcome file tree opens a read-only reader and links to the same full page', async (t) => {
+  const { application, page } = await browserPage(t, undefined, {
+    viewport: { width: 390, height: 850 },
+  });
+  await outcomeResponses(page, 'architect');
+  await fixtureFileReader(page);
+  await page.goto(new URL('/architect/', application.url).href);
+  const outcome = page.getByRole('region', { name: 'Architect outcome' });
+  await outcome.getByRole('button', { name: '2 files changed', exact: true }).click();
+  const files = page.getByRole('dialog', { name: 'Changed files', exact: true });
+  await files.getByRole('button', { name: /^src/ }).click();
+  await files.getByRole('button', { name: 'Read src/sample.py', exact: true }).click();
+  await verifyReadOnlyFile(page);
+  await files
+    .getByRole('link', { name: 'Open file page for notes.custom-format', exact: true })
+    .click();
+  await page.getByRole('heading', { name: 'notes.custom-format', exact: true }).waitFor();
+  const literal = page.locator('pre code').getByText('<script>literal</script>', { exact: true });
+  await literal.waitFor();
+  assert.equal(await page.locator('pre .hljs-keyword').count(), 0);
+});
+
+async function fixtureFileReader(page: Page) {
+  await page.route('**/architect-run/file?*', (route) => {
+    const path = new URL(route.request().url()).searchParams.get('file');
+    const content =
+      path === 'src/sample.py' ? 'def check():\n    return True\n' : '<script>literal</script>';
+    return route.fulfill({ json: { path, content } });
+  });
+}
+
+async function verifyReadOnlyFile(page: Page) {
+  const reader = page.getByRole('dialog', { name: 'src/sample.py', exact: true });
+  await reader.locator('.hljs-keyword').getByText('def', { exact: true }).waitFor();
+  await reader.getByRole('button', { name: 'Expand dialog' }).click();
+  assert.equal(await reader.getAttribute('data-fullscreen'), 'true');
+  assert.equal(await reader.locator('textarea,[contenteditable]').count(), 0);
+  await reader.getByRole('button', { name: 'Close', exact: true }).click();
 }
 
 function resultFixture(sequence: string, component: string, activity: string) {

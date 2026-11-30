@@ -9,6 +9,9 @@ import { EventActivity } from './event-activity.js';
 import { displayName } from './display-name.js';
 import { useResource } from './resource.js';
 import type { TimelineEntry } from './timeline-groups.js';
+import { outcomeResultSchema } from '../../../../packages/coordination/src/outcome-schema.js';
+import { outcomePresentation } from './outcome-presentation.js';
+import type { OutcomeFileScope } from './outcome-file-explorer.js';
 
 /** Open the full result while keeping its actor and recorded completion time attached. */
 export function ModelResponseLauncher({
@@ -18,27 +21,42 @@ export function ModelResponseLauncher({
   actor,
   finalResponse,
   number,
+  fileScope,
 }: Pick<TimelineEntry, 'actor' | 'finalResponse'> & {
   value?: unknown;
   message?: string;
   path?: string;
   number?: number;
+  fileScope?: OutcomeFileScope;
 }) {
   const title = finalResponse ? 'Final model response' : 'Structured message';
-  const metadata =
+  return h(DialogButton, {
+    title,
+    ...responseButton(title, actor, number),
+    expandable: true,
+    children: h(ResponseContent, {
+      value,
+      message,
+      metadata: responseMetadata(actor, finalResponse),
+      path,
+      fileScope,
+    }),
+  });
+}
+
+function responseMetadata(
+  actor: TimelineEntry['actor'],
+  finalResponse: TimelineEntry['finalResponse'],
+) {
+  return (
     (actor || finalResponse?.timestamp) &&
     h(
       'div',
       { className: 'arc-platform-inline' },
       actor && h(EventActivity, { actor }),
       finalResponse && h(LocalTime, { timestamp: finalResponse.timestamp }),
-    );
-  return h(DialogButton, {
-    title,
-    ...responseButton(title, actor, number),
-    expandable: true,
-    children: h(ResponseContent, { value, message, metadata, path }),
-  });
+    )
+  );
 }
 
 function ResponseContent({
@@ -46,15 +64,25 @@ function ResponseContent({
   message,
   metadata,
   path,
-}: Parameters<typeof ModelResponseView>[0] & { message?: string; path?: string }) {
+  fileScope,
+}: Parameters<typeof ModelResponseView>[0] & {
+  message?: string;
+  path?: string;
+  fileScope?: OutcomeFileScope;
+}) {
   const response = useResource<{ message: string; result?: Record<string, unknown> }>(path);
   if (response.error) return h('p', { role: 'alert' }, response.error);
   if (path && !response.value) return h('p', { role: 'status' }, 'Loading response…');
   const text = response.value?.message ?? message;
   const parsed = text === undefined ? value : parseResponse(text, true);
+  const result = outcomeResultSchema.safeParse(response.value?.result).data;
+  const presentation = result && fileScope && outcomePresentation(result, fileScope);
   return h(ModelResponseView, {
     value: parsed === undefined ? text : parsed,
-    result: response.value?.result,
+    result,
+    renderField: presentation
+      ? (key) => presentation[key as keyof typeof presentation]?.()
+      : undefined,
     metadata,
   });
 }

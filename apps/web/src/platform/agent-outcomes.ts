@@ -71,6 +71,7 @@ function responseLauncher(
 ) {
   return h(ModelResponseLauncher, {
     path: executionResponsePath(detail, sequence),
+    fileScope: { detail, sequence },
     actor,
     finalResponse: { timestamp },
     number,

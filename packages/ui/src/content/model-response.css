@@ -128,3 +128,44 @@
   block-size: 14px;
   flex: none;
 }
+
+.arc-outcome-cards {
+  display: grid;
+  gap: var(--gap);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.arc-outcome-card {
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  padding: var(--gap);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--quiet);
+}
+.arc-outcome-card > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px 8px;
+}
+.arc-outcome-card h4,
+.arc-outcome-card :is(ul, ol, blockquote) {
+  margin: 0;
+}
+.arc-outcome-card-state {
+  color: var(--link);
+  padding: 2px 8px;
+  border-radius: 1em;
+  background: var(--tint);
+}
+.arc-outcome-activities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 1.6em;
+  padding-inline-start: 1.6em;
+}

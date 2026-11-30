@@ -54,6 +54,8 @@
 
 - Roll up substantive agent outcomes below Plan and Architect verification evidence. Open a readable result with recorded changes, checks, or review criteria and the original reply. Keep questions, handoffs, and retries in the timeline (#770).
 
+- Browse typed outcome cards and open the recorded files from results or the changed-files count in the shared file tree and expandable reader (#770).
+
 - Show final model responses in a shared dialog with readable field tabs and a separate JSON viewer. Distinguish milestone groups from agent attempts (#770).
 
 - Share a compact run metrics overview and a live outcome checklist across Plan and Architect, with recorded issue and staging PR links (#770).

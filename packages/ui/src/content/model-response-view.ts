@@ -9,10 +9,12 @@ export function ModelResponseView({
   value,
   result,
   metadata,
+  renderField,
 }: {
   value: unknown;
   result?: Record<string, unknown>;
   metadata?: ReactNode;
+  renderField?: (key: string) => ReactNode | undefined;
 }) {
   return h(
     'div',
@@ -22,13 +24,17 @@ export function ModelResponseView({
       ? h(Tabs, {
           label: 'Response presentation',
           divided: true,
-          sections: responseSections(result ?? (value as object), value),
+          sections: responseSections(result ?? (value as object), value, renderField),
         })
       : h(ResponseValue, { value }),
   );
 }
 
-function responseSections(value: object, raw: unknown): TabSection[] {
+function responseSections(
+  value: object,
+  raw: unknown,
+  renderField?: (key: string) => ReactNode | undefined,
+): TabSection[] {
   const fields = Object.entries(value);
   const summary = fields.findIndex(([name]) => name === 'summary');
   if (summary > 0) fields.unshift(fields.splice(summary, 1)[0]!);
@@ -36,7 +42,7 @@ function responseSections(value: object, raw: unknown): TabSection[] {
   const sections = fields.map(([name, field]) => ({
     id: 'field:' + name,
     title: Array.isArray(value) ? 'Item ' + (Number(name) + 1) : fieldTabTitle(name, titles),
-    content: h(ResponseValue, { value: field }),
+    content: renderField?.(name) ?? h(ResponseValue, { value: field }),
   }));
   if (!sections.length)
     sections.push({ id: 'empty', title: 'Response', content: h(ResponseValue, { value }) });

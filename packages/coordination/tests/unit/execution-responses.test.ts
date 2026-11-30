@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { collectExecutionResponses, nativeMessageKey } from '../../src/execution-responses.js';
 import { collectExecutionOutcomes } from '../../src/execution-outcomes.js';
+import { evidenceReference } from '../../src/outcome-fields.js';
 import type { JournalEvent } from '../../src/journal-types.js';
 
 export const suite = { owner: 'coordination', level: 'unit', tags: ['regression'] } as const;
@@ -124,7 +125,7 @@ test('a retained reviewer verdict uses the descriptions in the plan for the same
   assert.deepEqual(outcome?.result, {
     summary: 'Independent review accepted the candidate.',
     criteria: [{ steward: 'execution', criterion: description }],
-    evidence: ['check.log'],
+    evidence: [evidenceReference('/artifacts/check.log')],
   });
   assert.match(outcome!.message, /internal-id/);
 });

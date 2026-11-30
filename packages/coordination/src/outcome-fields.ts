@@ -1,4 +1,5 @@
 import { basename } from 'node:path';
+import { textDigest } from '../../foundation/src/index.js';
 import type { ArchitectureProposalDetail } from '../../architecture/src/review.js';
 import type { Plan } from '../../direction/src/index.js';
 import type { Verdict } from '../../verification/src/index.js';
@@ -30,7 +31,8 @@ export function directorResult(plan: Plan): ResultFields {
     summary: plan.focus.purpose,
     objectives: plan.focus.objectives,
     constraints: plan.focus.constraints,
-    milestones: plan.milestones.map(({ owner, criteria, steps }) => ({
+    milestones: plan.milestones.map(({ id, owner, criteria, steps }) => ({
+      title: id.replace(/[-_]+/g, ' '),
       steward: owner,
       criteria: criteria.map(({ description }) => description),
       activities: steps.filter(({ inapplicable }) => !inapplicable).map(({ activity }) => activity),
@@ -52,7 +54,7 @@ export function reviewerResult(verdict: Verdict, plan?: Plan): ResultFields | un
     return {
       summary: 'Independent review accepted the candidate.',
       criteria: verdict.criteria.map((id) => criteria.get(id) ?? { criterion: id }),
-      evidence: evidenceNames(verdict.evidence),
+      evidence: verdict.evidence.map(evidenceReference),
     };
   }
   return {
@@ -60,11 +62,12 @@ export function reviewerResult(verdict: Verdict, plan?: Plan): ResultFields | un
     findings: verdict.findings.map(({ criterion, owner, reason, evidence }) => ({
       ...(criteria.get(criterion) ?? { steward: owner, criterion }),
       reason,
-      evidence: evidenceNames(evidence),
+      evidence: evidence.map(evidenceReference),
     })),
   };
 }
 
-function evidenceNames(evidence: readonly string[]) {
-  return evidence.map((path) => basename(path));
+/** Identify evidence without exposing its physical Host location. */
+export function evidenceReference(source: string) {
+  return { path: basename(source), key: 'evidence:' + textDigest(source) };
 }

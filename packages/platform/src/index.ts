@@ -1,3 +1,4 @@
+import { readHostText } from '../../coordination/src/postgres/host-evidence.js';
 import { agentPlugin } from '../../agent/src/index.js';
 import type { ExecutionPhase } from '../../coordination/src/execution-resources.js';
 import { architectureFileDataPlugin } from '../../architecture/src/file-data.js';
@@ -128,14 +129,10 @@ async function projectResources(
   const journal = async (scope: DataScope) => (await project(scope))?.remote;
   await mountProjectReads(context, database, configuration, project);
   await context.use(importedCoordinationDataPlugin(live?.replay ?? database, journal));
-  await context.use(executionDataPlugin(database, journal));
   await context.use(
-    operationEvidenceDataPlugin(database, async (scope) => {
-      const remote = await journal(scope);
-      const roots = remote && configuration.evidence(remote);
-      return roots && remote ? { remote, roots } : undefined;
-    }),
+    executionDataPlugin(database, journal, executionFileReaders(configuration, journal)),
   );
+  await context.use(operationEvidenceDataPlugin(database, evidenceBinding(configuration, journal)));
   await context.use(
     hostedCommandsDataPlugin(new WorkflowRequests(live?.control ?? database), async (scope) => {
       const target = await project(scope);
@@ -148,6 +145,35 @@ async function projectResources(
       };
     }),
   );
+}
+
+function evidenceBinding(
+  configuration: Configuration,
+  journal: (scope: DataScope) => Promise<string | undefined>,
+) {
+  return async (scope: DataScope) => {
+    const remote = await journal(scope);
+    const roots = remote && configuration.evidence(remote);
+    return roots && remote ? { remote, roots } : undefined;
+  };
+}
+
+function executionFileReaders(
+  configuration: Configuration,
+  journal: (scope: DataScope) => Promise<string | undefined>,
+) {
+  const evidence = evidenceBinding(configuration, journal);
+  return {
+    async source(scope: DataScope, revision: string) {
+      const remote = await journal(scope);
+      if (remote) return (await configuration.capture(remote, revision))?.source;
+    },
+    async evidence(scope: DataScope, path: string) {
+      const binding = await evidence(scope);
+      if (!binding) throw new Error('This project has no mounted Host evidence');
+      return readHostText(binding.roots, path);
+    },
+  };
 }
 
 async function mountProjectReads(

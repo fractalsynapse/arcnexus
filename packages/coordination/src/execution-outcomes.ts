@@ -2,13 +2,13 @@ import type { ArchitectureProposalDetail } from '../../architecture/src/review.j
 import type { Plan } from '../../direction/src/index.js';
 import { checkMatches } from '../../foundation/src/index.js';
 import type { Verdict } from '../../verification/src/index.js';
-import { z } from 'zod';
 import {
   collectExecutionResponses,
   modelResponse,
   type ModelResponse,
 } from './execution-responses.js';
 import type { JournalEvent } from './journal-types.js';
+import { outcomeResultSchema } from './outcome-schema.js';
 import {
   architectureResult,
   directorResult,
@@ -16,8 +16,8 @@ import {
   type ResultFields,
 } from './outcome-fields.js';
 
-type Fact = {
-  nativeStarted?: { activation: string };
+export type OutcomeFact = {
+  nativeStarted?: { activation: string; revision?: string };
   nativeFinished?: { activation: string };
   nativeEvent?: { activation: string; event?: { item?: { type?: string } } };
   scope?: { owner: string; activity: string; expected?: 'pass' | 'fail' };
@@ -29,12 +29,14 @@ type Fact = {
     prerequisite?: string;
   };
   editReceipt?: { path: string };
+  checkpoint?: { head: string };
   owner?: string;
   activity?: string;
   edits?: readonly { path: string }[];
   architectureProposal?: { proposal?: ArchitectureProposalDetail };
   architectureAssessment?: { summary: string };
   plannerProposal?: { proposal?: Record<string, unknown> };
+  plannerEdits?: { edits: readonly { path: string; content: string | null }[] };
   objectiveRecommendation?: { batch?: Record<string, unknown> };
   verdict?: Verdict;
   researchResult?: { component: string; unavailable?: boolean };
@@ -50,12 +52,14 @@ type Fact = {
   reviewerCitationRepair?: unknown;
 };
 
+type Fact = OutcomeFact;
+
 type Window = { activation: string; plan?: Plan; facts: Fact[] };
 
 export const executionOutcomeResponse = modelResponse
   .pick({ message: true })
   .extend({
-    result: z.record(z.string(), z.unknown()),
+    result: outcomeResultSchema,
   })
   .strict();
 
@@ -63,8 +67,13 @@ export const executionOutcomeResponse = modelResponse
 export function collectExecutionOutcomes(events: readonly JournalEvent[]) {
   const windows = outcomeWindows(events);
   return collectExecutionResponses(events).flatMap((response) => {
-    const result = outcomeResult(response, windows.get(response.sequence));
-    return result ? [{ ...response, result }] : [];
+    const window = windows.get(response.sequence);
+    if (!window) return [];
+    const fields = outcomeResult(response, window);
+    const result = fields && outcomeResultSchema.safeParse(fields).data;
+    return result && Object.keys(result).length
+      ? [{ ...response, result, facts: window.facts }]
+      : [];
   });
 }
 
@@ -133,9 +142,15 @@ function recordedFields(raw: ResultFields, window: Window, actor: ModelResponse[
   if (Array.isArray(raw.drafts))
     return facts.find(({ objectiveRecommendation }) => objectiveRecommendation?.batch)
       ?.objectiveRecommendation?.batch;
-  if (Array.isArray(raw.ratings))
-    return facts.find(({ plannerProposal }) => plannerProposal?.proposal)?.plannerProposal
-      ?.proposal;
+  if (Array.isArray(raw.ratings)) return plannerFields(facts);
+}
+
+function plannerFields(facts: readonly Fact[]) {
+  const proposal = facts.find(({ plannerProposal }) => plannerProposal?.proposal)?.plannerProposal
+    ?.proposal;
+  if (!proposal) return;
+  const files = facts.find(({ plannerEdits }) => plannerEdits)?.plannerEdits?.edits ?? [];
+  return { ...proposal, proposedFiles: files.length ? files.map(({ path }) => path) : undefined };
 }
 
 function recordedArchitecture(raw: ResultFields, { activation, facts }: Window) {
@@ -152,7 +167,7 @@ function recordedArchitecture(raw: ResultFields, { activation, facts }: Window) 
   const assessment = facts.find(
     ({ architectureAssessment }) => architectureAssessment,
   )?.architectureAssessment;
-  if (assessment) return { summary: assessment.summary, evidence: raw.evidence };
+  if (assessment) return { summary: assessment.summary, sources: raw.evidence };
 }
 
 const nonterminal = new Set<unknown>(['question', 'supplier', 'research', 'repair', 'blocked']);

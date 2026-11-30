@@ -27,6 +27,7 @@ import {
 import { executionDelivery } from '../execution-delivery.js';
 import { modelResponseReference } from '../execution-responses.js';
 import { collectExecutionOutcomes, executionOutcomeResponse } from '../execution-outcomes.js';
+import { executionFileRead, type ExecutionFileReaders } from './execution-file.js';
 import { readImportedTimeline } from './read-timeline.js';
 import { executionVerification, verificationProgress } from '../execution-verification.js';
 
@@ -61,7 +62,12 @@ const metrics = z
   })
   .passthrough();
 
-function projections(database: Client, resolve: ResolveJournalProject, phase: ExecutionPhase) {
+function projections(
+  database: Client,
+  resolve: ResolveJournalProject,
+  phase: ExecutionPhase,
+  readers?: ExecutionFileReaders,
+) {
   const remoteFor = (scope: DataScope) => projectFor(resolve, scope);
   const load = async (scope: DataScope, execution: string) =>
     loadExecutionEvents(database, await remoteFor(scope), phase, execution);
@@ -76,6 +82,7 @@ function projections(database: Client, resolve: ResolveJournalProject, phase: Ex
     ),
     outcome: outcomeRead(load, phase),
     'agent-response': agentResponseRead(load),
+    ...(readers && { file: executionFileRead(load, phase, readers) }),
     ...measurementReads(load),
   };
 }
@@ -206,7 +213,11 @@ function measured(events: JournalEvent[], execution: string) {
 }
 
 /** Register independent read models without loading guide files or starting workflows. */
-export function executionDataPlugin(database: Client, resolve: ResolveJournalProject) {
+export function executionDataPlugin(
+  database: Client,
+  resolve: ResolveJournalProject,
+  readers?: ExecutionFileReaders,
+) {
   return {
     inject: ['data'],
     /** Publish selection, outcome, and measurements through one phase-scoped registration. */
@@ -216,7 +227,7 @@ export function executionDataPlugin(database: Client, resolve: ResolveJournalPro
           context.data.register({
             id: executionResource(phase),
             operations: {
-              ...projections(database, resolve, phase),
+              ...projections(database, resolve, phase, readers),
               ...(phase === 'architect' && {
                 proposal: architectureProposalRead(database, resolve),
               }),

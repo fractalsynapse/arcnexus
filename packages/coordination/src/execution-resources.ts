@@ -8,6 +8,7 @@ export {
 } from './execution-responses.js';
 
 export const executionResponseRoute = '/agent-response';
+export const executionFileRoute = '/file';
 
 /** Identify the exact recorded result beneath the selected execution's resource. */
 export function executionResponsePath(detail: string, sequence: string) {
