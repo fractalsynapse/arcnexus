@@ -1,4 +1,4 @@
-import type { GitHub, PublishedPull } from '../../collaboration/src/index.js';
+import type { GitHub, GuardedMergeResult, PublishedPull } from '../../collaboration/src/index.js';
 import type { Journal } from '../../coordination/src/index.js';
 import type { Publication } from './publication.js';
 
@@ -24,9 +24,6 @@ export class StagingBaseMoved extends Error {
   }
 }
 
-export type GuardedMergeResult =
-  { kind: 'merged'; commit: string } | { kind: 'stale'; observedBase: string };
-
 export type GuardedProvider = Pick<GitHub, 'confirm'> & {
   mergeExact?(pr: string, head: string, issue: string, parent: string): Promise<GuardedMergeResult>;
 };
@@ -41,6 +38,7 @@ export class StagingEffect {
     private readonly observe: () => Promise<PublishedPull | undefined>,
     private readonly requireBase: () => Promise<void>,
     private readonly recordMerge: () => void,
+    private readonly protectedMerge?: NonNullable<GuardedProvider['mergeExact']>,
   ) {}
 
   /** Reobserve both identities while holding staging authority before a provider action. */
@@ -50,11 +48,12 @@ export class StagingEffect {
     if (lease.pending || merged || pull.state !== 'open') throw this.unresolved();
     await this.requireBase();
     const { provider, pr } = this;
-    if (!provider.mergeExact)
+    const merge = this.protectedMerge ?? provider.mergeExact?.bind(provider);
+    if (!merge)
       throw new StagingProviderUnavailable(
         `Staging integration requires a provider operation that guarantees the PR head and exact reviewed staging base: ${pr}`,
       );
-    return this.merge(lease, provider.mergeExact.bind(provider));
+    return this.merge(lease, merge);
   }
 
   /** Clear a marker only for a definite atomic refusal or a confirmed exact merge. */
@@ -66,8 +65,9 @@ export class StagingEffect {
       kind: 'merged' as const,
       commit: await this.reconcile(cause),
     }));
-    if (result.kind === 'stale') {
+    if (result.kind !== 'merged') {
       await lease.resolved();
+      if (result.kind === 'refused') throw new StagingProviderUnavailable(result.reason);
       if (result.observedBase === parent)
         throw new PublicationHold(
           `Observe the staging base after an inconsistent atomic merge response: ${this.pr}`,

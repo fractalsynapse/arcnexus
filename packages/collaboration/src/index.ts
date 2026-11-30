@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
-import { setTimeout } from 'node:timers/promises';
+import { stagingCheckRequirements, verifyIntegratedCI, waitForGitHubCI } from './staging-ci.js';
 import { promisify } from 'node:util';
+import { githubPages, squashArguments } from './github-transport.js';
 import { decodeGitHubResponse, retryRead } from './read.js';
 import { GitHubCheckFailure, type ProviderCheck } from './check-failure.js';
 import { readGitHubChecks } from './github-checks.js';
@@ -240,8 +241,29 @@ ${marker}`,
       if (recordPolledChecks(evidence)) observe?.(evidence, 'pending');
       earlierChecks = evidence.earlierChecks;
       await beforeWait?.();
-      await setTimeout(5_000, undefined, { signal: this.signal });
+      await waitForGitHubCI(this.signal);
     }
+  }
+
+  /** Check the confirmed integrated object against staging's applicable CI policy. */
+  async verifyStagingPush(
+    pr: string,
+    commit: string,
+    target: string,
+    observe?: GitHubVerificationObserver,
+  ) {
+    const policy = await this.query([
+      'api',
+      `repos/${this.repository}/rules/branches/${encodeURIComponent(target)}`,
+    ]);
+    return verifyIntegratedCI({
+      pinned: { repository: this.repository, pr, head: commit },
+      required: stagingCheckRequirements(JSON.parse(policy)),
+      read: (evidence, prior) => this.checks(evidence, 'checks', prior),
+      fault: (check, evidence) => this.failedCheck(check, evidence),
+      observe,
+      signal: this.signal,
+    });
   }
 
   /** Decide from fresh provider facts and retain partial facts when an in-flight read is cancelled. */
@@ -359,7 +381,7 @@ ${marker}`,
           },
           earlier: (checks, suites) => recordEarlierChecks(evidence, read, { checks, suites }),
         },
-        prior?.checks,
+        prior,
       ),
     );
   }
@@ -378,16 +400,7 @@ ${marker}`,
 
   /** Request a head-pinned squash merge and verify the resulting provider identity. */
   async merge(pr: string, head: string, issue: string) {
-    await this.command([
-      'pr',
-      'merge',
-      pr,
-      '--squash',
-      '--match-head-commit',
-      head,
-      '--body',
-      `Part of #${issue}.`,
-    ]);
+    await this.command(squashArguments(pr, head, issue));
     const result = await this.pullRead(
       'merge confirmation',
       { repository: this.repository, pr, head },
@@ -447,26 +460,9 @@ ${marker}`,
     return retryRead(() => this.command(args, complete), this.signal);
   }
 
-  /** Read every provider page, retaining complete JSON values without a local result-count ceiling. */
-  private async pages<T>(endpoint: string, selection: string, decode: (items: unknown[]) => T) {
-    const output = await this.query([
-      'api',
-      endpoint,
-      '--paginate',
-      '--jq',
-      `[${selection}]|tojson`,
-    ]);
-    return decodeGitHubResponse(output, endpoint, () => {
-      const values = output
-        .split('\n')
-        .filter(Boolean)
-        .flatMap((line) => {
-          const page: unknown = JSON.parse(line);
-          if (!Array.isArray(page)) throw new Error('GitHub returned an invalid page');
-          return page as unknown[];
-        });
-      return decode(values);
-    });
+  /** Read all provider pages without truncating their decoded values. */
+  private pages<T>(endpoint: string, selection: string, decode: (items: unknown[]) => T) {
+    return githubPages(this.query.bind(this), endpoint, selection, decode);
   }
 
   /** Run a scoped provider action without interpolating model content into a shell. */
@@ -495,4 +491,9 @@ function title(goal: string) {
 
 export { boundBranchHead, managedRepository, type CheckoutGit } from './managed-checkout.js';
 
-export { githubAppReadToken, githubAppPublication } from './github-app-read.js';
+export {
+  githubAppReadToken,
+  githubAppPublication,
+  githubAppStagingToken,
+} from './github-app-read.js';
+export * from './staging-publisher.js';

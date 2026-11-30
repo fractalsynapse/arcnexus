@@ -8,7 +8,7 @@ interface AppBinding {
   request?: typeof fetch;
 }
 
-const installation = z.object({ id: z.int().positive() });
+const installation = z.object({ id: z.int().positive(), app_id: z.int().positive().optional() });
 const accessToken = z.object({ token: z.string().min(1), expires_at: z.string().optional() });
 type Permissions = Record<string, 'read' | 'write'>;
 
@@ -37,19 +37,28 @@ export function githubAppPublication(remote: string, binding: AppBinding) {
   };
 }
 
-async function installationToken(remote: string, binding: AppBinding, permissions: Permissions) {
+/** Mint a narrow token whose installation attests the exclusive staging actor. */
+export async function githubAppStagingToken(remote: string, binding: AppBinding) {
+  return (
+    await installationToken(remote, binding, { contents: 'write', pull_requests: 'read' }, true)
+  ).token;
+}
+
+async function installationToken(
+  remote: string,
+  binding: AppBinding,
+  permissions: Permissions,
+  verifyApp = false,
+) {
   const target = githubRepository(remote);
   if (!target) throw new Error('Invalid GitHub repository binding');
   const [, owner, repository] = target;
   const auth = createAppAuth({ appId: binding.appId, privateKey: binding.privateKey });
   const { token: jwt } = await auth({ type: 'app' });
   const request = binding.request ?? fetch;
-  const access = await request(
-    'https://api.github.com/repos/' + owner + '/' + repository + '/installation',
-    { method: 'GET', headers: githubReadHeaders(jwt), redirect: 'error' },
-  );
-  if (!access.ok) throw new Error('The GitHub App has no access to this repository');
-  const { id } = installation.parse(await access.json());
+  const { id, app_id } = await readInstallation(request, jwt, owner!, repository!);
+  if (verifyApp && app_id !== Number(binding.appId))
+    throw new Error('The GitHub installation does not attest the staging publisher App');
   const response = await request(
     'https://api.github.com/app/installations/' + id + '/access_tokens',
     {
@@ -62,4 +71,19 @@ async function installationToken(remote: string, binding: AppBinding, permission
   if (!response.ok)
     throw new Error('The GitHub App could not authorize the requested repository access');
   return accessToken.parse(await response.json());
+}
+
+/** Observe the exact repository installation using the App's own authentication. */
+async function readInstallation(
+  request: typeof fetch,
+  jwt: string,
+  owner: string,
+  repository: string,
+) {
+  const access = await request(
+    'https://api.github.com/repos/' + owner + '/' + repository + '/installation',
+    { method: 'GET', headers: githubReadHeaders(jwt), redirect: 'error' },
+  );
+  if (!access.ok) throw new Error('The GitHub App has no access to this repository');
+  return installation.parse(await access.json());
 }

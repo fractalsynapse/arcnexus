@@ -8,7 +8,11 @@ import {
   StagingProviderUnavailable,
 } from './staging-integration.js';
 import { publish, type Publication } from './publication.js';
-import { GitHubCheckFailure } from '../../collaboration/src/index.js';
+import {
+  GitHubCheckFailure,
+  type GuardedMergeResult,
+  type ProtectedStagingRequest,
+} from '../../collaboration/src/index.js';
 import {
   PublicationCheckFailure,
   retainProviderFailure,
@@ -23,8 +27,14 @@ import {
 } from './acceptance.js';
 
 export { publish, type Publication } from './publication.js';
-export { StagingBaseMoved, type GuardedMergeResult } from './staging-integration.js';
+export { StagingBaseMoved } from './staging-integration.js';
+export type { GuardedMergeResult } from '../../collaboration/src/index.js';
 export { PublicationCheckFailure } from './check-failure.js';
+
+export type HostedStagingPublisher = (
+  input: Omit<ProtectedStagingRequest, 'receipt' | 'worker'>,
+  signal: AbortSignal,
+) => Promise<GuardedMergeResult>;
 
 /** Integrate only the exact candidate accepted by Verification and the provider's gates. */
 export async function integrate(
@@ -32,6 +42,7 @@ export async function integrate(
   candidate: Candidate,
   verdict: Extract<Verdict, { kind: 'accepted' }>,
   signal: AbortSignal,
+  publisher?: HostedStagingPublisher,
 ): Promise<TaskOutcome> {
   signal.throwIfAborted();
   if (candidate.digest !== verdict.candidate)
@@ -49,7 +60,7 @@ export async function integrate(
     parent: task.config.capture.source.revision,
   };
   task.note({ publication });
-  return deliver(task, publication, signal);
+  return deliver(task, publication, signal, publisher);
 }
 
 /** Retry the retained publication through normal admission without reactivating stewards. */
@@ -57,6 +68,7 @@ export async function resume(
   session: TaskSession,
   signal: AbortSignal,
   progress: TaskObserver['progress'],
+  publisher?: HostedStagingPublisher,
 ): Promise<TaskOutcome | undefined> {
   const task = hostTask(session);
   const retained = task.retainedPublication();
@@ -79,7 +91,7 @@ export async function resume(
     phase: 'delivery',
     message: `Reconciling retained GitHub publication ${publication.branch}`,
   });
-  return deliver(task, publication, signal);
+  return deliver(task, publication, signal, publisher);
 }
 
 /** Observe PR and branch facts before continuing publication or returning to engineering. */
@@ -145,10 +157,13 @@ async function deliver(
   task: HostTask,
   publication: Publication,
   signal: AbortSignal,
+  publisher?: HostedStagingPublisher,
 ): Promise<TaskOutcome> {
   const { head, target } = publication;
   try {
-    const { pr, commit } = await checkedPublication(task, publication, signal);
+    const { pr, commit } = await checkedPublication(task, publication, signal, publisher);
+    if (publisher && task.journal.parallelPublication)
+      await protectedPostMerge(task, pr, commit, target, signal);
     task.store('staging-merge.json', JSON.stringify({ pr, head, commit, target }));
     return { kind: 'merged', commit, evidence: [pr, ...task.evidence] };
   } catch (error) {
@@ -166,7 +181,12 @@ function publicationFailure(task: HostTask, signal: AbortSignal, error: unknown)
 }
 
 /** Retain complete hosted failure evidence before returning it to the ordinary task loop. */
-async function checkedPublication(task: HostTask, publication: Publication, signal: AbortSignal) {
+async function checkedPublication(
+  task: HostTask,
+  publication: Publication,
+  signal: AbortSignal,
+  publisher?: HostedStagingPublisher,
+) {
   try {
     return await publish(publication, {
       provider: task.provider(signal),
@@ -181,12 +201,55 @@ async function checkedPublication(task: HostTask, publication: Publication, sign
           publication.candidate,
         ),
       record: (event) => task.note(event),
+      protectedMerge: bindPublisher(task, publication, signal, publisher),
       withLease: task.journal.parallelPublication
         ? (integrate) => task.journal.withStagingIntegration(integrate, signal)
         : undefined,
     });
   } catch (error) {
     throw recordedFailure(task, publication, error);
+  }
+}
+
+/** Forward only the journaled identities of this exact protected attempt. */
+function bindPublisher(
+  task: HostTask,
+  publication: Publication,
+  signal: AbortSignal,
+  publisher?: HostedStagingPublisher,
+) {
+  if (!publisher) return;
+  const { branch, target, head, parent, candidate } = publication;
+  const { remote } = task.config.capture.source;
+  const { run } = task.journal;
+  return (pr: string) =>
+    publisher({ remote, branch, target, head, parent, candidate, run, pr }, signal);
+}
+
+/** Wait on the integrated object after the short staging lease has been released. */
+async function protectedPostMerge(
+  task: HostTask,
+  pr: string,
+  commit: string,
+  target: string,
+  signal: AbortSignal,
+) {
+  task.note({ protectedStagingIntegrated: { pr, commit, target } });
+  try {
+    await task
+      .provider(signal)
+      .verifyStagingPush(pr, commit, target, (observation, state) =>
+        task.note({ protectedStagingChecks: observation, state }),
+      );
+  } catch (error) {
+    signal.throwIfAborted();
+    const reason = 'Verify post-merge checks for the integrated staging commit';
+    const evidence = task.store(
+      'staging-post-merge-failure.log',
+      error instanceof GitHubCheckFailure ? error.log : String(error),
+    );
+    task.note({ protectedStagingHold: { pr, commit, target, reason, evidence } });
+    throw new StagingProviderUnavailable(reason, { cause: error });
   }
 }
 

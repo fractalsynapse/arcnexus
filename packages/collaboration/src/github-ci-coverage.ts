@@ -2,7 +2,10 @@ import type { ProviderCheck } from './check-failure.js';
 import type { ProviderCheckSuite } from './github-checks.js';
 import type { GitHubPullObservation } from './github-pull.js';
 
+export type CIInventory = 'fixed' | 'monotonic';
+
 export interface ProviderCISnapshot {
+  inventory?: CIInventory;
   checks: readonly ProviderCheck[];
   suites: readonly ProviderCheckSuite[];
 }
@@ -57,19 +60,21 @@ export function suiteProgress(
   previous: ProviderCheckSuite[],
   current: ProviderCheckSuite[],
   checks: readonly ProviderCheck[],
+  inventory: CIInventory = 'fixed',
 ) {
   if (!hasCIObservations({ checks, suites: previous })) return current.map(({ id }) => id);
-  if (previous.length !== current.length) return;
+  if (inventory === 'fixed' && previous.length !== current.length) return;
   const byId = new Map(current.map((item) => [item.id, item]));
   const progressed: number[] = [];
   for (const before of previous) {
     const after = byId.get(before.id);
     if (!after) return;
+    byId.delete(before.id);
     if (JSON.stringify(before) === JSON.stringify(after)) continue;
     if (!suiteAdvanced(before, after)) return;
     progressed.push(before.id);
   }
-  return progressed;
+  return inventory === 'monotonic' ? [...progressed, ...byId.keys()] : progressed;
 }
 
 function suiteAdvanced(before: ProviderCheckSuite, after: ProviderCheckSuite) {
@@ -197,7 +202,7 @@ export function requireRetainedSuites(
         `A completed GitHub suite ${suite.id} changed its reported check run coverage`,
       );
   }
-  if (current.size !== previous.suites.length)
+  if (previous.inventory !== 'monotonic' && current.size !== previous.suites.length)
     throw new Error('GitHub check suite inventory changed between observations');
 }
 
@@ -218,14 +223,43 @@ export function requireRetainedChecks(
 }
 
 /** Refuse runs that name a suite absent from the pinned provider inventory. */
+interface SuiteRunIdentity {
+  id: number;
+  check_suite?: { id: number } | null;
+}
+
 export function requireRunSuites(
-  runs: readonly { id: number; check_suite?: { id: number } | null }[],
+  runs: readonly SuiteRunIdentity[],
   suites: readonly ProviderCheckSuite[],
 ) {
   const known = new Set(suites.map(({ id }) => id));
   for (const { id, check_suite } of runs)
     if (check_suite && !known.has(check_suite.id))
       throw new Error(`GitHub check run ${id} belongs to unlisted check suite ${check_suite.id}`);
+}
+
+/** Compare reported suite run counts with the observed, head-pinned selections. */
+export function requireSuiteCoverage(
+  inventory: readonly ProviderCheckSuite[],
+  runs: readonly { check_suite?: { id: number } | null }[],
+) {
+  const counts = new Map<number, number>();
+  for (const run of runs) {
+    const id = run.check_suite?.id;
+    if (id !== undefined) counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  for (const suite of inventory) {
+    if (suitePending(suite) || suiteFailure(suite)) continue;
+    const count = counts.get(suite.id) ?? 0;
+    const expected = suite.latest_check_runs_count;
+    if (
+      suite.status !== 'completed' ||
+      expected === undefined ||
+      count < expected ||
+      (count === 0 && !suite.conclusion)
+    )
+      throw new Error(`GitHub suite ${suite.id} is missing check runs or completion status`);
+  }
 }
 
 export function successfulChecks(
@@ -296,4 +330,33 @@ export function failedSuiteDiagnostic(evidence: GitHubPullObservation, check: Pr
         suiteFailure(suite) &&
         suite.conclusion.toUpperCase() === check.conclusion,
     );
+}
+
+/** Confirm existing runs in a coherent inventory and retain transitional coverage. */
+export function settleSuiteSnapshot(
+  inventory: ProviderCheckSuite[],
+  current: ProviderCheckSuite[],
+  sampled: Pick<ObservedCIChecks, 'checks' | 'observedChecks'> & {
+    runs: readonly SuiteRunIdentity[];
+  },
+  observe: CIObserver,
+  progress: CIProgress,
+  coverage?: CIInventory,
+) {
+  const { runs, ...snapshot } = sampled;
+  const stable = suiteSnapshot(inventory) === suiteSnapshot(current);
+  if (!stable) observe.earlier(snapshot.observedChecks, inventory);
+  observe.suites(current, 'subsequent');
+  if (coverage === 'monotonic') requireRunSuites(runs, current);
+  if (stable)
+    return {
+      ...snapshot,
+      suites: current,
+      pendingSuites: pendingSuiteIds(current),
+      progress,
+      failed: observedCIFailure({ ...snapshot, suites: current }),
+    };
+  const progressed = suiteProgress(inventory, current, snapshot.observedChecks, coverage);
+  if (!progressed) throw new Error('GitHub check suite inventory changed during CI observation');
+  retainIntermediateCIRead(progress, progressed, { ...snapshot, suites: inventory });
 }

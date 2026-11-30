@@ -23,6 +23,7 @@ interface PublicationActions {
   provider: Pick<GitHub, 'publication' | 'remoteHead' | 'push' | 'pull' | 'verify' | 'merge'> &
     GuardedProvider;
   withLease?: Journal['withStagingIntegration'];
+  protectedMerge?: GuardedProvider['mergeExact'];
   worktree: string;
   goal: string;
   title?: string;
@@ -92,6 +93,7 @@ function guarded(
     () => observePull(publication, actions),
     () => currentBase(publication, actions),
     () => actions.record({ publicationAction: 'merge', pr, head, parent }),
+    actions.protectedMerge,
   );
   return actions.withLease!((lease) => effect.integrate(lease, merged));
 }

@@ -9,7 +9,11 @@ import {
   type HostedProject,
 } from '../../../packages/coordination/src/index.js';
 import { direct, track } from '../../../packages/direction/src/index.js';
-import { integrate, resume } from '../../../packages/delivery/src/index.js';
+import {
+  integrate,
+  resume,
+  type HostedStagingPublisher,
+} from '../../../packages/delivery/src/index.js';
 import {
   applicationStorage,
   approveStewardBatch,
@@ -32,6 +36,7 @@ export function hostedHostPlugin(
   assignment: HostedProject & {
     runtime?: RuntimeImage;
     github?: GitHubCredential;
+    stagingPublisher?: HostedStagingPublisher;
   },
 ) {
   return mountHost(
@@ -39,6 +44,7 @@ export function hostedHostPlugin(
     (context) => context.provide('coordination', hostedProjectCoordination(assignment)),
     assignment.runtime,
     assignment.github,
+    assignment.stagingPublisher,
   );
 }
 
@@ -47,25 +53,28 @@ function mountHost(
   coordination: (context: Context) => unknown,
   runtime?: RuntimeImage,
   github?: GitHubCredential,
+  stagingPublisher?: HostedStagingPublisher,
 ) {
   return async (context: Context) => {
     await context.use(coordination);
     await context.use(executionPluginFor(storage, runtime, github));
     await context.use(plannerPlugin);
-    await context.use(nativeWorkflow);
+    await context.use(nativeWorkflow(stagingPublisher));
   };
 }
 
-const nativeWorkflow = {
-  inject: ['agent', 'architecture', 'execution', 'planner'],
-  /** Bind the workflow after Cordis has activated its native dependencies. */
-  async apply(context: Context) {
-    await context.use(workflowPlugin(services(context)));
-  },
-};
+function nativeWorkflow(stagingPublisher?: HostedStagingPublisher) {
+  return {
+    inject: ['agent', 'architecture', 'execution', 'planner'],
+    /** Bind the workflow after Cordis has activated its native dependencies. */
+    async apply(context: Context) {
+      await context.use(workflowPlugin(services(context, stagingPublisher)));
+    },
+  };
+}
 
 /** Map the workflow ports directly to their native owning services. */
-function services(context: Context): WorkflowServices {
+function services(context: Context, publisher?: HostedStagingPublisher): WorkflowServices {
   const { architecture, agent } = context;
   return {
     execution: context.execution,
@@ -90,6 +99,15 @@ function services(context: Context): WorkflowServices {
       assess: (session, plan, candidate, signal) =>
         verify(context.agent, session, plan, candidate, signal),
     },
-    delivery: { integrate, resume },
+    delivery: deliveryService(publisher),
+  };
+}
+
+/** Bind the optional publisher to the canonical Delivery calls. */
+function deliveryService(publisher?: HostedStagingPublisher): WorkflowServices['delivery'] {
+  return {
+    integrate: (session, candidate, verdict, signal) =>
+      integrate(session, candidate, verdict, signal, publisher),
+    resume: (session, signal, progress) => resume(session, signal, progress, publisher),
   };
 }

@@ -13,6 +13,7 @@ import { hostedReady, runtimeImageSchema } from '../../../packages/foundation/sr
 import { teamPlugin } from '../../../packages/team/src/index.js';
 import { verifyPlatformDatabase } from '../../db/src/index.js';
 import { hostedHostPlugin, serveHostedRequests } from './index.js';
+import { hostedStagingPublisher } from './staging-publisher.js';
 import { configureGitHub } from './github-binding.js';
 import { prepareCodexBinding } from './codex-binding.js';
 
@@ -72,6 +73,10 @@ async function hostContext(assignment: ReturnType<typeof assignedProject>) {
       connectionString,
       ...(assignment.parallel && { request: assignment.request }),
       github: assignment.githubAppId ? configureGitHub(assignment.directory, remote) : undefined,
+      stagingPublisher:
+        assignment.parallel && assignment.request
+          ? hostedStagingPublisher(assignment.request, worker)
+          : undefined,
     }),
   );
   await context.use(commandsPlugin);
