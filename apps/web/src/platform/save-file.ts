@@ -1,4 +1,4 @@
-import { createElement as h, useState, useSyncExternalStore, type MouseEvent } from 'react';
+import { createElement as h, useState, useSyncExternalStore } from 'react';
 import { Button, useCommandAction, useWorkspaceRoute } from '../../../../packages/ui/src/index.js';
 import type { WebCommands } from '../plugins/command-binding-plugin.js';
 import { useFileScope } from './file-scope.js';
@@ -6,7 +6,7 @@ import { useFileScope } from './file-scope.js';
 /** Submit an exact draft for independent review at the bound project revision. */
 export function SaveFile({ binding }: { binding: WebCommands }) {
   const file = useFileScope();
-  const { navigate } = useWorkspaceRoute();
+  const { open } = useWorkspaceRoute();
   const commands = useSyncExternalStore(binding.subscribe, binding.getSnapshot);
   const { pending, perform, error } = useCommandAction();
   const [submitted, record] = useState<string>();
@@ -22,11 +22,11 @@ export function SaveFile({ binding }: { binding: WebCommands }) {
     pending,
     submitted: submitted === content,
     error,
-    submit: (event) =>
+    submit: () =>
       void perform(async () => {
         await submit!();
         record(content);
-        if (returnTo) navigate?.(event, returnTo);
+        if (returnTo) open?.(returnTo);
       }, 'The file draft could not be submitted.'),
   });
 }
@@ -64,7 +64,7 @@ function SaveControls({
   pending: boolean;
   submitted: boolean;
   error: string;
-  submit: (event: MouseEvent<HTMLButtonElement>) => void;
+  submit: () => void;
 }) {
   return h(
     'div',

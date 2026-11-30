@@ -1,10 +1,10 @@
-import { createContext, createElement as h, useContext, useEffect, useState } from 'react';
+import { createContext, createElement as h, useContext, useState } from 'react';
 import type { PropsWithChildren } from 'react';
 import { useWorkspaceRoute } from '../../../../packages/ui/src/index.js';
 import { capturedVersion, useFileRevisions } from './file-revisions.js';
 import { fileRoute, type FileWorkspaceOptions, type GuideFile } from './guide.js';
-import { usePlatformSession, type Project } from './session.js';
-import { useBrowserPlatform } from './browser-platform.js';
+import type { Project } from './session.js';
+import { useLinkedProject } from './linked-project.js';
 import { useResource } from './resource.js';
 import { draftContent, type GuideFields } from './goal-content.js';
 
@@ -60,7 +60,10 @@ function useFileState(workspace: FileWorkspaceOptions) {
 function useFileCapture(workspace: FileWorkspaceOptions) {
   const { path } = useWorkspaceRoute();
   const route = fileRoute(workspace, path);
-  const { project, revisionPending } = useLinkedProject(path, route?.project);
+  const session = useLinkedProject(path, route?.project);
+  const project =
+    route?.project && route.project !== session.project?.id ? undefined : session.project;
+  const { revisionPending } = session;
   const address = fileAddress(route, project);
   const pinned = route?.revision ?? project?.revision;
   const document = route?.document ?? false;
@@ -103,32 +106,6 @@ function useFileDetail(
   };
 }
 
-/** Reopen a pinned file in its verified catalog project before reading or editing it. */
-function useLinkedProject(path: string, id?: string) {
-  const { gateway, session } = useBrowserPlatform();
-  const { project, revisionPending } = usePlatformSession();
-  useEffect(() => {
-    const initial = session.getSnapshot().project?.id;
-    if (!id || initial === id) return;
-    const controller = new AbortController();
-    void gateway
-      .read<Project>('/projects/' + encodeURIComponent(id), { signal: controller.signal })
-      .then(
-        (record) => {
-          if (
-            !controller.signal.aborted &&
-            initial === session.getSnapshot().project?.id &&
-            record.id === id
-          )
-            session.select(record);
-        },
-        () => {},
-      );
-    return () => controller.abort();
-  }, [gateway, session, path, id]);
-  return { project: id && id !== project?.id ? undefined : project, revisionPending };
-}
-
 function useFileDraft(identity: string, initial: string) {
   const fresh = (version = initial) => ({
     identity,
@@ -152,10 +129,7 @@ function useFileDraft(identity: string, initial: string) {
   };
 }
 
-function fileAddress(
-  route: ReturnType<typeof fileRoute>,
-  project: ReturnType<typeof usePlatformSession>['project'],
-) {
+function fileAddress(route: ReturnType<typeof fileRoute>, project?: Project) {
   if (!route || !project) return {};
   const { resource } = route.view;
   const collection = '/projects/' + encodeURIComponent(project.id) + '/' + resource;

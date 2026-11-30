@@ -1,11 +1,9 @@
-import { createElement as h, useState, type ChangeEvent } from 'react';
+import { createElement as h, useState, type ComponentProps, type ReactElement } from 'react';
 import {
   CheckboxField,
+  FileContentEditor,
   FileContentView,
   fileFormat,
-  GrowingTextarea,
-  MarkdownFileEditor,
-  YamlEditor,
 } from '../../../../packages/ui/src/index.js';
 import { catalogRoot } from '../../../../packages/architecture/src/catalog-paths.js';
 import { architectureFamily } from '../../../../packages/architecture/src/file-draft.js';
@@ -21,17 +19,10 @@ export function ArchitectureFilePreview({
   path: string;
   content: string;
   write?: (content: string) => void;
-}) {
+}): ReactElement {
   const format = fileFormat(path);
   if (format === 'yaml') return h(YamlReviewContent, { path, content, write });
-  if (format === 'markdown') return h(MarkdownFileEditor, { content, write, showMetadata: true });
-  return h(GrowingTextarea, {
-    className: 'arc-architecture-textarea',
-    'aria-label': 'File contents',
-    value: content,
-    readOnly: !write,
-    onChange: (event: ChangeEvent<HTMLTextAreaElement>) => write?.(event.currentTarget.value),
-  });
+  return h(FileContentEditor, { path, content, write, format, markdown: { showMetadata: true } });
 }
 
 /** Browse the standard YAML tree before entering the existing draft editor. */
@@ -39,7 +30,7 @@ function YamlReviewContent({
   path,
   content,
   write,
-}: Parameters<typeof ArchitectureFilePreview>[0]) {
+}: Pick<ComponentProps<typeof FileContentEditor>, 'path' | 'content' | 'write'>) {
   const [editing, edit] = useState(false);
   const definition = proposedDefinition(path);
   return h(
@@ -49,7 +40,7 @@ function YamlReviewContent({
     editing && write
       ? definition
         ? h(ArchitectureYamlEditor, { ...definition, content, write })
-        : h(YamlEditor, { content, change: write })
+        : h(FileContentEditor, { path, content, write, format: 'yaml' })
       : h(FileContentView, { path, content }),
   );
 }

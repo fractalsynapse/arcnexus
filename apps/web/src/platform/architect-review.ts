@@ -15,11 +15,8 @@ export const architectReview: RunReviewAdapter = (review) => {
     describe: (answer) => describeArchitectureDecision(readArchitectureDecision(answer, review)),
     receipt: h(ArchitectureProposalDialog, { review }),
     action: (identity) => ({
-      label: architectureReviewLabel,
-      customReview: {
-        title: architectureReviewLabel,
-        content: (send) => h(ArchitectureReviewContent, { review, identity, send }),
-      },
+      title: architectureReviewLabel,
+      content: (send) => h(ArchitectureReviewContent, { review, identity, send }),
     }),
   };
 };

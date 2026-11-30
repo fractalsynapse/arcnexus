@@ -13,7 +13,14 @@ function selectInitialProject({ gateway, session }: BrowserPlatform) {
   if (!initial.project)
     void gateway.read<{ entries: Project[] }>('/projects', { signal: controller.signal }).then(
       ({ entries }) => {
-        if (entries.length === 1 && initial === session.getSnapshot() && !controller.signal.aborted)
+        const linked =
+          globalThis.window && new URLSearchParams(window.location.search).has('project');
+        if (
+          !linked &&
+          entries.length === 1 &&
+          initial === session.getSnapshot() &&
+          !controller.signal.aborted
+        )
           session.select(entries[0]);
       },
       () => {},

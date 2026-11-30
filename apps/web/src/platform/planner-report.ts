@@ -16,7 +16,7 @@ import { guideLink, type FileWorkspaceOptions } from './guide.js';
 import { useExecution } from './execution-scope.js';
 
 type Scope = { project: string; revision?: string; delivered?: string };
-type ReportScope = Scope & { run: FileWorkspaceOptions['run'] };
+type ReportScope = Scope & { run: FileWorkspaceOptions['run']; execution?: string };
 
 /** Translate the retained Planner response into its named sections. */
 export function PlannerReport({
@@ -27,13 +27,13 @@ export function PlannerReport({
   report?: Proposal;
   recommendation?: RecommendationAssessment;
 }) {
-  const { source } = useExecution();
+  const { source, execution } = useExecution();
   return h(AgentReport, {
     label: 'Planner report',
     summary: report?.summary ?? recommendation?.summary ?? '',
     sections: [
       ...(recommendation ? [objectivesSection(recommendation, report)] : []),
-      ...(report ? reportSections(report, { ...scope, run: source }) : []),
+      ...(report ? reportSections(report, { ...scope, run: source, execution }) : []),
     ],
   });
 }
@@ -86,9 +86,9 @@ function goalReference(id: string, scope: ReportScope, change?: GoalChange, rate
   return goalFile(id, scope, change?.content === null ? revision : (delivered ?? revision));
 }
 
-function goalFile(id: string, { run, project }: ReportScope, revision?: string) {
+function goalFile(id: string, { run, project, execution }: ReportScope, revision?: string) {
   return revision
-    ? h(WorkspaceLink, { href: guideLink(run, 'goals', id, project, revision) }, id)
+    ? h(WorkspaceLink, { href: guideLink(run, 'goals', id, project, revision, { execution }) }, id)
     : h('code', null, id);
 }
 

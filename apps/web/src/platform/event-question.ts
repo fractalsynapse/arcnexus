@@ -11,7 +11,7 @@ import type { Question } from './timeline-groups.js';
 
 interface QuestionProps {
   question: Question;
-  command: CommandState;
+  command?: CommandState;
   binding: CommandBinding;
   execution?: string;
 }
@@ -48,20 +48,21 @@ function QuestionAction({
   binding: CommandBinding;
   review?: RunReview;
 }) {
+  const customReview = review?.action?.(gate.key);
   return h(CommandQuestion, {
     key: gate.key,
     identity: gate.key,
-    label: 'Question',
+    label: customReview ? undefined : 'Question',
     question: gate.question,
-    ...review?.action?.(gate.key),
+    customReview,
     send: (answer) => binding.answer!(gate.key, answer),
   });
 }
 
 /** Resolve the current gate before exposing an answer control for this journal entry. */
-export function relatedGate(question: Question, command: CommandState, execution?: string) {
-  const { gate } = command;
-  if (!gate || command.execution !== execution) return;
+export function relatedGate(question: Question, command?: CommandState, execution?: string) {
+  const gate = command?.gate;
+  if (!gate || command?.execution !== execution) return;
   const matches = question.review
     ? question.review.id === gate.review?.id
     : question.question === gate.question;

@@ -8,7 +8,8 @@ import type { ExecutionReference } from '../../../../packages/coordination/src/e
 import { useBrowserPlatform } from './browser-platform.js';
 import type { GatewayClient } from './gateway-client.js';
 import { useExecution } from './execution-scope.js';
-import { runLabel } from './recorded-time.js';
+import { executionPath } from './execution-route.js';
+import { labeledRuns } from './recorded-time.js';
 
 /** Read the active project's retained runs only while the details are open. */
 export function ExecutionTokenHistory() {
@@ -35,10 +36,7 @@ function ExecutionTokenReports({
   useEffect(() => {
     const controller = new AbortController();
     void Promise.all(
-      runs.map(({ execution, startedAt }, index) => {
-        const label = runLabel(startedAt, runs.length - index);
-        return runReport(gateway, path, { id: execution, label }, controller.signal);
-      }),
+      labeledRuns(runs).map((run) => runReport(gateway, path, run, controller.signal)),
     ).then((result) => {
       if (!controller.signal.aborted) setReports(result);
     });
@@ -55,7 +53,7 @@ async function runReport(
   signal: AbortSignal,
 ) {
   try {
-    const resource = path + '/' + encodeURIComponent(run.id) + '/token-history';
+    const resource = executionPath(path, run.id) + '/token-history';
     const { samples } = await gateway.read<{ samples: TokenUsage[] }>(resource, { signal });
     const report = samples.at(-1);
     return { ...run, input: report?.input, output: report?.output };

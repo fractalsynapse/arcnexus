@@ -2,6 +2,7 @@ import type { ComponentType, ReactNode } from 'react';
 import type { Guide } from '../../../../packages/planner/src/guide-data.js';
 import type { FileFormat, Operation } from '../../../../packages/ui/src/index.js';
 import type { WebCommands } from '../plugins/command-binding-plugin.js';
+import { executionRoute } from './execution-route.js';
 export type {
   Guide,
   GuideCollection,
@@ -42,6 +43,7 @@ export interface FileWorkspaceOptions {
 export type FileRoute = {
   id: string;
   project?: string;
+  execution?: string;
   revision?: string;
   definitionRevision?: string;
   workspace: FileWorkspaceOptions;
@@ -67,6 +69,7 @@ export function fileRoute(workspace: FileWorkspaceOptions, path: string): FileRo
   return {
     id: match[2]!,
     project: query.get('project') ?? undefined,
+    execution: query.get('execution') ?? undefined,
     revision: query.get('revision') ?? undefined,
     definitionRevision: family.document
       ? (query.get('definitionRevision') ?? undefined)
@@ -78,16 +81,22 @@ export function fileRoute(workspace: FileWorkspaceOptions, path: string): FileRo
   };
 }
 
+/** Keep all returns from a captured file on the execution that linked to it. */
+export function fileParentLink(route: FileRoute) {
+  return executionRoute(route.workspace.run.path, route.project, route.execution);
+}
+
 export function guideLink(
   run: FileWorkspaceOptions['run'],
   family: string,
   id: string,
   project: string,
   revision?: string,
-  selection?: { document?: boolean; definitionRevision?: string },
+  selection?: { document?: boolean; definitionRevision?: string; execution?: string },
 ) {
   const query = new URLSearchParams({ project });
   if (revision) query.set('revision', revision);
+  if (selection?.execution) query.set('execution', selection.execution);
   if (selection?.document) query.set('view', 'document');
   if (selection?.definitionRevision) query.set('definitionRevision', selection.definitionRevision);
   return fileWorkspacePath(run) + family + '/' + encodeURIComponent(id) + '/?' + query;

@@ -27,6 +27,7 @@ function LinkedFile({ file }: { file: ReturnType<typeof useFileScope> }) {
   const historical = version && version !== capturedVersion ? fileRevision : undefined;
   const href = guideLink(route.workspace.run, route.family.id, route.id, project.id, revision, {
     document: document ? undefined : true,
+    execution: route.execution,
     definitionRevision: document ? linkedDefinitionRevision : historical,
   });
   return h(WorkspaceLink, { href }, document ? 'Standard definition' : 'Open linked Markdown');

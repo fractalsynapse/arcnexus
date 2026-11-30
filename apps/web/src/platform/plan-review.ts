@@ -11,11 +11,8 @@ export const planReview: RunReviewAdapter = (review) => {
   return {
     label: 'Objective review',
     action: (identity) => ({
-      label: objectiveReviewLabel,
-      customReview: {
-        title: objectiveReviewLabel,
-        content: (send) => h(ObjectiveReviewForm, { review, identity, send }),
-      },
+      title: objectiveReviewLabel,
+      content: (send) => h(ObjectiveReviewForm, { review, identity, send }),
     }),
     describe(answer) {
       const choice = readObjectiveDecision(answer, review);

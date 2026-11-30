@@ -45,7 +45,7 @@ export function phaseRun(
     label: { ...label, title: route.label },
     collection: (root) => root + '/' + executionResource(phase),
     notice: executionNotice(phase),
-    command: (state) => state.command === route.label,
+    command: (state) => state.operation === route.defaultOperation,
     evidence: [...steps, ...deliveryEvidence],
   };
 }

@@ -5,7 +5,7 @@ import { useTimelineTail } from './timeline-tail.js';
 export interface RunViewScope {
   label: string;
   execution?: string;
-  command: CommandState;
+  command?: CommandState;
   binding: CommandBinding;
   active: boolean;
   path?: string;

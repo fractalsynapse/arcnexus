@@ -16,6 +16,7 @@ interface ListProps {
   heading: string;
   project: string;
   revision?: string;
+  execution?: string;
   changed: ReadonlySet<string>;
   root: string;
   filter?: string;
@@ -24,17 +25,14 @@ interface ListProps {
 /** Present the compact, linked file rows and their retained change status. */
 export function GuideList({
   entries,
-  kind,
-  run,
-  project,
-  revision,
   changed,
   heading,
   root,
   filter,
+  ...route
 }: ListProps): ReactElement {
   return h(FileTree, {
-    key: kind,
+    key: route.kind,
     root,
     label: heading,
     filter,
@@ -44,19 +42,19 @@ export function GuideList({
         id: entry.id,
         path: guideRelativePath(entry),
         changed: modified,
-        content: h(GuideRow, { entry, kind, run, project, revision, changed: modified }),
+        content: h(GuideRow, { entry, ...route, changed: modified }),
       };
     }),
   });
 }
 
-type RowProps = Pick<ListProps, 'kind' | 'run' | 'project' | 'revision'> & {
+type RowProps = Pick<ListProps, 'kind' | 'run' | 'project' | 'revision' | 'execution'> & {
   entry: Guide;
   changed: boolean;
 };
 
-function GuideRow({ entry, kind, run, project, revision, changed }: RowProps) {
-  const href = guideLink(run, kind, entry.id, project, revision);
+function GuideRow({ entry, kind, run, project, revision, execution, changed }: RowProps) {
+  const href = guideLink(run, kind, entry.id, project, revision, { execution });
   const link = h(WorkspaceLink, { href }, guideName(entry));
   const description = entry.description ?? entry.name ?? entry.path;
   return h(

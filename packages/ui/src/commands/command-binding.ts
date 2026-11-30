@@ -33,6 +33,7 @@ export interface CommandState {
   supported: readonly Operation[];
   requestId?: string;
   command?: string;
+  operation?: Operation;
   execution?: string;
   metrics?: ReadonlyArray<readonly [label: string, value: string | TokenUsage]>;
 }
@@ -45,5 +46,5 @@ export interface CommandBinding {
   submit?(request: CommandRequest): Promise<void>;
   answer?(gate: string, answer: string): Promise<void>;
   refine?(): Promise<void>;
-  cancel?(): Promise<void>;
+  cancel?(request: string): Promise<void>;
 }

@@ -66,6 +66,7 @@ export { ModelResponseView } from './content/model-response-view.js';
 export { ResponseGroups, type ResponseGroup } from './content/response-groups.js';
 export { responseActivityIcon } from './content/response-activity-icon.js';
 export { FileContentView, fileFormat, type FileFormat } from './content/file-content-view.js';
+export { FileContentEditor } from './content/file-content-editor.js';
 export { MarkdownFileEditor } from './content/markdown-file-editor.js';
 export { FileTree } from './content/file-tree.js';
 export { CodeView } from './content/code-view.js';
@@ -101,11 +102,12 @@ export { SchemeSelect } from './theme/schemes/scheme-select.js';
 export { UiRegistry } from './registry/ui-registry.js';
 export { uiPlugin } from './registry/ui-plugin.js';
 export type { CommandOption } from './commands/command-options.js';
-export type {
-  CommandBinding,
-  CommandRequest,
-  CommandState,
-  Operation,
+export {
+  operations,
+  type CommandBinding,
+  type CommandRequest,
+  type CommandState,
+  type Operation,
 } from './commands/command-binding.js';
 export type { DisplayRegistration, Workspace } from './registry/workspace.js';
 export { useCommandAction } from './commands/use-command-action.js';

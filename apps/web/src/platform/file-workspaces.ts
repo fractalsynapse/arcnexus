@@ -8,7 +8,13 @@ import { FileInformation } from './file-information.js';
 import { FileContext } from './file-context.js';
 import { FilePath } from './file-path.js';
 import { FileRevisionSelector } from './file-revision-selector.js';
-import { fileRoute, fileWorkspacePath, guideName, type FileWorkspaceOptions } from './guide.js';
+import {
+  fileParentLink,
+  fileRoute,
+  fileWorkspacePath,
+  guideName,
+  type FileWorkspaceOptions,
+} from './guide.js';
 import { FileScope, useFileScope } from './file-scope.js';
 
 export function fileWorkspace(workspace: FileWorkspaceOptions) {
@@ -22,6 +28,7 @@ export function fileWorkspace(workspace: FileWorkspaceOptions) {
         context.ui.register({
           path,
           parent: workspace.run.path,
+          backTarget: (link) => fileBackTarget(workspace, link),
           defaultOperation: workspace.command,
           label,
           defaultColumns: 2,
@@ -38,6 +45,11 @@ export function fileWorkspace(workspace: FileWorkspaceOptions) {
         context.effect(() => context.ui.registerDisplay(path, display));
     },
   };
+}
+
+function fileBackTarget(workspace: FileWorkspaceOptions, path: string) {
+  const route = fileRoute(workspace, path);
+  return route ? fileParentLink(route) : workspace.run.path;
 }
 
 function FileTitle({ label }: { label: string }) {

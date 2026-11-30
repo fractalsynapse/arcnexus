@@ -3,7 +3,7 @@ import {
   createElement as h,
   useContext,
   useEffect,
-  useState,
+  useRef,
   useSyncExternalStore,
   type PropsWithChildren,
 } from 'react';
@@ -14,23 +14,29 @@ import {
   type CommandState,
 } from '../../../../packages/ui/src/index.js';
 import { useResource } from './resource.js';
-import { usePlatformSession } from './session.js';
+import type { Project } from './session.js';
+import { useLinkedProject } from './linked-project.js';
+import { executionAddress, executionPath, executionRoute } from './execution-route.js';
 import { useExecutionChanges } from './execution-changes.js';
-import { useBrowserPlatform } from './browser-platform.js';
 import type { AgentRunSource } from './agent-run-source.js';
 
 type ExecutionScopeProps = { binding: CommandBinding; source: AgentRunSource };
 type ExecutionSelectionProps = ExecutionScopeProps & {
   location: string;
+  project?: Project;
+  selected?: string;
   root?: string;
   collection?: string;
 };
 const scopeContext = createContext<ReturnType<typeof useExecutionSelection> | undefined>(undefined);
 
-/** Reset run selection whenever the selected journal collection changes. */
+/** Bind every projection to the linked run or the current project collection. */
 export function ExecutionScope(props: PropsWithChildren<ExecutionScopeProps>) {
-  const { project } = usePlatformSession();
   const { path: location } = useWorkspaceRoute();
+  const address = executionAddress(location);
+  const linked = address.execution ? address.project : undefined;
+  const project = useExecutionProject(location, linked);
+  const selected = linked && project ? address.execution : undefined;
   const root = project && '/projects/' + encodeURIComponent(project.id);
   const collection = root && props.source.collection(root, location);
   return h(ExecutionSelection, {
@@ -38,8 +44,25 @@ export function ExecutionScope(props: PropsWithChildren<ExecutionScopeProps>) {
     root,
     collection,
     location,
+    project,
+    selected,
     key: collection ?? props.source.path,
   });
+}
+
+/** Switch the project when following a link, and release the pin on deliberate project changes. */
+function useExecutionProject(location: string, linked?: string) {
+  const { open } = useWorkspaceRoute();
+  const { project } = useLinkedProject(location, linked);
+  const current = project?.id;
+  const previous = useRef<{ location: string; project?: string }>(undefined);
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = { location, project: current };
+    if (linked && before?.location === location && before.project !== current && current !== linked)
+      open?.(executionRoute(location));
+  }, [current, linked, location, open]);
+  return linked && linked !== current ? undefined : project;
 }
 
 function ExecutionSelection({ children, ...props }: PropsWithChildren<ExecutionSelectionProps>) {
@@ -54,36 +77,23 @@ export function useExecution() {
 }
 
 function useExecutionSelection(props: ExecutionSelectionProps) {
-  const { binding, source, collection, location } = props;
-  const { project } = usePlatformSession();
+  const { binding, source, collection, location, selected } = props;
   const command = useSyncExternalStore(binding.subscribe, binding.getSnapshot);
-  useRefreshAfterDelivery(project?.id, command);
   const { label, notice } = source;
   const selectedCommand = source.command(command, location) ? command : undefined;
-  const choice = useExecutionChoice(selectedCommand);
   const { updates, refresh, history } = useExecutionHistory(notice, collection, selectedCommand);
   const entries = history.value?.entries;
-  const view = selectExecution(collection, selectedCommand, entries, choice.selected);
+  const view = selectExecution(collection, selectedCommand, entries, selected);
   return {
     ...props,
-    project,
     label,
     history,
     entries,
-    ...choice,
     ...view,
-    command,
+    live: selectedCommand?.execution === view.execution ? selectedCommand : undefined,
     updates,
     refresh: view.active ? refresh : (view.recorded?.updatedAt ?? undefined),
   };
-}
-
-function useRefreshAfterDelivery(project?: string, command?: CommandState) {
-  const { session } = useBrowserPlatform();
-  const completed = command?.status === 'Completed' ? command.requestId : undefined;
-  useEffect(() => {
-    if (project && completed) void session.refreshRevision();
-  }, [session, project, completed]);
 }
 
 function useExecutionHistory(notice: string, collection?: string, command?: CommandState) {
@@ -102,7 +112,7 @@ function selectExecution(
   collection: string | undefined,
   command: CommandState | undefined,
   entries: ExecutionReference[] | undefined,
-  selected: string,
+  selected?: string,
 ) {
   const running = command?.canCancel ? command.execution : undefined;
   const execution = selected || running || entries?.[0]?.execution;
@@ -110,16 +120,9 @@ function selectExecution(
   const preparing = !selected && command?.status === 'Active' && !running;
   const active = Boolean(recorded?.active || (execution && execution === running));
   const events =
-    !preparing && collection && execution
-      ? collection + '/' + encodeURIComponent(execution)
+    !preparing && collection && execution && (recorded || running === execution)
+      ? executionPath(collection, execution)
       : undefined;
-  return { execution, recorded, active, events, detail: recorded ? events : undefined };
-}
-
-function useExecutionChoice(command?: CommandState) {
-  const [selected, select] = useState('');
-  useEffect(() => {
-    if (command?.canCancel) select('');
-  }, [command?.canCancel, command?.requestId]);
-  return { selected, select };
+  const missing = Boolean(selected && entries && !recorded && selected !== running);
+  return { execution, recorded, active, events, detail: recorded ? events : undefined, missing };
 }

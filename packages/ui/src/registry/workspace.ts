@@ -18,6 +18,7 @@ export interface Workspace {
   sections?: readonly TabSection[];
   headerAction?: ReactNode;
   parent?: string;
+  backTarget?(path: string): string;
   match?: (path: string) => boolean;
   title?: ComponentType;
   breadcrumbs?: ReactNode;

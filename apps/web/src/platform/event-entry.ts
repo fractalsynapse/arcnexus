@@ -16,7 +16,7 @@ import type { Operation, TimelineEntry } from './timeline-groups.js';
 interface EntryProps {
   entry: TimelineEntry;
   execution?: string;
-  command: CommandState;
+  command?: CommandState;
   binding: CommandBinding;
   role?: RunRole;
 }

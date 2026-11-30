@@ -23,34 +23,44 @@ const initial: Omit<GuideFilter, 'kind'> = {
 
 /** Mount the visible collection and keep guide bodies behind the file route. */
 export function GuideDisplay({ workspace }: { workspace: FileWorkspaceOptions }) {
-  const { project, filter, update, family, heading, files, changed, error, historical } =
-    useFileExplorer(workspace);
+  const explorer = useFileExplorer(workspace);
+  const { project, filter, update, heading, files, error, missing } = explorer;
+  if (missing) return null;
   if (!project) return h('p', null, 'Select a project to view ' + heading + '.');
-  const entries = files.value?.entries ?? [];
   return h(
     'div',
     { className: 'arc-platform-stack' },
     h(GuideFilters, {
       filter,
       families: workspace.families,
-      topics: guideTopics(entries),
+      topics: guideTopics(files.value?.entries),
       update,
     }),
     error && h('p', { role: 'alert' }, error),
     files.value
-      ? h(GuideList, {
-          entries: visibleGuides(entries, filter, changed),
-          kind: family.id,
-          run: workspace.run,
-          heading,
-          root: files.value.root ?? guideRoot(family, entries[0]),
-          filter: filterKey(filter),
-          project: project.id,
-          revision: historical ? files.value.revision : undefined,
-          changed,
-        })
+      ? guideList(workspace.run, project.id, explorer, files.value)
       : !error && h('p', { role: 'status' }, 'Loading ' + heading + '…'),
   );
+}
+
+function guideList(
+  run: FileWorkspaceOptions['run'],
+  project: string,
+  { filter, family, heading, changed, historical, selected }: ReturnType<typeof useFileExplorer>,
+  { entries = [], root, revision }: GuideCollection,
+) {
+  return h(GuideList, {
+    entries: visibleGuides(entries, filter, changed),
+    kind: family.id,
+    run,
+    heading,
+    root: root ?? guideRoot(family, entries[0]),
+    filter: filterKey(filter),
+    project,
+    execution: selected,
+    revision: historical ? revision : undefined,
+    changed,
+  });
 }
 
 function filterKey({ search, topics, changed }: GuideFilter) {
@@ -63,6 +73,8 @@ function useFileExplorer({ families, run }: FileWorkspaceOptions) {
   const family = families.find(({ id }) => id === filter.kind) ?? families[0];
   return {
     project: execution.project,
+    selected: execution.selected,
+    missing: execution.missing,
     filter,
     update,
     family,
@@ -94,16 +106,16 @@ function useGuideCollection(
   family: FileFamily,
   filter: GuideFilter,
 ) {
-  const { project, root, entries, selected, recorded, detail, refresh } = scope;
+  const { project, root, selected, recorded, detail, refresh } = scope;
   const search = useDeferredValue(filter.search);
   const outcome = useResource<RecordedOutcome>(
     detail && detail + '/outcome',
     refresh,
     recorded?.attempt,
   );
-  const historical = Boolean(selected && selected !== entries?.[0]?.execution);
+  const historical = !!selected;
   const historicalRevision =
-    outcome.value && (deliveredRevision(outcome.value) ?? recorded?.revision);
+    (outcome.value || outcome.error) && (deliveredRevision(outcome.value) ?? recorded?.revision);
   const revision = historical ? historicalRevision : project?.revision;
   const query = new URLSearchParams({ revision: revision ?? '', ...(search.trim() && { search }) });
   const files = useResource<GuideCollection>(

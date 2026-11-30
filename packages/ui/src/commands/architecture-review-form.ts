@@ -1,5 +1,8 @@
 import { createElement as h, Fragment, type ReactNode } from 'react';
-import type { ArchitectureProposalDetail } from '../../../architecture/src/review.js';
+import type {
+  ArchitectureProposalDetail,
+  ArchitectureReviewDecision,
+} from '../../../architecture/src/review.js';
 import {
   architectureRevisionFeedback,
   summarizeRevisionFeedback,
@@ -66,7 +69,7 @@ function decisionOptions(
 }
 
 function architectureDecision(
-  action: 'approve' | 'decline' | 'revise',
+  action: ArchitectureReviewDecision['action'],
   proposal: ArchitectureProposalDetail,
   draft: ProposalDraftState,
 ) {

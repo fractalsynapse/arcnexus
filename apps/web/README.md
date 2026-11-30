@@ -40,6 +40,13 @@ Their feature plugins supply the run's history source, inspection preview,
 verification steps, and review adapters. Plan adds objective recommendations
 through a command option contributed by the platform binding.
 
+A run link pins the project and execution from the feature's collection. The
+Latest run choice follows the current execution. An explicit selection survives
+reloads, new commands and navigation through captured files. Live status and
+gate actions apply only when the receipt matches the displayed execution.
+The hosted adapter follows one current receipt and one journal notification
+stream per project under the [Coordination writer contract](../../packages/coordination/contract.md).
+
 Plan and Architect share the expandable proposal review, retained drafts,
 feedback, decision controls, and submission lifecycle. Their adapters provide
 the proposal content and encode each decision for its own recorded gate.

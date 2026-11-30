@@ -18,12 +18,14 @@ type DisplayProps<T> =
 
 /** Mount one projection against the stable execution selected for the current project. */
 export function ExecutionDisplay<T>(props: DisplayProps<T>) {
-  const { project, history, execution, detail, refresh, recorded, updates, label } = useExecution();
+  const { project, history, execution, detail, refresh, recorded, updates, label, missing } =
+    useExecution();
   const path = detail && detail + '/' + props.kind;
   const result = useResource<T & ExecutionMeasurements>(path, refresh, recorded?.attempt);
   const unavailable = history.error ?? result.error;
   const description = label.actor + ' ' + props.kind;
   if (!project) return h('p', null, 'Select a project to view ' + description + '.');
+  if (missing) return null;
   if (unavailable) return h('p', { role: 'alert' }, unavailable);
   if (history.value && !execution)
     return h('p', null, 'No recorded ' + label.title + ' execution.');
@@ -36,7 +38,7 @@ export function ExecutionDisplay<T>(props: DisplayProps<T>) {
         revision: recorded?.revision,
       })
     : h(ExecutionMetrics, {
-        key: recorded?.attempt,
+        key: JSON.stringify([detail, recorded?.attempt]),
         label: label.title,
         value: result.value,
         path: detail,

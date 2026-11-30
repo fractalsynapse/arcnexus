@@ -3,18 +3,21 @@ import {
   type CurrentWorkflow,
   type Receipt,
 } from '../../../../packages/commands/src/browser.js';
-import type { CommandState, Operation } from '../../../../packages/ui/src/index.js';
+import {
+  operations,
+  type CommandState,
+  type Operation,
+} from '../../../../packages/ui/src/index.js';
 import { followGatewayEvents } from './gateway-events.js';
 import type { GatewayClient } from './gateway-client.js';
 
 export const unavailable: CommandState = { status: 'Unavailable', supported: [] };
 const supported: readonly Operation[] = ['plan', 'architect', 'run'];
 
-const labels: Record<Receipt['request']['command'], string> = {
-  task_plan: 'Plan',
-  task_run: 'Run',
-  architecture_update: 'Architect',
-  refine: 'Refine',
+const commandOperations: Partial<Record<Receipt['request']['command'], Operation>> = {
+  task_plan: 'plan',
+  task_run: 'run',
+  architecture_update: 'architect',
 };
 
 /** Follow the latest scoped receipt through the same browser API transport as other displays. */
@@ -60,13 +63,15 @@ function status(receipt: Receipt | null, canSubmit: boolean): CommandState['stat
 
 export function dockState({ receipt, canSubmit }: CurrentWorkflow, scope: string): CommandState {
   const busy = receipt && receipt.state !== 'finished';
+  const operation = receipt && commandOperations[receipt.request.command];
   return {
     scope,
     status: status(receipt, canSubmit),
     requestId: receipt?.id,
     supported: canSubmit && !busy ? supported : [],
     canCancel: Boolean(busy),
-    command: receipt ? labels[receipt.request.command] : undefined,
+    operation: operation ?? undefined,
+    command: operation ? operations[operation] : receipt ? 'Refine' : undefined,
     execution: receipt?.execution ?? undefined,
     gate:
       receipt?.state === 'waiting' && receipt.gate

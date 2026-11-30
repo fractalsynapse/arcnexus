@@ -23,6 +23,7 @@ type Connection = {
   id: string;
   abort: AbortController;
   updates: number;
+  superseded: Set<string>;
 };
 function launch({ operation, instruction, options }: CommandRequest): WorkflowRequest {
   const input = instruction.trim() ? instruction : undefined;
@@ -92,9 +93,10 @@ class PlatformCommands implements CommandBinding {
   }
 
   /** Cancel the same receipt the dock rendered. */
-  async cancel() {
-    const receipt = this.current?.receipt;
-    if (receipt && this.snapshot.canCancel) await this.mutate('/' + receipt.id + '/cancel');
+  async cancel(request: string) {
+    if (this.current?.receipt?.id !== request || !this.snapshot.canCancel)
+      throw new Error('This run is no longer active.');
+    await this.mutate('/' + request + '/cancel');
   }
 
   /** Keep the submission UUID stable if the result was lost and the user retries. */
@@ -124,7 +126,13 @@ class PlatformCommands implements CommandBinding {
     }
     if (!base) return this.publish(unavailable);
     const id = same && prior ? prior.id : String(++this.sequence);
-    const scope = { base, id, abort: new AbortController(), updates: 0 };
+    const scope = {
+      base,
+      id,
+      abort: new AbortController(),
+      updates: 0,
+      superseded: same ? prior!.superseded : new Set<string>(),
+    };
     this.connection = scope;
     this.publish(this.current ? dockState(this.current, id) : { ...unavailable, scope: id });
     this.listen(scope);
@@ -140,12 +148,7 @@ class PlatformCommands implements CommandBinding {
         if (this.connection === scope && !scope.abort.signal.aborted)
           this.publish({ ...this.snapshot, disconnected: !connected });
       },
-      (value) => {
-        if (this.connection !== scope) return;
-        scope.updates += 1;
-        this.current = value;
-        this.publish(dockState(value, scope.id));
-      },
+      (value) => this.receive(scope, value),
     );
   }
 
@@ -153,11 +156,27 @@ class PlatformCommands implements CommandBinding {
   private async mutate(path: string, input?: object) {
     const scope = this.connection;
     if (!scope) throw new Error('Select an active project.');
+    const previous = this.current?.receipt?.id;
     const updates = scope.updates;
     const response = await this.post(scope, path, input);
     if (this.connection !== scope || !this.current) return;
-    if (scope.updates !== updates && this.current.receipt?.id === response.id) return;
-    this.current = { ...this.current, receipt: response };
+    const current = this.current.receipt?.id;
+    if (current !== previous || (scope.updates !== updates && current === response.id)) return;
+    this.receive(scope, { ...this.current, receipt: response });
+  }
+
+  /** Keep a newer admission even when an earlier receipt arrives from either transport. */
+  private receive(scope: Connection, value: CurrentWorkflow) {
+    if (this.connection !== scope) return;
+    const previous = this.current?.receipt;
+    const next = value.receipt;
+    const outdated = !!previous && (!next || scope.superseded.has(next.id));
+    const receipt = outdated ? previous : next;
+    if (!outdated) {
+      if (previous && previous.id !== receipt?.id) scope.superseded.add(previous.id);
+      scope.updates += 1;
+    }
+    this.current = { ...value, receipt };
     this.publish({
       ...dockState(this.current, scope.id),
       disconnected: this.snapshot.disconnected,
@@ -186,8 +205,12 @@ class PlatformCommands implements CommandBinding {
 
   /** Publish one immutable state for all mounted consumers. */
   private publish(snapshot: CommandState) {
+    const completed =
+      snapshot.status === 'Completed' &&
+      (this.snapshot.status !== snapshot.status || this.snapshot.requestId !== snapshot.requestId);
     this.snapshot = snapshot;
     this.subscriptions.publish();
+    if (completed) void this.platform.session.refreshRevision();
   }
 }
 
