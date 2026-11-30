@@ -63,17 +63,23 @@ function deliveryRevisions(
   type Fact = {
     outcome?: { kind: string; commit?: string };
     checkpoint?: { head: string };
+    baseRevision?: string;
     publication?: { head: string; parent?: string };
   };
   let merged: string | undefined;
   let head: string | undefined;
   let baseline = captured;
+  let workspaceBase = captured;
   for (const { record } of executionObservations<Fact>(events, execution, phase)) {
     if (record.outcome?.kind === 'merged') merged = record.outcome.commit ?? merged;
-    if (record.checkpoint) head = record.checkpoint.head;
+    workspaceBase = record.baseRevision ?? workspaceBase;
+    if (record.checkpoint) {
+      head = record.checkpoint.head;
+      baseline = workspaceBase;
+    }
     if (record.publication) {
       head = record.publication.head;
-      baseline = record.publication.parent ?? captured;
+      baseline = record.publication.parent ?? workspaceBase;
     }
   }
   return { head: merged ?? head, baseline };

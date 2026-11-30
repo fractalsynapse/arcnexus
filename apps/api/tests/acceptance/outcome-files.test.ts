@@ -77,8 +77,10 @@ async function verifyCommitDiff(changed: Response) {
   assert.equal(changed.status, 200);
   const delivered = await changed.json();
   assert.match(delivered.content, /# Delivered goal/);
-  assert.deepEqual(delivered.diff, { before: capturedGoal });
+  assert.deepEqual(delivered.diff, { before: upstreamGoal });
 }
+
+const upstreamGoal = capturedGoal.replace('First goal', 'Upstream goal');
 
 async function seedDelivery(
   repository: string,
@@ -88,20 +90,29 @@ async function seedDelivery(
 ) {
   const git = (...args: string[]) =>
     execFileSync('git', args, { cwd: directory, encoding: 'utf8' }).trim();
-  writeFileSync(join(directory, path), capturedGoal.replace('First goal', 'Delivered goal'));
-  git('add', path);
-  git(
-    '-c',
-    'user.name=Fixture',
-    '-c',
-    'user.email=fixture@example.com',
-    'commit',
-    '-qm',
-    'Delivery',
-  );
-  await append(repository, execution, 12, 'delivery', {
-    outcome: { kind: 'merged', commit: git('rev-parse', 'HEAD') },
+  const captured = git('rev-parse', 'HEAD');
+  await append(repository, execution, 12, 'prior publication', {
+    publication: { head: captured, parent: captured },
   });
+  const baseRevision = commitChange(git, join(directory, path), upstreamGoal, 'Upstream');
+  const content = upstreamGoal.replace('Upstream goal', 'Delivered goal');
+  const head = commitChange(git, join(directory, path), content, 'Delivery');
+  await append(repository, execution, 13, 'resumed delivery', {
+    baseRevision,
+    checkpoint: { head, parent: baseRevision },
+  });
+}
+
+function commitChange(
+  git: (...args: string[]) => string,
+  path: string,
+  content: string,
+  message: string,
+) {
+  writeFileSync(path, content);
+  git('add', path);
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', 'commit', '-qm', message);
+  return git('rev-parse', 'HEAD');
 }
 
 async function verifyRemoval(removal: Response, heading: RegExp) {
