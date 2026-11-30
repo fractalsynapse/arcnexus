@@ -24,7 +24,6 @@ const pull = z.object({
   state: z.string(),
   isDraft: z.boolean(),
   baseRefName: z.string(),
-  baseRefOid: oid,
   baseRef: z.object({ target: branchTarget.nullable() }).nullable(),
   headRefName: z.string(),
   headRefOid: oid,
@@ -52,7 +51,7 @@ const query = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     nameWithOwner defaultBranchRef { name } isArchived isDisabled isLocked viewerPermission
     pullRequest(number: $number) {
-      number url state isDraft baseRefName baseRefOid baseRef { target { oid } }
+      number url state isDraft baseRefName baseRef { target { oid } }
       headRefName headRefOid headRepository { nameWithOwner }
       headRef { name prefix target { oid ... on Commit { tree { oid } } } refUpdateRule { viewerCanPush } }
       closingIssuesReferences(first: 1) { totalCount nodes { number url state repository { nameWithOwner } } }
@@ -134,7 +133,8 @@ function contributor(
     throw new Error('Could not verify the bound contributor pull request');
   if (pull.state !== 'OPEN' || pull.isDraft)
     throw new Error('Contributor admission requires an open non-draft pull request');
-  if (pull.baseRefName !== target || pull.baseRef?.target?.oid !== pull.baseRefOid)
+  const base = pull.baseRef?.target?.oid;
+  if (pull.baseRefName !== target || !base)
     throw new Error('Contributor pull request does not match the current staging destination');
   const tree = contributorTree(observed, pull, selection);
   return {
@@ -143,7 +143,7 @@ function contributor(
     sourceRepository: `https://github.com/${repository}.git`,
     branch: pull.headRefName,
     head: pull.headRefOid,
-    base: pull.baseRefOid,
+    base,
     tree,
   };
 }

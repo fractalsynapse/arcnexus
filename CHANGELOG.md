@@ -177,6 +177,8 @@
 
 ### Fixed
 
+- Recover an active contributor PR on the same receipt when staging advances, preserving its issue and branch and refreshing independent review before publication (#774).
+
 - Reject operation/profile category mismatches during offline specification checks and report the affected activity (#634).
 - Include an originating supplier request once in steward context, preserving its evidence and the caller's later reply (#674).
 

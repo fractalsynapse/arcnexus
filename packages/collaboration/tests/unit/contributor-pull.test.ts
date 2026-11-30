@@ -63,10 +63,22 @@ test('contributor admission observes the exact staged PR head, tree and authorit
   assert.equal(calls.length, 1);
 });
 
+test('contributor observation follows the current staging ref when GitHub retains an older PR base', async (t) => {
+  const current = 'd'.repeat(40);
+  const { provider } = new ProviderResults(t, () =>
+    response({ baseRef: { target: { oid: current } } }),
+  );
+  const observed = await provider.contributorPullRequest('99', 'staging');
+  assert.equal(observed.base, current);
+  assert.equal(observed.head, head);
+  assert.equal(observed.issue, issue);
+});
+
 const refused = [
   [response({ headRepository: { nameWithOwner: 'other/project' } }), /foreign fork/],
   [response({ isDraft: true }), /open non-draft/],
   [response({ baseRefName: 'main' }), /staging destination/],
+  [response({ baseRef: { target: null } }), /staging destination/],
   [response({ headRef: null }), /unwritable/],
   [response({ headRef: { ...headRef, refUpdateRule: { viewerCanPush: false } } }), /unwritable/],
   [response(undefined, 'READ'), /unwritable/],
