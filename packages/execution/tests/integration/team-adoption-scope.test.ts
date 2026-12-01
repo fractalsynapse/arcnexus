@@ -50,7 +50,14 @@ async function exerciseBoundary(f: AdoptionFixture) {
   const original = task.capture;
   const agent = new Agent(f.architecture);
   const selection = { component: 'service', activity: 'implementation' };
-  const input = { goal: task.goal, assignment: {}, milestone: {}, acceptance: [], worktree: task.worktree };
+  const input = {
+    goal: task.goal,
+    assignment: {},
+    milestone: {},
+    acceptance: [],
+    evidence: [],
+    worktree: task.worktree,
+  };
   let retained: unknown;
   await agent.activate({ capture: original, selection, task: input }, async (view) => {
     retained = await originalEdits(f, view, input);
