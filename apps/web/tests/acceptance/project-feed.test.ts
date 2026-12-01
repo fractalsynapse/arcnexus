@@ -44,9 +44,15 @@ test('recover a failed journal replay while the shared project feed stays connec
 
 async function projectGateway(t: TestContext) {
   const fixture = new ProjectFeedFixture();
-  t.after(() => t.diagnostic(JSON.stringify({
-    connections: fixture.connections, cursors: fixture.cursors, requests: fixture.requests,
-  })));
+  t.after(() =>
+    t.diagnostic(
+      JSON.stringify({
+        connections: fixture.connections,
+        cursors: fixture.cursors,
+        requests: fixture.requests,
+      }),
+    ),
+  );
   const api = await serveApi(fixture.respond);
   t.after(() => api.server.close());
   t.after(() => api.server.closeAllConnections());
