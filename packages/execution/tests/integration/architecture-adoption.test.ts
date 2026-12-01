@@ -206,7 +206,22 @@ function assertUnavailable(fixture: AdoptionFixture, executable: string) {
 }
 
 test('an installed command cannot substitute for the approved candidate implementation', async (context) => {
-  const { task, parent, proposal: fixtureProposal, workspace } = new AdoptionFixture(context);
+  const fixture = new AdoptionFixture(context);
+  fixture.controlAvailability(context);
+  await checkImplementationPrerequisite(fixture);
+});
+
+test(
+  'native adoption checks the installed command after the candidate implementation is committed',
+  native,
+  async (context) => {
+    await checkImplementationPrerequisite(new AdoptionFixture(context));
+  },
+);
+
+/** Exercise the same adoption sequence with the availability probe selected by the test environment. */
+async function checkImplementationPrerequisite(fixture: AdoptionFixture) {
+  const { task, parent, proposal: fixtureProposal, workspace } = fixture;
   const path = 'src/service.txt';
   const proposal = implementationPrerequisite(task.capture, fixtureProposal, path);
   parent.note({ architectureProposal: { proposal, report: 'fixture' } });
@@ -233,7 +248,7 @@ test('an installed command cannot substitute for the approved candidate implemen
   await reconcileCheckpoint(task, signal);
   assert.equal(await edits.refreshArchitecture(task, proposal.id, signal), true);
   assert(task.capture.operations['service-check']);
-});
+}
 
 function assertMissingImplementationRepairs(task: HostTask, path: string) {
   const storage = task.config.storage;
