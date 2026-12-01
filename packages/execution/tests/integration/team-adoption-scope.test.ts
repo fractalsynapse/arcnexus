@@ -31,22 +31,24 @@ test('adoption preserves the admitted request and authority observation', async 
 });
 
 /** Preserve the actual admitted view and journal attribution while the next capture changes. */
-async function assertAdoption(fixture: AdoptionFixture, view: AgentInspection, input: TaskContext) {
-  const { task } = fixture;
+async function assertAdoption(f: AdoptionFixture, view: AgentInspection, input: TaskContext) {
+  const { task } = f;
   const original = task.capture;
   const before = structuredClone(view);
   const observation = new NativeObservation(task, view, input);
   const history = task.observations<any>().filter(({ nativeStarted }) => nativeStarted);
   assert.equal(history.at(-1).nativeStarted.revision, original.source.revision);
   assert.equal(history.at(-1).nativeStarted.activation, observation.activation);
-  const adopted = await refreshArchitecture(task, fixture.proposal.id, new AbortController().signal);
+  const adopted = await refreshArchitecture(task, f.proposal.id, new AbortController().signal);
   assert.equal(adopted, true);
   assert.deepEqual(view, before);
-  assert.deepEqual(task.observations<any>().filter(({ nativeStarted }) => nativeStarted), history);
+  const retained = task.observations<any>().filter(({ nativeStarted }) => nativeStarted);
+  assert.deepEqual(retained, history);
   assert.deepEqual(view.request.options.tools, []);
   const selection = { component: view.component, activity: view.activity };
-  const next = new Agent(fixture.architecture).prepareRequest(task.capture, selection, input);
-  assert.deepEqual(next.request.options.tools.map(({ name }) => name), ['service-check']);
+  const next = new Agent(f.architecture).prepareRequest(task.capture, selection, input);
+  const tools = next.request.options.tools.map(({ name }) => name);
+  assert.deepEqual(tools, ['service-check']);
   assert.notEqual(task.capture.source.revision, original.source.revision);
   assert.equal(task.config.capture, original);
 }
