@@ -76,6 +76,7 @@ for (const { name, eligible } of eligibilityCases) {
         path: 'docs/file',
         owner: members.c,
       });
+      assert.deepEqual(members, originalMembers);
     }
   });
 
