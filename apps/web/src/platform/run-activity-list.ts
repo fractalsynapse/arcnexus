@@ -2,6 +2,11 @@ import { createElement as h } from 'react';
 import { elapsedTime, RunCard, type RunState } from '../../../../packages/ui/src/index.js';
 import { EventEntry } from './event-entry.js';
 import { HumanActivityCard } from './human-activity-card.js';
+import {
+  activityDisclosure,
+  useActivityDisclosures,
+  type ActivityDisclosures,
+} from './run-activity-disclosures.js';
 import { displayName } from './display-name.js';
 import type { RunActivity } from './run-activities.js';
 import type { RunViewScope } from './run-event-log.js';
@@ -16,16 +21,20 @@ export function RunActivityList({
   scope: RunViewScope;
   activities: readonly RunActivity[];
 }) {
+  const choices = useActivityDisclosures(scope.followActiveActivities);
   return h(
     'div',
     { className: 'arc-run-list' },
-    groups(activities).map((group) => milestoneCard(group, scope)),
+    groups(activities).map((group) => milestoneCard(group, scope, choices)),
   );
 }
 
-function milestoneCard(group: ActivityGroup, scope: RunViewScope) {
+function milestoneCard(group: ActivityGroup, scope: RunViewScope, choices?: ActivityDisclosures) {
   const first = group.rows[0]!;
-  const cards = group.rows.map((row) => activityCard(row, scope));
+  const cards = group.rows.map((row) => activityCard(row, scope, choices));
+  const hasOpenChild =
+    choices &&
+    group.rows.some((row) => activityDisclosure(scope, [row], choices, 'activity:' + row.id).open);
   if (!group.milestone) return cards;
   return h(
     RunCard,
@@ -39,7 +48,7 @@ function milestoneCard(group: ActivityGroup, scope: RunViewScope) {
       details:
         group.rows.length + (group.rows.length === 1 ? ' agent activity' : ' agent activities'),
       state: status(group.rows.at(-1)?.state, scope.active),
-      defaultOpen: group.rows.some(({ state }) => state === 'Running' || state === 'Waiting'),
+      ...activityDisclosure(scope, group.rows, choices, 'milestone:' + group.id, hasOpenChild),
     },
     h('div', { className: 'arc-run-list' }, cards),
   );
@@ -56,7 +65,7 @@ function groups(activities: readonly RunActivity[]) {
   return ordered;
 }
 
-function activityCard(row: RunActivity, scope: RunViewScope) {
+function activityCard(row: RunActivity, scope: RunViewScope, choices?: ActivityDisclosures) {
   if (row.role === 'human' && row.entries[0])
     return h(HumanActivityCard, { key: row.id, scope, entry: row.entries[0] });
   const entries = row.entries.map((entry) =>
@@ -74,7 +83,7 @@ function activityCard(row: RunActivity, scope: RunViewScope) {
       timestamp: row.timestamp,
       state: status(row.state, scope.active),
       details: activityDetails(row.durationMs, entries.length),
-      defaultOpen: row.state === 'Running' || row.state === 'Waiting',
+      ...activityDisclosure(scope, [row], choices, 'activity:' + row.id),
     },
     entries.length ? h('div', { className: 'arc-run-list' }, entries) : undefined,
   );

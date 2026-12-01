@@ -18,6 +18,7 @@ export interface AgentRunSource {
   notice: string;
   inspection?: string;
   exactReceipt?: boolean;
+  followActiveActivities?: boolean;
   evidence: readonly EvidenceStep[];
   review?: RunReviewAdapter;
 }

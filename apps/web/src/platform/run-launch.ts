@@ -23,6 +23,7 @@ const source = {
     exactReceipt: true,
   }),
   path: runExecutionPath,
+  followActiveActivities: true,
 };
 
 const runExecutionPlugin = agentWorkspace({

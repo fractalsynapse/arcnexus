@@ -52,6 +52,7 @@ function eventScope(scope: ReturnType<typeof useExecution>, sequence?: string) {
     command: scope.live,
     binding: scope.exact ?? scope.binding,
     active: scope.active,
+    followActiveActivities: scope.source.followActiveActivities,
     path: scope.events,
     sequence,
   };

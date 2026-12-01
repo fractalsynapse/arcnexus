@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Page } from 'playwright';
+import type { Locator, Page } from 'playwright';
 import type { Receipt } from '../../../../packages/commands/src/browser.js';
 import {
   browserPage,
@@ -154,6 +154,109 @@ async function openQueuedGoal(page: Page) {
   await link.click();
 }
 
+test('Run keeps its desktop title together and folds completed activities and milestones live', async (t) => {
+  const { application, page } = await browserPage(t, undefined, {
+    viewport: { width: 1440, height: 900 },
+  });
+  await installRuns(page);
+  const finish = await activeMilestones(page);
+  await page.goto(
+    new URL('/run/execution/?project=' + project.id + '&execution=left', application.url).href,
+  );
+  const title = page.getByRole('heading', { name: 'Run detail', exact: true });
+  const lines = await title.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return range.getClientRects().length;
+  });
+  const log = page.getByRole('log', { name: 'Task events' });
+  const complete = runDisclosure(log, 'Team Verification');
+  await complete.waitFor();
+  assert.equal(await complete.getAttribute('open'), '');
+  finish();
+  await log.getByText('Execute Checks', { exact: true }).waitFor();
+  assert.equal(await complete.getAttribute('open'), null);
+  await complete.locator(':scope > summary').click();
+  assert.equal(await runDisclosure(complete, 'Testing').getAttribute('open'), null);
+  assert.equal(lines, 1);
+});
+
+test('Run keeps a completed activity and its parent open when a reader opened it', async (t) => {
+  const { application, page } = await browserPage(t);
+  await installRuns(page);
+  const finish = await activeMilestones(page);
+  await page.goto(
+    new URL('/run/execution/?project=' + project.id + '&execution=left', application.url).href,
+  );
+  const log = page.getByRole('log', { name: 'Task events' });
+  const milestone = runDisclosure(log, 'Team Verification');
+  const reading = runDisclosure(milestone, 'Documentation');
+  await reading.locator(':scope > summary').click();
+  assert.equal(await reading.getAttribute('open'), '');
+  finish();
+  await log.getByText('Execute Checks', { exact: true }).waitFor();
+  assert.equal(await milestone.getAttribute('open'), '');
+  assert.equal(await reading.getAttribute('open'), '');
+  assert.equal(await runDisclosure(milestone, 'Testing').getAttribute('open'), null);
+});
+
+function runDisclosure(container: Locator, label: string) {
+  return container
+    .locator('details')
+    .filter({ hasText: label })
+    .filter({
+      has: container.page().locator('summary strong').getByText(label, { exact: true }),
+    })
+    .first();
+}
+
+async function activeMilestones(page: Page) {
+  const prior = activityFrames('team', 'documentation', 'team-verification', 2);
+  const start = activityFrames('team', 'testing', 'team-verification', 5);
+  const next = activityFrames('execution', 'testing', 'execute-checks', 8);
+  let finished = false;
+  await page.route(/\/run-executions\/left\/events(?:[?]|$)/, (route) => {
+    const marker = [1, { taskExecution: { revision: project.revision } }] as const;
+    const documented = [4, { nativeFinished: { activation: 'team:documentation' } }] as const;
+    const complete = [7, { nativeFinished: { activation: 'team:testing' } }] as const;
+    const events = [
+      marker,
+      ...prior,
+      documented,
+      ...start,
+      ...(finished ? [complete, ...next] : []),
+    ];
+    return route.fulfill({
+      contentType: 'text/event-stream',
+      body:
+        'retry: 50\n' +
+        events
+          .map(([sequence, observation]) => journalObservation(sequence, 2, 'left', observation))
+          .join(''),
+    });
+  });
+  return () => {
+    finished = true;
+  };
+}
+
+function activityFrames(component: string, activity: string, milestone: string, sequence: number) {
+  const activation = component + ':' + activity;
+  return [
+    [sequence, { nativeStarted: { activation, component, activity, milestone } }],
+    [
+      sequence + 1,
+      {
+        nativeEvent: {
+          activation,
+          event: { item: { type: 'agent_message', text: component + ' working' } },
+        },
+        actor: { component, activity },
+      },
+    ],
+  ] as const;
+}
+
 test('Run opens the captured Content and Changes and can browse the full tree', async (t) => {
   const { application, page } = await browserPage(t);
   await installRuns(page);
@@ -282,20 +385,30 @@ function journalFrames(item: Receipt) {
     [4, 2, agentMessage('Journal for ' + item.execution)],
   ] as const;
   return records
-    .map(
-      ([sequence, run, observation]) =>
-        'id: ' +
-        sequence +
-        '\n' +
-        frame('observation', {
-          sequence: String(sequence),
-          run,
-          taskID: item.execution,
-          timestamp: null,
-          observation,
-        }),
+    .map(([sequence, run, observation]) =>
+      journalObservation(sequence, run, item.execution, observation),
     )
     .join('');
+}
+
+function journalObservation(
+  sequence: number,
+  run: number,
+  taskID: string | null,
+  observation: unknown,
+) {
+  return (
+    'id: ' +
+    sequence +
+    '\n' +
+    frame('observation', {
+      sequence: String(sequence),
+      run,
+      taskID,
+      timestamp: null,
+      observation,
+    })
+  );
 }
 
 function agentMessage(text: string) {

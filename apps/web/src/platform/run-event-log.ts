@@ -8,6 +8,7 @@ export interface RunViewScope {
   command?: CommandState;
   binding: Pick<CommandBinding, 'answer'>;
   active: boolean;
+  followActiveActivities?: boolean;
   path?: string;
   sequence?: string;
 }

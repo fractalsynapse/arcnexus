@@ -7,6 +7,8 @@ export interface DisclosureProps {
   children?: ReactNode | (() => ReactNode);
   className?: string;
   defaultOpen?: boolean;
+  open?: boolean;
+  onOpenChange?(open: boolean): void;
   resetOn?: string;
   collapseLabel?: string;
   variant?: 'default' | 'section';
@@ -19,7 +21,7 @@ export interface DisclosureProps {
 export function Disclosure(props: DisclosureProps) {
   const { label, children, collapseLabel, metadata, group } = props;
   const className = props.className ?? 'arc-disclosure';
-  const { header, close, disclosure } = useDisclosure(props);
+  const { header, close, disclosure, onSummaryClick } = useDisclosure(props);
   const section = props.variant === 'section';
   const details = h(
     'details',
@@ -30,7 +32,7 @@ export function Disclosure(props: DisclosureProps) {
     },
     h(
       'summary',
-      { ref: header },
+      { ref: header, onClick: onSummaryClick },
       section ? sectionHeader(label, metadata, disclosure.open) : label,
     ),
     disclosure.open && disclosureBody({ section, children, collapseLabel, close }),
@@ -45,21 +47,39 @@ export function Disclosure(props: DisclosureProps) {
     : details;
 }
 
-function useDisclosure({ defaultOpen = false, resetOn }: DisclosureProps) {
-  const [open, setOpen] = useState(defaultOpen);
+function useDisclosure({
+  defaultOpen = false,
+  resetOn,
+  open: controlled,
+  onOpenChange,
+}: DisclosureProps) {
+  const [local, setLocal] = useState(defaultOpen);
+  const open = controlled ?? local;
+  const update = onOpenChange ?? setLocal;
   const header = useRef<HTMLElement>(null);
-  const focus = useDisclosureReset(defaultOpen, resetOn, setOpen, header);
+  const focus = useDisclosureReset(defaultOpen, resetOn, setLocal, header);
   return {
     header,
+    onSummaryClick: summaryToggle(open, onOpenChange),
     close: () => {
-      setOpen(false);
+      update(false);
       header.current?.focus();
     },
     disclosure: {
       open,
-      onToggle: (event: SyntheticEvent<HTMLDetailsElement>) => setOpen(event.currentTarget.open),
+      onToggle: !onOpenChange
+        ? (event: SyntheticEvent<HTMLDetailsElement>) => setLocal(event.currentTarget.open)
+        : undefined,
       ...focus,
     },
+  };
+}
+
+function summaryToggle(open: boolean, change?: DisclosureProps['onOpenChange']) {
+  if (!change) return;
+  return (event: SyntheticEvent) => {
+    event.preventDefault();
+    change(!open);
   };
 }
 

@@ -1,5 +1,5 @@
 import { createElement as h, Fragment, type PropsWithChildren, type ReactNode } from 'react';
-import { Disclosure } from '../controls/disclosure.js';
+import { Disclosure, type DisclosureProps } from '../controls/disclosure.js';
 import { Icon } from '../controls/icon.js';
 import { RunActor, type RunRole } from './run-actor.js';
 import { LocalTime } from './local-time.js';
@@ -15,7 +15,10 @@ export type RunState =
   | 'Reviewed'
   | 'Answered';
 
-export interface RunCardProps {
+export interface RunCardProps extends Pick<
+  DisclosureProps,
+  'defaultOpen' | 'open' | 'onOpenChange' | 'resetOn'
+> {
   title?: string;
   role: RunRole;
   roleLabel?: string;
@@ -23,13 +26,11 @@ export interface RunCardProps {
   timestamp?: string | null;
   state?: RunState;
   details?: ReactNode;
-  defaultOpen?: boolean;
-  resetOn?: string;
 }
 
 /** Present a compact activity with optional nested work and observed state. */
 export function RunCard(props: PropsWithChildren<RunCardProps>) {
-  const { role, defaultOpen, resetOn, children } = props;
+  const { role, defaultOpen, open, onOpenChange, resetOn, children } = props;
   const label = cardLabel(props);
   return h(
     'article',
@@ -37,7 +38,13 @@ export function RunCard(props: PropsWithChildren<RunCardProps>) {
     children
       ? h(
           Disclosure,
-          { label: h(Fragment, null, h(Icon, { name: 'down' }), label), defaultOpen, resetOn },
+          {
+            label: h(Fragment, null, h(Icon, { name: 'down' }), label),
+            defaultOpen,
+            open,
+            onOpenChange,
+            resetOn,
+          },
           children,
         )
       : label,
