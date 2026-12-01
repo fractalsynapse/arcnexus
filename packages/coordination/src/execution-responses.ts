@@ -22,7 +22,7 @@ type NativeResponse = {
   nativeFinished?: { activation: string; failure?: unknown };
   nativeEvent?: {
     activation?: string;
-    event?: { type?: string; item?: { id?: string; type?: string; text?: string } };
+    event?: { type?: string; item?: { id?: string; type?: string; text?: string; phase?: string } };
   };
 };
 
@@ -64,8 +64,7 @@ export class ExecutionResponses {
     if (
       activation &&
       nativeEvent.event?.type === 'item.completed' &&
-      item?.type === 'agent_message' &&
-      typeof item.text === 'string' &&
+      finalCodexMessage(item) &&
       item.text
     )
       this.pending.set(activation, {
@@ -86,4 +85,15 @@ export function collectExecutionResponses(frames: readonly Frame[]) {
     return result ? [result] : [];
   });
   return responses.sort((a, b) => Number(BigInt(a.sequence) - BigInt(b.sequence)));
+}
+
+/** Recognize an App Server answer or the legacy completed Codex message without phase metadata. */
+export function finalCodexMessage<T extends { type?: unknown; phase?: unknown; text?: unknown }>(
+  item: T | undefined,
+): item is T & { text: string } {
+  return (
+    item?.type === 'agent_message' &&
+    (item.phase == null || item.phase === 'final_answer') &&
+    typeof item.text === 'string'
+  );
 }

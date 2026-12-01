@@ -1,0 +1,30 @@
+import type { RuntimeImage } from '../../../foundation/src/runtime-image.js';
+import type { ArchitectureContinuation } from '../architecture-continuation.js';
+import type { WorkflowReview } from '../workflow-review.js';
+
+export interface WorkflowGate {
+  id: string;
+  question: string;
+  review?: WorkflowReview;
+}
+
+export interface WorkflowReceipt {
+  id: string;
+  request: unknown;
+  revision: string;
+  runtime: RuntimeImage | null;
+  state: 'queued' | 'running' | 'waiting' | 'finished';
+  execution: string | null;
+  gate: WorkflowGate | null;
+  outcome: unknown;
+  version: string;
+  parallel: boolean;
+  reconcilable?: boolean;
+}
+
+export interface ClaimedReceipt extends WorkflowReceipt {
+  principal: string;
+  reply: string | null;
+  documentationDirectories: string[] | null;
+  continuation: ArchitectureContinuation | null;
+}

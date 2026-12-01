@@ -6,6 +6,7 @@ import {
 import {
   hostTask,
   InvalidCodexResponse,
+  prepareContributor,
   requireActivityVerification,
   type HostTask,
 } from '../../execution/src/index.js';
@@ -237,6 +238,8 @@ function revisionInstructions(feedback?: Feedback, bounded = false): string {
 /** Observe the task's hosted issue before creating or reusing its tracking identity. */
 export async function track(session: TaskSession, signal: AbortSignal): Promise<string> {
   const task = hostTask(session);
+  const contributor = await prepareContributor(task, signal);
+  if (contributor) return contributor;
   const recorded = task.observations<IssueObservation>();
   const provider = task.provider(signal);
   const prior = recorded.findLast(({ issue }) => issue)?.issue;

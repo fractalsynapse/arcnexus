@@ -7,6 +7,7 @@ export { StagingIntegrationUnavailable };
 import { journalPath } from './journal-path.js';
 import {
   completedRefinementRounds,
+  cycleIdentity,
   descendantEvents,
   researchReports,
   verifiedRun,
@@ -35,7 +36,8 @@ export {
   documentationDiscoveryMigration,
   retireDocumentationDiscoveryMigration,
 } from './postgres/documentation-schema.js';
-export { hostedParallelMigration } from './postgres/parallel-schema.js';
+export * from './postgres/parallel-schema.js';
+export { contributorReceiptMigration } from './postgres/contributor-receipt-schema.js';
 export { hostedCoordinationMigration } from './postgres/hosted-schema.js';
 export { hostSessionMigration } from './postgres/session-schema.js';
 export { workflowRuntimeMigration } from './postgres/workflow-runtime-schema.js';
@@ -89,7 +91,7 @@ export class Journal {
     this.database.guard(this.run);
   }
 
-  /** Hosted independent tasks require the shared staging integration boundary. */
+  /** Use the staging fence shared by independent and project-exclusive hosted tasks. */
   get parallelPublication() {
     return Boolean(this.database.stagingIntegration);
   }
@@ -260,6 +262,11 @@ export class Coordination {
     return Boolean(this.backend.independentHosted);
   }
 
+  /** Reopen a protected guide workflow at the exact originally assigned receipt. */
+  get exclusiveReceipt() {
+    return this.backend.exclusiveReceipt;
+  }
+
   /** Verify a supplied parent against this project's actual canonical journal file. */
   owns(remote: string, journal: Journal) {
     return journal.belongsTo(this.backend.key(remote));
@@ -419,30 +426,6 @@ function claim(
   if (cycle) append(database, journal, { cycle: key });
   if (prior) append(database, journal, { recovering: prior.run });
   return journal;
-}
-
-/** Resume an unfinished foreground cycle, or give the next completed assessment a fresh identity. */
-function cycleIdentity(database: JournalStore, key: string) {
-  const row = database
-    .prepare(
-      `
-    SELECT runs.id, runs.task_id, (
-      SELECT json_extract(terminal.content, '$.outcome') FROM events terminal
-      WHERE terminal.run = runs.id AND json_type(terminal.content, '$.outcome') = 'object'
-      ORDER BY terminal.id DESC LIMIT 1
-    ) AS outcome
-    FROM runs JOIN events marker ON marker.run = runs.id
-    WHERE runs.parent_id IS NULL AND json_extract(marker.content, '$.cycle') = ?
-    ORDER BY runs.id DESC LIMIT 1
-  `,
-    )
-    .get(key);
-  if (!row) return key;
-  const outcome =
-    typeof row.outcome === 'string' ? (JSON.parse(row.outcome) as { kind: string }) : undefined;
-  const completed =
-    outcome?.kind === 'planned' || outcome?.kind === 'merged' || outcome?.kind === 'refined';
-  return completed ? digest(JSON.stringify([key, Number(row.id)])) : String(row.task_id);
 }
 
 /** Preserve honest terminal observations for a departed writer and its unfinished descendants. */

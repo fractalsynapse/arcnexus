@@ -54,6 +54,26 @@ test('DE-18: parallel publication holds when the provider cannot condition on th
   ]);
 });
 
+test('DE-19: a known contributor PR cannot fall back to opening another PR', async () => {
+  const actions = fixture(undefined, accepted.head);
+  const contributor = { pr: url, issue: 'https://github.com/example/target/issues/10' };
+  await assert.rejects(
+    publish(
+      { ...accepted, contributor },
+      {
+        ...actions,
+        ...integrationFixture(actions.calls),
+        protectedMerge: async () => {
+          throw new Error('Unexpected merge');
+        },
+      },
+    ),
+    /exact contributor pull request/i,
+  );
+  assert(!actions.calls.includes('open'));
+  assert(!actions.calls.includes('push'));
+});
+
 /** Isolate the modeled upstream and prove the guard supplies both accepted identities. */
 class ExactProvider {
   readonly actions = fixture(open, accepted.head);

@@ -4,6 +4,13 @@
 
 ### Added
 
+- Configure a provider-wide rolling Host worker pool with a default of three across assigned projects (#774).
+
+- Add a managed Codex App Server binding with one device-code sign-in and receipt-scoped worker and tool transport (#774).
+
+- Add an opt-in staging publisher for hosted tasks, Plan, and Architect with exact candidate fencing, independent ArcNexus review, and landed-commit checks (#774).
+- Let an authorized maintainer submit a contributor's exact PR head through Commands and preserve the linked issue, branch, and PR through staging delivery (#774).
+
 - Admit independent hosted task goals in the same project with separate Host claims, execution workspaces, and receipt controls (#770).
 
 - Share a nested Timeline, handoff Flow, JSONL Audit export, and rooted Folder tree across Plan and Architect (#770).
@@ -169,6 +176,8 @@
 - Organize the web UI into individual layout, React component, and Cordis plugin files. Separate theme preferences from color calculations (#704).
 
 ### Fixed
+
+- Recover an active contributor PR on the same receipt when staging advances, preserving its issue and branch and refreshing independent review before publication (#774).
 
 - Reject operation/profile category mismatches during offline specification checks and report the affected activity (#634).
 - Include an originating supplier request once in steward context, preserving its evidence and the caller's later reply (#674).

@@ -633,15 +633,22 @@ contracts:
     file: packages/execution/contract.md
     owner: execution
     stage: locked
-    digest: bc5def10a0cd868acbd369eae7d5fd5c669e4603bd2cbfd2279266bbfe5ec677
+    digest: 477700002cef1fce32606cdec465bc7ca3026cf725d1d2079fddce77c5589cf7
     dependsOn:
       - arcnexus/project
       - arcnexus/architecture-model
       - arcnexus/coordination
-    scenarios: 34
+    scenarios: 36
     acceptedBy: Adrian Webb (architect)
     acceptedAt: '2026-11-30'
     history:
+      - stage: locked
+        digest: bc5def10a0cd868acbd369eae7d5fd5c669e4603bd2cbfd2279266bbfe5ec677
+        file: packages/execution/contract.md
+        revision: e855b79f39aade11859bbab4b36507a36bf17cf5
+        acceptedBy: Adrian Webb (architect)
+        acceptedAt: '2026-11-30'
+        note: Superseded by exact amendment a021fcb4 approved by the architect in Codex on 2026-11-30.
       - stage: locked
         digest: e2031bb86c09fe081e3dd64109fb42c7457c6ecf2fb066f73cc0a7ed23bbde7b
         file: packages/execution/contract.md
@@ -946,16 +953,23 @@ contracts:
     file: packages/delivery/contract.md
     owner: delivery
     stage: locked
-    digest: e674c7d5e34fbde93b7cdfda0ddd4915409c5401845c2e247288937a3528a38f
+    digest: fd05b2cd78b19efe9c421fcb212120bd26736747e84273e62910da1286a8d5d4
     dependsOn:
       - arcnexus/project
       - arcnexus/coordination
       - arcnexus/verification
       - arcnexus/collaboration-provider
-    scenarios: 14
+    scenarios: 16
     acceptedBy: Adrian Webb (architect)
     acceptedAt: '2026-11-30'
     history:
+      - stage: locked
+        digest: e674c7d5e34fbde93b7cdfda0ddd4915409c5401845c2e247288937a3528a38f
+        file: packages/delivery/contract.md
+        revision: e855b79f39aade11859bbab4b36507a36bf17cf5
+        acceptedBy: Adrian Webb (architect)
+        acceptedAt: '2026-11-30'
+        note: Superseded by exact amendment a021fcb4 approved by the architect in Codex on 2026-11-30.
       - stage: locked
         digest: f14980311960c856fdaf169ecb7ce4a43014b3182fae85df743b51b4761d3519
         file: packages/delivery/contract.md

@@ -1,0 +1,101 @@
+import { existsSync, mkdirSync, realpathSync } from 'node:fs';
+import { join } from 'node:path';
+import { Architecture, stagingOperations, type Capture } from '../../architecture/src/index.js';
+import { git } from './git.js';
+import type { HostTask } from './index.js';
+import { runCheck, type CheckContext } from './run-check.js';
+
+/** Retain the exact observed Git commit without moving any local or remote branch. */
+async function retainCommit(task: HostTask, commit: string, signal: AbortSignal) {
+  if (!/^[a-f0-9]{40}$/.test(commit)) throw new Error('Invalid staging check commit');
+  const { root } = task.config.capture.source;
+  try {
+    git(root, 'cat-file', '-e', `${commit}^{commit}`);
+  } catch {
+    await task.provider(signal).retainRevision(root, commit);
+  }
+  if (git(root, 'rev-parse', `${commit}^{commit}`) !== commit)
+    throw new Error('The exact staging check commit is unavailable');
+  return root;
+}
+
+/** Resolve policy at the reviewed staging parent so a candidate cannot choose its own checks. */
+export async function stagingAuthority(task: HostTask, parent: string, signal: AbortSignal) {
+  const root = await retainCommit(task, parent, signal);
+  const current = task.config.capture;
+  const capture =
+    current.source.revision === parent ? current : new Architecture().capture(root, parent);
+  stagingOperations(capture);
+  return capture;
+}
+
+/** Run declared operations against the exact landed commit in a detached Host checkout. */
+export async function verifyLandedChecks(
+  task: HostTask,
+  capture: Capture,
+  commit: string,
+  signal: AbortSignal,
+) {
+  task.journal.assertWriter();
+  signal.throwIfAborted();
+  const ids = stagingOperations(capture);
+  if (!ids.length) return [];
+  const root = await retainCommit(task, commit, signal);
+  const worktree = stagingCheckout(task);
+  removeCheckout(root, worktree);
+  try {
+    git(root, 'worktree', 'add', '--detach', worktree, commit);
+    const context = stagingContext(task, capture, commit, worktree);
+    const results = [];
+    for (const id of ids) results.push(await runCheck(context, id, signal));
+    return results;
+  } finally {
+    removeCheckout(root, worktree);
+  }
+}
+
+/** Reuse one receipt-owned path so a retry can clean an interrupted detached checkout. */
+function stagingCheckout(task: HostTask) {
+  const directory = join(task.config.storage, 'staging-checkouts');
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  if (realpathSync(directory) !== directory)
+    throw new Error('Staging checkout storage is an alias');
+  return join(directory, task.taskID);
+}
+
+function removeCheckout(root: string, worktree: string) {
+  if (!existsSync(worktree)) return;
+  if (
+    realpathSync(worktree) !== worktree ||
+    git(worktree, 'rev-parse', '--show-toplevel') !== worktree ||
+    git(worktree, 'branch', '--show-current')
+  )
+    throw new Error('Retained staging check checkout changed');
+  git(root, 'worktree', 'remove', '--force', worktree);
+}
+
+/** Preserve staged evidence separately from the already accepted engineering checks. */
+function stagingContext(
+  task: HostTask,
+  capture: Capture,
+  commit: string,
+  worktree: string,
+): CheckContext {
+  type Observation<T> = { stagingCheck?: { commit: string; authority: string; observation: T } };
+  const authority = capture.source.revision;
+  return {
+    capture,
+    worktree,
+    config: task.config,
+    artifact: (name) => task.artifact(`staging-${name}`),
+    note: (observation) => task.note({ stagingCheck: { commit, authority, observation } }),
+    observations: <T>() =>
+      task
+        .observations<Observation<T>>()
+        .flatMap(({ stagingCheck }) =>
+          stagingCheck?.commit === commit && stagingCheck.authority === authority
+            ? [stagingCheck.observation]
+            : [],
+        ),
+  };
+}

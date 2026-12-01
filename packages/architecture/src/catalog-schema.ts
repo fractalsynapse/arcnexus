@@ -6,6 +6,10 @@ import { modelCapability } from './profile-capabilities.js';
 const text = z.string();
 const lines = z.array(text);
 const id = text.regex(/^[a-z0-9][a-z0-9-]*$/);
+export const projectChecks = z.looseObject({
+  acceptance: z.array(id),
+  staging: z.array(id).optional(),
+});
 const parameterValue = z.union([text, z.number(), z.boolean(), lines]);
 const parameters = z.record(text, parameterValue);
 const operationBinding = z.strictObject({ operation: id, parameters: parameters.optional() });

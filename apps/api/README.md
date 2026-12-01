@@ -73,6 +73,36 @@ isolated project binding can enable hosted commands and select the admitted
 provider UUID. See the [Host setup](../host/README.md) and
 [architecture proposal](../../docs/plans/mockup/architecture-proposals/data-sdk-and-gateways.md).
 
+## Submit an existing staging PR
+
+A trusted gateway binding can set `contributorMaintainer` to the authenticated
+operator ID for the bound repository. Enable this for a maintainer-controlled
+gateway with a protected staging publisher and a Host GitHub App credential
+that can update the contributor branch. Leave the field absent for projects
+without that grant. On GitHub, manually link one open issue from the same
+repository to the PR in the Development sidebar. The PR must be open, ready
+for review and target the configured staging branch.
+
+Submit through the same platform CLI, REST or MCP workflow endpoint. Send the
+PR number as a decimal string and its exact current GitHub head:
+
+```json
+{
+  "id": "<request UUID>",
+  "request": {
+    "command": "task_run",
+    "goal": "Review contributor pull request #17",
+    "contributor": { "pr": "17", "head": "<full head SHA>" }
+  }
+}
+```
+
+The Host verifies the source and issue before it admits the imported bytes.
+The same authorized head reuses its receipt. A contributor's own update requires
+a new submission authorizing that exact head. A supported repair keeps the
+existing issue, branch and PR, then repeats the affected checks and internal
+ArcNexus review before staging publication.
+
 ## Browser command controls
 
 The browser follows `GET /projects/{project}/live` with
@@ -123,3 +153,77 @@ and [installation authentication](https://docs.github.com/en/apps/creating-githu
 
 The isolated API can serve local [launcher artifacts](../launcher/README.md).
 See [DB archive and restore](../db/README.md) to rehearse platform recovery.
+
+## Protected staging publisher
+
+The internal publisher is opt-in for independently hosted task receipts.
+Configure `ARC_STAGING_PUBLISHER_CONFIG_FILE` on the API service with these fields.
+
+| Setting                                                    | Trusted value                                                                                                                        |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `remote`, `target`                                         | Authorized canonical GitHub repository URL and the literal staging branch name `staging`.                                            |
+| `publisherApp`                                             | Numeric ID of the dedicated GitHub App used only by the publisher.                                                                   |
+| `writerRuleset`, `verificationRuleset`, `otherRefsRuleset` | Numeric IDs of the three active repository branch rulesets described below.                                                          |
+| `appKeyFile`, `rulesTokenFile`                             | API-only files for the publisher App private key and the rules observer credential.                                                  |
+| `workerTokenFile`                                          | File containing the independent internal gateway transport credential. Only this credential is shared with a trusted Host transport. |
+
+The publisher App requests installation access for that one repository with
+Contents write and Pull requests read. Keep its private key and minted tokens
+on the trusted API service. Use a different GitHub App for normal Host Git and
+PR activity. The rules observer credential must see bypass actors in rules
+details. GitHub returns that field only to a caller with write access to the
+ruleset. The API uses this separate credential for GET requests and holds when
+the metadata is unavailable. [GitHub rulesets REST API](https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10)
+
+The three separately configured rulesets must be active and repository-owned.
+
+- The **staging writer** ruleset targets exactly `refs/heads/staging`. It
+  restricts updates and deletions, with upstream fetch-and-merge disabled.
+  Its sole bypass actor is the publisher App in For pull requests only mode.
+- The **staging verification** ruleset targets exactly `refs/heads/staging`.
+  It requires a PR, has an empty bypass list, and sets the approving review
+  count to zero for ArcNexus-managed staging. The recorded ArcNexus independent
+  verdict is mandatory. Honor any configured GitHub review hold or request
+  for changes. Direct squash must be enabled and permitted by the staging
+  rules. Every required status context from effective rulesets or classic
+  branch protection must also run on the integrated commit. The publisher
+  does not use a merge queue.
+- The **other branch writers** ruleset includes all branches (`~ALL`) and
+  excludes only `refs/heads/staging`. It restricts updates with upstream
+  fetch-and-merge disabled. Configure the contributor teams or users and
+  ordinary Host Apps as explicit permitted actors where needed. The publisher
+  App cannot appear in the bypass list. The proof rejects generic repository
+  and administrator roles here so it can establish that the publisher App
+  cannot merge a retargeted PR into another branch. [Ruleset bypass permissions](https://docs.github.com/en/enterprise-cloud@latest/organizations/managing-organization-settings/creating-rulesets-for-repositories-in-your-organization)
+
+Bind the launcher to the private API endpoint `/internal/staging-publisher`
+and the matching worker transport credential. The endpoint also requires
+an active receipt, the recorded accepted candidate and a one-shot
+PostgreSQL dispatch claim on the retained staging fence. Keep governance
+credentials separate from the transport token and use a private service network,
+with HTTPS for a connection crossing hosts. The publisher verifies the
+current policy and exact PR and staging identities before asking GitHub to
+squash the verified PR head. The all-other-branches rule covers a retarget
+after the last PR read, because GitHub's synchronous merge endpoint pins the
+head SHA but does not accept an expected target ref. [GitHub PR merge API](https://docs.github.com/en/rest/pulls/pulls?apiVersion=2026-03-10#merge-a-pull-request)
+
+In the project's catalog, use `checks.staging` to name existing confined
+operations that verify the landed commit. For example, a project could declare
+`checks.staging: [staging-smoke]` after defining a network-disabled check named
+`staging-smoke`. The Host loads this policy from the reviewed staging parent
+and runs it inside a disposable checkout of the confirmed merge commit.
+`checks.acceptance` still governs the candidate before merge. A project without
+required external CI needs declared Host staging checks. Incomplete provider
+policy or a failed landed check leaves the receipt held with its merge and
+check evidence.
+
+Apply the database migration during an authorized maintenance window after
+draining active publication attempts and reconciling pending staging effects.
+Enable the rules separately, and keep them stable while testing the scoped
+execution. A publisher-bound Host uses the same fence for admitted standalone
+Plan and Architect receipts. Architect delivery claims authority through the
+active root and its independently reviewed delivery child. Complete existing
+legacy continuations before changing the repository writer rules. Before live
+rollout, prove the three rulesets, dedicated credentials, native protected merge
+and integrated-commit CI against a disposable repository. Existing contributor
+PR admission needs its own trusted binding.

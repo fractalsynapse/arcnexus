@@ -20,6 +20,7 @@ type Resolve = (scope: DataScope) => Promise<
   | {
       remote: string;
       revision: string;
+      contributorMaintainer?: string;
       documentationDirectories?: () => Promise<string[] | undefined>;
       stagingHead?: (baseline: string) => Promise<string | undefined>;
     }
@@ -107,7 +108,11 @@ function submitOperation(requests: WorkflowRequests, resolve: Resolve) {
   return dataOperation(workflowSubmission, workflowReceipt, async (scope, input) => {
     const binding = await caller(scope, resolve);
     const { request, id } = input;
+    const contributor = request.command === 'task_run' && request.contributor;
+    if (contributor && binding.contributorMaintainer !== binding.principal)
+      throw new Error('Contributor admission requires the bound repository maintainer grant');
     const retained = await requests.replay(binding, id, request);
+    if (contributor && !retained) return submitContributor(requests, binding, id, request);
     if (retained) return workflowReceipt.parse(retained);
     const draft =
       request.command === 'task_plan'
@@ -126,6 +131,27 @@ function submitOperation(requests: WorkflowRequests, resolve: Resolve) {
       await requests.submit(binding, input.id, request, revision, directories),
     );
   });
+}
+
+/** Reuse the exact authorized head even when its receipt is retried with a different request ID. */
+async function submitContributor(
+  requests: WorkflowRequests,
+  binding: NonNullable<Awaited<ReturnType<Resolve>>> & { principal: string },
+  id: string,
+  request: z.output<typeof workflowSubmission>['request'],
+) {
+  const replay = () => requests.replay(binding, undefined, request);
+  const retained = await replay();
+  if (retained) return workflowReceipt.parse(retained);
+  if (!binding.stagingHead) throw new Error('Contributor admission requires verified staging');
+  const revision = await submissionRevision(binding, request);
+  try {
+    return workflowReceipt.parse(await requests.submit(binding, id, request, revision));
+  } catch (error) {
+    const winner = await replay();
+    if (!winner) throw error;
+    return workflowReceipt.parse(winner);
+  }
 }
 
 /** Capture the current verified staging head when starting fresh Plan, Architect, and independent task work. */

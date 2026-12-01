@@ -14,7 +14,8 @@ The caller, imported project files and installed toolchain cannot grant new
 operation permissions or select an unapproved runtime. Prepare one
 issue-linked task branch from its recorded staging base and one private worktree
 per attempt before any steward milestone runs, using the issue selected by
-Direction. Initial Architect drafting uses captured read-only source before a
+Direction, except when binding an existing contributor branch as described below.
+Initial Architect drafting uses captured read-only source before a
 delivery branch exists. After initial approval, write and commit the exact
 Architect batch under the shared issue before an assignment starts. Subsequent
 steward contract drafting uses read-only access to the committed issue worktree.
@@ -119,12 +120,42 @@ establish confinement or validate the bound caller.
 
 Before recording or pushing a checkpoint and at assembled candidate admission,
 reconcile every source delta against the captured baseline, its authorized
-steward write receipts or trusted Host application receipts, and the actual
-resulting tree. Require a continuous digest chain for repeated writes to a path.
+steward write receipts, trusted Host application receipts, or the exact trusted
+Host contributor import receipt defined below, and the actual resulting tree. Require a continuous digest chain for repeated writes to a path.
 Retain the activation and captured authority used for each steward write. Include staged and untracked effects, deletions, and both paths
 of a move. A later ownership change cannot legalize an earlier unreceipted
 delta. Hold unverified material for diagnosis and keep it outside checkpoint
 publication, independent review and integration. Preserve valid prior work.
+
+## Maintainer-authorized contributor imports
+
+A trusted application may submit an existing staging pull request through
+Commands under an authenticated maintainer grant for the bound repository. The
+submission identifies the exact provider pull request and selected head, and
+Direction resolves its verified linked tracking issue in the same repository.
+The trusted Host binds the existing writable head branch as the task's single
+issue-linked branch and prepares its private worktree from verified Git objects.
+Before admitting the imported delta to the worktree, independently observe and
+bind the requesting principal, repository, issue, pull request, source
+repository and head branch, selected head, engineering base, staging destination,
+and exact imported tree. Require a verified staging lineage for the engineering
+base. Verify unique captured ownership of every affected path, including
+deletions and both paths of a move, and validate their exact before and after
+blob identities and modes. Preserve the original contributor commit identities
+and keep the exact import receipt in the task journal.
+
+The receipt covers only the preexisting bytes observed for that exact submitted
+head. It grants no steward write authority, architecture adoption, verification
+acceptance, or delivery permission. Refuse protected, unowned, ambiguous or
+unverifiable deltas and retain a named hold for a foreign fork or an unwritable
+source branch. Subsequent steward edits require normal checked receipts and
+ownership. A Host update must identify the last observed exact branch head and
+preserve contributor history. A repeated or resumed submission uses the bound
+PR receipt. An independently advanced contributor head requires fresh
+maintainer authorization for the new head. A Host correction or staging
+reconciliation preserves the recorded import and its original authorization,
+records new effects separately, and refreshes affected checks and independent
+verification against the new exact tree and engineering base.
 
 ## Acceptance scenarios
 
@@ -161,9 +192,11 @@ publication, independent review and integration. Preserve valid prior work.
 | EX-30 | Replacing an interrupted Host with the captured image recovers its retained position and reconciles uncertain effects before continuing. The journal retains the original image identity and complete evidence. |
 | EX-31 | Architect and every other steward receive the same write-boundary refusal for foreign-owned, ambiguous, unowned or protected targets across mapped tools and returned edits. A mixed authorized and unauthorized request changes no source and preserves prior valid receipts. |
 | EX-32 | A real confined activation and command check cannot persist changes outside the checked writer, including through generated output, a filesystem alias or a changed target during a write. Positive evidence shows a correctly scoped edit persists with its receipt. |
-| EX-33 | A staged, unstaged or untracked source delta without a matching authorized receipt blocks checkpoint publication and assembled review, even after restart or an approved ownership transition. |
+| EX-33 | A staged, unstaged or untracked source delta without a matching authorized receipt blocks checkpoint publication and assembled review, even after restart or an approved ownership transition. A contributor import receipt authorizes only its exact recorded preexisting delta. |
 | EX-34 | The approved Architect and steward batches produce distinct issue-branch commits. Dependent activations and source tools read the current committed bytes, including after restart. A committed definition whose prerequisite is unavailable remains readable while its execution capability stays unavailable. |
 | EX-35 | Native hosted activations for independent tasks overlap. Each uses its own admitted base, worktree, checked writer, evidence scope and authorized provider session. Cancellation or Host loss on one execution cannot stop, adopt authority for or clean up the other. |
+| EX-36 | A maintainer binds an existing PR and its verified linked issue. Execution records the exact authorized imported delta and original provenance before assembly, without treating those bytes as steward edits or granting authority from the candidate. A scoped steward repair continues on the same writable branch using checked receipts. |
+| EX-37 | Missing maintainer authority, a wrong issue, changed contributor head, a foreign fork, an unwritable branch, or a mixed delta containing protected, ambiguous or unowned paths prevents import or renewed advancement. Prior receipts and reviewed evidence remain historical. |
 
 ## Deferred
 

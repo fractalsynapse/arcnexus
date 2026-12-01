@@ -1,4 +1,4 @@
-import { hostTask, type HostTask } from '../../execution/src/index.js';
+import { boundContributor, hostTask, type HostTask } from '../../execution/src/index.js';
 import type { Candidate, Verdict } from '../../verification/src/index.js';
 import type { TaskObserver, TaskOutcome, TaskSession } from '../../workflow/src/index.js';
 import { StagingIntegrationUnavailable } from '../../coordination/src/index.js';
@@ -7,8 +7,13 @@ import {
   StagingBaseMoved,
   StagingProviderUnavailable,
 } from './staging-integration.js';
-import { publish, type Publication } from './publication.js';
-import { GitHubCheckFailure } from '../../collaboration/src/index.js';
+import { observePublication, publish, type Publication } from './publication.js';
+import {
+  GitHubCheckFailure,
+  type GuardedMergeResult,
+  type ProtectedStagingRequest,
+  type StagingCIPolicy,
+} from '../../collaboration/src/index.js';
 import {
   PublicationCheckFailure,
   retainProviderFailure,
@@ -21,10 +26,17 @@ import {
   validateRetainedAcceptance,
   type PublicationHistory,
 } from './acceptance.js';
+import { ProtectedChecks } from './protected-checks.js';
 
 export { publish, type Publication } from './publication.js';
-export { StagingBaseMoved, type GuardedMergeResult } from './staging-integration.js';
+export { StagingBaseMoved } from './staging-integration.js';
+export type { GuardedMergeResult } from '../../collaboration/src/index.js';
 export { PublicationCheckFailure } from './check-failure.js';
+
+export type HostedStagingPublisher = (
+  input: Omit<ProtectedStagingRequest, 'receipt' | 'worker'>,
+  signal: AbortSignal,
+) => Promise<GuardedMergeResult>;
 
 /** Integrate only the exact candidate accepted by Verification and the provider's gates. */
 export async function integrate(
@@ -32,15 +44,18 @@ export async function integrate(
   candidate: Candidate,
   verdict: Extract<Verdict, { kind: 'accepted' }>,
   signal: AbortSignal,
+  publisher?: HostedStagingPublisher,
 ): Promise<TaskOutcome> {
   signal.throwIfAborted();
   if (candidate.digest !== verdict.candidate)
     throw new Error('Delivery requires an accepting verdict for this candidate');
   const task = hostTask(session);
   const verification = acceptedIdentity(task, candidate, verdict);
+  const imported = boundContributor(task);
   const { branch, issue, head } = task.commit(candidate);
   const publication = {
     target: task.config.base,
+    ...(imported && { contributor: { pr: imported.pr, issue: imported.issue } }),
     branch,
     issue,
     head,
@@ -49,7 +64,7 @@ export async function integrate(
     parent: task.config.capture.source.revision,
   };
   task.note({ publication });
-  return deliver(task, publication, signal);
+  return deliver(task, publication, signal, publisher);
 }
 
 /** Retry the retained publication through normal admission without reactivating stewards. */
@@ -57,6 +72,7 @@ export async function resume(
   session: TaskSession,
   signal: AbortSignal,
   progress: TaskObserver['progress'],
+  publisher?: HostedStagingPublisher,
 ): Promise<TaskOutcome | undefined> {
   const task = hostTask(session);
   const retained = task.retainedPublication();
@@ -79,13 +95,13 @@ export async function resume(
     phase: 'delivery',
     message: `Reconciling retained GitHub publication ${publication.branch}`,
   });
-  return deliver(task, publication, signal);
+  return deliver(task, publication, signal, publisher);
 }
 
 /** Observe PR and branch facts before continuing publication or returning to engineering. */
 async function refreshUnmerged(task: HostTask, publication: Publication, signal: AbortSignal) {
   const provider = task.provider(signal);
-  const pull = await provider.publication(publication.branch);
+  const pull = await observePublication(publication, provider);
   task.note({ publicationObserved: { branch: publication.branch, pull: pull ?? null } });
   if (pull && pull.target !== publication.target)
     throw new Error(`GitHub publication target changed: ${pull.url}`);
@@ -130,7 +146,7 @@ function recover(
   if (
     publication.target !== task.config.base ||
     !/^\d+$/.test(publication.issue) ||
-    publication.branch !== `${publication.issue}-task` ||
+    !matchesSource(task, publication) ||
     ![publication.head, publication.parent, publication.candidate].every((id) =>
       /^[a-f0-9]{40}$/.test(id),
     )
@@ -140,15 +156,42 @@ function recover(
   return publication;
 }
 
+/** Require the original imported PR binding or the normal generated issue branch. */
+function matchesSource(task: HostTask, publication: Publication) {
+  const imported = boundContributor(task);
+  if (!imported)
+    return !publication.contributor && publication.branch === `${publication.issue}-task`;
+  return (
+    publication.branch === imported.branch &&
+    publication.contributor?.pr === imported.pr &&
+    publication.contributor.issue === imported.issue &&
+    imported.issue.endsWith('/issues/' + publication.issue)
+  );
+}
+
 /** Retain provider facts and the verified staging result for this attempt. */
 async function deliver(
   task: HostTask,
   publication: Publication,
   signal: AbortSignal,
+  publisher?: HostedStagingPublisher,
 ): Promise<TaskOutcome> {
   const { head, target } = publication;
   try {
-    const { pr, commit } = await checkedPublication(task, publication, signal);
+    if (publication.contributor && (!publisher || !task.journal.parallelPublication))
+      throw new PublicationHold('Contributor publication requires the protected staging publisher');
+    const checks =
+      publisher && task.journal.parallelPublication
+        ? await ProtectedChecks.prepare(task, publication, signal)
+        : undefined;
+    const { pr, commit } = await checkedPublication(
+      task,
+      publication,
+      signal,
+      publisher,
+      checks?.external,
+    );
+    await checks?.verify(pr, commit);
     task.store('staging-merge.json', JSON.stringify({ pr, head, commit, target }));
     return { kind: 'merged', commit, evidence: [pr, ...task.evidence] };
   } catch (error) {
@@ -166,28 +209,49 @@ function publicationFailure(task: HostTask, signal: AbortSignal, error: unknown)
 }
 
 /** Retain complete hosted failure evidence before returning it to the ordinary task loop. */
-async function checkedPublication(task: HostTask, publication: Publication, signal: AbortSignal) {
-  try {
-    return await publish(publication, {
-      provider: task.provider(signal),
-      worktree: task.capture.source.root,
-      goal: task.goal,
-      title: task.trackingTitle,
-      validateLocal: () =>
-        task.validatePublication(
-          publication.branch,
-          publication.head,
-          publication.parent,
-          publication.candidate,
-        ),
-      record: (event) => task.note(event),
-      withLease: task.journal.parallelPublication
-        ? (integrate) => task.journal.withStagingIntegration(integrate, signal)
-        : undefined,
-    });
-  } catch (error) {
+function checkedPublication(
+  task: HostTask,
+  publication: Publication,
+  signal: AbortSignal,
+  publisher?: HostedStagingPublisher,
+  externalCI?: StagingCIPolicy,
+) {
+  return publish(publication, {
+    provider: task.provider(signal),
+    worktree: task.capture.source.root,
+    goal: task.goal,
+    title: task.trackingTitle,
+    validateLocal: () =>
+      task.validatePublication(
+        publication.branch,
+        publication.head,
+        publication.parent,
+        publication.candidate,
+      ),
+    record: (event) => task.note(event),
+    externalCI,
+    protectedMerge: bindPublisher(task, publication, signal, publisher),
+    withLease: task.journal.parallelPublication
+      ? (integrate) => task.journal.withStagingIntegration(integrate, signal)
+      : undefined,
+  }).catch((error: unknown) => {
     throw recordedFailure(task, publication, error);
-  }
+  });
+}
+
+/** Forward only the journaled identities of this exact protected attempt. */
+function bindPublisher(
+  task: HostTask,
+  publication: Publication,
+  signal: AbortSignal,
+  publisher?: HostedStagingPublisher,
+) {
+  if (!publisher) return;
+  const { branch, target, head, parent, candidate } = publication;
+  const { remote } = task.config.capture.source;
+  const { run } = task.journal;
+  return (pr: string) =>
+    publisher({ remote, branch, target, head, parent, candidate, run, pr }, signal);
 }
 
 /** Preserve provider diagnostics without turning them into an engineering verdict. */

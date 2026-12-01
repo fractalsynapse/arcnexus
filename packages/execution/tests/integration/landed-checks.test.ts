@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import test from 'node:test';
+import { git } from '../../src/git.js';
+import { verifyLandedChecks } from '../../src/index.js';
+import { CheckCacheFixture, fixtureOperation } from '../fixtures/check-cache.js';
+
+export const suite = {
+  owner: 'execution',
+  level: 'integration',
+  tags: ['native', 'regression'],
+} as const;
+
+function landedFixture(fixture: CheckCacheFixture) {
+  const { source } = fixture;
+  fixture.change();
+  const landed = git(fixture.task.worktree!, 'rev-parse', 'HEAD');
+  const original = git(source, 'rev-parse', 'HEAD');
+  fixture.restart({
+    ...fixtureOperation,
+    tool: 'check',
+    command: '/usr/bin/cat',
+    args: ['fixture.txt'],
+  });
+  const { task } = fixture;
+  const issueWorkspace = task.worktree!;
+  git(issueWorkspace, 'checkout', '--detach', original);
+  const authority = {
+    ...task.capture,
+    project: {
+      ...task.capture.project,
+      checks: { acceptance: ['unused'], staging: ['fixture-check'] },
+    },
+  };
+  return { task, authority, landed, issueWorkspace };
+}
+
+test(
+  'staging checks run on the exact landed tree with captured operations and preserve the issue worktree',
+  { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' },
+  async (t) => {
+    const { task, authority, landed, issueWorkspace } = landedFixture(new CheckCacheFixture(t));
+    const results = await verifyLandedChecks(task, authority, landed, new AbortController().signal);
+    assert.equal(task.worktree, issueWorkspace);
+    assert.equal(readFileSync(issueWorkspace + '/fixture.txt', 'utf8'), 'original');
+    assert.deepEqual(
+      results.map(({ id }) => id),
+      ['fixture-check'],
+    );
+    assert.equal(results[0]?.status, 0);
+    assert.equal(readFileSync(results[0]!.log, 'utf8'), 'changed');
+    assert(!existsSync(results[0]!.cwd));
+    assert.equal(
+      task.observations<{ check?: unknown }>().some(({ check }) => check),
+      false,
+    );
+  },
+);

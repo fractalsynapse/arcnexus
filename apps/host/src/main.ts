@@ -7,12 +7,19 @@ import { agentPlugin } from '../../../packages/agent/src/index.js';
 import { Architecture, architecturePlugin } from '../../../packages/architecture/src/index.js';
 import { commandsPlugin } from '../../../packages/commands/src/index.js';
 import { WorkflowRequests } from '../../../packages/coordination/src/index.js';
+import {
+  appServerHarnessPlugin,
+  managedCodexWorker,
+  managedExecutor,
+} from '../../../packages/execution/src/app-server.js';
+import { openManagedCodex } from './managed-codex.js';
 import { verifyCheckSandbox } from '../../../packages/execution/src/index.js';
 import { readSecret } from '../../../packages/platform/src/index.js';
 import { hostedReady, runtimeImageSchema } from '../../../packages/foundation/src/runtime-image.js';
 import { teamPlugin } from '../../../packages/team/src/index.js';
 import { verifyPlatformDatabase } from '../../db/src/index.js';
 import { hostedHostPlugin, serveHostedRequests } from './index.js';
+import { hostedStagingPublisher } from './staging-publisher.js';
 import { configureGitHub } from './github-binding.js';
 import { prepareCodexBinding } from './codex-binding.js';
 
@@ -55,32 +62,71 @@ async function main() {
   const assignment = assignedProject();
   verifyCheckSandbox(assignment.storage);
   prepareCodexBinding(assignment.directory, assignment.binding);
-  const context = await hostContext(assignment);
-  await serve(assignment, context.commands);
+  const binding = trustedManagedBinding(assignment);
+  const managed = binding && (await openManagedCodex(binding, assignment.directory));
+  try {
+    const harness =
+      managed && binding
+        ? appServerHarnessPlugin(managed.connection, binding.environment, managedCodexWorker.tools)
+        : undefined;
+    await serve(assignment, harness, managed?.connection.signal);
+  } finally {
+    await managed?.close();
+  }
 }
 
-async function hostContext(assignment: ReturnType<typeof assignedProject>) {
+function trustedManagedBinding(assignment: ReturnType<typeof assignedProject>) {
+  const encoded = process.env.ARC_HOST_MANAGED_CODEX;
+  if (!encoded) return;
+  if (!assignment.request) throw new Error('Managed Codex requires an exact receipt');
+  return managedExecutor.parse(JSON.parse(encoded));
+}
+
+async function hostContext(
+  assignment: ReturnType<typeof assignedProject>,
+  requests: WorkflowRequests,
+  managed?: ReturnType<typeof appServerHarnessPlugin>,
+) {
   const context = new Context();
   for (const dependency of [teamPlugin, architecturePlugin, agentPlugin])
     await context.use(dependency);
-  const { remote, storage, worker, runtime, connectionString } = assignment;
+  if (managed) await context.use(managed);
+  const { remote, storage, worker, runtime, connectionString, request } = assignment;
+  const { publisher, exclusivePublication } = await publicationBinding(assignment, requests);
   await context.use(
     hostedHostPlugin(storage, {
       project: remote,
       worker,
       runtime,
       connectionString,
-      ...(assignment.parallel && { request: assignment.request }),
+      ...(managed && { harness: 'app-server' as const }),
+      ...((assignment.parallel || exclusivePublication) && { request }),
+      exclusivePublication,
       github: assignment.githubAppId ? configureGitHub(assignment.directory, remote) : undefined,
+      stagingPublisher:
+        assignment.parallel || exclusivePublication ? publisher || undefined : undefined,
     }),
   );
   await context.use(commandsPlugin);
-  return context;
+  return { commands: context.commands, publisher };
+}
+
+async function publicationBinding(
+  assignment: ReturnType<typeof assignedProject>,
+  requests: WorkflowRequests,
+) {
+  const { request, worker, parallel } = assignment;
+  const publisher = request && hostedStagingPublisher(request, worker);
+  const exclusivePublication = Boolean(
+    publisher && !parallel && (await requests.protectsExclusivePublication(assignment)),
+  );
+  return { publisher, exclusivePublication };
 }
 
 async function serve(
   assignment: ReturnType<typeof assignedProject>,
-  commands: Context['commands'],
+  harness?: ReturnType<typeof appServerHarnessPlugin>,
+  managed?: AbortSignal,
 ) {
   const database = new Client({ connectionString: assignment.connectionString });
   await database.connect();
@@ -94,13 +140,26 @@ async function serve(
     // Docker starts a new init only after the previous init for this assigned container stopped.
     if (process.pid === 1)
       await requests.recover(assignment, (worker) => worker === assignment.worker);
-    console.log(hostedReady);
-    await serveHostedRequests(requests, commands, assignment, controller.signal);
+    const signal = managed ? AbortSignal.any([managed, controller.signal]) : controller.signal;
+    await runHostLoop(assignment, requests, harness, signal);
   } finally {
     process.off('SIGINT', stop);
     process.off('SIGTERM', stop);
     await database.end();
   }
+}
+
+/** Start only after native services are composed, retaining the exact publisher capability. */
+async function runHostLoop(
+  assignment: ReturnType<typeof assignedProject>,
+  requests: WorkflowRequests,
+  harness: ReturnType<typeof appServerHarnessPlugin> | undefined,
+  signal: AbortSignal,
+) {
+  const { commands, publisher } = await hostContext(assignment, requests, harness);
+  const contributorPublication = Boolean(publisher && assignment.parallel);
+  console.log(hostedReady);
+  await serveHostedRequests(requests, commands, { ...assignment, contributorPublication }, signal);
 }
 
 await main();

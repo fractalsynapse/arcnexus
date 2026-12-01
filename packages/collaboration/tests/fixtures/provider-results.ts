@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
-import { GitHub } from '../../src/index.js';
+import { GitHub, type GitHubCredential } from '../../src/index.js';
 
 /** Exercise public provider operations while replacing only external command transport. */
 export class ProviderResults {
@@ -13,8 +13,9 @@ export class ProviderResults {
     t: TestContext,
     result: (args: string[]) => string,
     remote = 'https://github.com/example/project.git',
+    credential?: GitHubCredential,
   ) {
-    this.provider = new GitHub(remote, this.cancellation.signal);
+    this.provider = new GitHub(remote, this.cancellation.signal, credential);
     const transport = this.provider as unknown as {
       command(args: string[], complete?: boolean): Promise<string>;
     };

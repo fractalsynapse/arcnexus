@@ -1,10 +1,23 @@
 import { execFile } from 'node:child_process';
-import { setTimeout } from 'node:timers/promises';
+import {
+  checksSatisfyPolicy,
+  reviewOnlyChecks,
+  stagingChecks,
+  waitForGitHubCI,
+  type StagingCIPolicy,
+} from './staging-ci.js';
 import { promisify } from 'node:util';
+import { githubPages, squashArguments, title } from './github-transport.js';
 import { decodeGitHubResponse, retryRead } from './read.js';
 import { GitHubCheckFailure, type ProviderCheck } from './check-failure.js';
 import { readGitHubChecks } from './github-checks.js';
-import { branchHeadArguments, observedBranchHead } from './repository-read.js';
+import { GitHubTransport } from './git-transport.js';
+import { isPublicationBinding } from './github-app-read.js';
+import {
+  assertContributorAdvance,
+  observeContributor,
+  type ContributorPush,
+} from './contributor-pull.js';
 import { managedRepository } from './managed-checkout.js';
 import { GitHubIssueCreationFailure } from './issue-failure.js';
 import {
@@ -13,7 +26,6 @@ import {
   recordEarlierChecks,
   recordPolledChecks,
   requireRetainedSuites,
-  successfulChecks,
   type ProviderCISnapshot,
 } from './github-ci-coverage.js';
 import {
@@ -21,6 +33,7 @@ import {
   GitHubReviewRejection,
   publishedPull,
   pullNumber,
+  pullQueryArguments,
   pullReviewQuery,
   reviewDecision,
   type GitHubPullObservation,
@@ -31,7 +44,9 @@ import {
 export { isTransientReadFailure } from './read.js';
 export { verifyBoundCommit } from './repository-read.js';
 export { GitHubCheckFailure } from './check-failure.js';
+export { combineStagingRequirements, type StagingCIPolicy } from './staging-ci.js';
 export { GitHubIssueCreationFailure, legacyIssueTitleRejection } from './issue-failure.js';
+export type { ContributorPull, ContributorPush } from './contributor-pull.js';
 export {
   GitHubPullReadFailure,
   GitHubReviewRejection,
@@ -46,6 +61,7 @@ interface VerificationTarget {
   base: string;
   state: string;
   branch?: string;
+  policy?: StagingCIPolicy;
 }
 
 /** Use the trusted GitHub CLI for scoped tracking and publication operations. */
@@ -61,6 +77,17 @@ export class GitHub {
     const match = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\.git$/.exec(remote);
     if (!match?.[1]) throw new Error('A canonical GitHub repository is required');
     this.repository = match[1];
+  }
+
+  /** Observe applicable CI policy and verify required checks at the exact merged identity. */
+  get stagingChecks() {
+    return stagingChecks(
+      this.repository,
+      this.signal,
+      (path) => this.query(['api', path]),
+      (evidence, prior) => this.checks(evidence, 'checks', prior),
+      this.failedCheck.bind(this),
+    );
   }
 
   /** Create the issue that identifies this admitted task. */
@@ -139,22 +166,19 @@ ${marker}`,
 
   /** Observe the exact remote ref. An absent ref and an unavailable query are distinct. */
   async remoteHead(branch: string): Promise<string | undefined> {
-    const { stdout } = await run(
-      '/usr/bin/git',
-      [
-        '-c',
-        'credential.helper=',
-        '-c',
-        'credential.helper=!/usr/bin/gh auth git-credential',
-        ...branchHeadArguments(`https://github.com/${this.repository}.git`, branch),
-      ],
-      {
-        signal: this.signal,
-        maxBuffer: Infinity,
-        env: { ...(await this.environment()), GIT_TERMINAL_PROMPT: '0' },
-      },
+    return this.gitTransport().remoteHead(branch);
+  }
+
+  /** Inspect the admitted contributor's exact head, branch, destination, and linked issue. */
+  contributorPullRequest(number: string, target: string) {
+    const pr = `https://github.com/${this.repository}/pull/${number}`;
+    return observeContributor(
+      this.query.bind(this),
+      this.repository,
+      pr,
+      target,
+      isPublicationBinding(this.credential),
     );
-    return observedBranchHead(stdout, branch);
   }
 
   /** Fetch an already observed immutable commit without changing the checkout or branch. */
@@ -195,26 +219,25 @@ ${marker}`,
       (previous && !/^[a-f0-9]{40}$/.test(previous))
     )
       throw new Error('Invalid verified publication identity');
-    await run(
-      '/usr/bin/git',
-      [
-        '-c',
-        'core.hooksPath=/dev/null',
-        '-c',
-        'credential.helper=',
-        '-c',
-        'credential.helper=!/usr/bin/gh auth git-credential',
-        'push',
-        `--force-with-lease=refs/heads/${branch}:${previous}`,
-        `https://github.com/${this.repository}.git`,
-        `${head}:refs/heads/${branch}`,
-      ],
-      {
-        cwd: worktree,
-        signal: this.signal,
-        maxBuffer: Infinity,
-        env: { ...(await this.environment()), GIT_TERMINAL_PROMPT: '0' },
-      },
+    await this.gitTransport().push(worktree, branch, head, previous);
+  }
+
+  /** Update an admitted contributor ref only when it retains the exact observed head. */
+  async pushContributor(worktree: string, input: ContributorPush) {
+    const number = pullNumber(input.pr, this.repository);
+    const observed = await this.contributorPullRequest(String(number), input.target);
+    assertContributorAdvance(input, observed);
+    const git = this.gitTransport();
+    await git.assertFastForward(worktree, input.previous, input.head);
+    await git.push(worktree, input.branch, input.head, input.previous);
+  }
+
+  /** Reuse the same trusted Git transport for ordinary and contributor publication. */
+  private gitTransport() {
+    return new GitHubTransport(
+      `https://github.com/${this.repository}.git`,
+      this.signal,
+      this.environment.bind(this),
     );
   }
 
@@ -227,9 +250,10 @@ ${marker}`,
     branch?: string,
     observe?: GitHubVerificationObserver,
     beforeWait?: () => Promise<void>,
+    policy?: StagingCIPolicy,
   ) {
     const pinned = { repository: this.repository, pr, head };
-    const target = { base, state, branch };
+    const target = { base, state, branch, policy };
     let earlierChecks: GitHubPullObservation['earlierChecks'];
     let previous: ProviderCISnapshot | undefined;
     for (;;) {
@@ -240,7 +264,7 @@ ${marker}`,
       if (recordPolledChecks(evidence)) observe?.(evidence, 'pending');
       earlierChecks = evidence.earlierChecks;
       await beforeWait?.();
-      await setTimeout(5_000, undefined, { signal: this.signal });
+      await waitForGitHubCI(this.signal);
     }
   }
 
@@ -279,13 +303,16 @@ ${marker}`,
     previous?: ProviderCISnapshot,
   ) {
     const current = await this.verificationPull(evidence, target, 'pull');
-    const initial = await this.checks(evidence, 'checks', previous);
+    const initial =
+      target.policy?.length === 0
+        ? reviewOnlyChecks()
+        : await this.checks(evidence, 'checks', previous);
     const review = await this.pullRead('review decision', evidence, () => this.review(current));
     evidence.reviewDecision = review;
     if (
       review === 'CHANGES_REQUESTED' ||
       review === 'REVIEW_REQUIRED' ||
-      !successfulChecks(initial)
+      !checksSatisfyPolicy(initial, target.policy)
     )
       return { ...initial, review, reviewCurrent: false, confirmationChanged: false };
 
@@ -299,11 +326,14 @@ ${marker}`,
     target: VerificationTarget,
     initial: Awaited<ReturnType<typeof readGitHubChecks>>,
   ) {
-    const confirmed = await this.checks(evidence, 'confirmedChecks', {
-      checks: initial.observedChecks,
-      suites: initial.suites,
-    });
-    const ready = successfulChecks(confirmed);
+    const confirmed =
+      target.policy?.length === 0
+        ? initial
+        : await this.checks(evidence, 'confirmedChecks', {
+            checks: initial.observedChecks,
+            suites: initial.suites,
+          });
+    const ready = checksSatisfyPolicy(confirmed, target.policy);
     // Preserve terminal failures observed after review, even when the provider reread is green.
     const failed = confirmed.failed ?? confirmed.progress.failure;
     const changed = !failed && confirmationChanged(initial, confirmed, ready);
@@ -320,7 +350,7 @@ ${marker}`,
   ) {
     const read = slot === 'pull' ? 'PR identity' : 'PR confirmation';
     return this.pullRead(read, evidence, async () => {
-      const current = await this.observe(evidence.pr, branch);
+      const current = await this.boundPublication(evidence.pr, branch);
       evidence[slot] = current;
       if (
         current.head !== evidence.head ||
@@ -359,7 +389,7 @@ ${marker}`,
           },
           earlier: (checks, suites) => recordEarlierChecks(evidence, read, { checks, suites }),
         },
-        prior?.checks,
+        prior,
       ),
     );
   }
@@ -378,20 +408,11 @@ ${marker}`,
 
   /** Request a head-pinned squash merge and verify the resulting provider identity. */
   async merge(pr: string, head: string, issue: string) {
-    await this.command([
-      'pr',
-      'merge',
-      pr,
-      '--squash',
-      '--match-head-commit',
-      head,
-      '--body',
-      `Part of #${issue}.`,
-    ]);
+    await this.command(squashArguments(pr, head, issue));
     const result = await this.pullRead(
       'merge confirmation',
       { repository: this.repository, pr, head },
-      () => this.observe(pr),
+      () => this.boundPublication(pr),
     );
     if (result.state !== 'merged' || result.head !== head || !result.commit)
       throw new Error(`GitHub did not confirm the verified merge: ${pr}`);
@@ -399,7 +420,7 @@ ${marker}`,
   }
 
   /** Recognize the canonical PR and retrieve only its publication identity. */
-  private async observe(pr: string, branch?: string) {
+  async boundPublication(pr: string, branch?: string) {
     const number = pullNumber(pr, this.repository);
     const value = await this.query(['api', `repos/${this.repository}/pulls/${number}`]);
     return decodeGitHubResponse(value, `PR ${number}`, () =>
@@ -409,20 +430,8 @@ ${marker}`,
 
   /** Read the authoritative aggregate review decision without expanding CI contexts. */
   private async review(pr: PublishedPull) {
-    const [owner, name] = this.repository.split('/');
     const number = pullNumber(pr.url, this.repository);
-    const value = await this.query([
-      'api',
-      'graphql',
-      '-f',
-      `query=${pullReviewQuery}`,
-      '-f',
-      `owner=${owner}`,
-      '-f',
-      `name=${name}`,
-      '-F',
-      `number=${number}`,
-    ]);
+    const value = await this.query(pullQueryArguments(pullReviewQuery, this.repository, number));
     return decodeGitHubResponse(value, `PR ${number} review`, () =>
       reviewDecision(JSON.parse(value), pr),
     );
@@ -447,26 +456,9 @@ ${marker}`,
     return retryRead(() => this.command(args, complete), this.signal);
   }
 
-  /** Read every provider page, retaining complete JSON values without a local result-count ceiling. */
-  private async pages<T>(endpoint: string, selection: string, decode: (items: unknown[]) => T) {
-    const output = await this.query([
-      'api',
-      endpoint,
-      '--paginate',
-      '--jq',
-      `[${selection}]|tojson`,
-    ]);
-    return decodeGitHubResponse(output, endpoint, () => {
-      const values = output
-        .split('\n')
-        .filter(Boolean)
-        .flatMap((line) => {
-          const page: unknown = JSON.parse(line);
-          if (!Array.isArray(page)) throw new Error('GitHub returned an invalid page');
-          return page as unknown[];
-        });
-      return decode(values);
-    });
+  /** Read all provider pages without truncating their decoded values. */
+  private pages<T>(endpoint: string, selection: string, decode: (items: unknown[]) => T) {
+    return githubPages(this.query.bind(this), endpoint, selection, decode);
   }
 
   /** Run a scoped provider action without interpolating model content into a shell. */
@@ -488,11 +480,11 @@ ${marker}`,
   }
 }
 
-/** Use only the first line of the goal as the provider title. */
-function title(goal: string) {
-  return goal.trim().split('\n')[0]!;
-}
-
 export { boundBranchHead, managedRepository, type CheckoutGit } from './managed-checkout.js';
 
-export { githubAppReadToken, githubAppPublication } from './github-app-read.js';
+export {
+  githubAppReadToken,
+  githubAppPublication,
+  githubAppStagingToken,
+} from './github-app-read.js';
+export * from './staging-publisher.js';

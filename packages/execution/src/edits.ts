@@ -123,7 +123,7 @@ function checkedPath(root: string, path: string) {
 }
 
 /** Parse a repository-relative path while rejecting Git metadata and traversal. */
-function pathSegments(path: string) {
+export function pathSegments(path: string) {
   const segments = path.split('/');
   if (
     segments.some(

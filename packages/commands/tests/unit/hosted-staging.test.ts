@@ -45,6 +45,31 @@ test('a repeated submission returns its originally admitted staging revision', a
   assert.equal(stagingHead.mock.callCount(), 0);
 });
 
+test('the maintainer alone may queue and replay an exact contributor head', async (t) => {
+  const { context, submit, stagingHead, current, replay } = await workflowFixture(t);
+  const request = {
+    command: 'task_run',
+    goal: 'Review contributor pull request #17',
+    contributor: { pr: '17', head: 'd'.repeat(40) },
+  };
+  const create = (principal: string, selection = request) =>
+    context.data.invoke({ principal, project: 'project' }, 'workflow-requests', 'create', {
+      id: randomUUID(),
+      request: selection,
+    });
+  await assert.rejects(create('reader'), /maintainer/);
+  await assert.rejects(create('maintainer', { ...request, goal: 'A different goal' }));
+  assert.equal(stagingHead.mock.callCount(), 0);
+  const result = await create('maintainer');
+  assert.equal((result as { revision: string }).revision, current);
+  assert.deepEqual(submit.mock.calls[0]!.arguments.slice(2, 4), [request, current]);
+  replay.mock.mockImplementation(
+    async () => result as Awaited<ReturnType<WorkflowRequests['submit']>>,
+  );
+  assert.deepEqual(await create('maintainer'), result);
+  assert.equal(submit.mock.callCount(), 1);
+});
+
 const commands = [
   { command: 'task_plan' },
   { command: 'architecture_update' },
@@ -69,6 +94,7 @@ async function workflowFixture(t: TestContext) {
       remote: 'https://github.com/example/project.git',
       revision: prior,
       stagingHead,
+      contributorMaintainer: 'maintainer',
     })),
   );
   return { context, submit, replay, stagingHead, current, prior };

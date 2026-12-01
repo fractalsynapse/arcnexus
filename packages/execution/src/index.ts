@@ -39,8 +39,9 @@ import {
 } from './clarifications.js';
 import { readToolFile } from './tool-files.js';
 import { approvedArchitecture, recoverArchitectureWrites } from './architecture-edits.js';
+import { boundContributor, prepareContributor } from './contributor-import.js';
 
-export { Execution };
+export { Execution, boundContributor, prepareContributor };
 export { verifyCheckSandbox } from './check-sandbox.js';
 export { type CheckedEdit, editFingerprint } from './edits.js';
 export { Clarifications };
@@ -264,7 +265,7 @@ export class HostTask implements TaskSession {
     if (!/^\d+$/.test(issue)) throw new Error('Invalid workspace issue');
     const base = this.capture.source.revision;
     this.recoverMeasureWorkspace();
-    this.branch = `${issue}-task`;
+    this.branch = boundContributor(this)?.branch ?? `${issue}-task`;
     this.issue = issue;
     await observePreparedPublication(this, signal);
     const ref = `refs/heads/${this.branch}`;
@@ -494,3 +495,6 @@ export type { HoldContext, StewardOutcome } from './hold-context.js';
 export { approvedArchitecture } from './architecture-edits.js';
 export { approveStewardBatch } from './steward-approval.js';
 export { activityVerificationIDs, requireActivityVerification } from './steward-check.js';
+
+export * from './app-server.js';
+export { stagingAuthority, verifyLandedChecks } from './landed-checks.js';

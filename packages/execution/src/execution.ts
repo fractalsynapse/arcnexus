@@ -10,10 +10,11 @@ import type {
   TaskOutcome,
   TaskSession,
 } from '../../workflow/src/index.js';
-import { checkpoint, stageCheckedTree } from './checkpoint.js';
+import { checkpoint, reconcileCheckpoint, stageCheckedTree } from './checkpoint.js';
 import { assignmentImplementationRepair, validateAssignmentPlan } from './guided-work.js';
 import { candidateDiff, git } from './git.js';
 import { goalRound, observeGoal, recordAdmission, stagingCapture } from './goals.js';
+import type { CodexHarness } from './codex-harness.js';
 import { preflight, type HostConfig } from './host-config.js';
 import { ownerEvidenceDigest } from './review-observations.js';
 import { HostTask, hostTask } from './index.js';
@@ -35,6 +36,7 @@ export class Execution {
     private readonly storage: string,
     private readonly runtime?: RuntimeImage,
     private readonly github?: GitHubCredential,
+    private readonly harness?: CodexHarness,
   ) {}
 
   /** Resolve the binding and capture the repository before claiming the project lane. */
@@ -65,7 +67,9 @@ export class Execution {
           config.capture.source.remote,
           input.goal,
           config.fresh,
-          scope,
+          this.coordination.exclusiveReceipt
+            ? JSON.stringify([this.coordination.exclusiveReceipt, scope])
+            : scope,
           Boolean(
             input.architecture || input.scope === 'refine' || input.planning === 'recommendation',
           ),
@@ -85,14 +89,19 @@ export class Execution {
     const fresh = Boolean(
       parent || input.standing || input.planning || input.architecture || input.scope === 'refine',
     );
-    const selected = fresh ? stagingCapture(this.architecture, capture) : capture;
+    const selected =
+      fresh && !this.coordination.exclusiveReceipt
+        ? stagingCapture(this.architecture, capture)
+        : capture;
     if (input.continuation && selected.source.revision !== input.continuation.baseline)
       throw new Error('Staging has changed since approval. Start a new Architect run.');
     return {
       ...preflight(selected, this.storage, fresh, this.coordination.independentHosted),
       documentationDirectories: input.documentationDirectories,
+      contributor: input.contributor,
       runtime: this.runtime,
       github: this.github,
+      harness: this.harness,
     };
   }
 
@@ -164,6 +173,7 @@ export class Execution {
     signal.throwIfAborted();
     const task = hostTask(session);
     if (!task.worktree) throw new Error('The plan produced no candidate worktree');
+    if (task.config.contributor) await reconcileCheckpoint(task, signal);
     await verifyPreparedStaging(task, signal);
     const digest = stageCheckedTree(task);
     const unchanged =

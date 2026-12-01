@@ -9,9 +9,10 @@ export function executionPluginFor(
   storage?: string,
   runtime?: RuntimeImage,
   github?: GitHubCredential,
+  binding?: 'app-server',
 ) {
   return {
-    inject: ['architecture', 'coordination'],
+    inject: ['architecture', 'coordination', ...(binding ? ['codexHarness'] : [])],
     /** Register the production implementation used by Workflow's host calls. */
     apply(context: Context) {
       context.provide(
@@ -22,6 +23,7 @@ export function executionPluginFor(
           storage ?? applicationStorage(),
           runtime,
           github,
+          binding ? context.codexHarness : undefined,
         ),
       );
     },

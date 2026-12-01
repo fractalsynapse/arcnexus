@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import type { definitionSchemas } from './catalog-schema.js';
+import { projectChecks, type definitionSchemas } from './catalog-schema.js';
 import { createHash } from 'node:crypto';
 import { parse } from 'yaml';
 import type { ProjectSource } from './source.js';
@@ -21,7 +21,7 @@ export interface Project {
   planTemplate: string;
   bindings?: string;
   delivery?: { baseBranch: string; protectedBranch: string; requiredGates: string[] };
-  checks?: { acceptance: string[] };
+  checks?: z.infer<typeof projectChecks>;
   director: Binding;
   verifier: Binding;
   architect?: Binding;
@@ -87,6 +87,7 @@ export function readProject(source: Pick<ProjectSource, 'read'>, remote: string)
   const project = read<Project>(source, projectCatalogPath);
   if (!project.id || !sameRemote(project.remote, remote))
     throw new Error('Git origin does not match the project remote');
+  if (project.checks !== undefined) projectChecks.parse(project.checks);
   return project;
 }
 

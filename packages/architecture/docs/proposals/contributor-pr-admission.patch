@@ -1,0 +1,127 @@
+diff --git a/packages/execution/contract.md b/packages/execution/contract.md
+--- a/packages/execution/contract.md
++++ b/packages/execution/contract.md
+@@ -14,7 +14,8 @@
+ operation permissions or select an unapproved runtime. Prepare one
+ issue-linked task branch from its recorded staging base and one private worktree
+ per attempt before any steward milestone runs, using the issue selected by
+-Direction. Initial Architect drafting uses captured read-only source before a
++Direction, except when binding an existing contributor branch as described below.
++Initial Architect drafting uses captured read-only source before a
+ delivery branch exists. After initial approval, write and commit the exact
+ Architect batch under the shared issue before an assignment starts. Subsequent
+ steward contract drafting uses read-only access to the committed issue worktree.
+@@ -119,12 +120,42 @@
+ 
+ Before recording or pushing a checkpoint and at assembled candidate admission,
+ reconcile every source delta against the captured baseline, its authorized
+-steward write receipts or trusted Host application receipts, and the actual
+-resulting tree. Require a continuous digest chain for repeated writes to a path.
++steward write receipts, trusted Host application receipts, or the exact trusted
++Host contributor import receipt defined below, and the actual resulting tree. Require a continuous digest chain for repeated writes to a path.
+ Retain the activation and captured authority used for each steward write. Include staged and untracked effects, deletions, and both paths
+ of a move. A later ownership change cannot legalize an earlier unreceipted
+ delta. Hold unverified material for diagnosis and keep it outside checkpoint
+ publication, independent review and integration. Preserve valid prior work.
++
++## Maintainer-authorized contributor imports
++
++A trusted application may submit an existing staging pull request through
++Commands under an authenticated maintainer grant for the bound repository. The
++submission identifies the exact provider pull request and selected head, and
++Direction resolves its verified linked tracking issue in the same repository.
++The trusted Host binds the existing writable head branch as the task's single
++issue-linked branch and prepares its private worktree from verified Git objects.
++Before admitting the imported delta to the worktree, independently observe and
++bind the requesting principal, repository, issue, pull request, source
++repository and head branch, selected head, engineering base, staging destination,
++and exact imported tree. Require a verified staging lineage for the engineering
++base. Verify unique captured ownership of every affected path, including
++deletions and both paths of a move, and validate their exact before and after
++blob identities and modes. Preserve the original contributor commit identities
++and keep the exact import receipt in the task journal.
++
++The receipt covers only the preexisting bytes observed for that exact submitted
++head. It grants no steward write authority, architecture adoption, verification
++acceptance, or delivery permission. Refuse protected, unowned, ambiguous or
++unverifiable deltas and retain a named hold for a foreign fork or an unwritable
++source branch. Subsequent steward edits require normal checked receipts and
++ownership. A Host update must identify the last observed exact branch head and
++preserve contributor history. A repeated or resumed submission uses the bound
++PR receipt. An independently advanced contributor head requires fresh
++maintainer authorization for the new head. A Host correction or staging
++reconciliation preserves the recorded import and its original authorization,
++records new effects separately, and refreshes affected checks and independent
++verification against the new exact tree and engineering base.
+ 
+ ## Acceptance scenarios
+ 
+@@ -161,9 +192,11 @@
+ | EX-30 | Replacing an interrupted Host with the captured image recovers its retained position and reconciles uncertain effects before continuing. The journal retains the original image identity and complete evidence. |
+ | EX-31 | Architect and every other steward receive the same write-boundary refusal for foreign-owned, ambiguous, unowned or protected targets across mapped tools and returned edits. A mixed authorized and unauthorized request changes no source and preserves prior valid receipts. |
+ | EX-32 | A real confined activation and command check cannot persist changes outside the checked writer, including through generated output, a filesystem alias or a changed target during a write. Positive evidence shows a correctly scoped edit persists with its receipt. |
+-| EX-33 | A staged, unstaged or untracked source delta without a matching authorized receipt blocks checkpoint publication and assembled review, even after restart or an approved ownership transition. |
++| EX-33 | A staged, unstaged or untracked source delta without a matching authorized receipt blocks checkpoint publication and assembled review, even after restart or an approved ownership transition. A contributor import receipt authorizes only its exact recorded preexisting delta. |
+ | EX-34 | The approved Architect and steward batches produce distinct issue-branch commits. Dependent activations and source tools read the current committed bytes, including after restart. A committed definition whose prerequisite is unavailable remains readable while its execution capability stays unavailable. |
+ | EX-35 | Native hosted activations for independent tasks overlap. Each uses its own admitted base, worktree, checked writer, evidence scope and authorized provider session. Cancellation or Host loss on one execution cannot stop, adopt authority for or clean up the other. |
++| EX-36 | A maintainer binds an existing PR and its verified linked issue. Execution records the exact authorized imported delta and original provenance before assembly, without treating those bytes as steward edits or granting authority from the candidate. A scoped steward repair continues on the same writable branch using checked receipts. |
++| EX-37 | Missing maintainer authority, a wrong issue, changed contributor head, a foreign fork, an unwritable branch, or a mixed delta containing protected, ambiguous or unowned paths prevents import or renewed advancement. Prior receipts and reviewed evidence remain historical. |
+ 
+ ## Deferred
+ 
+diff --git a/packages/delivery/contract.md b/packages/delivery/contract.md
+--- a/packages/delivery/contract.md
++++ b/packages/delivery/contract.md
+@@ -7,9 +7,12 @@
+ Consume one assembled candidate, its retained engineering base and the accepting
+ verification verdict. Match candidate digest and scope before performing an effect.
+ Execution may commit and push checked intermediate checkpoints to the issue branch
+-through Collaboration. Delivery opens one staging pull request for the independently
+-accepted final tree. Checkpoint availability confers no integration authority. Observe CI and configured review. The provider merges the
+-verified head when authorized and returns the merge identity. Store that result once.
++through Collaboration. Delivery opens one staging pull request for the
++independently accepted final tree, or binds the existing staging pull request
++authorized by the exact Execution contributor import receipt and the verified
++linked issue. Checkpoint availability confers no integration authority.
++Observe CI and configured review. The provider merges the verified head when
++authorized and returns the merge identity. Store that result once.
+ Use milestone attribution from the single worktree instead of steward branches.
+ 
+ Coordinate the staging effect through the repository-scoped fenced integration
+@@ -35,8 +38,16 @@
+ engineering defect, return the actual failure to Workflow for accountable repair.
+ Delivery cannot edit the accepted candidate. Changed work requires refreshed
+ affected checks and an applicable independent verdict before publishing again.
+-Retain the issue and existing PR identity; discover the existing publication
+-before creating another. Ordinary staging retries require no new human approval.
++Retain the issue and existing PR identity. Discover the existing publication
++before creating another. An admitted contributor PR is the existing publication
++for that execution. Reconfirm its bound repository, issue, PR, source branch,
++reviewed head and exact staging destination through the existing fenced path.
++A changed reviewed head, tree or engineering base makes the applicable evidence
++stale and requires fresh affected checks and independent verification.
++An independently changed contributor head requires renewed bound authorization.
++Retain prior evidence and hold when the source cannot be safely updated. Do not
++replace the contributor PR or issue. Ordinary Host staging retries require no
++new human approval.
+ 
+ ## Acceptance scenarios
+ 
+@@ -45,7 +56,7 @@
+ | DE-1 | A candidate without an accepting verdict cannot be captured; the refusal names the missing verdict. |
+ | DE-2 | `capture` records the retained assembly base as the publication parent. A regression built from the **actual production assembled record**, not an assignment-shaped fixture, proves it; a fixture that hides the real record shape fails this scenario. |
+ | DE-3 | Publishing from the architectural authority revision or from a verification checkout is refused with the three identities distinguished. |
+-| DE-4 | The host opens one staging PR for the task, observes CI and configured review, requests provider merge of the verified head, and records the resulting identity. |
++| DE-4 | The host opens one staging PR for an ordinary task, observes CI and configured review, requests provider merge of the verified head, and records the resulting identity. |
+ | DE-5 | A push whose outcome is unknown is followed by a provider inspection; the retry is justified by the observed state, and no blind replay occurs. The uncertainty alone does not raise a human gate. |
+ | DE-5b | An observation showing an unavailable external prerequisite, including a missing credential or irreversible provider state, retains a named hold with the required action. It is not a request to approve routine implementation and never authorizes bypassing a delivery gate. |
+ | DE-6 | A second delivery attempt for an already merged candidate is a no-op reporting the recorded merge identity, not a duplicate pull request. |
+@@ -56,6 +67,8 @@
+ | DE-16 | Two sequential owners retain attribution in one candidate and one PR, without allocating branches per steward. |
+ | DE-17 | Uncertain publication is reconciled before retry. A publication-discovered engineering defect returns for accountable repair, then refreshed affected checks and independent review. The existing issue and PR are reused without editing a candidate during publication. |
+ | DE-18 | Two candidates prepared from the same staging head cannot both publish against that head. After the first integrates, the second retains its issue and PR and must present refreshed affected checks and an applicable independent verdict for the new staging target. A lost merge response creates no duplicate effect. |
++| DE-19 | A maintainer-authorized contributor candidate uses the existing issue and PR, the same independent verification and provider gates, and one fenced integration. No new issue or PR is opened. Integrated identity and required staging checks are confirmed before reporting verified delivery. |
++| DE-20 | When staging moves or the contributor advances the head, prior evidence cannot authorize integration. The original issue, PR and provenance remain available, and the same PR proceeds only with matching authority and fresh affected checks and independent verification. A foreign fork, unwritable source or uncertain merge holds without a substitute PR or duplicate effect. |
+ 
+ ## Deferred
+ 

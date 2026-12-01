@@ -1,16 +1,13 @@
 import { z } from 'zod';
 import type { ProviderCheck } from './check-failure.js';
 import {
-  observedCIFailure,
   pendingCheckStatuses,
   pendingSuiteIds,
   requireRetainedChecks,
   requireRunSuites,
-  retainIntermediateCIRead,
-  suiteFailure,
-  suitePending,
-  suiteProgress,
-  suiteSnapshot,
+  requireSuiteCoverage,
+  settleSuiteSnapshot,
+  type ProviderCISnapshot,
   type CIObserver,
   type CIProgress,
 } from './github-ci-coverage.js';
@@ -76,41 +73,30 @@ export async function readGitHubChecks(
   repository: string,
   head: string,
   observe: CIObserver,
-  prior: readonly ProviderCheck[] = [],
+  prior?: ProviderCISnapshot,
 ) {
   const repo = `repos/${repository}`;
   const scope = { repo, ref: `${repo}/commits/${head}`, head };
   let inventory = await suiteInventory(read, scope.ref, head);
   observe.suites(inventory, 'initial');
-  let previous = prior;
+  let previous = prior?.checks ?? [];
+  const discovering = prior?.inventory === 'monotonic';
   const progress: CIProgress = { suites: new Set(pendingSuiteIds(inventory)), intermediate: [] };
   for (;;) {
-    const snapshot = await readChecks(read, scope, inventory, observe, previous);
+    const snapshot = await readChecks(read, scope, inventory, observe, previous, discovering);
     const current = await suiteInventory(read, scope.ref, head);
-    const stable = suiteSnapshot(inventory) === suiteSnapshot(current);
-    if (!stable) observe.earlier(snapshot.observedChecks, inventory);
-    observe.suites(current, 'subsequent');
-    if (stable) return stableCheckRead(snapshot, current, progress);
-    const progressed = suiteProgress(inventory, current, snapshot.observedChecks);
-    if (!progressed) throw new Error('GitHub check suite inventory changed during CI observation');
-    retainIntermediateCIRead(progress, progressed, { ...snapshot, suites: inventory });
+    const verified = settleSuiteSnapshot(
+      inventory,
+      current,
+      snapshot,
+      observe,
+      progress,
+      prior?.inventory,
+    );
+    if (verified) return verified;
     inventory = current;
     previous = snapshot.observedChecks;
   }
-}
-
-function stableCheckRead(
-  snapshot: Awaited<ReturnType<typeof readChecks>>,
-  suites: ProviderCheckSuite[],
-  progress: CIProgress,
-) {
-  return {
-    ...snapshot,
-    suites,
-    pendingSuites: pendingSuiteIds(suites),
-    progress,
-    failed: observedCIFailure({ ...snapshot, suites }),
-  };
 }
 
 /** Record both sources before comparing them against the previously observed coverage. */
@@ -120,6 +106,7 @@ async function readChecks(
   inventory: ProviderCheckSuite[],
   observe: CIObserver,
   previous: readonly ProviderCheck[],
+  discovering: boolean,
 ) {
   const { checks, runs, observedRuns } = await checkRuns(
     read,
@@ -128,6 +115,7 @@ async function readChecks(
     head,
     inventory,
     observe.checks,
+    discovering,
   );
   observe.observedChecks(observedRuns);
   observe.checks(checks);
@@ -137,7 +125,7 @@ async function readChecks(
   observe.observedChecks(observedChecks);
   observe.checks(current);
   requireRetainedChecks(runs, statuses, previous);
-  return { checks: current, observedChecks };
+  return { checks: current, observedChecks, runs };
 }
 
 function normalizeRun({
@@ -191,41 +179,46 @@ async function checkRuns(
   head: string,
   inventory: ProviderCheckSuite[],
   observe: (checks: readonly ProviderCheck[]) => void,
+  discovering: boolean,
 ) {
   const current = await runsFrom(read, `${ref}/check-runs?filter=all`, head);
   observe(current.map(normalizeRun));
   const runs =
     inventory.length > gitHubRefCheckSuiteCoverage
-      ? await suiteRuns(read, repo, head, inventory, current, observe)
+      ? await coveredRuns(read, repo, head, inventory, current, observe, discovering)
       : current;
   const observedRuns = runs.map(normalizeRun);
   observe(observedRuns);
-  requireRunSuites(runs, inventory);
+  if (!discovering) requireRunSuites(runs, inventory);
   const latest = await latestRuns(read, repo, head, runs, observe);
   const checks = latest.map(normalizeRun);
   requireSuiteCoverage(inventory, latest);
   return { checks, runs, observedRuns };
 }
 
-/** Compare each suite's reported run count with the head-pinned check inventory. */
-function requireSuiteCoverage(inventory: ProviderCheckSuite[], runs: CheckRun[]) {
-  const counts = new Map<number, number>();
-  for (const run of runs) {
-    const id = run.check_suite?.id;
-    if (id !== undefined) counts.set(id, (counts.get(id) ?? 0) + 1);
-  }
-  for (const suite of inventory) {
-    if (suitePending(suite) || suiteFailure(suite)) continue;
-    const count = counts.get(suite.id) ?? 0;
-    const expected = suite.latest_check_runs_count;
-    if (
-      suite.status !== 'completed' ||
-      expected === undefined ||
-      count < expected ||
-      (count === 0 && !suite.conclusion)
-    )
-      throw new Error(`GitHub suite ${suite.id} is missing check runs or completion status`);
-  }
+/** Preserve provisional run identities while reading the complete known suite inventory. */
+async function coveredRuns(
+  read: Read,
+  repo: string,
+  head: string,
+  suites: ProviderCheckSuite[],
+  current: CheckRun[],
+  observe: (checks: readonly ProviderCheck[]) => void,
+  discovering: boolean,
+) {
+  if (!discovering) return suiteRuns(read, repo, head, suites, current, observe);
+  const listed = new Set(suites.map(({ id }) => id));
+  const missing = (run: CheckRun) => run.check_suite && !listed.has(run.check_suite.id);
+  const provisional = current.filter(missing);
+  const confirmed = await suiteRuns(
+    read,
+    repo,
+    head,
+    suites,
+    current.filter((run) => !missing(run)),
+    observe,
+  );
+  return [...confirmed, ...provisional];
 }
 
 /** Enumerate the full suite inventory while preserving already read facts on a provider error. */

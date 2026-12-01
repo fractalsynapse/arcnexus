@@ -4,7 +4,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { release } from 'node:os';
 import { checkCommand, checkEnvironment, type CheckResult } from './check.js';
 import { git } from './git.js';
-import type { HostTask } from './index.js';
+import type { CheckContext } from './run-check.js';
 import type { CheckScope } from './check.js';
 
 export interface CheckObservation {
@@ -14,7 +14,12 @@ export interface CheckObservation {
 }
 
 /** Validate the captured command before identifying a clean, reproducible check input. */
-export function checkInput(task: HostTask, id: string, scope?: CheckScope, dependencies?: string) {
+export function checkInput(
+  task: CheckContext,
+  id: string,
+  scope?: CheckScope,
+  dependencies?: string,
+) {
   const worktree = task.worktree!;
   const command = checkCommand(task.capture, worktree, id, scope?.owner, scope?.activity);
   const revision = cleanRevision(worktree);
@@ -54,7 +59,7 @@ function cleanRevision(worktree: string) {
 
 /** Include the confined environment, installed dependencies and relevant host tool identities. */
 function environmentIdentity(
-  task: HostTask,
+  task: CheckContext,
   executable: string,
   cwd: string,
   dependencies?: string,

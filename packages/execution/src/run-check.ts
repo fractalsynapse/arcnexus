@@ -6,9 +6,14 @@ import { CheckDependencies } from './dependencies.js';
 import type { HostTask } from './index.js';
 import type { CheckScope } from './check.js';
 
+export type CheckContext = Pick<
+  HostTask,
+  'artifact' | 'capture' | 'config' | 'note' | 'observations' | 'worktree'
+>;
+
 /** Validate authority, prepare actual inputs, then reuse or execute the same declared check. */
 export async function runCheck(
-  task: HostTask,
+  task: CheckContext,
   id: string,
   signal: AbortSignal,
   scope?: CheckScope,
@@ -36,7 +41,7 @@ export async function runCheck(
 
 /** Report the actual prerequisite command and ensure it cannot satisfy an expected failing test. */
 function prerequisiteFailure(
-  task: HostTask,
+  task: CheckContext,
   id: string,
   failure: CheckResult,
   scope?: CheckScope,
@@ -53,7 +58,7 @@ function prerequisiteFailure(
 
 /** Record only checks that actually reached their declared command. */
 async function executeCheck(
-  task: HostTask,
+  task: CheckContext,
   id: string,
   signal: AbortSignal,
   scope?: CheckScope,

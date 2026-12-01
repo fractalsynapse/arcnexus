@@ -1,7 +1,10 @@
+import { AgentActivityHold } from '../../agent/src/index.js';
+import type { PublishedPull } from '../../collaboration/src/index.js';
 import { resolvedConflictTree, stagingConflict, textConflictPaths } from './staging-repair.js';
 import { git } from './git.js';
 import { validateRetainedWork } from './architecture-adoption.js';
 import type { HostTask } from './index.js';
+import { boundContributor } from './contributor-import.js';
 import type { Candidate, Verdict } from '../../verification/src/index.js';
 import type { Publication } from '../../delivery/src/index.js';
 
@@ -21,32 +24,46 @@ interface History {
   stagingPreparation?: { revision: string; preview?: { parent: string; tree: string } };
 }
 
-/** Permit repair of an observed open PR only when it belongs to a recorded accepted publication. */
+/** Keep existing PR work bound to either the authorized import or an accepted publication. */
 export async function observePreparedPublication(task: HostTask, signal: AbortSignal) {
-  const pull = await task.provider(signal).publication(task.branch!);
+  const provider = task.provider(signal);
+  const contributor = boundContributor(task);
+  const pull = contributor
+    ? await provider.boundPublication(contributor.pr, task.branch)
+    : await provider.publication(task.branch!);
   if (!pull) return;
-  const history = task.observations<History>();
-  const publication = history.findLast((event) => event.publication)?.publication;
-  const accepted = history.findLast(
-    ({ verdict, candidate }) =>
-      verdict?.kind === 'accepted' &&
-      verdict.candidate === publication?.candidate &&
-      candidate?.digest === publication?.candidate,
-  );
-  const confirmed = history.findLast((event) => event.confirmed)?.confirmed;
-  const checkpoint = history.findLast((event) => event.checkpoint)?.checkpoint;
-  if (
-    !publication ||
-    publication.branch !== task.branch ||
-    publication.issue !== task.issue ||
-    pull.state !== 'open' ||
-    pull.target !== publication.target ||
-    publication.target !== task.config.base ||
-    !accepted ||
-    (pull.head !== publication.head && pull.head !== confirmed && pull.head !== checkpoint?.head)
-  )
+  if (!matchesPreparedPull(task, pull, contributor?.pr)) {
+    if (contributor)
+      throw new AgentActivityHold(
+        'Contributor PR changed. Authorize a new head or restore the bound PR.',
+        [],
+      );
     throw new Error('An existing pull request must match a retained accepting publication');
+  }
   task.note({ publicationObserved: { branch: task.branch, pull } });
+}
+
+/** Compare the open provider identity to the retained engineering checkpoints. */
+function matchesPreparedPull(task: HostTask, pull: PublishedPull, imported?: string) {
+  if (pull.state !== 'open' || pull.target !== task.config.base) return false;
+  if (imported && pull.url !== imported) return false;
+  const history = task.observations<History>();
+  const publication = history.findLast(({ publication }) => publication)?.publication;
+  const confirmed = history.findLast(({ confirmed }) => confirmed)?.confirmed;
+  const checkpoint = history.findLast(({ checkpoint }) => checkpoint)?.checkpoint;
+  if (![confirmed, checkpoint?.head, publication?.head].includes(pull.head)) return false;
+  if (!publication) return Boolean(imported);
+  return (
+    publication.branch === task.branch &&
+    publication.issue === task.issue &&
+    publication.target === pull.target &&
+    history.some(
+      ({ verdict, candidate }) =>
+        verdict?.kind === 'accepted' &&
+        verdict.candidate === publication.candidate &&
+        candidate?.digest === publication.candidate,
+    )
+  );
 }
 
 /** Confirm the admission and recover compatible prepared work through its existing checkpoint. */

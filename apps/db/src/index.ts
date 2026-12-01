@@ -8,10 +8,13 @@ import {
 import { uiPreferencesMigration } from '../../../packages/ui/src/preferences/server.js';
 import {
   coordinationMigration,
+  exclusiveStagingMigration,
+  contributorReceiptMigration,
   importSqliteJournal,
   cutoverSqliteJournal,
   hostedCoordinationMigration,
   hostedParallelMigration,
+  stagingPublisherMigration,
   hostSessionMigration,
   workflowRequestsMigration,
   workflowDocumentationMigration,
@@ -43,6 +46,9 @@ const modelMigrations = [
   workflowContinuationMigration,
   workflowAnswersMigration,
   hostedParallelMigration,
+  stagingPublisherMigration,
+  exclusiveStagingMigration,
+  contributorReceiptMigration,
 ];
 
 /** Refuse runtime schema mismatches before admitting requests. */

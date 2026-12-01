@@ -5,7 +5,9 @@ import { z } from 'zod';
 import { providerIdentitySchema } from '../../../packages/capacity/src/index.js';
 import { endpoint, type Identity } from './connection.js';
 
-const config = z.strictObject({ api: z.string(), mcp: z.string() });
+const concurrency = z.coerce.number().int().positive().default(3);
+const config = z.strictObject({ api: z.string(), mcp: z.string(), concurrency });
+const configurationFile = 'config.json';
 const storedIdentity = z.strictObject({ api: z.string(), identity: providerIdentitySchema });
 
 const directory = join(
@@ -13,6 +15,22 @@ const directory = join(
   'arcnexus',
   'launcher',
 );
+
+/** Return the provider's positive worker count from trusted launcher configuration. */
+export function hostConcurrency(value?: string) {
+  return concurrency.parse(value);
+}
+
+/** Apply the same persisted capacity to the connected service and manual dispatch. */
+export function configuredHostConcurrency() {
+  return savedSettings()?.concurrency ?? hostConcurrency();
+}
+
+/** Locate the provider-specific lock beside the trusted enrollment configuration. */
+export function providerLockFile(provider: string) {
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  return join(directory, z.uuid().parse(provider) + '.lock');
+}
 
 function load(name: string) {
   try {
@@ -34,15 +52,21 @@ function save(name: string, value: unknown) {
   }
 }
 
-export function configure(api: string, mcp: string) {
-  save('config.json', { api: endpoint(api), mcp: endpoint(mcp) });
+function savedSettings() {
+  return config.optional().parse(load(configurationFile));
+}
+
+export function configure(api: string, mcp: string, count?: string) {
+  const capacity = count === undefined ? configuredHostConcurrency() : hostConcurrency(count);
+  save(configurationFile, { api: endpoint(api), mcp: endpoint(mcp), concurrency: capacity });
 }
 
 export function settings() {
-  const saved = config.optional().parse(load('config.json'));
+  const saved = savedSettings();
   return config.parse({
     api: process.env.ARC_API_URL ?? saved?.api,
     mcp: process.env.ARC_MCP_URL ?? saved?.mcp,
+    concurrency: saved?.concurrency,
   });
 }
 

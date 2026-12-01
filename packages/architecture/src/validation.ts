@@ -8,6 +8,7 @@ import { operationID, resolveOperation } from './operation.js';
 /** Validate the resolved architecture using the same Team, bindings and request builder as activation. */
 export function validateCapture(capture: Capture) {
   validateOwnership(capture);
+  stagingOperations(capture);
   for (const component of team.list(capture.components)) {
     assert(component.purpose?.trim(), `Missing purpose: ${component.id}`);
     for (const [activity, mapping] of Object.entries(component.activities)) {
@@ -33,6 +34,20 @@ export function validateCapture(capture: Capture) {
   ]) {
     if (binding) buildCodexRequest(capture, binding);
   }
+}
+
+/** Resolve declared Host observations using the authority already in force at publication. */
+export function stagingOperations(capture: Capture) {
+  const ids = capture.project.checks?.staging ?? [];
+  assert.equal(new Set(ids).size, ids.length, 'checks.staging: duplicate operations');
+  for (const id of ids) {
+    const operation = resolveOperation(capture, id);
+    assert(
+      operation.tool === 'check' && operation.command && operation.network === false,
+      `checks.staging: unavailable confined operation ${id}`,
+    );
+  }
+  return ids;
 }
 
 /** Refuse the complete captured inventory with every Team path and conflicting owner intact. */

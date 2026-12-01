@@ -61,7 +61,7 @@ export async function restorePreparedStaging(
 }
 
 /** Refuse changed authority and fetch only the immutable staging observation. */
-async function compatibleStaging(
+export async function compatibleStaging(
   task: HostTask,
   architecture: Architecture,
   revision: string,

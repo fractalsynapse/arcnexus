@@ -22,6 +22,7 @@ export interface TaskInput {
   goal: string;
   scope?: string;
   standing?: boolean;
+  contributor?: { pr: string; head: string; principal: string };
   planning?: 'exploration' | 'objective' | 'recommendation';
   documentationDirectories?: string[];
   guideDraft?: import('../../planner/src/guide-draft.js').GuideDraft;

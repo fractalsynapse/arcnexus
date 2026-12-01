@@ -1,0 +1,80 @@
+import { z } from 'zod';
+
+export const appServerNotification = z.object({
+  method: z.string(),
+  params: z.looseObject({ threadId: z.string(), turnId: z.string().optional() }),
+});
+
+export type AppServerNotification = z.output<typeof appServerNotification>;
+
+const itemSchema = z.looseObject({
+  type: z.string(),
+  id: z.string(),
+  text: z.string().optional(),
+  phase: z.string().nullish(),
+});
+
+const usageSchema = z.object({
+  total: z.object({
+    inputTokens: z.number().optional(),
+    cachedInputTokens: z.number().optional(),
+    cacheWriteInputTokens: z.number().optional(),
+    outputTokens: z.number().optional(),
+    reasoningOutputTokens: z.number().optional(),
+  }),
+});
+
+export const turnResult = z.looseObject({
+  id: z.string(),
+  status: z.enum(['completed', 'failed', 'interrupted']),
+  error: z.looseObject({ message: z.string() }).nullish(),
+});
+
+/** Map one App Server activity to the shared Codex journal while retaining the original payload. */
+export class AppServerEvents {
+  private usage?: z.output<typeof usageSchema>['total'];
+
+  /** Emit streaming text for the usual timeline and preserve unknown thread events verbatim. */
+  event(native: AppServerNotification) {
+    const { method, params } = native;
+    if (method === 'item/agentMessage/delta') return { ...this.messageDelta(native), native };
+    if (method === 'item/started' || method === 'item/completed')
+      return { ...this.item(native), native };
+    if (method === 'thread/tokenUsage/updated')
+      this.usage = usageSchema.parse(params.tokenUsage).total;
+    if (method === 'turn/completed')
+      return { type: 'turn.completed', usage: this.report(), native };
+    return { type: method, native };
+  }
+
+  /** Preserve actual deltas and let the shared timeline accumulate each item's text. */
+  private messageDelta({ method, params }: AppServerNotification) {
+    const { itemId, delta } = z.object({ itemId: z.string(), delta: z.string() }).parse(params);
+    return { type: 'item.updated', item: { type: 'agent_message', id: itemId, delta }, method };
+  }
+
+  /** Normalize item names consumed by shared timeline and tool-frequency displays. */
+  private item({ method, params }: AppServerNotification) {
+    const item = itemSchema.parse(params.item);
+    const completed = method === 'item/completed';
+    const type =
+      item.type === 'agentMessage'
+        ? 'agent_message'
+        : item.type === 'mcpToolCall'
+          ? 'mcp_tool_call'
+          : item.type;
+    return { type: completed ? 'item.completed' : 'item.started', item: { ...item, type } };
+  }
+
+  /** One fresh thread has one turn. Account for its final cumulative report exactly once. */
+  private report() {
+    if (!this.usage) return;
+    return {
+      input_tokens: this.usage.inputTokens,
+      cached_input_tokens: this.usage.cachedInputTokens,
+      cache_write_input_tokens: this.usage.cacheWriteInputTokens,
+      output_tokens: this.usage.outputTokens,
+      reasoning_output_tokens: this.usage.reasoningOutputTokens,
+    };
+  }
+}

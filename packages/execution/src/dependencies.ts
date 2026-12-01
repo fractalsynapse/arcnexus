@@ -7,7 +7,7 @@ import { execute } from './process.js';
 import { git } from './git.js';
 import { fileIdentity } from './check-cache.js';
 import type { CheckResult } from './check.js';
-import type { HostTask } from './index.js';
+import type { CheckContext } from './run-check.js';
 
 /** Bind a prepared installation to the actual candidate inputs and confined npm toolchain. */
 export class CheckDependencies {
@@ -17,7 +17,7 @@ export class CheckDependencies {
   private readonly receipt: string;
 
   /** Retain no mutable process-global state; the project writer serializes preparation. */
-  constructor(private readonly task: HostTask) {
+  constructor(private readonly task: CheckContext) {
     this.worktree = task.worktree!;
     this.key = dependencyKey(this.worktree, task.capture.source.remote);
     const root = join(task.config.storage, 'dependencies', this.key);

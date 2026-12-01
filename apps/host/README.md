@@ -7,12 +7,18 @@ isolated verification. Real-project activation requires the existing
 
 1. Load the repository's [AppArmor policy](../launcher/policy/arcnexus-host)
    on the Linux machine that runs Docker. The launcher ships the accompanying
-   seccomp filter and selects the named AppArmor policy for each Host.
+   seccomp filter and selects the named AppArmor policy for each Host. Run
+   these commands from the root of the trusted ArcNexus checkout on the Docker
+   machine. If Docker uses a remote context, run them on the remote machine.
 
    ```sh
    sudo install -m 0644 apps/launcher/policy/arcnexus-host /etc/apparmor.d/arcnexus-host
    sudo apparmor_parser -r /etc/apparmor.d/arcnexus-host
    ```
+
+   Check that the profile is active with `sudo aa-status`. Look for
+   `arcnexus-host` in enforce mode. Reload the profile when an ArcNexus upgrade
+   changes the policy file. The launcher runs with your normal user privileges.
 
 2. Run the DB migration command as the setup role with
    `ARC_HOST_DB_PASSWORD_FILE` pointing to a private password file. Use
