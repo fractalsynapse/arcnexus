@@ -21,7 +21,7 @@ import { teamPlugin } from '../../../packages/team/src/index.js';
 import { verifyPlatformDatabase } from '../../db/src/index.js';
 import { hostedHostPlugin, serveHostedRequests } from './index.js';
 import { hostedStagingPublisher } from './staging-publisher.js';
-import { configureGitHub } from './github-binding.js';
+import { configureHostGit } from './github-binding.js';
 import { prepareCodexBinding } from './codex-binding.js';
 
 const path = z.string().refine(isAbsolute);
@@ -101,7 +101,7 @@ async function hostContext(
       harness: 'app-server',
       ...((assignment.parallel || exclusivePublication) && { request }),
       exclusivePublication,
-      github: assignment.githubAppId ? configureGitHub(assignment.directory, remote) : undefined,
+      github: configureHostGit(assignment.directory, remote, Boolean(assignment.githubAppId)),
       stagingPublisher: assignment.parallel || exclusivePublication ? publisher?.stage : undefined,
       workCheckpoint: publisher?.work,
     }),

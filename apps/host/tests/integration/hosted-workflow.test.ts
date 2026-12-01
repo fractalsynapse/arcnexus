@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import test from 'node:test';
 import { Client } from 'pg';
 import { dispatchWorkflow, workflowReceipt } from '../../../../packages/commands/src/index.js';
@@ -9,6 +13,8 @@ import {
   WorkflowRequests,
 } from '../../../../packages/coordination/src/index.js';
 import { runHostedRequest } from '../../src/index.js';
+import { configureHostGit } from '../../src/github-binding.js';
+import { readGit } from '../../../../packages/foundation/src/index.js';
 import {
   commandClient,
   commands,
@@ -22,6 +28,19 @@ import type { ObjectiveReview } from '../../../../packages/planner/src/objective
 export const suite = { owner: 'host-app', level: 'integration', tags: ['postgresql'] } as const;
 
 const command = { command: 'refine', rounds: '1' } as const;
+
+test('a Git-only Host can author a checkpoint without a GitHub binding', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'arc-host-git-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const remote = pathToFileURL(join(directory, 'remote.git')).href;
+  readGit(directory, 'init');
+  assert.equal(configureHostGit(directory, remote, false), undefined);
+  readGit(directory, 'commit', '--allow-empty', '-m', 'Retain a checked task checkpoint');
+  assert.equal(
+    readGit(directory, 'log', '-1', '--format=%ae').trim(),
+    'arcnexus-host@arcnexus.invalid',
+  );
+});
 
 test(
   'the actual Host resumes a held refinement through its PostgreSQL journal',
