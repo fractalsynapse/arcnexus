@@ -68,7 +68,7 @@ function GoalRows({ lanes, ...props }: { lanes: GoalLane[] } & GoalLaneProps) {
   return h(
     'ul',
     { className: 'arc-lane-list' },
-    lanes.map((lane) => h(GoalLaneRow, { ...props, lane, key: lane.guide.id })),
+    lanes.map((lane) => h(GoalLaneRow, { ...props, lane, key: lane.id })),
   );
 }
 
@@ -92,10 +92,12 @@ function goalLanes(
   filter: Filter,
 ) {
   const indexed = assignRuns(runs);
+  const guides = new Map(goals?.entries.map((guide) => [guide.id, guide]));
+  const ids = new Set([...guides.keys(), ...indexed.keys()]);
   const active: GoalLane[] = [];
   const history: GoalLane[] = [];
-  for (const guide of goals?.entries ?? []) {
-    const lane = { guide, runs: indexed.get(guide.id) ?? [] };
+  for (const id of ids) {
+    const lane = { id, guide: guides.get(id), runs: indexed.get(id) ?? [] };
     if (lane.runs.some((run) => run.active)) active.push(lane);
     else if (matches(lane, query, filter)) history.push(lane);
   }
@@ -118,8 +120,8 @@ function assignRuns(runs: LaneRun[]) {
   return indexed;
 }
 
-function matches({ guide, runs }: GoalLane, query: string, filter: Filter) {
-  const terms = [guide.name, guide.description, guide.path, ...(guide.topics ?? [])];
+function matches({ id, guide, runs }: GoalLane, query: string, filter: Filter) {
+  const terms = [id, guide?.name, guide?.description, guide?.path, ...(guide?.topics ?? [])];
   if (!terms.some((value) => value?.toLowerCase().includes(query))) return false;
   if (filter === 'recent') return runs.length > 0;
   if (filter === 'failed') return runs[0]?.status === 'Failed' || runs[0]?.status === 'Blocked';
@@ -129,9 +131,11 @@ function matches({ guide, runs }: GoalLane, query: string, filter: Filter) {
 function sortGoals(lanes: GoalLane[], filter: Filter) {
   return lanes.sort((left, right) => {
     const recent = (right.runs[0]?.updatedAt ?? '').localeCompare(left.runs[0]?.updatedAt ?? '');
-    const priority = (left.guide.priority ?? Infinity) - (right.guide.priority ?? Infinity);
+    const priority = (left.guide?.priority ?? Infinity) - (right.guide?.priority ?? Infinity);
     return (
-      (filter === 'recent' && recent) || priority || left.guide.path.localeCompare(right.guide.path)
+      (filter === 'recent' && recent) ||
+      priority ||
+      (left.guide?.path ?? left.id).localeCompare(right.guide?.path ?? right.id)
     );
   });
 }

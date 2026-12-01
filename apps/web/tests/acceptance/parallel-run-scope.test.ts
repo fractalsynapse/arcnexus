@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { browserPage, project } from '../fixtures/plan-browser.js';
+import { installRuns, lane, left, right } from '../fixtures/run-browser.js';
+
+export const suite = { owner: 'web-app', level: 'acceptance', tags: ['browser'] } as const;
+
+test('Run never stops a conflicting receipt instead of the displayed execution', async (t) => {
+  const { application, page } = await browserPage(t);
+  const { stopped } = await installRuns(page);
+  const address = new URL('/run/execution/', application.url);
+  address.search = new URLSearchParams({
+    project: project.id,
+    execution: 'left',
+    receipt: right.id,
+  }).toString();
+  await page.goto(address.href);
+  await page.getByRole('log', { name: 'Task events' }).getByText('Journal for left').waitFor();
+  const stop = page.getByRole('button', { name: /^Stop (task|goal round)$/ });
+  await stop.waitFor();
+  const acknowledgement = page.waitForResponse('**/cancel');
+  await stop.click();
+  await acknowledgement;
+  assert.equal(stopped(), left.id);
+});
+
+test('Run keeps an active goal visible after its guide is removed', async (t) => {
+  const { application, page } = await browserPage(t);
+  await installRuns(page);
+  await page.route('**/commands/runs', (route) =>
+    route.fulfill({ json: { entries: [{ ...lane(left), goalId: 'removed-goal' }] } }),
+  );
+  await page.goto(application.url + '/run/');
+  const active = page.getByRole('region', { name: 'Active goals' });
+  await active.getByRole('link', { name: 'removed-goal' }).click({ timeout: 5000 });
+  await page.getByRole('log', { name: 'Task events' }).getByText('Journal for left').waitFor();
+});

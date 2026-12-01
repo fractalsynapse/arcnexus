@@ -18,27 +18,28 @@ type GoalProps = {
 };
 
 export function GoalLaneRow({ lane, project, root, queue }: GoalProps) {
-  const { guide, runs } = lane;
+  const { id, guide, runs } = lane;
   const latest = runs[0];
-  const label = guide.name ?? guideName(guide);
-  const path = goalFilePath(root, guide.id, project.revision);
+  const label = guide ? (guide.name ?? guideName(guide)) : id;
+  const path = goalFilePath(root, id, project.revision);
   const active = runs.some((run) => run.active);
-  const action = useGoalLaunch(guide.id, path, queue, active);
+  const action = useGoalLaunch(id, path, guide && queue, active);
   return h(RunLaneRow, {
     project: project.id,
     run: latest,
     name: label,
-    href: latest ? undefined : runGoalLink(project.id, guide.id),
-    fullLabel: [label, guide.description].filter(Boolean).join('\n\n'),
-    extra: guide.priority === undefined ? undefined : 'Priority ' + guide.priority,
-    action: active
-      ? undefined
-      : h(IconButton, {
-          icon: 'send',
-          label: 'Queue ' + label,
-          disabled: action.disabled,
-          onClick: () => void action.launch(),
-        }),
+    href: latest ? undefined : runGoalLink(project.id, id),
+    fullLabel: [label, guide?.description ?? latest?.instruction].filter(Boolean).join('\n\n'),
+    extra: guide?.priority === undefined ? undefined : 'Priority ' + guide.priority,
+    action:
+      active || !guide
+        ? undefined
+        : h(IconButton, {
+            icon: 'send',
+            label: 'Queue ' + label,
+            disabled: action.disabled,
+            onClick: () => void action.launch(),
+          }),
     history: h(GoalHistory, { runs: runs.slice(1), project: project.id, error: action.error }),
   });
 }

@@ -12,12 +12,12 @@ export function useExecutionReceipt(root?: string, execution?: string, requested
       ? receiptPath(root, requested)
       : execution && root + '/commands/executions/' + encodeURIComponent(execution));
   const lookup = useResource<Receipt>(path || undefined);
-  const receipt = validReceipt(lookup.value, requested);
+  const receipt = validReceipt(lookup.value, requested, execution);
   const id = requested ?? receipt?.id;
   const live = useLiveReceipt(
     root && id ? receiptPath(root, id) : undefined,
     id,
-    requested ? undefined : (receipt?.execution ?? undefined),
+    requested ? undefined : execution,
   );
   return live ?? receipt;
 }
@@ -26,8 +26,13 @@ function receiptPath(root: string, id: string) {
   return root + '/commands/' + encodeURIComponent(id);
 }
 
-function validReceipt(value?: Receipt, requested?: string) {
-  if (!value || (requested && value.id !== requested)) return;
+function validReceipt(value?: Receipt, requested?: string, execution?: string) {
+  if (
+    !value ||
+    (requested && value.id !== requested) ||
+    (execution && value.execution !== execution)
+  )
+    return;
   return workflowReceipt.safeParse(value).data;
 }
 

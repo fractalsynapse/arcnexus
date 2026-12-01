@@ -27,7 +27,7 @@ export type LaneRun = {
   updatedAt?: string | null;
 };
 
-export type GoalLane = { guide: Guide; runs: LaneRun[] };
+export type GoalLane = { id: string; guide?: Guide; runs: LaneRun[] };
 
 export function useRunLanes(binding: WebCommands) {
   const { project } = usePlatformSession();
