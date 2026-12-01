@@ -31,11 +31,7 @@ test('an admitted request and its original authority observation survive approve
 });
 
 /** Preserve the actual admitted view and journal attribution while the next capture changes. */
-async function assertAdoption(
-  fixture: AdoptionFixture,
-  view: AgentInspection,
-  input: TaskContext,
-) {
+async function assertAdoption(fixture: AdoptionFixture, view: AgentInspection, input: TaskContext) {
   const { task } = fixture;
   const original = task.capture;
   const before = structuredClone(view);
