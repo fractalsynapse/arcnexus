@@ -68,7 +68,7 @@ export class ForeignHandoffScenario {
   mode: 'initial' | 'acknowledge' | 'handoff' | 'review' | 'resume' = 'initial';
 
   /** Capture a committed isolated project and replace only external model and check execution. */
-  constructor(t: TestContext, initialPlan = plan) {
+  constructor(t: TestContext, initialPlan = plan, private readonly collision = false) {
     this.prepareSource();
     this.task = this.admit();
     Object.assign(this.task, { worktree: this.workspace, branch: '7-task', issue: '7' });
