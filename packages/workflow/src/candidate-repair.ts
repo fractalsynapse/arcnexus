@@ -1,7 +1,9 @@
 import type { Capture } from '../../architecture/src/index.js';
 import type { Plan } from '../../direction/src/index.js';
+import { activityVerificationIDs } from '../../execution/src/index.js';
 import type { CandidateCheckFailure } from '../../verification/src/index.js';
 import { activityCheckpoint, localRepairIndex } from './activity-repair.js';
+import { stopped, type TaskEvent, type TaskSession, type WorkflowServices } from './services.js';
 
 /** Reopen only the first applicable activity implicated by trusted check scope. */
 export function candidateRepair(capture: Capture, plan: Plan, failure: CandidateCheckFailure) {
@@ -34,7 +36,7 @@ export function candidateRepair(capture: Capture, plan: Plan, failure: Candidate
 }
 
 /** Bind a failed candidate gate to the original scope when Direction must sequence the repair. */
-export function checkCorrectionFindings(plan: Plan, failure: CandidateCheckFailure) {
+function checkCorrectionFindings(plan: Plan, failure: CandidateCheckFailure) {
   const owners = checkOwners(failure);
   const milestones = plan.milestones.filter(({ owner }) => owners.has(owner));
   const affected = owners.has(undefined) || !milestones.length ? plan.milestones : milestones;
@@ -58,4 +60,53 @@ function checkOwners(failure: CandidateCheckFailure) {
 function singleCheckOwner(failure: CandidateCheckFailure) {
   const owners = checkOwners(failure);
   if (owners.size === 1) return [...owners][0];
+}
+
+/** Give Direction the original accepted scope and exact result for a non-local failure. */
+export function directionCheckRepair(plan: Plan, failure: CandidateCheckFailure) {
+  return {
+    ...failure,
+    message: failure.reason,
+    findings: checkCorrectionFindings(plan, failure),
+  };
+}
+
+/** Revalidate retained activities against the assembled tree after Direction completes its repair. */
+export async function recheckDirectionRepair(
+  { execution }: WorkflowServices,
+  session: TaskSession,
+  plan: Plan,
+  signal: AbortSignal,
+) {
+  const retained = retainedMilestones(session.history?.() ?? []);
+  if (!retained) return;
+  for (const [target, milestone] of plan.milestones.entries()) {
+    if (!retained.has(milestone.id)) continue;
+    for (const [index, { activity, inapplicable }] of milestone.steps.entries()) {
+      if (inapplicable || activity === 'release') continue;
+      const ids = activityVerificationIDs(session.capture, { owner: milestone.owner, activity });
+      if (!ids.length) continue;
+      signal.throwIfAborted();
+      if (!execution.recheckCompleted)
+        return stopped(
+          'blocked',
+          `Required recheck unavailable for ${milestone.owner}/${activity}`,
+        );
+      const outcome = await execution.recheckCompleted(session, milestone, activity, signal);
+      signal.throwIfAborted();
+      if (!outcome) continue;
+      const activation = activityCheckpoint(milestone, index, activity, outcome);
+      return outcome.kind === 'blocked'
+        ? stopped('blocked', outcome.reason, outcome.evidence)
+        : { kind: 'retained-check-repair' as const, target, activation };
+    }
+  }
+}
+
+/** Recover the already-completed plan that a durable candidate correction extended. */
+function retainedMilestones(events: readonly TaskEvent[]) {
+  const index = events.findLastIndex((event) => 'plan' in event && event.candidateCheckRepair);
+  if (index < 0) return;
+  const prior = events.slice(0, index).findLast((event) => 'plan' in event)?.plan;
+  if (prior) return new Set(prior.milestones.map(({ id }) => id));
 }

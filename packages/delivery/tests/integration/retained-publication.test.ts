@@ -265,15 +265,13 @@ function assertStagingRepair(
 function exactFreshAcceptance(fixture: PreparedRecoveryFixture, commit: string, staging: string) {
   const history = fixture.observed.at(-1)! as Array<
     AcceptanceEvent & {
-      scope?: { owner: string; activity: string };
-      check?: { id: string; status: number; log: string };
       stagingPreparation?: { revision: string };
     }
   >;
   const refresh = history.findLastIndex((event) => event.stagingPreparation?.revision === staging);
   assert(refresh >= 0);
   for (const events of [history.slice(0, refresh), history.slice(refresh + 1)]) {
-    const owner = events.findLast((event) => event.scope?.owner === 'work')?.check;
+    const owner = latestOwnerCheck(events);
     assert(owner?.status === 0 && owner.id === 'fixture-check');
   }
   const accepted = history.flatMap(({ verdict }) =>
@@ -417,7 +415,7 @@ test('staging moves again after outdated PR recovery obtains fresh acceptance', 
 });
 
 test('a failed recovered check repairs within the same delivery before review of the retained PR', async (t) => {
-  const fixture = new PreparedRecoveryFixture(t);
+  const fixture = new PreparedRecoveryFixture(t, true);
   const provider = new PublicationProvider(fixture, t);
   const original = await prepared(fixture);
   provider.lose = 'open';
@@ -429,7 +427,11 @@ test('a failed recovered check repairs within the same delivery before review of
   const result = await fixture.run();
   assert(result.kind === 'merged', JSON.stringify(result));
   assert.equal(fixture.reviews.length, reviews + 1);
-  failedCommand(fixture, result.evidence);
+  const checked = failedCommand(fixture, result.evidence);
+  const completed = checked.findLastIndex((entry) => 'position' in entry);
+  assert(completed >= 0);
+  const owner = latestOwnerCheck(checked.slice(completed + 1));
+  assert(owner?.id === 'fixture-check' && owner.status === 0);
   recoveredMerge(fixture, provider, url, reviews, result.commit, staging, true);
   preserved(fixture, original);
 });
@@ -458,4 +460,14 @@ function failedCommand(fixture: PreparedRecoveryFixture, evidence: readonly stri
   assert(correction > index);
   const review = history.findLastIndex((entry) => 'verdict' in entry);
   assert(review > correction);
+  return history.slice(correction + 1, review);
+}
+
+/** Read the latest scoped operation observation from the real check journal. */
+function latestOwnerCheck(history: readonly unknown[]) {
+  const entries = history as readonly {
+    scope?: { owner: string };
+    check?: { id: string; status: number };
+  }[];
+  return entries.findLast(({ scope }) => scope?.owner === 'work')?.check;
 }

@@ -55,11 +55,12 @@ class CandidateRepairScenario {
   } as unknown as Capture;
   private checks = 0;
   failRetainedCheck = false;
+  implementationOnlyCorrection = false;
 
   /** Control whether the failure is scoped, and optionally interrupt the exact durable handoff. */
   constructor(
     private readonly scoped: boolean,
-    private readonly interruption?: 'observation' | 'rewind',
+    private readonly interruption?: 'observation' | 'rewind' | 'direction-tail',
     public repeat = false,
   ) {}
 
@@ -110,7 +111,10 @@ class CandidateRepairScenario {
     this.events.push(event);
     if (
       (this.interruption === 'observation' && 'candidateCheckFailure' in event) ||
-      (this.interruption === 'rewind' && 'position' in event && event.repair)
+      (this.interruption === 'rewind' && 'position' in event && event.repair) ||
+      (this.interruption === 'direction-tail' &&
+        'position' in event &&
+        event.position.completed === plan.milestones.length * 2)
     )
       this.interrupted.abort();
   }
@@ -129,8 +133,20 @@ class CandidateRepairScenario {
     );
     assert(feedback.findings.every(({ evidence }) => evidence.includes('required.log')));
     this.calls.push('direction');
-    const corrections = plan.milestones.map((entry) => ({ ...entry, id: entry.id + '-repair' }));
+    const corrections = plan.milestones.map((entry) => this.correction(entry));
     return { kind: 'plan', plan: { ...plan, milestones: [...plan.milestones, ...corrections] } };
+  }
+
+  /** Allow Direction to request only Implementation while original Testing remains completed. */
+  private correction(entry: Milestone): Milestone {
+    const steps = this.implementationOnlyCorrection
+      ? entry.steps.map((step) =>
+          step.activity === 'testing'
+            ? { activity: step.activity, checklist: [], inapplicable: 'Only code changes needed' }
+            : step,
+        )
+      : entry.steps;
+    return { ...entry, id: entry.id + '-repair', steps };
   }
 
   /** Supply a failure before any verdict and keep the same finding identity across retries. */
@@ -272,3 +288,31 @@ test('WFL-12: repeated use of a scoped failed check cannot identify one of two s
     undefined,
   );
 });
+
+for (const interruption of [undefined, 'direction-tail'] as const) {
+  test(`WFL-12: rechecks retained Testing after Direction repair (${interruption ?? 'uninterrupted'})`, async () => {
+    const scenario = new CandidateRepairScenario(false, interruption);
+    scenario.failRetainedCheck = true;
+    scenario.implementationOnlyCorrection = true;
+    const initial = [
+      ...firstPass,
+      'direction',
+      'first-repair/implementation',
+      'second-repair/implementation',
+    ];
+    if (interruption) {
+      assert.equal((await scenario.run()).kind, 'cancelled');
+      assert.deepEqual(scenario.calls, initial);
+    }
+    assert.equal((await scenario.run(new AbortController().signal)).kind, 'merged');
+    assert.deepEqual(scenario.calls, [
+      ...initial,
+      'second/required-check-failed',
+      'second/testing',
+      'second/implementation',
+      'check',
+      'reviewer',
+      'delivery',
+    ]);
+  });
+}

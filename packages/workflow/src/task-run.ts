@@ -12,7 +12,7 @@ import {
   type StandingGoalEvidence,
 } from '../../direction/src/index.js';
 import type { Candidate, CandidateCheckFailure } from '../../verification/src/index.js';
-import { candidateRepair, checkCorrectionFindings } from './candidate-repair.js';
+import { candidateRepair, directionCheckRepair } from './candidate-repair.js';
 import { TaskPublication } from './task-publication.js';
 import {
   activityCheckpoint,
@@ -405,6 +405,10 @@ export class TaskRun {
         this.signal,
         this.rejectedReviews,
       );
+      if ('kind' in result)
+        return result.kind === 'retained-check-repair'
+          ? this.repair(result.activation, result.target)
+          : result;
       if ('candidateCheckFailure' in result) return this.repairChecks(result.candidateCheckFailure);
       const { candidate, verdict } = result;
       if (verdict.kind === 'blocked') return stopped('blocked', verdict.reason, verdict.evidence);
@@ -421,11 +425,7 @@ export class TaskRun {
     const plan = this.plan!;
     const local = !this.input.planning && candidateRepair(this.session.capture, plan, failure);
     if (local) return this.repair(local.activation, local.target);
-    return this.repairRevision('candidateCheckRepair', {
-      ...failure,
-      message: failure.reason,
-      findings: checkCorrectionFindings(plan, failure),
-    });
+    return this.repairRevision('candidateCheckRepair', directionCheckRepair(plan, failure));
   }
 
   /** Append a correction only when the work or failed evidence has materially changed. */

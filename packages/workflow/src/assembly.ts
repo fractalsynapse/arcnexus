@@ -7,6 +7,7 @@ import {
   type TaskSession,
   type WorkflowServices,
 } from './services.js';
+import { recheckDirectionRepair } from './candidate-repair.js';
 import { validateVerdict, type Candidate, type Verdict } from '../../verification/src/index.js';
 import {
   validatePlan,
@@ -35,7 +36,9 @@ export async function assembleCandidate(
   return services.execution.assemble(session, signal, Boolean(input.standing || input.inbox));
 }
 
-type Assessment = Extract<TaskEvent, { candidate: Candidate }>;
+type Assessment =
+  | Extract<TaskEvent, { candidate: Candidate }>
+  | NonNullable<Awaited<ReturnType<typeof recheckDirectionRepair>>>;
 
 /** Bind the independent verdict to the exact assembled candidate and current evidence. */
 export async function assessCandidate(
@@ -50,6 +53,10 @@ export async function assessCandidate(
   signal.throwIfAborted();
   if (rejected.has(reviewKey(candidate)))
     throw new Error('Correction repeated a rejected candidate and its review evidence');
+  if (!input.planning) {
+    const recheck = await recheckDirectionRepair(services, session, plan, signal);
+    if (recheck) return recheck;
+  }
   const verdict = await services.verification.assess(session, plan, candidate, signal);
   signal.throwIfAborted();
   if (verdict.kind !== 'check-failed') validateVerdict(plan, candidate, verdict);

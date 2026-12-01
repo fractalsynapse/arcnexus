@@ -229,6 +229,8 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
         execution.refreshStaging(task, expected, observed, cancellation),
       checkpoint: (task, activity, cancellation) =>
         execution.checkpoint(task, activity, cancellation),
+      recheckCompleted: (task, milestone, activity, cancellation) =>
+        execution.recheckCompleted(task, milestone, activity, cancellation),
       assemble: (task, cancellation) => execution.assemble(task, cancellation),
     };
   }
