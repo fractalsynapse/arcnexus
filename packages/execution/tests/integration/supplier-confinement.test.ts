@@ -17,13 +17,18 @@ async function assertRefusals(scenario: ForeignHandoffScenario) {
   const selection = { component: requester.owner, activity: 'implementation' };
   const request = scenario.architecture.request(scenario.task.capture, selection, input);
   const actions = new ActivationTools(scenario.task, selection, input, scenario.signal);
-  const host = new LocalMcp(request.request.options.tools,
-    (tool, args) => actions.invoke(tool, args), () => {});
+  const host = new LocalMcp(
+    request.request.options.tools,
+    (tool, args) => actions.invoke(tool, args),
+    () => {},
+  );
   const client = new Client({ name: 'supplier-confinement', version: '1' });
   try {
     await client.connect(new StreamableHTTPClientTransport(new URL(await host.start())));
     for (const [path, owners] of [
-      ['other.txt', 'other'], ['uncovered.txt', 'none'], ['collision.txt', 'other, owner'],
+      ['other.txt', 'other'],
+      ['uncovered.txt', 'none'],
+      ['collision.txt', 'other, owner'],
     ]) await assertRefusal(client, scenario, path!, owners!);
   } finally {
     await client.close();
@@ -33,7 +38,10 @@ async function assertRefusals(scenario: ForeignHandoffScenario) {
 
 /** Require complete owner diagnostics and exact unchanged bytes, including absent targets. */
 async function assertRefusal(
-  client: Client, scenario: ForeignHandoffScenario, path: string, owners: string,
+  client: Client,
+  scenario: ForeignHandoffScenario,
+  path: string,
+  owners: string,
 ) {
   const target = join(scenario.workspace, path);
   const before = existsSync(target) ? readFileSync(target, 'utf8') : null;
@@ -48,7 +56,8 @@ async function assertRefusal(
   assert(text.includes('captured owners: ' + owners), text);
   assert.equal(existsSync(target) ? readFileSync(target, 'utf8') : null, before);
   assert.deepEqual(
-    scenario.task.observations<any>().filter(({ editReceipt }) => editReceipt), observations,
+    scenario.task.observations<any>().filter(({ editReceipt }) => editReceipt),
+    observations,
   );
 }
 
