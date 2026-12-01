@@ -166,12 +166,22 @@
   align-items: start;
   gap: 0.65rem;
   padding: 0.5rem 0.625rem;
-  border: 1px solid var(--arc-border);
+  border: 1px solid var(--line);
   border-radius: 0.5rem;
   overflow-wrap: anywhere;
+  color: var(--ink);
   cursor: pointer;
 }
 
-.arc-answer-choice input {
-  accent-color: var(--arc-accent);
+.arc-answer-choice:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--tint);
+}
+
+.arc-answer-form .arc-answer-choice input {
+  inline-size: auto;
+  min-block-size: 0;
+  margin: 0.2em 0 0;
+  padding: 0;
+  accent-color: var(--accent);
 }

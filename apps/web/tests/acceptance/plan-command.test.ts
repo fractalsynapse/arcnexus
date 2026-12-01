@@ -53,12 +53,14 @@ test('Plan keeps the question and its answer in the timeline and wraps its Markd
 
 for (const custom of [false, true]) {
   test(`answers a structured question with ${custom ? 'a write-in' : 'a suggested choice'}`, async (t) => {
-    const { application, page } = await browserPage(t);
+    const viewport = custom ? { width: 390, height: 660 } : { width: 1440, height: 900 };
+    const { application, page } = await browserPage(t, undefined, { viewport });
     const choices = ['Run the native check', 'Pause the current work'];
     const context = 'The ordinary check could not start the required test.';
     const actions = await commandResponses(page, undefined, { context, choices });
     await page.goto(application.url);
     await selectProject(page);
+    if (custom) await page.getByRole('button', { name: 'Expand command panel' }).click();
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page
       .getByRole('log', { name: 'Planning events' })
