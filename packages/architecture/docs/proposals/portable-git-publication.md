@@ -1,0 +1,76 @@
+# Portable Git publication and collaboration providers
+
+This proposal awaits exact approval for [issue #774](https://github.com/fractalsynapse/arcnexus/issues/774).
+The [contract patch](portable-git-publication.patch) applies to the verified
+staging baseline. The [manifest](portable-git-publication.json) records its
+SHA-256, the baseline, each file's before and after digests, and the registry
+changes to record after approval.
+
+Collaboration currently composes GitHub directly, and Delivery requires a
+staging pull request. Execution names a pull request and linked issue when
+admitting contributor work. The proposed contracts keep exact Git publication,
+independent verification and contributor provenance while allowing ArcNexus
+work and review records for a bare repository. The proposed Workflow contract
+uses the same record names and retains one timeline through Architect and
+refinement.
+
+## Implementation
+
+1. Record the architect's exact approval and delegation. Verify the baseline
+   and before digests before applying the patch. Record the actual approval,
+   previous contract identities and resulting digests in the registry. Retain
+   Workflow's proposed stage. Continue on [PR #776](https://github.com/fractalsynapse/arcnexus/pull/776)
+   and preserve its managed Codex changes. Replace the unmerged GitHub
+   Administration-token design in an additive commit.
+2. Compose four independently injectable Cordis services through Collaboration's
+   public boundary. Bind Git repository access, work tracking, change review
+   and checks to a trusted project configuration. Move GitHub URL resolution,
+   App auth, PR states and Actions observations behind their adapters.
+   Route Execution's Git operations and Delivery's observations through the
+   shared ports. Use the existing Data and journal paths for internal work and
+   review records. Retain provider IDs and optional links for the gateways,
+   CLI and UI.
+3. Reuse the authoritative repository fence and durable dispatch record.
+   Persist the exact landing commit before dispatch. Verify that its tree is
+   the independently accepted tree and that its sole parent is the reviewed
+   staging head. Git updates only the authorized staging ref, requires a
+   fast-forward, and compares the expected target head. The trusted bare Git
+   adapter also verifies the live source ref in the same server-side
+   transaction for contributor work. Hold an imported PR when the host
+   cannot enforce that comparison. Match source movement to renewed
+   authorization and staging movement to the existing repair loop.
+4. Route explicit Run, Plan, Architect and approval continuations, inventory
+   Run, and refinement through this publisher. Bind each publishing child to
+   its retained root receipt across pauses and restart. Standalone CLI uses
+   the same publication contract and the project's authoritative coordinator.
+   Confirm the retained commit, exact parent and tree on the target or its
+   verified ancestry after an uncertain response. Resolve the fence before
+   retrying or admitting another staging write. Run configured checks on the
+   landed commit before reporting Verified on staging.
+5. After verification, post the landed commit on the original GitHub PR and
+   close it when it still represents that delivery. Reconcile a closure that
+   races with a change to the head or target. Derive the visible PR state from
+   GitHub and retry comment and close independently from publication. Reuse
+   the repository-scoped GitHub App grants and keep the three staged rulesets
+   disabled.
+
+## Acceptance and cutover
+
+Start with failing regressions for GitHub coupling and unavailable contributor
+source guards. Exercise the same publication assertions against a disposable
+bare repository and a disposable GitHub repository. Cover competing candidates,
+moved staging, a source advance at dispatch, a wrong repository, ref, tree or
+parent, missing checks or review, cancellation, and a lost acknowledgment.
+Confirm the prior work and review identities survive repair and that comment
+or close failures cannot repeat a Git write. Verify the GitHub App can operate
+with its existing grants and the publisher refuses production refs.
+
+Use isolated PostgreSQL and the normal confined Host to test one complete
+qualification round, including multiple publishing children and Architect
+approval resume. Keep the three-round qualification deferred. Run the
+repository checks and independent review on the exact candidate, and observe
+staging checks. Drain active writers and reconcile or hold uncertain
+publications before changing bindings. Retain prior events and approvals
+without rewriting identities. Record the verified landed commit and required
+post-landing check evidence for both configurations before closing the
+migration.
