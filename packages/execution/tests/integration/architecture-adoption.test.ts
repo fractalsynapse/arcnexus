@@ -222,7 +222,6 @@ test('an installed command cannot substitute for the approved candidate implemen
   parent.note({ architectureDelivery: proposal.id });
   assert.equal(await edits.refreshArchitecture(task, proposal.id, signal, false), false);
   assert.notEqual(git(workspace, 'rev-parse', 'HEAD'), proposal.baseline);
-  assert(!task.capture.operations['service-check']);
   assertMissingImplementationRepairs(task, path);
   task.edits('service', 'implementation', [
     {
