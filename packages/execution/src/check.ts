@@ -146,8 +146,9 @@ export function checkCommand(
   activity?: string,
 ) {
   const operation = resolveOperation(capture, id, owner, activity);
-  if (!operation.command || operation.network !== false)
+  if (!operation.command)
     throw new CheckCommandUnavailable(`Unavailable confined operation: ${id}`);
+  if (operation.network !== false) throw new Error(`Unavailable confined operation: ${id}`);
   if (
     owner &&
     activity &&
