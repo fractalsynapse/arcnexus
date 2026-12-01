@@ -237,6 +237,7 @@ test('an installed command cannot substitute for the approved candidate implemen
 });
 
 function assertMissingImplementationRepairs(task: HostTask, path: string) {
+  assert(!task.capture.operations['service-check']);
   const storage = task.config.storage;
   const execution = new Execution(new Architecture(), new Coordination(storage), storage);
   const result = execution.completeAssignment(task, {
