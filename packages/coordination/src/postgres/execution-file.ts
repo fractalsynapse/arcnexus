@@ -40,12 +40,11 @@ export function executionFileRead(
       const delivery = deliveryRevisions(events, execution, phase, task.revision);
       const selected = sequence
         ? selectOutcomeFile(events, sequence, file, retained)
-        : (deliveredFile(events, execution, phase, file, delivery.baseline) ??
-          (repository && phase === 'run'
-            ? await capturedRepositoryFile(readers, scope, delivery.head ?? task.revision, file)
-            : undefined));
-      if (!selected) throw new Error('File is unavailable in this execution result');
-      return fileContent(readers, scope, selected, delivery.head, task.revision);
+        : deliveredFile(events, execution, phase, file, delivery.baseline);
+      if (selected) return fileContent(readers, scope, selected, delivery.head, task.revision);
+      if (repository && phase === 'run' && !sequence)
+        return capturedRepositoryFile(readers, scope, delivery.head ?? task.revision, file);
+      throw new Error('File is unavailable in this execution result');
     },
   );
 }
@@ -71,7 +70,8 @@ async function capturedRepositoryFile(
   path: string,
 ) {
   const source = await recordedSource(readers, scope, revision);
-  if (source?.files?.includes(path)) return { path, revision };
+  if (source?.files?.includes(path)) return textFile(path, source.read(path));
+  throw new Error('File is unavailable in this execution result');
 }
 
 function deliveredFile(
