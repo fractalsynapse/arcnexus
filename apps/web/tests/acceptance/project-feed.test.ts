@@ -8,6 +8,8 @@ export const suite = { owner: 'web-app', level: 'acceptance', tags: ['browser'] 
 test('one project stream recovers a terminal browser feed and replays while the page is left alone', async (t) => {
   const fixture = await projectGateway(t);
   const { page, application } = await browserPage(t, new URL(fixture.url));
+  page.on('console', (message) => t.diagnostic(message.text()));
+  page.on('pageerror', (error) => t.diagnostic(error.message));
   await page.goto(application.url);
   const log = page.getByRole('log', { name: 'Planning events' });
   await log.getByText('Retained opening', { exact: true }).waitFor();
@@ -24,6 +26,8 @@ test('one project stream recovers a terminal browser feed and replays while the 
 test('recover a failed journal replay while the shared project feed stays connected', async (t) => {
   const fixture = await projectGateway(t);
   const { page, application } = await browserPage(t, new URL(fixture.url));
+  page.on('console', (message) => t.diagnostic(message.text()));
+  page.on('pageerror', (error) => t.diagnostic(error.message));
   await page.goto(application.url);
   const log = page.getByRole('log', { name: 'Planning events' });
   await log.getByText('Retained opening', { exact: true }).waitFor();
@@ -40,6 +44,9 @@ test('recover a failed journal replay while the shared project feed stays connec
 
 async function projectGateway(t: TestContext) {
   const fixture = new ProjectFeedFixture();
+  t.after(() => t.diagnostic(JSON.stringify({
+    connections: fixture.connections, cursors: fixture.cursors, requests: fixture.requests,
+  })));
   const api = await serveApi(fixture.respond);
   t.after(() => api.server.close());
   t.after(() => api.server.closeAllConnections());
@@ -50,12 +57,14 @@ async function projectGateway(t: TestContext) {
 class ProjectFeedFixture {
   readonly connections: string[] = [];
   readonly cursors: string[] = [];
+  readonly requests: string[] = [];
   private first?: ReadableStreamDefaultController<Uint8Array>;
   private advanced = false;
   private rejectReplay = false;
 
   respond = async (request: Request) => {
     const url = new URL(request.url);
+    this.requests.push(url.pathname + url.search);
     if (request.headers.get('accept') === 'text/event-stream') {
       this.connections.push(url.pathname);
       if (this.advanced && this.connections.length === 2 && url.pathname.endsWith('/live'))
