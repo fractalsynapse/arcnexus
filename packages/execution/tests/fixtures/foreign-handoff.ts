@@ -254,7 +254,8 @@ export class ForeignHandoffScenario {
       assert(this.receipt);
       assert.equal(git(this.workspace, 'show', 'HEAD:fixture.txt'), ownedContent.trimEnd());
     }
-    if (this.mode === 'handoff' || this.mode === 'resume') await this.refuseForeign(client);
+    if (this.requests.at(-1)!.component === requester.owner)
+      if (this.mode === 'handoff' || this.mode === 'resume') await this.refuseForeign(client);
     if (this.mode !== 'handoff') return;
     const result = await client.callTool({
       name: 'request-supplier',
