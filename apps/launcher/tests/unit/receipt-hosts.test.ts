@@ -32,7 +32,7 @@ function lifecycle(t: TestContext, alreadyRunning: boolean) {
   const restarted = completion<void>();
   const hosts = new ReceiptHosts({
     occupied: async () => [],
-    available: async () => ({ credentials: capture.credentials, running: [], existing: undefined }),
+    available: async () => ({ available: true, existing: undefined }),
     start: async (input) => {
       launched.push(hostAssignmentSchema.parse(input).request);
       if (launched.length === 1) return { id: 'first', name: 'fixture', alreadyRunning };
@@ -49,7 +49,7 @@ function lifecycle(t: TestContext, alreadyRunning: boolean) {
     revision: capture.revision,
   } as const;
   return {
-    offer: () => hosts.offer(capture, target, [assignment.credentials]),
+    offer: () => hosts.offer(capture, target),
     launched,
     depart: exit.resolve,
     restarted: restarted.promise,

@@ -24,18 +24,16 @@ import { configureGitHub } from './github-binding.js';
 import { prepareCodexBinding } from './codex-binding.js';
 
 const path = z.string().refine(isAbsolute);
-const assignmentSchema = z
-  .strictObject({
-    remote: z.string().regex(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\.git$/),
-    directory: path,
-    storage: path,
-    runtime: runtimeImageSchema,
-    githubAppId: z.string().min(1).optional(),
-    request: z.uuid().optional(),
-    parallel: z.boolean().optional(),
-    revision: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
-  })
-  .refine(({ request, parallel }) => !parallel || request !== undefined);
+const assignmentSchema = z.strictObject({
+  remote: z.string().regex(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\.git$/),
+  directory: path,
+  storage: path,
+  runtime: runtimeImageSchema,
+  githubAppId: z.string().min(1).optional(),
+  request: z.uuid(),
+  parallel: z.boolean().optional(),
+  revision: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
+});
 
 function assignedProject() {
   const file = process.env.ARC_HOST_ASSIGNMENT_FILE;
@@ -62,35 +60,35 @@ async function main() {
   const assignment = assignedProject();
   verifyCheckSandbox(assignment.storage);
   prepareCodexBinding(assignment.directory, assignment.binding);
-  const binding = trustedManagedBinding(assignment);
-  const managed = binding && (await openManagedCodex(binding, assignment.directory));
+  const binding = trustedManagedBinding();
+  const managed = await openManagedCodex(binding, assignment.directory);
   try {
-    const harness =
-      managed && binding
-        ? appServerHarnessPlugin(managed.connection, binding.environment, managedCodexWorker.tools)
-        : undefined;
-    await serve(assignment, harness, managed?.connection.signal);
+    const harness = appServerHarnessPlugin(
+      managed.connection,
+      binding.environment,
+      managedCodexWorker.tools,
+    );
+    await serve(assignment, harness, managed.connection.signal);
   } finally {
-    await managed?.close();
+    await managed.close();
   }
 }
 
-function trustedManagedBinding(assignment: ReturnType<typeof assignedProject>) {
+function trustedManagedBinding() {
   const encoded = process.env.ARC_HOST_MANAGED_CODEX;
-  if (!encoded) return;
-  if (!assignment.request) throw new Error('Managed Codex requires an exact receipt');
+  if (!encoded) throw new Error('Hosted execution requires a trusted managed Codex broker');
   return managedExecutor.parse(JSON.parse(encoded));
 }
 
 async function hostContext(
   assignment: ReturnType<typeof assignedProject>,
   requests: WorkflowRequests,
-  managed?: ReturnType<typeof appServerHarnessPlugin>,
+  managed: ReturnType<typeof appServerHarnessPlugin>,
 ) {
   const context = new Context();
   for (const dependency of [teamPlugin, architecturePlugin, agentPlugin])
     await context.use(dependency);
-  if (managed) await context.use(managed);
+  await context.use(managed);
   const { remote, storage, worker, runtime, connectionString, request } = assignment;
   const { publisher, exclusivePublication } = await publicationBinding(assignment, requests);
   await context.use(
@@ -99,7 +97,7 @@ async function hostContext(
       worker,
       runtime,
       connectionString,
-      ...(managed && { harness: 'app-server' as const }),
+      harness: 'app-server',
       ...((assignment.parallel || exclusivePublication) && { request }),
       exclusivePublication,
       github: assignment.githubAppId ? configureGitHub(assignment.directory, remote) : undefined,
@@ -125,8 +123,8 @@ async function publicationBinding(
 
 async function serve(
   assignment: ReturnType<typeof assignedProject>,
-  harness?: ReturnType<typeof appServerHarnessPlugin>,
-  managed?: AbortSignal,
+  harness: ReturnType<typeof appServerHarnessPlugin>,
+  managed: AbortSignal,
 ) {
   const database = new Client({ connectionString: assignment.connectionString });
   await database.connect();
@@ -140,7 +138,7 @@ async function serve(
     // Docker starts a new init only after the previous init for this assigned container stopped.
     if (process.pid === 1)
       await requests.recover(assignment, (worker) => worker === assignment.worker);
-    const signal = managed ? AbortSignal.any([managed, controller.signal]) : controller.signal;
+    const signal = AbortSignal.any([managed, controller.signal]);
     await runHostLoop(assignment, requests, harness, signal);
   } finally {
     process.off('SIGINT', stop);
@@ -153,7 +151,7 @@ async function serve(
 async function runHostLoop(
   assignment: ReturnType<typeof assignedProject>,
   requests: WorkflowRequests,
-  harness: ReturnType<typeof appServerHarnessPlugin> | undefined,
+  harness: ReturnType<typeof appServerHarnessPlugin>,
   signal: AbortSignal,
 ) {
   const { commands, publisher } = await hostContext(assignment, requests, harness);

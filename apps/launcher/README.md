@@ -21,15 +21,10 @@ two shell commands. The same setup describes database and image configuration.
 
 Pass a concurrency value to `configure <api-url> <mcp-url> [concurrency]`
 to set the worker capacity across the provider's assigned projects. The
-connected launcher and manual starts use the same saved value. The
-default is three. A free worker slot takes the next ready receipt. The
+connected launcher uses that value. The default is three. A free worker slot takes the next ready receipt. The
 launcher reconciles existing workers after reconnect and retains a failed
 worker's slot for recovery of its receipt. A successful exit releases the
 slot after the Host has settled the receipt or saved its durable hold.
-
-Legacy Codex execution still needs approved local credentials for each
-concurrent worker. The worker count defines scheduling capacity independently
-of how credentials are provisioned.
 
 The launcher uses Linux `flock` (from util-linux) to serialize admissions when a
 connection is replaced. It observes Docker occupancy before admitting work.
@@ -41,17 +36,15 @@ its GitHub credentials on its own side of that connection.
 
 ### Managed App Server workers
 
-Set `"appServer": true` on a locally approved assignment to select the shared
-App Server for its exact workflow receipts. Set `ARC_LAUNCHER_CODEX_EXECUTABLE`
-and `ARC_LAUNCHER_CODEX_HOME` on the launcher service. Sign in once with
+The launcher uses the shared App Server for every exact workflow receipt. Set
+`ARC_LAUNCHER_CODEX_EXECUTABLE` and `ARC_LAUNCHER_CODEX_HOME` on the launcher service. Sign in once with
 `codex-account login` before connecting. The process owns the private managed
 account. Each worker mounts its own checkout, state, and broker sockets. Worker
-tool and executor calls use separate capabilities. Legacy assignments continue
-to use their configured `codex exec` credentials.
+tool and executor calls use separate capabilities.
 
-Enable the managed assignment after its live Host qualification. Drain active
-or held receipts on the existing binding before switching a project, so that
-retained evidence and its authorizing runtime still match. A failed start
+Drain active and held receipts before upgrading the launcher and worker image.
+Remove any `credentials`, `seedCredentials` and `parallelCredentials` fields
+from the trusted assignment and keep the signed-in account on the launcher. A failed start
 records private diagnostics under the receipt's state directory. If the init
 never reached claim readiness, its slot remains available for other receipts.
 Reconnect the launcher after correcting the reported startup prerequisite.

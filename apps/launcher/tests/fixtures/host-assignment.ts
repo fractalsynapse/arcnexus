@@ -4,11 +4,11 @@ export const assignment = {
   revision: 'a'.repeat(40),
   checkout: '/fixture/checkout',
   storage: '/fixture/state',
-  credentials: '/fixture/credential',
+  request: '891c6289-dbe8-4b85-87c0-0193fa2dc0d1',
   database: '/fixture/database',
   network: 'arcnexus_data',
   image: {
-    source: 'registry',
+    source: 'registry' as const,
     ref: 'registry.test/arc/host@sha256:' + 'c'.repeat(64),
     approvedImage: 'sha256:' + 'a'.repeat(64),
     base: 'sha256:' + 'b'.repeat(64),

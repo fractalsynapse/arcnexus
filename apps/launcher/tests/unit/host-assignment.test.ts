@@ -39,7 +39,6 @@ test('the isolated Host accepts a receipt-pinned parallel assignment', () => {
       parallel: true,
     },
   );
-  assert.equal(hostAssignmentSchema.safeParse({ ...assignment, parallel: true }).success, false);
   assert.equal(
     hostAssignmentSchema.safeParse({
       ...assignment,
@@ -75,19 +74,13 @@ test('trusted assignments expose only their local staging-publisher transport bi
   }
 });
 
-test('managed Codex workers require an exact receipt and carry no account mount', () => {
-  const managed = {
-    ...assignment,
-    appServer: true,
-    request: '891c6289-dbe8-4b85-87c0-0193fa2dc0d1',
-    parallel: true,
-    credentials: undefined,
-  };
-  assert.equal(hostAssignmentSchema.parse(managed).appServer, true);
+test('production assignable Hosts refuse missing receipts and credential homes without a fallback', () => {
+  const { request, ...binding } = assignment;
+  assert.equal(hostAssignmentSchema.safeParse(binding).success, false);
+  assert.deepEqual(hostAssignmentSchema.parse({ ...binding, request }), assignment);
   assert.equal(
-    hostAssignmentSchema.safeParse({ ...managed, credentials: assignment.credentials }).success,
+    hostAssignmentSchema.safeParse({ ...assignment, credentials: '/fixture/account' }).success,
     false,
   );
-  assert.equal(hostAssignmentSchema.safeParse({ ...managed, request: undefined }).success, false);
-  assert.equal(hostAssignmentSchema.safeParse({ ...managed, parallel: false }).success, true);
+  assert.equal(hostAssignmentSchema.safeParse({ ...assignment, appServer: false }).success, false);
 });

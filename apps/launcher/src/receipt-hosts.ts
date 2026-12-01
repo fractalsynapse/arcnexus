@@ -1,24 +1,17 @@
 import type { waitForContainer } from './docker-host-image.js';
-import type { availableReceiptHost, occupiedProviderHosts, startHost } from './host-runtime.js';
-import type { HostAssignment, HostNotice } from './host-assignment.js';
+import type { availableManagedHost, occupiedProviderHosts, startHost } from './host-runtime.js';
+import type { ConfiguredHost, HostNotice } from './host-assignment.js';
 import { hostConcurrency } from './settings.js';
 
 type Offer = {
-  capture: HostAssignment;
+  capture: Extract<ConfiguredHost, { revision: string }>;
   target: HostNotice;
-  credentials: readonly string[];
-  staged: boolean;
 };
 
 export interface ReceiptRuntime {
-  available(
-    credentials: readonly string[],
-    request: string | undefined,
-    project: string,
-    capture: HostAssignment,
-  ): Promise<Awaited<ReturnType<typeof availableReceiptHost>> & { managed?: boolean }>;
+  available: (request: string, project: string) => ReturnType<typeof availableManagedHost>;
   occupied: () => ReturnType<typeof occupiedProviderHosts>;
-  start: typeof startHost;
+  start: (input: unknown) => ReturnType<typeof startHost>;
   wait: typeof waitForContainer;
   dispatch?<T>(effect: () => Promise<T>): Promise<T>;
 }
@@ -37,17 +30,8 @@ export class ReceiptHosts {
   ) {}
 
   /** Preserve arrival order until a safe local slot is available. */
-  offer(
-    capture: HostAssignment,
-    target: HostNotice,
-    credentials: readonly string[],
-    staged = true,
-  ) {
-    if (!capture.appServer && !credentials.length) {
-      console.error('No independently authenticated Codex homes for hosted receipt ' + target.id);
-      return;
-    }
-    this.pending.set(offerKey(target), { capture, target, credentials, staged });
+  offer(capture: Offer['capture'], target: HostNotice) {
+    this.pending.set(target.id, { capture, target });
     return this.schedule();
   }
 
@@ -79,30 +63,23 @@ export class ReceiptHosts {
 
   /** Reuse a receipt's reserved slot, or give free capacity to the next runnable offer. */
   private async launch(offer: Offer) {
-    const { target, credentials } = offer;
+    const { target, capture } = offer;
     const occupied = await this.runtime.occupied();
-    const slot = await this.runtime.available(
-      credentials,
-      target.id,
-      target.project,
-      offer.capture,
-    );
+    const slot = await this.runtime.available(target.id, target.project);
     if (this.lifetime.signal.aborted) return;
     for (const host of occupied) if (host.running) this.followExit(host.id);
-    if (!slot.managed && !slot.credentials) {
-      if (!slot.running.length)
-        console.error('No available authenticated Codex home for hosted receipt ' + target.id);
-      return;
-    }
     if (!providerHasSlot(occupied, slot, this.concurrency())) return;
-    const launched = await this.runtime.start(launchBinding(offer, slot.credentials), offer.staged);
-    const key = offerKey(target);
+    const launched = await this.runtime.start({
+      ...capture,
+      request: target.id,
+      parallel: Boolean(target.parallel),
+    });
     if (
-      this.pending.get(key) === offer &&
-      (!target.id || !launched.alreadyRunning || target.state !== 'queued')
+      this.pending.get(target.id) === offer &&
+      (!launched.alreadyRunning || target.state !== 'queued')
     )
-      this.pending.delete(key);
-    this.followExit(launched.id, target.id ? offer : undefined);
+      this.pending.delete(target.id);
+    this.followExit(launched.id, offer);
     if (!launched.alreadyRunning) reportLaunch(target, launched);
   }
 
@@ -118,8 +95,8 @@ export class ReceiptHosts {
         const retained = this.observed.get(id);
         this.observed.delete(id);
         if (signal.aborted) return;
-        if (!clean && retained && !this.pending.has(offerKey(retained.target)))
-          this.pending.set(offerKey(retained.target), retained);
+        if (!clean && retained && !this.pending.has(retained.target.id))
+          this.pending.set(retained.target.id, retained);
         return this.schedule();
       })
       .catch((error: unknown) => {
@@ -132,27 +109,13 @@ export class ReceiptHosts {
 /** Credit a live or unsettled worker's slot to the exact continuation that owns it. */
 export function providerHasSlot(
   occupied: Awaited<ReturnType<ReceiptRuntime['occupied']>>,
-  slot: { credentials?: string; existing?: string; managed?: boolean },
+  slot: { available: boolean; existing?: string },
   concurrency: number,
 ) {
   return (
-    Boolean(slot.managed || slot.credentials) &&
+    slot.available &&
     (occupied.length < concurrency || occupied.some(({ id }) => id === slot.existing))
   );
-}
-
-function offerKey(target: HostNotice) {
-  return target.id ?? target.project;
-}
-
-function launchBinding({ capture, target }: Offer, credentials?: string) {
-  return {
-    ...capture,
-    credentials,
-    seedCredentials: target.parallel ? undefined : capture.seedCredentials,
-    request: target.id,
-    parallel: target.id ? Boolean(target.parallel) : undefined,
-  };
 }
 
 function reportLaunch(target: HostNotice, launched: Awaited<ReturnType<typeof startHost>>) {
