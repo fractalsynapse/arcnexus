@@ -80,16 +80,7 @@ function mountHost(
   return async (context: Context) => {
     await context.use(coordination);
     await context.use(collaborationServicesPlugin(collaboration));
-    await context.use(
-      executionPluginFor(
-        storage,
-        runtime,
-        github,
-        harness,
-        workCheckpoint,
-        collaboration.reviewProvider,
-      ),
-    );
+    await context.use(executionPluginFor(storage, runtime, github, harness, workCheckpoint, true));
     await context.use(plannerPlugin);
     if (publisher) await installGitDelivery(context, publisher.remote, github);
     await context.use(nativeWorkflow(publisher?.dispatch));

@@ -1,10 +1,6 @@
 import type { Context } from 'cordis';
 import type { RuntimeImage } from '../../foundation/src/runtime-image.js';
-import type {
-  CollaborationServices,
-  GitHubCredential,
-  WorkCheckpointPublisher,
-} from '../../collaboration/src/index.js';
+import type { GitHubCredential, WorkCheckpointPublisher } from '../../collaboration/src/index.js';
 import { applicationStorage } from './host-config.js';
 import { Execution } from './execution.js';
 
@@ -15,10 +11,10 @@ export function executionPluginFor(
   github?: GitHubCredential,
   binding?: 'app-server',
   workCheckpoint?: WorkCheckpointPublisher,
-  reviewProvider?: CollaborationServices['reviewProvider'],
+  bindCollaboration = false,
 ) {
   return {
-    inject: ['architecture', 'coordination', ...(binding ? ['codexHarness'] : [])],
+    inject: executionDependencies(binding, bindCollaboration),
     /** Register the production implementation used by Workflow's host calls. */
     apply(context: Context) {
       context.provide(
@@ -31,11 +27,22 @@ export function executionPluginFor(
           github,
           binding ? context.codexHarness : undefined,
           workCheckpoint,
-          reviewProvider,
+          bindCollaboration
+            ? { workRepository: context.workRepository, reviewProvider: context.reviewProvider }
+            : undefined,
         ),
       );
     },
   };
+}
+
+function executionDependencies(binding?: 'app-server', bindCollaboration = false) {
+  return [
+    'architecture',
+    'coordination',
+    ...(bindCollaboration ? ['workRepository', 'reviewProvider'] : []),
+    ...(binding ? ['codexHarness'] : []),
+  ];
 }
 
 export const executionPlugin = executionPluginFor();

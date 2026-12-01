@@ -12,7 +12,7 @@ import { decodeGitHubResponse, retryRead } from './read.js';
 import { GitHubCheckFailure, type ProviderCheck } from './check-failure.js';
 import { readGitHubChecks } from './github-checks.js';
 import { GitHubTransport } from './git-transport.js';
-import { isPublicationBinding } from './github-app-read.js';
+import { isPublicationBinding, publicationAppIdentity } from './github-app-read.js';
 import {
   assertContributorAdvance,
   observeContributor,
@@ -54,7 +54,13 @@ export {
   type PublishedPull,
 } from './github-pull.js';
 
-import { documentVerifiedReview, type VerifiedReview } from './github-delivery-record.js';
+import {
+  documentVerifiedReview,
+  githubReviewDocumentation,
+  type ReviewClosureJournal,
+  type VerifiedReview,
+} from './github-delivery-record.js';
+export type { ReviewClosureState } from './github-delivery-record.js';
 
 const run = promisify(execFile);
 export type GitHubCredential = (remote: string) => Promise<string>;
@@ -388,31 +394,15 @@ ${marker}`,
   }
 
   /** Record the verified Git landing without asking GitHub to merge the review. */
-  documentPublication(input: VerifiedReview) {
+  documentPublication(input: VerifiedReview, closure: ReviewClosureJournal) {
     const number = pullNumber(input.url, this.repository);
-    const path = `repos/${this.repository}`;
-    const comments = `${path}/issues/${number}/comments`;
-    return documentVerifiedReview(this.repository, input, {
+    const transport = githubReviewDocumentation(this.repository, number, {
       observe: () => this.boundPublication(input.url),
-      commented: (marker) =>
-        this.pages(comments, '.[]|.body', (bodies) =>
-          bodies.some((body) => typeof body === 'string' && body.endsWith(marker)),
-        ),
-      comment: async (body) => {
-        await this.command(['api', comments, '--method', 'POST', '--raw-field', 'body=' + body]);
-      },
-      changeState: async (state) => {
-        const result = await this.command([
-          'api',
-          `${path}/pulls/${number}`,
-          '--method',
-          'PATCH',
-          '--raw-field',
-          'state=' + state,
-        ]);
-        return publishedPull(JSON.parse(result), this.repository, { number });
-      },
+      pages: this.pages.bind(this),
+      command: this.command.bind(this),
+      app: () => publicationAppIdentity(this.credential),
     });
+    return documentVerifiedReview(this.repository, input, transport, closure);
   }
 
   /** Recognize the canonical PR and retrieve only its publication identity. */

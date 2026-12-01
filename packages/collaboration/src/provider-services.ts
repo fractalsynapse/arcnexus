@@ -8,7 +8,7 @@ import {
   nativeChecksProvider,
   type CollaborationJournal,
 } from './journal-records.js';
-import type { WorkRefs } from './work-refs.js';
+import { bareWorkRefs, type WorkRefs, type WorkRepository } from './work-refs.js';
 
 export interface WorkRecord {
   id: string;
@@ -39,6 +39,7 @@ export interface CollaborationScope {
 type Bound<T> = (remote: string, signal: AbortSignal, scope?: CollaborationScope) => T;
 
 export interface CollaborationServices {
+  workRepository: WorkRepository;
   workTracker: Bound<WorkTracker>;
   reviewProvider: Bound<ChangeReview>;
   checksProvider: Bound<ChecksProvider>;
@@ -47,6 +48,7 @@ export interface CollaborationServices {
 /** Select and replace tracking, review and checks independently of the Git transport. */
 export function collaborationServicesPlugin(services: CollaborationServices) {
   return (context: Context) => {
+    context.provide('workRepository', services.workRepository);
     context.provide('workTracker', services.workTracker);
     context.provide('reviewProvider', services.reviewProvider);
     context.provide('checksProvider', services.checksProvider);
@@ -58,6 +60,7 @@ export function githubCollaborationServices(credential?: GitHubCredential): Coll
   const bind = (remote: string, signal: AbortSignal) =>
     openGitHubAdapter(remote, signal, credential);
   return {
+    workRepository: bind,
     workTracker: (remote, signal) => githubWorkTracker(bind(remote, signal)),
     reviewProvider: bind,
     checksProvider: (remote, signal) => githubChecksProvider(bind(remote, signal)),
@@ -68,6 +71,10 @@ export function githubCollaborationServices(credential?: GitHubCredential): Coll
 export function projectCollaborationServices(credential?: GitHubCredential): CollaborationServices {
   const github = githubCollaborationServices(credential);
   return {
+    workRepository: (remote, signal, scope) =>
+      bareRepositoryPath(remote)
+        ? bareWorkRefs(remote, scope.staging, scope.protectedBranch, signal, scope.dispatch)
+        : github.workRepository(remote, signal, scope),
     workTracker: (remote, signal, scope) =>
       bareRepositoryPath(remote)
         ? journalWorkTracker(requireScope(scope).journal)
@@ -124,6 +131,7 @@ export function githubChecksProvider(provider: GitHub): ChecksProvider {
 
 declare module 'cordis' {
   interface Context {
+    workRepository: WorkRepository;
     workTracker: CollaborationServices['workTracker'];
     reviewProvider: CollaborationServices['reviewProvider'];
     checksProvider: CollaborationServices['checksProvider'];

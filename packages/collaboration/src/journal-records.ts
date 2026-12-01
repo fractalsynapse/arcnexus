@@ -55,10 +55,7 @@ export function journalWorkTracker(journal: CollaborationJournal): WorkTracker {
 }
 
 /** Keep one stable Git review identity while separately observing its work and staging refs. */
-export function journalChangeReview(
-  journal: CollaborationJournal,
-  repository: WorkRefs,
-): ChangeReview {
+export function journalChangeReview(journal: CollaborationJournal, repository: WorkRefs) {
   return new JournalChangeReview(journal, repository);
 }
 

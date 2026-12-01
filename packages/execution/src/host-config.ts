@@ -28,7 +28,7 @@ export interface HostConfig {
   runtime?: RuntimeImage;
   github?: GitHubCredential;
   workCheckpoint?: WorkCheckpointPublisher;
-  reviewProvider?: CollaborationServices['reviewProvider'];
+  collaboration?: Pick<CollaborationServices, 'workRepository' | 'reviewProvider'>;
 }
 
 /** Refuse dirty or unverified source and executable settings before writing a lane row. */

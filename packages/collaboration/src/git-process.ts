@@ -1,6 +1,7 @@
-import { execFile, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 
 const git = '/usr/bin/git';
+const repositoryArguments = (args: string[]) => ['--no-replace-objects', ...args];
 
 export const branchRef = (branch: string) => 'refs/heads/' + branch;
 
@@ -33,6 +34,20 @@ export const isolatedGitEnvironment = {
   GIT_CONFIG_GLOBAL: '/dev/null',
 };
 
+function gitEnvironment(environment: NodeJS.ProcessEnv = isolatedGitEnvironment) {
+  return {
+    PATH: '/usr/bin:/bin',
+    ...environment,
+    GIT_TERMINAL_PROMPT: '0',
+    LC_ALL: 'C',
+  };
+}
+
+/** Open a Git transaction whose prepare and commit acknowledgments are read separately. */
+export function openRepositoryGit(args: string[], cwd: string, signal: AbortSignal) {
+  return spawn(git, repositoryArguments(args), { cwd, signal, env: gitEnvironment() });
+}
+
 interface GitProcessOptions {
   cwd?: string;
   signal: AbortSignal;
@@ -49,17 +64,17 @@ export function repositoryGit(
 export function repositoryGit(args: string[], options: GitProcessOptions): Promise<string>;
 export function repositoryGit(args: string[], options: GitProcessOptions) {
   const { cwd, signal, input, environment } = options;
-  const env = {
-    PATH: '/usr/bin:/bin',
-    ...(environment ?? isolatedGitEnvironment),
-    GIT_TERMINAL_PROMPT: '0',
-    LC_ALL: 'C',
-  };
   return new Promise<string | Buffer>((resolve, reject) => {
     const child = execFile(
       git,
-      ['--no-replace-objects', ...args],
-      { cwd, signal, env, encoding: options.binary ? 'buffer' : 'utf8', maxBuffer: Infinity },
+      repositoryArguments(args),
+      {
+        cwd,
+        signal,
+        env: gitEnvironment(environment),
+        encoding: options.binary ? 'buffer' : 'utf8',
+        maxBuffer: Infinity,
+      },
       (error, stdout, stderr) =>
         error ? reject(Object.assign(error, { stdout, stderr })) : resolve(stdout),
     );

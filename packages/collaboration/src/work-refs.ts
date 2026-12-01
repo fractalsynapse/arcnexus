@@ -4,12 +4,26 @@ import { managedRepository } from './managed-checkout.js';
 import { directBareRepository } from './repository-identity.js';
 import { gitWorkCheckpoint, type GitWorkCheckpoint } from './git-publication.js';
 import { branchRef, repositoryGit, validGitBranch } from './git-process.js';
+import type { ContributorPush } from './contributor-pull.js';
 
 export interface WorkRefs {
   remoteHead(branch: string): Promise<string | undefined>;
   push(worktree: string, branch: string, head: string, previous?: string): Promise<void>;
+  pushContributor?(worktree: string, contribution: ContributorPush): Promise<void>;
   retainRevision(directory: string, revision: string): Promise<unknown>;
 }
+
+export interface WorkRepositoryScope {
+  staging: string;
+  protectedBranch: string;
+  dispatch?: (worktree: string, checkpoint: GitWorkCheckpoint) => Promise<void>;
+}
+
+export type WorkRepository = (
+  remote: string,
+  signal: AbortSignal,
+  scope: WorkRepositoryScope,
+) => WorkRefs;
 
 /** Restrict an issue checkpoint to the identical work ref and its expected current object. */
 export function bareWorkRefs(

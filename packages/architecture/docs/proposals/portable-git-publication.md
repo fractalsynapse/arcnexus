@@ -157,3 +157,17 @@ checkpoints transfer checked Git objects to the trusted API under the active
 receipt. The API compares the exact journaled work ref, previous object and
 new head, and writes only the assigned work ref. Staging remains on its
 separate reviewed dispatch.
+
+An isolated managed Codex Host and PostgreSQL completed an explicit bare
+Git task and then one Plan → Architect → Run round. The round retained one
+root receipt and staged two independently reviewed children in order. Both
+landings matched the prepared trees and sole staging parents and passed
+the captured post-landing check. The synthetic Architect assessment made no
+changes. Exact approval resume is exercised separately through the hosted
+PostgreSQL boundary.
+
+Independent review required two corrections. Bare Git now verifies both
+ref types while Git holds the prepared transaction's locks. The GitHub
+adapter journals its close attempt and uses the installed App's provenance
+to retry corrective reopening without affecting publication. It recognizes
+only the App's exact verification comment on retry.

@@ -6,6 +6,7 @@ import {
   githubWorkTracker,
   journalWorkTracker,
   journalChangeReview,
+  type ChangeReview,
   type CollaborationServices,
   type WorkRefs,
   type CollaborationJournal,
@@ -17,13 +18,16 @@ export function taskRepository(task: HostTask, signal: AbortSignal): WorkRefs {
   task.journal.assertWriter();
   const { capture, base } = task.config;
   const { remote } = capture.source;
-  if (!bareRepositoryPath(remote)) return task.provider(signal);
   const protectedBranch = capture.project.delivery?.protectedBranch ?? 'main';
   const dispatch = task.journal.parallelPublication
     ? (worktree: string, checkpoint: GitWorkCheckpoint) =>
         publishWork(task, worktree, checkpoint, signal)
     : undefined;
-  return bareWorkRefs(remote, base, protectedBranch, signal, dispatch);
+  const binding = task.config.collaboration?.workRepository;
+  if (binding) return binding(remote, signal, { staging: base, protectedBranch, dispatch });
+  return bareRepositoryPath(remote)
+    ? bareWorkRefs(remote, base, protectedBranch, signal, dispatch)
+    : task.provider(signal);
 }
 
 async function publishWork(
@@ -56,9 +60,9 @@ export function taskReview(
   task: HostTask,
   signal: AbortSignal,
   binding?: CollaborationServices['reviewProvider'],
-) {
+): ChangeReview {
   const { remote } = task.capture.source;
-  const selected = binding ?? task.config.reviewProvider;
+  const selected = binding ?? task.config.collaboration?.reviewProvider;
   if (selected) return selected(remote, signal, taskCollaborationScope(task, signal));
   if (bareRepositoryPath(remote))
     return journalChangeReview(collaborationJournal(task), taskRepository(task, signal));

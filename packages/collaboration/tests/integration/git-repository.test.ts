@@ -116,7 +116,7 @@ for (const kind of ['bare', 'push'] as const) {
   test(`a symbolic staging reference cannot redirect a ${kind} update to main`, async (t) => {
     const fixture = await GitPublicationFixture.create(t, kind);
     const intent = fixture.intent('candidate');
-    fixture.aliasStagingToMain();
+    fixture.alias('staging', 'main');
     assert.equal((await fixture.publish(intent)).kind, 'refused');
     assert.equal(fixture.head('main'), intent.expectedTarget);
   });
@@ -139,6 +139,21 @@ test('a bare Git transaction refuses a moved contributor branch and can land its
     kind: 'published',
     commit: accepted.landing,
   });
+});
+
+test('a prepared bare transaction refuses a symbolic contributor at the same reviewed object', async (t) => {
+  const fixture = await GitPublicationFixture.create(t, 'bare');
+  const intent = fixture.intent('direct contributor identity');
+  fixture.install('same-object', intent.reviewedSource);
+  fixture.alias('contributor', 'same-object');
+  const result = await fixture.publish({
+    ...intent,
+    contributor: { remote: intent.remote, branch: 'contributor' },
+  });
+  assert.equal(result.kind, 'refused');
+  assert.equal(fixture.head('staging'), intent.expectedTarget);
+  assert.equal(fixture.head('contributor'), intent.reviewedSource);
+  assert.equal(fixture.head('same-object'), intent.reviewedSource);
 });
 
 test('a push-only binding refuses an imported source guard before moving staging', async (t) => {
@@ -229,8 +244,8 @@ class GitPublicationFixture {
   }
 
   /** Model a repository that aliases the staging name to a protected branch. */
-  aliasStagingToMain() {
-    git(this.bare, ['symbolic-ref', 'refs/heads/staging', 'refs/heads/main']);
+  alias(branch: string, target: string) {
+    git(this.bare, ['symbolic-ref', 'refs/heads/' + branch, 'refs/heads/' + target]);
   }
 
   /** Prepare the landing independently of the fixture's handcrafted commit. */

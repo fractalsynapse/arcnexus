@@ -25,6 +25,7 @@ import {
   type GitPublicationDraft,
   type GitPublicationResult,
   type GitStagingDispatch,
+  type ReviewClosureState,
   type StagingCIPolicy,
 } from '../../collaboration/src/index.js';
 import {
@@ -316,12 +317,10 @@ async function recordVerifiedReview(
   publisher: HostedGitDelivery,
 ) {
   try {
-    const review = await publicationReview(task, signal, publisher).documentPublication({
-      url: pr,
-      source: publication.head,
-      target: publication.target,
-      landing: commit,
-    });
+    const review = await publicationReview(task, signal, publisher).documentPublication(
+      { url: pr, source: publication.head, target: publication.target, landing: commit },
+      reviewClosure(task, pr, commit),
+    );
     task.note({ gitReviewDocumented: { review, commit } });
   } catch (cause) {
     signal.throwIfAborted();
@@ -330,6 +329,25 @@ async function recordVerifiedReview(
       { cause },
     );
   }
+}
+
+/** Retain the close attribution independently of the already verified Git effect. */
+function reviewClosure(task: HostTask, url: string, landing: string) {
+  let state = task
+    .observations<{
+      reviewClosure?: { url: string; landing: string; state: ReviewClosureState };
+    }>()
+    .findLast(
+      (event) => event.reviewClosure?.url === url && event.reviewClosure.landing === landing,
+    )?.reviewClosure?.state;
+  return {
+    state: () => state,
+    record(next: ReviewClosureState) {
+      if (next === state) return;
+      task.note({ reviewClosure: { url, landing, state: next } });
+      state = next;
+    },
+  };
 }
 
 function publicationFailure(task: HostTask, signal: AbortSignal, error: unknown): TaskOutcome {

@@ -134,8 +134,14 @@ async function pushCheckpoint(
   contributor: ReturnType<typeof boundContributor>,
 ) {
   const { root } = task.capture.source;
-  if (contributor)
-    await task.provider(signal).pushContributor(root, {
+  const repository = taskRepository(task, signal);
+  if (contributor) {
+    if (!repository.pushContributor)
+      throw new AgentActivityHold(
+        'The Git binding cannot update the authorized contributor ref',
+        [],
+      );
+    await repository.pushContributor(root, {
       pr: contributor.pr,
       issue: contributor.issue,
       branch,
@@ -143,7 +149,7 @@ async function pushCheckpoint(
       head: head,
       previous: observed!,
     });
-  else await taskRepository(task, signal).push(root, branch, head, observed);
+  } else await repository.push(root, branch, head, observed);
 }
 
 /** Fetch a recorded checkpoint object if the local ref and workspace were removed. */

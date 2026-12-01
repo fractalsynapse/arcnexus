@@ -21,6 +21,7 @@ import {
 } from './git-process.js';
 import { branchHeadArguments, observedBranchHead } from './repository-read.js';
 import { directBareRepository } from './repository-identity.js';
+import { guardedRefTransaction } from './git-ref-transaction.js';
 
 export type GitRepositoryBinding = {
   remote: string;
@@ -276,11 +277,6 @@ export class GitRepository {
   private async transact(worktree: string, publication: GitPublication, signal: AbortSignal) {
     const directory = this.bareDirectory();
     if (!directory) return refused('The configured bare Git repository does not match its binding');
-    if (
-      symbolicBranch(directory, publication.target) ||
-      (publication.contributor && symbolicBranch(directory, publication.contributor.branch))
-    )
-      return refused('The bare Git server has a symbolic staging or contributor branch');
     try {
       await repositoryGit(bareFetch(worktree, publication.landing), { cwd: directory, signal });
     } catch {
@@ -289,12 +285,15 @@ export class GitRepository {
     }
     signal.throwIfAborted();
     try {
-      await repositoryGit(['update-ref', '--stdin'], {
-        cwd: directory,
+      const committed = await guardedRefTransaction(
+        directory,
+        transaction(publication),
+        () => directPublicationRefs(directory, publication),
         signal,
-        input: transaction(publication),
-      });
-      return published(publication.landing);
+      );
+      return committed
+        ? published(publication.landing)
+        : refused('The bare Git server could not prove direct staging and contributor refs');
     } catch (error) {
       if (signal.aborted || !gitOutput(error, 'stderr').startsWith('fatal: prepare:'))
         return uncertain();
@@ -408,16 +407,33 @@ function transaction({
   contributor,
 }: GitPublication) {
   return [
-    'start',
     ...(contributor
       ? ['option no-deref', `verify ${ref(contributor.branch)} ${reviewedSource}`]
       : []),
     'option no-deref',
     `update ${ref(target)} ${landing} ${expectedTarget}`,
-    'prepare',
-    'commit',
-    '',
-  ].join('\n');
+  ];
+}
+
+/** Observe the exact refs while prepared Git holds the existing ref locks. */
+function directPublicationRefs(directory: string, publication: GitPublication) {
+  const expected = new Map([[ref(publication.target), publication.expectedTarget]]);
+  if (publication.contributor)
+    expected.set(ref(publication.contributor.branch), publication.reviewedSource);
+  try {
+    for (const line of readGit(
+      directory,
+      'for-each-ref',
+      '--format=%(refname)%09%(objectname)%09%(symref)',
+      ...expected.keys(),
+    ).split('\n')) {
+      const [branch, head, alias] = line.split('\t');
+      if (branch && alias === '' && expected.get(branch) === head) expected.delete(branch);
+    }
+    return !expected.size;
+  } catch {
+    return false;
+  }
 }
 
 function compareBareRefs(directory: string, publication: GitPublication): GitPublicationResult {
@@ -430,15 +446,6 @@ function compareBareRefs(directory: string, publication: GitPublication): GitPub
     if (observed !== publication.reviewedSource) return { kind: 'stale', branch, observed };
   }
   return refused('The bare Git server refused the staged ref transaction before committing');
-}
-
-function symbolicBranch(directory: string, branch: string) {
-  try {
-    readGit(directory, 'symbolic-ref', '--quiet', ref(branch));
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function localHead(directory: string, branch: string) {
