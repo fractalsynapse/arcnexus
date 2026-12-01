@@ -19,10 +19,16 @@
   align-items: center;
   gap: var(--gap);
   min-inline-size: 0;
+}
+.arc-lane-row,
+.arc-lane-empty {
   padding: var(--gap);
   background: var(--quiet);
   border: 1px solid var(--line);
   border-radius: 8px;
+}
+.arc-lane-empty {
+  color: var(--muted);
 }
 .arc-lane-name {
   flex: 1 1 auto;

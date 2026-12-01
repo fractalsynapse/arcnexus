@@ -33,7 +33,7 @@ export function GoalLaneRow({ lane, project, root, queue }: GoalProps) {
     run: latest,
     name: label,
     href: latest ? undefined : runGoalLink(project.id, guide.id),
-    fullLabel: guide.description,
+    fullLabel: [label, guide.description].filter(Boolean).join('\n\n'),
     extra: guide.priority === undefined ? undefined : 'Priority ' + guide.priority,
     action: h(IconButton, {
       icon: 'send',

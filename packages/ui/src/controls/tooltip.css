@@ -8,7 +8,8 @@
   border: 1px solid var(--line);
   border-radius: 6px;
   padding: 5px 8px;
-  max-inline-size: min(22rem, calc(100vw - 2 * var(--pad)));
+  --tooltip-width: 22rem;
+  max-inline-size: min(var(--tooltip-width), calc(100vw - 2 * var(--pad)));
   overflow-wrap: anywhere;
   font: 500 var(--font-small) / 1.4 var(--font-family);
   box-shadow: 0 4px 12px #0b182a26;
@@ -20,4 +21,15 @@
   margin: 0;
   width: max-content;
   pointer-events: none;
+}
+
+:is(.arc-app, #arc-preview) .arc-tooltip[data-scrollable] {
+  max-inline-size: min(
+    max(var(--tooltip-width), var(--arc-tooltip-anchor-width, 0px)),
+    calc(100vw - 2 * var(--pad))
+  );
+  min-inline-size: min(var(--arc-tooltip-anchor-width, 0px), calc(100vw - 2 * var(--pad)));
+  overflow: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
 }

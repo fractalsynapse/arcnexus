@@ -41,7 +41,7 @@ export function RunGoalLanes({ binding }: { binding: WebCommands }) {
       ...props,
       lanes: history,
       label: 'Standing goals',
-      empty: !goals.value ? 'Loading goals…' : 'No matching goals.',
+      empty: !goals.value ? 'Loading goals…' : 'No matching goal runs.',
       collapsible: true,
     }),
   );

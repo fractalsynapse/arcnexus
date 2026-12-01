@@ -6,10 +6,11 @@ export interface TooltipProps {
   label: string;
   children?: ReactNode;
   focusAnchor?: boolean;
+  scrollable?: boolean;
 }
 
 /** Keep compact hints above sticky navigation and clipped panels. */
-export function Tooltip({ label, children, focusAnchor }: TooltipProps): ReactElement {
+export function Tooltip({ label, children, focusAnchor, scrollable }: TooltipProps): ReactElement {
   const anchor = useRef<HTMLSpanElement>(null);
   const tooltip = useRef<HTMLSpanElement>(null);
   const id = useId();
@@ -31,6 +32,7 @@ export function Tooltip({ label, children, focusAnchor }: TooltipProps): ReactEl
         ref: tooltip,
         popover: 'manual',
         className: 'arc-tooltip',
+        'data-scrollable': scrollable ? '' : undefined,
         role: focusAnchor ? 'tooltip' : undefined,
         'aria-hidden': !focusAnchor,
       },

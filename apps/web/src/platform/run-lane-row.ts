@@ -41,7 +41,7 @@ export function RunLaneRow({
     h(
       'div',
       { className: 'arc-lane-name' },
-      fullLabel ? h(Tooltip, { label: fullLabel }, title) : title,
+      fullLabel ? h(Tooltip, { label: fullLabel, scrollable: true }, title) : title,
       h(RunLaneMetadata, { run, extra }),
     ),
     h(RunLaneStatus, { status: run?.status ?? 'Not run' }),

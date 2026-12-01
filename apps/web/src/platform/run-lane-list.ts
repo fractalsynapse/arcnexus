@@ -12,7 +12,7 @@ export function RunLaneList({
     'section',
     { className: 'arc-lane', 'aria-label': label },
     h('h3', null, label),
-    children ?? h('p', null, empty),
+    children ?? h('p', { className: 'arc-lane-empty', role: 'status' }, empty),
   );
 }
 

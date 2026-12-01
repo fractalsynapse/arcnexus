@@ -55,6 +55,72 @@ test('Run keeps live task lanes visible while searching finished runs', async (t
   await page.getByText('Goal left', { exact: true }).waitFor();
 });
 
+test('Run shows the complete task instruction and goal name on hover', async (t) => {
+  const { application, page } = await browserPage(t, undefined, {
+    viewport: { width: 680, height: 720 },
+  });
+  const { instruction, goalName } = await hoverRunRoutes(page);
+  await page.goto(application.url + '/run/');
+  const preview = page.locator('.arc-tooltip:popover-open');
+  await page.getByRole('link', { name: /Retain the original worker receipt/ }).hover();
+  assert.equal(await preview.textContent(), instruction);
+  await preview.hover();
+  await page.mouse.wheel(0, 720);
+  await page.waitForFunction(() => {
+    const tooltip = document.querySelector('.arc-tooltip:popover-open');
+    return tooltip && tooltip.scrollTop > 0;
+  });
+  await page.getByRole('link', { name: goalName }).hover();
+  assert.equal(await preview.textContent(), goalName + '\n\nA shorter description.');
+});
+
+async function hoverRunRoutes(page: Page) {
+  await installRuns(page);
+  const start =
+    'Retain the original worker receipt and all approved evidence across staging repair.';
+  const instruction = [
+    start,
+    'Continue on the same timeline after the new checks pass.\n'.repeat(25),
+  ].join('\n\n');
+  const goalName =
+    'Publish the exact tree reviewed on staging even when another candidate has landed';
+  await page.route('**/commands/runs', (route) =>
+    route.fulfill({ json: { entries: [{ ...lane(left), instruction }] } }),
+  );
+  await page.route(/\/goals\?/, (route) =>
+    route.fulfill({
+      json: {
+        entries: [{ ...fixtureGoal, name: goalName, description: 'A shorter description.' }],
+      },
+    }),
+  );
+  return { instruction, goalName };
+}
+
+test('Run frames all four empty lane states with a shared style', async (t) => {
+  const { application, page } = await browserPage(t);
+  await responses(page);
+  await page.route('**/commands/runs', (route) => route.fulfill({ json: { entries: [] } }));
+  await page.route('**/run-executions', (route) => route.fulfill({ json: { entries: [] } }));
+  await page.goto(application.url + '/run/');
+  await page.getByLabel('Search goals').fill('an unmatched goal');
+  const empty = [
+    ['Active tasks', 'No active tasks.'],
+    ['Task history', 'No matching task runs.'],
+    ['Active goals', 'No active goals.'],
+    ['Standing goals', 'No matching goal runs.'],
+  ];
+  for (const [label, message] of empty) {
+    const status = page.getByRole('region', { name: label }).getByRole('status');
+    await status.filter({ hasText: message }).waitFor();
+    const framed = await status.evaluate((node) => {
+      const css = getComputedStyle(node);
+      return css.borderBlockStartStyle === 'solid' && parseFloat(css.paddingBlockStart) > 0;
+    });
+    assert.equal(framed, true, label);
+  }
+});
+
 test('Run queues the captured goal and opens its receipt on mobile', async (t) => {
   const mobile = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
   const { application, page } = await browserPage(t, undefined, mobile);
