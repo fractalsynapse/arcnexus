@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Page } from 'playwright';
 import type { Receipt } from '../../../../packages/commands/src/browser.js';
-import { browserPage, project, responses } from '../fixtures/plan-browser.js';
+import {
+  browserPage,
+  fixtureContent,
+  fixtureGoal,
+  project,
+  responses,
+} from '../fixtures/plan-browser.js';
 import { chooseOption } from '../fixtures/browser-select.js';
 
 export const suite = { owner: 'web-app', level: 'acceptance', tags: ['browser'] } as const;
@@ -27,6 +33,132 @@ test('Run shows each task in the shared workspace and stops only the selected re
   await page.getByRole('button', { name: 'Stop task', exact: true }).waitFor();
 });
 
+test('Run keeps live task lanes visible while searching finished runs', async (t) => {
+  const { application, page } = await browserPage(t);
+  await installRuns(page);
+  const done: Receipt = {
+    ...receipt('76109a03-a99d-475f-807a-6204f208a036', 'previous'),
+    state: 'finished',
+  };
+  await page.route('**/commands/runs', (route) =>
+    route.fulfill({ json: { entries: [left, right, done].map(lane) } }),
+  );
+  const query = page.getByLabel('Search task history');
+  await page.goto(application.url + '/run/');
+  await page.getByRole('link', { name: 'Goal previous' }).waitFor();
+  await query.fill('unrelated');
+  await page.getByRole('link', { name: 'Goal previous' }).waitFor({ state: 'hidden' });
+  const active = page.getByRole('region', { name: 'Active tasks' });
+  await active.getByRole('link', { name: 'Goal right' }).waitFor();
+  await active.getByRole('link', { name: 'Goal left' }).click();
+  await page.getByRole('log', { name: 'Task events' }).getByText('Journal for left').waitFor();
+  await page.getByText('Goal left', { exact: true }).waitFor();
+});
+
+test('Run queues the captured goal and opens its receipt on mobile', async (t) => {
+  const mobile = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+  const { application, page } = await browserPage(t, undefined, mobile);
+  await installRuns(page);
+  await goalRoutes(page);
+  await page.goto(application.url + '/run/');
+  const goal = page.getByRole('link', { name: fixtureGoal.id });
+  await goal.waitFor();
+  const submitted = page.waitForRequest(
+    (request) => request.method() === 'POST' && request.url().endsWith('/commands'),
+  );
+  await page.getByRole('button', { name: 'Queue ' + fixtureGoal.id }).click();
+  const { request } = (await submitted).postDataJSON();
+  assert.deepEqual(request, {
+    command: 'task_run',
+    goal: '\n# Verified goal',
+    standingGoal: fixtureGoal.id,
+  });
+  await page
+    .getByRole('region', { name: 'Active goals' })
+    .getByRole('link', { name: fixtureGoal.id })
+    .click();
+  await page.getByText('Queued for a capacity provider.').waitFor();
+  const events = page.getByRole('main').getByRole('heading', { name: 'Verified goal' });
+  await events.waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+});
+
+test('Run opens the captured Content and Changes and can browse the full tree', async (t) => {
+  const { application, page } = await browserPage(t);
+  await installRuns(page);
+  await fileRoutes(page);
+  await page.goto(
+    new URL('/run/execution/?project=' + project.id + '&execution=left', application.url).href,
+  );
+  await page.getByRole('region', { name: 'Changed files' }).waitFor();
+  assert.equal(await page.getByRole('link', { name: 'README.md' }).count(), 0);
+  await page.getByRole('checkbox', { name: 'Show full repository' }).check();
+  await page.getByRole('link', { name: 'README.md' }).waitFor();
+  await page.getByRole('button', { name: /^src / }).click();
+  await page.getByRole('link', { name: 'edited.ts' }).click();
+  await page.getByRole('heading', { name: 'edited.ts', exact: true }).waitFor();
+  await page.getByText('const updated = true;', { exact: false }).first().waitFor();
+  await page.getByText('const updated = false;', { exact: false }).first().waitFor();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('log', { name: 'Task events' }).getByText('Journal for left').waitFor();
+});
+
+async function goalRoutes(page: Page) {
+  const queued: Receipt = {
+    ...receipt('76109a04-a99d-475f-807a-6204f208a036', 'goal'),
+    execution: null,
+    state: 'queued',
+    request: { command: 'task_run', goal: '\n# Verified goal', standingGoal: fixtureGoal.id },
+  };
+  let queuedGoal = false;
+  await page.route('**/commands', (route) => {
+    queuedGoal = true;
+    return route.fulfill({ json: queued });
+  });
+  await page.route('**/commands/runs', (route) =>
+    route.fulfill({ json: { entries: queuedGoal ? [lane(queued)] : [] } }),
+  );
+  await page.route('**/commands/current', (route) =>
+    route.fulfill({
+      contentType: 'text/event-stream',
+      body: frame('command', {
+        canSubmit: true,
+        canSubmitTask: true,
+        receipt: queuedGoal ? queued : null,
+      }),
+    }),
+  );
+  await queuedReceiptRoute(page, queued);
+  await page.route(new RegExp('/goals/' + fixtureGoal.id + '\\?'), (route) =>
+    route.fulfill({ json: { content: fixtureContent, entry: fixtureGoal } }),
+  );
+}
+
+async function queuedReceiptRoute(page: Page, queued: Receipt) {
+  await page.route('**/commands/' + queued.id, (route) =>
+    route.request().headers().accept === 'text/event-stream'
+      ? route.fulfill({ contentType: 'text/event-stream', body: frame('receipt', queued) })
+      : route.fulfill({ json: queued }),
+  );
+}
+
+async function fileRoutes(page: Page) {
+  const changed = ['src/edited.ts'];
+  await page.route(/\/run-executions\/left\/files(?:\?|$)/, (route) => {
+    const full = new URL(route.request().url()).searchParams.has('repository');
+    return route.fulfill({ json: { paths: full ? ['README.md', ...changed] : changed, changed } });
+  });
+  await page.route(/\/run-executions\/left\/file\?/, (route) =>
+    route.fulfill({
+      json: {
+        path: changed[0],
+        content: 'const updated = true;',
+        diff: { before: 'const updated = false;' },
+      },
+    }),
+  );
+}
+
 async function installRuns(page: Page) {
   await responses(page);
   await page.route('**/commands/current', (route) =>
@@ -39,7 +171,9 @@ async function installRuns(page: Page) {
     route.fulfill({
       json: new URL(route.request().url()).pathname.endsWith('/run-executions')
         ? { entries: [right, left].map(recorded) }
-        : {},
+        : new URL(route.request().url()).pathname.endsWith('/files')
+          ? { paths: [], changed: [] }
+          : {},
     }),
   );
   await Promise.all([left, right].map((item) => receiptRoutes(page, item)));
@@ -111,6 +245,17 @@ function receipt(id: string, execution: string): Receipt {
     outcome: null,
     version: '1',
     parallel: true,
+  };
+}
+
+function lane({ id, execution, state, request }: Receipt) {
+  return {
+    id,
+    execution,
+    state,
+    instruction: request.command === 'task_run' ? request.goal : '',
+    goalId: request.command === 'task_run' ? (request.standingGoal ?? null) : null,
+    result: null,
   };
 }
 

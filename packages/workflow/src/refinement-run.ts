@@ -203,7 +203,13 @@ export class RefinementRun {
       const outcome =
         completedChild(this.parent, goal.body, scope, ['merged', 'satisfied']) ??
         (await this.runChild(
-          { directory: this.parent.capture.source.root, goal: goal.body, scope, standing: true },
+          {
+            directory: this.parent.capture.source.root,
+            goal: goal.body,
+            scope,
+            standing: true,
+            goalRecord: goal.id,
+          },
           this.parent,
         ));
       if (outcome.kind !== 'merged' && outcome.kind !== 'satisfied') {

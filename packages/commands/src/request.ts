@@ -1,6 +1,7 @@
 import type { Context } from 'cordis';
 import { z } from 'zod';
 import type { TaskObserver } from '../../workflow/src/index.js';
+import { recordID } from '../../planner/src/guide-data.js';
 import { guideDraft, type GuideDraft } from '../../planner/src/guide-draft.js';
 import { architectureFileDraft } from '../../architecture/src/file-draft.js';
 import { documentationSettings } from '../../architecture/src/documentation-settings.js';
@@ -33,12 +34,15 @@ export const workflowRequest = z.discriminatedUnion('command', [
     .strictObject({
       command: z.literal('task_run'),
       goal: text.optional(),
+      standingGoal: z.string().regex(recordID).optional(),
       contributor: contributor.optional(),
     })
     .refine(
-      ({ contributor, goal }) =>
-        !contributor || goal === 'Review contributor pull request #' + contributor.pr,
-      'Use the contributor pull request as the task identity',
+      ({ contributor, goal, standingGoal }) =>
+        contributor
+          ? !standingGoal && goal === 'Review contributor pull request #' + contributor.pr
+          : !standingGoal || goal !== undefined,
+      'Supply a standing goal body or use the contributor pull request as the task identity',
     ),
   z
     .strictObject({
@@ -96,7 +100,7 @@ export async function dispatchWorkflow(
 function dispatchTask(
   commands: Context['commands'],
   directory: string,
-  { goal, contributor }: Extract<WorkflowRequest, { command: 'task_run' }>,
+  { goal, standingGoal, contributor }: Extract<WorkflowRequest, { command: 'task_run' }>,
   observer: TaskObserver,
   signal: AbortSignal,
   retained?: RetainedWorkflow,
@@ -114,6 +118,7 @@ function dispatchTask(
       directory,
       goal,
       scope,
+      ...(standingGoal && { standing: true, goalRecord: standingGoal }),
       ...(contributor && {
         contributor: { ...contributor, principal: retained!.contributorPrincipal! },
       }),

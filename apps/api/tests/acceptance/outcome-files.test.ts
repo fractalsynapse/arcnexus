@@ -44,33 +44,85 @@ test(
   },
 );
 
-async function fileFixture(t: TestContext) {
+test(
+  'Run lists only retained changes by default and reads a captured repository tree on demand',
+  { skip: !hostedDatabase },
+  async (t) => {
+    const { read, publish, firstGoal, list, execution } = await fileFixture(t, 'run');
+    const suffix = (file: string) => '/file?' + new URLSearchParams({ file });
+    assert.deepEqual(await (await read('/files')).json(), {
+      paths: [firstGoal],
+      changed: [firstGoal],
+    });
+    const full = await read('/files?repository=true');
+    assert.equal(full.status, 200);
+    assert.ok((await full.json()).paths.includes('registry.yaml'));
+    assert.notEqual((await read(suffix('registry.yaml'))).status, 200);
+    const tracked = await read(suffix('registry.yaml') + '&repository=true');
+    assert.deepEqual(await tracked.json(), { path: 'registry.yaml', content: 'contracts: []\n' });
+    assert.notEqual((await read(suffix('../registry.yaml') + '&repository=true')).status, 200);
+    await publish();
+    await verifyCommitDiff(await read(suffix(firstGoal)));
+    const {
+      entries: [retained],
+    } = await (await list()).json();
+    assert.equal(retained.execution, execution);
+    assert.deepEqual(retained.task, { instruction: execution, goalId: 'first', result: null });
+  },
+);
+
+async function fileFixture(t: TestContext, phase: 'run' | 'plan' = 'plan') {
   const { token, platform, repository, root, directory } = await hostedFixture(t, false, true);
   const headers = { authorization: 'Bearer ' + token };
-  const scope = await platform.authenticate(
-    new Request('http://arc.test/', { headers }),
-    'platform',
-  );
-  assert.ok(scope);
-  const project = await platform.context.catalog.add(scope.principal, { remote: repository });
+  const project = await registerProject(platform, headers, repository);
   await platform.context.use(apiPlugin(platform.authenticate));
   const execution = randomUUID();
   const firstGoal = '.arc/goals/first.md';
   const log = join(root, 'recorded-check.log');
   writeFileSync(log, 'Repository format passed.\n');
   await append(repository, execution, 1, 'started', {
-    planningExecution: { revision: project.revision },
+    ...(phase === 'run'
+      ? { taskExecution: { revision: project.revision, goalId: 'first' } }
+      : { planningExecution: { revision: project.revision } }),
     editReceipt: { path: firstGoal },
   });
-  await seedReview(repository, execution, log);
-  await seedPlannerRemoval(repository, execution, firstGoal, project.revision);
-  const address = 'http://arc.test/projects/' + project.id + '/plan-executions/' + execution;
+  await seedOutcomes(phase, repository, execution, log, firstGoal, project.revision);
+  const address = 'http://arc.test/projects/' + project.id + '/' + phase + '-executions';
   return {
     firstGoal,
     log,
     publish: () => seedDelivery(repository, execution, directory, firstGoal),
-    read: (suffix: string) => platform.context.api(new Request(address + suffix, { headers })),
+    execution,
+    list: () => platform.context.api(new Request(address, { headers })),
+    read: (suffix: string) =>
+      platform.context.api(new Request(address + '/' + execution + suffix, { headers })),
   };
+}
+
+async function registerProject(
+  platform: Awaited<ReturnType<typeof hostedFixture>>['platform'],
+  headers: HeadersInit,
+  repository: string,
+) {
+  const scope = await platform.authenticate(
+    new Request('http://arc.test/', { headers }),
+    'platform',
+  );
+  assert.ok(scope);
+  return platform.context.catalog.add(scope.principal, { remote: repository });
+}
+
+async function seedOutcomes(
+  phase: string,
+  repository: string,
+  execution: string,
+  log: string,
+  path: string,
+  revision: string,
+) {
+  if (phase !== 'plan') return;
+  await seedReview(repository, execution, log);
+  await seedPlannerRemoval(repository, execution, path, revision);
 }
 
 async function verifyCommitDiff(changed: Response) {

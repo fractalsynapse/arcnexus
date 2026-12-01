@@ -20,6 +20,7 @@ export interface Workspace {
   parent?: string;
   backTarget?(path: string): string;
   match?: (path: string) => boolean;
+  alias?: (location: string) => boolean;
   title?: ComponentType;
   breadcrumbs?: ReactNode;
   context?: ReactNode;

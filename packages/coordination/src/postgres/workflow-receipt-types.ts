@@ -1,3 +1,5 @@
+import type { z } from 'zod';
+import type { receiptState } from '../workflow-run-lane.js';
 import type { RuntimeImage } from '../../../foundation/src/runtime-image.js';
 import type { ArchitectureContinuation } from '../architecture-continuation.js';
 import type { WorkflowReview } from '../workflow-review.js';
@@ -13,7 +15,7 @@ export interface WorkflowReceipt {
   request: unknown;
   revision: string;
   runtime: RuntimeImage | null;
-  state: 'queued' | 'running' | 'waiting' | 'finished';
+  state: z.output<typeof receiptState>;
   execution: string | null;
   gate: WorkflowGate | null;
   outcome: unknown;

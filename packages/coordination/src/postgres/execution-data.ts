@@ -27,7 +27,11 @@ import {
 import { executionDelivery } from '../execution-delivery.js';
 import { modelResponseReference } from '../execution-responses.js';
 import { collectExecutionOutcomes, executionOutcomeResponse } from '../execution-outcomes.js';
-import { executionFileRead, type ExecutionFileReaders } from './execution-file.js';
+import {
+  executionFileRead,
+  executionFilesRead,
+  type ExecutionFileReaders,
+} from './execution-file.js';
 import { readImportedTimeline } from './read-timeline.js';
 import { executionVerification, verificationProgress } from '../execution-verification.js';
 
@@ -82,7 +86,10 @@ function projections(
     ),
     outcome: outcomeRead(load, phase),
     'agent-response': agentResponseRead(load),
-    ...(readers && { file: executionFileRead(load, phase, readers) }),
+    ...(readers && {
+      file: executionFileRead(load, phase, readers),
+      ...(phase === 'run' && { files: executionFilesRead(load, readers) }),
+    }),
     ...measurementReads(load),
   };
 }

@@ -10,6 +10,7 @@ import {
   workflowAnswer,
   workflowReceipt,
   workflowReceipts,
+  workflowRunLanes,
   workflowSelection,
   workflowSubmission,
 } from './browser.js';
@@ -68,6 +69,9 @@ function receiptReads(requests: WorkflowRequests, resolve: Resolve) {
     list: dataOperation(z.strictObject({}), workflowReceipts, async (scope) =>
       workflowReceipts.parse({ entries: await requests.list(await caller(scope, resolve)) }),
     ),
+    'run-lanes': dataOperation(z.strictObject({}), workflowRunLanes, async (scope) => ({
+      entries: await requests.runLanes(await caller(scope, resolve)),
+    })),
     read: dataOperation(workflowSelection, workflowReceipt, async (scope, { id }) =>
       workflowReceipt.parse(await requests.read(await caller(scope, resolve), id)),
     ),

@@ -13,7 +13,13 @@ import type {
 import { checkpoint, reconcileCheckpoint, stageCheckedTree } from './checkpoint.js';
 import { assignmentImplementationRepair, validateAssignmentPlan } from './guided-work.js';
 import { candidateDiff, git } from './git.js';
-import { goalRound, observeGoal, recordAdmission, stagingCapture } from './goals.js';
+import {
+  goalRound,
+  observeGoal,
+  recordAdmission,
+  stagingCapture,
+  requireCapturedGoal,
+} from './goals.js';
 import type { CodexHarness } from './codex-harness.js';
 import { preflight, type HostConfig } from './host-config.js';
 import { ownerEvidenceDigest } from './review-observations.js';
@@ -79,7 +85,7 @@ export class Execution {
     if ('activeGoal' in journal)
       return invalid(`Active goal: ${journal.activeGoal} (run ${journal.run})`);
     if (config.runtime) journal.record({ hostRuntime: config.runtime });
-    recordAdmission(journal, config, input.planning);
+    recordAdmission(journal, config, input);
     return new HostTask(config, input.goal, journal, ancestor, input.inbox);
   }
 
@@ -101,6 +107,7 @@ export class Execution {
       fresh && (parent || !this.coordination.exclusiveReceipt)
         ? stagingCapture(this.architecture, capture)
         : capture;
+    requireCapturedGoal(selected, input);
     if (input.continuation && selected.source.revision !== input.continuation.baseline)
       throw new Error('Staging has changed since approval. Start a new Architect run.');
     return {

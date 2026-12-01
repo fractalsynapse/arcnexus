@@ -26,6 +26,8 @@ type ExecutionSelectionProps = ExecutionScopeProps & {
   location: string;
   project?: Project;
   selected?: string;
+  requested?: string;
+  goal?: string;
   root?: string;
   collection?: string;
 };
@@ -35,7 +37,7 @@ const scopeContext = createContext<ReturnType<typeof useExecutionSelection> | un
 export function ExecutionScope(props: PropsWithChildren<ExecutionScopeProps>) {
   const { path: location } = useWorkspaceRoute();
   const address = executionAddress(location);
-  const linked = address.execution ? address.project : undefined;
+  const linked = address.execution || address.receipt || address.goal ? address.project : undefined;
   const project = useExecutionProject(location, linked);
   const selected = linked && project ? address.execution : undefined;
   const root = project && '/projects/' + encodeURIComponent(project.id);
@@ -47,6 +49,8 @@ export function ExecutionScope(props: PropsWithChildren<ExecutionScopeProps>) {
     location,
     project,
     selected,
+    requested: linked && project ? address.receipt : undefined,
+    goal: linked && project ? address.goal : undefined,
     key: collection ?? props.source.path,
   });
 }
@@ -78,25 +82,36 @@ export function useExecution() {
 }
 
 function useExecutionSelection(props: ExecutionSelectionProps) {
-  const { binding, source, collection, location, selected } = props;
+  const { binding, source, collection, location, selected, requested, root } = props;
   const command = useSyncExternalStore(binding.subscribe, binding.getSnapshot);
-  const { label, notice } = source;
   const selectedCommand = source.command(command, location) ? command : undefined;
-  const { updates, refresh, history } = useExecutionHistory(notice, collection, selectedCommand);
-  const entries = history.value?.entries;
-  const view = selectExecution(collection, selectedCommand, entries, selected);
-  const exact = useExactExecution(source.exactReceipt, props.root, view);
+  const history = useExecutionHistory(source.notice, collection, selectedCommand);
+  const entries = history.history.value?.entries;
+  const linkedReceipt = useExecutionReceipt(requested ? root : undefined, undefined, requested);
+  const pin = selected ?? linkedReceipt?.execution ?? (requested || props.goal ? null : undefined);
+  const view = selectExecution(collection, selectedCommand, entries, pin);
+  const exact = useExactExecution(source.exactReceipt, requested ? undefined : root, view);
+  const receipt = displayedReceipt(view, linkedReceipt ?? exact.receipt);
   return {
     ...props,
-    label,
-    history,
+    ...history,
+    label: source.label,
     entries,
     ...view,
-    ...scopedCommand(binding, view, selectedCommand, exact.receipt),
+    ...scopedCommand(binding, view, selectedCommand, receipt),
     timeline: exact.timeline,
-    updates,
-    refresh: exact.refresh ?? (view.active ? refresh : (view.recorded?.updatedAt ?? undefined)),
+    refresh: refreshExecution(view, history.refresh, exact.refresh, linkedReceipt?.version),
   };
+}
+
+function refreshExecution(
+  view: ReturnType<typeof selectExecution>,
+  history: string,
+  exact?: string,
+  version?: string,
+) {
+  if (version) return [version, exact].join(':');
+  return exact ?? (view.active ? history : (view.recorded?.updatedAt ?? undefined));
 }
 
 function useExactExecution(
@@ -111,6 +126,14 @@ function useExactExecution(
     ? [receipt?.version, timeline.frames.at(-1)?.sequence].join(':')
     : undefined;
   return { receipt, timeline: path ? timeline : undefined, refresh };
+}
+
+function displayedReceipt(
+  view: ReturnType<typeof selectExecution>,
+  receipt?: ReturnType<typeof useExecutionReceipt>,
+) {
+  if (!receipt || receipt.execution === view.execution || !view.execution || view.recorded?.active)
+    return receipt;
 }
 
 function scopedCommand(
@@ -153,10 +176,10 @@ function selectExecution(
   collection: string | undefined,
   command: CommandState | undefined,
   entries: ExecutionReference[] | undefined,
-  selected?: string,
+  selected?: string | null,
 ) {
   const running = command?.canCancel ? command.execution : undefined;
-  const execution = selected || running || entries?.[0]?.execution;
+  const execution = selected === null ? undefined : selected || running || entries?.[0]?.execution;
   const recorded = entries?.find((entry) => entry.execution === execution);
   const preparing = !selected && command?.status === 'Active' && !running;
   const active = Boolean(recorded?.active || (execution && execution === running));

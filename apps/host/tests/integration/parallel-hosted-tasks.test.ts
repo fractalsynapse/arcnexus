@@ -53,6 +53,13 @@ async function verifyReceiptStates(
     receipts.map(({ state }) => state),
     states,
   );
+  const lanes = await requests.runLanes(operator);
+  assert.deepEqual(
+    ids.map((id) => lanes.find((lane) => lane.id === id)?.state),
+    states,
+  );
+  assert.ok(lanes.every((lane) => lane.instruction.endsWith('explicit goal')));
+  assert.deepEqual(await requests.runLanes({ ...operator, principal: 'another-operator' }), []);
 }
 
 async function launchFixture(

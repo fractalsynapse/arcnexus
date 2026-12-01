@@ -173,7 +173,7 @@ class PlatformCommands implements WebCommands {
     const response = await this.post(scope, path, input);
     if (this.connection !== scope || !this.current) return;
     // Versioned receipts arrive on the authoritative current stream. Its active selection may rotate.
-    if (response.version) return;
+    if (response.version) return this.publish({ ...this.snapshot });
     const current = this.current.receipt?.id;
     if (receipt && (response.id !== receipt || current !== receipt)) return;
     if (current !== previous || (scope.updates !== updates && current === response.id)) return;

@@ -22,6 +22,7 @@ export interface TaskInput {
   goal: string;
   scope?: string;
   standing?: boolean;
+  goalRecord?: string;
   contributor?: { pr: string; head: string; principal: string };
   planning?: 'exploration' | 'objective' | 'recommendation';
   documentationDirectories?: string[];

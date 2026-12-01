@@ -4,6 +4,8 @@
 
 ### Added
 
+- Keep active tasks and goals visible in Run while filtering history, and reuse the shared agent timeline and captured file displays for each execution (#777).
+
 - Connect trusted bare Git projects with ArcNexus work and review records, and route standalone publishing commands through the same hosted coordinator (#774).
 
 - Add conditional Git staging updates, exact landing recovery after an uncertain write, and a same-transaction contributor check on bare repositories (#774).

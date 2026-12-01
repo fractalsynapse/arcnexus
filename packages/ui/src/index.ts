@@ -50,6 +50,7 @@ export { ExpansionButton } from './controls/expansion-button.js';
 export { Icon } from './controls/icon.js';
 export { LiveConnectionNotice } from './controls/live-connection-notice.js';
 export { ManagementRow } from './controls/management-row.js';
+export { SearchField } from './controls/search-field.js';
 export { SelectField } from './controls/select-field.js';
 export { Tabs } from './controls/tabs.js';
 export { Tooltip } from './controls/tooltip.js';
