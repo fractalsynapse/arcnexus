@@ -1,6 +1,12 @@
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { check, checkCommand, ownerTestInapplicability, type CheckResult } from './check.js';
+import {
+  check,
+  checkCommand,
+  CheckCommandUnavailable,
+  ownerTestInapplicability,
+  type CheckResult,
+} from './check.js';
 import { checkInput, reusableCheck } from './check-cache.js';
 import { CheckDependencies } from './dependencies.js';
 import type { HostTask } from './index.js';
@@ -21,7 +27,8 @@ export async function runCheck(
   signal.throwIfAborted();
   const worktree = task.worktree;
   if (!worktree) throw new Error('No task worktree is available for checks');
-  checkCommand(task.capture, worktree, id, scope?.owner, scope?.activity);
+  const unavailable = unavailableCommand(task, id, worktree, scope);
+  if (unavailable) return unavailableOperation(task, id, worktree, unavailable, scope);
   const applicable = !ownerTestInapplicability(task.capture, worktree, id, scope?.owner);
   const environment =
     applicable && existsSync(join(worktree, 'package.json'))
@@ -37,6 +44,32 @@ export async function runCheck(
     return reused;
   }
   return executeCheck(task, id, signal, scope, input, dependencies);
+}
+
+/** Record unavailable captured operation evidence without claiming a process ran. */
+function unavailableOperation(
+  task: CheckContext,
+  id: string,
+  cwd: string,
+  reason: string,
+  scope?: CheckScope,
+): CheckResult {
+  const log = task.artifact('unavailable-check.log');
+  writeFileSync(log, `Required operation unavailable: ${reason}\n`, { mode: 0o600, flag: 'wx' });
+  const check = { id, command: '', args: [], cwd, status: null, reason, durationMs: 0, log };
+  task.note({ check, scope });
+  return check;
+}
+
+/** Keep unavailable commands distinct from unrelated resolver or ownership errors. */
+function unavailableCommand(task: CheckContext, id: string, worktree: string, scope?: CheckScope) {
+  if (!Object.hasOwn(task.capture.operations, id)) return `Unknown operation: ${id}`;
+  try {
+    checkCommand(task.capture, worktree, id, scope?.owner, scope?.activity);
+  } catch (error) {
+    if (!(error instanceof CheckCommandUnavailable)) throw error;
+    return error.message;
+  }
 }
 
 /** Report the actual prerequisite command and ensure it cannot satisfy an expected failing test. */

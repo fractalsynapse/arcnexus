@@ -1,7 +1,6 @@
 import {
   decodeDirectorResponse,
   DirectorResponseError,
-  scheduledSupplier,
   validateCorrection,
   validatePlan,
   validateRevision,
@@ -12,9 +11,17 @@ import {
   type RevisionFeedback,
   type StandingGoalEvidence,
 } from '../../direction/src/index.js';
-import type { Candidate } from '../../verification/src/index.js';
+import type { Candidate, CandidateCheckFailure } from '../../verification/src/index.js';
+import { candidateRepair, directionCheckRepair } from './candidate-repair.js';
 import { TaskPublication } from './task-publication.js';
-import { activityRepair, replayableActivity, supplierRequestRepair } from './activity-repair.js';
+import {
+  activityCheckpoint,
+  activityRepair,
+  replayableActivity,
+  restorePosition,
+  retainedActivityCheck,
+  supplierRequestRepair,
+} from './activity-repair.js';
 import {
   assessCandidate,
   plannerCorrection,
@@ -25,6 +32,7 @@ import {
 } from './assembly.js';
 import { StagingRepairRequired, stopped, type Interrupted } from './services.js';
 import { reviewedHold, supersededReviewedHold } from './reviewed-hold.js';
+import { planCheckpoint, recoverPlanResponse } from './plan-response.js';
 import type {
   ActivityCheckpoint,
   ActivityRepair,
@@ -43,7 +51,7 @@ export class TaskRun {
   private plan?: Plan;
   private standing?: StandingGoalEvidence;
   private readonly publication: TaskPublication;
-  private stagingRepair?: string;
+  private correction?: { kind: 'stagingRepair' | 'candidateCheckRepair'; identity: string };
   private completed = 0;
   private readonly activityPositions = new Map<string, number>();
   private readonly rejectedReviews = new Set<string>();
@@ -67,14 +75,13 @@ export class TaskRun {
     if (setup) return setup;
     while (true) {
       this.signal.throwIfAborted();
-      const plan = this.plan!;
-      const milestone = plan.milestones[this.completed];
+      const milestone = this.plan!.milestones[this.completed];
       if (milestone) {
         const interrupted = await this.executeMilestone(milestone);
         if (interrupted) return interrupted;
         continue;
       }
-      const result = await this.review(plan);
+      const result = await this.review(this.plan!);
       if (result) return result;
     }
   }
@@ -98,7 +105,7 @@ export class TaskRun {
       return await this.publication.restore();
     } catch (error) {
       if (!(error instanceof StagingRepairRequired)) throw error;
-      return this.repairStaging(error);
+      return this.repairRevision('stagingRepair', error);
     }
   }
 
@@ -136,19 +143,12 @@ export class TaskRun {
   /** Read the durable cursor and handle an outcome observed just before interruption. */
   private async restore(): Promise<TaskOutcome | undefined> {
     const events = this.session.history?.() ?? [];
-    const committed = events.findLastIndex((event) => 'position' in event);
-    const position = events[committed];
-    if (position && 'position' in position) {
-      this.completed = position.position.completed;
-      for (const [id, index] of Object.entries(position.position.activities))
-        this.activityPositions.set(id, index);
-    }
-    const plan = events.findLastIndex((event) => 'plan' in event);
-    const last = events.slice(Math.max(plan, committed) + 1);
+    const restored = restorePosition(events, this.activityPositions);
+    this.completed = restored.completed;
     for (const event of events)
       if ('verdict' in event && event.verdict.kind === 'rejected')
         this.rejectedReviews.add(reviewKey(event.candidate));
-    return this.replayOutcomes(last);
+    return this.replayOutcomes(restored.pending);
   }
 
   /** Recover the latest blocked step once and keep ordinary user retries available. */
@@ -156,6 +156,7 @@ export class TaskRun {
     for (const event of events) {
       if ('verdict' in event && event.verdict.kind === 'rejected')
         return this.correct(event.candidate, event.verdict.findings);
+      if ('candidateCheckFailure' in event) return this.repairChecks(event.candidateCheckFailure);
       if (!('activation' in event)) continue;
       if (
         !replayableActivity(
@@ -217,24 +218,13 @@ export class TaskRun {
     reason?: RevisionFeedback,
     context = reason,
   ): Promise<DirectionResult | Interrupted> {
-    const seen = new Set<string>();
-    let request = propose;
-    while (true) {
-      try {
-        return this.validateProposal(await request(), reason);
-      } catch (error) {
-        this.signal.throwIfAborted();
-        if (!(error instanceof DirectorResponseError)) throw error;
-        if (seen.has(error.identity))
-          return stopped(
-            'blocked',
-            `Director repeated an unchanged validation finding: ${error.message}`,
-            this.evidence,
-          );
-        seen.add(error.identity);
-        request = () => this.repairPlan(error.message, context);
-      }
-    }
+    return recoverPlanResponse(
+      propose,
+      (response) => this.validateProposal(response, reason),
+      (diagnostic) => this.repairPlan(diagnostic, context),
+      this.signal,
+      this.evidence,
+    );
   }
 
   /** Retain the exact diagnostic and original sequencing finding before returning to its caller. */
@@ -282,32 +272,17 @@ export class TaskRun {
 
   /** Admit a validated plan only when its supplier sequence can advance. */
   private commitPlan(plan: Plan, reason?: RevisionFeedback): Interrupted | undefined {
-    let supplier;
-    if (this.plan && reason?.kind === 'supplier') {
-      const milestone = scheduledSupplier(
-        this.plan,
-        plan,
-        reason,
-        this.completed,
-        this.activityPositions,
-      );
-      if (!milestone)
-        return stopped(
-          'blocked',
-          `The Director must schedule runnable supplier work for ${reason.owner} before ${reason.requester}`,
-          reason.evidence,
-        );
-      supplier = { milestone, request: reason };
-    }
+    const { plan: previous, completed, activityPositions } = this;
+    const checkpoint = planCheckpoint(previous, plan, reason, completed, activityPositions);
+    if ('kind' in checkpoint) return checkpoint;
     this.plan = plan;
     this.session.record({
-      plan,
-      ...(supplier && { supplier }),
-      ...(this.stagingRepair && { stagingRepair: this.stagingRepair }),
+      ...checkpoint,
+      ...(this.correction && { [this.correction.kind]: this.correction.identity }),
     });
   }
 
-  /** Ask through the foreground observer and retain a blocked outcome if unanswered. */
+  /** Ask through the foreground observer and retain unanswered questions. */
   private ask(question: Extract<DirectionResult, { kind: 'question' }>) {
     return answerTaskQuestion(question, this.observer, this.signal, this.report.bind(this));
   }
@@ -317,17 +292,16 @@ export class TaskRun {
     if (this.input.guide)
       await this.services.agent.approveProtectedChanges?.(this.session, milestone, this.signal);
     const start = this.activityPositions.get(milestone.id) ?? 0;
+    const recheck = retainedActivityCheck(this.services, this.session, this.completed, start);
     for (const [index, step] of milestone.steps.entries()) {
-      if (index < start || step.inapplicable || step.activity === 'release') continue;
+      if (step.inapplicable || step.activity === 'release') continue;
       this.signal.throwIfAborted();
-      const outcome = await this.activate(milestone, step.activity);
-      const record = {
-        milestone: milestone.id,
-        owner: milestone.owner,
-        index,
-        step: step.activity,
-        outcome,
-      };
+      const outcome =
+        index < start
+          ? await recheck?.(milestone, step.activity, this.signal)
+          : await this.activate(milestone, step.activity);
+      if (!outcome) continue;
+      const record = activityCheckpoint(milestone, index, step.activity, outcome);
       await this.services.execution.checkpoint?.(this.session, record, this.signal);
       this.signal.throwIfAborted();
       const interrupted = await this.applyActivity(record);
@@ -364,8 +338,8 @@ export class TaskRun {
   }
 
   /** Commit the rewind and its diagnostic together so interruption cannot replay a repair. */
-  private repair(activation: ActivityCheckpoint) {
-    const milestone = this.plan!.milestones[this.completed]!;
+  private repair(activation: ActivityCheckpoint, target = this.completed) {
+    const milestone = this.plan!.milestones[target]!;
     const result = activityRepair(
       this.session.capture,
       milestone,
@@ -373,6 +347,7 @@ export class TaskRun {
       this.session.history?.() ?? [],
     );
     if ('kind' in result) return result;
+    this.completed = target;
     this.activityPositions.set(milestone.id, result.index);
     this.recordPosition(result.repair);
     this.report({
@@ -397,7 +372,10 @@ export class TaskRun {
     this.session.record({ feedback });
     this.report({
       phase: 'planning',
-      message: `Director is considering ${feedback.kind} feedback`,
+      message:
+        this.correction?.kind === 'candidateCheckRepair'
+          ? 'Director is routing a failed candidate check for repair'
+          : `Director is considering ${feedback.kind} feedback`,
     });
     return this.acceptPlan(
       () =>
@@ -416,10 +394,10 @@ export class TaskRun {
   private async review(plan: Plan): Promise<TaskOutcome | undefined> {
     this.report({
       phase: 'verification',
-      message: 'Assembling the candidate for independent review',
+      message: 'Checking the assembled candidate',
     });
     try {
-      const { candidate, verdict } = await assessCandidate(
+      const result = await assessCandidate(
         this.services,
         this.session,
         this.input,
@@ -427,26 +405,48 @@ export class TaskRun {
         this.signal,
         this.rejectedReviews,
       );
+      if ('kind' in result)
+        return result.kind === 'retained-check-repair'
+          ? this.repair(result.activation, result.target)
+          : result;
+      if ('candidateCheckFailure' in result) return this.repairChecks(result.candidateCheckFailure);
+      const { candidate, verdict } = result;
       if (verdict.kind === 'blocked') return stopped('blocked', verdict.reason, verdict.evidence);
       if (verdict.kind === 'rejected') return this.correct(candidate, verdict.findings);
       return await this.publication.publish(candidate, verdict);
     } catch (error) {
       if (!(error instanceof StagingRepairRequired)) throw error;
-      return this.repairStaging(error);
+      return this.repairRevision('stagingRepair', error);
     }
   }
 
-  /** Append one responsible correction for materially changed staging evidence. */
-  private async repairStaging(failure: StagingRepairRequired) {
-    const repeated = this.session
-      .history?.()
-      .some((event) => 'stagingRepair' in event && event.stagingRepair === failure.identity);
-    if (repeated) return stopped('blocked', failure.message, failure.evidence);
-    this.stagingRepair = failure.identity;
+  /** Rewind a proven owner or ask Direction to sequence a candidate-wide correction. */
+  private repairChecks(failure: CandidateCheckFailure) {
+    const plan = this.plan!;
+    const local = !this.input.planning && candidateRepair(this.session.capture, plan, failure);
+    if (local) return this.repair(local.activation, local.target);
+    return this.repairRevision('candidateCheckRepair', directionCheckRepair(plan, failure));
+  }
+
+  /** Append a correction only when the work or failed evidence has materially changed. */
+  private async repairRevision(
+    kind: NonNullable<TaskRun['correction']>['kind'],
+    {
+      identity,
+      message,
+      evidence,
+      findings,
+    }: Pick<StagingRepairRequired, 'identity' | 'message' | 'evidence' | 'findings'>,
+  ) {
+    if (this.session.history?.().some((event) => 'plan' in event && event[kind] === identity))
+      return stopped('blocked', message, evidence);
+    this.correction = { kind, identity };
     try {
-      return await this.revise({ kind: 'rejection', findings: failure.findings });
+      if (kind === 'candidateCheckRepair' && this.input.planning)
+        return await this.correctPlanner(findings);
+      return await this.revise({ kind: 'rejection', findings });
     } finally {
-      this.stagingRepair = undefined;
+      this.correction = undefined;
     }
   }
 
@@ -465,20 +465,19 @@ export class TaskRun {
     return this.revise({ kind: 'rejection', findings });
   }
 
-  /** Get a corrected proposal and retain earlier checkpoints before reviewing it again. */
+  /** Retain earlier Planner checkpoints before reassessing its corrected proposal. */
   private async correctPlanner(findings: Extract<Feedback, { kind: 'rejection' }>['findings']) {
     const decision = await plannerCorrection(
-      this.input.guideDraft
-        ? undefined
-        : this.services.planner!.propose(
-            this.session,
-            this.input.planning!,
-            this.report.bind(this),
-            this.signal,
-            findings,
-          ),
+      this.services.planner!,
+      this.session,
       this.plan!,
-      this.session.capture,
+      {
+        mode: this.input.planning!,
+        progress: this.report.bind(this),
+        signal: this.signal,
+        draft: this.input.guideDraft,
+      },
+      findings,
       this.evidence,
     );
     return 'kind' in decision ? decision : this.commitPlan(decision);

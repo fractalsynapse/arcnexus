@@ -3,7 +3,7 @@ import type { GitHubCredential, WorkCheckpointPublisher } from '../../collaborat
 import type { Architecture } from '../../architecture/src/index.js';
 import type { Coordination } from '../../coordination/src/index.js';
 import type { Candidate } from '../../verification/src/index.js';
-import type { Milestone, Plan } from '../../direction/src/index.js';
+import type { Milestone, Plan, PlanActivity } from '../../direction/src/index.js';
 import type {
   ActivityCheckpoint,
   TaskInput,
@@ -19,6 +19,7 @@ import { preflight, type HostConfig } from './host-config.js';
 import { ownerEvidenceDigest } from './review-observations.js';
 import { HostTask, hostTask } from './index.js';
 import { requireActivityVerification } from './steward-check.js';
+import { recheckStewardActivity } from './steward.js';
 import { refreshArchitecture } from './architecture-edits.js';
 
 import {
@@ -167,6 +168,16 @@ export class Execution {
     return assignmentImplementationRepair(hostTask(session), milestone);
   }
 
+  /** Check retained downstream evidence against current inputs before skipping completed work. */
+  recheckCompleted(
+    session: TaskSession,
+    milestone: Milestone,
+    activity: Exclude<PlanActivity, 'release'>,
+    signal: AbortSignal,
+  ) {
+    return recheckStewardActivity(hostTask(session), milestone, activity, signal);
+  }
+
   /** Publish checked bytes and record the cursor for the just-completed activation. */
   async checkpoint(session: TaskSession, activity: ActivityCheckpoint, signal: AbortSignal) {
     const task = hostTask(session);
@@ -193,11 +204,19 @@ export class Execution {
       'candidate.diff',
       candidateDiff(task.worktree, task.config.capture.source.revision),
     );
-    return {
+    return this.refreshCandidateEvidence(session, {
       digest,
       ...(unchanged ? { unchanged } : {}),
       evidence: [log],
-      ownerEvidenceDigest: ownerEvidenceDigest(task.ownerReviewChecks(), digest),
+    });
+  }
+
+  /** Bind the current owner observations to the exact assembled tree without reassembling it. */
+  refreshCandidateEvidence(session: TaskSession, candidate: Candidate): Candidate {
+    const task = hostTask(session);
+    return {
+      ...candidate,
+      ownerEvidenceDigest: ownerEvidenceDigest(task.ownerReviewChecks(), candidate.digest),
     };
   }
 }

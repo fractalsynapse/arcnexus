@@ -134,6 +134,9 @@ export async function formatContents(
   return result.stdout;
 }
 
+/** A captured operation cannot provide confined command evidence. */
+export class CheckCommandUnavailable extends Error {}
+
 /** Resolve a captured operation and owner-dependent arguments in the sealed workspace. */
 export function checkCommand(
   capture: Capture,
@@ -143,8 +146,9 @@ export function checkCommand(
   activity?: string,
 ) {
   const operation = resolveOperation(capture, id, owner, activity);
-  if (!operation.command || operation.network !== false)
-    throw new Error(`Unavailable confined operation: ${id}`);
+  if (!operation.command)
+    throw new CheckCommandUnavailable(`Unavailable confined operation: ${id}`);
+  if (operation.network !== false) throw new Error(`Unavailable confined operation: ${id}`);
   if (
     owner &&
     activity &&

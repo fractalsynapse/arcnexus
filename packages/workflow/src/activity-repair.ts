@@ -1,11 +1,19 @@
 import type { Capture } from '../../architecture/src/index.js';
-import { supplierLinkDiagnostic, type Milestone, type Plan } from '../../direction/src/index.js';
+import {
+  supplierLinkDiagnostic,
+  type Milestone,
+  type Plan,
+  type PlanActivity,
+} from '../../direction/src/index.js';
 import {
   stopped,
   selfLinkedSupplier,
   type ActivityCheckpoint,
+  type ActivityOutcome,
   type ActivityRepair,
   type TaskEvent,
+  type TaskSession,
+  type WorkflowServices,
 } from './services.js';
 
 /** Resume the caller of an invalid retained supplier request without sending it to Direction. */
@@ -120,4 +128,65 @@ function seenRepair(events: readonly TaskEvent[], repair: ActivityRepair) {
       event.repair.reason === repair.reason &&
       event.repair.input === repair.input,
   );
+}
+
+/** Recover the committed cursor and only the outcomes that can still change it. */
+export function restorePosition(events: readonly TaskEvent[], activities: Map<string, number>) {
+  const committed = events.findLastIndex((event) => 'position' in event);
+  const event = events[committed];
+  const position = event && 'position' in event ? event.position : undefined;
+  for (const [id, index] of Object.entries(position?.activities ?? {})) activities.set(id, index);
+  const plan = events.findLastIndex((entry) => 'plan' in entry);
+  const pending = events
+    .slice(Math.max(plan, committed) + 1)
+    .filter((entry) => !handledCandidateFailure(events, entry));
+  return { completed: position?.completed ?? 0, pending };
+}
+
+/** Resume with a fresh check when the retained failure already led to a durable correction. */
+function handledCandidateFailure(events: readonly TaskEvent[], entry: TaskEvent) {
+  if (!('candidateCheckFailure' in entry)) return false;
+  const { identity } = entry.candidateCheckFailure;
+  return events.some(
+    (event) =>
+      ('plan' in event && event.candidateCheckRepair === identity) ||
+      ('position' in event && event.repair?.input === identity),
+  );
+}
+
+/** A candidate-induced rewind revalidates retained checks on every subsequent milestone it crosses. */
+function revalidateRetainedChecks(events: readonly TaskEvent[], milestone: number) {
+  const failures = new Set(
+    events.flatMap((event) =>
+      'candidateCheckFailure' in event ? [event.candidateCheckFailure.identity] : [],
+    ),
+  );
+  return events.some(
+    (event) =>
+      'position' in event &&
+      event.position.completed < milestone &&
+      event.repair?.input !== undefined &&
+      failures.has(event.repair.input),
+  );
+}
+
+/** Keep the retained operation result bound to the exact ordered milestone activity. */
+export function activityCheckpoint(
+  milestone: Milestone,
+  index: number,
+  step: Exclude<PlanActivity, 'release'>,
+  outcome: ActivityOutcome,
+): ActivityCheckpoint {
+  return { milestone: milestone.id, owner: milestone.owner, index, step, outcome };
+}
+
+/** Preserve a completed activity only after the Host checks any newly affected inputs. */
+export function retainedActivityCheck(
+  { execution }: WorkflowServices,
+  session: TaskSession,
+  milestone: number,
+  start: number,
+) {
+  if (start > 0 && revalidateRetainedChecks(session.history?.() ?? [], milestone))
+    return execution.recheckCompleted?.bind(execution, session);
 }

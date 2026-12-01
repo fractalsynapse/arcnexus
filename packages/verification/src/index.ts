@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import type { HostTask } from '../../execution/src/index.js';
 import type { Plan, Rejection } from '../../direction/src/index.js';
 
 export interface VerificationIdentity {
@@ -34,6 +35,16 @@ export type Verdict =
       research?: readonly string[];
     }
   | { kind: 'blocked'; reason: string; evidence: readonly string[] };
+
+export interface CandidateCheckFailure {
+  kind: 'check-failed';
+  reason: string;
+  evidence: readonly string[];
+  identity: string;
+  checks: readonly Awaited<ReturnType<HostTask['check']>>[];
+}
+
+export type VerificationResult = Verdict | CandidateCheckFailure;
 
 /** Reject a verdict that does not bind to the assembled candidate and its acceptance. */
 export function validateVerdict(plan: Plan, candidate: Candidate, verdict: Verdict) {

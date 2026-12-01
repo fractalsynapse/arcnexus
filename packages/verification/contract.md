@@ -4,14 +4,23 @@ Stage: **locked**. See the [registry](../../docs/interface/registry.yaml) for au
 
 ## Obligations
 
-Run one acceptance checklist on the assembled task candidate and obtain one
-independent read-only verdict for the engineering criteria and the original goal.
-Applicable component feedback checks run before progression when needed; a test
-suite is one operation category rather than the definition of verification.
-Required missing or skipped evidence blocks acceptance. Ordinary check failures
-return to the accountable activity through Workflow. A valid final independent
-rejection sends its failed criteria and evidence through Direction. Resolve expected-red and deliberate negative tests as
-observed verification rather than failed cycles.
+Run each activity's captured required verification operations before advancing.
+An unexpected failure returns to the accountable activity through Workflow.
+Resolve expected-red and deliberate negative tests against their recorded expected
+results.
+
+Complete the captured acceptance checklist on the assembled task candidate before
+invoking the independent Reviewer. A failed required check records the operation,
+observed result and exact evidence and prevents Reviewer activation and delivery.
+Workflow routes a failure with an attributable owner to the earliest affected
+activity in that owner's accepted milestone. Use Direction when the failure needs
+cross-owner work or a revised plan. Missing, skipped or unavailable required
+evidence creates a named hold. Preserve the run identity and applicable evidence
+through correction.
+
+Once the checklist passes, obtain one independent read-only verdict for the
+engineering criteria and the original goal. A valid final independent rejection
+sends its failed criteria and evidence through Direction.
 
 Bind the verdict to the candidate, captured acceptance, checks and environment.
 Reuse evidence only when those inputs match. The reviewer receives the complete
@@ -26,7 +35,7 @@ for verification. Resolved operation parameters participate in relevant inputs.
 An approved in-run model transition revalidates affected observations before the
 next activity; it never rewrites a historical result or weakens original acceptance. A scoped observation may be
 reused after unrelated edits only when its declared inputs and environment match.
-A changed candidate always requires an applicable independent verdict. Return
+Before delivery a changed candidate requires an applicable independent verdict. Return
 malformed or invalid review citations to the Reviewer for repair with the exact
 finding while retaining the candidate and unchanged check evidence.
 
@@ -34,9 +43,10 @@ finding while retaining the candidate and unchanged check evidence.
 
 | ID | Observation |
 | --- | --- |
-| VI-1 | One candidate produces exactly one checklist run and one reviewer verdict; no owner-scoped re-verification pass executes in between. |
+| VI-1 | An eligible candidate produces one applicable passing checklist and one independent verdict. Check evidence is reused only while its inputs and environment match. |
 | VI-2 | A verdict that cites no acceptance id, or cites one the plan does not contain, is rejected as invalid. |
 | VI-3 | A required check reported `skipped` or `unavailable` leaves the candidate unaccepted and the run blocked with the reason. |
+| VI-3a | An ordinary failed required candidate check retains its exact evidence and returns to Workflow for correction without starting the Reviewer or publication. A corrected candidate obtains independent review only after its applicable checklist passes. |
 | VI-4 | A bundle is assembled in full at any size, with artefacts carried by reference and read on demand; the recorded measures name its bytes, item count and largest contributors, and no paging loop is entered. |
 | VI-4b | When an external harness cannot accept an input, the check is recorded `unavailable` with the measured byte count and cause; the content is never trimmed to make it fit and the candidate is not accepted. |
 | VI-5 | A changed candidate digest makes the previous verdict inapplicable. Identical inputs and environment recover the same recorded verdict. |

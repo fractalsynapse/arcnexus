@@ -19,15 +19,17 @@ export function qualityObservation(
   stdout: string,
 ): CheckResult {
   const applicability = capture.operations[result.id]?.applicability;
-  if (!applicability || !(applicability in qualityApplicability) || result.status !== 0)
-    return result;
+  if (!applicability || !(applicability in qualityApplicability)) return result;
   try {
     const operation = qualityApplicability[applicability as keyof typeof qualityApplicability];
-    const selection = readSelection(stdout, owner, operation);
+    const records = stdout.split('\n').filter((line) => line.startsWith(qualityScopePrefix));
+    if (result.status !== 0 && !records.length) return result;
+    const selection = readSelection(records, owner, operation);
     validateScope(capture, worktree, selection);
-    const reason = !selection.files.length
-      ? `No applicable ${operation} files for ${owner}`
-      : undefined;
+    const reason =
+      result.status === 0 && !selection.files.length
+        ? `No applicable ${operation} files for ${owner}`
+        : undefined;
     return { ...result, selection, ...(reason ? { status: 'not-applicable', reason } : {}) };
   } catch (error) {
     const diagnostic = error instanceof Error ? error.message : String(error);
@@ -50,8 +52,11 @@ function validateScope(capture: Capture, worktree: string, selection: QualitySco
 }
 
 /** Require one unambiguous record from the declared command; a successful exit alone does not prove scope. */
-function readSelection(stdout: string, owner: string | undefined, operation: string): QualityScope {
-  const records = stdout.split('\n').filter((line) => line.startsWith(qualityScopePrefix));
+function readSelection(
+  records: string[],
+  owner: string | undefined,
+  operation: string,
+): QualityScope {
   assert(records.length === 1, 'Missing or ambiguous quality selection evidence');
   const scope = JSON.parse(records[0]!.slice(qualityScopePrefix.length));
   assert(
