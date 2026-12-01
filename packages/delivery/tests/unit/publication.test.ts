@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { prepareReview } from '../../src/index.js';
 import type { GitHubPullObservation, PublishedPull } from '../../../collaboration/src/index.js';
 
-import { accepted, fixture, url } from '../fixtures/publication-calls.js';
+import {
+  accepted,
+  fixture,
+  url,
+  prepareReview,
+  type FixtureProvider,
+} from '../fixtures/publication-calls.js';
 
 export const suite = { owner: 'delivery', level: 'unit', tags: ['regression'] } as const;
 
@@ -130,7 +135,7 @@ function expectedVerification(pr: string, merged = false) {
 /** Control staging observations and assert that provider gates receive retained identities. */
 function scenario(pull?: PublishedPull, remote?: string, bases = [accepted.parent]) {
   const actions = fixture(pull, remote);
-  const provider: Parameters<typeof prepareReview>[1]['provider'] = {
+  const provider: FixtureProvider = {
     ...actions.provider,
     async remoteHead(branch) {
       const head = await actions.provider.remoteHead(branch);
@@ -192,7 +197,7 @@ for (const remote of [undefined, 'conflicting-head']) {
 test('DE-GATES: resumed publication uses the observed PR identity at every gate', async () => {
   const observedUrl = 'https://github.com/example/target/pull/37';
   const actions = fixture({ ...resumedPull, url: observedUrl }, accepted.head);
-  const provider: Parameters<typeof prepareReview>[1]['provider'] = {
+  const provider: FixtureProvider = {
     ...actions.provider,
     async verify(...args) {
       assert.deepEqual(args.slice(0, 5), expectedVerification(observedUrl));

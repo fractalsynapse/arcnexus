@@ -1,6 +1,14 @@
 import type { Context } from 'cordis';
 import type { GitHub, GitHubCredential } from './index.js';
 import { GitHub as GitHubAdapter } from './index.js';
+import { bareRepositoryPath } from './repository-identity.js';
+import {
+  journalChangeReview,
+  journalWorkTracker,
+  nativeChecksProvider,
+  type CollaborationJournal,
+} from './journal-records.js';
+import type { WorkRefs } from './work-refs.js';
 
 export interface WorkRecord {
   id: string;
@@ -23,7 +31,12 @@ export interface ChecksProvider {
   staging: GitHub['stagingChecks'];
 }
 
-type Bound<T> = (remote: string, signal: AbortSignal) => T;
+export interface CollaborationScope {
+  journal: CollaborationJournal;
+  repository(): WorkRefs;
+}
+
+type Bound<T> = (remote: string, signal: AbortSignal, scope?: CollaborationScope) => T;
 
 export interface CollaborationServices {
   workTracker: Bound<WorkTracker>;
@@ -43,12 +56,44 @@ export function collaborationServicesPlugin(services: CollaborationServices) {
 /** Bind each GitHub record capability to its own trusted constructor. */
 export function githubCollaborationServices(credential?: GitHubCredential): CollaborationServices {
   const bind = (remote: string, signal: AbortSignal) =>
-    new GitHubAdapter(remote, signal, credential);
+    openGitHubAdapter(remote, signal, credential);
   return {
     workTracker: (remote, signal) => githubWorkTracker(bind(remote, signal)),
     reviewProvider: bind,
     checksProvider: (remote, signal) => githubChecksProvider(bind(remote, signal)),
   };
+}
+
+/** Select the stock local or forge adapters. A trusted app may replace any binding independently. */
+export function projectCollaborationServices(credential?: GitHubCredential): CollaborationServices {
+  const github = githubCollaborationServices(credential);
+  return {
+    workTracker: (remote, signal, scope) =>
+      bareRepositoryPath(remote)
+        ? journalWorkTracker(requireScope(scope).journal)
+        : github.workTracker(remote, signal),
+    reviewProvider: (remote, signal, scope) => {
+      if (!bareRepositoryPath(remote)) return github.reviewProvider(remote, signal);
+      const local = requireScope(scope);
+      return journalChangeReview(local.journal, local.repository());
+    },
+    checksProvider: (remote, signal) =>
+      bareRepositoryPath(remote) ? nativeChecksProvider : github.checksProvider(remote, signal),
+  };
+}
+
+/** Keep GitHub credential and client construction inside Collaboration. */
+export function openGitHubAdapter(
+  remote: string,
+  signal: AbortSignal,
+  credential?: GitHubCredential,
+) {
+  return new GitHubAdapter(remote, signal, credential);
+}
+
+function requireScope(scope?: CollaborationScope) {
+  if (!scope) throw new Error('Git-only collaboration requires a retained task journal');
+  return scope;
 }
 
 /** Keep forge-specific references at the edge of the tracker. */

@@ -1,5 +1,9 @@
 import { isAbsolute, normalize } from 'node:path';
 import { z } from 'zod';
+import {
+  canonicalProjectRemote,
+  stagingPublisherPath,
+} from '../../../packages/collaboration/src/index.js';
 import { imageDigest } from '../../../packages/foundation/src/runtime-image.js';
 
 const local = z
@@ -18,7 +22,7 @@ const stagingPublisher = z.strictObject({
       !password &&
       !search &&
       !hash &&
-      pathname === '/internal/staging-publisher'
+      pathname === stagingPublisherPath
     );
   }),
   tokenFile: local,
@@ -26,7 +30,7 @@ const stagingPublisher = z.strictObject({
 
 const host = z.strictObject({
   project: z.uuid(),
-  remote: z.string().regex(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\.git$/),
+  remote: z.string().refine((value) => canonicalProjectRemote(value) === value),
   revision,
   checkout: local,
   source: local.optional(),

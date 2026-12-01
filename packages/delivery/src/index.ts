@@ -1,5 +1,12 @@
 import type { Context } from 'cordis';
-import { boundContributor, hostTask, type HostTask } from '../../execution/src/index.js';
+import {
+  boundContributor,
+  hostTask,
+  type HostTask,
+  taskRepository,
+  taskReview,
+  taskCollaborationScope,
+} from '../../execution/src/index.js';
 import type { Candidate, Verdict } from '../../verification/src/index.js';
 import type { TaskObserver, TaskOutcome, TaskSession } from '../../workflow/src/index.js';
 import { StagingIntegrationUnavailable } from '../../coordination/src/index.js';
@@ -13,6 +20,8 @@ import {
   GitHubCheckFailure,
   type CollaborationServices,
   githubChecksProvider,
+  bareRepositoryPath,
+  nativeChecksProvider,
   type GitPublicationDraft,
   type GitPublicationResult,
   type GitStagingDispatch,
@@ -121,7 +130,7 @@ async function refreshUnmerged(
   signal: AbortSignal,
   publisher: HostedGitDelivery,
 ) {
-  const provider = task.provider(signal);
+  const provider = taskRepository(task, signal);
   const pull = await observePublication(publication, publicationReview(task, signal, publisher));
   task.note({ publicationObserved: { branch: publication.branch, pull: pull ?? null } });
   if (pull && pull.target !== publication.target)
@@ -290,7 +299,11 @@ async function finishGitPublication(
     'staging-merge.json',
     JSON.stringify({ pr, head: publication.head, commit, target: publication.target }),
   );
-  return { kind: 'merged', commit, evidence: [pr, ...task.evidence] };
+  return {
+    kind: 'merged',
+    commit,
+    evidence: [...(pr.startsWith('https:') ? [pr] : []), ...task.evidence],
+  };
 }
 
 /** Preserve the Git verification and retry collaboration bookkeeping independently. */
@@ -336,9 +349,9 @@ function checkedReview(
   externalCI: StagingCIPolicy,
   publisher: HostedGitDelivery,
 ) {
-  const git = task.provider(signal);
+  const git = taskRepository(task, signal);
   return prepareReview(publication, {
-    provider: git,
+    repository: git,
     review: publicationReview(task, signal, publisher),
     checks: publicationChecks(task, signal, publisher),
     worktree: task.capture.source.root,
@@ -358,14 +371,16 @@ function checkedReview(
 }
 
 function publicationReview(task: HostTask, signal: AbortSignal, publisher: HostedGitDelivery) {
-  return publisher.review?.(task.capture.source.remote, signal) ?? task.provider(signal);
+  return taskReview(task, signal, publisher.review);
 }
 
 function publicationChecks(task: HostTask, signal: AbortSignal, publisher: HostedGitDelivery) {
-  return (
-    publisher.checks?.(task.capture.source.remote, signal) ??
-    githubChecksProvider(task.provider(signal))
-  );
+  const { remote } = task.capture.source;
+  if (publisher.checks)
+    return publisher.checks(remote, signal, taskCollaborationScope(task, signal));
+  return bareRepositoryPath(remote)
+    ? nativeChecksProvider
+    : githubChecksProvider(task.provider(signal));
 }
 
 /** Preserve provider diagnostics without turning them into an engineering verdict. */

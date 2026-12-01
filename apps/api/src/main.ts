@@ -2,7 +2,7 @@ import { verifyPlatformDatabase } from '../../db/src/index.js';
 import { capacityPlugin } from '../../../packages/capacity/src/index.js';
 import { reviewPlatform } from '../../../packages/platform/src/index.js';
 import { uiPreferencesDataPlugin } from '../../../packages/ui/src/preferences/server.js';
-import { protectedPublisherPath } from './staging-publisher.js';
+import { protectedPublisherPath, workCheckpointPath } from './staging-publisher.js';
 import { gitStagingPublisherPlugin } from './git-staging-publisher.js';
 import { launcherBuilds } from './launcher-builds.js';
 import { apiPlugin, capacityApiPlugin, serveApi } from './index.js';
@@ -50,6 +50,8 @@ const { url } = await serveApi(
     if (path.startsWith('/capacity-providers')) return context.capacityApi(request);
     if (path === protectedPublisherPath && context.gitStagingPublisherApi)
       return context.gitStagingPublisherApi(request);
+    if (path === workCheckpointPath && context.gitWorkPublisherApi)
+      return context.gitWorkPublisherApi(request);
     return context.api(request);
   },
   Number(process.env.PORT ?? 0),

@@ -45,7 +45,7 @@ isolated verification. Real-project activation requires the existing
    entry binds the catalog project ID and canonical remote to local checkout,
    state, database URI, network and approved image. Specify
    `source` and `stagingBranch` once to accept exact requests from that branch.
-   The launcher verifies the revision against GitHub and uses `checkout`
+   The launcher verifies the revision against the bound Git repository and uses `checkout`
    as a path prefix for the pinned checkouts. A fixture can supply a fixed
    `revision` instead. Keep paths and credentials under the launcher's control.
    Use `start <assignment.json>` with a fixed revision to start a Host explicitly.
@@ -100,3 +100,10 @@ and each worker receives only its own executor and MCP sockets.
 Each independent request receives a private checkout and state path. The
 gateway evidence mount must include the project state root and its receipt
 subdirectories.
+
+For a Git-only project, bind a canonical `file://` URL to a direct bare
+repository accessible to the launcher and the API. The launcher mounts that
+repository read-only in the worker. Configure the existing private publisher
+endpoint so the worker can send checked work checkpoints and independently
+reviewed staging intents. The API owns both ref effects and admits each using
+the active receipt.

@@ -490,6 +490,9 @@ export {
   type GitRepositoryService,
 } from './git-repository.js';
 export * from './git-publication.js';
+export * from './journal-records.js';
 export { githubGitEnvironment } from './git-transport.js';
 
 export * from './provider-services.js';
+export * from './repository-identity.js';
+export * from './work-refs.js';

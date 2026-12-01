@@ -1,3 +1,7 @@
+import {
+  bareRepositoryPath,
+  directBareRepository,
+} from '../../../packages/collaboration/src/index.js';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -118,7 +122,24 @@ function containerArguments(
     ...mount(config.database, database, true),
     ...mount(file, assignment, true),
     ...(config.github ? mount(config.github.privateKeyFile, githubKey, true) : []),
+    ...bareRepositoryMount(config),
   ];
+}
+
+function bareRepositoryMount(config: HostAssignment) {
+  if (!bareRepositoryPath(config.remote)) return [];
+  const directory = directBareRepository(config.remote);
+  if (!directory || directory.includes(',') || !config.stagingPublisher)
+    throw new Error('A hosted bare repository requires a direct read mount and trusted publisher');
+  const reserved = ['/app', '/run/arcnexus', storage, checkout];
+  if (
+    reserved.some(
+      (path) =>
+        directory === path || directory.startsWith(path + '/') || path.startsWith(directory + '/'),
+    )
+  )
+    throw new Error('The bare repository mount overlaps Host runtime paths');
+  return mount(directory, directory, true);
 }
 
 function containerEnvironment(config: HostAssignment, name: string) {

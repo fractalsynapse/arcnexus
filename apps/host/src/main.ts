@@ -5,6 +5,7 @@ import { Client } from 'pg';
 import { z } from 'zod';
 import { agentPlugin } from '../../../packages/agent/src/index.js';
 import { Architecture, architecturePlugin } from '../../../packages/architecture/src/index.js';
+import { canonicalProjectRemote } from '../../../packages/collaboration/src/index.js';
 import { commandsPlugin } from '../../../packages/commands/src/index.js';
 import { WorkflowRequests } from '../../../packages/coordination/src/index.js';
 import {
@@ -25,7 +26,7 @@ import { prepareCodexBinding } from './codex-binding.js';
 
 const path = z.string().refine(isAbsolute);
 const assignmentSchema = z.strictObject({
-  remote: z.string().regex(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\.git$/),
+  remote: z.string().refine((value) => canonicalProjectRemote(value) === value),
   directory: path,
   storage: path,
   runtime: runtimeImageSchema,
@@ -101,8 +102,8 @@ async function hostContext(
       ...((assignment.parallel || exclusivePublication) && { request }),
       exclusivePublication,
       github: assignment.githubAppId ? configureGitHub(assignment.directory, remote) : undefined,
-      stagingPublisher:
-        assignment.parallel || exclusivePublication ? publisher || undefined : undefined,
+      stagingPublisher: assignment.parallel || exclusivePublication ? publisher?.stage : undefined,
+      workCheckpoint: publisher?.work,
     }),
   );
   await context.use(commandsPlugin);
@@ -114,7 +115,7 @@ async function publicationBinding(
   requests: WorkflowRequests,
 ) {
   const { request, worker, parallel } = assignment;
-  const publisher = request && hostedStagingPublisher(request, worker);
+  const publisher = hostedStagingPublisher(request, worker);
   const exclusivePublication = Boolean(
     publisher && !parallel && (await requests.protectsExclusivePublication(assignment)),
   );

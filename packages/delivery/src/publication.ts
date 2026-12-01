@@ -2,7 +2,7 @@ import { StagingIntegrationUnavailable, type Journal } from '../../coordination/
 import type {
   ChangeReview,
   ChecksProvider,
-  GitHub,
+  WorkRefs,
   StagingCIPolicy,
 } from '../../collaboration/src/index.js';
 
@@ -20,11 +20,15 @@ export interface Publication {
   parent: string;
 }
 
+type ReviewRead = Pick<ChangeReview, 'publication'> &
+  Partial<Pick<ChangeReview, 'boundPublication' | 'contributorPullRequest'>>;
+
+type ReviewOperations = ReviewRead & Pick<ChangeReview, 'pull'>;
+
 interface PublicationActions {
-  provider: Pick<GitHub, 'publication' | 'remoteHead' | 'push' | 'pull' | 'verify'> &
-    Partial<Pick<GitHub, 'boundPublication' | 'contributorPullRequest'>>;
-  review?: ChangeReview;
-  checks?: ChecksProvider;
+  repository: Pick<WorkRefs, 'remoteHead' | 'push'>;
+  review: ReviewOperations;
+  checks: Pick<ChecksProvider, 'verifyCandidate'>;
   withLease?: Journal['withStagingIntegration'];
   externalCI?: StagingCIPolicy;
   worktree: string;
@@ -36,11 +40,11 @@ interface PublicationActions {
 
 /** Prepare and verify the collaboration record for an independent conditional Git effect. */
 export async function prepareReview(publication: Publication, actions: PublicationActions) {
-  const { provider } = actions;
+  const repository = actions.repository;
   const observed = await observePull(publication, actions);
   if (observed && observed.state !== 'open')
     throw new PublicationHold('The retained review must still be open: ' + observed.url);
-  if (observed && (await provider.remoteHead(publication.branch)) !== publication.head)
+  if (observed && (await repository.remoteHead(publication.branch)) !== publication.head)
     throw new PublicationHold('The reviewed source branch changed: ' + publication.branch);
   await currentBase(publication, actions);
   const review = observed?.url ?? (await open(publication, actions));
@@ -57,7 +61,7 @@ async function confirmWaitingBasis(
 ) {
   if (
     !actions.withLease ||
-    (await actions.provider.remoteHead(publication.target)) === publication.parent
+    (await actions.repository.remoteHead(publication.target)) === publication.parent
   )
     return;
   await actions.withLease(async (lease) => {
@@ -72,13 +76,13 @@ async function confirmWaitingBasis(
 /** Verify that each observed PR still corresponds to its retained candidate. */
 async function observePull(
   publication: Publication,
-  { provider, record, withLease, review }: PublicationActions,
+  { record, withLease, review }: PublicationActions,
 ) {
   const { branch, head, target } = publication;
-  const pull = await observePublication(publication, review ?? provider);
+  const pull = await observePublication(publication, review);
   record({ publicationObserved: { branch, pull: pull ?? null } });
   if (pull && (pull.head !== head || pull.target !== target)) {
-    const message = `GitHub publication does not match the retained candidate: ${pull.url}`;
+    const message = `The review does not match the retained candidate: ${pull.url}`;
     throw withLease ? new PublicationHold(message) : new Error(message);
   }
   return pull;
@@ -87,10 +91,7 @@ async function observePull(
 /** Resolve the originally bound contributor PR directly and reconfirm its open issue association. */
 export async function observePublication(
   { contributor, branch, target }: Publication,
-  provider: Pick<
-    PublicationActions['provider'],
-    'publication' | 'boundPublication' | 'contributorPullRequest'
-  >,
+  provider: ReviewRead,
 ) {
   if (!contributor) return provider.publication(branch);
   const pull = await provider.boundPublication?.(contributor.pr, branch);
@@ -105,7 +106,7 @@ export async function observePublication(
 
 /** Observe the linked issue against the same live branch identity before publishing. */
 async function reconfirmContributor(
-  provider: Pick<PublicationActions['provider'], 'contributorPullRequest'>,
+  provider: Pick<ReviewRead, 'contributorPullRequest'>,
   contributor: NonNullable<Publication['contributor']>,
   { branch, target, head }: Pick<Publication, 'branch' | 'target' | 'head'>,
 ) {
@@ -126,9 +127,8 @@ async function reconfirmContributor(
 /** Retain the head-pinned provider evidence before attempting or confirming integration. */
 function verifyPublication(publication: Publication, actions: PublicationActions, pr: string) {
   const { head, target, branch } = publication;
-  const { provider, checks, record } = actions;
-  const verify = checks?.verifyCandidate ?? provider.verify.bind(provider);
-  return verify(
+  const { checks, record } = actions;
+  return checks.verifyCandidate(
     pr,
     head,
     target,
@@ -147,15 +147,16 @@ function verifyPublication(publication: Publication, actions: PublicationActions
 
 /** Open one PR after observing the exact issue branch and checking the retained base. */
 async function open(publication: Publication, actions: PublicationActions) {
-  const { provider, goal, worktree, record, review = provider } = actions;
+  const { goal, worktree, record, review } = actions;
+  const repository = actions.repository;
   const { branch, target, head, issue } = publication;
-  const remote = await provider.remoteHead(branch);
+  const remote = await repository.remoteHead(branch);
   record({ publicationObserved: { branch, head: remote ?? null } });
   if (remote && remote !== head) throw new Error(`Remote publication branch changed: ${branch}`);
   if (!remote) {
     actions.validateLocal();
     record({ publicationAction: 'push', branch, head });
-    await provider.push(worktree, branch, head);
+    await repository.push(worktree, branch, head);
   }
   record({ publicationAction: 'open', branch, head });
   return review.pull(
@@ -167,8 +168,8 @@ async function open(publication: Publication, actions: PublicationActions) {
 }
 
 /** Require the reviewed parent before creating or verifying an unmerged publication. */
-async function currentBase({ target, parent }: Publication, { provider }: PublicationActions) {
-  const observed = await provider.remoteHead(target);
+async function currentBase({ target, parent }: Publication, actions: PublicationActions) {
+  const observed = await actions.repository.remoteHead(target);
   if (observed === parent) return;
   if (observed) throw new StagingBaseMoved(target, parent, observed);
   throw new PublicationHold(`Observe the exact staging head before integration: ${target}`);

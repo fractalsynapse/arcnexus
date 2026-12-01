@@ -136,7 +136,24 @@ and main stayed at its original head. The review adapter closed
 [the disposable review](https://github.com/fractalsynapse/arcnexus-publisher-qualification/pull/17)
 after linking the verified commit once across two calls.
 
-The bare Git adapter has a real API and PostgreSQL dispatch test. Application
-catalog onboarding for Git-only projects and standalone CLI coordinator
-binding remain open. A native ArcNexus round with managed inference and
-independent verification remains necessary for cutover.
+The bare Git adapter has a real API and PostgreSQL dispatch test. A complete
+ArcNexus round with managed inference and independent verification remains
+necessary for cutover.
+
+For the catalog, a Git-only project is identified by a canonical file URL of
+an explicitly bound, direct bare repository. Operators can select that
+binding through the existing project operation. Launcher and gateway Git
+reads use the same narrow transport and retain exact objects. Catalog input
+grants no access to an unbound repository or an alias.
+
+Work checkpoints and recovery now use a separate Git ref service. The bare
+adapter exposes internal work and review records in the task journal and uses
+captured native checks. A checkout can opt into the existing hosted receipt
+coordinator for all foreground CLI commands. It verifies the selected
+project against the local origin before submission.
+
+For hosted bare Git, the launcher can mount the repository read-only. Work
+checkpoints transfer checked Git objects to the trusted API under the active
+receipt. The API compares the exact journaled work ref, previous object and
+new head, and writes only the assigned work ref. Staging remains on its
+separate reviewed dispatch.

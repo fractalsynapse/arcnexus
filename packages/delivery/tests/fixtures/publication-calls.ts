@@ -1,5 +1,5 @@
 import type { PublishedPull } from '../../../collaboration/src/index.js';
-import type { Publication } from '../../src/index.js';
+import { prepareReview as prepare, type Publication } from '../../src/index.js';
 
 export const accepted: Publication = {
   target: 'staging',
@@ -29,7 +29,6 @@ export function fixture(pull?: PublishedPull, remoteBranch?: string) {
     push: effect('push', undefined),
     pull: effect('open', url),
     verify: effect('verify', undefined),
-    merge: effect('merge', 'integrated'),
     confirm: effect('confirm', undefined),
   };
   return {
@@ -41,3 +40,24 @@ export function fixture(pull?: PublishedPull, remoteBranch?: string) {
     record() {},
   };
 }
+
+/** Select each production port explicitly while testing the same modeled upstream. */
+export function prepareReview(
+  publication: Publication,
+  actions: Omit<Parameters<typeof prepare>[1], 'repository' | 'review' | 'checks'> & {
+    provider: FixtureProvider;
+  },
+) {
+  const { provider, ...options } = actions;
+  return prepare(publication, {
+    ...options,
+    repository: provider,
+    review: provider,
+    checks: { verifyCandidate: provider.verify },
+  });
+}
+
+export type FixtureProvider = Parameters<typeof prepare>[1]['repository'] &
+  Parameters<typeof prepare>[1]['review'] & {
+    verify: Parameters<typeof prepare>[1]['checks']['verifyCandidate'];
+  };

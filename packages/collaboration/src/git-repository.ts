@@ -20,6 +20,7 @@ import {
   validGitBranch,
 } from './git-process.js';
 import { branchHeadArguments, observedBranchHead } from './repository-read.js';
+import { directBareRepository } from './repository-identity.js';
 
 export type GitRepositoryBinding = {
   remote: string;
@@ -304,18 +305,7 @@ export class GitRepository {
   /** Resolve a server-side adapter only for the explicitly bound bare object store. */
   private bareDirectory() {
     if (this.binding.kind !== 'bare') return undefined;
-    try {
-      const remote = this.binding.remote;
-      const directory = realpathSync(this.binding.directory);
-      if (
-        remote !== pathToFileURL(directory).href ||
-        readGit(directory, 'rev-parse', '--is-bare-repository').trim() !== 'true'
-      )
-        return undefined;
-      return directory;
-    } catch {
-      return undefined;
-    }
+    return directBareRepository(this.binding.remote, this.binding.directory);
   }
 
   /** Give only trusted repository-scoped credentials to network Git. */

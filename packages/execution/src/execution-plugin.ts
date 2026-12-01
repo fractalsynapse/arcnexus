@@ -1,6 +1,10 @@
 import type { Context } from 'cordis';
 import type { RuntimeImage } from '../../foundation/src/runtime-image.js';
-import type { GitHubCredential } from '../../collaboration/src/index.js';
+import type {
+  CollaborationServices,
+  GitHubCredential,
+  WorkCheckpointPublisher,
+} from '../../collaboration/src/index.js';
 import { applicationStorage } from './host-config.js';
 import { Execution } from './execution.js';
 
@@ -10,6 +14,8 @@ export function executionPluginFor(
   runtime?: RuntimeImage,
   github?: GitHubCredential,
   binding?: 'app-server',
+  workCheckpoint?: WorkCheckpointPublisher,
+  reviewProvider?: CollaborationServices['reviewProvider'],
 ) {
   return {
     inject: ['architecture', 'coordination', ...(binding ? ['codexHarness'] : [])],
@@ -24,6 +30,8 @@ export function executionPluginFor(
           runtime,
           github,
           binding ? context.codexHarness : undefined,
+          workCheckpoint,
+          reviewProvider,
         ),
       );
     },

@@ -1,6 +1,9 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 
-export const protectedPublisherPath = '/internal/staging-publisher';
+export {
+  stagingPublisherPath as protectedPublisherPath,
+  workCheckpointPath,
+} from '../../../packages/collaboration/src/index.js';
 
 function digest(value: string) {
   return createHash('sha256').update(value).digest();

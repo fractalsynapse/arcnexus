@@ -1,3 +1,4 @@
+import { taskRepository } from './repository.js';
 import { existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { Architecture, stagingOperations, type Capture } from '../../architecture/src/index.js';
@@ -12,7 +13,7 @@ async function retainCommit(task: HostTask, commit: string, signal: AbortSignal)
   try {
     git(root, 'cat-file', '-e', `${commit}^{commit}`);
   } catch {
-    await task.provider(signal).retainRevision(root, commit);
+    await taskRepository(task, signal).retainRevision(root, commit);
   }
   if (git(root, 'rev-parse', `${commit}^{commit}`) !== commit)
     throw new Error('The exact staging check commit is unavailable');

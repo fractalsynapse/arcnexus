@@ -3,8 +3,9 @@ import type { Context } from 'cordis';
 import {
   githubGitEnvironment,
   collaborationServicesPlugin,
-  githubCollaborationServices,
+  projectCollaborationServices,
   type CollaborationServices,
+  type WorkCheckpointPublisher,
   gitRepositoryPlugin,
   type GitHubCredential,
 } from '../../../packages/collaboration/src/index.js';
@@ -48,6 +49,7 @@ export function hostedHostPlugin(
     github?: GitHubCredential;
     stagingPublisher?: HostedStagingPublisher;
     collaboration?: CollaborationServices;
+    workCheckpoint?: WorkCheckpointPublisher;
   },
 ) {
   return mountHost(
@@ -61,6 +63,7 @@ export function hostedHostPlugin(
     },
     assignment.harness,
     assignment.collaboration,
+    assignment.workCheckpoint,
   );
 }
 
@@ -71,12 +74,22 @@ function mountHost(
   github?: GitHubCredential,
   publisher?: { remote: string; dispatch: HostedStagingPublisher },
   harness?: 'app-server',
-  collaboration = githubCollaborationServices(github),
+  collaboration = projectCollaborationServices(github),
+  workCheckpoint?: WorkCheckpointPublisher,
 ) {
   return async (context: Context) => {
     await context.use(coordination);
     await context.use(collaborationServicesPlugin(collaboration));
-    await context.use(executionPluginFor(storage, runtime, github, harness));
+    await context.use(
+      executionPluginFor(
+        storage,
+        runtime,
+        github,
+        harness,
+        workCheckpoint,
+        collaboration.reviewProvider,
+      ),
+    );
     await context.use(plannerPlugin);
     if (publisher) await installGitDelivery(context, publisher.remote, github);
     await context.use(nativeWorkflow(publisher?.dispatch));

@@ -4,6 +4,8 @@
 
 ### Added
 
+- Connect trusted bare Git projects with ArcNexus work and review records, and route standalone publishing commands through the same hosted coordinator (#774).
+
 - Add conditional Git staging updates, exact landing recovery after an uncertain write, and a same-transaction contributor check on bare repositories (#774).
 
 - Configure a provider-wide rolling Host worker pool with a default of three across assigned projects (#774).

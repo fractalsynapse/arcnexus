@@ -4,6 +4,8 @@ import type { Client } from 'pg';
 import { z } from 'zod';
 import {
   githubAppContentsWriteToken,
+  applyWorkCheckpoint,
+  gitWorkDispatch,
   githubGitEnvironment,
   gitRepositoryPlugin,
   gitStagingDispatch,
@@ -11,13 +13,17 @@ import {
   type GitStagingDispatch,
   type GitPublicationResult,
 } from '../../../packages/collaboration/src/index.js';
-import { claimGitStagingDispatch } from '../../../packages/coordination/src/index.js';
+import {
+  allowsGitWorkCheckpoint,
+  claimGitStagingDispatch,
+} from '../../../packages/coordination/src/index.js';
 import { readSecret } from '../../../packages/foundation/src/secret-file.js';
 import { authenticatedPublisher } from './staging-publisher.js';
 
 const envelope = z.strictObject({
   remote: z.url(),
   target: z.literal('staging'),
+  protectedBranch: z.string().min(1).default('main'),
   workerTokenFile: z.string().min(1),
 });
 
@@ -71,15 +77,44 @@ function mountPublisher(scope: Context, settings: z.output<typeof config>, datab
       throw new Error('The Git staging dispatch is absent or already claimed');
     return scope.gitStagingRepository.publishRetained(input.publication, signal);
   };
+  if (settings.kind === 'bare') mountWorkPublisher(scope, settings, database);
   scope.provide(
     'gitStagingPublisherApi',
     gitStagingPublisherApi(readSecret(settings.workerTokenFile), publish),
   );
 }
 
+function mountWorkPublisher(
+  scope: Context,
+  settings: Extract<z.output<typeof config>, { kind: 'bare' }>,
+  database: Client,
+) {
+  const secret = readSecret(settings.workerTokenFile);
+  const respond = authenticatedPublisher(secret, async (body, signal) => {
+    signal.throwIfAborted();
+    const dispatch = gitWorkDispatch.parse(body);
+    const { checkpoint, pack } = dispatch;
+    if (
+      checkpoint.remote !== settings.remote ||
+      !(await allowsGitWorkCheckpoint(database, dispatch))
+    )
+      throw new Error('The Git work ref is outside the active Host checkpoint');
+    await applyWorkCheckpoint(
+      settings.directory,
+      settings.target,
+      settings.protectedBranch,
+      checkpoint,
+      pack,
+      signal,
+    );
+    return { retained: checkpoint.head };
+  });
+  scope.provide('gitWorkPublisherApi', respond);
+}
+
 function binding(settings: z.output<typeof config>): GitRepositoryBinding {
   const { remote, target: staging } = settings;
-  const shared = { remote, staging, protectedBranch: 'main' };
+  const shared = { remote, staging, protectedBranch: settings.protectedBranch };
   if (settings.kind === 'bare') return { ...shared, kind: 'bare', directory: settings.directory };
   const { publisherApp, appKeyFile } = settings;
   return {
@@ -98,6 +133,7 @@ function binding(settings: z.output<typeof config>): GitRepositoryBinding {
 
 declare module 'cordis' {
   interface Context {
+    gitWorkPublisherApi?: ReturnType<typeof authenticatedPublisher>;
     gitStagingPublisherApi?: ReturnType<typeof gitStagingPublisherApi>;
   }
 }

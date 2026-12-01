@@ -1,5 +1,9 @@
 import type { RuntimeImage } from '../../foundation/src/runtime-image.js';
-import type { GitHubCredential } from '../../collaboration/src/index.js';
+import type {
+  CollaborationServices,
+  GitHubCredential,
+  WorkCheckpointPublisher,
+} from '../../collaboration/src/index.js';
 import type { Architecture } from '../../architecture/src/index.js';
 import type { Coordination } from '../../coordination/src/index.js';
 import type { Candidate } from '../../verification/src/index.js';
@@ -37,6 +41,8 @@ export class Execution {
     private readonly runtime?: RuntimeImage,
     private readonly github?: GitHubCredential,
     private readonly harness?: CodexHarness,
+    private readonly workCheckpoint?: WorkCheckpointPublisher,
+    private readonly reviewProvider?: CollaborationServices['reviewProvider'],
   ) {}
 
   /** Resolve the binding and capture the repository before claiming the project lane. */
@@ -108,6 +114,8 @@ export class Execution {
       runtime: this.runtime,
       github: this.github,
       harness: this.harness,
+      workCheckpoint: this.workCheckpoint,
+      reviewProvider: this.reviewProvider,
     };
   }
 

@@ -10,6 +10,8 @@ export type CheckoutGit = (
   config: Readonly<Record<string, string>>,
 ) => Promise<string>;
 
+import { directBareRepository } from './repository-identity.js';
+
 const execute = promisify(execFile);
 
 const git: CheckoutGit = async (args, cwd, config) => {
@@ -37,11 +39,15 @@ const git: CheckoutGit = async (args, cwd, config) => {
 };
 
 function settings(remote: string, token?: string) {
+  const github = githubRepository(remote);
+  if (!github && (token || !directBareRepository(remote)))
+    throw new Error('Managed Git repository binding is unavailable');
+  const protocol = github ? 'https' : 'file';
   const config: Record<string, string> = {
     'http.followRedirects': 'false',
     'credential.helper': '',
     'protocol.allow': 'never',
-    'protocol.https.allow': 'always',
+    [`protocol.${protocol}.allow`]: 'always',
     'core.hooksPath': '/dev/null',
   };
   if (token)
@@ -66,7 +72,6 @@ type Binding = { directory: string; remote: string; token?: string; revision?: s
 
 /** Observe a bound repository branch with the gateway's scoped read credential. */
 export async function boundBranchHead({ directory, remote, token }: Binding, branch: string) {
-  if (!githubRepository(remote)) throw new Error('Invalid GitHub branch binding');
   return observedBranchHead(
     await git(branchHeadArguments(remote, branch), directory, settings(remote, token)),
     branch,
@@ -107,7 +112,6 @@ export async function managedRepository(
   run = git,
 ) {
   if (
-    !githubRepository(remote) ||
     (revision !== undefined && !/^[a-f0-9]{40}$/.test(revision)) ||
     !isAbsolute(directory) ||
     normalize(directory) !== directory ||

@@ -1,14 +1,13 @@
 import { z } from 'zod';
 
-const github = /^https:\/\/github\.com\/[\w-]+\/[\w.-]+$/;
+import { canonicalProjectRemote } from '../../collaboration/src/index.js';
 
-export const remoteSchema = z
-  .string()
-  .refine(
-    (value) => github.test(value) && !value.split('/').at(-1)?.startsWith('.'),
-    'Expected a canonical HTTPS GitHub repository',
-  )
-  .transform((value) => value.replace(/\.git$/, '').toLowerCase() + '.git');
+export const remoteSchema = z.string().transform((value, context) => {
+  const remote = canonicalProjectRemote(value);
+  if (remote) return remote;
+  context.addIssue({ code: 'custom', message: 'Expected a canonical project repository URL' });
+  return z.NEVER;
+});
 
 export const importSchema = z.strictObject({
   remote: remoteSchema,

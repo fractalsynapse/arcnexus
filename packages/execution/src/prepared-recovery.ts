@@ -1,3 +1,4 @@
+import { taskRepository, taskReview } from './repository.js';
 import { AgentActivityHold } from '../../agent/src/index.js';
 import type { PublishedPull } from '../../collaboration/src/index.js';
 import { resolvedConflictTree, stagingConflict, textConflictPaths } from './staging-repair.js';
@@ -26,7 +27,7 @@ interface History {
 
 /** Keep existing PR work bound to either the authorized import or an accepted publication. */
 export async function observePreparedPublication(task: HostTask, signal: AbortSignal) {
-  const provider = task.provider(signal);
+  const provider = taskReview(task, signal);
   const contributor = boundContributor(task);
   const pull = contributor
     ? await provider.boundPublication(contributor.pr, task.branch)
@@ -112,7 +113,7 @@ async function observedCheckpoint(
     throw new Error('Moved staging recovery needs the task worktree removed after its checkpoint');
   if (git(root, 'merge-base', checkpoint.head, revision) !== before)
     throw new Error('Moved staging does not descend from the retained checkpoint base');
-  const provider = task.provider(signal);
+  const provider = taskRepository(task, signal);
   if ((await provider.remoteHead(task.branch!)) !== checkpoint.head)
     throw new Error('The observed issue branch differs from its secured checkpoint');
   if ((await provider.remoteHead(task.config.base)) !== revision)

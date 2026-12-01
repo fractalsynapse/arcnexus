@@ -290,3 +290,5 @@ async function connectLive(connect: typeof connectDatabase): Promise<LiveDatabas
     notifications: await connect('arc-api-notifications'),
   };
 }
+
+export { bindings } from './bindings.js';

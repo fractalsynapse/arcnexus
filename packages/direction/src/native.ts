@@ -1,12 +1,12 @@
 import type { Agent } from '../../agent/src/index.js';
 import {
   GitHubIssueCreationFailure,
-  githubWorkTracker,
   type WorkTracker,
   legacyIssueTitleRejection,
 } from '../../collaboration/src/index.js';
 import {
   hostTask,
+  taskWorkTracker,
   InvalidCodexResponse,
   prepareContributor,
   requireActivityVerification,
@@ -246,8 +246,7 @@ export async function track(
   const task = hostTask(session);
   const contributor = await prepareContributor(task, signal);
   if (contributor) return contributor;
-  const tracker =
-    binding?.(task.capture.source.remote, signal) ?? githubWorkTracker(task.provider(signal));
+  const tracker = taskWorkTracker(task, signal, binding);
   const recorded = task.observations<IssueObservation>();
   const prior = recorded.findLast(({ issue }) => issue)?.issue;
   if (prior) return (await tracker.read(prior)).id;

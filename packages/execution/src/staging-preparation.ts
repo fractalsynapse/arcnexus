@@ -1,3 +1,4 @@
+import { taskRepository } from './repository.js';
 import type { Architecture, Capture } from '../../architecture/src/index.js';
 import { mergeCheckpoint } from './prepared-recovery.js';
 import { stagingRepair } from './staging-repair.js';
@@ -25,7 +26,7 @@ export async function refreshPreparedStaging(
   if (change.expected !== task.config.capture.source.revision)
     throw new Error('The retained staging refresh does not match this candidate');
   const capture = await compatibleStaging(task, architecture, change.revision, signal);
-  if ((await task.provider(signal).remoteHead(task.config.base)) !== change.revision)
+  if ((await taskRepository(task, signal).remoteHead(task.config.base)) !== change.revision)
     throw new Error('Observe the new staging head before retrying candidate preparation');
   const parent = git(task.worktree, 'rev-parse', 'HEAD');
   const tree = mergeCheckpoint(task, change.expected, parent, change.revision);
@@ -53,7 +54,7 @@ export async function restorePreparedStaging(
   if (revision === task.config.capture.source.revision) return;
   if (
     secured !== revision &&
-    (await task.provider(signal).remoteHead(task.config.base)) !== revision
+    (await taskRepository(task, signal).remoteHead(task.config.base)) !== revision
   )
     return;
   const capture = await compatibleStaging(task, architecture, revision, signal);
@@ -73,7 +74,7 @@ export async function compatibleStaging(
   try {
     git(root, 'cat-file', '-e', `${revision}^{commit}`);
   } catch {
-    await task.provider(signal).retainRevision(root, revision);
+    await taskRepository(task, signal).retainRevision(root, revision);
   }
   requireDescendant(before, before.source.revision, revision);
   const next = architecture.capture(root, revision);

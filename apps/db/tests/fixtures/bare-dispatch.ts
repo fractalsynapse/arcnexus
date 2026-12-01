@@ -6,6 +6,9 @@ import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { Context } from 'cordis';
 import {
+  packWorkCheckpoint,
+  workCheckpointPath,
+  type GitWorkDispatch,
   type GitPublicationDraft,
   type GitStagingDispatch,
 } from '../../../../packages/collaboration/src/index.js';
@@ -70,6 +73,7 @@ export class BareDispatch {
     receipt: string;
     worker: string;
   }) {
+    await this.checkpoint(journal, receipt, worker);
     const draft: GitPublicationDraft = {
       remote: this.remote,
       target: 'staging',
@@ -82,10 +86,42 @@ export class BareDispatch {
     const args = { receipt, worker, run: journal.run, publication: { ...draft, landing } };
     this.accept(journal, args.publication);
     await this.apply(journal, args);
+    assert.equal(await this.remoteHead('main'), this.base);
+  }
+
+  /** Transfer a checked object using the real API instead of writing the server's work ref. */
+  private async checkpoint(journal: Journal, receipt: string, worker: string) {
+    const branch = String(journal.run) + '-task';
+    this.git('commit', '--allow-empty', '-m', 'Hosted work checkpoint');
+    const head = this.git('rev-parse', 'HEAD');
+    const checkpoint = { remote: this.remote, branch, head };
+    const pack = await packWorkCheckpoint(this.root, checkpoint, this.signal);
+    const send = (input: GitWorkDispatch) =>
+      this.context.gitWorkPublisherApi!(
+        new Request('http://fixture' + workCheckpointPath, {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + this.key },
+          body: JSON.stringify(input),
+        }),
+      );
+    const dispatch = { checkpoint, pack, worker, receipt, run: journal.run };
+    assert.equal((await send(dispatch)).status, 409);
+    journal.record({ branch, workspace: journal.run, checkpoint: { head } });
+    journal.record({ gitWorkCheckpoint: checkpoint });
     assert.equal(
-      await this.context.gitRepository.remoteHead(this.root, 'main', this.signal),
-      this.base,
+      (await send({ ...dispatch, checkpoint: { ...checkpoint, head: this.base } })).status,
+      409,
     );
+    const result = await send(dispatch);
+    assert.equal(result.status, 200);
+    assert.deepEqual(await result.json(), { retained: head });
+    assert.equal(await this.remoteHead(branch), head);
+    assert.equal(await this.remoteHead('staging'), this.base);
+  }
+
+  /** Read one exact branch from the same trusted fixture binding. */
+  private remoteHead(branch: string) {
+    return this.context.gitRepository.remoteHead(this.root, branch, this.signal);
   }
 
   /** Bind the verified source and staging base to the actual pending receipt. */

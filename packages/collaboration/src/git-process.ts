@@ -36,11 +36,17 @@ export const isolatedGitEnvironment = {
 interface GitProcessOptions {
   cwd?: string;
   signal: AbortSignal;
-  input?: string;
+  input?: string | Buffer;
+  binary?: boolean;
   environment?: NodeJS.ProcessEnv;
 }
 
 /** Run Git with private credentials and expose complete diagnostics for reconciliation. */
+export function repositoryGit(
+  args: string[],
+  options: GitProcessOptions & { binary: true },
+): Promise<Buffer>;
+export function repositoryGit(args: string[], options: GitProcessOptions): Promise<string>;
 export function repositoryGit(args: string[], options: GitProcessOptions) {
   const { cwd, signal, input, environment } = options;
   const env = {
@@ -49,11 +55,11 @@ export function repositoryGit(args: string[], options: GitProcessOptions) {
     GIT_TERMINAL_PROMPT: '0',
     LC_ALL: 'C',
   };
-  return new Promise<string>((resolve, reject) => {
+  return new Promise<string | Buffer>((resolve, reject) => {
     const child = execFile(
       git,
       ['--no-replace-objects', ...args],
-      { cwd, signal, env, encoding: 'utf8', maxBuffer: Infinity },
+      { cwd, signal, env, encoding: options.binary ? 'buffer' : 'utf8', maxBuffer: Infinity },
       (error, stdout, stderr) =>
         error ? reject(Object.assign(error, { stdout, stderr })) : resolve(stdout),
     );

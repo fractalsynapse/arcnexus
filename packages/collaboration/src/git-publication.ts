@@ -37,3 +37,29 @@ export type GitPublication = z.output<typeof gitPublication>;
 export type GitPublicationDraft = Omit<GitPublication, 'landing'>;
 export type GitPublicationResult = z.output<typeof gitPublicationResult>;
 export type GitStagingDispatch = z.output<typeof gitStagingDispatch>;
+
+/** The worker can supply objects only for its checked and recorded work ref. */
+export const gitWorkCheckpoint = z.strictObject({
+  remote: repositoryUrl,
+  branch: z.string().regex(/^\d+-task$/),
+  head: gitObjectId,
+  previous: gitObjectId.optional(),
+});
+
+export const gitWorkDispatch = z.strictObject({
+  checkpoint: gitWorkCheckpoint,
+  receipt: z.uuid(),
+  run: z.int().positive(),
+  worker: z.string().min(1),
+  pack: z.base64(),
+});
+
+export type GitWorkCheckpoint = z.output<typeof gitWorkCheckpoint>;
+export type GitWorkDispatch = z.output<typeof gitWorkDispatch>;
+export type WorkCheckpointPublisher = (
+  input: Omit<GitWorkDispatch, 'receipt' | 'worker'>,
+  signal: AbortSignal,
+) => Promise<void>;
+
+export const stagingPublisherPath = '/internal/staging-publisher';
+export const workCheckpointPath = stagingPublisherPath + '/work';

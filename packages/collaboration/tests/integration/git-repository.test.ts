@@ -6,7 +6,13 @@ import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { Context } from 'cordis';
-import { gitRepositoryPlugin, type GitPublication } from '../../src/index.js';
+import {
+  bareWorkRefs,
+  journalChangeReview,
+  journalWorkTracker,
+  gitRepositoryPlugin,
+  type GitPublication,
+} from '../../src/index.js';
 
 export const suite = { owner: 'collaboration', level: 'integration', tags: ['git'] } as const;
 
@@ -38,6 +44,49 @@ test('the trusted publisher reconstructs the exact retained commit in its own ob
   assert.deepEqual(await fixture.publishRetained(prepared), { kind: 'published', commit: landing });
   assert.equal(fixture.head('staging'), landing);
 });
+
+test('bare work refs and journal records retain the same identity through Git delivery', async (t) => {
+  const fixture = await GitPublicationFixture.create(t, 'bare');
+  const intent = fixture.intent('work with an internal review');
+  const observed: unknown[] = [];
+  const journal = {
+    run: 27,
+    events: () => observed,
+    record: (event: unknown) => observed.push(event),
+  };
+  const tracker = journalWorkTracker(journal);
+  const work = await tracker.open('Work item summary', 'task', 'goal', 'Subject');
+  assert.deepEqual(await journalWorkTracker(journal).find('task', 'goal'), work);
+  const branch = work.id + '-task';
+  const repository = fixture.workRefs(intent.remote);
+  await assert.rejects(
+    fixture.checkpoint(repository, 'staging', intent.reviewedSource),
+    /protected Git branch/,
+  );
+  await fixture.checkpoint(repository, branch, intent.reviewedSource);
+  const review = journalChangeReview(journal, repository);
+  await completeNativeReview(fixture, review, branch, intent);
+  assert.equal(fixture.head('main'), intent.expectedTarget);
+});
+
+async function completeNativeReview(
+  fixture: GitPublicationFixture,
+  review: ReturnType<typeof journalChangeReview>,
+  branch: string,
+  intent: GitPublication,
+) {
+  const url = await review.pull('staging', branch, 'Title', 'Description');
+  assert.equal((await review.publication(branch))?.head, intent.reviewedSource);
+  assert.equal((await fixture.publish(intent)).kind, 'published');
+  const closed = await review.documentPublication({
+    url,
+    source: intent.reviewedSource,
+    target: 'staging',
+    landing: intent.landing,
+  });
+  assert.equal(closed.state, 'closed');
+  assert.equal((await review.boundPublication(url)).commit, intent.landing);
+}
 
 test('a Git lease advances only the exact reviewed baseline and preserves the winner', async (t) => {
   const fixture = await GitPublicationFixture.create(t, 'push');
@@ -213,6 +262,16 @@ class GitPublicationFixture {
   /** Dispatch from a separate trusted publisher repository. */
   publishRetained(intent: GitPublication) {
     return this.context.gitStagingRepository.publishRetained(intent, new AbortController().signal);
+  }
+
+  /** Bind the work-ref service independently of the publisher. */
+  workRefs(remote: string) {
+    return bareWorkRefs(remote, 'staging', 'main', new AbortController().signal);
+  }
+
+  /** Supply only the original checked workspace to the work-ref adapter. */
+  checkpoint(repository: ReturnType<typeof bareWorkRefs>, branch: string, head: string) {
+    return repository.push(this.directory, branch, head);
   }
 
   /** Execute a scoped operation through the resolved Cordis service. */

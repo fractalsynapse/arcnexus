@@ -1,3 +1,4 @@
+import { taskRepository } from './repository.js';
 import type { ActivityCheckpoint } from '../../workflow/src/index.js';
 import { digest, editFingerprint, protectedFingerprint, type ObservedEdit } from './edits.js';
 import { Architecture } from '../../architecture/src/index.js';
@@ -85,7 +86,7 @@ export async function reconcileCheckpoint(task: HostTask, signal: AbortSignal) {
   }
   const saved = events.findLast(({ checkpoint }) => checkpoint?.head === last)?.checkpoint;
   if (saved) await observeCheckpoint(task, branch, { ...saved, previous: saved.head }, signal);
-  else if (await task.provider(signal).remoteHead(branch))
+  else if (await taskRepository(task, signal).remoteHead(branch))
     throw new Error(`Untracked issue branch already exists: ${branch}`);
 }
 
@@ -105,7 +106,7 @@ async function observeCheckpoint(
   signal: AbortSignal,
   latest = saved.head,
 ) {
-  const provider = task.provider(signal);
+  const provider = taskRepository(task, signal);
   const observed = await provider.remoteHead(branch);
   const contributor = boundContributor(task);
   if (contributor && (!observed || (observed !== saved.head && observed !== saved.previous)))
@@ -118,15 +119,15 @@ async function observeCheckpoint(
   if (observed === saved.head) await ensureObject(task, branch, saved.head, signal);
   ensureLocal(task, branch, saved, latest);
   if (observed === saved.head) return;
-  await pushCheckpoint(task, provider, branch, saved.head, observed, contributor);
+  await pushCheckpoint(task, signal, branch, saved.head, observed, contributor);
   if ((await provider.remoteHead(branch)) !== saved.head)
-    throw new Error(`GitHub did not confirm checkpoint ${saved.head}`);
+    throw new Error(`Git did not confirm checkpoint ${saved.head}`);
 }
 
 /** Update a contributor ref only through its bound, ancestry-checked transport. */
 async function pushCheckpoint(
   task: HostTask,
-  provider: ReturnType<HostTask['provider']>,
+  signal: AbortSignal,
   branch: string,
   head: string,
   observed: string | undefined,
@@ -134,7 +135,7 @@ async function pushCheckpoint(
 ) {
   const { root } = task.capture.source;
   if (contributor)
-    await provider.pushContributor(root, {
+    await task.provider(signal).pushContributor(root, {
       pr: contributor.pr,
       issue: contributor.issue,
       branch,
@@ -142,7 +143,7 @@ async function pushCheckpoint(
       head: head,
       previous: observed!,
     });
-  else await provider.push(root, branch, head, observed);
+  else await taskRepository(task, signal).push(root, branch, head, observed);
 }
 
 /** Fetch a recorded checkpoint object if the local ref and workspace were removed. */
@@ -151,7 +152,8 @@ async function ensureObject(task: HostTask, branch: string, commit: string, sign
   try {
     git(root, 'cat-file', '-e', `${commit}^{commit}`);
   } catch {
-    if (task.journal.parallelPublication) return task.provider(signal).retainRevision(root, commit);
+    if (task.journal.parallelPublication)
+      return taskRepository(task, signal).retainRevision(root, commit);
     git(root, 'fetch', '--no-tags', 'origin', `refs/heads/${branch}`);
     if (git(root, 'rev-parse', 'FETCH_HEAD^{commit}') !== commit)
       throw new Error(`Remote checkpoint changed while fetching ${branch}`);
