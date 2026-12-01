@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { Agent } from '../../../agent/src/index.js';
 import { Architecture } from '../../../architecture/src/index.js';
-import { activities, type Milestone } from '../../../direction/src/index.js';
+import { activities, type Milestone, type Plan } from '../../../direction/src/index.js';
+import { Workflow } from '../../../workflow/src/index.js';
 import { ActivationTools } from '../../src/activation-tools.js';
 import { steward } from '../../src/index.js';
 import { StewardFixture } from '../fixtures/steward.js';
@@ -24,27 +25,41 @@ const milestone: Milestone = {
 class VerificationScenario {
   readonly task: StewardFixture['task'];
   readonly checks: string[] = [];
+  readonly calls: string[] = [];
+  status: number;
+  private ownedByWorkflow = false;
 
   /** Model a completion claim that omits its required operation; no native pass is simulated here. */
   constructor(t: TestContext, status: number, diagnostic?: string) {
+    this.status = status;
     const root = mkdtempSync(join(tmpdir(), 'arcnexus-activity-verification-'));
     this.task = new StewardFixture(t, root).task;
-    t.after(() => this.task.close());
-    Object.assign(this.task.capture.components.owner!.activities.implementation!, {
-      verification: ['owner-tests'],
+    t.after(() => {
+      if (!this.ownedByWorkflow) this.task.close();
     });
-    t.mock.method(this.task, 'activate', async () => ({
-      kind: 'completed',
-      edits: [],
-      checks: [],
-    }));
-    this.observeChecks(t, status, diagnostic);
+    const owner = structuredClone(this.task.capture.components.owner!);
+    this.task.capture = {
+      ...this.task.capture,
+      components: { ...this.task.capture.components, owner },
+    };
+    owner.activities.implementation!.verification = ['owner-tests'];
+    t.mock.method(
+      this.task,
+      'activate',
+      async (_agent: Agent, { activity }: { activity: string }) => {
+        this.calls.push(activity);
+        return { kind: 'completed', edits: [], checks: [] };
+      },
+    );
+    this.observeChecks(t, diagnostic);
   }
 
   /** Record the controlled command exit separately from any scope-validation diagnostic. */
-  private observeChecks(t: TestContext, status: number, diagnostic?: string) {
+  private observeChecks(t: TestContext, diagnostic?: string) {
     t.mock.method(this.task, 'check', async (id: string, _signal: AbortSignal, scope: unknown) => {
       this.checks.push(id);
+      const { status } = this;
+      this.calls.push(`check:${status}`);
       const log = this.task.store(
         'controlled-verification.log',
         diagnostic ?? (status ? 'Required assertion failed' : 'Passed'),
@@ -74,6 +89,56 @@ class VerificationScenario {
       new AbortController().signal,
     );
   }
+
+  /** Run the canonical cursor across the failing activity and its next agent. */
+  runWorkflow(plan: Plan) {
+    return this.workflow(plan).run(
+      { directory: '.', goal: this.task.goal },
+      {
+        progress: ({ message }) => {
+          if (message.startsWith('Repair ')) this.status = 0;
+        },
+      },
+      new AbortController().signal,
+    );
+  }
+
+  /** Use real steward execution with local fixture controls at the external boundaries. */
+  private workflow(plan: Plan) {
+    const agent = new Agent(new Architecture());
+    return new Workflow({
+      execution: {
+        admit: async () => {
+          this.ownedByWorkflow = true;
+          return this.task;
+        },
+        assemble: async () => ({ digest: 'workflow-candidate', evidence: [] }),
+      },
+      direction: {
+        plan: async () => ({ kind: 'plan', plan }),
+        revise: async () => assert.fail('Ordinary activity failures repair locally'),
+      },
+      agent: {
+        execute: (task, assignment, activity, signal) =>
+          steward(agent, task, assignment, activity, signal),
+      },
+      verification: { assess: async () => this.review() },
+      delivery: {
+        integrate: async () => ({ kind: 'merged', commit: 'fixture', evidence: [] }),
+      },
+    });
+  }
+
+  /** Record the independent review boundary for the activity-order test. */
+  private review() {
+    this.calls.push('independent-review');
+    return {
+      kind: 'accepted' as const,
+      candidate: 'workflow-candidate',
+      criteria: ['works'],
+      evidence: [],
+    };
+  }
 }
 
 test('EX-27: host runs declared activity verification before accepting an omitted check', async (t) => {
@@ -89,6 +154,49 @@ test('EX-27: failed required verification returns to the same steward without a 
   assert.equal(outcome.kind === 'repair' && outcome.activity, 'implementation');
   assert.deepEqual(scenario.checks, ['owner-tests']);
 });
+
+test('WFL-12: a required verification failure repeats the activity before activating the next agent', async (t) => {
+  const scenario = new VerificationScenario(t, 1);
+  scenario.task.capture.components.owner!.activities.review = {
+    role: 'reviewer',
+    profile: 'profile',
+    instructions: [],
+    operations: [],
+    standards: [],
+  };
+  assert.equal((await scenario.runWorkflow(activityGatePlan())).kind, 'merged');
+  assert.deepEqual(scenario.calls, [
+    'implementation',
+    'check:1',
+    'implementation',
+    'check:0',
+    'check:0',
+    'review',
+    'independent-review',
+  ]);
+});
+
+/** Enable two ordered activities and leave unrelated fixture work inapplicable. */
+function activityGatePlan(): Plan {
+  return {
+    focus: {
+      purpose: 'Validate the repair gate',
+      objectives: ['Pass checks'],
+      constraints: ['Scope'],
+    },
+    milestones: [
+      {
+        ...milestone,
+        steps: activities.map((activity) => ({
+          activity,
+          ...(activity === 'implementation' || activity === 'review'
+            ? { checklist: [{ id: activity, criteria: ['works'], expected: 'Correct work' }] }
+            : { checklist: [], inapplicable: 'Outside this test' }),
+        })),
+      },
+    ],
+  };
+}
 
 test('required-pass verification cannot be weakened by an expected-fail tool request', async (t) => {
   const scenario = new VerificationScenario(t, 1);

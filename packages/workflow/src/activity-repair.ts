@@ -121,3 +121,27 @@ function seenRepair(events: readonly TaskEvent[], repair: ActivityRepair) {
       event.repair.input === repair.input,
   );
 }
+
+/** Recover the committed cursor and only the outcomes that can still change it. */
+export function restorePosition(events: readonly TaskEvent[], activities: Map<string, number>) {
+  const committed = events.findLastIndex((event) => 'position' in event);
+  const event = events[committed];
+  const position = event && 'position' in event ? event.position : undefined;
+  for (const [id, index] of Object.entries(position?.activities ?? {})) activities.set(id, index);
+  const plan = events.findLastIndex((entry) => 'plan' in entry);
+  const pending = events
+    .slice(Math.max(plan, committed) + 1)
+    .filter((entry) => !handledCandidateFailure(events, entry));
+  return { completed: position?.completed ?? 0, pending };
+}
+
+/** Resume with a fresh check when the retained failure already led to a durable correction. */
+function handledCandidateFailure(events: readonly TaskEvent[], entry: TaskEvent) {
+  if (!('candidateCheckFailure' in entry)) return false;
+  const { identity } = entry.candidateCheckFailure;
+  return events.some(
+    (event) =>
+      ('plan' in event && event.candidateCheckRepair === identity) ||
+      ('position' in event && event.repair?.input === identity),
+  );
+}

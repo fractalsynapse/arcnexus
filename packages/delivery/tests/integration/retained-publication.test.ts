@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import nativeTest from 'node:test';
+import type { TaskEvent } from '../../../workflow/src/index.js';
 import {
   PreparedRecoveryFixture,
   checked,
@@ -415,7 +416,7 @@ test('staging moves again after outdated PR recovery obtains fresh acceptance', 
   preserved(fixture, original);
 });
 
-test('failed recovered command retains the PR through checked correction', async (t) => {
+test('a failed recovered check repairs within the same delivery before review of the retained PR', async (t) => {
   const fixture = new PreparedRecoveryFixture(t);
   const provider = new PublicationProvider(fixture, t);
   const original = await prepared(fixture);
@@ -423,46 +424,38 @@ test('failed recovered command retains the PR through checked correction', async
   assert.equal((await fixture.run()).kind, 'failed');
   const url = provider.pull!.url;
   const { staging } = fixture.advance('baseline', 'invalid recovered baseline\n  café detail\n');
-  const offset = provider.calls.length;
-  const failed = await fixture.run();
-  assert.equal(failed.kind, 'blocked', JSON.stringify(failed));
-  assert(failed.kind === 'blocked');
-  assert.equal(failed.reason, 'Required candidate checks failed');
-  const failure = failedCommand(fixture, failed.evidence);
-  assert.equal(provider.merged, 0);
-  assert.equal(provider.pull!.url, url);
-  assert(!provider.calls.slice(offset).some((call) => /^(open|merge) /.test(call)));
   const reviews = fixture.reviews.length;
   fixture.repairFailedCheck = true;
   const result = await fixture.run();
-  assert.equal(result.kind, 'merged', JSON.stringify(result));
-  assert(result.kind === 'merged');
+  assert(result.kind === 'merged', JSON.stringify(result));
+  assert.equal(fixture.reviews.length, reviews + 1);
+  failedCommand(fixture, result.evidence);
   recoveredMerge(fixture, provider, url, reviews, result.commit, staging, true);
-  assert.equal(readFileSync(failure.log, 'utf8'), failure.text);
   preserved(fixture, original);
 });
 
-/** Require the exact failing current command, retained diagnostic and a favorable-but-refused review. */
+/** Require the failed native check, retained diagnostics and repair plan in order before review. */
 function failedCommand(fixture: PreparedRecoveryFixture, evidence: readonly string[]) {
-  const review = fixture.reviews.at(-1) as {
-    assignment: { checks: Array<{ id: string; status: number; log: string }> };
-  };
+  const history = fixture.observed.at(-1)! as TaskEvent[];
+  const index = history.findLastIndex((event) => 'candidateCheckFailure' in event);
+  const event = history[index];
+  assert(event && 'candidateCheckFailure' in event);
+  const failure = event.candidateCheckFailure;
   assert.deepEqual(
-    review.assignment.checks.map(({ id, status }) => ({ id, status })),
-    [
-      { id: 'fixture-check', status: 0 },
-      { id: 'current-check', status: 1 },
-    ],
+    failure.checks.map(({ id, status }) => ({ id, status })),
+    [{ id: 'current-check', status: 1 }],
   );
-  const log = review.assignment.checks[1]!.log;
+  const log = failure.checks[0]!.log;
   assert(evidence.includes(log));
-  const text = readFileSync(log, 'utf8');
   assert(
-    text.endsWith(
+    readFileSync(log, 'utf8').endsWith(
       'Recovered required command rejected baseline:\ninvalid recovered baseline\n  café detail\n',
     ),
   );
-  const history = fixture.observed.at(-1)! as Array<{ verdict?: { kind: string } }>;
-  assert.equal(history.findLast((event) => event.verdict)?.verdict?.kind, 'blocked');
-  return { log, text };
+  const correction = history.findIndex(
+    (entry) => 'plan' in entry && entry.candidateCheckRepair === failure.identity,
+  );
+  assert(correction > index);
+  const review = history.findLastIndex((entry) => 'verdict' in entry);
+  assert(review > correction);
 }

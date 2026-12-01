@@ -276,27 +276,14 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
     );
   }
 
-  /** Model a favorable verdict or an evidence-linked rejection of the actual failed command. */
+  /** Observe the exact passing checklist at the independent Reviewer boundary. */
   private reviewReply(task: HostTask, data: Parameters<HostTask['activate']>[2]) {
     const assignment = data.assignment as {
       accepted: Record<string, unknown>;
       checks: CheckResult[];
     };
     assertExecutedChecks(task, assignment.checks);
-    const failed = assignment.checks.find(({ status }) => status !== 0);
-    if (this.repairFailedCheck && failed)
-      return {
-        ...assignment.accepted,
-        kind: 'rejected',
-        findings: [
-          {
-            criterion: criterion.id,
-            owner: 'work',
-            reason: 'Correct the baseline rejected by the required command',
-            evidence: [failed.log],
-          },
-        ],
-      };
+    assert(assignment.checks.every(({ status }) => status === 0));
     return {
       ...assignment.accepted,
       kind: 'accepted',

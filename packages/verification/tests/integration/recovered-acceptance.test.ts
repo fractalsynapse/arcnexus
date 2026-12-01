@@ -146,8 +146,8 @@ for (const [name, state] of [
       fixture.checkState = state;
       const reviews = fixture.requests.length;
       const result = await fixture.run();
-      assert.equal(result.kind, 'blocked');
-      assert.equal(fixture.requests.length, reviews + (typeof state.status === 'number' ? 1 : 0));
+      assert.equal(result.kind, name === 'failed' ? 'check-failed' : 'blocked');
+      assert.equal(fixture.requests.length, reviews);
       assert(result.evidence.length);
       assert(result.evidence.every((path) => fixture.task.evidence.includes(path)));
       const observed = fixture.checks.at(-1)!;
@@ -245,9 +245,8 @@ test('a failing Reviewer activity check blocks the verdict and retains its evide
       ['assessment-check', 1],
     ],
   );
-  assert.deepEqual(result, {
-    kind: 'blocked',
-    reason: 'Required Reviewer check assessment-check did not pass',
-    evidence: [fixture.checks[1]?.log],
-  });
+  assert(result.kind === 'check-failed', JSON.stringify(result));
+  assert.match(result.reason, /Required check assessment-check exited 1/);
+  assert.deepEqual(result.evidence, [fixture.checks[1]?.log]);
+  assert.deepEqual(result.checks, [fixture.checks[1]]);
 });

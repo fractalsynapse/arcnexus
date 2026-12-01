@@ -185,6 +185,8 @@
 
 ### Fixed
 
+- Return failed required checks for repair before the next activity or independent review, and hold delivery when required evidence is unavailable (#780).
+
 - Recover an active contributor PR on the same receipt when staging advances, preserving its issue and branch and refreshing independent review before publication (#774).
 
 - Reject operation/profile category mismatches during offline specification checks and report the affected activity (#634).

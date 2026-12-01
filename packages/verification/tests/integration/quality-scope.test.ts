@@ -119,7 +119,10 @@ test('independent acceptance cannot override a required check scope diagnostic a
   );
   const outcome = await scenario.run();
   assert.equal(outcome.kind, 'blocked');
-  assert.match(outcome.kind === 'blocked' ? outcome.reason : '', /checks failed/);
+  assert.match(
+    outcome.kind === 'blocked' ? outcome.reason : '',
+    /is unavailable: Quality ownership differs from captured authority/,
+  );
 });
 
 test('valid passing check scope retains independent candidate acceptance', async (context) => {

@@ -18,9 +18,11 @@ passes outcomes back to their owning services.
 | Agent Registry, Standards and Contracts | [Team](../team/contract.md) resolves eligible stewards. [Architecture](../architecture/contract.md) resolves captured standards and contracts. |
 
 `run(input, observer, signal)` drives the canonical admitted task lifecycle.
-It invokes the Director initially, executes applicable steward activities and
-obtains the independent final verdict before host integration. Execution enforces
-confinement, checkpoints and cancellation; Coordination retains state.
+It invokes the Director initially and executes applicable steward activities with
+their required verification. The assembled acceptance checklist must pass before
+independent review, and a valid independent verdict is required before host
+integration. Execution enforces confinement, checkpoints and cancellation;
+Coordination retains state.
 
 Operation refusals and failures return exact diagnostics and retained successful
 receipts to the caller. A same-owner check or self-review finding rewinds within
@@ -154,7 +156,7 @@ separate [release boundary](../release/contract.md).
 | WFL-9 | Each refinement round assesses Plan and Architect and invokes Direction for every goal in the verified inventory in priority order. A restarted phase or approval pause resumes the same invocation without repeating completed outcomes. |
 | WFL-10 | Three consecutive live rounds assess every captured goal and show approved guide improvement, a useful staged implementation and later consumption of prior findings. Justified no change is valid. Operator state repair, bypassed checks or uncontrolled aborts break the streak; execution-path changes restart qualification. |
 | WFL-11 | An approved architecture update can advance the next activity in the same run after implementation availability and retained-work validation. No parallel lifecycle, candidate-side approval or historical evidence rewrite participates. |
-| WFL-12 | Required activity verification completes before progression, and events/metrics stream throughout the canonical lifecycle. Later refinement assessments consume time, token and profile-cost findings without a separate scheduler or budget mechanism. |
+| WFL-12 | Required activity verification completes before progression. An ordinary failed candidate checklist returns to the earliest accountable activity or to Direction for a cross-owner or plan correction before independent review. Events and metrics stream throughout the canonical lifecycle. Later refinement assessments consume time, token and profile-cost findings without a separate scheduler or budget mechanism. |
 | WFL-13 | A pending Architect review resumes after restart. Revision feedback produces a freshly reviewable batch within the same execution. Approval of that batch continues to the next authorized stage without a separate application confirmation. |
 | WFL-14 | The Architect approval and committed application occur before Director activates for assignments. Each affected steward receives a separate exact human approval. Its approved file commit precedes dependent work. Decline at the initial Architect gate creates no delivery work or review record. |
 | WFL-15 | An approved multi-owner delivery retains one work record, branch, staging review record and Architect timeline across owner approvals, retries and restart. A later declined required batch holds integration and preserves earlier checkpoints. A failed required Architect check prevents independent review. |

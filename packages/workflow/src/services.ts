@@ -15,7 +15,12 @@ import type {
   StandingGoalEvidence,
   StewardCheckFailure,
 } from '../../direction/src/index.js';
-import type { Candidate, Verdict } from '../../verification/src/index.js';
+import type {
+  Candidate,
+  CandidateCheckFailure,
+  Verdict,
+  VerificationResult,
+} from '../../verification/src/index.js';
 
 export interface TaskInput {
   directory: string;
@@ -87,12 +92,13 @@ export type TaskEvent =
   | { invocation: { startedAt: string } }
   | { refinement: RefinementProgress }
   | { completedRound: CompletedRefinementRound }
-  | { plan: Plan; supplier?: SupplierLink; stagingRepair?: string }
+  | { plan: Plan; supplier?: SupplierLink; stagingRepair?: string; candidateCheckRepair?: string }
   | {
       position: { completed: number; activities: Readonly<Record<string, number>> };
       repair?: ActivityRepair;
     }
   | { candidate: Candidate; verdict: Verdict }
+  | { candidate: Candidate; candidateCheckFailure: CandidateCheckFailure }
   | { feedback: Feedback }
   | { activation: ActivityCheckpoint }
   | { reviewedHold: HoldContext }
@@ -315,7 +321,7 @@ export interface WorkflowServices {
       plan: Plan,
       candidate: Candidate,
       signal: AbortSignal,
-    ): Promise<Verdict>;
+    ): Promise<VerificationResult>;
   };
   delivery: {
     resume?(
