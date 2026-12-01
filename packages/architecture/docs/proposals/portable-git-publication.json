@@ -1,5 +1,5 @@
 {
-  "status": "awaiting exact approval",
+  "status": "approved and applied",
   "issue": 774,
   "pullRequest": 776,
   "baseline": "1550443e85b70046eaf2eab576441eab59eecece",
@@ -39,5 +39,12 @@
     "path": "docs/interface/registry.yaml",
     "application": "After exact approval, retain each prior digest, stage, path and baseline revision in history, update the current digest and scenario count, and record the actual approval date, actor, delegation and patch identity. Retain the proposed stage for Workflow."
   },
-  "approval": null
+  "approval": {
+    "by": "Adrian Webb (architect)",
+    "date": "2026-12-01",
+    "source": "Codex chat reply to the request to approve exact amendment 24af1237 and authorize Codex to apply it under issue #774.",
+    "delegatedEditor": "Codex",
+    "patchSha256": "24af1237d4cbb7ef851c60aa9f34a35cf5b721ae7e4ed80873be857af1df0f90",
+    "statement": "I approve the contract update so you can begin implementation."
+  }
 }

@@ -1,6 +1,7 @@
 # Portable Git publication and collaboration providers
 
-This proposal awaits exact approval for [issue #774](https://github.com/fractalsynapse/arcnexus/issues/774).
+The architect approved exact amendment `24af1237` on December 1, 2026 and
+delegated its application to Codex for [issue #774](https://github.com/fractalsynapse/arcnexus/issues/774).
 The [contract patch](portable-git-publication.patch) applies to the verified
 staging baseline. The [manifest](portable-git-publication.json) records its
 SHA-256, the baseline, each file's before and after digests, and the registry
@@ -74,3 +75,20 @@ publications before changing bindings. Retain prior events and approvals
 without rewriting identities. Record the verified landed commit and required
 post-landing check evidence for both configurations before closing the
 migration.
+
+## Initial implementation
+
+The Git repository service validates a prepared landing commit against the
+reviewed tree, staging parent, trusted repository and authorized destination.
+Its standard push transport uses an explicit expected-head lease and requires
+a host that enforces direct branch refs. Its bare adapter locks and compares
+the live contributor ref in the same transaction that advances staging. A
+push-only binding holds imported contributor work when the source guard is
+unavailable.
+
+The isolated Git tests use actual repositories and the public Cordis service.
+They exercise racing candidates, stale staging, moved contributor work,
+unsupported source guards, wrong repositories and commits, and symbolic refs
+that could redirect a push to the protected branch. The next integration
+milestone connects this service to the retained Delivery dispatch and the
+separately configurable work, review and checks providers.

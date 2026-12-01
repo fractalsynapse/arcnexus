@@ -65,9 +65,9 @@ captured revision before the assessment starts, including runs that stop early.
 A no-change assessment completes at its captured revision. For a change,
 present Architect's own exact batch and proposed assignment intent for the
 initial human approval. Before approval, retain drafts and evidence. A decline
-at this stage ends the assessment without a delivery issue, branch or PR.
+at this stage ends the assessment without a delivery work record, branch or review record.
 
-After Architect approval, establish the parent issue and branch, apply the
+After Architect approval, establish the parent work record and branch, apply the
 approved Architect files through the trusted Host, and retain their actual
 commit before invoking Director for assignments. An approved assignment-only
 plan records its unchanged starting tree as the checkpoint. Director sequences
@@ -78,8 +78,8 @@ and subsequent assignments start from the current committed checkpoint.
 Unavailable bindings stay pending until the Host validates implementation and
 adopts them. Block dependent work that requires a pending binding.
 
-Preserve one Architect timeline, one issue, one issue branch, and one staging
-PR for combined delivery. Record each approval, Host application, checkpoint,
+Preserve one Architect timeline, one work record, one work branch and one
+staging review record for combined delivery. Record each approval, Host application, checkpoint,
 steward activity and adoption separately. Keep earlier committed work when a
 later gate needs revision or is declined. A declined required batch holds
 dependent work and integration while its scope is resolved. Resume at the first
@@ -156,6 +156,6 @@ separate [release boundary](../release/contract.md).
 | WFL-11 | An approved architecture update can advance the next activity in the same run after implementation availability and retained-work validation. No parallel lifecycle, candidate-side approval or historical evidence rewrite participates. |
 | WFL-12 | Required activity verification completes before progression, and events/metrics stream throughout the canonical lifecycle. Later refinement assessments consume time, token and profile-cost findings without a separate scheduler or budget mechanism. |
 | WFL-13 | A pending Architect review resumes after restart. Revision feedback produces a freshly reviewable batch within the same execution. Approval of that batch continues to the next authorized stage without a separate application confirmation. |
-| WFL-14 | The Architect approval and committed application occur before Director activates for assignments. Each affected steward receives a separate exact human approval. Its approved file commit precedes dependent work. Decline at the initial Architect gate creates no delivery issue or PR. |
-| WFL-15 | An approved multi-owner delivery retains one issue, branch, staging PR and Architect timeline across owner approvals, retries and restart. A later declined required batch holds integration and preserves earlier checkpoints. A failed required Architect check prevents independent review. |
-| WFL-16 | Explicit hosted task invocations can overlap and each retains its own ordered milestones, question handling, checkpoints, issue and staging PR. Inventory and refinement still preserve their sequential accepted order. |
+| WFL-14 | The Architect approval and committed application occur before Director activates for assignments. Each affected steward receives a separate exact human approval. Its approved file commit precedes dependent work. Decline at the initial Architect gate creates no delivery work or review record. |
+| WFL-15 | An approved multi-owner delivery retains one work record, branch, staging review record and Architect timeline across owner approvals, retries and restart. A later declined required batch holds integration and preserves earlier checkpoints. A failed required Architect check prevents independent review. |
+| WFL-16 | Explicit hosted task invocations can overlap and each retains its own ordered milestones, question handling, checkpoints, work record and staging review record. Inventory and refinement still preserve their sequential accepted order. |

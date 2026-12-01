@@ -633,15 +633,24 @@ contracts:
     file: packages/execution/contract.md
     owner: execution
     stage: locked
-    digest: 477700002cef1fce32606cdec465bc7ca3026cf725d1d2079fddce77c5589cf7
+    digest: 17b897c5badf75420827d53befca23a1774a1c261653027fabe8d48d5c82422e
     dependsOn:
       - arcnexus/project
       - arcnexus/architecture-model
       - arcnexus/coordination
     scenarios: 36
     acceptedBy: Adrian Webb (architect)
-    acceptedAt: '2026-11-30'
+    acceptedAt: '2026-12-01'
+    portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
+      Codex chat on 2026-12-01 for #774. Codex is authorized to apply the reviewed patch.'
     history:
+      - stage: locked
+        digest: 477700002cef1fce32606cdec465bc7ca3026cf725d1d2079fddce77c5589cf7
+        file: packages/execution/contract.md
+        revision: 1550443e85b70046eaf2eab576441eab59eecece
+        acceptedBy: Adrian Webb (architect)
+        acceptedAt: '2026-11-30'
+        note: Superseded by exact amendment 24af1237 approved in Codex on 2026-12-01.
       - stage: locked
         digest: bc5def10a0cd868acbd369eae7d5fd5c669e4603bd2cbfd2279266bbfe5ec677
         file: packages/execution/contract.md
@@ -953,16 +962,25 @@ contracts:
     file: packages/delivery/contract.md
     owner: delivery
     stage: locked
-    digest: fd05b2cd78b19efe9c421fcb212120bd26736747e84273e62910da1286a8d5d4
+    digest: 2c7528992c36a40911aabc9212e601ad3e733b9ff66ea8c9c39e4ff26cba187b
     dependsOn:
       - arcnexus/project
       - arcnexus/coordination
       - arcnexus/verification
       - arcnexus/collaboration-provider
-    scenarios: 16
+    scenarios: 19
     acceptedBy: Adrian Webb (architect)
-    acceptedAt: '2026-11-30'
+    acceptedAt: '2026-12-01'
+    portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
+      Codex chat on 2026-12-01 for #774. Codex is authorized to apply the reviewed patch.'
     history:
+      - stage: locked
+        digest: fd05b2cd78b19efe9c421fcb212120bd26736747e84273e62910da1286a8d5d4
+        file: packages/delivery/contract.md
+        revision: 1550443e85b70046eaf2eab576441eab59eecece
+        acceptedBy: Adrian Webb (architect)
+        acceptedAt: '2026-11-30'
+        note: Superseded by exact amendment 24af1237 approved in Codex on 2026-12-01.
       - stage: locked
         digest: e674c7d5e34fbde93b7cdfda0ddd4915409c5401845c2e247288937a3528a38f
         file: packages/delivery/contract.md
@@ -1071,13 +1089,22 @@ contracts:
     file: packages/collaboration/contract.md
     owner: collaboration
     stage: locked
-    digest: e32f8957258e30f8333fb7d24dd418bd65474a8a0e37f5403613002a9bf1ebc7
+    digest: c12ddfbf4cf64e462152a5d221e48ec998345967bac0b585bf8476c08f8bbcb9
     dependsOn:
       - arcnexus/project
-    scenarios: 3
+    scenarios: 6
     acceptedBy: Adrian Webb (architect)
-    acceptedAt: '2026-11-15'
+    acceptedAt: '2026-12-01'
+    portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
+      Codex chat on 2026-12-01 for #774. Codex is authorized to apply the reviewed patch.'
     history:
+      - stage: locked
+        digest: e32f8957258e30f8333fb7d24dd418bd65474a8a0e37f5403613002a9bf1ebc7
+        file: packages/collaboration/contract.md
+        revision: 1550443e85b70046eaf2eab576441eab59eecece
+        acceptedBy: Adrian Webb (architect)
+        acceptedAt: '2026-11-15'
+        note: Superseded by exact amendment 24af1237 approved in Codex on 2026-12-01.
       - stage: locked
         digest: e90c0b5fb589a8d8d1531eedecdbea61dbcd56950d362ace85c4dce3334f9b07
         file: docs/interface/arcnexus-collaboration-provider.md
@@ -1281,9 +1308,16 @@ contracts:
       - arcnexus/coordination
       - arcnexus/verification
       - arcnexus/delivery
-    digest: 8c08248c34a3ea1a504d1051c29d40d6800f91bc2cfc65cea0e3feb144668906
+    digest: 0d66d5a0b9e016e84d3340e259740e9a9ed4062f2dfac90878539dae437ae757
     scenarios: 16
+    portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
+      Codex chat on 2026-12-01 for #774. Codex is authorized to apply the reviewed patch.'
     history:
+      - stage: proposed
+        digest: 8c08248c34a3ea1a504d1051c29d40d6800f91bc2cfc65cea0e3feb144668906
+        file: packages/workflow/contract.md
+        revision: 1550443e85b70046eaf2eab576441eab59eecece
+        note: Superseded by exact amendment 24af1237 approved in Codex on 2026-12-01.
       - stage: proposed
         digest: ea3f85dcc06cf7e243522e537e82dfaad576ffc8993c2b9cf02dd2682f2071e6
         file: packages/workflow/contract.md
