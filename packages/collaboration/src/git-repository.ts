@@ -31,6 +31,8 @@ export interface GitPublication {
   contributor?: { remote: string; branch: string };
 }
 
+export type GitPublicationDraft = Omit<GitPublication, 'landing'>;
+
 export type GitPublicationResult =
   | { kind: 'published'; commit: string }
   | { kind: 'stale'; branch: string; observed?: string }
@@ -64,6 +66,58 @@ export class GitRepository {
       throw new Error('Invalid trusted Git publication binding');
   }
 
+  /** Prepare the same landing object after a restart without reading mutable branch refs. */
+  async prepare(worktree: string, draft: GitPublicationDraft, signal: AbortSignal) {
+    signal.throwIfAborted();
+    const { expectedTarget, reviewedSource, tree } = draft;
+    this.requireBinding(worktree, draft);
+    if (![expectedTarget, reviewedSource, tree].every((id) => oid.test(id)))
+      throw new Error('Git publication requires full object identities');
+    const [source, sourceTree] = commitIdentity(worktree, reviewedSource);
+    if (source !== reviewedSource || sourceTree !== tree)
+      throw new Error('The reviewed Git source does not contain the retained tree');
+    const time = readGit(worktree, 'show', '-s', '--format=%ct', reviewedSource, '--').trim();
+    const landing = await repositoryGit(
+      [
+        'commit-tree',
+        '--no-gpg-sign',
+        tree,
+        '-p',
+        expectedTarget,
+        '-m',
+        `Publish reviewed source ${reviewedSource}`,
+      ],
+      { cwd: worktree, signal, environment: landingEnvironment(time) },
+    );
+    return landing.trim();
+  }
+
+  /** Prove the exact landing against an observed upstream staging head or its ancestry. */
+  async observesLanding(worktree: string, publication: GitPublication, signal: AbortSignal) {
+    this.requireBinding(worktree, publication);
+    if (!hasFullIdentities(publication)) return false;
+    const observed = await this.remoteHead(worktree, publication.target, signal);
+    if (!observed) return false;
+    await this.transport(
+      worktree,
+      [
+        'fetch',
+        '--no-tags',
+        '--no-recurse-submodules',
+        '--no-write-fetch-head',
+        '--',
+        this.binding.remote,
+        observed,
+      ],
+      signal,
+    );
+    return (
+      matchesLanding(worktree, publication) &&
+      (observed === publication.landing ||
+        (await includesLanding(worktree, publication.landing, observed, signal)))
+    );
+  }
+
   /** Validate the immutable objects before the adapter can advance the ref. */
   async publish(
     worktree: string,
@@ -94,19 +148,28 @@ export class GitRepository {
 
   /** Bind the local objects and any contributor guard to the trusted repository. */
   private validate(worktree: string, publication: GitPublication) {
-    const { remote, target, contributor } = publication;
-    if (remote !== this.binding.remote || target !== this.binding.staging)
-      return 'Git publication is outside the authorized repository or staging ref';
+    const { target, contributor } = publication;
     try {
-      if (!validGitBranch(target)) return 'Invalid staging branch';
-      if (contributor && !this.canGuardSource(contributor, target))
-        return 'This Git binding cannot guard the original contributor branch and staging together';
-      if (readGit(worktree, 'config', '--local', '--get', 'remote.origin.url').trimEnd() !== remote)
-        return 'The publication worktree belongs to another Git repository';
+      this.requireBinding(worktree, publication);
+    } catch (error) {
+      return (error as Error).message;
+    }
+    if (contributor && !this.canGuardSource(contributor, target))
+      return 'This Git binding cannot guard the original contributor branch and staging together';
+    try {
       return inspectCandidate(worktree, publication);
     } catch {
-      return 'The reviewed Git objects or repository binding could not be verified';
+      return 'The reviewed Git objects could not be verified';
     }
+  }
+
+  /** Check the immutable repository identity before reading or writing publication objects. */
+  private requireBinding(worktree: string, { remote, target }: GitPublicationDraft) {
+    if (remote !== this.binding.remote || target !== this.binding.staging)
+      throw new Error('Git publication is outside the authorized repository or staging ref');
+    if (!validGitBranch(target)) throw new Error('Invalid staging branch');
+    if (readGit(worktree, 'config', '--local', '--get', 'remote.origin.url').trimEnd() !== remote)
+      throw new Error('The publication worktree belongs to another Git repository');
   }
 
   /** Require a source and destination in the same authoritative ref store. */
@@ -229,24 +292,63 @@ export class GitRepository {
   }
 }
 
-/** Compare full immutable commit IDs and the only permitted fast-forward parent. */
-function inspectCandidate(
+/** Use synthetic publisher metadata that remains identical after a Host restart. */
+function landingEnvironment(time: string) {
+  const date = `@${time} +0000`;
+  return {
+    ...isolatedGitEnvironment,
+    GIT_AUTHOR_NAME: 'ArcNexus',
+    GIT_AUTHOR_EMAIL: 'publisher@arcnexus.invalid',
+    GIT_COMMITTER_NAME: 'ArcNexus',
+    GIT_COMMITTER_EMAIL: 'publisher@arcnexus.invalid',
+    GIT_AUTHOR_DATE: date,
+    GIT_COMMITTER_DATE: date,
+  };
+}
+
+/** Distinguish missing ancestry from an unavailable or interrupted Git read. */
+async function includesLanding(
   worktree: string,
-  { expectedTarget, reviewedSource, tree, landing }: GitPublication,
+  landing: string,
+  observed: string,
+  signal: AbortSignal,
 ) {
-  if (![expectedTarget, reviewedSource, tree, landing].every((id) => oid.test(id)))
-    return 'Git publication requires full object identities';
+  try {
+    await repositoryGit(['merge-base', '--is-ancestor', landing, observed], {
+      cwd: worktree,
+      signal,
+    });
+    return true;
+  } catch (error) {
+    if ((error as ExecFileException).code === 1) return false;
+    throw error;
+  }
+}
+
+/** Compare the reviewed source and landing against the retained tree and sole parent. */
+function inspectCandidate(worktree: string, publication: GitPublication) {
+  if (!hasFullIdentities(publication)) return 'Git publication requires full object identities';
+  const { reviewedSource, tree } = publication;
   const [source, sourceTree] = commitIdentity(worktree, reviewedSource);
-  const [commit, landingTree, parent] = commitIdentity(worktree, landing);
-  if (
-    source !== reviewedSource ||
-    commit !== landing ||
-    sourceTree !== tree ||
-    landingTree !== tree
-  )
-    return 'The landing commit does not contain the exact reviewed Git tree';
-  if (parent !== expectedTarget) return 'The landing commit must have the reviewed staging parent';
+  if (source !== reviewedSource || sourceTree !== tree)
+    return 'The source commit does not contain the exact reviewed Git tree';
+  if (!matchesLanding(worktree, publication))
+    return 'The landing commit does not contain the exact reviewed Git tree and staging parent';
   return undefined;
+}
+
+function hasFullIdentities({ expectedTarget, reviewedSource, tree, landing }: GitPublication) {
+  return [expectedTarget, reviewedSource, tree, landing].every((id) => oid.test(id));
+}
+
+/** Prove the landing independently of the local availability of the work branch. */
+function matchesLanding(worktree: string, { expectedTarget, tree, landing }: GitPublication) {
+  try {
+    const [commit, landingTree, parent] = commitIdentity(worktree, landing);
+    return commit === landing && landingTree === tree && parent === expectedTarget;
+  } catch {
+    return false;
+  }
 }
 
 function commitIdentity(directory: string, commit: string) {
@@ -328,9 +430,14 @@ function gitOutput(error: unknown, key: 'stdout' | 'stderr') {
     : '';
 }
 
+export type GitRepositoryService = Pick<
+  GitRepository,
+  'prepare' | 'observesLanding' | 'publish' | 'remoteHead'
+>;
+
 declare module 'cordis' {
   interface Context {
-    gitRepository: GitRepository;
+    gitRepository: GitRepositoryService;
   }
 }
 

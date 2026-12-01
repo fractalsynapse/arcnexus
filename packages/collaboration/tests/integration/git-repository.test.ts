@@ -10,6 +10,23 @@ import { gitRepositoryPlugin, type GitPublication } from '../../src/index.js';
 
 export const suite = { owner: 'collaboration', level: 'integration', tags: ['git'] } as const;
 
+test('the reviewed landing identity can be prepared again and proved on staging ancestry', async (t) => {
+  const fixture = await GitPublicationFixture.create(t, 'push');
+  const reviewed = fixture.intent('reviewed');
+  const landing = await fixture.prepare(reviewed);
+  assert.equal(await fixture.prepare(reviewed), landing);
+  const prepared = { ...reviewed, landing };
+  assert.equal(await fixture.observes(prepared), false);
+  assert.deepEqual(await fixture.publish(prepared), { kind: 'published', commit: landing });
+  const next = fixture.intent('next', landing);
+  fixture.install('staging', next.reviewedSource);
+  assert.equal(fixture.head('staging'), next.reviewedSource);
+  assert.equal(await fixture.observes(prepared), true);
+  const reopened = fixture.emptyWorkspace();
+  assert.equal(await fixture.observes(prepared, reopened), true);
+  assert.equal(await fixture.observes({ ...prepared, tree: next.tree }, reopened), false);
+});
+
 test('a Git lease advances only the exact reviewed baseline and preserves the winner', async (t) => {
   const fixture = await GitPublicationFixture.create(t, 'push');
   const first = fixture.intent('first');
@@ -153,6 +170,32 @@ class GitPublicationFixture {
   /** Model a repository that aliases the staging name to a protected branch. */
   aliasStagingToMain() {
     git(this.bare, ['symbolic-ref', 'refs/heads/staging', 'refs/heads/main']);
+  }
+
+  /** Prepare the landing independently of the fixture's handcrafted commit. */
+  prepare({ remote, target, expectedTarget, reviewedSource, tree }: GitPublication) {
+    return this.context.gitRepository.prepare(
+      this.directory,
+      { remote, target, expectedTarget, reviewedSource, tree },
+      new AbortController().signal,
+    );
+  }
+
+  /** Ask the bound server for proof of the retained landing. */
+  observes(intent: GitPublication, worktree = this.directory) {
+    return this.context.gitRepository.observesLanding(
+      worktree,
+      intent,
+      new AbortController().signal,
+    );
+  }
+
+  /** Restart with the canonical origin and no local Git objects. */
+  emptyWorkspace() {
+    const reopened = join(this.directory, '..', 'reopened');
+    git(this.directory, ['init', '--quiet', reopened]);
+    git(reopened, ['remote', 'add', 'origin', this.remote]);
+    return reopened;
   }
 
   /** Execute a scoped operation through the resolved Cordis service. */

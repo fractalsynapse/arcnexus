@@ -4,7 +4,7 @@
 
 ### Added
 
-- Add conditional Git staging updates with a same-transaction contributor check on bare repositories (#774).
+- Add conditional Git staging updates, exact landing recovery after an uncertain write, and a same-transaction contributor check on bare repositories (#774).
 
 - Configure a provider-wide rolling Host worker pool with a default of three across assigned projects (#774).
 

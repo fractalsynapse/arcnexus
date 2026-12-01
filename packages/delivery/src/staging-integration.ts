@@ -1,8 +1,6 @@
 import type { GitHub, GuardedMergeResult, PublishedPull } from '../../collaboration/src/index.js';
-import type { Journal } from '../../coordination/src/index.js';
+import type { StagingIntegration } from '../../coordination/src/index.js';
 import type { Publication } from './publication.js';
-
-type Lease = Parameters<Parameters<Journal['withStagingIntegration']>[0]>[0];
 
 /** An external publication prerequisite that prevents any further staging effect. */
 export class PublicationHold extends Error {}
@@ -42,7 +40,7 @@ export class StagingEffect {
   ) {}
 
   /** Reobserve both identities while holding staging authority before a provider action. */
-  async integrate(lease: Lease, merged: boolean) {
+  async integrate(lease: StagingIntegration, merged: boolean) {
     const pull = await this.observeExactPull();
     if (pull.state === 'merged' && pull.commit) return this.confirm(lease, pull.commit);
     if (lease.pending || merged || pull.state !== 'open') throw this.unresolved();
@@ -57,7 +55,10 @@ export class StagingEffect {
   }
 
   /** Clear a marker only for a definite atomic refusal or a confirmed exact merge. */
-  private async merge(lease: Lease, mergeExact: NonNullable<GuardedProvider['mergeExact']>) {
+  private async merge(
+    lease: StagingIntegration,
+    mergeExact: NonNullable<GuardedProvider['mergeExact']>,
+  ) {
     this.recordMerge();
     await lease.begin();
     const { head, issue, parent, target } = this.publication;
@@ -78,7 +79,7 @@ export class StagingEffect {
   }
 
   /** Clear uncertainty only when the provider proves this exact merge effect. */
-  private async confirm(lease: Lease, commit: string, attempted = false) {
+  private async confirm(lease: StagingIntegration, commit: string, attempted = false) {
     const { candidate, target, parent } = this.publication;
     try {
       await this.provider.confirm(commit, candidate, target, parent);

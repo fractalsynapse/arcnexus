@@ -492,6 +492,8 @@ export * from './staging-publisher.js';
 export {
   gitRepositoryPlugin,
   type GitPublication,
+  type GitPublicationDraft,
   type GitPublicationResult,
   type GitRepositoryBinding,
+  type GitRepositoryService,
 } from './git-repository.js';

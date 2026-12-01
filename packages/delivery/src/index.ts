@@ -28,6 +28,7 @@ import {
 } from './acceptance.js';
 import { ProtectedChecks } from './protected-checks.js';
 
+export { gitDeliveryPlugin, type GitPublicationJournal } from './git-delivery.js';
 export { publish, type Publication } from './publication.js';
 export { StagingBaseMoved } from './staging-integration.js';
 export type { GuardedMergeResult } from '../../collaboration/src/index.js';

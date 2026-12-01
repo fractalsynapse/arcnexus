@@ -4,6 +4,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
+import { Context } from 'cordis';
+import type { GitPublicationDraft } from '../../../../packages/collaboration/src/index.js';
+import { gitDeliveryPlugin } from '../../../../packages/delivery/src/index.js';
 import { configureRuntimeRoles } from '../../src/runtime-roles.js';
 import {
   Journal,
@@ -59,6 +62,33 @@ test(
     );
     assert.equal((await requests.retryIntegration(caller, owner.request)).state, 'queued');
     await resumeChild(authority, child.taskID);
+  },
+);
+
+test(
+  'a resumed publishing child reconciles the retained Git commit in PostgreSQL without another write',
+  { skip: !url },
+  async (t) => {
+    const { database, project } = await hostedRepository(t, 'Initialize a Git publication');
+    const authority = await exclusiveReceipt(database, project);
+    const { coordination, owner, requests, caller } = authority;
+    const git = await GitEffectFixture.create(project);
+    const root = coordination.admit(project, 'Architect');
+    assert(root instanceof Journal);
+    const child = root.child('Deliver architecture', 'architecture:delivery');
+    assert(child instanceof Journal);
+    try {
+      await assert.rejects(git.land(child), /exact Git landing/);
+      child.finish({ kind: 'blocked', resume: 'staging' });
+      root.finish({ kind: 'blocked', resume: 'staging' });
+      await requests.settle(owner, owner.request, { kind: 'blocked', resume: 'staging' });
+    } finally {
+      root.close();
+    }
+    assert.equal((await requests.retryIntegration(caller, owner.request)).state, 'queued');
+    git.visible = true;
+    await resumeChild(authority, child.taskID, (resumed) => git.reconcile(resumed));
+    assert.equal(git.dispatches, 1);
   },
 );
 
@@ -169,7 +199,11 @@ async function claimChildAndHold(
 }
 
 /** A new writer for the same receipt can reconcile just the retained logical publication. */
-async function resumeChild(authority: Awaited<ReturnType<typeof exclusiveReceipt>>, prior: string) {
+async function resumeChild(
+  authority: Awaited<ReturnType<typeof exclusiveReceipt>>,
+  prior: string,
+  reconcile = releaseRetainedEffect,
+) {
   const { requests, owner, coordination } = authority;
   assert.equal(await requests.protectsExclusivePublication(owner), true);
   assert.equal((await requests.claim(owner))?.id, owner.request);
@@ -185,15 +219,70 @@ async function resumeChild(authority: Awaited<ReturnType<typeof exclusiveReceipt
     const child = root.child('Deliver architecture', 'architecture:delivery');
     assert(child instanceof Journal);
     assert.equal(child.taskID, prior);
-    await child.withStagingIntegration(async (lease) => {
-      assert.equal(lease.pending, true);
-      await lease.resolved();
-    });
+    await reconcile(child);
     child.finish({ kind: 'merged' });
     root.finish({ kind: 'merged' });
     await requests.settle(owner, owner.request, { kind: 'merged' });
   } finally {
     root.close();
+  }
+}
+
+async function releaseRetainedEffect(child: Journal) {
+  await child.withStagingIntegration(async (lease) => {
+    assert.equal(lease.pending, true);
+    await lease.resolved();
+  });
+}
+
+/** Simulate unavailable Git acknowledgment while the real journal owns and restores the fence. */
+class GitEffectFixture {
+  readonly context = new Context();
+  readonly landing = 'f'.repeat(40);
+  dispatches = 0;
+  visible = false;
+
+  /** Bind the test Git effect to the existing hosted project. */
+  private constructor(private readonly draft: GitPublicationDraft) {}
+
+  /** Mount Delivery with a controlled Git result and real journal wiring. */
+  static async create(project: string) {
+    const { target, parent, head, candidate } = publication();
+    const fixture = new GitEffectFixture({
+      remote: project,
+      target,
+      expectedTarget: parent,
+      reviewedSource: head,
+      tree: candidate,
+    });
+    fixture.context.provide('gitRepository', {
+      prepare: async () => fixture.landing,
+      observesLanding: async () => fixture.visible,
+      remoteHead: async () => parent,
+      publish: async () => {
+        fixture.dispatches++;
+        return { kind: 'uncertain', reason: 'The transport acknowledgment was lost' };
+      },
+    });
+    await fixture.context.use(gitDeliveryPlugin);
+    return fixture;
+  }
+
+  /** Dispatch under the live child's staging lease. */
+  land(child: Journal) {
+    return this.context.gitDelivery.land(
+      child,
+      '/fixture',
+      this.draft,
+      new AbortController().signal,
+    );
+  }
+
+  /** Confirm the previous dispatch and observe the resolved fence from a new connection. */
+  async reconcile(child: Journal) {
+    assert.equal(await this.land(child), this.landing);
+    assert.deepEqual(child.events().at(-1), { gitLandingConfirmed: this.landing });
+    await child.withStagingIntegration(async (lease) => assert.equal(lease.pending, false));
   }
 }
 

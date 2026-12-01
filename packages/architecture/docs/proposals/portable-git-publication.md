@@ -92,3 +92,22 @@ unsupported source guards, wrong repositories and commits, and symbolic refs
 that could redirect a push to the protected branch. The next integration
 milestone connects this service to the retained Delivery dispatch and the
 separately configurable work, review and checks providers.
+
+## Landing identity and recovery
+
+The Git service prepares a reproducible commit from the reviewed source,
+tree and staging parent. Delivery records the resulting identity before
+opening the existing staging dispatch marker. It uses the Git target or
+its verified ancestry to recover a lost response, including from a
+replacement checkout without its original work branch. It records
+confirmation before releasing the marker. A definitive refusal releases the marker.
+An inconclusive observation leaves the effect fenced. A previously confirmed
+landing that disappears from staging cannot be republished automatically.
+
+The isolated PostgreSQL test reopens the same Architect receipt and
+publishing child, verifies that the root cannot clear the child's marker,
+and confirms the recorded commit without dispatching again.
+
+Workflow composition still needs to supply the trusted publisher and durable
+authority for every entry point and to connect checks and collaboration
+reconciliation before cutover.
