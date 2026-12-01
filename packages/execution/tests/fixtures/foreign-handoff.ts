@@ -287,10 +287,8 @@ export class ForeignHandoffScenario {
       this.task.observations<any>().filter(({ editReceipt }) => editReceipt),
       receipts,
     );
-    assert.deepEqual(
-      this.requests.at(-1)!.capabilities.checkedEditRoots,
-      ['fixture.txt'],
-    );
+    assert.equal(this.requests.at(-1)!.component, requester.owner);
+    assert.equal(this.requests.at(-1)!.activity, 'implementation');
   }
 
   /** Activate the selected criterion and activity through the public steward entry. */
