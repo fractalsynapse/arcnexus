@@ -10,6 +10,8 @@ const members = {
   a: { id: 'a', owns: ['src'], activities: { testing: { profile: 'test' } } },
 };
 
+const originalMembers = structuredClone(members);
+
 const rosterCases: {
   name: string;
   query: Parameters<typeof team.list>[1];
