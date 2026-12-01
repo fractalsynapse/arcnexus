@@ -266,3 +266,22 @@ test('VI-3: an unresolved required operation records a named hold and never acti
   assert.equal(fixture.requests.length, 0);
   assert.match(fixture.task.readFile(outcome.evidence[0]!).text, /Unknown operation: required/);
 });
+
+test('VI-3: a defined operation without a confined command records a named hold', async (t) => {
+  const fixture = new RecoveredAssessment(t);
+  t.mock.restoreAll();
+  const { capture } = fixture.task;
+  const required = { ...capture.operations.required!, command: undefined, tool: 'read' };
+  fixture.task.capture = { ...capture, operations: { ...capture.operations, required } };
+  const outcome = await fixture.run();
+  assert(outcome.kind === 'blocked', JSON.stringify(outcome));
+  assert.match(
+    outcome.reason,
+    /Required check required is unavailable: Unavailable confined operation/,
+  );
+  assert.equal(fixture.requests.length, 0);
+  assert.match(
+    fixture.task.readFile(outcome.evidence[0]!).text,
+    /Unavailable confined operation: required/,
+  );
+});
