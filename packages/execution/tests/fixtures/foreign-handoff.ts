@@ -169,7 +169,7 @@ export class ForeignHandoffScenario {
     }))
       this.write(`.arc/architecture/components/${id}.yaml`, {
         id,
-        owns,
+        owns: [...owns, ...(this.collision && id !== 'guidance' ? ['collision.txt'] : [])],
         purpose: `Maintain ${id}`,
         activities: {
           implementation,
