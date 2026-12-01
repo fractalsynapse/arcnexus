@@ -73,7 +73,10 @@ function workspaceAction(workspace: Workspace, path: string, back: (fallback: st
 
 function routedWorkspace(workspaces: readonly Workspace[], path: string) {
   const pathname = path.split('?')[0]!;
-  return workspaces.find((item) => item.path === pathname || item.match?.(pathname));
+  return (
+    workspaces.find((item) => item.alias?.(path)) ??
+    workspaces.find((item) => item.path === pathname || item.match?.(pathname))
+  );
 }
 
 function PreferenceError() {

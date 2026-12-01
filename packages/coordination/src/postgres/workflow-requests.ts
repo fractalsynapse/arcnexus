@@ -6,11 +6,11 @@ import type { RuntimeImage } from '../../../foundation/src/runtime-image.js';
 import type { Client } from 'pg';
 import type { ArchitectureContinuation } from '../architecture-continuation.js';
 import { readImportedTimeline } from './read-timeline.js';
+import { readRunLanes, workflowRequestStore as store } from './workflow-run-lanes.js';
 import type { ClaimedReceipt, WorkflowGate, WorkflowReceipt } from './workflow-receipt-types.js';
 
 export type { WorkflowGate, WorkflowReceipt } from './workflow-receipt-types.js';
 
-const store = 'arcnexus_coordination.workflow_requests';
 const awaitingStaging = `outcome->>'resume'='staging'
   OR outcome->'goals'->-1->'outcome'->>'resume'='staging' OR EXISTS (
   SELECT 1 FROM arcnexus_coordination.pending_staging AS effect
@@ -108,6 +108,11 @@ export class WorkflowRequests {
     return rows;
   }
 
+  /** Return only the instruction, live state and retained execution for each caller-owned Run. */
+  async runLanes(caller: Caller) {
+    return readRunLanes(this.database, caller.remote, caller.principal);
+  }
+
   /** Check whether an independent goal may be submitted alongside the current command. */
   async acceptsIndependentTask(caller: Caller) {
     const { rows } = await this.database.query<{ allowed: boolean }>(
@@ -152,7 +157,12 @@ export class WorkflowRequests {
   async readExecution(caller: Caller, execution: string) {
     const { rows } = await this.database.query<WorkflowReceipt>(
       `SELECT ${columns} FROM ${store}
-       WHERE project=$1 AND principal=$2 AND execution=$3 AND NOT documentation_only
+       WHERE project=$1 AND principal=$2 AND NOT documentation_only AND (
+         execution=$3 OR id IN (
+           SELECT child.request_id FROM arcnexus_coordination.runs child
+           WHERE child.project=$1 AND child.task_id=$3 AND child.parent_id IS NOT NULL
+         )
+       )
        ORDER BY ordinal DESC LIMIT 1`,
       [caller.remote, caller.principal, execution],
     );

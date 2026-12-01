@@ -233,3 +233,7 @@
 .arc-form-section-heading small {
   color: var(--muted);
 }
+
+.arc-workspace-link {
+  color: var(--link);
+}

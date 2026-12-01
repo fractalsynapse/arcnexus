@@ -9,6 +9,12 @@ export {
 
 export const executionResponseRoute = '/agent-response';
 export const executionFileRoute = '/file';
+export const executionFilesRoute = '/files';
+export const executionFilePaths = z.strictObject({
+  paths: z.array(z.string()),
+  changed: z.array(z.string()),
+});
+export type ExecutionFilePaths = z.infer<typeof executionFilePaths>;
 
 /** Identify the exact recorded result beneath the selected execution's resource. */
 export function executionResponsePath(detail: string, sequence: string) {
@@ -52,6 +58,14 @@ export const executionReference = z.strictObject({
   active: z.boolean(),
   startedAt: z.string().nullable(),
   updatedAt: z.string().nullable(),
+  task: z
+    .strictObject({
+      instruction: z.string(),
+      goalId: z.string().nullable(),
+      result: z.string().nullable(),
+    })
+    .nullable()
+    .optional(),
 });
 export type ExecutionReference = z.infer<typeof executionReference>;
 

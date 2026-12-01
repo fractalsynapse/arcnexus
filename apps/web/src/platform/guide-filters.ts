@@ -1,5 +1,10 @@
 import { Fragment, createElement as h } from 'react';
-import { CheckboxField, SelectField, TopicPicker } from '../../../../packages/ui/src/index.js';
+import {
+  CheckboxField,
+  SearchField,
+  SelectField,
+  TopicPicker,
+} from '../../../../packages/ui/src/index.js';
 import { type FileFamily } from './guide.js';
 
 export interface GuideFilter {
@@ -23,17 +28,12 @@ export function GuideFilters({ filter, topics, update, families }: FilterProps) 
     'div',
     { className: 'arc-guide-filters' },
     h(GuideSelects, { filter, update, families }),
-    h(
-      'label',
-      { className: 'arc-guide-search' },
-      'Search',
-      h('input', {
-        type: 'search',
-        value: filter.search,
-        placeholder: 'Search file name and content',
-        onChange: (event) => update({ ...filter, search: event.currentTarget.value }),
-      }),
-    ),
+    h(SearchField, {
+      label: 'Search',
+      value: filter.search,
+      placeholder: 'Search file name and content',
+      onChange: (search) => update({ ...filter, search }),
+    }),
     h(TopicPicker, {
       options: topics,
       selected: filter.topics,

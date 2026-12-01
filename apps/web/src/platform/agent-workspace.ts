@@ -1,8 +1,13 @@
-import { createElement as h, type ComponentType, type PropsWithChildren } from 'react';
+import {
+  createElement as h,
+  type ComponentType,
+  type PropsWithChildren,
+  type ReactNode,
+} from 'react';
 import type { Context } from 'cordis';
 import type { CommandContribution } from './command-catalog.js';
 import type { AgentRunSource } from './agent-run-source.js';
-import type { DisplayRegistration } from '../../../../packages/ui/src/index.js';
+import type { DisplayRegistration, Workspace } from '../../../../packages/ui/src/index.js';
 import type { FileWorkspaceOptions } from './guide.js';
 import { GuideDisplay } from './guide-display.js';
 import { fileWorkspace } from './file-workspaces.js';
@@ -17,6 +22,10 @@ interface AgentWorkspaceOptions<T> {
   source: AgentRunSource;
   outcome: ComponentType<ExecutionOutcomeProps<T>>;
   files?: FileWorkspaceOptions;
+  fileDisplay?: ReactNode;
+  eventIntro?: ReactNode;
+  route?: Omit<Workspace, 'path' | 'displays'>;
+  selector?: ComponentType;
   controls?: ComponentType;
   launch?: Omit<CommandContribution, 'timeline'>;
 }
@@ -29,11 +38,13 @@ export function agentWorkspace<T>(options: AgentWorkspaceOptions<T>) {
     async apply(context: Context) {
       const binding = context.webCommands;
       const { path } = source;
+      const { route, selector = ExecutionSelector } = options;
+      if (route) context.effect(() => context.ui.register({ ...route, path }));
       context.effect(() =>
         context.ui.registerWorkspaceFeature(path, {
           context: h(ExecutionHeadingContext, { controls: options.controls }),
           sections: [{ title: 'Context', content: h(ExecutionStartupContext) }],
-          titleAction: h(ExecutionSelector),
+          titleAction: h(selector),
           scope: ({ children }: PropsWithChildren) =>
             h(ExecutionScope, { binding, source }, children),
         }),
@@ -48,32 +59,31 @@ export function agentWorkspace<T>(options: AgentWorkspaceOptions<T>) {
   };
 }
 
-function workspaceDisplays<T>({
-  source,
-  outcome,
-  files,
-}: AgentWorkspaceOptions<T>): DisplayRegistration[] {
+function workspaceDisplays<T>(options: AgentWorkspaceOptions<T>): DisplayRegistration[] {
+  const { source, outcome, eventIntro } = options;
   const { actor } = source.label;
   return [
-    {
-      id: 'metrics',
-      label: actor + ' metrics',
-      content: h(ExecutionDisplay, { kind: 'metrics' }),
-    },
+    { id: 'metrics', label: actor + ' metrics', content: h(ExecutionDisplay, { kind: 'metrics' }) },
     {
       id: 'outcome',
       label: actor + ' outcome',
       content: h(ExecutionDisplay<T>, { kind: 'outcome', outcome }),
       defaultRegion: 1,
     },
-    ...(files
-      ? [{ id: 'files', label: 'Files', content: h(GuideDisplay, { workspace: files }) }]
-      : []),
+    ...workspaceFiles(options),
     {
       id: 'events',
       label: 'Event log',
-      content: h(EventDisplay),
+      content: h(EventDisplay, { intro: eventIntro }),
       defaultRegion: 1,
     },
   ];
+}
+
+function workspaceFiles({
+  files,
+  fileDisplay,
+}: Pick<AgentWorkspaceOptions<unknown>, 'files' | 'fileDisplay'>): DisplayRegistration[] {
+  const content = fileDisplay ?? (files && h(GuideDisplay, { workspace: files }));
+  return content ? [{ id: 'files', label: 'Files', content }] : [];
 }

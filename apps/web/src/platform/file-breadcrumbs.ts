@@ -1,4 +1,4 @@
-import { createElement as h } from 'react';
+import { createElement as h, type PropsWithChildren } from 'react';
 import {
   CommitLink,
   DialogButton,
@@ -15,16 +15,33 @@ export function FileBreadcrumbs() {
   const parent = route.workspace.run;
   const type = route.family.label.slice(0, -1);
   return h(
+    FileBreadcrumb,
+    { href: fileParentLink(route), parent: parent.label.title, current: type },
+    h(FileGitInformation, { type }),
+  );
+}
+
+export function FileBreadcrumb({
+  href,
+  parent,
+  current,
+  children,
+}: PropsWithChildren<{
+  href: string;
+  parent: string;
+  current: string;
+}>) {
+  return h(
     'div',
     { className: 'arc-file-breadcrumbs' },
     h(
       'nav',
       { 'aria-label': 'Breadcrumb' },
-      h(WorkspaceLink, { href: fileParentLink(route) }, parent.label.title),
+      h(WorkspaceLink, { href }, parent),
       h('span', { 'aria-hidden': true }, ' / '),
-      h('span', { 'aria-current': 'page' }, type),
+      h('span', { 'aria-current': 'page' }, current),
     ),
-    h(FileGitInformation, { type }),
+    children,
   );
 }
 

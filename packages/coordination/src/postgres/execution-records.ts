@@ -15,7 +15,8 @@ function capturedRevision(alias: string, phase: string) {
 
 const executions = `
   WITH captured AS (
-    SELECT DISTINCT ON (r.task_id) r.project, r.task_id AS execution, marker.revision
+    SELECT DISTINCT ON (r.task_id) r.project, r.task_id AS execution, marker.revision, r.goal,
+      e.content::jsonb#>>'{taskExecution,goalId}' AS goal_record
     FROM arcnexus_coordination.events e JOIN arcnexus_coordination.runs r
       ON r.project=e.project AND r.id=e.run
     CROSS JOIN LATERAL (
@@ -32,7 +33,13 @@ const executions = `
   )
   SELECT captured.execution, captured.revision, latest.id::text AS attempt, (latest.active = 1) AS active,
          LEAST(min(e.recorded_at), min(e.content::jsonb#>>'{invocation,startedAt}')) AS "startedAt",
-         max(e.recorded_at) AS "updatedAt"
+         max(e.recorded_at) AS "updatedAt",
+         CASE WHEN $4 = 'run' THEN jsonb_build_object(
+           'instruction', captured.goal,
+           'goalId', captured.goal_record,
+           'result', (array_agg(e.content::jsonb#>>'{outcome,kind}' ORDER BY e.id DESC)
+             FILTER (WHERE e.run = latest.id AND e.content::jsonb#>>'{outcome,kind}' IS NOT NULL))[1]
+         ) END AS task
   FROM captured JOIN latest ON latest.project=captured.project AND latest.task_id=captured.execution
   LEFT JOIN LATERAL (
     SELECT max(prior.run) AS run
@@ -56,7 +63,7 @@ const executions = `
     AND (previous.run IS NULL OR recorded.id>previous.run)
     AND recorded.id<=latest.id
   LEFT JOIN arcnexus_coordination.events e ON e.project=latest.project AND e.run=recorded.id
-  GROUP BY captured.execution,captured.revision,latest.project,latest.id,latest.active
+  GROUP BY captured.execution,captured.revision,captured.goal,captured.goal_record,latest.project,latest.id,latest.active
   ORDER BY "updatedAt" DESC NULLS LAST,(latest.project=$1) DESC,latest.id DESC
   LIMIT $3
 `;

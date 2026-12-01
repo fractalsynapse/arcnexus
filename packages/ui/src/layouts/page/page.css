@@ -18,9 +18,15 @@
   /* Match the visual gap after the inset settings icon. */
   margin-inline-start: 9px;
 }
+.arc-page-title-action:empty {
+  display: none;
+}
 .arc-page-title h1 {
   max-inline-size: 50%;
   overflow-wrap: break-word;
+}
+.arc-page-title:has(.arc-page-title-action:empty) h1 {
+  max-inline-size: 100%;
 }
 .arc-page-title-action > .arc-field {
   inline-size: 22rem;

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { humanQuestionDetails } from '../../architecture/src/browser.js';
 import { runtimeImageSchema } from '../../foundation/src/runtime-image.js';
 import { workflowReview } from '../../coordination/src/workflow-review.js';
+import { receiptState, workflowRunLane } from '../../coordination/src/workflow-run-lane.js';
 import { workflowRequest } from './request.js';
 
 export const workflowSelection = z.strictObject({ id: z.uuid() });
@@ -10,7 +11,7 @@ export const workflowReceipt = z.strictObject({
   request: workflowRequest,
   revision: z.string(),
   runtime: runtimeImageSchema.nullable().optional(),
-  state: z.enum(['queued', 'running', 'waiting', 'finished']),
+  state: receiptState,
   execution: z.string().nullable(),
   gate: z
     .strictObject({
@@ -52,3 +53,6 @@ export type CurrentWorkflow = z.output<typeof currentWorkflow>;
 export type Receipt = z.output<typeof workflowReceipt>;
 
 export const workflowReceipts = z.strictObject({ entries: z.array(workflowReceipt) });
+
+export const workflowRunLanes = z.strictObject({ entries: z.array(workflowRunLane) });
+export type { WorkflowRunLane } from '../../coordination/src/workflow-run-lane.js';

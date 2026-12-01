@@ -207,7 +207,7 @@ export class Workflow {
       if (signal.aborted) break;
       observer.progress({ phase: 'planning', message: `Round ${round.id} · ${goal.id}` });
       const scope = `round:${round.id}:${goal.id}`;
-      const input = { directory, goal: goal.body, scope, standing: true };
+      const input = { directory, goal: goal.body, scope, standing: true, goalRecord: goal.id };
       const retained = parent
         ? completedChild(parent, goal.body, scope, ['merged', 'satisfied'])
         : round.completed?.(goal, scope);

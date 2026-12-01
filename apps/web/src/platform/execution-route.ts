@@ -7,6 +7,8 @@ export function executionRoute(path: string, project?: string, execution?: strin
   } else {
     searchParams.delete('project');
     searchParams.delete('execution');
+    searchParams.delete('receipt');
+    searchParams.delete('goal');
   }
   const query = searchParams.toString();
   return query ? pathname + '?' + query : pathname;
@@ -17,6 +19,8 @@ export function executionAddress(location: string) {
   return {
     project: searchParams.get('project') ?? undefined,
     execution: searchParams.get('execution') ?? undefined,
+    receipt: searchParams.get('receipt') ?? undefined,
+    goal: searchParams.get('goal') ?? undefined,
   };
 }
 

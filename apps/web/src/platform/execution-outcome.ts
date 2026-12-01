@@ -28,7 +28,7 @@ export function deliveredRevision(value?: RecordedOutcome) {
 }
 
 const outcomes = {
-  blocked: { label: 'Waiting', state: 'pending' },
+  blocked: { label: 'Blocked', state: 'pending' },
   cancelled: { label: 'Cancelled', state: 'pending' },
   failed: { label: 'Execution failed', state: 'failed' },
   invalid: { label: 'Unable to run', state: 'failed' },
@@ -70,7 +70,10 @@ function outcomeStatus(
 ): { label: string; state: EvidenceItem['state'] } {
   if (kind === 'blocked' && progress?.staging?.state === 'failed')
     return { label: 'Staging verification failed', state: 'failed' };
-  if (active && kind !== 'blocked') return { label: 'In progress', state: 'active' };
+  if (active)
+    return kind === 'blocked'
+      ? { label: 'Waiting', state: 'pending' }
+      : { label: 'In progress', state: 'active' };
   if (kind === 'planned') return { label: planned, state: 'pending' };
   return (kind && outcomes[kind]) || { label: 'Recorded', state: 'pending' };
 }

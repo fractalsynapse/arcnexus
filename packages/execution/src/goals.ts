@@ -110,19 +110,23 @@ export function observeGoal(task: HostTask, signal: AbortSignal) {
   };
 }
 
+/** Verify an explicitly selected goal against the admitted revision before granting work. */
+export function requireCapturedGoal(capture: Capture, { goal, goalRecord, scope }: TaskInput) {
+  if (!goalRecord || scope?.startsWith('round:') || scope?.startsWith('refine:')) return;
+  if (!goalInventory(capture).some(({ id, body }) => id === goalRecord && body === goal))
+    throw new Error('The selected standing goal changed. Refresh its file and queue it again.');
+}
+
 /** Refresh a pending planning admission before any issue branch has been prepared. */
-export function recordAdmission(
-  journal: Journal,
-  config: HostConfig,
-  planning?: TaskInput['planning'],
-) {
+export function recordAdmission(journal: Journal, config: HostConfig, input: TaskInput) {
   if (!config.fresh) return;
+  const { planning } = input;
   const revision = config.capture.source.revision;
   if (!journal.retained) {
     journal.record({
       baseRevision: revision,
       ...(planning && { planningExecution: { revision } }),
-      ...(journal.parallelPublication && !journal.parent && { taskExecution: { revision } }),
+      ...runAdmission(journal, input, revision),
     });
     return;
   }
@@ -139,4 +143,10 @@ export function recordAdmission(
     plannerRefresh: revision,
     planningExecution: { revision },
   });
+}
+
+function runAdmission(journal: Journal, input: TaskInput, revision: string) {
+  if (input.planning || input.architecture || input.scope === 'refine') return {};
+  if (input.scope === 'task:inventory' || (journal.parent && !input.goalRecord)) return {};
+  return { taskExecution: { revision, ...(input.goalRecord && { goalId: input.goalRecord }) } };
 }

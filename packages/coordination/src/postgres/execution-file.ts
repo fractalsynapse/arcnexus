@@ -5,7 +5,11 @@ import { dataOperation, type DataScope } from '../../../data/src/index.js';
 import { textDigest } from '../../../foundation/src/index.js';
 import { z } from 'zod';
 import { executionDelivery } from '../execution-delivery.js';
-import { executionObservations, type ExecutionPhase } from '../execution-resources.js';
+import {
+  executionFilePaths,
+  executionObservations,
+  type ExecutionPhase,
+} from '../execution-resources.js';
 import { selectOutcomeFile, type OutcomeFileSelection } from '../outcome-file-selection.js';
 import { outcomeFile } from '../outcome-schema.js';
 import type { loadExecutionEvents } from './execution-events.js';
@@ -28,18 +32,46 @@ export function executionFileRead(
       execution: z.string(),
       file: z.string(),
       sequence: z.string().regex(/^\d+$/).optional(),
+      repository: z.literal('true').optional(),
     }),
     outcomeFile,
-    async (scope, { execution, file, sequence }) => {
+    async (scope, { execution, file, sequence, repository }) => {
       const { events, retained, task } = await load(scope, execution);
       const delivery = deliveryRevisions(events, execution, phase, task.revision);
       const selected = sequence
         ? selectOutcomeFile(events, sequence, file, retained)
         : deliveredFile(events, execution, phase, file, delivery.baseline);
-      if (!selected) throw new Error('File is unavailable in this execution result');
-      return fileContent(readers, scope, selected, delivery.head, task.revision);
+      if (selected) return fileContent(readers, scope, selected, delivery.head, task.revision);
+      if (repository && phase === 'run' && !sequence)
+        return capturedRepositoryFile(readers, scope, delivery.head ?? task.revision, file);
+      throw new Error('File is unavailable in this execution result');
     },
   );
+}
+
+/** List only tracked regular files and the retained changed paths for the selected Run. */
+export function executionFilesRead(load: Load, readers: ExecutionFileReaders) {
+  const input = z.strictObject({ execution: z.string(), repository: z.literal('true').optional() });
+  return dataOperation(input, executionFilePaths, async (scope, { execution, repository }) => {
+    const { events, task } = await load(scope, execution);
+    const { changedPaths: changed } = executionDelivery(events, execution, 'run', null);
+    if (!repository) return { paths: changed, changed };
+    const delivery = deliveryRevisions(events, execution, 'run', task.revision);
+    const source = await recordedSource(readers, scope, delivery.head ?? task.revision);
+    if (!source) throw new Error('The retained repository tree is unavailable.');
+    return { paths: [...new Set([...(source.files ?? []), ...changed])], changed };
+  });
+}
+
+async function capturedRepositoryFile(
+  readers: ExecutionFileReaders,
+  scope: DataScope,
+  revision: string,
+  path: string,
+) {
+  const source = await recordedSource(readers, scope, revision);
+  if (source?.files?.includes(path)) return textFile(path, source.read(path));
+  throw new Error('File is unavailable in this execution result');
 }
 
 function deliveredFile(
@@ -171,14 +203,18 @@ async function sourceText(
   revision: string,
   path: string,
 ) {
-  if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(revision))
-    throw new Error('Recorded file revision is invalid');
-  const source = await readers.source(scope, revision).catch((error: unknown) => {
-    if (!(error instanceof ProjectRevisionUnavailable)) throw error;
-  });
+  const source = await recordedSource(readers, scope, revision);
   if (!source) return;
   if (source.files?.includes(path)) return source.read(path);
   if (!source.paths.includes(path)) return null;
+}
+
+function recordedSource(readers: ExecutionFileReaders, scope: DataScope, revision: string) {
+  if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(revision))
+    throw new Error('Recorded file revision is invalid');
+  return readers.source(scope, revision).catch((error: unknown) => {
+    if (!(error instanceof ProjectRevisionUnavailable)) throw error;
+  });
 }
 
 function textFile(path: string, content: string | null, note?: string) {

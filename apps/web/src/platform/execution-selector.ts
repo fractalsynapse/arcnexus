@@ -7,16 +7,7 @@ import { labeledRuns } from './recorded-time.js';
 
 /** Choose a retained execution without fetching any of its details in the heading. */
 export function ExecutionSelector() {
-  const {
-    project,
-    entries = [],
-    selected,
-    source,
-    history,
-    label,
-    location,
-    missing,
-  } = useExecution();
+  const { project, entries = [], selected, source, history, label, missing } = useExecution();
   const { open } = useWorkspaceRoute();
   if (!project) return null;
   if (history.error) return h('small', { role: 'status' }, 'Run history unavailable');
@@ -24,8 +15,7 @@ export function ExecutionSelector() {
     label: label.title + ' run',
     value: selected ?? '',
     options: runOptions(entries, selected, missing),
-    onChange: (id) =>
-      open?.(executionRoute(location === '/' ? source.path : location, project.id, id)),
+    onChange: (id) => open?.(executionRoute(source.path, project.id, id)),
     hideLabel: true,
   });
 }

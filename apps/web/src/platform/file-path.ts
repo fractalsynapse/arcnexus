@@ -1,4 +1,4 @@
-import { createElement as h } from 'react';
+import { createElement as h, type PropsWithChildren } from 'react';
 import { WorkspaceLink } from '../../../../packages/ui/src/index.js';
 import { guideLink } from './guide.js';
 import { capturedVersion } from './file-revisions.js';
@@ -10,11 +10,19 @@ export function FilePath() {
   const { detail, revisions } = file;
   const path = detail.value?.entry.path;
   return h(
+    RepositoryFilePath,
+    { path },
+    h(LinkedFile, { file }),
+    revisions.captured.error && h('p', { role: 'alert' }, revisions.captured.error),
+  );
+}
+
+export function RepositoryFilePath({ path, children }: PropsWithChildren<{ path?: string }>) {
+  return h(
     'div',
     { className: 'arc-file-path-row' },
     path && h('code', { className: 'arc-file-path' }, path),
-    h(LinkedFile, { file }),
-    revisions.captured.error && h('p', { role: 'alert' }, revisions.captured.error),
+    children,
   );
 }
 

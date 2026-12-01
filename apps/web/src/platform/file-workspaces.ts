@@ -1,6 +1,6 @@
 import { createElement as h } from 'react';
 import type { Context } from 'cordis';
-import type { DisplayRegistration } from '../../../../packages/ui/src/index.js';
+import { filePanels } from './file-panels.js';
 import { FileBreadcrumbs } from './file-breadcrumbs.js';
 import { FileChanges } from './file-changes.js';
 import { FileContent } from './file-content.js';
@@ -57,13 +57,4 @@ function FileTitle({ label }: { label: string }) {
   return detail.value ? guideName(detail.value.entry) : label;
 }
 
-const fileDisplays = [
-  {
-    id: 'information',
-    label: 'File information',
-    content: h(FileInformation),
-    defaultRegion: 'top',
-  },
-  { id: 'content', label: 'Content', content: h(FileContent) },
-  { id: 'changes', label: 'Changes', content: h(FileChanges), defaultRegion: 1 },
-] satisfies DisplayRegistration[];
+const fileDisplays = filePanels(h(FileContent), h(FileChanges), h(FileInformation));

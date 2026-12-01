@@ -6,6 +6,7 @@ import { architectureResumeRoute } from '../../../packages/commands/src/browser.
 import {
   executionPhase,
   executionFileRoute,
+  executionFilesRoute,
   executionResource,
   executionResponseRoute,
   type ExecutionPhase,
@@ -29,7 +30,7 @@ const executionReads = [
     query: [],
   })),
   { suffix: executionResponseRoute, operation: 'agent-response', query: ['sequence'] },
-  { suffix: executionFileRoute, operation: 'file', query: ['file', 'sequence'] },
+  { suffix: executionFileRoute, operation: 'file', query: ['file', 'sequence', 'repository'] },
 ];
 
 export const routes: readonly Route[] = [
@@ -50,6 +51,7 @@ export const routes: readonly Route[] = [
   },
 
   { path: '/commands', resource: 'workflow-requests', operation: 'list', query: [] },
+  { path: '/commands/runs', resource: 'workflow-requests', operation: 'run-lanes', query: [] },
   {
     method: 'POST',
     path: '/commands',
@@ -152,6 +154,7 @@ function executionRoutes(phase: ExecutionPhase): Route[] {
   return [
     { path, resource, operation: 'list', query: [], stream: 'execution-changes', phase },
     { path: path + '/current', resource, operation: 'current', query: [] },
+    ...runFileRoutes(phase, detail, resource),
     ...executionReads.map(({ suffix, ...read }) => ({
       path: detail + suffix,
       resource,
@@ -172,6 +175,20 @@ function executionRoutes(phase: ExecutionPhase): Route[] {
       ...scoped,
     },
   ];
+}
+
+function runFileRoutes(phase: ExecutionPhase, detail: string, resource: string): Route[] {
+  return phase === 'run'
+    ? [
+        {
+          path: detail + executionFilesRoute,
+          resource,
+          operation: 'files',
+          parameter: 'execution',
+          query: ['repository'],
+        },
+      ]
+    : [];
 }
 
 function fileRoutes(resource: string): Route[] {
