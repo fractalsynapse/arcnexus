@@ -8,7 +8,7 @@ import { AdoptionFixture } from '../fixtures/architecture-adoption.js';
 
 export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
 
-test('an admitted request and its original authority observation survive approved adoption', async (t) => {
+test('adoption preserves the admitted request and authority observation', async (t) => {
   const fixture = new AdoptionFixture(t);
   fixture.controlAvailability(t);
   const { task } = fixture;
