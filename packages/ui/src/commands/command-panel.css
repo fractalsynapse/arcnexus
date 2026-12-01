@@ -140,6 +140,10 @@
   resize: vertical;
 }
 
+.arc-answer-prompt {
+  font-weight: 650;
+}
+
 .arc-answer-fields,
 .arc-answer-choices {
   display: grid;

@@ -1,4 +1,4 @@
-import { humanQuestionInput } from '../../architecture/src/human-question.js';
+import { humanQuestionInput } from '../../architecture/src/browser.js';
 import { createHash } from 'node:crypto';
 import {
   activityActor,

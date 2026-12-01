@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { humanQuestionInput } from './human-question.js';
+import { humanQuestionInput } from './browser.js';
 
 const string = { type: 'string' } as const;
 const nullable = { type: ['string', 'null'] } as const;

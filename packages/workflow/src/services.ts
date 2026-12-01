@@ -1,4 +1,4 @@
-import type { HumanQuestionDetails } from '../../architecture/src/human-question.js';
+import type { HumanQuestionDetails } from '../../architecture/src/browser.js';
 import type { ArchitectureDraft } from '../../architecture/src/file-draft.js';
 import type { HoldContext } from '../../execution/src/index.js';
 import type { RoundCount } from './round-count.js';

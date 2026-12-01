@@ -1,4 +1,4 @@
-import { humanQuestionPrompt } from '../../../packages/architecture/src/human-question.js';
+import { humanQuestionPrompt } from '../../../packages/architecture/src/browser.js';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {

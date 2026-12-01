@@ -1,4 +1,4 @@
-import { humanQuestionInput, humanQuestionPrompt } from '../../architecture/src/human-question.js';
+import { humanQuestionInput, humanQuestionPrompt } from '../../architecture/src/browser.js';
 import type { ActivitySelection, TaskContext } from '../../architecture/src/index.js';
 import { ClarificationRequired, type TaskQuestion } from '../../workflow/src/index.js';
 import { reviewLabel } from '../../coordination/src/workflow-review.js';

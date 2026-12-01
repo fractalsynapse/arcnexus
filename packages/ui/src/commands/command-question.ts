@@ -1,5 +1,5 @@
 import { createElement as h, type ReactNode, type SubmitEvent } from 'react';
-import type { HumanQuestionDetails } from '../../../architecture/src/human-question.js';
+import type { HumanQuestionDetails } from '../../../architecture/src/browser.js';
 import {
   QuestionAnswerFields,
   questionAnswer,
@@ -61,7 +61,11 @@ function AnswerForm({
   return h(
     'form',
     { className: 'arc-answer-form', onSubmit: complete },
-    h(MarkdownView, { content: question, message: true }),
+    h(
+      'div',
+      { className: 'arc-answer-prompt' },
+      h(MarkdownView, { content: question, message: true }),
+    ),
     details?.context && h(MarkdownView, { content: details.context, message: true }),
     h(QuestionAnswerFields, { choices, draft: draft.value, update: draft.update }),
     h(Button, { type: 'submit', disabled: pending || !answer.trim() }, 'Send answer'),

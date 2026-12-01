@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { humanQuestionDetails } from '../../architecture/src/human-question.js';
+import { humanQuestionDetails } from '../../architecture/src/browser.js';
 import { runtimeImageSchema } from '../../foundation/src/runtime-image.js';
 import { workflowReview } from '../../coordination/src/workflow-review.js';
 import { workflowRequest } from './request.js';

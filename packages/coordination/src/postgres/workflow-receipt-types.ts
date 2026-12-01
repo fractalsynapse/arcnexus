@@ -1,4 +1,4 @@
-import type { HumanQuestionDetails } from '../../../architecture/src/human-question.js';
+import type { HumanQuestionDetails } from '../../../architecture/src/browser.js';
 import type { RuntimeImage } from '../../../foundation/src/runtime-image.js';
 import type { ArchitectureContinuation } from '../architecture-continuation.js';
 import type { WorkflowReview } from '../workflow-review.js';
