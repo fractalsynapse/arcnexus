@@ -488,3 +488,10 @@ export {
   githubAppStagingToken,
 } from './github-app-read.js';
 export * from './staging-publisher.js';
+
+export {
+  gitRepositoryPlugin,
+  type GitPublication,
+  type GitPublicationResult,
+  type GitRepositoryBinding,
+} from './git-repository.js';

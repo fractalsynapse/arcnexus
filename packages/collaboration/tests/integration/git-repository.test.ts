@@ -1,0 +1,190 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test, { type TestContext } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { Context } from 'cordis';
+import { gitRepositoryPlugin, type GitPublication } from '../../src/index.js';
+
+export const suite = { owner: 'collaboration', level: 'integration', tags: ['git'] } as const;
+
+test('a Git lease advances only the exact reviewed baseline and preserves the winner', async (t) => {
+  const fixture = await GitPublicationFixture.create(t, 'push');
+  const first = fixture.intent('first');
+  const second = fixture.intent('second');
+  assert.deepEqual(await fixture.publish(first), { kind: 'published', commit: first.landing });
+  assert.deepEqual(await fixture.publish(second), {
+    kind: 'stale',
+    branch: 'staging',
+    observed: first.landing,
+  });
+  assert.equal(fixture.head('staging'), first.landing);
+});
+
+test('competing Git publications cannot both update the same reviewed base', async (t) => {
+  const fixture = await GitPublicationFixture.create(t, 'push');
+  const first = fixture.intent('first contender');
+  const second = fixture.intent('second contender');
+  const results = await Promise.all([fixture.publish(first), fixture.publish(second)]);
+  const landed = results.filter((result) => result.kind === 'published');
+  assert.equal(landed.length, 1);
+  assert.equal(landed[0]!.commit, fixture.head('staging'));
+  assert.equal(results.find((result) => result.kind !== 'published')?.kind, 'stale');
+});
+
+for (const kind of ['bare', 'push'] as const) {
+  test(`a symbolic staging reference cannot redirect a ${kind} update to main`, async (t) => {
+    const fixture = await GitPublicationFixture.create(t, kind);
+    const intent = fixture.intent('candidate');
+    fixture.aliasStagingToMain();
+    assert.equal((await fixture.publish(intent)).kind, 'refused');
+    assert.equal(fixture.head('main'), intent.expectedTarget);
+  });
+}
+
+test('a bare Git transaction refuses a moved contributor branch and can land its authorized successor', async (t) => {
+  const fixture = await GitPublicationFixture.create(t, 'bare');
+  const intent = fixture.intent('contribution');
+  const contributor = { remote: intent.remote, branch: 'contributor' };
+  const advanced = fixture.intent('advance', intent.reviewedSource);
+  fixture.install(contributor.branch, advanced.reviewedSource);
+  assert.deepEqual(await fixture.publish({ ...intent, contributor }), {
+    kind: 'stale',
+    branch: contributor.branch,
+    observed: advanced.reviewedSource,
+  });
+  assert.equal(fixture.head('staging'), intent.expectedTarget);
+  const accepted = { ...advanced, contributor };
+  assert.deepEqual(await fixture.publish(accepted), {
+    kind: 'published',
+    commit: accepted.landing,
+  });
+});
+
+test('a push-only binding refuses an imported source guard before moving staging', async (t) => {
+  const fixture = await GitPublicationFixture.create(t, 'push');
+  const intent = fixture.intent('no source guard');
+  fixture.install('contributor', intent.reviewedSource);
+  const result = await fixture.publish({
+    ...intent,
+    contributor: { remote: intent.remote, branch: 'contributor' },
+  });
+  assert.equal(result.kind, 'refused');
+  assert.equal(fixture.head('staging'), intent.expectedTarget);
+});
+
+test('wrong targets and mismatched landing trees or parents never reach the Git effect', async (t) => {
+  const fixture = await GitPublicationFixture.create(t, 'push');
+  const intent = fixture.intent('reviewed');
+  const different = fixture.intent('different', intent.reviewedSource);
+  for (const invalid of [
+    { ...intent, target: 'main' },
+    { ...intent, remote: 'https://example.invalid/foreign.git' },
+    { ...intent, landing: different.landing },
+    { ...intent, expectedTarget: different.reviewedSource },
+  ]) {
+    assert.equal((await fixture.publish(invalid)).kind, 'refused');
+  }
+  assert.equal(fixture.head('staging'), intent.expectedTarget);
+});
+
+/** Use independent Git object and ref stores to exercise the same public Cordis service as the Host. */
+class GitPublicationFixture {
+  private readonly directory: string;
+  private readonly bare: string;
+  private readonly remote: string;
+  private readonly base: string;
+  private readonly context = new Context();
+
+  /** Make two repositories and seed the bare destination with the reviewed base. */
+  constructor(t: TestContext) {
+    const root = mkdtempSync(join(tmpdir(), 'arc-git-publication-'));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    this.directory = join(root, 'work');
+    this.bare = join(root, 'remote.git');
+    git(root, ['init', '--quiet', this.directory]);
+    git(root, ['init', '--bare', '--quiet', this.bare]);
+    this.remote = pathToFileURL(this.bare).href;
+    git(this.directory, ['remote', 'add', 'origin', this.remote]);
+    this.base = this.commit(this.tree('baseline'));
+    this.install('staging', this.base);
+    this.install('main', this.base);
+  }
+
+  /** Mount an explicitly chosen repository transport without tracking or review plugins. */
+  static async create(t: TestContext, kind: 'push' | 'bare') {
+    const fixture = new GitPublicationFixture(t);
+    const policy = { remote: fixture.remote, staging: 'staging', protectedBranch: 'main' };
+    await fixture.context.use(
+      gitRepositoryPlugin(
+        kind === 'bare'
+          ? { ...policy, kind, directory: fixture.bare }
+          : { ...policy, kind, directBranches: true },
+      ),
+    );
+    return fixture;
+  }
+
+  /** Create distinct source and landing commits over the same reviewed tree. */
+  intent(content: string, sourceParent = this.base): GitPublication {
+    const tree = this.tree(content);
+    return {
+      remote: this.remote,
+      target: 'staging',
+      expectedTarget: this.base,
+      reviewedSource: this.commit(tree, sourceParent),
+      tree,
+      landing: this.commit(tree, this.base, 'Published candidate'),
+    };
+  }
+
+  /** Read the authoritative remote ref directly for independent verification. */
+  head(branch: string) {
+    return git(this.bare, ['rev-parse', 'refs/heads/' + branch]);
+  }
+
+  /** Simulate a contributor advancing a writable branch outside ArcNexus. */
+  install(branch: string, commit: string) {
+    git(this.directory, ['push', '--quiet', this.remote, commit + ':refs/heads/' + branch]);
+  }
+
+  /** Model a repository that aliases the staging name to a protected branch. */
+  aliasStagingToMain() {
+    git(this.bare, ['symbolic-ref', 'refs/heads/staging', 'refs/heads/main']);
+  }
+
+  /** Execute a scoped operation through the resolved Cordis service. */
+  publish(intent: GitPublication) {
+    return this.context.gitRepository.publish(this.directory, intent, new AbortController().signal);
+  }
+
+  /** Create a synthetic Git tree without writing source files. */
+  private tree(content: string) {
+    const blob = git(this.directory, ['hash-object', '-w', '--stdin'], content);
+    return git(this.directory, ['mktree'], '100644 blob ' + blob + '\tfixture\n');
+  }
+
+  /** Create one synthetic commit with a specific parent and message. */
+  private commit(tree: string, parent?: string, message = 'Fixture source') {
+    return git(this.directory, ['commit-tree', tree, ...(parent ? ['-p', parent] : [])], message);
+  }
+}
+
+function git(cwd: string, args: string[], input?: string) {
+  return execFileSync('/usr/bin/git', args, {
+    cwd,
+    input,
+    encoding: 'utf8',
+    env: {
+      PATH: '/usr/bin:/bin',
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_AUTHOR_NAME: 'Fixture',
+      GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
+      GIT_COMMITTER_NAME: 'Fixture',
+      GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
+    },
+  }).trim();
+}

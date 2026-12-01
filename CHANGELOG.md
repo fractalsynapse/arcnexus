@@ -4,6 +4,8 @@
 
 ### Added
 
+- Add conditional Git staging updates with a same-transaction contributor check on bare repositories (#774).
+
 - Configure a provider-wide rolling Host worker pool with a default of three across assigned projects (#774).
 
 - Add a managed Codex App Server binding with one device-code sign-in and receipt-scoped worker and tool transport (#774).
