@@ -268,6 +268,31 @@ export class ForeignHandoffScenario {
     assert(!result.isError, JSON.stringify(result));
   }
 
+  /** Refuse foreign writes before and after supplier work without losing bytes or receipts. */
+  private async refuseForeign(client: Client) {
+    const path = join(this.workspace, 'other.txt');
+    const before = git(this.workspace, 'status', '--porcelain');
+    const receipts = this.task.observations<any>().filter(({ editReceipt }) => editReceipt);
+    const supplied = this.mode === 'resume';
+    const result = await client.callTool({
+      name: 'checked-edit',
+      arguments: { path: 'other.txt', expected: null, content: 'Unauthorized caller write' },
+    });
+    assert(result.isError, JSON.stringify(result));
+    assert.match(JSON.stringify(result.content), /captured owners: other/);
+    assert.equal(git(this.workspace, 'status', '--porcelain'), before);
+    if (supplied) assert.equal(readFileSync(path, 'utf8'), 'Migrated foreign consumer\n');
+    else assert.throws(() => readFileSync(path), /ENOENT/);
+    assert.deepEqual(
+      this.task.observations<any>().filter(({ editReceipt }) => editReceipt),
+      receipts,
+    );
+    assert.deepEqual(
+      this.requests.at(-1)!.capabilities.checkedEditRoots,
+      ['fixture.txt'],
+    );
+  }
+
   /** Activate the selected criterion and activity through the public steward entry. */
   run(selected = requester, activity: 'implementation' | 'review' = 'implementation') {
     return steward(new Agent(this.architecture), this.task, selected, activity, this.signal);
