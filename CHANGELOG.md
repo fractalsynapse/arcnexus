@@ -6,6 +6,8 @@
 
 - Keep active tasks and goals visible in Run while filtering history, and reuse the shared agent timeline and captured file displays for each execution. Frame empty lanes, reveal complete task instructions and goal names on hover, and hide the launch button for active goals. Fold completed Run activities while keeping sections the reader opens, and distinguish a blocked run from an open question (#777).
 
+- Show suggested answers and a write-in option for agent questions, with the decision separated from supporting context (#783).
+
 - Connect trusted bare Git projects with ArcNexus work and review records, and route standalone publishing commands through the same hosted coordinator (#774).
 
 - Add conditional Git staging updates, exact landing recovery after an uncertain write, and a same-transaction contributor check on bare repositories (#774).

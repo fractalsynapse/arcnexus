@@ -107,6 +107,7 @@ class RequestObserver implements TaskObserver {
     const gate = {
       id: textDigest(JSON.stringify([source.scope, source.question])),
       question: source.question,
+      ...(source.details && { details: source.details }),
       ...(source.review && { review: source.review }),
     };
     if (!this.used && this.saved.gate?.id === gate.id && this.saved.reply !== null) {

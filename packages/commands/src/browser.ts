@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { humanQuestionDetails } from '../../architecture/src/browser.js';
 import { runtimeImageSchema } from '../../foundation/src/runtime-image.js';
 import { workflowReview } from '../../coordination/src/workflow-review.js';
 import { receiptState, workflowRunLane } from '../../coordination/src/workflow-run-lane.js';
@@ -13,7 +14,12 @@ export const workflowReceipt = z.strictObject({
   state: receiptState,
   execution: z.string().nullable(),
   gate: z
-    .strictObject({ id: z.string(), question: z.string(), review: workflowReview.optional() })
+    .strictObject({
+      id: z.string(),
+      question: z.string(),
+      details: humanQuestionDetails.optional(),
+      review: workflowReview.optional(),
+    })
     .nullable(),
   outcome: z.unknown(),
   version: z.string().regex(/^\d+$/).optional(),

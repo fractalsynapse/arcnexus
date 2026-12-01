@@ -1,3 +1,4 @@
+import { humanQuestionInput, humanQuestionPrompt } from '../../architecture/src/browser.js';
 import type { ActivitySelection, TaskContext } from '../../architecture/src/index.js';
 import { ClarificationRequired, type TaskQuestion } from '../../workflow/src/index.js';
 import { reviewLabel } from '../../coordination/src/workflow-review.js';
@@ -41,17 +42,17 @@ export class Clarifications {
         if (gate.answer === undefined) answers.set(question, await this.ask(gate, options));
       const reply = await invoke(withClarifications(data, [...answers.values()]));
       this.signal.throwIfAborted();
-      const question = requestedQuestion(reply);
-      if (question === undefined) return reply;
-      if (answers.has(question))
-        throw new InvalidCodexResponse(`Clarification already answered: ${question}`);
-      const clarification = this.openQuestion({ scope, question, review: options.review });
+      const requested = requestedQuestion(reply);
+      if (!requested) return reply;
+      if (answers.has(requested.question))
+        throw new InvalidCodexResponse(`Clarification already answered: ${requested.question}`);
+      const clarification = this.openQuestion({ scope, ...requested, review: options.review });
       this.task.note({
         clarification,
         actor: this.selection,
         ...verificationContext(this.task, this.selection, data),
       });
-      answers.set(question, clarification);
+      answers.set(requested.question, clarification);
     }
   }
 
@@ -120,13 +121,19 @@ export class Clarifications {
 
   /** Ask again on invalid input without recording it as a decision. */
   private async requestAnswer(gate: Clarification, { accepts, prompt: display }: ReviewOptions) {
-    const { question, scope, review } = gate;
-    let prompt = display ?? question;
+    const { question, scope, review, details } = gate;
+    const original = display ?? humanQuestionPrompt(question, details);
+    let prompt = original;
     while (true) {
-      const answer = await this.task.ask?.(prompt, this.signal, { question, scope, review });
+      const answer = await this.task.ask?.(prompt, this.signal, {
+        question,
+        scope,
+        review,
+        ...(details && { details }),
+      });
       this.signal.throwIfAborted();
       if (!answer?.trim() || !accepts || accepts(answer)) return answer;
-      prompt = `Invalid review response. Follow the review instructions.\n\n${display ?? question}`;
+      prompt = `Invalid review response. Follow the review instructions.\n\n${original}`;
     }
   }
 }
@@ -134,7 +141,11 @@ export class Clarifications {
 /** Give the resumed actor both the answer and the reviewable host reference. */
 function withClarifications(data: Assignment, gates: readonly Clarification[]): Assignment {
   if (!gates.length) return data;
-  const clarifications = gates.map(({ question, answer }) => ({ question, answer }));
+  const clarifications = gates.map(({ question, answer, details }) => ({
+    question,
+    answer,
+    ...(details && { details }),
+  }));
   const refs = gates.flatMap(({ evidence }) => (evidence ? [evidence] : []));
   return {
     ...data,
@@ -154,9 +165,14 @@ function assignmentFields(assignment: unknown) {
 function requestedQuestion(reply: unknown) {
   if (!reply || typeof reply !== 'object' || !('kind' in reply) || reply.kind !== 'question')
     return;
-  if (!('question' in reply) || typeof reply.question !== 'string' || !reply.question.trim())
-    throw new InvalidCodexResponse('question: expected a nonempty human question');
-  return reply.question;
+  const { question, details } = reply as Record<string, unknown>;
+  const parsed = humanQuestionInput.safeParse({
+    question,
+    ...(details !== undefined && { details }),
+  });
+  if (!parsed.success)
+    throw new InvalidCodexResponse('question: expected valid question text and optional details');
+  return parsed.data;
 }
 
 /** Author the stable scope of host-owned approval gates independently of model-provided questions. */

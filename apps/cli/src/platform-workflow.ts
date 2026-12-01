@@ -1,3 +1,4 @@
+import { humanQuestionPrompt } from '../../../packages/architecture/src/browser.js';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
@@ -61,7 +62,11 @@ function printReceipt(receipt: Receipt, json: boolean, live = false) {
     console.log(receipt.id + ' · ' + receipt.state);
     if (receipt.execution) console.log('Execution ' + receipt.execution);
     if (receipt.state === 'waiting' && receipt.gate)
-      console.log(receipt.gate.question + '\nGate ' + receipt.gate.id);
+      console.log(
+        humanQuestionPrompt(receipt.gate.question, receipt.gate.details) +
+          '\nGate ' +
+          receipt.gate.id,
+      );
     if (receipt.outcome) console.log(JSON.stringify(receipt.outcome, null, 2));
   }
 }
@@ -167,7 +172,8 @@ async function finishReceipt(initial: Receipt, json: boolean, signal: AbortSigna
     }
     printReceipt(current, json, true);
     if (current.state === 'waiting' && current.gate) {
-      const reply = await ask(current.gate.question, signal);
+      const { question, details } = current.gate;
+      const reply = await ask(humanQuestionPrompt(question, details), signal);
       if (reply === undefined) {
         process.exitCode = 1;
         return;

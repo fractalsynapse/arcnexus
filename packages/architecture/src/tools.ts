@@ -1,8 +1,15 @@
+import { z } from 'zod';
+import { humanQuestionInput } from './browser.js';
+
 const string = { type: 'string' } as const;
 const nullable = { type: ['string', 'null'] } as const;
 
 /** Keep the advertised and enforced tool shapes at one source. */
-function tool(description: string, properties: Record<string, object>, required: string[] = []) {
+function tool(
+  description: string,
+  properties: Record<string, object | boolean>,
+  required: string[] = [],
+) {
   return {
     description,
     inputSchema: { type: 'object' as const, properties, required, additionalProperties: false },
@@ -47,8 +54,8 @@ const definitions = {
     ['id'],
   ),
   question: tool(
-    'Open a human clarification gate. End the current response after the request is recorded. The host resumes this activity with the recorded answer.',
-    { question: string },
+    'Open a human clarification gate. Ask one plain-language question that states the decision. Put essential background in details.context and give distinct actionable responses in details.choices when the decision has clear options. The operator can write in another answer. Keep diagnostics and long receipts in evidence. End the current response once the request is recorded.',
+    z.toJSONSchema(humanQuestionInput).properties!,
     ['question'],
   ),
   research: tool(
