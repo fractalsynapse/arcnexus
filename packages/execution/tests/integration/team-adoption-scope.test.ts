@@ -59,38 +59,68 @@ async function exerciseBoundary(f: AdoptionFixture) {
     worktree: task.worktree,
   };
   let retained: unknown;
-  await agent.activate({ capture: original, selection, task: input }, async (view) => {
-    retained = await originalEdits(f, view, input);
-  }, signal);
-  const history = structuredClone(task.observations<any>().filter((e) => e.editIntent || e.editReceipt || e.nativeStarted));
+  await agent.activate(
+    { capture: original, selection, task: input },
+    async (view) => {
+      retained = await originalEdits(f, view, input);
+    },
+    signal,
+  );
+  const history = structuredClone(authorityHistory(f));
   assert.equal(await refreshArchitecture(task, f.proposal.id, signal), true);
   assert.notEqual(task.capture.source.revision, original.source.revision);
   assert.equal(task.config.capture, original);
-  assert.deepEqual(task.observations<any>().filter((e) => e.editIntent || e.editReceipt || e.nativeStarted), history);
-  await agent.activate({ capture: task.capture, selection, task: input }, async (view) => {
-    const tools = new ActivationTools(task, selection, input, signal);
-    const observation = new NativeObservation(task, view, input);
-    tools.activation = observation.activation;
-    const receipt = await tools.invoke(edit, { path: 'adopted/new.txt', expected: null, content: 'Adopted scope' });
-    assert(receipt);
-    assert.equal(readFileSync(join(f.workspace, 'adopted/new.txt'), 'utf8'), 'Adopted scope');
-  }, signal);
+  assert.deepEqual(authorityHistory(f), history);
+  await adoptedEdits(f, input);
   assertHistoricalAuthority(f, history, retained);
+}
+
+/** Read the complete historical authority observations without candidate attribution. */
+function authorityHistory(f: AdoptionFixture) {
+  return f.task.observations<any>().filter((e) => e.editIntent || e.editReceipt || e.nativeStarted);
+}
+
+/** Admit a later activation using adopted authority and observe the newly writable path. */
+async function adoptedEdits(f: AdoptionFixture, input: TaskContext) {
+  const { task } = f;
+  const selection = { component: 'service', activity: 'implementation' };
+  await new Agent(f.architecture).activate(
+    { capture: task.capture, selection, task: input },
+    async (view) => {
+      const tools = new ActivationTools(task, selection, input, signal);
+      const observation = new NativeObservation(task, view, input);
+      tools.activation = observation.activation;
+      const receipt = await tools.invoke(edit, {
+        path: 'adopted/new.txt',
+        expected: null,
+        content: 'Adopted scope',
+      });
+      assert(receipt);
+      assert.equal(readFileSync(join(f.workspace, 'adopted/new.txt'), 'utf8'), 'Adopted scope');
+    },
+    signal,
+  );
 }
 
 /** Exercise checked authorization after source application while the active capture is still original. */
 async function originalEdits(f: AdoptionFixture, view: AgentInspection, input: TaskContext) {
   const observation = new NativeObservation(f.task, view, input);
-  const tools = new ActivationTools(f.task, { component: view.component, activity: view.activity }, input, signal);
+  const tools = new ActivationTools(
+    f.task,
+    { component: view.component, activity: view.activity },
+    input,
+    signal,
+  );
   tools.activation = observation.activation;
-  const receipt = await tools.invoke(edit, { path: 'src/retained.txt', expected: null, content: 'Original authority' });
+  const proposal = { path: 'src/retained.txt', expected: null, content: 'Original authority' };
+  const receipt = await tools.invoke(edit, proposal);
   await assert.rejects(
     tools.invoke(edit, { path: 'adopted/new.txt', expected: null, content: 'Premature authority' }),
     /captured owners: none/,
   );
   assert.equal(existsSync(join(f.workspace, 'adopted/new.txt')), false);
   assert.equal(readFileSync(join(f.workspace, 'src/retained.txt'), 'utf8'), 'Original authority');
-  assert.deepEqual(await tools.invoke(edit, { path: 'src/retained.txt', expected: null, content: 'Original authority' }), receipt);
+  assert.deepEqual(await tools.invoke(edit, proposal), receipt);
   return receipt;
 }
 
@@ -104,9 +134,22 @@ function assertHistoricalAuthority(f: AdoptionFixture, history: any[], receipt: 
   assert.equal(original.nativeActivation, start.activation);
   assert.equal(start.revision, original.authority);
   assert.equal(original.owner, 'service');
-  assert.deepEqual(events.find((e) => e.editReceipt?.id === (receipt as { id: string }).id)?.editReceipt, receipt);
+  assert.deepEqual(
+    events.find((e) => e.editReceipt?.id === (receipt as { id: string }).id)?.editReceipt,
+    receipt,
+  );
   assert.deepEqual(events.filter((e) => e.editIntent).at(0), original);
   assert.equal(events.filter((e) => e.editIntent).at(-1).authority, f.task.capture.source.revision);
-  assert.notEqual(events.filter((e) => e.editIntent).at(-1).nativeActivation, original.nativeActivation);
-  console.log(JSON.stringify({ criterion: 'adoption-scope-stability', history, receipt, adopted: f.task.capture.source.revision }));
+  assert.notEqual(
+    events.filter((e) => e.editIntent).at(-1).nativeActivation,
+    original.nativeActivation,
+  );
+  console.log(
+    JSON.stringify({
+      criterion: 'adoption-scope-stability',
+      history,
+      receipt,
+      adopted: f.task.capture.source.revision,
+    }),
+  );
 }
