@@ -2,6 +2,7 @@ import { roundCount, type RoundCount } from './round-count.js';
 import type { Context } from 'cordis';
 import { interruptedRun, stopped } from './services.js';
 import type {
+  GoalRound,
   RoundOutcome,
   TaskInput,
   TaskObserver,
@@ -11,6 +12,7 @@ import type {
 } from './services.js';
 import { TaskRun } from './task-run.js';
 import { ArchitectRun } from './architect-run.js';
+import { completedChild } from './child-outcome.js';
 import { RefinementRun } from './refinement-run.js';
 import type { RunObserver } from './observer.js';
 import type { ArchitectureDraft } from '../../architecture/src/file-draft.js';
@@ -172,17 +174,44 @@ export class Workflow {
     observer: TaskObserver,
     signal: AbortSignal,
   ): Promise<RoundOutcome> {
-    observer = (await import('./observer.js')).RunObserver.for(observer);
+    const reporting = (await import('./observer.js')).RunObserver.for(observer);
     const round = this.services?.execution.round?.(directory);
     if (!round) throw new Error('Standing goal rounds are unavailable');
+    if (!round.receiptScoped) return this.runInventory(round, directory, reporting, signal);
+    let result: RoundOutcome | undefined;
+    const input = {
+      directory,
+      goal: `Standing goal round ${round.id}`,
+      scope: 'task:inventory',
+      standing: true,
+    };
+    const root = await this.invoke(input, reporting, signal, async (session, writer) => {
+      result = await this.runInventory(round, directory, reporting, writer, session);
+      return inventoryOutcome(result, session, writer);
+    });
+    if (!result)
+      throw new Error('reason' in root ? root.reason : 'The inventory root was not admitted');
+    return result;
+  }
+
+  /** Retain each goal under the hosted receipt root and reuse already completed children. */
+  private async runInventory(
+    round: GoalRound,
+    directory: string,
+    observer: TaskObserver,
+    signal: AbortSignal,
+    parent?: TaskSession,
+  ): Promise<RoundOutcome> {
     const goals: RoundOutcome['goals'][number][] = [];
     for (const goal of round.goals) {
       if (signal.aborted) break;
       observer.progress({ phase: 'planning', message: `Round ${round.id} · ${goal.id}` });
       const scope = `round:${round.id}:${goal.id}`;
-      const outcome =
-        round.completed?.(goal, scope) ??
-        (await this.run({ directory, goal: goal.body, scope, standing: true }, observer, signal));
+      const input = { directory, goal: goal.body, scope, standing: true };
+      const retained = parent
+        ? completedChild(parent, goal.body, scope, ['merged', 'satisfied'])
+        : round.completed?.(goal, scope);
+      const outcome = retained ?? (await this.run(input, observer, signal, parent));
       goals.push({ id: goal.id, outcome });
       if (outcome.kind !== 'merged' && outcome.kind !== 'satisfied') break;
     }
@@ -207,6 +236,21 @@ export class Workflow {
       return stopped('failed', `Task workspace cleanup failed: ${message}`, outcome.evidence);
     }
   }
+}
+
+function inventoryOutcome(
+  round: RoundOutcome,
+  session: TaskSession,
+  signal: AbortSignal,
+): TaskOutcome {
+  if (signal.aborted) return stopped('cancelled', 'Goal inventory was cancelled');
+  if (!round.completed) return round.goals.at(-1)!.outcome;
+  return {
+    kind: 'satisfied',
+    commit: session.capture.source.revision,
+    summary: 'Standing goal round completed',
+    evidence: [],
+  };
 }
 
 /** Mount the same Workflow service for the CLI and other adapters. */

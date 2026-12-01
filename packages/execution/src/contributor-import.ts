@@ -1,3 +1,4 @@
+import { taskRepository, taskReview } from './repository.js';
 import { AgentActivityHold } from '../../agent/src/index.js';
 import { Architecture, type Capture } from '../../architecture/src/index.js';
 import type { ContributorPull } from '../../collaboration/src/index.js';
@@ -79,7 +80,7 @@ export async function prepareContributor(task: HostTask, signal: AbortSignal) {
 async function observeImport(task: HostTask, selection: Selection, signal: AbortSignal) {
   if (!task.journal.parallelPublication || !selection.principal)
     throw new Error('Requires an authenticated maintainer and a protected Host receipt');
-  const provider = task.provider(signal);
+  const provider = taskReview(task, signal);
   const { base, ...pull } = await provider.contributorPullRequest(selection.pr, task.config.base);
   if (pull.head !== selection.head)
     throw new Error('Authorize the new contributor head before retrying');
@@ -123,7 +124,7 @@ async function retainHead(task: HostTask, head: string, signal: AbortSignal) {
   try {
     git(task.capture.source.root, 'cat-file', '-e', head + '^{commit}');
   } catch {
-    await task.provider(signal).retainRevision(task.capture.source.root, head);
+    await taskRepository(task, signal).retainRevision(task.capture.source.root, head);
   }
 }
 

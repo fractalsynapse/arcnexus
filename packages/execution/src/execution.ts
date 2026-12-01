@@ -1,5 +1,5 @@
 import type { RuntimeImage } from '../../foundation/src/runtime-image.js';
-import type { GitHubCredential } from '../../collaboration/src/index.js';
+import type { GitHubCredential, WorkCheckpointPublisher } from '../../collaboration/src/index.js';
 import type { Architecture } from '../../architecture/src/index.js';
 import type { Coordination } from '../../coordination/src/index.js';
 import type { Candidate } from '../../verification/src/index.js';
@@ -37,6 +37,8 @@ export class Execution {
     private readonly runtime?: RuntimeImage,
     private readonly github?: GitHubCredential,
     private readonly harness?: CodexHarness,
+    private readonly workCheckpoint?: WorkCheckpointPublisher,
+    private readonly collaboration?: HostConfig['collaboration'],
   ) {}
 
   /** Resolve the binding and capture the repository before claiming the project lane. */
@@ -67,9 +69,7 @@ export class Execution {
           config.capture.source.remote,
           input.goal,
           config.fresh,
-          this.coordination.exclusiveReceipt
-            ? JSON.stringify([this.coordination.exclusiveReceipt, scope])
-            : scope,
+          this.receiptScope(scope, input.continuation),
           Boolean(
             input.architecture || input.scope === 'refine' || input.planning === 'recommendation',
           ),
@@ -83,6 +83,14 @@ export class Execution {
     return new HostTask(config, input.goal, journal, ancestor, input.inbox);
   }
 
+  /** Retain the logical root identity when an authorized retry uses a new transport receipt. */
+  private receiptScope(scope?: string, continuation?: TaskInput['continuation']) {
+    const current = this.coordination.exclusiveReceipt;
+    if (!current) return scope;
+    const receipt = continuation ? continuation.scopeReceipt : current;
+    return receipt ? JSON.stringify([receipt, scope]) : scope;
+  }
+
   /** Capture current staging for assessments while retaining ordinary task admission checks. */
   private configuration(input: TaskInput, parent?: TaskSession) {
     const capture = this.architecture.capture(input.directory);
@@ -90,7 +98,7 @@ export class Execution {
       parent || input.standing || input.planning || input.architecture || input.scope === 'refine',
     );
     const selected =
-      fresh && !this.coordination.exclusiveReceipt
+      fresh && (parent || !this.coordination.exclusiveReceipt)
         ? stagingCapture(this.architecture, capture)
         : capture;
     if (input.continuation && selected.source.revision !== input.continuation.baseline)
@@ -102,6 +110,8 @@ export class Execution {
       runtime: this.runtime,
       github: this.github,
       harness: this.harness,
+      workCheckpoint: this.workCheckpoint,
+      collaboration: this.collaboration,
     };
   }
 

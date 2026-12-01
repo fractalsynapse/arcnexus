@@ -3,7 +3,7 @@ import { hostname } from 'node:os';
 import { Context } from 'cordis';
 import { launcherPlugin } from './index.js';
 import { withCodexAccount } from './codex-account.js';
-import { serveAssignments, startProviderHost } from './assignments.js';
+import { serveAssignments } from './assignments.js';
 import { configure, identityFor, saveIdentity, settings } from './settings.js';
 
 async function connect(command: 'register' | 'status' | 'connect', file?: string) {
@@ -59,15 +59,6 @@ if (command === 'configure' && api && mcp && process.argv.length <= 6) {
   const health = await context.launcher.doctor(endpoints.api, endpoints.mcp);
   console.log(JSON.stringify(health));
   if (!health.api || !health.mcp) process.exitCode = 1;
-} else if (command === 'start' && api && process.argv.length === 4) {
-  const context = new Context();
-  await context.use(launcherPlugin);
-  const endpoints = settings();
-  const identity = identityFor(endpoints.api);
-  const provider = await context.launcher.status(endpoints.api, identity);
-  if (provider.state !== 'admitted') throw new Error('This launcher has not been admitted');
-  const assignment = JSON.parse(readFileSync(api, 'utf8')) as unknown;
-  console.log(JSON.stringify(await startProviderHost(identity.id, assignment)));
 } else if (
   ((command === 'register' || command === 'status') && process.argv.length === 3) ||
   (command === 'connect' && !mcp)
@@ -75,6 +66,6 @@ if (command === 'configure' && api && mcp && process.argv.length <= 6) {
   await connect(command, api);
 } else {
   throw new Error(
-    'Use configure <api-url> <mcp-url> [concurrency], doctor, register (code via stdin), status, connect [assignments.json], start <assignment.json>, or codex-account <status|login|browser-login> <codex-executable> <private-account-directory>',
+    'Use configure <api-url> <mcp-url> [concurrency], doctor, register (code via stdin), status, connect [assignments.json], or codex-account <status|login|browser-login> <codex-executable> <private-account-directory>',
   );
 }

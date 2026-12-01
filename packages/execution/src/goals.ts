@@ -29,6 +29,7 @@ export function goalRound(
   return {
     id,
     goals,
+    receiptScoped: Boolean(coordination.exclusiveReceipt),
     completed: ({ body }, scope) => {
       const result = coordination.completedTask(remote, body, scope);
       if (result !== undefined) return JSON.parse(result) as CompletedGoalOutcome;

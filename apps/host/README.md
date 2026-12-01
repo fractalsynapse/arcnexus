@@ -43,9 +43,9 @@ isolated verification. Real-project activation requires the existing
 6. Run `arcnexus-launcher connect <assignments.json>`. The JSON array uses
    the [local assignment schema](../launcher/src/host-assignment.ts). Each
    entry binds the catalog project ID and canonical remote to local checkout,
-   state, credentials, database URI, network and approved image. Specify
+   state, database URI, network and approved image. Specify
    `source` and `stagingBranch` once to accept exact requests from that branch.
-   The launcher verifies the revision against GitHub and uses `checkout`
+   The launcher verifies the revision against the bound Git repository and uses `checkout`
    as a path prefix for the pinned checkouts. A fixture can supply a fixed
    `revision` instead. Keep paths and credentials under the launcher's control.
    Use `start <assignment.json>` with a fixed revision to start a Host explicitly.
@@ -94,15 +94,16 @@ as its revision. Its Host claims only that request and releases the Worker on
 completion or a retained answer gate. Standalone and project-exclusive
 workflows retain their existing serial admission.
 
-To contribute parallel capacity, configure `parallelCredentials` in the local
-assignment as an array of independently authenticated private Codex homes.
-The launcher leases a home to one Host process at a time. Authenticate
-independent sessions directly in those homes and reserve them for the launcher.
-Without a separate pool, the launcher can use the existing private Codex home
-once it is authenticated directly and available. Drain a running legacy Host
-and remove its stopped container before reusing its home for pinned assignments.
-If a pinned Host stops before settlement, its home remains available for
-recovery of that exact receipt.
+A single [managed sign-in](../launcher/README.md#managed-app-server-workers)
+serves all concurrent Hosted workers. The launcher owns the signed-in account
+and each worker receives only its own executor and MCP sockets.
 Each independent request receives a private checkout and state path. The
 gateway evidence mount must include the project state root and its receipt
 subdirectories.
+
+For a Git-only project, bind a canonical `file://` URL to a direct bare
+repository accessible to the launcher and the API. The launcher mounts that
+repository read-only in the worker. Configure the existing private publisher
+endpoint so the worker can send checked work checkpoints and independently
+reviewed staging intents. The API owns both ref effects and admits each using
+the active receipt.

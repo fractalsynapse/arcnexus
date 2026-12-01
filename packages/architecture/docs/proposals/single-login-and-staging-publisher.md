@@ -35,6 +35,13 @@ fenced Delivery boundary. Require repository rules that reserve final staging wr
 for the publisher while applying required review and checks. Enable those rules only
 through separately authorized repository setup.
 
+The publisher uses one repository-scoped GitHub App installation. The trusted API
+mints separate short-lived installation tokens for reading rules and for merging.
+GitHub exposes bypass actors only to ruleset writers, so the rules token requests
+repository Administration write access and is used only for GET requests. The
+merge token requests Contents write and Pull requests read access. Approve the
+App's repository permission change separately before enabling the binding.
+
 Read the current remote destination and verified PR head. A moved destination
 returns the same issue and PR to existing staging preparation. Run affected Host
 checks and independent review for the updated candidate. Route scoped engineering
@@ -97,3 +104,15 @@ respective live qualification.
   binding. A trusted gateway maintainer grant enables exact-head submission.
   Full live qualification still requires the normal Host policy and a real
   contributor run through independent review and protected delivery.
+
+## Cutover
+
+The architect directed ArcNexus to use the migrated execution path on December 1, 2026. Hosted assignments must name an exact command receipt and use the trusted
+launcher's managed App Server. Credentials for the signed-in account stay in
+that launcher. The hosted worker validates its broker before taking a receipt.
+
+Before activating the real repository rules, cover every publication entry point
+that can change staging. Standalone Plan and Architect receipts, explicit hosted
+tasks and authorized contributor PRs already use the protected publisher.
+Standing-goal rounds and refinement must retain that same fence for all
+publication-capable children and recover against their original receipt.

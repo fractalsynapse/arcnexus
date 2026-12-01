@@ -4,7 +4,14 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { parse } from 'yaml';
 import type { RuntimeImage } from '../../foundation/src/runtime-image.js';
 import type { Capture } from '../../architecture/src/index.js';
-import { GitHub, type GitHubCredential } from '../../collaboration/src/index.js';
+import {
+  bareRepositoryPath,
+  canonicalProjectRemote,
+  directBareRepository,
+  type GitHubCredential,
+  type CollaborationServices,
+  type WorkCheckpointPublisher,
+} from '../../collaboration/src/index.js';
 import type { CodexHarness } from './codex-harness.js';
 import { git } from './git.js';
 
@@ -20,6 +27,8 @@ export interface HostConfig {
   storage: string;
   runtime?: RuntimeImage;
   github?: GitHubCredential;
+  workCheckpoint?: WorkCheckpointPublisher;
+  collaboration?: Pick<CollaborationServices, 'workRepository' | 'reviewProvider'>;
 }
 
 /** Refuse dirty or unverified source and executable settings before writing a lane row. */
@@ -46,9 +55,16 @@ export function preflight(
     git(source.root, 'ls-remote', '--exit-code', 'origin', `refs/heads/${base}`).split('\t')[0] ===
       source.revision;
   if (!project.checks?.acceptance?.length) throw new Error('Missing captured acceptance checks');
-  new GitHub(source.remote, new AbortController().signal);
+  validateRepository(source.remote);
   if (!freshCapture) verifyNativeGuidance(capture, source.root);
   return { capture, common, executable: binding(project.bindings, common), base, fresh, storage };
+}
+
+function validateRepository(remote: string) {
+  if (canonicalProjectRemote(remote) !== remote)
+    throw new Error('Invalid trusted project repository');
+  if (bareRepositoryPath(remote) && !directBareRepository(remote))
+    throw new Error('The configured bare repository is unavailable to this execution Host');
 }
 
 function stagingBranch(project: Capture['project']) {

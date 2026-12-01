@@ -58,8 +58,12 @@ for (const effect of ['push', 'open', 'merge'] as const) {
     if (effect === 'push') provider.head = undefined;
     provider.lose = effect;
     const lost = await fixture.run();
-    assert.equal(lost.kind, 'failed', JSON.stringify(lost));
-    assert.match(lost.reason, new RegExp('Lost ' + effect));
+    assert(lost.kind === (effect === 'merge' ? 'blocked' : 'failed'), JSON.stringify(lost));
+    assert('reason' in lost);
+    assert.match(
+      lost.reason,
+      effect === 'merge' ? /exact Git landing/ : new RegExp('Lost ' + effect),
+    );
     const merged = effect === 'merge' ? provider.pull?.commit : undefined;
     if (merged) fixture.advance('after-merge.txt', 'Later independent staging work\n');
     const offset = provider.calls.length;
@@ -70,7 +74,7 @@ for (const effect of ['push', 'open', 'merge'] as const) {
     if (merged) historicalMerge(fixture, provider, offset, merged, recovered.commit);
     assert.equal(provider.opened, 1);
     assert.equal(provider.merged, 1);
-    assert.equal(provider.calls[offset], 'observe PR 7-task');
+    if (!merged) assert.equal(provider.calls[offset], 'observe PR 7-task');
     if (effect !== 'merge') assert(provider.calls.slice(offset).includes('observe branch 7-task'));
     assert(!provider.calls.slice(offset).some((call) => call.startsWith(effect + ' ')));
     preserved(fixture, original);
@@ -137,27 +141,28 @@ test('another staging movement during recovered provider verification prevents m
   await prepared(fixture);
   provider.moveDuringVerify = true;
   const result = await fixture.run();
-  assert.equal(result.kind, 'failed', JSON.stringify(result));
-  assert.match(result.reason, /reviewed staging base moved/);
+  assert.equal(result.kind, 'blocked', JSON.stringify(result));
+  assert.match(result.reason, /changed staging authority/);
   assert.equal(provider.merged, 0);
   assert.equal(provider.opened, 1);
 });
 
-test('DE-18: GitHub without a protected exact-base merge retains the verified PR as blocked', async (t) => {
+test('DE-18: an unavailable guarded Git transport retains the verified PR as blocked', async (t) => {
   const fixture = new PreparedRecoveryFixture(t);
   const provider = new PublicationProvider(fixture, t);
   const lease = withIntegrationLease(fixture);
+  provider.canPublish = false;
   await prepared(fixture);
   const result = await fixture.run();
   assert(
-    result.kind === 'blocked' && /exact reviewed staging base/.test(result.reason),
+    result.kind === 'blocked' && /No guarded Git transport/.test(result.reason),
     JSON.stringify(result),
   );
   assert.equal(result.resume, 'staging');
   assert(result.evidence.some((path) => path.endsWith('publication-provider-failure.log')));
   assert.equal(provider.pull?.state, 'open');
   assert.equal(provider.opened, 1);
-  assert.deepEqual(lease(), { begun: 0, pending: false });
+  assert.deepEqual(lease(), { begun: 1, pending: false });
   assert(!provider.calls.some((call) => call.startsWith('merge ')));
   provider.enableExactMerge();
   assert.equal((await fixture.run()).kind, 'merged');
@@ -354,12 +359,7 @@ function historicalMerge(
   assert.equal(recovered, merged);
   assert.notEqual(fixture.git('rev-parse', 'staging'), merged);
   assert.equal(fixture.git('merge-base', merged, 'staging'), merged);
-  assert.deepEqual(provider.calls.slice(offset), [
-    'observe PR 7-task',
-    'observe PR 7-task',
-    'verify ' + provider.pull!.head,
-    'confirm ' + merged,
-  ]);
+  assert.deepEqual(provider.calls.slice(offset), ['confirm ' + merged]);
 }
 
 /** Require the current prerequisite to retain the observed PR and complete diagnostic artifact. */
@@ -398,8 +398,8 @@ test('staging moves again after outdated PR recovery obtains fresh acceptance', 
   provider.moveDuringVerify = true;
   const offset = provider.calls.length;
   const result = await fixture.run();
-  assert.equal(result.kind, 'failed', JSON.stringify(result));
-  assert.match(result.reason, /reviewed staging base moved/);
+  assert.equal(result.kind, 'blocked', JSON.stringify(result));
+  assert.match(result.reason, /changed staging authority/);
   assert(fixture.reviews.length > reviews);
   recoveredAcceptance(fixture, staging, provider.head!);
   assert.notEqual(fixture.git('rev-parse', 'staging'), staging);

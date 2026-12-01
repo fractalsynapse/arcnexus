@@ -260,12 +260,12 @@ results, findings and answers remain emitted or available through authorized
 evidence references; the renderer adds no previews or truncation. Stderr prompts
 and diagnostics never become plaintext in JSONL stdout.
 
-| Exit | Meaning |
-| --- | --- |
-| 0 | All requested rounds completed, with every captured goal assessed or delivered. No-change assessments can complete without a new merge. |
-| 1 | An admitted invocation failed, awaits a human decision or has an external prerequisite hold. Its durable position and evidence remain available. |
-| 2 | Invalid or unavailable input, changed requested total for an unfinished invocation, or refused competing foreground admission. |
-| 130 | Foreground SIGINT cancellation, after normal preservation and cleanup. |
+| Exit | Meaning                                                                                                                                          |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0    | All requested rounds completed, with every captured goal assessed or delivered. No-change assessments can complete without a new merge.          |
+| 1    | An admitted invocation failed, awaits a human decision or has an external prerequisite hold. Its durable position and evidence remain available. |
+| 2    | Invalid or unavailable input, changed requested total for an unfinished invocation, or refused competing foreground admission.                   |
+| 130  | Foreground SIGINT cancellation, after normal preservation and cleanup.                                                                           |
 
 For an objective, goal or architecture gate, review the complete retained proposal
 and baseline. Interactive answers use the multiline terminal form above; approval
@@ -345,3 +345,13 @@ The separate final live acceptance is the production command
 goal, useful approved guide and code refinement, and later consumption of prior
 findings without operator candidate edits, database repair or uncontrolled aborts.
 This documentation and deterministic CLI scenarios do not satisfy that streak.
+
+### Use the hosted publication coordinator from a checkout
+
+Set `ARC_CLI_COORDINATOR=platform` with the existing `ARC_API_URL`,
+`ARC_PROJECT_ID` and `ARC_OPERATOR_TOKEN_FILE` settings to send regular
+`task plan`, `task run`, `architecture update` and `refine` commands to the
+selected project's authoritative receipt. The CLI checks that the project
+matches the checkout's origin before submitting anything. It follows the
+receipt and lets a terminal answer its recorded questions. A noninteractive
+caller can use `platform answer` with the printed receipt and gate.

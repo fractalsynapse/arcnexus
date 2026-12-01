@@ -14,7 +14,7 @@ import type { Journal, JournalEvent } from '../../coordination/src/index.js';
 import type { Candidate } from '../../verification/src/index.js';
 import { reconcileCheckpoint, saveCheckpoint } from './checkpoint.js';
 import type { TaskEvent, TaskOutcome, TaskSession } from '../../workflow/src/index.js';
-import { GitHub } from '../../collaboration/src/index.js';
+import { openGitHubAdapter } from '../../collaboration/src/index.js';
 import { activateActor, type ContextRefresh } from './activation.js';
 import { callerRevision, inboxIdentity, usedResearch } from './research.js';
 import { formatterPreview } from './formatter.js';
@@ -142,10 +142,10 @@ export class HostTask implements TaskSession {
     return inboxIdentity(this, selection, data, callerRevision(this, selection));
   }
 
-  /** Resolve a legacy publication's parent from the retained Git object. */
-  publicationParent(head: string) {
-    if (!/^[a-f0-9]{40}$/.test(head)) throw new Error('Invalid retained publication commit');
-    return git(this.capture.source.root, 'rev-parse', `${head}^`);
+  /** Read the latest terminal outcome for an exact retained child. */
+  childOutcome(goal: string, scope: string) {
+    const events = this.journal.childEvents(goal, scope) as Array<{ outcome?: TaskOutcome }>;
+    return events.findLast((event) => event?.outcome)?.outcome;
   }
 
   /** Record Workflow observations through Coordination. */
@@ -355,7 +355,7 @@ export class HostTask implements TaskSession {
   /** Select the captured GitHub provider for this task. */
   provider(signal: AbortSignal) {
     this.journal.assertWriter();
-    return new GitHub(this.capture.source.remote, signal, this.config.github);
+    return openGitHubAdapter(this.capture.source.remote, signal, this.config.github);
   }
 
   /** Verify the local commit and retained worktree before any new push. */
@@ -488,6 +488,7 @@ export function hostTask(session: TaskSession): HostTask {
   if (!(session instanceof HostTask)) throw new Error('Task is not admitted by native execution');
   return session;
 }
+export * from './repository.js';
 export { executionPlugin, executionPluginFor } from './execution-plugin.js';
 export { steward } from './steward.js';
 export { checkFailureSignature } from './steward-check.js';
@@ -495,6 +496,5 @@ export type { HoldContext, StewardOutcome } from './hold-context.js';
 export { approvedArchitecture } from './architecture-edits.js';
 export { approveStewardBatch } from './steward-approval.js';
 export { activityVerificationIDs, requireActivityVerification } from './steward-check.js';
-
 export * from './app-server.js';
 export { stagingAuthority, verifyLandedChecks } from './landed-checks.js';

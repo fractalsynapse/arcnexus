@@ -3,7 +3,7 @@ import type { Context } from 'cordis';
 import { sqliteBackend } from './sqlite-store.js';
 import type { JournalBackend, JournalStore } from './journal-store.js';
 import { type StagingIntegration, StagingIntegrationUnavailable } from './staging-integration.js';
-export { StagingIntegrationUnavailable };
+export { StagingIntegrationUnavailable, type StagingIntegration };
 import { journalPath } from './journal-path.js';
 import {
   completedRefinementRounds,

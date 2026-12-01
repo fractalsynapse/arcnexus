@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, verify } from 'node:crypto';
 import test from 'node:test';
-import { githubAppPublication, githubAppReadToken } from '../../src/index.js';
+import {
+  githubAppPublication,
+  githubAppReadToken,
+  githubAppContentsWriteToken,
+} from '../../src/index.js';
 
 export const suite = {
   owner: 'collaboration',
@@ -43,6 +47,29 @@ test('publication credentials stay scoped to the Host repository', async () => {
   });
   assert.equal(await token(remote), 'publication-fixture');
   await assert.rejects(token('https://github.com/example/other.git'), /another repository/);
+});
+
+test('the staging publisher requests only Contents write for its exact repository', async () => {
+  const token = await githubAppContentsWriteToken(remote, {
+    appId: '123',
+    privateKey: key,
+    async request(input, init) {
+      if (init?.method === 'GET') {
+        assert.equal(
+          String(input),
+          'https://api.github.com/repos/example/private-fixture/installation',
+        );
+        return Response.json({ id: 456, app_id: 123 });
+      }
+      assert.equal(String(input), 'https://api.github.com/app/installations/456/access_tokens');
+      assert.deepEqual(JSON.parse(String(init?.body)), {
+        repositories: ['private-fixture'],
+        permissions: { contents: 'write' },
+      });
+      return Response.json({ token: 'staging-fixture' }, { status: 201 });
+    },
+  });
+  assert.equal(token, 'staging-fixture');
 });
 
 function installedApp(requests: string[]): typeof fetch {

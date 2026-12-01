@@ -3,6 +3,7 @@ import {
   combineStagingRequirements,
   GitHubCheckFailure,
   type StagingCIPolicy,
+  type ChecksProvider,
 } from '../../collaboration/src/index.js';
 import { stagingAuthority, verifyLandedChecks, type HostTask } from '../../execution/src/index.js';
 import type { Publication } from './publication.js';
@@ -23,16 +24,22 @@ export class ProtectedChecks {
     private readonly signal: AbortSignal,
     private readonly authority: Capture,
     readonly external: StagingCIPolicy,
+    private readonly provider: ChecksProvider['staging'],
   ) {}
 
   /** Observe required CI and resolve native declarations from the reviewed destination. */
-  static async prepare(task: HostTask, publication: Publication, signal: AbortSignal) {
+  static async prepare(
+    task: HostTask,
+    publication: Publication,
+    signal: AbortSignal,
+    checks: ChecksProvider,
+  ) {
     try {
       const authority = await stagingAuthority(task, publication.parent, signal);
-      const external = await recordRequirements(task, publication, signal);
+      const external = await recordRequirements(task, publication, checks.staging);
       if (!external.length && !authority.project.checks?.staging?.length)
         throw new Error('No native staging checks or required external CI are declared');
-      return new ProtectedChecks(task, publication, signal, authority, external);
+      return new ProtectedChecks(task, publication, signal, authority, external, checks.staging);
     } catch (cause) {
       signal.throwIfAborted();
       throw new StagingProviderUnavailable(`Observe the staging check policy: ${String(cause)}`, {
@@ -48,12 +55,10 @@ export class ProtectedChecks {
     task.note({ protectedStagingIntegrated: { pr, commit, target } });
     try {
       const checks = passedChecks(await verifyLandedChecks(task, authority, commit, signal));
-      const external = await recordRequirements(task, publication, signal);
-      await task
-        .provider(signal)
-        .stagingChecks.verify(pr, commit, external, (observation, state) =>
-          task.note({ protectedStagingChecks: observation, state }),
-        );
+      const external = await recordRequirements(task, publication, this.provider);
+      await this.provider.verify(pr, commit, external, (observation, state) =>
+        task.note({ protectedStagingChecks: observation, state }),
+      );
       task.note({
         protectedStagingVerified: {
           pr,
@@ -80,9 +85,13 @@ function passedChecks(checks: Awaited<ReturnType<typeof verifyLandedChecks>>) {
 }
 
 /** Keep earlier required contexts for this integration when a resumed observation changes. */
-async function recordRequirements(task: HostTask, publication: Publication, signal: AbortSignal) {
+async function recordRequirements(
+  task: HostTask,
+  publication: Publication,
+  provider: ChecksProvider['staging'],
+) {
   const { head, parent, target } = publication;
-  const current = await task.provider(signal).stagingChecks.policy(target);
+  const current = await provider.policy(target);
   const prior = task
     .observations<{ protectedStagingPolicy?: StagingPolicy }>()
     .findLast(

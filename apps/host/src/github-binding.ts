@@ -19,20 +19,24 @@ export function hostedGitHubBinding() {
 }
 
 /** Bind native Git staging reads and the publication provider to one trusted repository. */
-export function configureGitHub(directory: string, remote: string) {
-  const binding = hostedGitHubBinding();
-  if (!binding || binding.remote !== remote)
+export function configureHostGit(directory: string, remote: string, github: boolean) {
+  const binding = github ? hostedGitHubBinding() : undefined;
+  if (github && binding?.remote !== remote)
     throw new Error('Missing trusted Host GitHub App binding');
   for (const [key, value] of Object.entries({
     'user.name': 'ArcNexus Host',
-    'user.email': 'arcnexus-host@users.noreply.github.com',
-    'credential.useHttpPath': 'true',
-    ['credential.' + remote + '.helper']:
-      '!/usr/bin/node /app/dist/apps/host/src/git-credential.js',
+    'user.email': binding
+      ? 'arcnexus-host@users.noreply.github.com'
+      : 'arcnexus-host@arcnexus.invalid',
+    ...(binding && {
+      'credential.useHttpPath': 'true',
+      ['credential.' + remote + '.helper']:
+        '!/usr/bin/node /app/dist/apps/host/src/git-credential.js',
+    }),
   })) {
     execFileSync('/usr/bin/git', ['config', '--local', '--replace-all', key, value], {
       cwd: directory,
     });
   }
-  return githubAppPublication(remote, binding);
+  return binding && githubAppPublication(remote, binding);
 }

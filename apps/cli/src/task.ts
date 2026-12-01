@@ -15,11 +15,16 @@ export async function runTask(
   input: WorkflowRequest,
   json: boolean,
 ) {
+  await withInterrupt((signal) => dispatchTask(commands, input, json, signal));
+}
+
+/** Share Ctrl-C handling between local and receipt-coordinated foreground commands. */
+export async function withInterrupt<T>(run: (signal: AbortSignal) => Promise<T>) {
   const controller = new AbortController();
   const abort = () => controller.abort(new Error('Task cancelled by SIGINT'));
   process.on('SIGINT', abort);
   try {
-    await dispatchTask(commands, input, json, controller.signal);
+    return await run(controller.signal);
   } finally {
     process.off('SIGINT', abort);
   }
@@ -39,6 +44,15 @@ async function dispatchTask(
     answer: ask,
   };
   const outcome = await dispatchWorkflow(commands, process.cwd(), input, observer, signal);
+  finishTask(outcome, json, signal);
+}
+
+/** Render the canonical outcome from either command transport. */
+export function finishTask(
+  outcome: TaskOutcome | RoundOutcome,
+  json: boolean,
+  signal: AbortSignal,
+) {
   if (outcome.kind === 'round') finishRound(outcome, json, signal);
   else finish(outcome, json);
 }
@@ -69,7 +83,7 @@ function reportMeasurements(
 }
 
 /** Ask for input on a terminal and allow a noninteractive caller to leave the gate open. */
-async function ask(question: string, signal: AbortSignal) {
+export async function ask(question: string, signal: AbortSignal) {
   if (!process.stdin.isTTY) return undefined;
   const input = createInterface({ input: process.stdin, output: process.stderr });
   const abort = () => input.close();

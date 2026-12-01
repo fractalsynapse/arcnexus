@@ -4,4 +4,5 @@ export interface ArchitectureContinuation {
   baseline: string;
   proposal: string;
   afterRun: number;
+  scopeReceipt?: string | null;
 }

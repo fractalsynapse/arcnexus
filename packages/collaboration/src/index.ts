@@ -7,12 +7,12 @@ import {
   type StagingCIPolicy,
 } from './staging-ci.js';
 import { promisify } from 'node:util';
-import { githubPages, squashArguments, title } from './github-transport.js';
+import { githubPages, title } from './github-transport.js';
 import { decodeGitHubResponse, retryRead } from './read.js';
 import { GitHubCheckFailure, type ProviderCheck } from './check-failure.js';
 import { readGitHubChecks } from './github-checks.js';
 import { GitHubTransport } from './git-transport.js';
-import { isPublicationBinding } from './github-app-read.js';
+import { isPublicationBinding, publicationAppIdentity } from './github-app-read.js';
 import {
   assertContributorAdvance,
   observeContributor,
@@ -53,6 +53,14 @@ export {
   type GitHubPullObservation,
   type PublishedPull,
 } from './github-pull.js';
+
+import {
+  documentVerifiedReview,
+  githubReviewDocumentation,
+  type ReviewClosureJournal,
+  type VerifiedReview,
+} from './github-delivery-record.js';
+export type { ReviewClosureState } from './github-delivery-record.js';
 
 const run = promisify(execFile);
 export type GitHubCredential = (remote: string) => Promise<string>;
@@ -188,27 +196,6 @@ ${marker}`,
     const token = (await this.environment()).GH_TOKEN;
     await managedRepository({ directory, remote, token, revision });
     this.signal.throwIfAborted();
-  }
-
-  /** Verify the merge contains the reviewed tree and remains in the captured staging branch. */
-  async confirm(commit: string, tree: string, target: string, parent?: string) {
-    if (!/^[a-f0-9]{40}$/.test(commit)) throw new Error('Invalid GitHub merge identity');
-    const entry = JSON.parse(
-      await this.query(['api', `repos/${this.repository}/commits/${commit}`]),
-    );
-    const comparison = JSON.parse(
-      await this.query([
-        'api',
-        `repos/${this.repository}/compare/${commit}...${encodeURIComponent(target)}`,
-      ]),
-    );
-    if (
-      entry.sha !== commit ||
-      entry.commit?.tree?.sha !== tree ||
-      (parent !== undefined && (entry.parents?.length !== 1 || entry.parents[0]?.sha !== parent)) ||
-      !['identical', 'ahead'].includes(comparison.status)
-    )
-      throw new Error('GitHub staging does not contain the reviewed publication tree');
   }
 
   /** Push only the verified task commit to its captured issue branch. */
@@ -406,17 +393,16 @@ ${marker}`,
     return new GitHubCheckFailure(evidence.pr, evidence.head, check, log, evidence);
   }
 
-  /** Request a head-pinned squash merge and verify the resulting provider identity. */
-  async merge(pr: string, head: string, issue: string) {
-    await this.command(squashArguments(pr, head, issue));
-    const result = await this.pullRead(
-      'merge confirmation',
-      { repository: this.repository, pr, head },
-      () => this.boundPublication(pr),
-    );
-    if (result.state !== 'merged' || result.head !== head || !result.commit)
-      throw new Error(`GitHub did not confirm the verified merge: ${pr}`);
-    return result.commit;
+  /** Record the verified Git landing without asking GitHub to merge the review. */
+  documentPublication(input: VerifiedReview, closure: ReviewClosureJournal) {
+    const number = pullNumber(input.url, this.repository);
+    const transport = githubReviewDocumentation(this.repository, number, {
+      observe: () => this.boundPublication(input.url),
+      pages: this.pages.bind(this),
+      command: this.command.bind(this),
+      app: () => publicationAppIdentity(this.credential),
+    });
+    return documentVerifiedReview(this.repository, input, transport, closure);
   }
 
   /** Recognize the canonical PR and retrieve only its publication identity. */
@@ -485,6 +471,18 @@ export { boundBranchHead, managedRepository, type CheckoutGit } from './managed-
 export {
   githubAppReadToken,
   githubAppPublication,
-  githubAppStagingToken,
+  githubAppContentsWriteToken,
 } from './github-app-read.js';
-export * from './staging-publisher.js';
+
+export {
+  gitRepositoryPlugin,
+  type GitRepositoryBinding,
+  type GitRepositoryService,
+} from './git-repository.js';
+export * from './git-publication.js';
+export * from './journal-records.js';
+export { githubGitEnvironment } from './git-transport.js';
+
+export * from './provider-services.js';
+export * from './repository-identity.js';
+export * from './work-refs.js';

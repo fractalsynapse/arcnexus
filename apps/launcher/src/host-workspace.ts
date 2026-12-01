@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdtempSync, realpathSync, renameSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { z } from 'zod';
-import type { HostAssignment, stagedHostSchema } from './host-assignment.js';
+import type { ConfiguredHost, HostAssignment, stagedHostSchema } from './host-assignment.js';
 import {
   boundBranchHead,
   githubAppReadToken,
@@ -58,8 +58,8 @@ export function provisionHostCheckout(
 export async function stagedHost(
   config: z.output<typeof stagedHostSchema>,
   revision: string,
-): Promise<HostAssignment> {
-  const { stagingBranch, parallelCredentials: _parallelCredentials, ...binding } = config;
+): Promise<Extract<ConfiguredHost, { revision: string }>> {
+  const { stagingBranch, ...binding } = config;
   const { remote, github, source } = binding;
   if (github && regularPath(github.privateKeyFile, false).mode & 0o077)
     throw new Error('Hosted GitHub App credential must be private');

@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+import { mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { managedRepository, type CheckoutGit } from '../../src/index.js';
+import { boundBranchHead, managedRepository, type CheckoutGit } from '../../src/index.js';
 
 export const suite = {
   owner: 'collaboration',
@@ -67,3 +69,51 @@ test('a managed checkout fetches a missing delivered revision without moving HEA
   );
   assert.ok(calls.some((args) => args.at(-1) === ref + '^{commit}'));
 });
+
+test('a trusted bare repository supports checkout and staging reads with no forge credential', async (t) => {
+  const parent = await mkdtemp(join(tmpdir(), 'arc-managed-bare-'));
+  t.after(() => rm(parent, { recursive: true, force: true }));
+  const upstream = join(parent, 'remote.git');
+  seedBare(parent, upstream);
+  const remote = pathToFileURL(upstream).href;
+  const directory = join(parent, 'checkout');
+  const expected = localGit(upstream, 'rev-parse', 'refs/heads/staging');
+  assert.equal(await managedRepository({ directory, remote }), expected);
+  assert.equal(await boundBranchHead({ directory, remote }, 'staging'), expected);
+  const alias = join(parent, 'alias.git');
+  await symlink(upstream, alias);
+  await assert.rejects(
+    managedRepository({ directory, remote: pathToFileURL(alias).href }),
+    /binding/,
+  );
+  await assert.rejects(
+    boundBranchHead({ directory, remote, token: 'forge-fixture' }, 'staging'),
+    /binding/,
+  );
+});
+
+function seedBare(parent: string, upstream: string) {
+  const source = join(parent, 'source');
+  localGit(parent, 'init', '--bare', '--initial-branch=staging', upstream);
+  localGit(parent, 'init', source);
+  localGit(
+    source,
+    '-c',
+    'user.name=Fixture',
+    '-c',
+    'user.email=fixture@example.invalid',
+    'commit',
+    '--allow-empty',
+    '-m',
+    'reviewable baseline',
+  );
+  localGit(source, 'push', pathToFileURL(upstream).href, 'HEAD:refs/heads/staging');
+}
+
+function localGit(cwd: string, ...args: string[]) {
+  return execFileSync('/usr/bin/git', args, {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim();
+}

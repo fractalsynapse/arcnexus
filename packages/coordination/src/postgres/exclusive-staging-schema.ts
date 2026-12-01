@@ -79,3 +79,24 @@ export const exclusiveStagingMigration = {
     END $$;
   `,
 };
+
+/** Give inventory and refinement receipts the same fenced publishing children as guide commands. */
+export const goalStagingMigration = {
+  id: 'coordination/goal-staging',
+  sql: `
+    LOCK TABLE arcnexus_coordination.workflow_requests, arcnexus_coordination.runs,
+      arcnexus_coordination.pending_staging IN ACCESS EXCLUSIVE MODE;
+    DO $$ BEGIN
+      IF EXISTS (SELECT 1 FROM arcnexus_coordination.workflow_requests WHERE state='running')
+        OR EXISTS (SELECT 1 FROM arcnexus_coordination.pending_staging)
+      THEN RAISE EXCEPTION 'Drain hosted requests and reconcile staging publication before upgrading';
+      END IF;
+    END $$;
+    CREATE OR REPLACE FUNCTION arcnexus_coordination.exclusive_publication(command jsonb, continuation jsonb)
+      RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path=pg_catalog AS $$
+        SELECT command->>'command'='architecture_update'
+          OR (continuation IS NULL AND (command->>'command' IN ('task_plan','refine')
+            OR (command->>'command'='task_run' AND NOT command ? 'goal')));
+      $$;
+  `,
+};

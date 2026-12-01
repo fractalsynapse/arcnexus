@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
+import { Context } from 'cordis';
 import type { Architecture, Capture } from '../../../architecture/src/index.js';
 import { GitHubCheckFailure, type GitHub } from '../../../collaboration/src/index.js';
 import { Coordination } from '../../../coordination/src/index.js';
@@ -13,7 +14,13 @@ import {
   HostTask,
   saveCheckpoint,
 } from '../../../execution/src/index.js';
-import { integrate, resume, PublicationCheckFailure } from '../../src/index.js';
+import {
+  gitDeliveryPlugin,
+  integrate,
+  resume,
+  PublicationCheckFailure,
+  type HostedGitDelivery,
+} from '../../src/index.js';
 import { verificationIdentity, type Candidate } from '../../../verification/src/index.js';
 import { activities, type Plan } from '../../../direction/src/index.js';
 
@@ -32,6 +39,7 @@ class CheckScenario {
   head: string;
   authority: string;
   task: HostTask;
+  readonly publisher = isolatedPublisher();
   failed = true;
   merged = 0;
   opened = 0;
@@ -95,7 +103,24 @@ class CheckScenario {
     task.branch = '7-task';
     task.issue = '7';
     this.t.mock.method(task, 'provider', () => this.provider() as unknown as GitHub);
+    this.bindLease(journal);
     return task;
+  }
+
+  /** Make a missing or stale acceptance incapable of opening a dispatch marker. */
+  private bindLease(journal: HostTask['journal']) {
+    this.t.mock.getter(journal, 'parallelPublication', () => true);
+    const fenced: typeof journal.withStagingIntegration = async (integrate) =>
+      integrate({
+        pending: false,
+        begin: async () => {
+          throw new Error('Unexpected dispatch');
+        },
+        resolved: async () => {
+          throw new Error('Unexpected dispatch resolution');
+        },
+      });
+    this.t.mock.method(journal, 'withStagingIntegration', fenced);
   }
 
   /** Return an existing PR and make any accidental duplicate or merge observable. */
@@ -112,9 +137,9 @@ class CheckScenario {
       verify: async () => {
         if (this.failed) throw this.failure();
       },
-      merge: async () => {
-        this.merged++;
-        throw new Error('Unexpected merge');
+      stagingChecks: {
+        policy: async () => [{ context: 'lint' }],
+        verify: async () => {},
       },
       pull: async () => {
         this.opened++;
@@ -154,10 +179,14 @@ class CheckScenario {
       evidence: candidate.evidence,
     };
     this.task.record({ candidate, verdict });
-    await assert.rejects(integrate(this.task, candidate, verdict, this.signal), (error) => {
-      this.assertFailure(error, candidate);
-      return true;
-    });
+    const publisher = await this.publisher;
+    await assert.rejects(
+      integrate(this.task, candidate, verdict, this.signal, publisher),
+      (error) => {
+        this.assertFailure(error, candidate);
+        return true;
+      },
+    );
     return candidate;
   }
 
@@ -218,7 +247,10 @@ test('an observed accepted open PR can reconstruct its checkpoint on advanced st
   await scenario.failPublication();
   const checkpoint = scenario.head;
   scenario.reopen('base');
-  assert.equal(await resume(scenario.task, scenario.signal, () => {}), undefined);
+  assert.equal(
+    await resume(scenario.task, scenario.signal, () => {}, await scenario.publisher),
+    undefined,
+  );
   scenario.task.worktree = undefined;
   scenario.git('checkout', 'staging');
   const execution = new Execution({} as Architecture, scenario.coordination, scenario.storage);
@@ -246,15 +278,33 @@ for (const change of ['base', 'head'] as const) {
     await scenario.failPublication();
     scenario.reopen(change);
     if (change === 'base')
-      assert.equal(await resume(scenario.task, scenario.signal, () => {}), undefined);
+      assert.equal(
+        await resume(scenario.task, scenario.signal, () => {}, await scenario.publisher),
+        undefined,
+      );
     else
       await assert.rejects(
-        resume(scenario.task, scenario.signal, () => {}),
+        resume(scenario.task, scenario.signal, () => {}, await scenario.publisher),
         /match the retained candidate/,
       );
     assert.equal(scenario.merged, 0);
     assert.equal(scenario.opened, 0);
   });
+}
+
+async function isolatedPublisher(): Promise<HostedGitDelivery> {
+  const context = new Context();
+  const refused = async () => {
+    throw new Error('A failed candidate must never dispatch');
+  };
+  context.provide('gitRepository', {
+    prepare: refused,
+    publish: refused,
+    observesLanding: refused,
+    remoteHead: refused,
+  });
+  await context.use(gitDeliveryPlugin);
+  return { git: context.gitDelivery, dispatch: refused };
 }
 
 /** Supply the explicit accepted plan used by the journaled verification identity. */

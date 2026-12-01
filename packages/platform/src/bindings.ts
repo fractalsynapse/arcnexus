@@ -8,6 +8,7 @@ import {
 } from '../../architecture/src/index.js';
 import {
   boundBranchHead,
+  bareRepositoryPath,
   githubAppReadToken,
   managedRepository,
   verifyBoundCommit,
@@ -26,16 +27,21 @@ const githubBinding = z.union([
 const configuration = z.strictObject({
   operator: z.string().min(1),
   projects: z.array(
-    z.strictObject({
-      directory: z.string().min(1),
-      remote: importSchema.shape.remote,
-      hosted: z.boolean().optional(),
-      managed: z.boolean().optional(),
-      provider: z.uuid().optional(),
-      evidence: evidenceRoots.optional(),
-      github: githubBinding.optional(),
-      contributorMaintainer: id.optional(),
-    }),
+    z
+      .strictObject({
+        directory: z.string().min(1),
+        remote: importSchema.shape.remote,
+        hosted: z.boolean().optional(),
+        managed: z.boolean().optional(),
+        provider: z.uuid().optional(),
+        evidence: evidenceRoots.optional(),
+        github: githubBinding.optional(),
+        contributorMaintainer: id.optional(),
+      })
+      .refine(
+        ({ remote, github }) => !github || !bareRepositoryPath(remote),
+        'A bare Git binding cannot use a GitHub credential',
+      ),
   ),
 });
 

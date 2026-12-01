@@ -108,6 +108,7 @@ export interface TaskSession {
   close(): void;
   cleanup?(): void;
   history?(): readonly TaskEvent[];
+  childOutcome?(goal: string, scope: string): TaskOutcome | undefined;
   ask?: TaskObserver['answer'];
   listen?(observer: NonNullable<TaskObserver['event']>): void;
 }
@@ -215,6 +216,7 @@ export interface ActivityRepair {
 
 export interface GoalRound {
   id: number;
+  receiptScoped?: boolean;
   goals: readonly StandingGoal[];
   completed?(goal: StandingGoal, scope: string): CompletedGoalOutcome | undefined;
   finish(): void;

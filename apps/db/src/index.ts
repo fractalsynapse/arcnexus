@@ -9,6 +9,7 @@ import { uiPreferencesMigration } from '../../../packages/ui/src/preferences/ser
 import {
   coordinationMigration,
   exclusiveStagingMigration,
+  goalStagingMigration,
   contributorReceiptMigration,
   importSqliteJournal,
   cutoverSqliteJournal,
@@ -49,6 +50,7 @@ const modelMigrations = [
   stagingPublisherMigration,
   exclusiveStagingMigration,
   contributorReceiptMigration,
+  goalStagingMigration,
 ];
 
 /** Refuse runtime schema mismatches before admitting requests. */

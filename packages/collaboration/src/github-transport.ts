@@ -24,19 +24,6 @@ export async function githubPages<T>(
 }
 
 /** Preserve the native provider's exact head-pinned GitHub CLI merge command. */
-export function squashArguments(pr: string, head: string, issue: string) {
-  return [
-    'pr',
-    'merge',
-    pr,
-    '--squash',
-    '--match-head-commit',
-    head,
-    '--body',
-    `Part of #${issue}.`,
-  ];
-}
-
 /** Use only the first line of the goal as the provider title. */
 export function title(goal: string) {
   return goal.trim().split('\n')[0]!;

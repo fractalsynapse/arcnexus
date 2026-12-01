@@ -8,14 +8,30 @@ interface AppBinding {
   request?: typeof fetch;
 }
 
-const installation = z.object({ id: z.int().positive(), app_id: z.int().positive().optional() });
+const installation = z.object({
+  id: z.int().positive(),
+  app_id: z.int().positive().optional(),
+  app_slug: z.string().min(1).optional(),
+});
 const accessToken = z.object({ token: z.string().min(1), expires_at: z.string().optional() });
 type Permissions = Record<string, 'read' | 'write'>;
-const publications = new WeakSet<(remote: string) => Promise<string>>();
+type Credential = (remote: string) => Promise<string>;
+const publications = new WeakMap<
+  Credential,
+  () => Pick<z.output<typeof installation>, 'app_id' | 'app_slug'> | undefined
+>();
 
 /** Recognize the trusted Contents-write binding when GitHub omits App viewer permissions. */
-export function isPublicationBinding(value?: (remote: string) => Promise<string>) {
+export function isPublicationBinding(value?: Credential) {
   return value !== undefined && publications.has(value);
+}
+
+/** Identify App-authored effects using metadata from its verified repository installation. */
+export function publicationAppIdentity(credential?: Credential) {
+  const identity = credential && publications.get(credential)?.();
+  if (!identity?.app_id || !identity.app_slug)
+    throw new Error('Review documentation requires a verified GitHub App identity');
+  return { id: identity.app_id, actor: identity.app_slug + '[bot]' };
 }
 
 /** Resolve the exact repository's installation and request only its read access. */
@@ -25,7 +41,7 @@ export async function githubAppReadToken(remote: string, binding: AppBinding) {
 
 /** Keep a repository's publication token inside its trusted Host adapter. */
 export function githubAppPublication(remote: string, binding: AppBinding) {
-  let credential: z.output<typeof accessToken> | undefined;
+  let credential: Awaited<ReturnType<typeof installationToken>> | undefined;
   const publish = async (requested: string) => {
     if (requested !== remote) throw new Error('The GitHub App is bound to another repository');
     if (!credential?.expires_at || Date.parse(credential.expires_at) <= Date.now()) {
@@ -41,34 +57,25 @@ export function githubAppPublication(remote: string, binding: AppBinding) {
     }
     return credential.token;
   };
-  publications.add(publish);
+  publications.set(publish, () => credential?.installation);
   return publish;
 }
 
-/** Mint a narrow token whose installation attests the exclusive staging actor. */
-export async function githubAppStagingToken(remote: string, binding: AppBinding) {
-  return (
-    await installationToken(remote, binding, { contents: 'write', pull_requests: 'read' }, true)
-  ).token;
+/** Mint repository-scoped Contents access for the trusted Git ref publisher. */
+export async function githubAppContentsWriteToken(remote: string, binding: AppBinding) {
+  return (await installationToken(remote, binding, { contents: 'write' })).token;
 }
 
-async function installationToken(
-  remote: string,
-  binding: AppBinding,
-  permissions: Permissions,
-  verifyApp = false,
-) {
+async function installationToken(remote: string, binding: AppBinding, permissions: Permissions) {
   const target = githubRepository(remote);
   if (!target) throw new Error('Invalid GitHub repository binding');
   const [, owner, repository] = target;
   const auth = createAppAuth({ appId: binding.appId, privateKey: binding.privateKey });
   const { token: jwt } = await auth({ type: 'app' });
   const request = binding.request ?? fetch;
-  const { id, app_id } = await readInstallation(request, jwt, owner!, repository!);
-  if (verifyApp && app_id !== Number(binding.appId))
-    throw new Error('The GitHub installation does not attest the staging publisher App');
+  const installed = await readInstallation(request, jwt, owner!, repository!);
   const response = await request(
-    'https://api.github.com/app/installations/' + id + '/access_tokens',
+    'https://api.github.com/app/installations/' + installed.id + '/access_tokens',
     {
       method: 'POST',
       redirect: 'error',
@@ -78,7 +85,7 @@ async function installationToken(
   );
   if (!response.ok)
     throw new Error('The GitHub App could not authorize the requested repository access');
-  return accessToken.parse(await response.json());
+  return { ...accessToken.parse(await response.json()), installation: installed };
 }
 
 /** Observe the exact repository installation using the App's own authentication. */

@@ -1,10 +1,12 @@
 import type { Agent } from '../../agent/src/index.js';
 import {
   GitHubIssueCreationFailure,
+  type WorkTracker,
   legacyIssueTitleRejection,
 } from '../../collaboration/src/index.js';
 import {
   hostTask,
+  taskWorkTracker,
   InvalidCodexResponse,
   prepareContributor,
   requireActivityVerification,
@@ -236,32 +238,42 @@ function revisionInstructions(feedback?: Feedback, bounded = false): string {
 }
 
 /** Observe the task's hosted issue before creating or reusing its tracking identity. */
-export async function track(session: TaskSession, signal: AbortSignal): Promise<string> {
+export async function track(
+  session: TaskSession,
+  signal: AbortSignal,
+  binding?: (remote: string, signal: AbortSignal) => WorkTracker,
+): Promise<string> {
   const task = hostTask(session);
   const contributor = await prepareContributor(task, signal);
   if (contributor) return contributor;
+  const tracker = taskWorkTracker(task, signal, binding);
   const recorded = task.observations<IssueObservation>();
-  const provider = task.provider(signal);
   const prior = recorded.findLast(({ issue }) => issue)?.issue;
-  if (prior) {
-    await provider.verifyIssue(prior);
-    return prior;
-  }
+  if (prior) return (await tracker.read(prior)).id;
+  return trackWork(task, tracker, recorded);
+}
+
+/** Reconcile uncertain work tracking against the same task identity before issuing another write. */
+async function trackWork(
+  task: HostTask,
+  tracker: WorkTracker,
+  recorded: readonly IssueObservation[],
+) {
   const { taskID, goalID } = task.guide && task.parent ? task.parent : task;
-  const issue = await provider.findIssue(taskID, goalID);
-  if (issue) {
-    task.note({ issue });
-    return issue;
+  const existing = await tracker.find(taskID, goalID);
+  if (existing) {
+    task.note({ issue: existing.id, workRecord: existing });
+    return existing.id;
   }
   if (uncertainIssueCreation(recorded, taskID))
-    throw new Error('GitHub has yet to confirm whether the tracking issue was created.');
+    throw new Error('The work tracker has yet to confirm whether the issue was created.');
   task.note({ issueIntent: taskID });
   const subject = task.guide ? 'Update project architecture' : task.trackingTitle;
-  const created = await provider
-    .issue(task.goal, taskID, goalID, subject)
+  const created = await tracker
+    .open(task.goal, taskID, goalID, subject)
     .catch((error: unknown) => recordIssueCreationFailure(task, error));
-  task.note({ issue: created });
-  return created;
+  task.note({ issue: created.id, workRecord: created });
+  return created.id;
 }
 
 interface IssueObservation {

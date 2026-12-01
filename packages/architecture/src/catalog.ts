@@ -2,6 +2,7 @@ import type { z } from 'zod';
 import { projectChecks, type definitionSchemas } from './catalog-schema.js';
 import { createHash } from 'node:crypto';
 import { parse } from 'yaml';
+import { bareRepositoryPath } from '../../foundation/src/git-identity.js';
 import type { ProjectSource } from './source.js';
 import { catalogDirectory, definitionPath, projectCatalogPath } from './catalog-paths.js';
 
@@ -91,9 +92,10 @@ export function readProject(source: Pick<ProjectSource, 'read'>, remote: string)
   return project;
 }
 
-/** Verify the declared HTTPS identity without allowing credentials in the request. */
+/** Match the declared identity to the trusted source, excluding embedded credentials. */
 function sameRemote(declared: string, actual: string) {
   if (declared !== actual) return false;
+  if (bareRepositoryPath(declared)) return true;
   try {
     const remote = new URL(declared);
     return (

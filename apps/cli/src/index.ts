@@ -2,7 +2,7 @@
 import { Context } from 'cordis';
 import { agentPlugin } from '../../../packages/agent/src/index.js';
 import { architecturePlugin } from '../../../packages/architecture/src/index.js';
-import { commandsPlugin } from '../../../packages/commands/src/index.js';
+import { commandsPlugin, type WorkflowRequest } from '../../../packages/commands/src/index.js';
 import { teamPlugin } from '../../../packages/team/src/index.js';
 import { workflowPlugin } from '../../../packages/workflow/src/index.js';
 import { runTask } from './task.js';
@@ -29,7 +29,7 @@ async function main(args: string[]) {
     return runCommand(command, component, activity, extra, json);
   if (command === 'refine') {
     const rounds = parseRounds(positionals.slice(1));
-    return runTask(await mountCommands(true), { command: 'refine', rounds }, json);
+    return runForeground({ command: 'refine', rounds }, json);
   }
   if (command !== 'inspect')
     throw new Error(`Command unavailable in this build: ${command ?? '<missing>'}`);
@@ -171,16 +171,20 @@ async function runCommand(
   if (command === 'architecture') {
     if (component !== 'update' || extra.length || (activity !== undefined && !activity.trim()))
       throw new Error('Usage: arcnexus architecture update ["<feedback>"]');
-    return runTask(
-      await mountCommands(true),
-      { command: 'architecture_update', feedback: activity },
-      json,
-    );
+    return runForeground({ command: 'architecture_update', feedback: activity }, json);
   }
   if (command === 'task') {
     const request = taskRequest(component, activity, extra);
-    return runTask(await mountCommands(true), request, json);
+    return runForeground(request, json);
   }
+}
+
+async function runForeground(input: WorkflowRequest, json: boolean) {
+  if (process.env.ARC_CLI_COORDINATOR === 'platform') {
+    const { runCoordinatedWorkflow } = await import('./platform-workflow.js');
+    return runCoordinatedWorkflow(input, json);
+  }
+  return runTask(await mountCommands(true), input, json);
 }
 
 function taskRequest(component: string | undefined, activity: string | undefined, extra: string[]) {

@@ -4,6 +4,10 @@
 
 ### Added
 
+- Connect trusted bare Git projects with ArcNexus work and review records, and route standalone publishing commands through the same hosted coordinator (#774).
+
+- Add conditional Git staging updates, exact landing recovery after an uncertain write, and a same-transaction contributor check on bare repositories (#774).
+
 - Configure a provider-wide rolling Host worker pool with a default of three across assigned projects (#774).
 
 - Add a managed Codex App Server binding with one device-code sign-in and receipt-scoped worker and tool transport (#774).
@@ -60,6 +64,10 @@
 - Let isolated gateways obtain repository-scoped read tokens from a GitHub App and provision HTTPS checkouts with the system CA bundle (#706).
 
 ### Changed
+
+- Use an exact Git staging lease and repository-scoped GitHub App Contents access for hosted publication (#774).
+
+- Require managed Codex App Server and an exact command receipt for every hosted worker (#774).
 
 - Register Plan, Architect, and Run launch behavior through Cordis feature contributions (#770).
 
