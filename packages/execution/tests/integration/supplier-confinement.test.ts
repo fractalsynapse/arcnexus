@@ -61,7 +61,7 @@ async function assertRefusal(
   );
 }
 
-test('supplier request and complete return preserve captured caller write confinement', async (t) => {
+test('supplier return preserves captured write confinement', async (t) => {
   const scenario = new ForeignHandoffScenario(t, plan, true);
   const capture = scenario.task.capture;
   const revision = capture.source.revision;
