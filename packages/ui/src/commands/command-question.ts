@@ -1,4 +1,10 @@
-import { createElement as h, type ChangeEvent, type ReactNode, type SubmitEvent } from 'react';
+import { createElement as h, type ReactNode, type SubmitEvent } from 'react';
+import type { HumanQuestionDetails } from '../../../architecture/src/human-question.js';
+import {
+  QuestionAnswerFields,
+  questionAnswer,
+  type AnswerDraft,
+} from './question-answer-fields.js';
 import { Button } from '../controls/button.js';
 import { DialogButton } from '../controls/dialog-button.js';
 import { MarkdownView } from '../content/markdown-view.js';
@@ -7,16 +13,17 @@ import { useGateSubmission } from './use-gate-submission.js';
 
 interface Props {
   question: string;
+  details?: HumanQuestionDetails;
   send(answer: string): Promise<void>;
   identity?: string;
   label?: string;
   customReview?: { title: string; content(send: Props['send']): ReactNode };
 }
 
-const useAnswerDraft = retainedGateDraft<string>();
+const useAnswerDraft = retainedGateDraft<AnswerDraft>();
 
 /** Open either a written answer or a typed review through the same dialog control. */
-export function CommandQuestion({ question, send, identity, label, customReview }: Props) {
+export function CommandQuestion({ question, details, send, identity, label, customReview }: Props) {
   const title = customReview?.title ?? 'Answer question';
   return h(DialogButton, {
     title,
@@ -30,38 +37,34 @@ export function CommandQuestion({ question, send, identity, label, customReview 
       };
       return customReview
         ? customReview.content(complete)
-        : h(AnswerForm, { question, send: complete, identity });
+        : h(AnswerForm, { question, details, send: complete, identity });
     },
   });
 }
 
 const failedAnswer = 'The answer could not be submitted.';
 
-function AnswerForm({ question, identity, send }: Pick<Props, 'question' | 'identity' | 'send'>) {
-  const draft = useAnswerDraft(identity, () => '');
+function AnswerForm({
+  question,
+  details,
+  identity,
+  send,
+}: Pick<Props, 'question' | 'details' | 'identity' | 'send'>) {
+  const choices = details?.choices ?? [];
+  const draft = useAnswerDraft(identity, () => ({ text: '' }));
+  const answer = questionAnswer(choices, draft.value);
   const { pending, error, submit } = useGateSubmission(identity, send, draft.clear, failedAnswer);
   const complete = (event: SubmitEvent) => {
     event.preventDefault();
-    if (draft.value.trim()) submit(draft.value);
+    if (answer.trim()) submit(answer);
   };
   return h(
     'form',
     { className: 'arc-answer-form', onSubmit: complete },
     h(MarkdownView, { content: question, message: true }),
-    h(
-      'label',
-      null,
-      'Answer',
-      h('textarea', {
-        value: draft.value,
-        required: true,
-        onChange: (event: ChangeEvent<HTMLTextAreaElement>) => {
-          const value = event.currentTarget.value;
-          draft.update(() => value);
-        },
-      }),
-    ),
-    h(Button, { type: 'submit', disabled: pending || !draft.value.trim() }, 'Send answer'),
+    details?.context && h(MarkdownView, { content: details.context, message: true }),
+    h(QuestionAnswerFields, { choices, draft: draft.value, update: draft.update }),
+    h(Button, { type: 'submit', disabled: pending || !answer.trim() }, 'Send answer'),
     error && h('p', { role: 'alert' }, error),
   );
 }

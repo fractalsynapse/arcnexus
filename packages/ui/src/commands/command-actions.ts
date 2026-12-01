@@ -18,6 +18,7 @@ export function CommandActions({
         key: gate.key,
         identity: gate.key,
         question: gate.question,
+        details: gate.details,
         send: (answer) => binding.answer!(gate.key, answer),
       }),
     );

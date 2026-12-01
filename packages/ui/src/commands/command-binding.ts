@@ -1,3 +1,4 @@
+import type { HumanQuestionDetails } from '../../../architecture/src/human-question.js';
 import type { WorkflowReview } from '../../../coordination/src/workflow-review.js';
 import type { CommandOption } from './command-options.js';
 import type { TokenUsage } from '../content/token-pair.js';
@@ -25,6 +26,7 @@ export interface CommandState {
     id: string;
     key: string;
     question: string;
+    details?: HumanQuestionDetails;
     review?: WorkflowReview;
     inTimeline?: boolean;
   };

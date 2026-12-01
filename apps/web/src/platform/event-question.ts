@@ -54,6 +54,7 @@ function QuestionAction({
     identity: gate.key,
     label: customReview ? undefined : 'Question',
     question: gate.question,
+    details: gate.details,
     customReview,
     send: (answer) => binding.answer!(gate.key, answer),
   });

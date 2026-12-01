@@ -139,3 +139,35 @@
 .arc-answer-form textarea {
   resize: vertical;
 }
+
+.arc-answer-fields,
+.arc-answer-choices {
+  display: grid;
+  gap: 0.625rem;
+  min-inline-size: 0;
+}
+
+.arc-answer-choices {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.arc-answer-choices legend {
+  margin-block-end: 0.5rem;
+}
+
+.arc-answer-form .arc-answer-choice {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 0.65rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--arc-border);
+  border-radius: 0.5rem;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.arc-answer-choice input {
+  accent-color: var(--arc-accent);
+}
