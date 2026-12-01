@@ -185,6 +185,8 @@
 
 ### Fixed
 
+- Keep ordinary architecture-adoption tests inside the check sandbox and run the real namespace probe from the trusted native test environment (#784).
+
 - Recover an active contributor PR on the same receipt when staging advances, preserving its issue and branch and refreshing independent review before publication (#774).
 
 - Reject operation/profile category mismatches during offline specification checks and report the affected activity (#634).
