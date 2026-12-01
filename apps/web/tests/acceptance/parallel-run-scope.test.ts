@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { browserPage, project } from '../fixtures/plan-browser.js';
-import { installRuns, lane, left, right } from '../fixtures/run-browser.js';
+import { installRuns, lane, left, receipt, right } from '../fixtures/run-browser.js';
 
 export const suite = { owner: 'web-app', level: 'acceptance', tags: ['browser'] } as const;
 
@@ -22,6 +22,23 @@ test('Run never stops a conflicting receipt instead of the displayed execution',
   await stop.click();
   await acknowledgement;
   assert.equal(stopped(), left.id);
+});
+
+test('Run can stop an active child through its authoritative goal-round receipt', async (t) => {
+  const { application, page } = await browserPage(t);
+  const { stopped } = await installRuns(page);
+  const round = receipt('76109a05-a99d-475f-807a-6204f208a036', 'round');
+  await page.route('**/commands/executions/left', (route) => route.fulfill({ json: round }));
+  await page.goto(
+    new URL('/run/execution/?project=' + project.id + '&execution=left', application.url).href,
+  );
+  await page.getByRole('log', { name: 'Task events' }).getByText('Journal for left').waitFor();
+  const stop = page.getByRole('button', { name: 'Stop goal round', exact: true });
+  await stop.waitFor({ timeout: 5000 });
+  const acknowledgement = page.waitForResponse('**/cancel');
+  await stop.click();
+  await acknowledgement;
+  assert.equal(stopped(), round.id);
 });
 
 test('Run keeps an active goal visible after its guide is removed', async (t) => {

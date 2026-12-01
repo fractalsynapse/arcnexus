@@ -91,7 +91,7 @@ function useExecutionSelection(props: ExecutionSelectionProps) {
   const pin = selected ?? linkedReceipt?.execution ?? (requested || props.goal ? null : undefined);
   const view = selectExecution(collection, selectedCommand, entries, pin);
   const exact = useExactExecution(source.exactReceipt, requested ? undefined : root, view);
-  const receipt = linkedReceipt ?? exact.receipt;
+  const receipt = displayedReceipt(view, linkedReceipt ?? exact.receipt);
   return {
     ...props,
     ...history,
@@ -126,6 +126,14 @@ function useExactExecution(
     ? [receipt?.version, timeline.frames.at(-1)?.sequence].join(':')
     : undefined;
   return { receipt, timeline: path ? timeline : undefined, refresh };
+}
+
+function displayedReceipt(
+  view: ReturnType<typeof selectExecution>,
+  receipt?: ReturnType<typeof useExecutionReceipt>,
+) {
+  if (!receipt || receipt.execution === view.execution || !view.execution || view.recorded?.active)
+    return receipt;
 }
 
 function scopedCommand(
