@@ -47,7 +47,7 @@ for (const { name, query, ids } of rosterCases) {
         ids,
       );
     }
-    assert.deepEqual(Object.keys(members), ['c', 'b', 'a']);
+    assert.deepEqual(members, originalMembers);
   });
 }
 
