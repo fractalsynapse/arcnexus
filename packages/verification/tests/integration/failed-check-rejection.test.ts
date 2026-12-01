@@ -1,77 +1,58 @@
 import assert from 'node:assert/strict';
-import test, { type TestContext } from 'node:test';
+import test from 'node:test';
 import { RecoveredAssessment } from '../fixtures/recovered-assessment.js';
 
 export const suite = { owner: 'verification', level: 'integration', tags: ['regression'] } as const;
 
-test('ordinary failed recovered checks reach independent rejection with exact evidence', async (context) => {
+test('VI-3a: failed required checks keep the Reviewer idle until the repaired candidate passes', async (context) => {
   const fixture = new RecoveredAssessment(context);
   await fixture.interrupt();
   const historical = structuredClone(fixture.checks);
   const current = fixture.advance('required');
   fixture.resume(current, current);
   fixture.checkState = { status: 1 };
-  const candidate = await fixture.assemble();
-  const reviewer = rejectFailedChecks(context, fixture);
-  const result = await fixture.run(candidate);
-  assert.equal(result.kind, 'rejected', JSON.stringify(result));
-  assert(result.kind === 'rejected');
-  assert.equal(reviewer.mock.calls.length, 1);
-  assert.deepEqual(result, await reviewer.mock.calls[0]!.result);
-  assert.equal(result.candidate, candidate.digest);
-  assert.equal(result.verification?.base, current.source.revision);
-  assert.equal(result.verification?.capture, current.source.revision);
-  assert.deepEqual(fixture.checks.slice(0, historical.length), historical);
-  const expected = fixture.checks.slice(historical.length);
-  assert.deepEqual(
-    expected.map(({ id }) => id),
-    current.project.checks!.acceptance,
-  );
-  assert(expected.every(({ status }) => status === 1));
-  assert.deepEqual(
-    result.findings[0]!.evidence,
-    expected.map(({ log }) => log),
-  );
-});
+  const failed = await fixture.run();
+  assert.equal(fixture.requests.length, 1, 'required checks failed before review');
+  assert(failed.kind === 'check-failed', JSON.stringify(failed));
+  assertFailedEvidence(fixture, historical, failed.checks, failed.evidence);
 
-/** Require the actual failed payload and readable history before issuing a bound substantive rejection. */
-function rejectFailedChecks(context: TestContext, fixture: RecoveredAssessment) {
-  return context.mock.method(
-    fixture.task,
-    'activate',
-    async (...[, selection, data]: Parameters<RecoveredAssessment['task']['activate']>) => {
-      assert.deepEqual(selection, fixture.task.capture.project.verifier);
-      const assignment = data.assignment as {
-        checks: typeof fixture.checks;
-        rejected: Record<string, unknown>;
-      };
-      const checks = assertFailedEvidence(fixture, assignment.checks);
-      fixture.assertHistory(data);
-      return {
-        ...assignment.rejected,
-        findings: [
-          {
-            criterion: fixture.plan.milestones[0]!.criteria[0]!.id,
-            owner: fixture.plan.milestones[0]!.owner,
-            reason: 'Current recovered required assertions failed',
-            evidence: checks.map(({ log }) => log),
-          },
-        ],
-      };
-    },
-  );
-}
-
-/** Compare the full current check payload with retained readable observations rather than status alone. */
-function assertFailedEvidence(fixture: RecoveredAssessment, supplied: typeof fixture.checks) {
-  const checks = fixture.checks.filter(({ status }) => status === 1);
-  assert.deepEqual(supplied, checks);
+  fixture.resume(current, current, fixture.changeCandidate());
+  fixture.checkState = { status: 0 };
+  const corrected = await fixture.assemble();
+  const accepted = await fixture.run(corrected);
+  assert(accepted.kind === 'accepted', JSON.stringify(accepted));
+  assert.equal(accepted.candidate, corrected.digest);
+  assert.equal(accepted.verification?.base, current.source.revision);
+  assert.equal(fixture.requests.length, 2);
+  const review = fixture.requests.at(-1)!;
+  const checks = (review.assignment as { checks: typeof fixture.checks }).checks;
   assert.deepEqual(
     checks.map(({ id }) => id),
+    current.project.checks!.acceptance,
+  );
+  assert(checks.every(({ status }) => status === 0));
+  fixture.assertHistory(review);
+});
+
+/** Compare exact observations and authorized logs rather than assuming a numeric exit was recorded. */
+function assertFailedEvidence(
+  fixture: RecoveredAssessment,
+  historical: typeof fixture.checks,
+  failed: readonly (typeof fixture.checks)[number][],
+  evidence: readonly string[],
+) {
+  assert.deepEqual(fixture.checks.slice(0, historical.length), historical);
+  assert.deepEqual(failed, fixture.checks.slice(historical.length));
+  assert.deepEqual(
+    failed.map(({ id }) => id),
     ['required', 'newly-required'],
   );
-  for (const check of checks) {
-    assert.equal(check.cwd, fixture.task.worktree);
+  assert.deepEqual(
+    evidence,
+    failed.map(({ log }) => log),
+  );
+  for (const check of failed) {
+    assert.equal(check.status, 1);
     assert(fixture.task.evidence.includes(check.log));
     const log = fixture.task.readFile(check.log).text;
     assert(log.startsWith('Controlled check: '));
@@ -79,5 +60,4 @@ function assertFailedEvidence(fixture: RecoveredAssessment, supplied: typeof fix
     assert.deepEqual(observation.result, { status: 1 });
     assert.deepEqual(observation.operation.args, check.args);
   }
-  return checks;
 }

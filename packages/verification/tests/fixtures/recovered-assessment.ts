@@ -10,7 +10,7 @@ import { activities, type Plan } from '../../../direction/src/index.js';
 import type { HostTask } from '../../../execution/src/index.js';
 import { checkInput, reusableCheck } from '../../../execution/src/check-cache.js';
 import { verificationContext } from '../../../execution/src/research.js';
-import { verify, type Candidate, type Verdict } from '../../src/index.js';
+import { verify, type Candidate, type Verdict, type VerificationResult } from '../../src/index.js';
 import {
   answer,
   goal,
@@ -78,7 +78,7 @@ export class RecoveredAssessment extends RecoveredProject {
   /** A stale external verdict must be refused, either as a hold or as a nonaccepting gate result. */
   async refuseReplay(verdict: Verdict) {
     this.replay = verdict;
-    let result: Verdict;
+    let result: VerificationResult;
     try {
       result = await this.run();
     } catch (error) {

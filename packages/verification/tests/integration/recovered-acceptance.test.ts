@@ -146,8 +146,8 @@ for (const [name, state] of [
       fixture.checkState = state;
       const reviews = fixture.requests.length;
       const result = await fixture.run();
-      assert.equal(result.kind, 'blocked');
-      assert.equal(fixture.requests.length, reviews + (typeof state.status === 'number' ? 1 : 0));
+      assert.equal(result.kind, name === 'failed' ? 'check-failed' : 'blocked');
+      assert.equal(fixture.requests.length, reviews);
       assert(result.evidence.length);
       assert(result.evidence.every((path) => fixture.task.evidence.includes(path)));
       const observed = fixture.checks.at(-1)!;
@@ -245,9 +245,43 @@ test('a failing Reviewer activity check blocks the verdict and retains its evide
       ['assessment-check', 1],
     ],
   );
-  assert.deepEqual(result, {
-    kind: 'blocked',
-    reason: 'Required Reviewer check assessment-check did not pass',
-    evidence: [fixture.checks[1]?.log],
-  });
+  assert(result.kind === 'check-failed', JSON.stringify(result));
+  assert.match(result.reason, /Required check assessment-check exited 1/);
+  assert.deepEqual(result.evidence, [fixture.checks[1]?.log]);
+  assert.deepEqual(result.checks, [fixture.checks[1]]);
+});
+
+test('VI-3: an unresolved required operation records a named hold and never activates review', async (t) => {
+  const fixture = new RecoveredAssessment(t);
+  t.mock.restoreAll();
+  const operations = { ...fixture.task.capture.operations };
+  delete operations.required;
+  fixture.task.capture = { ...fixture.task.capture, operations };
+  const outcome = await fixture.run();
+  assert(outcome.kind === 'blocked', JSON.stringify(outcome));
+  assert.match(
+    outcome.reason,
+    /Required check required is unavailable: Unknown operation: required/,
+  );
+  assert.equal(fixture.requests.length, 0);
+  assert.match(fixture.task.readFile(outcome.evidence[0]!).text, /Unknown operation: required/);
+});
+
+test('VI-3: a defined operation without a confined command records a named hold', async (t) => {
+  const fixture = new RecoveredAssessment(t);
+  t.mock.restoreAll();
+  const { capture } = fixture.task;
+  const required = { ...capture.operations.required!, command: undefined, tool: 'read' };
+  fixture.task.capture = { ...capture, operations: { ...capture.operations, required } };
+  const outcome = await fixture.run();
+  assert(outcome.kind === 'blocked', JSON.stringify(outcome));
+  assert.match(
+    outcome.reason,
+    /Required check required is unavailable: Unavailable confined operation/,
+  );
+  assert.equal(fixture.requests.length, 0);
+  assert.match(
+    fixture.task.readFile(outcome.evidence[0]!).text,
+    /Unavailable confined operation: required/,
+  );
 });

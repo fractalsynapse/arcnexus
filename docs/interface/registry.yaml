@@ -891,17 +891,24 @@ contracts:
     file: packages/verification/contract.md
     owner: verification
     stage: locked
-    digest: f2a990ef15ebb58254fc463e767ebc8e5cd8aa8a507674c9a43c6d589ed6c025
+    digest: 496d3efad660069e29588c8a99094439b2426a21420e99a00d483b513753b750
     dependsOn:
       - arcnexus/project
       - arcnexus/architecture-model
       - arcnexus/coordination
       - arcnexus/execution
       - arcnexus/direction
-    scenarios: 19
+    scenarios: 20
     acceptedBy: Adrian Webb (architect)
-    acceptedAt: '2026-11-19'
+    acceptedAt: '2026-12-01'
+    verificationGateApprovalRecord: 'Exact amendment d779a864 approved by Adrian Webb in
+      Codex chat on 2026-12-01 for #780. Codex is authorized to apply the reviewed patch.'
     history:
+      - stage: locked
+        digest: f2a990ef15ebb58254fc463e767ebc8e5cd8aa8a507674c9a43c6d589ed6c025
+        file: packages/verification/contract.md
+        revision: 9d0b8a09498a073c62488656746493baf047b56a
+        note: Superseded by exact amendment d779a864 approved in Codex on 2026-12-01.
       - stage: locked
         digest: 26d487a102dc9b7b1b31f23ed89b77275b54ec8469051103c11517bd759073ee
         file: packages/verification/contract.md
@@ -1308,11 +1315,18 @@ contracts:
       - arcnexus/coordination
       - arcnexus/verification
       - arcnexus/delivery
-    digest: 0d66d5a0b9e016e84d3340e259740e9a9ed4062f2dfac90878539dae437ae757
+    digest: fa292ff231c9d2b8e671e5a9b48877ba05b9b78b25b7156e7b35b0e4c0e3b7a6
     scenarios: 16
     portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
       Codex chat on 2026-12-01 for #774. Codex is authorized to apply the reviewed patch.'
+    verificationGateApprovalRecord: 'Exact amendment d779a864 approved by Adrian Webb in
+      Codex chat on 2026-12-01 for #780. Codex is authorized to apply the reviewed patch.'
     history:
+      - stage: proposed
+        digest: 0d66d5a0b9e016e84d3340e259740e9a9ed4062f2dfac90878539dae437ae757
+        file: packages/workflow/contract.md
+        revision: 9d0b8a09498a073c62488656746493baf047b56a
+        note: Superseded by exact amendment d779a864 approved in Codex on 2026-12-01.
       - stage: proposed
         digest: 8c08248c34a3ea1a504d1051c29d40d6800f91bc2cfc65cea0e3feb144668906
         file: packages/workflow/contract.md

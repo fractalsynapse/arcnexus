@@ -16,9 +16,10 @@ test(
   async (context) => {
     const scenario = new OwnerQualityScenario(context);
     scenario.write('packages/alpha/main.ts', 'export const alpha={enabled:true}\n');
-    const failed = await scenario.run('format:check');
+    const failed = await scenario.run('format:check', 'packages/alpha');
     assert.equal(failed.status, 1, scenario.read(failed.log));
     assert.match(scenario.read(failed.log), /Formatting differs: packages\/alpha\/main.ts/);
+    assert.deepEqual(failed.selection?.files, ['packages/alpha/main.ts']);
     scenario.write('packages/alpha/main.ts', 'export const alpha = { enabled: true };\n');
     const passed = await scenario.run('format:check', 'packages/alpha');
     assert.equal(passed.status, 0, scenario.read(passed.log));

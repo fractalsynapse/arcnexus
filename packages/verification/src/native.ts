@@ -2,14 +2,18 @@ import type { Agent } from '../../agent/src/index.js';
 import type { Plan } from '../../direction/src/index.js';
 import {
   activityVerificationIDs,
+  checkFailureSignature,
   checkMatches,
   hostTask,
   type HostTask,
 } from '../../execution/src/index.js';
+import { textDigest } from '../../foundation/src/index.js';
 import { assess } from '../../reviewer/src/index.js';
 import type { TaskSession } from '../../workflow/src/index.js';
-import type { Candidate, Verdict } from './index.js';
+import type { Candidate, VerificationIdentity, VerificationResult } from './index.js';
 import { verificationIdentity } from './identity.js';
+
+type VerifiedCheck = Awaited<ReturnType<HostTask['check']>>;
 
 /** Run the captured acceptance checklist before an independent review. */
 export async function verify(
@@ -18,27 +22,15 @@ export async function verify(
   plan: Plan,
   candidate: Candidate,
   signal: AbortSignal,
-): Promise<Verdict> {
+): Promise<VerificationResult> {
   const task = hostTask(session);
-  const { checks, blockedActivity } = await runChecks(task, signal);
-  const failure = requiredCheckFailure(checks);
-  const assessed = {
-    ...candidate,
-    verification: verificationIdentity(session, plan, candidate, checks),
-  };
-  task.note({ verification: { identity: assessed.verification, checks } });
-  if (blockedActivity)
-    return {
-      kind: 'blocked',
-      reason: `Required Reviewer check ${blockedActivity.id} did not pass`,
-      evidence: [blockedActivity.log],
-    };
-  if (failure && checks.some(({ status }) => typeof status !== 'number')) return failure;
-  const verdict = await assess(agent, session, plan, assessed, checks, signal);
-  return verdict.kind === 'accepted' && failure ? failure : verdict;
+  const checks = await runChecks(task, signal);
+  const verification = verificationIdentity(session, plan, candidate, checks);
+  task.note({ verification: { identity: verification, checks } });
+  signal.throwIfAborted();
+  const failure = requiredCheckFailure(verification, checks);
+  return failure ?? assess(agent, session, plan, { ...candidate, verification }, checks, signal);
 }
-
-type VerifiedCheck = Awaited<ReturnType<HostTask['check']>>;
 
 /** Combine captured project acceptance and the independent activity in one checklist. */
 async function runChecks(task: HostTask, signal: AbortSignal) {
@@ -55,27 +47,45 @@ async function runChecks(task: HostTask, signal: AbortSignal) {
   const checks: VerifiedCheck[] = [];
   for (const request of requests) {
     const result = await task.check(request.id, signal, request.scope);
+    signal.throwIfAborted();
     checks.push(result);
-    if (request.scope && !checkMatches(result)) return { checks, blockedActivity: result };
-    if (result.status === null || result.status === 'not-applicable') break;
+    if (unavailable(result) || (request.scope && !checkMatches(result))) break;
   }
-  return { checks };
+  return checks;
 }
 
-/** Keep unavailable, skipped, failed and invalid-scope evidence from authorizing acceptance. */
-function requiredCheckFailure(checks: readonly VerifiedCheck[]): Verdict | undefined {
-  const unavailable = checks.find(({ status }) => status === null || status === 'not-applicable');
-  if (unavailable)
-    return {
-      kind: 'blocked',
-      reason: `Required check ${unavailable.id} is unavailable`,
-      evidence: [unavailable.log],
-    };
+/** Route actual command failures separately from missing or invalid evidence. */
+function requiredCheckFailure(
+  { tree, base, capture }: VerificationIdentity,
+  checks: readonly VerifiedCheck[],
+): VerificationResult | undefined {
   const failed = checks.filter((result) => !checkMatches(result));
-  if (failed.length)
+  if (!failed.length) return;
+  const evidence = failed.map(({ log }) => log);
+  const missing = failed.find(unavailable);
+  if (missing) {
+    const detail = missing.diagnostic ?? missing.reason ?? String(missing.status);
     return {
       kind: 'blocked',
-      reason: 'Required candidate checks failed',
-      evidence: failed.map(({ log }) => log),
+      reason: `Required check ${missing.id} is unavailable: ${detail}`,
+      evidence,
     };
+  }
+  return {
+    kind: 'check-failed',
+    reason: failed.map(({ id, status }) => `Required check ${id} exited ${status}`).join('\n'),
+    evidence,
+    checks: failed,
+    identity: textDigest(JSON.stringify([tree, base, capture, failed.map(failureInputs)])),
+  };
+}
+
+/** Identify a repeated failure without transient log paths, timing or new repair milestones. */
+function failureInputs({ id, command, args, status, selection, log }: VerifiedCheck) {
+  return { id, command, args, status, selection, diagnostic: checkFailureSignature(log) };
+}
+
+/** A prerequisite failure or invalid scope provides no required command evidence. */
+function unavailable(result: VerifiedCheck) {
+  return typeof result.status !== 'number' || Boolean(result.prerequisite || result.diagnostic);
 }

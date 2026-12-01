@@ -16,7 +16,12 @@ import type {
   StandingGoalEvidence,
   StewardCheckFailure,
 } from '../../direction/src/index.js';
-import type { Candidate, Verdict } from '../../verification/src/index.js';
+import type {
+  Candidate,
+  CandidateCheckFailure,
+  Verdict,
+  VerificationResult,
+} from '../../verification/src/index.js';
 
 export interface TaskInput {
   directory: string;
@@ -90,12 +95,13 @@ export type TaskEvent =
   | { invocation: { startedAt: string } }
   | { refinement: RefinementProgress }
   | { completedRound: CompletedRefinementRound }
-  | { plan: Plan; supplier?: SupplierLink; stagingRepair?: string }
+  | { plan: Plan; supplier?: SupplierLink; stagingRepair?: string; candidateCheckRepair?: string }
   | {
       position: { completed: number; activities: Readonly<Record<string, number>> };
       repair?: ActivityRepair;
     }
   | { candidate: Candidate; verdict: Verdict }
+  | { candidate: Candidate; candidateCheckFailure: CandidateCheckFailure }
   | { feedback: Feedback }
   | { activation: ActivityCheckpoint }
   | { reviewedHold: HoldContext }
@@ -257,6 +263,13 @@ export interface WorkflowServices {
     prepareReadOnly?(session: TaskSession, signal: AbortSignal): void;
     validateAssignments?(session: TaskSession, plan: Plan): void;
     completeAssignment?(session: TaskSession, milestone: Milestone): ActivityCheckpoint | undefined;
+    refreshCandidateEvidence?(session: TaskSession, candidate: Candidate): Candidate;
+    recheckCompleted?(
+      session: TaskSession,
+      milestone: Milestone,
+      activity: Exclude<PlanActivity, 'release'>,
+      signal: AbortSignal,
+    ): Promise<Extract<ActivityOutcome, { kind: 'repair' | 'blocked' }> | undefined>;
     checkpoint?(
       session: TaskSession,
       activity: ActivityCheckpoint,
@@ -318,7 +331,7 @@ export interface WorkflowServices {
       plan: Plan,
       candidate: Candidate,
       signal: AbortSignal,
-    ): Promise<Verdict>;
+    ): Promise<VerificationResult>;
   };
   delivery: {
     resume?(

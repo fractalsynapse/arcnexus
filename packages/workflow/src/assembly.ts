@@ -1,14 +1,20 @@
 import {
   stopped,
   type Observation,
+  type TaskEvent,
   type TaskInput,
   type TaskObserver,
   type TaskSession,
   type WorkflowServices,
 } from './services.js';
+import { recheckDirectionRepair } from './candidate-repair.js';
 import { validateVerdict, type Candidate, type Verdict } from '../../verification/src/index.js';
-import { validatePlan, type DirectionResult, type Plan } from '../../direction/src/index.js';
-import type { Capture } from '../../architecture/src/index.js';
+import {
+  validatePlan,
+  type DirectionResult,
+  type Plan,
+  type Rejection,
+} from '../../direction/src/index.js';
 
 /** Bind assembly review identity to the exact tree and material evidence presented. */
 export function reviewKey(candidate: Candidate) {
@@ -30,6 +36,12 @@ export async function assembleCandidate(
   return services.execution.assemble(session, signal, Boolean(input.standing || input.inbox));
 }
 
+type RetainedAssessment = Exclude<
+  Awaited<ReturnType<typeof recheckDirectionRepair>>,
+  undefined | 'passed'
+>;
+type CandidateAssessment = Extract<TaskEvent, { candidate: Candidate }>;
+
 /** Bind the independent verdict to the exact assembled candidate and current evidence. */
 export async function assessCandidate(
   services: WorkflowServices,
@@ -38,16 +50,41 @@ export async function assessCandidate(
   plan: Plan,
   signal: AbortSignal,
   rejected: ReadonlySet<string>,
-) {
-  const candidate = await assembleCandidate(services, session, input, signal);
+): Promise<CandidateAssessment | RetainedAssessment> {
+  let candidate = await assembleCandidate(services, session, input, signal);
   signal.throwIfAborted();
+  const recheck =
+    !input.planning && (await recheckDirectionRepair(services, session, plan, signal));
+  if (recheck && recheck !== 'passed') return recheck;
+  if (recheck === 'passed') {
+    const { execution } = services;
+    if (!execution.refreshCandidateEvidence)
+      return stopped('blocked', 'Unable to bind retained check evidence to the candidate');
+    candidate = execution.refreshCandidateEvidence(session, candidate);
+  }
   if (rejected.has(reviewKey(candidate)))
     throw new Error('Correction repeated a rejected candidate and its review evidence');
-  const verdict = await services.verification.assess(session, plan, candidate, signal);
+  return recordAssessment(services.verification, session, plan, candidate, signal);
+}
+
+/** Keep verification results durable before Workflow can repair or deliver a candidate. */
+async function recordAssessment(
+  verification: WorkflowServices['verification'],
+  session: TaskSession,
+  plan: Plan,
+  candidate: Candidate,
+  signal: AbortSignal,
+): Promise<CandidateAssessment> {
+  const verdict = await verification.assess(session, plan, candidate, signal);
   signal.throwIfAborted();
-  validateVerdict(plan, candidate, verdict);
-  session.record({ candidate, verdict });
-  return { candidate, verdict };
+  if (verdict.kind !== 'check-failed') validateVerdict(plan, candidate, verdict);
+  const outcome: CandidateAssessment =
+    verdict.kind === 'check-failed'
+      ? { candidate, candidateCheckFailure: verdict }
+      : { candidate, verdict };
+  session.record(outcome);
+  signal.throwIfAborted();
+  return outcome;
 }
 
 /** Record an unchanged assessment or publish a changed tree through the existing service. */
@@ -79,14 +116,16 @@ export async function deliverAcceptedCandidate(
 
 /** Bind a corrected Planner proposal to its original criteria before the host commits it. */
 export async function plannerCorrection(
-  proposal: ReturnType<NonNullable<WorkflowServices['planner']>['propose']> | undefined,
+  planner: NonNullable<WorkflowServices['planner']>,
+  session: TaskSession,
   prior: Plan,
-  capture: Capture,
+  { mode, progress, signal, draft }: PlanInput,
+  findings: readonly Rejection[],
   evidence: readonly string[],
 ) {
-  if (!proposal)
-    return stopped('blocked', 'Independent review rejected the exact guide edit.', evidence);
-  const decision = await proposal;
+  if (draft)
+    return stopped('blocked', 'Verification did not accept the exact guide edit.', evidence);
+  const decision = await planner.propose(session, mode, progress, signal, findings);
   if ('kind' in decision)
     return stopped('blocked', 'Planner correction has no eligible guide change', evidence);
   const correction = {
@@ -95,7 +134,7 @@ export async function plannerCorrection(
     criteria: prior.milestones[0]!.criteria,
   };
   const revised = { ...prior, milestones: [...prior.milestones, correction] };
-  validatePlan(capture, revised);
+  validatePlan(session.capture, revised);
   return revised;
 }
 
