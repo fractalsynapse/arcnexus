@@ -56,6 +56,7 @@ const gapPlan = {
 /** Exercise Direction's decision after each measured standing goal. */
 class RoundScenario {
   readonly admissions: TaskInput[] = [];
+  readonly parents: Array<string | undefined> = [];
   readonly completed: number[] = [];
   readonly assessments: string[] = [];
   readonly activations: string[] = [];
@@ -66,12 +67,21 @@ class RoundScenario {
   constructor(
     private readonly hasEvidence = true,
     private readonly greenGap = false,
+    private readonly receiptScoped = false,
   ) {}
 
   private readonly services: WorkflowServices = {
     execution: {
-      round: () => ({ id: this.round, goals, finish: () => this.complete() }),
-      admit: async (input) => this.admit(input),
+      round: () => ({
+        id: this.round,
+        goals,
+        receiptScoped: this.receiptScoped,
+        finish: () => this.complete(),
+      }),
+      admit: async (input, _signal, parent) => {
+        this.parents.push(parent?.goal);
+        return this.admit(input);
+      },
       observeGoal: (session) => ({
         revision: 'current-staging',
         source: session.capture.source,
@@ -194,6 +204,15 @@ class RoundScenario {
     return { capture, goal: input.goal, record() {}, finish() {}, close() {} };
   }
 }
+
+test('a hosted inventory admits all goal runs as children of one retained root', async () => {
+  const fixture = new RoundScenario(true, true, true);
+  const round = await fixture.run();
+  assert.equal(round.completed, true);
+  assert.deepEqual(fixture.parents, [undefined, ...ids.map(() => 'Standing goal round 1')]);
+  assert.equal(fixture.admissions[0]?.scope, 'task:inventory');
+  assert.equal(round.goals[0]?.outcome.kind, 'merged');
+});
 
 test('the Director assesses all five goals afresh in priority order on each of three rounds', async () => {
   const fixture = new RoundScenario();

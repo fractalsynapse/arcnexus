@@ -18,7 +18,7 @@ import {
 } from '../../../execution/src/index.js';
 import { RoundConsumptionFixture } from '../../../execution/tests/fixtures/round-consumption.js';
 import { verify } from '../../../verification/src/index.js';
-import { integrate, resume } from '../../src/index.js';
+import { integrate, resume, type HostedGitDelivery } from '../../src/index.js';
 import { assertExecutedChecks } from './recovery-evidence.js';
 import type { CheckResult } from '../../../execution/src/check.js';
 
@@ -50,6 +50,7 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
   private head?: string;
   private interrupted = false;
   interruptNext = false;
+  hostedPublication?: Promise<HostedGitDelivery>;
   withIntegrationLease?: HostTask['journal']['withStagingIntegration'];
   repairFailedCheck = false;
   stagingSteward?: (task: HostTask) => void;
@@ -342,7 +343,12 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
         assess: (session, plan, candidate, cancellation) =>
           verify(new Agent(this.architecture), session, plan, candidate, cancellation),
       },
-      delivery: { integrate, resume },
+      delivery: {
+        integrate: async (session, candidate, verdict, signal) =>
+          integrate(session, candidate, verdict, signal, await this.hostedPublication),
+        resume: async (session, signal, progress) =>
+          resume(session, signal, progress, await this.hostedPublication),
+      },
     };
   }
 

@@ -111,3 +111,32 @@ and confirms the recorded commit without dispatching again.
 Workflow composition still needs to supply the trusted publisher and durable
 authority for every entry point and to connect checks and collaboration
 reconciliation before cutover.
+
+At the hosted boundary, the publisher reconstructs the deterministic landing
+in its own temporary Git store from the exact reviewed source. The existing
+receipt fence must admit that exact intent before the publisher can update the
+ref. GitHub's Contents-scoped installation token is used only in the trusted
+publisher's Git subprocess. Bare Git uses the same intent and server-side
+ref transaction.
+
+Hosted Delivery now sends the exact Git intent to the internal API publisher
+after review and candidate checks. The API claims it once on the existing
+PostgreSQL fence. Inventory Run retains a receipt root with goal children.
+Refine uses its existing root. GitHub review documentation runs after the
+landed checks and retries through the same receipt. The Host composes separate
+Cordis work, review, and checks bindings.
+
+The disposable GitHub repository refused a direct update while its existing
+staging rules were active. With those two fixture rules temporarily disabled,
+the Contents-only App grant landed the exact commit
+[6320ccf9](https://github.com/fractalsynapse/arcnexus-publisher-qualification/commit/6320ccf92393a46b53bfeb5fd9a24a86cd851b34).
+The publisher refused a second stale dispatch, a production target, and an
+imported source without an atomic two-ref guard. The fixture rules were restored
+and main stayed at its original head. The review adapter closed
+[the disposable review](https://github.com/fractalsynapse/arcnexus-publisher-qualification/pull/17)
+after linking the verified commit once across two calls.
+
+The bare Git adapter has a real API and PostgreSQL dispatch test. Application
+catalog onboarding for Git-only projects and standalone CLI coordinator
+binding remain open. A native ArcNexus round with managed inference and
+independent verification remains necessary for cutover.

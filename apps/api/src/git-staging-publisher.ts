@@ -1,0 +1,103 @@
+import { readFileSync } from 'node:fs';
+import type { Context } from 'cordis';
+import type { Client } from 'pg';
+import { z } from 'zod';
+import {
+  githubAppContentsWriteToken,
+  githubGitEnvironment,
+  gitRepositoryPlugin,
+  gitStagingDispatch,
+  type GitRepositoryBinding,
+  type GitStagingDispatch,
+  type GitPublicationResult,
+} from '../../../packages/collaboration/src/index.js';
+import { claimGitStagingDispatch } from '../../../packages/coordination/src/index.js';
+import { readSecret } from '../../../packages/foundation/src/secret-file.js';
+import { authenticatedPublisher } from './staging-publisher.js';
+
+const envelope = z.strictObject({
+  remote: z.url(),
+  target: z.literal('staging'),
+  workerTokenFile: z.string().min(1),
+});
+
+const config = z.discriminatedUnion('kind', [
+  envelope.extend({ kind: z.literal('bare'), directory: z.string().min(1) }),
+  envelope.extend({
+    kind: z.literal('github'),
+    publisherApp: z.int().positive(),
+    appKeyFile: z.string().min(1),
+  }),
+]);
+
+export type GitPublisher = (
+  request: GitStagingDispatch,
+  signal: AbortSignal,
+) => Promise<GitPublicationResult>;
+
+/** Only an authenticated transport with the exact one-shot receipt claim can dispatch Git. */
+export function gitStagingPublisherApi(secret: string, publish: GitPublisher) {
+  return authenticatedPublisher(secret, (body, signal) =>
+    publish(gitStagingDispatch.parse(body), signal),
+  );
+}
+
+/** Install the repository credential only in the API process holding the staging authority. */
+export function gitStagingPublisherPlugin(file: string, database: Client) {
+  const settings = config.parse(JSON.parse(readFileSync(file, 'utf8')));
+  return async (context: Context) => {
+    await context.use(gitRepositoryPlugin(binding(settings)));
+    await context.use({
+      inject: ['gitStagingRepository'],
+      apply(scope: Context) {
+        mountPublisher(scope, settings, database);
+      },
+    });
+  };
+}
+
+function mountPublisher(scope: Context, settings: z.output<typeof config>, database: Client) {
+  const publish: GitPublisher = async (input, signal) => {
+    signal.throwIfAborted();
+    if (
+      input.publication.remote !== settings.remote ||
+      input.publication.target !== settings.target
+    )
+      return {
+        kind: 'refused',
+        reason: 'The requested ref is outside the trusted Git publisher binding',
+      };
+    if (!(await claimGitStagingDispatch(database, input, settings.kind === 'github')))
+      throw new Error('The Git staging dispatch is absent or already claimed');
+    return scope.gitStagingRepository.publishRetained(input.publication, signal);
+  };
+  scope.provide(
+    'gitStagingPublisherApi',
+    gitStagingPublisherApi(readSecret(settings.workerTokenFile), publish),
+  );
+}
+
+function binding(settings: z.output<typeof config>): GitRepositoryBinding {
+  const { remote, target: staging } = settings;
+  const shared = { remote, staging, protectedBranch: 'main' };
+  if (settings.kind === 'bare') return { ...shared, kind: 'bare', directory: settings.directory };
+  const { publisherApp, appKeyFile } = settings;
+  return {
+    ...shared,
+    kind: 'push',
+    directBranches: true,
+    environment: async () =>
+      githubGitEnvironment(
+        await githubAppContentsWriteToken(remote, {
+          appId: String(publisherApp),
+          privateKey: readSecret(appKeyFile),
+        }),
+      ),
+  };
+}
+
+declare module 'cordis' {
+  interface Context {
+    gitStagingPublisherApi?: ReturnType<typeof gitStagingPublisherApi>;
+  }
+}

@@ -1,4 +1,4 @@
-import { guardedMergeResult } from '../../../packages/collaboration/src/index.js';
+import { gitPublicationResult } from '../../../packages/collaboration/src/index.js';
 import { readSecret } from '../../../packages/foundation/src/secret-file.js';
 import type { HostedStagingPublisher } from '../../../packages/delivery/src/index.js';
 
@@ -24,7 +24,7 @@ export function hostedStagingPublisher(
       body: JSON.stringify({ ...candidate, receipt, worker }),
     });
     if (!response.ok) throw new Error('The staging publisher dispatch was not confirmed');
-    return guardedMergeResult.parse(await response.json());
+    return gitPublicationResult.parse(await response.json());
   };
 }
 

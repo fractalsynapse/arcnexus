@@ -1,6 +1,13 @@
 import type { RuntimeImage } from '../../../packages/foundation/src/runtime-image.js';
 import type { Context } from 'cordis';
-import type { GitHubCredential } from '../../../packages/collaboration/src/index.js';
+import {
+  githubGitEnvironment,
+  collaborationServicesPlugin,
+  githubCollaborationServices,
+  type CollaborationServices,
+  gitRepositoryPlugin,
+  type GitHubCredential,
+} from '../../../packages/collaboration/src/index.js';
 export { runHostedRequest } from './request-worker.js';
 export { serveHostedRequests } from './request-loop.js';
 import {
@@ -13,6 +20,8 @@ import {
   integrate,
   resume,
   type HostedStagingPublisher,
+  type HostedGitDelivery,
+  gitDeliveryPlugin,
 } from '../../../packages/delivery/src/index.js';
 import {
   applicationStorage,
@@ -38,6 +47,7 @@ export function hostedHostPlugin(
     harness?: 'app-server';
     github?: GitHubCredential;
     stagingPublisher?: HostedStagingPublisher;
+    collaboration?: CollaborationServices;
   },
 ) {
   return mountHost(
@@ -45,8 +55,12 @@ export function hostedHostPlugin(
     (context) => context.provide('coordination', hostedProjectCoordination(assignment)),
     assignment.runtime,
     assignment.github,
-    assignment.stagingPublisher,
+    assignment.stagingPublisher && {
+      remote: assignment.project,
+      dispatch: assignment.stagingPublisher,
+    },
     assignment.harness,
+    assignment.collaboration,
   );
 }
 
@@ -55,20 +69,46 @@ function mountHost(
   coordination: (context: Context) => unknown,
   runtime?: RuntimeImage,
   github?: GitHubCredential,
-  stagingPublisher?: HostedStagingPublisher,
+  publisher?: { remote: string; dispatch: HostedStagingPublisher },
   harness?: 'app-server',
+  collaboration = githubCollaborationServices(github),
 ) {
   return async (context: Context) => {
     await context.use(coordination);
+    await context.use(collaborationServicesPlugin(collaboration));
     await context.use(executionPluginFor(storage, runtime, github, harness));
     await context.use(plannerPlugin);
-    await context.use(nativeWorkflow(stagingPublisher));
+    if (publisher) await installGitDelivery(context, publisher.remote, github);
+    await context.use(nativeWorkflow(publisher?.dispatch));
   };
+}
+
+async function installGitDelivery(context: Context, remote: string, github?: GitHubCredential) {
+  await context.use(
+    gitRepositoryPlugin({
+      remote,
+      staging: 'staging',
+      protectedBranch: 'main',
+      kind: 'push',
+      directBranches: true,
+      environment: github ? async () => githubGitEnvironment(await github(remote)) : undefined,
+    }),
+  );
+  await context.use(gitDeliveryPlugin);
 }
 
 function nativeWorkflow(stagingPublisher?: HostedStagingPublisher) {
   return {
-    inject: ['agent', 'architecture', 'execution', 'planner'],
+    inject: [
+      'agent',
+      'architecture',
+      'execution',
+      'planner',
+      'workTracker',
+      'reviewProvider',
+      'checksProvider',
+      ...(stagingPublisher ? ['gitDelivery'] : []),
+    ],
     /** Bind the workflow after Cordis has activated its native dependencies. */
     async apply(context: Context) {
       await context.use(workflowPlugin(services(context, stagingPublisher)));
@@ -87,7 +127,7 @@ function services(context: Context, publisher?: HostedStagingPublisher): Workflo
     },
     planner: context.planner,
     direction: {
-      track,
+      track: (session, signal) => track(session, signal, context.workTracker),
       plan: (session, signal, standing) => direct(context.agent, session, signal, { standing }),
       revise: (session, plan, feedback, signal, standing) =>
         direct(context.agent, session, signal, { plan, feedback, standing }),
@@ -102,12 +142,21 @@ function services(context: Context, publisher?: HostedStagingPublisher): Workflo
       assess: (session, plan, candidate, signal) =>
         verify(context.agent, session, plan, candidate, signal),
     },
-    delivery: deliveryService(publisher),
+    delivery: deliveryService(context, publisher),
   };
 }
 
 /** Bind the optional publisher to the canonical Delivery calls. */
-function deliveryService(publisher?: HostedStagingPublisher): WorkflowServices['delivery'] {
+function deliveryService(
+  context: Context,
+  dispatch?: HostedStagingPublisher,
+): WorkflowServices['delivery'] {
+  const publisher: HostedGitDelivery | undefined = dispatch && {
+    git: context.gitDelivery,
+    dispatch,
+    review: context.reviewProvider,
+    checks: context.checksProvider,
+  };
   return {
     integrate: (session, candidate, verdict, signal) =>
       integrate(session, candidate, verdict, signal, publisher),

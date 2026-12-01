@@ -5,18 +5,39 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { Context } from 'cordis';
-import type { GitPublicationDraft } from '../../../../packages/collaboration/src/index.js';
+import {
+  type GitPublicationDraft,
+  type GitStagingDispatch,
+} from '../../../../packages/collaboration/src/index.js';
 import { gitDeliveryPlugin } from '../../../../packages/delivery/src/index.js';
+import { BareDispatch } from '../fixtures/bare-dispatch.js';
 import { configureRuntimeRoles } from '../../src/runtime-roles.js';
 import {
   Journal,
   WorkflowRequests,
-  claimStagingDispatch,
+  claimGitStagingDispatch,
   hostedProjectCoordination,
 } from '../../../../packages/coordination/src/index.js';
 import { connect, fixture, url } from '../fixtures/hosted-coordination.js';
 
 export const suite = { owner: 'db-app', level: 'integration', tags: ['postgresql'] } as const;
+
+test(
+  'bare Git verifies the source and publishes through the authenticated PostgreSQL dispatch',
+  { skip: !url },
+  async (t) => {
+    const { directory, database, setup, sqlite } = await fixture(t);
+    const bare = await BareDispatch.create(directory, database);
+    const journal = sqlite.admit(bare.remote, 'Bootstrap the bare project');
+    assert(journal instanceof Journal);
+    journal.finish({ kind: 'satisfied' });
+    journal.close();
+    await setup.cutover(directory, bare.remote);
+    const admittedReceipt = await admitted(database, bare.remote);
+    t.after(() => admittedReceipt.journal.close());
+    await bare.verify(admittedReceipt);
+  },
+);
 
 test(
   'trusted staging dispatch requires the exact fenced receipt, accepted tree and one claimed effect',
@@ -187,14 +208,14 @@ async function claimChildAndHold(
   child: Journal,
   owner: { remote: string; request: string; worker: string },
 ) {
-  const input = { ...owner, receipt: owner.request, run: child.run, ...publication() };
+  const input = gitDispatch(owner.remote, owner.request, owner.worker, child.run);
   recordPublication(child, input);
-  recordNativeVerdict(child, input);
-  recordExternalReview(child, input, 'APPROVED');
+  recordNativeVerdict(child, publication());
+  recordExternalReview(child, publication(), 'APPROVED');
   await child.withStagingIntegration(async (lease) => {
     await lease.begin();
-    assert.equal(await claimStagingDispatch(database, input), true);
-    assert.equal(await claimStagingDispatch(database, input), false);
+    assert.equal(await claimGitStagingDispatch(database, input, true), true);
+    assert.equal(await claimGitStagingDispatch(database, input, true), false);
   });
 }
 
@@ -293,23 +314,24 @@ async function exerciseClaim(
   journal: Journal,
   identity: { remote: string; receipt: string; worker: string },
 ) {
-  const input = { ...identity, run: journal.run, ...publication() };
-  assert.equal(await claimStagingDispatch(database, input), false);
+  const { remote, receipt, worker } = identity;
+  const input = gitDispatch(remote, receipt, worker, journal.run);
+  assert.equal(await claimGitStagingDispatch(database, input, true), false);
   recordPublication(journal, input);
   await journal.withStagingIntegration(async (lease) => {
     await lease.begin();
-    assert.equal(await claimStagingDispatch(database, { ...input, worker: 'other-worker' }), false);
-    assert.equal(
-      await claimStagingDispatch(database, { ...input, candidate: 'wrong tree' }),
-      false,
-    );
+    assert.equal(await claimGitStagingDispatch(database, wrongLanding(input), true), false);
     await verifyReviewDecision(database, peer, journal, input);
   });
   await journal.withStagingIntegration(async (lease) => {
     assert.equal(lease.pending, true);
-    assert.equal(await claimStagingDispatch(database, input), false);
+    assert.equal(await claimGitStagingDispatch(database, input, true), false);
     await lease.resolved();
   });
+}
+
+function wrongLanding(input: GitStagingDispatch): GitStagingDispatch {
+  return { ...input, publication: { ...input.publication, landing: 'e'.repeat(40) } };
 }
 
 /** Refuse missing or mismatched native evidence and preserve the newest external review decision. */
@@ -317,37 +339,32 @@ async function verifyReviewDecision(
   database: Awaited<ReturnType<typeof connect>>,
   peer: Awaited<ReturnType<typeof connect>>,
   journal: Journal,
-  input: Parameters<typeof claimStagingDispatch>[1],
+  input: GitStagingDispatch,
 ) {
-  const claim = () => claimStagingDispatch(database, input);
-  recordExternalReview(journal, input, null);
+  const claim = () => claimGitStagingDispatch(database, input, true);
+  recordExternalReview(journal, publication(), null);
   assert.equal(await claim(), false);
-  recordNativeVerdict(journal, input, 'wrong acceptance');
+  recordNativeVerdict(journal, publication(), 'wrong acceptance');
   assert.equal(await claim(), false);
-  recordNativeVerdict(journal, input);
+  recordNativeVerdict(journal, publication());
   for (const state of ['REVIEW_REQUIRED', 'CHANGES_REQUESTED'] as const) {
-    recordExternalReview(journal, input, state);
+    recordExternalReview(journal, publication(), state);
     assert.equal(await claim(), false);
   }
-  recordExternalReview(journal, input, null);
-  const outcomes = await Promise.all([claim(), claimStagingDispatch(peer, input)]);
+  recordExternalReview(journal, publication(), null);
+  const outcomes = await Promise.all([claim(), claimGitStagingDispatch(peer, input, true)]);
   assert.deepEqual(outcomes.sort(), [false, true]);
 }
 
 /** Reuse the same observation shapes the Delivery fence emits. */
-function recordPublication(journal: Journal, input: ReturnType<typeof publication>) {
+function recordPublication(journal: Journal, input: GitStagingDispatch) {
   journal.record({
     publication: {
       ...publication(),
-      verification: verificationIdentity(input),
+      verification: verificationIdentity(publication()),
     },
   });
-  journal.record({
-    publicationAction: 'merge',
-    pr: input.pr,
-    head: input.head,
-    parent: input.parent,
-  });
+  journal.record({ gitPublication: input.publication });
 }
 
 function recordNativeVerdict(
@@ -423,5 +440,28 @@ function publication() {
     head: 'a'.repeat(40),
     parent: 'b'.repeat(40),
     candidate: 'c'.repeat(40),
+  };
+}
+
+function gitDispatch(
+  remote: string,
+  receipt: string,
+  worker: string,
+  run: number,
+): GitStagingDispatch {
+  const { head, parent, candidate, pr, target } = publication();
+  return {
+    receipt,
+    worker,
+    run,
+    review: pr,
+    publication: {
+      remote,
+      target,
+      expectedTarget: parent,
+      reviewedSource: head,
+      tree: candidate,
+      landing: 'd'.repeat(40),
+    },
   };
 }

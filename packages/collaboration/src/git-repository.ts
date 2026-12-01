@@ -1,8 +1,17 @@
 import type { ExecFileException } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Context } from 'cordis';
 import { readGit } from '../../foundation/src/index.js';
+import {
+  gitObjectId,
+  type GitPublication,
+  type GitPublicationDraft,
+  type GitPublicationResult,
+} from './git-publication.js';
 import {
   branchRef as ref,
   isolatedGitEnvironment,
@@ -21,25 +30,6 @@ export type GitRepositoryBinding = {
   | { kind: 'bare'; directory: string }
 );
 
-export interface GitPublication {
-  remote: string;
-  target: string;
-  expectedTarget: string;
-  reviewedSource: string;
-  tree: string;
-  landing: string;
-  contributor?: { remote: string; branch: string };
-}
-
-export type GitPublicationDraft = Omit<GitPublication, 'landing'>;
-
-export type GitPublicationResult =
-  | { kind: 'published'; commit: string }
-  | { kind: 'stale'; branch: string; observed?: string }
-  | { kind: 'refused'; reason: string }
-  | { kind: 'uncertain'; reason: string };
-
-const oid = /^[a-f0-9]{40}$/;
 const refused = (reason: string): GitPublicationResult => ({ kind: 'refused', reason });
 const uncertain = (): GitPublicationResult => ({
   kind: 'uncertain',
@@ -71,7 +61,7 @@ export class GitRepository {
     signal.throwIfAborted();
     const { expectedTarget, reviewedSource, tree } = draft;
     this.requireBinding(worktree, draft);
-    if (![expectedTarget, reviewedSource, tree].every((id) => oid.test(id)))
+    if (![expectedTarget, reviewedSource, tree].every((id) => gitObjectId.safeParse(id).success))
       throw new Error('Git publication requires full object identities');
     const [source, sourceTree] = commitIdentity(worktree, reviewedSource);
     if (source !== reviewedSource || sourceTree !== tree)
@@ -130,6 +120,57 @@ export class GitRepository {
     return this.binding.kind === 'bare'
       ? this.transact(worktree, publication, signal)
       : this.push(worktree, publication, signal);
+  }
+
+  /** Import the reviewed objects into a private store before the trusted staging update. */
+  async publishRetained(publication: GitPublication, signal: AbortSignal) {
+    signal.throwIfAborted();
+    const { remote, target, contributor, landing } = publication;
+    if (remote !== this.binding.remote || target !== this.binding.staging)
+      return refused('Git publication is outside the authorized repository or staging ref');
+    if (!hasFullIdentities(publication))
+      return refused('Git publication requires full object identities');
+    if (contributor && !this.canGuardSource(contributor, target))
+      return refused(
+        'This Git binding cannot guard the original contributor branch and staging together',
+      );
+    const directory = await mkdtemp(join(tmpdir(), 'arc-git-publisher-'));
+    try {
+      const prepared = await this.materialize(directory, publication, signal).catch(() => {
+        signal.throwIfAborted();
+        return undefined;
+      });
+      if (!prepared) return refused('The trusted Git publisher could not load the reviewed source');
+      if (prepared !== landing)
+        return refused('The trusted Git publisher reconstructed a different landing commit');
+      return await this.publish(directory, publication, signal);
+    } finally {
+      await rm(directory, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+
+  /** Fetch the exact reviewed objects and prepare the commit without the Host checkout. */
+  private async materialize(directory: string, publication: GitPublication, signal: AbortSignal) {
+    const { reviewedSource, expectedTarget, remote } = publication;
+    await repositoryGit(['init', '--bare', '--template='], { cwd: directory, signal });
+    await repositoryGit(['config', '--local', 'remote.origin.url', remote], {
+      cwd: directory,
+      signal,
+    });
+    await this.transport(
+      directory,
+      [
+        'fetch',
+        '--no-tags',
+        '--no-recurse-submodules',
+        '--no-write-fetch-head',
+        '--',
+        remote,
+        ...new Set([reviewedSource, expectedTarget]),
+      ],
+      signal,
+    );
+    return this.prepare(directory, publication, signal);
   }
 
   /** Resolve the exact branch from the bound remote without changing local refs. */
@@ -338,7 +379,9 @@ function inspectCandidate(worktree: string, publication: GitPublication) {
 }
 
 function hasFullIdentities({ expectedTarget, reviewedSource, tree, landing }: GitPublication) {
-  return [expectedTarget, reviewedSource, tree, landing].every((id) => oid.test(id));
+  return [expectedTarget, reviewedSource, tree, landing].every(
+    (id) => gitObjectId.safeParse(id).success,
+  );
 }
 
 /** Prove the landing independently of the local availability of the work branch. */
@@ -438,10 +481,15 @@ export type GitRepositoryService = Pick<
 declare module 'cordis' {
   interface Context {
     gitRepository: GitRepositoryService;
+    gitStagingRepository: Pick<GitRepository, 'publishRetained'>;
   }
 }
 
 /** Install Git repository access independently of tracking and review. */
 export function gitRepositoryPlugin(binding: GitRepositoryBinding) {
-  return (context: Context) => context.provide('gitRepository', new GitRepository(binding));
+  return (context: Context) => {
+    const repository = new GitRepository(binding);
+    context.provide('gitRepository', repository);
+    context.provide('gitStagingRepository', repository);
+  };
 }

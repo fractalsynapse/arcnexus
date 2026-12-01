@@ -8,11 +8,7 @@ interface AppBinding {
   request?: typeof fetch;
 }
 
-const installation = z.object({
-  id: z.int().positive(),
-  app_id: z.int().positive().optional(),
-  permissions: z.object({ administration: z.string().optional() }).optional(),
-});
+const installation = z.object({ id: z.int().positive() });
 const accessToken = z.object({ token: z.string().min(1), expires_at: z.string().optional() });
 type Permissions = Record<string, 'read' | 'write'>;
 const publications = new WeakSet<(remote: string) => Promise<string>>();
@@ -49,26 +45,12 @@ export function githubAppPublication(remote: string, binding: AppBinding) {
   return publish;
 }
 
-const stagingPermissions = {
-  rules: { administration: 'write' },
-  merge: { contents: 'write', pull_requests: 'read' },
-} satisfies Record<string, Permissions>;
-
-/** Mint a purpose-scoped token from the exact staging publisher installation. */
-export async function githubAppStagingToken(
-  remote: string,
-  binding: AppBinding,
-  purpose: keyof typeof stagingPermissions = 'merge',
-) {
-  return (await installationToken(remote, binding, stagingPermissions[purpose], true)).token;
+/** Mint repository-scoped Contents access for the trusted Git ref publisher. */
+export async function githubAppContentsWriteToken(remote: string, binding: AppBinding) {
+  return (await installationToken(remote, binding, { contents: 'write' })).token;
 }
 
-async function installationToken(
-  remote: string,
-  binding: AppBinding,
-  permissions: Permissions,
-  verifyApp = false,
-) {
+async function installationToken(remote: string, binding: AppBinding, permissions: Permissions) {
   const target = githubRepository(remote);
   if (!target) throw new Error('Invalid GitHub repository binding');
   const [, owner, repository] = target;
@@ -76,7 +58,6 @@ async function installationToken(
   const { token: jwt } = await auth({ type: 'app' });
   const request = binding.request ?? fetch;
   const installed = await readInstallation(request, jwt, owner!, repository!);
-  if (verifyApp) verifyPublisherAccess(installed, binding.appId, permissions.administration);
   const response = await request(
     'https://api.github.com/app/installations/' + installed.id + '/access_tokens',
     {
@@ -89,20 +70,6 @@ async function installationToken(
   if (!response.ok)
     throw new Error('The GitHub App could not authorize the requested repository access');
   return accessToken.parse(await response.json());
-}
-
-/** Hold publication when the named App lacks its approved rules authority. */
-function verifyPublisherAccess(
-  installed: z.output<typeof installation>,
-  appId: string,
-  administration?: Permissions[string],
-) {
-  if (installed.app_id !== Number(appId))
-    throw new Error('The GitHub installation does not attest the staging publisher App');
-  if (administration === 'write' && installed.permissions?.administration !== administration)
-    throw new Error(
-      'Approve repository Administration read and write for the staging publisher App',
-    );
 }
 
 /** Observe the exact repository installation using the App's own authentication. */

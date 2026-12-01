@@ -4,7 +4,7 @@ import test from 'node:test';
 import {
   githubAppPublication,
   githubAppReadToken,
-  githubAppStagingToken,
+  githubAppContentsWriteToken,
 } from '../../src/index.js';
 
 export const suite = {
@@ -49,51 +49,27 @@ test('publication credentials stay scoped to the Host repository', async () => {
   await assert.rejects(token('https://github.com/example/other.git'), /another repository/);
 });
 
-test('one publisher installation mints separately scoped rules and merge tokens', async () => {
-  const grants: unknown[] = [];
-  const binding = {
+test('the staging publisher requests only Contents write for its exact repository', async () => {
+  const token = await githubAppContentsWriteToken(remote, {
     appId: '123',
     privateKey: key,
-    request: (async (input, init) => {
+    async request(input, init) {
       if (init?.method === 'GET') {
         assert.equal(
           String(input),
           'https://api.github.com/repos/example/private-fixture/installation',
         );
-        return Response.json({ id: 456, app_id: 123, permissions: { administration: 'write' } });
+        return Response.json({ id: 456, app_id: 123 });
       }
       assert.equal(String(input), 'https://api.github.com/app/installations/456/access_tokens');
-      grants.push(JSON.parse(String(init?.body)));
-      return Response.json({ token: 'fixture-' + grants.length }, { status: 201 });
-    }) satisfies typeof fetch,
-  };
-  assert.equal(await githubAppStagingToken(remote, binding, 'rules'), 'fixture-1');
-  assert.equal(await githubAppStagingToken(remote, binding, 'merge'), 'fixture-2');
-  assert.deepEqual(grants, [
-    { repositories: ['private-fixture'], permissions: { administration: 'write' } },
-    {
-      repositories: ['private-fixture'],
-      permissions: { contents: 'write', pull_requests: 'read' },
+      assert.deepEqual(JSON.parse(String(init?.body)), {
+        repositories: ['private-fixture'],
+        permissions: { contents: 'write' },
+      });
+      return Response.json({ token: 'staging-fixture' }, { status: 201 });
     },
-  ]);
-});
-
-test('the staging App names the missing rules permission before minting a token', async () => {
-  await assert.rejects(
-    githubAppStagingToken(
-      remote,
-      {
-        appId: '123',
-        privateKey: key,
-        async request(_input, init) {
-          assert.equal(init?.method, 'GET');
-          return Response.json({ id: 456, app_id: 123, permissions: { contents: 'write' } });
-        },
-      },
-      'rules',
-    ),
-    /Approve repository Administration read and write/,
-  );
+  });
+  assert.equal(token, 'staging-fixture');
 });
 
 function installedApp(requests: string[]): typeof fetch {

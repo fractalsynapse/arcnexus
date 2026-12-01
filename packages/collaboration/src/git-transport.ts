@@ -55,3 +55,13 @@ export class GitHubTransport {
     );
   }
 }
+
+/** Scope an installation token to HTTPS Git traffic at the GitHub origin. */
+export function githubGitEnvironment(token: string) {
+  const credentials = Buffer.from('x-access-token:' + token).toString('base64');
+  return {
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: 'http.https://github.com/.extraHeader',
+    GIT_CONFIG_VALUE_0: 'Authorization: Basic ' + credentials,
+  };
+}

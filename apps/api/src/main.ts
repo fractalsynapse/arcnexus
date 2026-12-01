@@ -2,7 +2,8 @@ import { verifyPlatformDatabase } from '../../db/src/index.js';
 import { capacityPlugin } from '../../../packages/capacity/src/index.js';
 import { reviewPlatform } from '../../../packages/platform/src/index.js';
 import { uiPreferencesDataPlugin } from '../../../packages/ui/src/preferences/server.js';
-import { protectedPublisherPath, stagingPublisherPlugin } from './staging-publisher.js';
+import { protectedPublisherPath } from './staging-publisher.js';
+import { gitStagingPublisherPlugin } from './git-staging-publisher.js';
 import { launcherBuilds } from './launcher-builds.js';
 import { apiPlugin, capacityApiPlugin, serveApi } from './index.js';
 
@@ -38,7 +39,7 @@ await context.use(
   ),
 );
 const publisher = process.env.ARC_STAGING_PUBLISHER_CONFIG_FILE;
-if (publisher) await context.use(stagingPublisherPlugin(publisher, database));
+if (publisher) await context.use(gitStagingPublisherPlugin(publisher, database));
 const builds = launcherBuilds(process.env.ARC_LAUNCHER_ARTIFACTS);
 const { url } = await serveApi(
   async (request) => {
@@ -47,8 +48,8 @@ const { url } = await serveApi(
       return new Response(null, { status: 204, headers: { 'X-ArcNexus-Service': 'api' } });
     if (path === '/launcher-builds' || path.startsWith('/launcher-builds/')) return builds(request);
     if (path.startsWith('/capacity-providers')) return context.capacityApi(request);
-    if (path === protectedPublisherPath && context.stagingPublisherApi)
-      return context.stagingPublisherApi(request);
+    if (path === protectedPublisherPath && context.gitStagingPublisherApi)
+      return context.gitStagingPublisherApi(request);
     return context.api(request);
   },
   Number(process.env.PORT ?? 0),

@@ -27,6 +27,18 @@ test('the reviewed landing identity can be prepared again and proved on staging 
   assert.equal(await fixture.observes({ ...prepared, tree: next.tree }, reopened), false);
 });
 
+test('the trusted publisher reconstructs the exact retained commit in its own object store', async (t) => {
+  const fixture = await GitPublicationFixture.create(t, 'bare');
+  const reviewed = fixture.intent('publish from fenced receipt');
+  const landing = await fixture.prepare(reviewed);
+  fixture.install('reviewed', reviewed.reviewedSource);
+  assert.equal((await fixture.publishRetained(reviewed)).kind, 'refused');
+  assert.equal(fixture.head('staging'), reviewed.expectedTarget);
+  const prepared = { ...reviewed, landing };
+  assert.deepEqual(await fixture.publishRetained(prepared), { kind: 'published', commit: landing });
+  assert.equal(fixture.head('staging'), landing);
+});
+
 test('a Git lease advances only the exact reviewed baseline and preserves the winner', async (t) => {
   const fixture = await GitPublicationFixture.create(t, 'push');
   const first = fixture.intent('first');
@@ -196,6 +208,11 @@ class GitPublicationFixture {
     git(this.directory, ['init', '--quiet', reopened]);
     git(reopened, ['remote', 'add', 'origin', this.remote]);
     return reopened;
+  }
+
+  /** Dispatch from a separate trusted publisher repository. */
+  publishRetained(intent: GitPublication) {
+    return this.context.gitStagingRepository.publishRetained(intent, new AbortController().signal);
   }
 
   /** Execute a scoped operation through the resolved Cordis service. */

@@ -215,6 +215,7 @@ export interface ActivityRepair {
 
 export interface GoalRound {
   id: number;
+  receiptScoped?: boolean;
   goals: readonly StandingGoal[];
   completed?(goal: StandingGoal, scope: string): CompletedGoalOutcome | undefined;
   finish(): void;

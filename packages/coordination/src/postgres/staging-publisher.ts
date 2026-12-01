@@ -1,4 +1,5 @@
 import type { Client } from 'pg';
+import type { GitStagingDispatch } from '../../../collaboration/src/index.js';
 
 /** Keep a single publisher dispatch on the existing durable staging effect. */
 export const stagingPublisherMigration = {
@@ -6,19 +7,6 @@ export const stagingPublisherMigration = {
   sql: `ALTER TABLE arcnexus_coordination.pending_staging
     ADD COLUMN publisher_dispatched boolean NOT NULL DEFAULT false;`,
 };
-
-export interface StagingDispatch {
-  remote: string;
-  receipt: string;
-  run: number;
-  worker: string;
-  pr: string;
-  head: string;
-  parent: string;
-  candidate: string;
-  target: string;
-  branch: string;
-}
 
 const claimStatement = `WITH RECURSIVE ownership AS (
        SELECT id,parent_id,task_id,project,lease,request_id FROM arcnexus_coordination.runs
@@ -49,8 +37,8 @@ const claimStatement = `WITH RECURSIVE ownership AS (
        SET publisher_dispatched=true
        FROM arcnexus_coordination.workflow_requests AS task
        JOIN arcnexus_coordination.runs AS owner
-         ON owner.project=task.project AND owner.request_id=task.id,
-         publication, independent, external
+         ON owner.project=task.project AND owner.request_id=task.id
+         CROSS JOIN publication CROSS JOIN independent LEFT JOIN external ON true
        WHERE effect.project=$1 AND effect.request_id=$2 AND NOT effect.publisher_dispatched
          AND task.id=effect.request_id AND task.project=effect.project
          AND task.state='running' AND task.worker=$4 AND task.scoped_claim=task.id AND NOT task.cancellation
@@ -60,30 +48,36 @@ const claimStatement = `WITH RECURSIVE ownership AS (
            WHERE action.project=effect.project AND action.run=owner.id AND action.content::jsonb @> $5)
          AND publication.intent @> $6::jsonb
          AND publication.intent->'verification' ?& ARRAY['tree','base','capture','acceptance','inputs']
-         AND external.verification @> $7::jsonb
-         AND external.verification->'reviewDecision' IN ('"APPROVED"'::jsonb,'null'::jsonb)
+         AND ($7::jsonb IS NULL OR (external.verification @> $7::jsonb
+           AND external.verification->'reviewDecision' IN ('"APPROVED"'::jsonb,'null'::jsonb)))
          AND independent.verdict @> $8::jsonb
          AND independent.candidate->>'digest'=publication.intent->>'candidate'
          AND independent.verdict->'verification'=publication.intent->'verification'`;
 
-/** Consume the active receipt's recorded merge authority once, before any external effect. */
-export async function claimStagingDispatch(database: Client, dispatch: StagingDispatch) {
-  const { remote, receipt, run, worker, pr, head, parent, candidate, target, branch } = dispatch;
+/** Claim the exact Git effect after checking journaled intent and native review on its receipt. */
+export async function claimGitStagingDispatch(
+  database: Client,
+  dispatch: GitStagingDispatch,
+  externalReviewRequired: boolean,
+) {
+  const { receipt, run, worker, publication, review } = dispatch;
+  if (externalReviewRequired && !review) return false;
+  const { remote, target, expectedTarget: parent } = publication;
+  const { reviewedSource: head, tree: candidate } = publication;
   const { rowCount } = await database.query(claimStatement, [
     remote,
     receipt,
     run,
     worker,
-    JSON.stringify({ publicationAction: 'merge', pr, head, parent }),
+    JSON.stringify({ gitPublication: publication }),
     JSON.stringify({
       head,
       parent,
       candidate,
       target,
-      branch,
       verification: { tree: candidate, base: parent },
     }),
-    JSON.stringify({ pr, head }),
+    externalReviewRequired ? JSON.stringify({ head, pr: review }) : null,
     JSON.stringify({ kind: 'accepted', candidate }),
   ]);
   return rowCount === 1;

@@ -63,7 +63,7 @@
 
 ### Changed
 
-- Use one GitHub App installation for protected staging rules checks and merges (#774).
+- Use an exact Git staging lease and repository-scoped GitHub App Contents access for hosted publication (#774).
 
 - Require managed Codex App Server and an exact command receipt for every hosted worker (#774).
 

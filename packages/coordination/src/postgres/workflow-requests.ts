@@ -11,7 +11,8 @@ import type { ClaimedReceipt, WorkflowGate, WorkflowReceipt } from './workflow-r
 export type { WorkflowGate, WorkflowReceipt } from './workflow-receipt-types.js';
 
 const store = 'arcnexus_coordination.workflow_requests';
-const awaitingStaging = `outcome->>'resume'='staging' OR EXISTS (
+const awaitingStaging = `outcome->>'resume'='staging'
+  OR outcome->'goals'->-1->'outcome'->>'resume'='staging' OR EXISTS (
   SELECT 1 FROM arcnexus_coordination.pending_staging AS effect
   WHERE effect.request_id=workflow_requests.id
 )`;
@@ -202,7 +203,9 @@ export class WorkflowRequests {
     const { rows } = await this.database.query<WorkflowReceipt>(
       `INSERT INTO ${store} (project,principal,id,request,revision,state,execution,documentation_directories,continuation)
        SELECT project,principal,$3,request,revision,'queued',execution,documentation_directories,
-         $5::jsonb || jsonb_build_object('source',prior.id)
+         $5::jsonb || jsonb_build_object('source',prior.id,'scopeReceipt',
+           CASE WHEN prior.continuation ? 'scopeReceipt' THEN prior.continuation->'scopeReceipt'
+                WHEN prior.scoped_claim=prior.id THEN to_jsonb(prior.id) ELSE 'null'::jsonb END)
        FROM ${store} AS prior WHERE project=$1 AND principal=$2 AND id=$4 AND state='finished'
          AND NOT documentation_only AND ${idleProject}
          AND NOT EXISTS (SELECT 1 FROM ${store} AS newer WHERE newer.project=prior.project
@@ -263,8 +266,13 @@ export class WorkflowRequests {
          AND revision=$3 AND id=$4 AND state IN ('queued','running')
          AND NOT documentation_only AND arcnexus_coordination.exclusive_publication(request,continuation)
          AND (execution IS NULL OR EXISTS (SELECT 1 FROM arcnexus_coordination.runs AS history
-           WHERE history.project=workflow_requests.project AND history.request_id=workflow_requests.id
-             AND history.task_id=workflow_requests.execution AND history.parent_id IS NULL))`,
+           WHERE history.project=workflow_requests.project
+             AND history.task_id=workflow_requests.execution AND history.parent_id IS NULL
+             AND (history.request_id=workflow_requests.id
+               OR (workflow_requests.continuation IS NOT NULL
+                 AND history.id = (workflow_requests.continuation->>'afterRun')::bigint
+                 AND (history.request_id::text=workflow_requests.continuation->>'source'
+                   OR history.request_id IS NULL)))))`,
       [owner.remote, owner.worker, owner.revision, owner.request],
     );
     return Boolean(rowCount);

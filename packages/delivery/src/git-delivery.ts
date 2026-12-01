@@ -13,6 +13,11 @@ import {
   StagingProviderUnavailable,
 } from './staging-integration.js';
 
+export type GitDispatch = (
+  publication: GitPublication,
+  signal: AbortSignal,
+) => Promise<GitPublicationResult>;
+
 type GitPublicationEvent = { gitPublication: GitPublication } | { gitLandingConfirmed: string };
 
 interface GitPublicationHistory {
@@ -38,11 +43,27 @@ class GitDelivery {
     worktree: string,
     draft: GitPublicationDraft,
     signal: AbortSignal,
+    publish: GitDispatch = this.repository.publish.bind(this.repository, worktree),
   ) {
     return journal.withStagingIntegration(
-      (lease) => this.integrate(journal, lease, worktree, draft, signal),
+      (lease) => this.integrate(journal, lease, worktree, draft, signal, publish),
       signal,
     );
+  }
+
+  /** Inspect a prior Git effect without attempting a new write or waiting for forge checks. */
+  async reconcile(
+    journal: GitPublicationJournal,
+    worktree: string,
+    draft: GitPublicationDraft,
+    signal: AbortSignal,
+  ) {
+    return journal.withStagingIntegration(async (lease) => {
+      const { publication, confirmed } = retainedLanding(journal, draft);
+      const landed = await this.recover(journal, lease, worktree, signal, publication, confirmed);
+      if (lease.pending && !landed) throw unresolved();
+      return landed;
+    }, signal);
   }
 
   /** Match the exact journaled intent before confirming or starting a staging effect. */
@@ -52,28 +73,31 @@ class GitDelivery {
     worktree: string,
     draft: GitPublicationDraft,
     signal: AbortSignal,
+    publish: GitDispatch,
   ) {
-    const history = journal.retained?.events ?? [];
-    const records = [...history, ...journal.events()] as GitPublicationHistory[];
-    const retained = records.findLast((event) => event?.gitPublication)?.gitPublication;
-    const same = retained && isDeepStrictEqual({ ...draft, landing: retained.landing }, retained);
-    if (same) {
-      const confirmed = records.some((event) => event?.gitLandingConfirmed === retained.landing);
-      if (await this.observe(worktree, retained, signal))
-        return confirm(journal, lease.pending ? lease : undefined, retained.landing, confirmed);
-      if (confirmed) throw unresolved();
-    }
+    const { publication, confirmed } = retainedLanding(journal, draft);
+    const landed = await this.recover(journal, lease, worktree, signal, publication, confirmed);
+    if (landed) return landed;
     if (lease.pending) throw unresolved();
-    const publication = await this.prepare(
-      journal,
-      worktree,
-      draft,
-      signal,
-      same ? retained : undefined,
-    );
+    const prepared = await this.prepare(journal, worktree, draft, signal, publication);
     signal.throwIfAborted();
-    const landing = await this.dispatch(lease, worktree, publication, signal);
+    const landing = await this.dispatch(lease, worktree, prepared, signal, publish);
     return confirm(journal, lease, landing);
+  }
+
+  /** Match a retained dispatch with exact Git evidence before releasing its marker. */
+  private async recover(
+    journal: GitPublicationJournal,
+    lease: StagingIntegration,
+    worktree: string,
+    signal: AbortSignal,
+    publication?: GitPublication,
+    confirmed = false,
+  ) {
+    if (!publication) return undefined;
+    if (await this.observe(worktree, publication, signal))
+      return confirm(journal, lease.pending ? lease : undefined, publication.landing, confirmed);
+    if (confirmed) throw unresolved();
   }
 
   /** Retain the prepared commit before the staging dispatch marker can be opened. */
@@ -103,14 +127,13 @@ class GitDelivery {
     worktree: string,
     publication: GitPublication,
     signal: AbortSignal,
+    publish: GitDispatch,
   ) {
     await lease.begin();
-    const result = await this.repository
-      .publish(worktree, publication, signal)
-      .catch((cause: unknown) => {
-        signal.throwIfAborted();
-        return { kind: 'uncertain' as const, reason: String(cause) };
-      });
+    const result = await publish(publication, signal).catch((cause: unknown) => {
+      signal.throwIfAborted();
+      return { kind: 'uncertain' as const, reason: String(cause) };
+    });
     if (result.kind === 'refused' || result.kind === 'stale') {
       await lease.resolved();
       throw rejected(publication, result);
@@ -131,6 +154,17 @@ class GitDelivery {
       throw unresolved(cause);
     }
   }
+}
+
+/** Restore the latest publication for the same immutable source and staging target. */
+function retainedLanding(journal: GitPublicationJournal, draft: GitPublicationDraft) {
+  const prior = journal.retained?.events ?? [];
+  const records = [...prior, ...journal.events()] as GitPublicationHistory[];
+  const publication = records.findLast((event) => event?.gitPublication)?.gitPublication;
+  if (!publication || !isDeepStrictEqual({ ...draft, landing: publication.landing }, publication))
+    return {};
+  const confirmed = records.some((event) => event?.gitLandingConfirmed === publication.landing);
+  return { publication, confirmed };
 }
 
 /** Retain proof before releasing a marker, including recovery after a lost acknowledgment. */
