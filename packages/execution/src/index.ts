@@ -142,10 +142,10 @@ export class HostTask implements TaskSession {
     return inboxIdentity(this, selection, data, callerRevision(this, selection));
   }
 
-  /** Resolve a legacy publication's parent from the retained Git object. */
-  publicationParent(head: string) {
-    if (!/^[a-f0-9]{40}$/.test(head)) throw new Error('Invalid retained publication commit');
-    return git(this.capture.source.root, 'rev-parse', `${head}^`);
+  /** Read the latest terminal outcome for an exact retained child. */
+  childOutcome(goal: string, scope: string) {
+    const events = this.journal.childEvents(goal, scope) as Array<{ outcome?: TaskOutcome }>;
+    return events.findLast((event) => event?.outcome)?.outcome;
   }
 
   /** Record Workflow observations through Coordination. */

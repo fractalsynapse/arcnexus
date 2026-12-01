@@ -12,6 +12,7 @@ import type {
 } from './services.js';
 import { TaskRun } from './task-run.js';
 import { ArchitectRun } from './architect-run.js';
+import { completedChild } from './child-outcome.js';
 import { RefinementRun } from './refinement-run.js';
 import type { RunObserver } from './observer.js';
 import type { ArchitectureDraft } from '../../architecture/src/file-draft.js';
@@ -207,8 +208,10 @@ export class Workflow {
       observer.progress({ phase: 'planning', message: `Round ${round.id} · ${goal.id}` });
       const scope = `round:${round.id}:${goal.id}`;
       const input = { directory, goal: goal.body, scope, standing: true };
-      const outcome =
-        round.completed?.(goal, scope) ?? (await this.run(input, observer, signal, parent));
+      const retained = parent
+        ? completedChild(parent, goal.body, scope, ['merged', 'satisfied'])
+        : round.completed?.(goal, scope);
+      const outcome = retained ?? (await this.run(input, observer, signal, parent));
       goals.push({ id: goal.id, outcome });
       if (outcome.kind !== 'merged' && outcome.kind !== 'satisfied') break;
     }

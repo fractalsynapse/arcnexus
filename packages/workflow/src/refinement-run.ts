@@ -1,3 +1,4 @@
+import { completedChild } from './child-outcome.js';
 import { recordedRound, type RoundCount } from './round-count.js';
 import { hostTask } from '../../execution/src/index.js';
 import { RunMeasurements, type JournalEvent } from '../../coordination/src/index.js';
@@ -340,25 +341,6 @@ function roundReport(
     JSON.stringify(measurements, null, 2),
     '',
   ].join('\n');
-}
-
-/** Accept only the terminal kinds that mean the child position actually completed. */
-function completedChild(
-  parent: TaskSession,
-  goal: string,
-  scope: string,
-  kinds: readonly string[],
-) {
-  const frames = hostTask(parent).journal.childEvents(goal, scope) as Record<string, unknown>[];
-  const terminal = frames.findLast((event) => 'outcome' in event)?.outcome as
-    TaskOutcome | undefined;
-  if (!terminal || !kinds.includes(terminal.kind)) return undefined;
-  parent.record({
-    phase: 'planning',
-    message: `Reused completed child outcome for ${scope}: ${terminal.kind}`,
-    evidence: terminal.evidence,
-  });
-  return terminal;
 }
 
 /** Select durable recovery observations without copying assessment content. */

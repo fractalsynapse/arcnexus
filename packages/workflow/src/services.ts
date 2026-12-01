@@ -108,6 +108,7 @@ export interface TaskSession {
   close(): void;
   cleanup?(): void;
   history?(): readonly TaskEvent[];
+  childOutcome?(goal: string, scope: string): TaskOutcome | undefined;
   ask?: TaskObserver['answer'];
   listen?(observer: NonNullable<TaskObserver['event']>): void;
 }
