@@ -102,7 +102,7 @@ function renderContext(request: RequestContext) {
     section(
       'Human-facing messages',
       'ArcNexus response formatting',
-      'Always write human-facing responses in Markdown, including status updates, questions, and final summaries. A simple statement or a single paragraph is fine. For longer responses, lead with the decision or finding and use paragraphs, lists, tables, headings, links, code blocks, or other Markdown elements as useful. Use real line breaks and blank lines to separate blocks. When the host supplies a schema, preserve the required machine-readable format and write the human-facing text fields in Markdown.',
+      'Always write human-facing responses in Markdown, including status updates, questions, and final summaries. A simple statement or a single paragraph is fine. For longer responses, lead with the decision or finding and use paragraphs, lists, tables, headings, links, code blocks, or other Markdown elements as useful. Use real line breaks and blank lines to separate blocks. When the host supplies a schema, preserve the required machine-readable format and write the human-facing text fields in Markdown. For human questions, lead with the decision the operator must make. Keep the question separate from background and offer concrete choices where possible.',
     ),
     section('Task', 'Task inputs supplied at activation', `Goal: ${goal}\n\n${renderData(task)}`),
     ...renderActivity(request),

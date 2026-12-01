@@ -1,3 +1,4 @@
+import { humanQuestionInput } from '../../architecture/src/browser.js';
 import { createHash } from 'node:crypto';
 import {
   activityActor,
@@ -219,10 +220,9 @@ export class ActivationTools {
   private request(kind: 'supplier' | 'research' | 'question', args: Record<string, unknown>) {
     if (kind === 'research' && !canResearch(this.task.capture, this.selection.component))
       throw new Error(`No research activity is mapped for ${this.selection.component}`);
-    for (const value of Object.values(args))
-      if (typeof value !== 'string' || !value.trim())
-        throw new Error(`Empty ${kind} request field`);
-    const request = { ...args, ...(kind === 'research' ? researchFields(args) : {}), kind };
+    const fields =
+      kind === 'question' ? humanQuestionInput.parse(args) : requestStrings(args, kind);
+    const request = { ...fields, ...(kind === 'research' ? researchFields(args) : {}), kind };
     if (selfLinkedSupplier(request, this.milestone))
       throw new Error(
         `Supplier milestone ${this.milestone} is your current milestone. Continue this activity or link a distinct contribution.`,
@@ -268,4 +268,11 @@ export class ActivationTools {
       return value !== undefined && (!Array.isArray(value) || value.length > 0);
     });
   }
+}
+
+/** The other handoffs still accept only their original required text fields. */
+function requestStrings(args: Record<string, unknown>, kind: string) {
+  for (const value of Object.values(args))
+    if (typeof value !== 'string' || !value.trim()) throw new Error(`Empty ${kind} request field`);
+  return args;
 }
