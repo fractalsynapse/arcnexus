@@ -22,12 +22,8 @@ export function GoalLaneRow({ lane, project, root, queue }: GoalProps) {
   const latest = runs[0];
   const label = guide.name ?? guideName(guide);
   const path = goalFilePath(root, guide.id, project.revision);
-  const action = useGoalLaunch(
-    guide.id,
-    path,
-    queue,
-    runs.some((run) => run.active),
-  );
+  const active = runs.some((run) => run.active);
+  const action = useGoalLaunch(guide.id, path, queue, active);
   return h(RunLaneRow, {
     project: project.id,
     run: latest,
@@ -35,12 +31,14 @@ export function GoalLaneRow({ lane, project, root, queue }: GoalProps) {
     href: latest ? undefined : runGoalLink(project.id, guide.id),
     fullLabel: [label, guide.description].filter(Boolean).join('\n\n'),
     extra: guide.priority === undefined ? undefined : 'Priority ' + guide.priority,
-    action: h(IconButton, {
-      icon: 'send',
-      label: 'Queue ' + label,
-      disabled: action.disabled,
-      onClick: () => void action.launch(),
-    }),
+    action: active
+      ? undefined
+      : h(IconButton, {
+          icon: 'send',
+          label: 'Queue ' + label,
+          disabled: action.disabled,
+          onClick: () => void action.launch(),
+        }),
     history: h(GoalHistory, { runs: runs.slice(1), project: project.id, error: action.error }),
   });
 }
@@ -58,7 +56,7 @@ function useGoalLaunch(id: string, path: string, submit: GoalProps['queue'], act
         standingGoal: id,
       });
     }, 'Unable to queue this goal.');
-  return { disabled: pending || !submit || active, error, launch };
+  return { disabled: pending || !submit, error, launch };
 }
 
 function GoalHistory({

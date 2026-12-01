@@ -139,15 +139,20 @@ test('Run queues the captured goal and opens its receipt on mobile', async (t) =
     goal: '\n# Verified goal',
     standingGoal: fixtureGoal.id,
   });
-  await page
-    .getByRole('region', { name: 'Active goals' })
-    .getByRole('link', { name: fixtureGoal.id })
-    .click();
+  await openQueuedGoal(page);
   await page.getByText('Queued for a capacity provider.').waitFor();
   const events = page.getByRole('main').getByRole('heading', { name: 'Verified goal' });
   await events.waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
 });
+
+async function openQueuedGoal(page: Page) {
+  const active = page.getByRole('region', { name: 'Active goals' });
+  const link = active.getByRole('link', { name: fixtureGoal.id });
+  await link.waitFor();
+  assert.equal(await active.getByRole('button', { name: 'Queue ' + fixtureGoal.id }).count(), 0);
+  await link.click();
+}
 
 test('Run opens the captured Content and Changes and can browse the full tree', async (t) => {
   const { application, page } = await browserPage(t);

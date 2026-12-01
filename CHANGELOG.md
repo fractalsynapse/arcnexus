@@ -4,7 +4,7 @@
 
 ### Added
 
-- Keep active tasks and goals visible in Run while filtering history, and reuse the shared agent timeline and captured file displays for each execution. Frame empty lanes and reveal complete task instructions and goal names on hover (#777).
+- Keep active tasks and goals visible in Run while filtering history, and reuse the shared agent timeline and captured file displays for each execution. Frame empty lanes reveal complete task instructions and goal names on hover, and hide the launch button for active goals (#777).
 
 - Connect trusted bare Git projects with ArcNexus work and review records, and route standalone publishing commands through the same hosted coordinator (#774).
 
