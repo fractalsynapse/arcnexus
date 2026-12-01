@@ -206,12 +206,6 @@ test('Run keeps its desktop title together and folds completed activities and mi
   await page.goto(
     new URL('/run/execution/?project=' + project.id + '&execution=left', application.url).href,
   );
-  const title = page.getByRole('heading', { name: 'Run detail', exact: true });
-  const lines = await title.evaluate((element) => {
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    return range.getClientRects().length;
-  });
   const log = page.getByRole('log', { name: 'Task events' });
   const complete = runDisclosure(log, 'Team Verification');
   await complete.waitFor();
@@ -221,6 +215,13 @@ test('Run keeps its desktop title together and folds completed activities and mi
   assert.equal(await complete.getAttribute('open'), null);
   await complete.locator(':scope > summary').click();
   assert.equal(await runDisclosure(complete, 'Testing').getAttribute('open'), null);
+  const title = page.getByRole('heading', { name: 'Run detail', exact: true });
+  await title.waitFor({ state: 'visible' });
+  const lines = await title.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return range.getClientRects().length;
+  });
   assert.equal(lines, 1);
 });
 
