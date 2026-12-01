@@ -29,7 +29,8 @@ async function assertRefusals(scenario: ForeignHandoffScenario) {
       ['other.txt', 'other'],
       ['uncovered.txt', 'none'],
       ['collision.txt', 'other, owner'],
-    ]) await assertRefusal(client, scenario, path!, owners!);
+    ])
+      await assertRefusal(client, scenario, path!, owners!);
   } finally {
     await client.close();
     await host.close();
