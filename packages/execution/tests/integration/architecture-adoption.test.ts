@@ -206,7 +206,9 @@ function assertUnavailable(fixture: AdoptionFixture, executable: string) {
 }
 
 test('an installed command cannot substitute for the approved candidate implementation', async (context) => {
-  const { task, parent, proposal: fixtureProposal, workspace } = new AdoptionFixture(context);
+  const fixture = new AdoptionFixture(context);
+  fixture.controlAvailability(context);
+  const { task, parent, proposal: fixtureProposal, workspace } = fixture;
   const path = 'src/service.txt';
   const proposal = implementationPrerequisite(task.capture, fixtureProposal, path);
   parent.note({ architectureProposal: { proposal, report: 'fixture' } });
