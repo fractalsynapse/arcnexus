@@ -260,6 +260,7 @@ export interface WorkflowServices {
     prepareReadOnly?(session: TaskSession, signal: AbortSignal): void;
     validateAssignments?(session: TaskSession, plan: Plan): void;
     completeAssignment?(session: TaskSession, milestone: Milestone): ActivityCheckpoint | undefined;
+    refreshCandidateEvidence?(session: TaskSession, candidate: Candidate): Candidate;
     recheckCompleted?(
       session: TaskSession,
       milestone: Milestone,

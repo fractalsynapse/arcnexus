@@ -56,6 +56,7 @@ class CandidateRepairScenario {
   private checks = 0;
   failRetainedCheck = false;
   implementationOnlyCorrection = false;
+  private evidenceRevision = 0;
 
   /** Control whether the failure is scoped, and optionally interrupt the exact durable handoff. */
   constructor(
@@ -74,8 +75,17 @@ class CandidateRepairScenario {
         finish() {},
         close() {},
       }),
-      assemble: async () => ({ digest: 'candidate', evidence: [] }),
+      assemble: async () => ({
+        digest: 'candidate',
+        evidence: [],
+        ownerEvidenceDigest: String(this.evidenceRevision),
+      }),
+      refreshCandidateEvidence: (_session, candidate) => ({
+        ...candidate,
+        ownerEvidenceDigest: String(this.evidenceRevision),
+      }),
       recheckCompleted: async (_session, milestone, activity) => {
+        this.evidenceRevision++;
         if (!this.failRetainedCheck || milestone.id !== 'second' || activity !== 'testing') return;
         this.failRetainedCheck = false;
         this.calls.push('second/required-check-failed');
@@ -97,7 +107,13 @@ class CandidateRepairScenario {
         return { kind: 'completed', evidence: [] };
       },
     },
-    verification: { assess: async () => this.check() },
+    verification: {
+      assess: async (_session, _plan, candidate) => {
+        if (this.implementationOnlyCorrection)
+          assert.equal(candidate.ownerEvidenceDigest, String(this.evidenceRevision));
+        return this.check();
+      },
+    },
     delivery: {
       integrate: async () => {
         this.calls.push('delivery');

@@ -80,25 +80,35 @@ export async function recheckDirectionRepair(
 ) {
   const retained = retainedMilestones(session.history?.() ?? []);
   if (!retained) return;
+  let checked = false;
+  for (const { target, milestone, index, activity } of retainedCheckSteps(
+    session.capture,
+    plan,
+    retained,
+  )) {
+    signal.throwIfAborted();
+    if (!execution.recheckCompleted)
+      return stopped('blocked', `Required recheck unavailable for ${milestone.owner}/${activity}`);
+    const outcome = await execution.recheckCompleted(session, milestone, activity, signal);
+    signal.throwIfAborted();
+    checked = true;
+    if (!outcome) continue;
+    const activation = activityCheckpoint(milestone, index, activity, outcome);
+    return outcome.kind === 'blocked'
+      ? stopped('blocked', outcome.reason, outcome.evidence)
+      : { kind: 'retained-check-repair' as const, target, activation };
+  }
+  if (checked) return 'passed' as const;
+}
+
+/** Select only original, applicable activities with captured verification bindings. */
+function* retainedCheckSteps(capture: Capture, plan: Plan, retained: ReadonlySet<string>) {
   for (const [target, milestone] of plan.milestones.entries()) {
     if (!retained.has(milestone.id)) continue;
     for (const [index, { activity, inapplicable }] of milestone.steps.entries()) {
       if (inapplicable || activity === 'release') continue;
-      const ids = activityVerificationIDs(session.capture, { owner: milestone.owner, activity });
-      if (!ids.length) continue;
-      signal.throwIfAborted();
-      if (!execution.recheckCompleted)
-        return stopped(
-          'blocked',
-          `Required recheck unavailable for ${milestone.owner}/${activity}`,
-        );
-      const outcome = await execution.recheckCompleted(session, milestone, activity, signal);
-      signal.throwIfAborted();
-      if (!outcome) continue;
-      const activation = activityCheckpoint(milestone, index, activity, outcome);
-      return outcome.kind === 'blocked'
-        ? stopped('blocked', outcome.reason, outcome.evidence)
-        : { kind: 'retained-check-repair' as const, target, activation };
+      if (activityVerificationIDs(capture, { owner: milestone.owner, activity }).length)
+        yield { target, milestone, index, activity };
     }
   }
 }

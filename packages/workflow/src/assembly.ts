@@ -36,9 +36,11 @@ export async function assembleCandidate(
   return services.execution.assemble(session, signal, Boolean(input.standing || input.inbox));
 }
 
-type Assessment =
-  | Extract<TaskEvent, { candidate: Candidate }>
-  | NonNullable<Awaited<ReturnType<typeof recheckDirectionRepair>>>;
+type RetainedAssessment = Exclude<
+  Awaited<ReturnType<typeof recheckDirectionRepair>>,
+  undefined | 'passed'
+>;
+type CandidateAssessment = Extract<TaskEvent, { candidate: Candidate }>;
 
 /** Bind the independent verdict to the exact assembled candidate and current evidence. */
 export async function assessCandidate(
@@ -48,19 +50,35 @@ export async function assessCandidate(
   plan: Plan,
   signal: AbortSignal,
   rejected: ReadonlySet<string>,
-): Promise<Assessment> {
-  const candidate = await assembleCandidate(services, session, input, signal);
+): Promise<CandidateAssessment | RetainedAssessment> {
+  let candidate = await assembleCandidate(services, session, input, signal);
   signal.throwIfAborted();
+  const recheck =
+    !input.planning && (await recheckDirectionRepair(services, session, plan, signal));
+  if (recheck && recheck !== 'passed') return recheck;
+  if (recheck === 'passed') {
+    const { execution } = services;
+    if (!execution.refreshCandidateEvidence)
+      return stopped('blocked', 'Unable to bind retained check evidence to the candidate');
+    candidate = execution.refreshCandidateEvidence(session, candidate);
+  }
   if (rejected.has(reviewKey(candidate)))
     throw new Error('Correction repeated a rejected candidate and its review evidence');
-  if (!input.planning) {
-    const recheck = await recheckDirectionRepair(services, session, plan, signal);
-    if (recheck) return recheck;
-  }
-  const verdict = await services.verification.assess(session, plan, candidate, signal);
+  return recordAssessment(services.verification, session, plan, candidate, signal);
+}
+
+/** Keep verification results durable before Workflow can repair or deliver a candidate. */
+async function recordAssessment(
+  verification: WorkflowServices['verification'],
+  session: TaskSession,
+  plan: Plan,
+  candidate: Candidate,
+  signal: AbortSignal,
+): Promise<CandidateAssessment> {
+  const verdict = await verification.assess(session, plan, candidate, signal);
   signal.throwIfAborted();
   if (verdict.kind !== 'check-failed') validateVerdict(plan, candidate, verdict);
-  const outcome: Assessment =
+  const outcome: CandidateAssessment =
     verdict.kind === 'check-failed'
       ? { candidate, candidateCheckFailure: verdict }
       : { candidate, verdict };
