@@ -122,7 +122,7 @@ function matches({ guide, runs }: GoalLane, query: string, filter: Filter) {
   const terms = [guide.name, guide.description, guide.path, ...(guide.topics ?? [])];
   if (!terms.some((value) => value?.toLowerCase().includes(query))) return false;
   if (filter === 'recent') return runs.length > 0;
-  if (filter === 'failed') return runs[0]?.status === 'Failed';
+  if (filter === 'failed') return runs[0]?.status === 'Failed' || runs[0]?.status === 'Blocked';
   return filter !== 'new' || !runs.length;
 }
 

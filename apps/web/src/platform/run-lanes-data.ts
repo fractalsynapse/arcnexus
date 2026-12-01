@@ -5,6 +5,7 @@ import {
   executionResource,
   type ExecutionReference,
 } from '../../../../packages/coordination/src/execution-resources.js';
+import { terminalOutcomeStatus } from './command-stream.js';
 import { useExecutionChanges } from './execution-changes.js';
 import type { Guide } from './guide.js';
 import { useResource } from './resource.js';
@@ -12,7 +13,7 @@ import { usePlatformSession } from './session.js';
 import type { WebCommands } from '../plugins/command-binding-plugin.js';
 
 type LaneStatus =
-  'Running' | 'Queued' | 'Waiting' | 'Completed' | 'Failed' | 'Cancelled' | 'Recorded';
+  'Running' | 'Queued' | 'Waiting' | 'Blocked' | 'Completed' | 'Failed' | 'Cancelled' | 'Recorded';
 
 export type LaneRun = {
   id: string;
@@ -109,8 +110,5 @@ function recordedStatus({ task, active }: ExecutionReference): LaneStatus {
 }
 
 function resultStatus(result?: string | null): LaneStatus {
-  if (result === 'failed' || result === 'invalid') return 'Failed';
-  if (result === 'cancelled') return 'Cancelled';
-  if (result === 'blocked') return 'Waiting';
-  return result ? 'Completed' : 'Recorded';
+  return terminalOutcomeStatus(result) ?? (result ? 'Completed' : 'Recorded');
 }

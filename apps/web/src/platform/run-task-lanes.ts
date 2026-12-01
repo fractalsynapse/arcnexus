@@ -9,7 +9,7 @@ const states = [
   { value: '', label: 'All results' },
   { value: 'Completed', label: 'Completed' },
   { value: 'Failed', label: 'Failed' },
-  { value: 'Waiting', label: 'Waiting' },
+  { value: 'Blocked', label: 'Blocked' },
   { value: 'Cancelled', label: 'Cancelled' },
 ] as const;
 

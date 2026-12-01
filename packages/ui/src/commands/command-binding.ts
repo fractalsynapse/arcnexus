@@ -19,7 +19,15 @@ export interface CommandRequest {
 }
 
 export interface CommandState {
-  status: 'Unavailable' | 'Idle' | 'Active' | 'Waiting' | 'Failed' | 'Completed' | 'Cancelled';
+  status:
+    | 'Unavailable'
+    | 'Idle'
+    | 'Active'
+    | 'Waiting'
+    | 'Blocked'
+    | 'Failed'
+    | 'Completed'
+    | 'Cancelled';
   scope?: string;
   gate?: {
     id: string;

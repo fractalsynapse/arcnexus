@@ -35,13 +35,18 @@ export function followCommands(
   });
 }
 
+/** Keep a terminal hold distinct from a live receipt with an open question. */
+export function terminalOutcomeStatus(kind: unknown) {
+  if (kind === 'cancelled') return 'Cancelled';
+  if (kind === 'blocked') return 'Blocked';
+  if (kind === 'failed' || kind === 'invalid') return 'Failed';
+}
+
 function stopped(receipt: Receipt) {
   const { outcome } = receipt;
   if (!outcome || typeof outcome !== 'object' || !('kind' in outcome)) return;
-  if (outcome.kind === 'cancelled') return 'Cancelled';
-  if (outcome.kind === 'blocked') return 'Waiting';
-  if (outcome.kind === 'failed' || outcome.kind === 'invalid') return 'Failed';
   if (outcome.kind === 'round' && 'completed' in outcome && !outcome.completed) return 'Failed';
+  return terminalOutcomeStatus(outcome.kind);
 }
 
 export function commandStatus(receipt: Receipt | null, canSubmit: boolean): CommandState['status'] {

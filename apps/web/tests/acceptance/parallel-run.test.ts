@@ -154,6 +154,49 @@ async function openQueuedGoal(page: Page) {
   await link.click();
 }
 
+test('Run reports a terminal blocked goal without a waiting prompt', async (t) => {
+  const { application, page } = await browserPage(t);
+  await installRuns(page);
+  await blockedGoalRoutes(page);
+  await page.goto(application.url + '/run/');
+  await chooseOption(page, 'Goal view', 'Needs attention');
+  const standing = page.getByRole('region', { name: 'Standing goals' });
+  await standing.getByText('Blocked', { exact: true }).waitFor();
+  assert.equal(await standing.getByText('Waiting', { exact: true }).count(), 0);
+  await page.getByRole('contentinfo').getByText('Blocked', { exact: true }).waitFor();
+  await standing.getByRole('link', { name: fixtureGoal.id }).click();
+  await page.getByText('Required candidate checks failed', { exact: true }).waitFor();
+  await page.getByText('Blocked', { exact: true }).first().waitFor();
+  assert.equal(await page.getByText('Awaiting answer', { exact: true }).count(), 0);
+});
+
+async function blockedGoalRoutes(page: Page) {
+  const outcome = { kind: 'blocked', reason: 'Required candidate checks failed' };
+  const item: Receipt = {
+    ...left,
+    state: 'finished',
+    outcome,
+    request: { command: 'task_run', goal: '# Verified goal', standingGoal: fixtureGoal.id },
+  };
+  await receiptRoutes(page, item);
+  await page.route('**/commands/current', (route) =>
+    route.fulfill({
+      contentType: 'text/event-stream',
+      body: frame('command', { canSubmit: true, canSubmitTask: true, receipt: item }),
+    }),
+  );
+  await page.route('**/commands/runs', (route) =>
+    route.fulfill({
+      json: { entries: [{ ...lane(item), result: outcome.kind }] },
+    }),
+  );
+  await page.route('**/run-executions/left/outcome', (route) =>
+    route.fulfill({
+      json: { active: false, outcome },
+    }),
+  );
+}
+
 test('Run keeps its desktop title together and folds completed activities and milestones live', async (t) => {
   const { application, page } = await browserPage(t, undefined, {
     viewport: { width: 1440, height: 900 },

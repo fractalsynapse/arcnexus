@@ -75,7 +75,7 @@ function RunLaneStatus({ status }: { status: LaneRun['status'] | 'Not run' }) {
   const state =
     status === 'Completed'
       ? 'passed'
-      : status === 'Failed'
+      : status === 'Failed' || status === 'Blocked'
         ? 'failed'
         : status === 'Running'
           ? 'active'
