@@ -22,8 +22,11 @@
   display: none;
 }
 .arc-page-title h1 {
+  max-inline-size: 50%;
+  overflow-wrap: break-word;
+}
+.arc-page-title:has(.arc-page-title-action:empty) h1 {
   max-inline-size: 100%;
-  overflow-wrap: anywhere;
 }
 .arc-page-title-action > .arc-field {
   inline-size: 22rem;
