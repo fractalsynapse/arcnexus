@@ -23,7 +23,6 @@ const config = z.strictObject({
   verificationRuleset: positive,
   otherRefsRuleset: positive,
   appKeyFile: z.string().min(1),
-  rulesTokenFile: z.string().min(1),
   workerTokenFile: z.string().min(1),
 });
 
@@ -57,19 +56,17 @@ declare module 'cordis' {
 
 /** Mount the separately configured publisher only on the trusted API service. */
 export function stagingPublisherPlugin(file: string, database: Client) {
-  const { appKeyFile, rulesTokenFile, workerTokenFile, ...policy } = config.parse(
+  const { appKeyFile, workerTokenFile, ...policy } = config.parse(
     JSON.parse(readFileSync(file, 'utf8')),
   );
+  const token = (purpose: 'merge' | 'rules') =>
+    githubAppStagingToken(
+      policy.remote,
+      { appId: String(policy.publisherApp), privateKey: readSecret(appKeyFile) },
+      purpose,
+    );
   const publisher = new StagingPublisher(
-    {
-      ...policy,
-      rulesToken: readSecret(rulesTokenFile),
-      mergeToken: () =>
-        githubAppStagingToken(policy.remote, {
-          appId: String(policy.publisherApp),
-          privateKey: readSecret(appKeyFile),
-        }),
-    },
+    { ...policy, rulesToken: () => token('rules'), mergeToken: () => token('merge') },
     (input) => claimStagingDispatch(database, input),
   );
   return (context: Context) =>

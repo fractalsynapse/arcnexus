@@ -61,6 +61,8 @@
 
 ### Changed
 
+- Use one GitHub App installation for protected staging rules checks and merges (#774).
+
 - Require managed Codex App Server and an exact command receipt for every hosted worker (#774).
 
 - Register Plan, Architect, and Run launch behavior through Cordis feature contributions (#770).

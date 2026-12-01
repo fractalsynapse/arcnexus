@@ -27,7 +27,7 @@ type Claim = (input: ProtectedStagingRequest) => Promise<boolean>;
 
 export type ProtectedPublisherBinding = Omit<StagingRules, 'repository'> & {
   remote: string;
-  rulesToken: string;
+  rulesToken(): Promise<string>;
   mergeToken(): Promise<string>;
 };
 
@@ -57,8 +57,9 @@ export class StagingPublisher {
       throw new Error('The staging dispatch is absent or already claimed');
     let read;
     try {
-      const token = await this.policy.mergeToken();
-      read = this.gitHub(token, signal);
+      await this.verifyPolicy(signal);
+      signal.throwIfAborted();
+      read = this.gitHub(await this.policy.mergeToken(), signal);
       const observed = await this.preflight(input, pull, read, signal);
       if (observed) return observed;
     } catch (error) {
@@ -79,18 +80,22 @@ export class StagingPublisher {
     if (number && /^\d+$/.test(number)) return `repos/${this.repository}/pulls/${number}`;
   }
 
-  /** Observe policy and both identities before an irreversible request can leave this service. */
+  /** Obtain the separately scoped GitHub token and use it only for policy reads. */
+  private async verifyPolicy(signal: AbortSignal) {
+    const ruleRead = this.gitHub(await this.policy.rulesToken(), signal);
+    await verifyStagingRules((path) => json(ruleRead(path)), {
+      ...this.policy,
+      repository: this.repository,
+    });
+  }
+
+  /** Observe both identities before an irreversible request can leave this service. */
   private async preflight(
     input: ProtectedStagingRequest,
     path: string,
     read: ReturnType<StagingPublisher['gitHub']>,
     signal: AbortSignal,
   ): Promise<GuardedMergeResult | undefined> {
-    const ruleRead = this.gitHub(this.policy.rulesToken, signal);
-    await verifyStagingRules((path) => json(ruleRead(path)), {
-      ...this.policy,
-      repository: this.repository,
-    });
     const ref = 'refs/heads/' + input.target;
     const observed = refResponse.parse(
       await json(

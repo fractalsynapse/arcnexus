@@ -1,10 +1,19 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
+import { Context } from 'cordis';
+import { Client } from 'pg';
 import {
   StagingPublisher,
   type ProtectedStagingRequest,
 } from '../../../../packages/collaboration/src/index.js';
-import { protectedPublisherPath, stagingPublisherApi } from '../../src/staging-publisher.js';
+import {
+  protectedPublisherPath,
+  stagingPublisherApi,
+  stagingPublisherPlugin,
+} from '../../src/staging-publisher.js';
 
 export const suite = { owner: 'api-app', level: 'integration', tags: ['regression'] } as const;
 
@@ -51,6 +60,8 @@ const ruleCondition = (include: string[], exclude: string[] = []) => ({
 class GatewayFixture {
   readonly effects: string[] = [];
   claimed = false;
+  readonly minted: string[] = [];
+  rulesCredentialUnavailable = false;
   target = 'staging';
   observedBase = candidate.parent;
   missingBypass = false;
@@ -67,8 +78,15 @@ class GatewayFixture {
     {
       remote: candidate.remote,
       target: 'staging',
-      rulesToken: reader,
-      mergeToken: async () => merger,
+      rulesToken: async () => {
+        this.minted.push('rules');
+        if (this.rulesCredentialUnavailable) throw new Error('GitHub App rules access unavailable');
+        return reader;
+      },
+      mergeToken: async () => {
+        this.minted.push('merge');
+        return merger;
+      },
       publisherApp: actor.actor_id,
       writerRuleset: 1,
       verificationRuleset: 2,
@@ -113,6 +131,7 @@ class GatewayFixture {
       return Response.json({ full_name: repository, fork: this.fork });
     }
     if (path.startsWith('/rules')) {
+      assert.ok(!init?.method || init.method === 'GET');
       assert.equal(authorization, 'Bearer ' + reader);
       return Response.json(this.rules(path));
     }
@@ -192,6 +211,32 @@ class GatewayFixture {
   }
 }
 
+test('protected publisher installs with one GitHub App key and no personal credential', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'arc-publisher-config-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const appKeyFile = join(directory, 'app.pem');
+  const workerTokenFile = join(directory, 'worker-token');
+  const config = join(directory, 'config.json');
+  writeFileSync(appKeyFile, 'fixture-key', { mode: 0o600 });
+  writeFileSync(workerTokenFile, transport, { mode: 0o600 });
+  writeFileSync(
+    config,
+    JSON.stringify({
+      remote: candidate.remote,
+      target: candidate.target,
+      publisherApp: actor.actor_id,
+      writerRuleset: 1,
+      verificationRuleset: 2,
+      otherRefsRuleset: 3,
+      appKeyFile,
+      workerTokenFile,
+    }),
+  );
+  const context = new Context();
+  await context.use(stagingPublisherPlugin(config, new Client()));
+  assert.equal(typeof context.stagingPublisherApi, 'function');
+});
+
 test('protected publisher requires Host authorization and performs one exact squash', async () => {
   const fixture = new GatewayFixture();
   assert.equal((await fixture.submit('operator credential')).status, 401);
@@ -204,6 +249,17 @@ test('protected publisher requires Host authorization and performs one exact squ
   );
   assert.equal((await fixture.submit()).status, 409);
   assert.equal(fixture.effects.length, 1);
+});
+
+test('publisher holds without usable rules access from the App', async () => {
+  const fixture = new GatewayFixture();
+  fixture.rulesCredentialUnavailable = true;
+  assert.deepEqual(await (await fixture.submit()).json(), {
+    kind: 'refused',
+    reason: 'GitHub App rules access unavailable',
+  });
+  assert.deepEqual(fixture.minted, ['rules']);
+  assert.deepEqual(fixture.effects, []);
 });
 
 test('protected publisher preserves mandatory review when repository has no external status rule', async () => {

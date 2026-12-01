@@ -164,16 +164,17 @@ Configure `ARC_STAGING_PUBLISHER_CONFIG_FILE` on the API service with these fiel
 | `remote`, `target`                                         | Authorized canonical GitHub repository URL and the literal staging branch name `staging`.                                            |
 | `publisherApp`                                             | Numeric ID of the dedicated GitHub App used only by the publisher.                                                                   |
 | `writerRuleset`, `verificationRuleset`, `otherRefsRuleset` | Numeric IDs of the three active repository branch rulesets described below.                                                          |
-| `appKeyFile`, `rulesTokenFile`                             | API-only files for the publisher App private key and the rules observer credential.                                                  |
+| `appKeyFile`                                               | API-only file for the publisher App private key.                                                                                     |
 | `workerTokenFile`                                          | File containing the independent internal gateway transport credential. Only this credential is shared with a trusted Host transport. |
 
-The publisher App requests installation access for that one repository with
-Contents write and Pull requests read. Keep its private key and minted tokens
-on the trusted API service. Use a different GitHub App for normal Host Git and
-PR activity. The rules observer credential must see bypass actors in rules
-details. GitHub returns that field only to a caller with write access to the
-ruleset. The API uses this separate credential for GET requests and holds when
-the metadata is unavailable. [GitHub rulesets REST API](https://docs.github.com/en/rest/repos/rules?apiVersion=2026-03-10)
+Install the publisher App on the selected repository with **Contents: Read and
+write**, **Pull requests: Read-only**, and **Administration: Read and write**.
+Keep its private key on the trusted API service. The API mints separate temporary
+tokens for the merge and the rules checks. It uses the Administration token only
+for GET requests because GitHub exposes the ruleset bypass list only to
+credentials with ruleset write access. The merge token has only Contents write
+and Pull requests read access. Use a different GitHub App for normal Host Git
+and PR activity. [GitHub rulesets REST API](https://docs.github.com/en/rest/repos/rules)
 
 The three separately configured rulesets must be active and repository-owned.
 

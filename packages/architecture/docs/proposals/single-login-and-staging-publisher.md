@@ -35,6 +35,13 @@ fenced Delivery boundary. Require repository rules that reserve final staging wr
 for the publisher while applying required review and checks. Enable those rules only
 through separately authorized repository setup.
 
+The publisher uses one repository-scoped GitHub App installation. The trusted API
+mints separate short-lived installation tokens for reading rules and for merging.
+GitHub exposes bypass actors only to ruleset writers, so the rules token requests
+repository Administration write access and is used only for GET requests. The
+merge token requests Contents write and Pull requests read access. Approve the
+App's repository permission change separately before enabling the binding.
+
 Read the current remote destination and verified PR head. A moved destination
 returns the same issue and PR to existing staging preparation. Run affected Host
 checks and independent review for the updated candidate. Route scoped engineering
