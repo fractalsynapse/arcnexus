@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { check, checkCommand, ownerTestInapplicability, type CheckResult } from './check.js';
 import { checkInput, reusableCheck } from './check-cache.js';
@@ -21,6 +21,7 @@ export async function runCheck(
   signal.throwIfAborted();
   const worktree = task.worktree;
   if (!worktree) throw new Error('No task worktree is available for checks');
+  if (!task.capture.operations[id]) return missingOperation(task, id, worktree, scope);
   checkCommand(task.capture, worktree, id, scope?.owner, scope?.activity);
   const applicable = !ownerTestInapplicability(task.capture, worktree, id, scope?.owner);
   const environment =
@@ -37,6 +38,21 @@ export async function runCheck(
     return reused;
   }
   return executeCheck(task, id, signal, scope, input, dependencies);
+}
+
+/** Missing captured configuration is unavailable evidence, not a command failure. */
+function missingOperation(
+  task: CheckContext,
+  id: string,
+  cwd: string,
+  scope?: CheckScope,
+): CheckResult {
+  const reason = `Unknown operation: ${id}`;
+  const log = task.artifact('unavailable-check.log');
+  writeFileSync(log, `Required operation unavailable: ${reason}\n`, { mode: 0o600, flag: 'wx' });
+  const check = { id, command: '', args: [], cwd, status: null, reason, durationMs: 0, log };
+  task.note({ check, scope });
+  return check;
 }
 
 /** Report the actual prerequisite command and ensure it cannot satisfy an expected failing test. */

@@ -1,11 +1,19 @@
 import type { Capture } from '../../architecture/src/index.js';
-import { supplierLinkDiagnostic, type Milestone, type Plan } from '../../direction/src/index.js';
+import {
+  supplierLinkDiagnostic,
+  type Milestone,
+  type Plan,
+  type PlanActivity,
+} from '../../direction/src/index.js';
 import {
   stopped,
   selfLinkedSupplier,
   type ActivityCheckpoint,
+  type ActivityOutcome,
   type ActivityRepair,
   type TaskEvent,
+  type TaskSession,
+  type WorkflowServices,
 } from './services.js';
 
 /** Resume the caller of an invalid retained supplier request without sending it to Direction. */
@@ -144,4 +152,41 @@ function handledCandidateFailure(events: readonly TaskEvent[], entry: TaskEvent)
       ('plan' in event && event.candidateCheckRepair === identity) ||
       ('position' in event && event.repair?.input === identity),
   );
+}
+
+/** A candidate-induced rewind revalidates retained checks on every subsequent milestone it crosses. */
+function revalidateRetainedChecks(events: readonly TaskEvent[], milestone: number) {
+  const failures = new Set(
+    events.flatMap((event) =>
+      'candidateCheckFailure' in event ? [event.candidateCheckFailure.identity] : [],
+    ),
+  );
+  return events.some(
+    (event) =>
+      'position' in event &&
+      event.position.completed < milestone &&
+      event.repair?.input !== undefined &&
+      failures.has(event.repair.input),
+  );
+}
+
+/** Keep the retained operation result bound to the exact ordered milestone activity. */
+export function activityCheckpoint(
+  milestone: Milestone,
+  index: number,
+  step: Exclude<PlanActivity, 'release'>,
+  outcome: ActivityOutcome,
+): ActivityCheckpoint {
+  return { milestone: milestone.id, owner: milestone.owner, index, step, outcome };
+}
+
+/** Preserve a completed activity only after the Host checks any newly affected inputs. */
+export function retainedActivityCheck(
+  { execution }: WorkflowServices,
+  session: TaskSession,
+  milestone: number,
+  start: number,
+) {
+  if (start > 0 && revalidateRetainedChecks(session.history?.() ?? [], milestone))
+    return execution.recheckCompleted?.bind(execution, session);
 }

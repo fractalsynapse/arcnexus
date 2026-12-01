@@ -15,9 +15,11 @@ import type { Candidate, CandidateCheckFailure } from '../../verification/src/in
 import { candidateRepair, checkCorrectionFindings } from './candidate-repair.js';
 import { TaskPublication } from './task-publication.js';
 import {
+  activityCheckpoint,
   activityRepair,
   replayableActivity,
   restorePosition,
+  retainedActivityCheck,
   supplierRequestRepair,
 } from './activity-repair.js';
 import {
@@ -270,13 +272,8 @@ export class TaskRun {
 
   /** Admit a validated plan only when its supplier sequence can advance. */
   private commitPlan(plan: Plan, reason?: RevisionFeedback): Interrupted | undefined {
-    const checkpoint = planCheckpoint(
-      this.plan,
-      plan,
-      reason,
-      this.completed,
-      this.activityPositions,
-    );
+    const { plan: previous, completed, activityPositions } = this;
+    const checkpoint = planCheckpoint(previous, plan, reason, completed, activityPositions);
     if ('kind' in checkpoint) return checkpoint;
     this.plan = plan;
     this.session.record({
@@ -285,7 +282,7 @@ export class TaskRun {
     });
   }
 
-  /** Ask through the foreground observer and retain a blocked outcome if unanswered. */
+  /** Ask through the foreground observer and retain unanswered questions. */
   private ask(question: Extract<DirectionResult, { kind: 'question' }>) {
     return answerTaskQuestion(question, this.observer, this.signal, this.report.bind(this));
   }
@@ -295,17 +292,16 @@ export class TaskRun {
     if (this.input.guide)
       await this.services.agent.approveProtectedChanges?.(this.session, milestone, this.signal);
     const start = this.activityPositions.get(milestone.id) ?? 0;
+    const recheck = retainedActivityCheck(this.services, this.session, this.completed, start);
     for (const [index, step] of milestone.steps.entries()) {
-      if (index < start || step.inapplicable || step.activity === 'release') continue;
+      if (step.inapplicable || step.activity === 'release') continue;
       this.signal.throwIfAborted();
-      const outcome = await this.activate(milestone, step.activity);
-      const record = {
-        milestone: milestone.id,
-        owner: milestone.owner,
-        index,
-        step: step.activity,
-        outcome,
-      };
+      const outcome =
+        index < start
+          ? await recheck?.(milestone, step.activity, this.signal)
+          : await this.activate(milestone, step.activity);
+      if (!outcome) continue;
+      const record = activityCheckpoint(milestone, index, step.activity, outcome);
       await this.services.execution.checkpoint?.(this.session, record, this.signal);
       this.signal.throwIfAborted();
       const interrupted = await this.applyActivity(record);

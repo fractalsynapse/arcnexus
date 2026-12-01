@@ -250,3 +250,19 @@ test('a failing Reviewer activity check blocks the verdict and retains its evide
   assert.deepEqual(result.evidence, [fixture.checks[1]?.log]);
   assert.deepEqual(result.checks, [fixture.checks[1]]);
 });
+
+test('VI-3: an unresolved required operation records a named hold and never activates review', async (t) => {
+  const fixture = new RecoveredAssessment(t);
+  t.mock.restoreAll();
+  const operations = { ...fixture.task.capture.operations };
+  delete operations.required;
+  fixture.task.capture = { ...fixture.task.capture, operations };
+  const outcome = await fixture.run();
+  assert(outcome.kind === 'blocked', JSON.stringify(outcome));
+  assert.match(
+    outcome.reason,
+    /Required check required is unavailable: Unknown operation: required/,
+  );
+  assert.equal(fixture.requests.length, 0);
+  assert.match(fixture.task.readFile(outcome.evidence[0]!).text, /Unknown operation: required/);
+});

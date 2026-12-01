@@ -3,6 +3,7 @@ import { InvalidAgentResponse, type Agent } from '../../agent/src/index.js';
 import {
   supplierLinkDiagnostic,
   type Milestone,
+  type PlanActivity,
   type StewardCheckFailure,
 } from '../../direction/src/index.js';
 import {
@@ -120,6 +121,21 @@ async function completeSteward(
     : { kind: 'completed', evidence, ...(result.answer ? { answer: result.answer } : {}) };
 }
 
+/** Revalidate a retained activity without another model activation when its evidence still passes. */
+export async function recheckStewardActivity(
+  task: HostTask,
+  milestone: Milestone,
+  activity: Exclude<PlanActivity, 'release'>,
+  signal: AbortSignal,
+) {
+  const before = task.evidence.length;
+  const scope = { owner: milestone.owner, activity };
+  const correction = task.pendingCheck(scope);
+  const failed = await verifyActivity(task, scope, signal);
+  if (failed)
+    return stewardCheckOutcome(task, milestone, failed, correction, task.evidence.slice(before));
+}
+
 /** Return failed checks to their caller and hold unchanged failures without new progress. */
 function stewardCheckOutcome(
   task: HostTask,
@@ -127,7 +143,7 @@ function stewardCheckOutcome(
   failed: StewardCheckFailure,
   correction: StewardCheckFailure | undefined,
   evidence: readonly string[],
-): ActivityOutcome {
+): Extract<ActivityOutcome, { kind: 'repair' | 'blocked' }> {
   const reason =
     failed.diagnostic ??
     `Operation ${failed.id} exited ${failed.status}; expected ${failed.expected}`;

@@ -260,6 +260,12 @@ export interface WorkflowServices {
     prepareReadOnly?(session: TaskSession, signal: AbortSignal): void;
     validateAssignments?(session: TaskSession, plan: Plan): void;
     completeAssignment?(session: TaskSession, milestone: Milestone): ActivityCheckpoint | undefined;
+    recheckCompleted?(
+      session: TaskSession,
+      milestone: Milestone,
+      activity: Exclude<PlanActivity, 'release'>,
+      signal: AbortSignal,
+    ): Promise<Extract<ActivityOutcome, { kind: 'repair' | 'blocked' }> | undefined>;
     checkpoint?(
       session: TaskSession,
       activity: ActivityCheckpoint,

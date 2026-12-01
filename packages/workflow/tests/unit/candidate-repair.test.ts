@@ -3,6 +3,7 @@ import test from 'node:test';
 import type { Capture } from '../../../architecture/src/index.js';
 import { activities, type Milestone, type Plan } from '../../../direction/src/index.js';
 import type { CandidateCheckFailure, VerificationResult } from '../../../verification/src/index.js';
+import { candidateRepair } from '../../src/candidate-repair.js';
 import { Workflow, type TaskEvent, type WorkflowServices } from '../../src/index.js';
 
 export const suite = { owner: 'workflow', level: 'unit', tags: ['regression'] } as const;
@@ -37,7 +38,7 @@ class CandidateRepairScenario {
   readonly calls: string[] = [];
   readonly events: TaskEvent[] = [];
   readonly interrupted = new AbortController();
-  private readonly capture = {
+  readonly capture = {
     components: Object.fromEntries(
       plan.milestones.map(({ owner }) => [
         owner,
@@ -53,6 +54,7 @@ class CandidateRepairScenario {
     ),
   } as unknown as Capture;
   private checks = 0;
+  failRetainedCheck = false;
 
   /** Control whether the failure is scoped, and optionally interrupt the exact durable handoff. */
   constructor(
@@ -72,6 +74,17 @@ class CandidateRepairScenario {
         close() {},
       }),
       assemble: async () => ({ digest: 'candidate', evidence: [] }),
+      recheckCompleted: async (_session, milestone, activity) => {
+        if (!this.failRetainedCheck || milestone.id !== 'second' || activity !== 'testing') return;
+        this.failRetainedCheck = false;
+        this.calls.push('second/required-check-failed');
+        return {
+          kind: 'repair',
+          activity: 'testing',
+          reason: 'Producer repair changed a required consumer check input',
+          evidence: ['consumer-check.log'],
+        };
+      },
     },
     direction: {
       plan: async () => ({ kind: 'plan', plan }),
@@ -231,4 +244,31 @@ test('WFL-12: retrying a held run checks current inputs without dispatching the 
   assert.equal((await scenario.run()).kind, 'merged');
   assert.equal(scenario.calls.filter((call) => call === 'direction').length, 1);
   assert.deepEqual(scenario.calls.slice(-3), ['check', 'reviewer', 'delivery']);
+});
+
+test('WFL-12: current downstream checks gate review when a producer repair invalidates them', async () => {
+  const scenario = new CandidateRepairScenario(true);
+  scenario.failRetainedCheck = true;
+  assert.equal((await scenario.run()).kind, 'merged');
+  assert.deepEqual(scenario.calls, [
+    ...firstPass,
+    'first/testing',
+    'first/implementation',
+    'second/required-check-failed',
+    'second/testing',
+    'second/implementation',
+    'check',
+    'reviewer',
+    'delivery',
+  ]);
+});
+
+test('WFL-12: repeated use of a scoped failed check cannot identify one of two same-owner milestones', () => {
+  const { capture } = new CandidateRepairScenario(true);
+  const first = plan.milestones[0]!;
+  const another = { ...first, id: 'another-contribution' };
+  assert.equal(
+    candidateRepair(capture, { ...plan, milestones: [first, another] }, failedCheck(true)),
+    undefined,
+  );
 });
