@@ -27,6 +27,14 @@ project and execution scoped cursors for authorized observations. During rollout
 drain existing hosted writers, preserve their receipts and journals, and activate
 the new admission policy only after all participating Hosts can enforce it.
 
+For a pre-dispatch staging recovery, bind the original receipt and its exact
+generation to the verified continuation checkpoint and approved Host deployment.
+Atomically persist the continuation binding before reopening the receipt.
+Assignment, claim and restart resolve the same effective revision and runtime
+from that binding. Preserve original receipt provenance, execution, activity
+cursor, prior observations and approvals. Stale submissions, active writers and
+unreconciled effects cannot replace the binding or create another writer.
+
 Hosted cutover requires quiescing the SQLite writer, preserving the source
 store, and verifying the imported project identity, event sequences, approvals,
 artifacts and unfinished positions before enabling PostgreSQL writes.
@@ -96,6 +104,7 @@ records the validated runtime identity and preserves original task evidence.
 | CO-26 | Distinct admitted hosted tasks may hold different execution leases at the same time. Competing claims on the same execution yield one writer. A stale writer cannot continue and its recovery preserves sibling executions. |
 | CO-27 | A verified import preserves event identities, pending approvals and unfinished positions. A mismatch leaves cutover unavailable and the original store available for recovery. |
 | CO-28 | Two hosted tasks waiting or running in one project retain distinct receipts and cursors. Answering, cancelling, reconnecting to or recovering either one leaves the other task’s gate, journal, claim and outcome intact. |
+| CO-29 | A staging recovery binding retains one receipt and execution, restores the same continuation after restart, and compares receipt generation and approved runtime before claim. Superseded callers, duplicate retry and unresolved effects cannot create another writer or discard history. |
 
 ## Deferred
 

@@ -1,0 +1,177 @@
+diff --git a/docs/interface/registry.yaml b/docs/interface/registry.yaml
+index e385686f591087a549edac47d0a20bfffd694028..6988e986e4116ded70d4fd31ae0367447d9e1298 100644
+--- a/docs/interface/registry.yaml
++++ b/docs/interface/registry.yaml
+@@ -532,14 +532,22 @@ contracts:
+     file: packages/coordination/contract.md
+     owner: coordination
+     stage: locked
+-    digest: ee1b670b2854363fd32710c00c81f23951e08d01f3227e0da675ca6c5c07e2b6
++    digest: 6e9be36569a3ea04e3609604d9c6b6e34762733f3fe955658d96b795b53f7b69
+     dependsOn:
+       - arcnexus/project
+       - arcnexus/architecture-model
+-    scenarios: 26
++    scenarios: 27
+     acceptedBy: Adrian Webb (architect)
+     acceptedAt: '2026-11-30'
++    stagingRetryRecoveryRecord: >-
++      Exact human approval and named editor delegation must be recorded before
++      applying the pre-dispatch staging Retry recovery amendment for issue #788.
+     history:
++      - stage: locked
++        digest: ee1b670b2854363fd32710c00c81f23951e08d01f3227e0da675ca6c5c07e2b6
++        file: packages/coordination/contract.md
++        revision: 2891bcdbf85b4edfd8b2c84486de87cae15ef458
++        note: Prior locked revision for the exact staging Retry recovery amendment.
+       - stage: locked
+         digest: d7f8f7f0f543629e676344996410148ecefb1d4900bf7bc04a9a50b198e7b7e0
+         file: packages/coordination/contract.md
+@@ -650,12 +658,12 @@ contracts:
+     file: packages/execution/contract.md
+     owner: execution
+     stage: locked
+-    digest: 1cefc338cb98af67952d13f90f4ae84d235142058353352ed05dc2ca90be2611
++    digest: 6b9e7c4c6a32f45df616bc435f69d0c95875f876b3b49c9c5d0341eb999b5aef
+     dependsOn:
+       - arcnexus/project
+       - arcnexus/architecture-model
+       - arcnexus/coordination
+-    scenarios: 36
++    scenarios: 37
+     acceptedBy: Adrian Webb (architect)
+     acceptedAt: '2026-12-01'
+     portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
+@@ -663,7 +671,15 @@ contracts:
+     componentSequenceAmendmentRecord: >-
+       Exact proposal intent 71b447f514a53765df2f146edc9e7c56aee3fceebc8b26386f78eb8045cb7eaf. Approval of this exact change and
+       named editor delegation must be recorded before applying it for issue #793.
++    stagingRetryRecoveryRecord: >-
++      Exact human approval and named editor delegation must be recorded before
++      applying the pre-dispatch staging Retry recovery amendment for issue #788.
+     history:
++      - stage: locked
++        digest: 1cefc338cb98af67952d13f90f4ae84d235142058353352ed05dc2ca90be2611
++        file: packages/execution/contract.md
++        revision: 2891bcdbf85b4edfd8b2c84486de87cae15ef458
++        note: Prior locked revision for the exact staging Retry recovery amendment.
+       - stage: locked
+         digest: 17b897c5badf75420827d53befca23a1774a1c261653027fabe8d48d5c82422e
+         file: packages/execution/contract.md
+@@ -1002,20 +1018,28 @@ contracts:
+     file: packages/delivery/contract.md
+     owner: delivery
+     stage: locked
+-    digest: bf2d7586c58f53ca70fc575ce0caf81dd4a001c10971a6f534e234a49ebb91f1
++    digest: 6668eb3a39c2b86f5a9c515957219aabc4cc9ed75df5d5f7d96e96b4de445032
+     dependsOn:
+       - arcnexus/project
+       - arcnexus/coordination
+       - arcnexus/verification
+       - arcnexus/collaboration-provider
+-    scenarios: 20
++    scenarios: 21
+     acceptedBy: Adrian Webb (architect)
+     acceptedAt: '2026-12-01'
+     portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
+       Codex chat on 2026-12-01 for #774. Codex is authorized to apply the reviewed patch.'
+     postMergeRecoveryApprovalRecord: 'Exact amendment 44951221 approved by Adrian Webb in
+       Codex chat on 2026-12-01 for #788. Codex is authorized to apply the reviewed patch.'
++    stagingRetryRecoveryRecord: >-
++      Exact human approval and named editor delegation must be recorded before
++      applying the pre-dispatch staging Retry recovery amendment for issue #788.
+     history:
++      - stage: locked
++        digest: bf2d7586c58f53ca70fc575ce0caf81dd4a001c10971a6f534e234a49ebb91f1
++        file: packages/delivery/contract.md
++        revision: 2891bcdbf85b4edfd8b2c84486de87cae15ef458
++        note: Prior locked revision for the exact staging Retry recovery amendment.
+       - stage: locked
+         digest: 2c7528992c36a40911aabc9212e601ad3e733b9ff66ea8c9c39e4ff26cba187b
+         file: packages/delivery/contract.md
+diff --git a/packages/coordination/contract.md b/packages/coordination/contract.md
+index 4c2040fe5a3b3bf5eb658d11ee9d6f6e2e24d92c..f283c8ec1af55b88c509123de834e8c39d9eda37 100644
+--- a/packages/coordination/contract.md
++++ b/packages/coordination/contract.md
+@@ -27,6 +27,14 @@ project and execution scoped cursors for authorized observations. During rollout
+ drain existing hosted writers, preserve their receipts and journals, and activate
+ the new admission policy only after all participating Hosts can enforce it.
+ 
++For a pre-dispatch staging recovery, bind the original receipt and its exact
++generation to the verified continuation checkpoint and approved Host deployment.
++Atomically persist the continuation binding before reopening the receipt.
++Assignment, claim and restart resolve the same effective revision and runtime
++from that binding. Preserve original receipt provenance, execution, activity
++cursor, prior observations and approvals. Stale submissions, active writers and
++unreconciled effects cannot replace the binding or create another writer.
++
+ Hosted cutover requires quiescing the SQLite writer, preserving the source
+ store, and verifying the imported project identity, event sequences, approvals,
+ artifacts and unfinished positions before enabling PostgreSQL writes.
+@@ -96,6 +104,7 @@ records the validated runtime identity and preserves original task evidence.
+ | CO-26 | Distinct admitted hosted tasks may hold different execution leases at the same time. Competing claims on the same execution yield one writer. A stale writer cannot continue and its recovery preserves sibling executions. |
+ | CO-27 | A verified import preserves event identities, pending approvals and unfinished positions. A mismatch leaves cutover unavailable and the original store available for recovery. |
+ | CO-28 | Two hosted tasks waiting or running in one project retain distinct receipts and cursors. Answering, cancelling, reconnecting to or recovering either one leaves the other task’s gate, journal, claim and outcome intact. |
++| CO-29 | A staging recovery binding retains one receipt and execution, restores the same continuation after restart, and compares receipt generation and approved runtime before claim. Superseded callers, duplicate retry and unresolved effects cannot create another writer or discard history. |
+ 
+ ## Deferred
+ 
+diff --git a/packages/delivery/contract.md b/packages/delivery/contract.md
+index b89c8478ffc12d1a76a9073ae3ad9f42a5ca5d85..4193382fd1c13eeb345488714d26f0a09ad3dcd7 100644
+--- a/packages/delivery/contract.md
++++ b/packages/delivery/contract.md
+@@ -57,6 +57,17 @@ or waive a configured gate. A repaired or rebuilt candidate needs fresh
+ affected checks and independent acceptance under the same work and review
+ identities. Ordinary staging repairs and retries add no human approval.
+ 
++A receipt marked retryable for missing staging check policy can recover before
++publication dispatch. Require the exact retained candidate and trusted evidence
++that the prior publication was neither dispatched nor landed. Resolve the new
++parent from the current configured upstream staging ref. Reprepare the checked
++work on that parent through the existing Workflow and Execution paths and retain
++the earlier work and review identities, observations, and accepted criteria.
++Use the new parent's policy after fresh affected checks and independent review of
++the new tree and parent. An unresolved dispatch or confirmed landing keeps its
++original intent and applicable policy for reconciliation. The recovery cannot
++supply policy from the candidate or waive a gate.
++
+ After verification, reconcile the work and review records independently of
+ the Git effect. On GitHub, link the verified landed commit in an idempotent
+ comment on the original PR and close it only if it still represents the
+@@ -111,6 +122,7 @@ identity and observations of the earlier landing.
+ | DE-22 | A write for the wrong repository, ref, source authority, tree or parent is refused. A lost acknowledgment retains the prepared commit identity and never triggers a blind second publication. |
+ | DE-23 | A failed GitHub comment or close is retried independently after verified delivery. The recorded outcome retains the verified landing, real provider state and any still-pending documentation follow-up. |
+ | DE-24 | A failed check on a confirmed staging landing blocks unrelated publication for that target. The same task receives the failed check and repairs it through reviewed conditional publication. After an interruption, retry reconciles the existing landing without another Git write and clears the barrier only after applicable checks pass. |
++| DE-25 | On an authorized Retry after a missing staging policy hold and before dispatch, the same receipt preserves earlier evidence and the exact checked work, prepares it against verified current staging, and requires fresh applicable checks and independent review. A confirmed or uncertain dispatch retains its original policy and publication identity. |
+ 
+ ## Deferred
+ 
+diff --git a/packages/execution/contract.md b/packages/execution/contract.md
+index d3881ea5b44f57ee385de12046ed19fdface7cde..358dcdfbfadd8bd51ae045b98d56ac1da4ec52ec 100644
+--- a/packages/execution/contract.md
++++ b/packages/execution/contract.md
+@@ -32,6 +32,16 @@ through Collaboration's Git repository service before advancing. An unchanged ac
+ goal worktree. Refuse a stale edit, mismatched worktree or ownership conflict and
+ retain enough evidence to diagnose it.
+ 
++A pre-dispatch staging recovery under Delivery's contract can advance the
++engineering base of the retained receipt. Validate the exact current staging
++revision, retained ownership and checked edits, original acceptance, available
++bindings, confinement and affected evidence before another activation. Use an
++exact recovery runtime approved by the trusted deployment under recorded
++architectural authority. Record the original and continuation revisions and
++runtime identities. An incompatible change is a named hold. Historical
++activations and observations retain their original authority. A Retry request,
++the worker itself, and candidate files cannot grant runtime or write authority.
++
+ Use the architecture-model request builder for both inspection and Codex activation.
+ Bindings select the harness and operations. Bubblewrap confines operations on the
+ host. Local MCP mediates all agent-initiated project operations. Direct shell and
+@@ -203,6 +213,7 @@ verification against the new exact tree and engineering base.
+ | EX-35 | Native hosted activations for independent tasks overlap. Each uses its own admitted base, worktree, checked writer, evidence scope and authorized provider session. Cancellation or Host loss on one execution cannot stop, adopt authority for or clean up the other. |
+ | EX-36 | A maintainer binds an existing review record and its verified linked work record. External imports preserve the original PR and issue. Execution records the exact authorized imported delta and original provenance before assembly, without treating those bytes as steward edits or granting authority from the candidate. A scoped steward repair continues on the same writable branch using checked receipts. |
+ | EX-37 | Missing maintainer authority, a wrong issue, changed contributor head, a foreign fork, an unwritable branch, or a mixed delta containing protected, ambiguous or unowned paths prevents import or renewed advancement. Prior receipts and reviewed evidence remain historical. |
++| EX-38 | A retained missing-policy hold resumes from its checked checkpoint using an approved compatible Host and verified staging base. Prior approvals, work and evidence remain attributable. Unapproved images and incompatible authority hold without replaying completed work or losing its evidence. |
+ 
+ ## Deferred
+ 

@@ -532,14 +532,22 @@ contracts:
     file: packages/coordination/contract.md
     owner: coordination
     stage: locked
-    digest: ee1b670b2854363fd32710c00c81f23951e08d01f3227e0da675ca6c5c07e2b6
+    digest: 6e9be36569a3ea04e3609604d9c6b6e34762733f3fe955658d96b795b53f7b69
     dependsOn:
       - arcnexus/project
       - arcnexus/architecture-model
-    scenarios: 26
+    scenarios: 27
     acceptedBy: Adrian Webb (architect)
     acceptedAt: '2026-11-30'
+    stagingRetryRecoveryRecord: >-
+      Exact human approval and named editor delegation must be recorded before
+      applying the pre-dispatch staging Retry recovery amendment for issue #788.
     history:
+      - stage: locked
+        digest: ee1b670b2854363fd32710c00c81f23951e08d01f3227e0da675ca6c5c07e2b6
+        file: packages/coordination/contract.md
+        revision: 2891bcdbf85b4edfd8b2c84486de87cae15ef458
+        note: Prior locked revision for the exact staging Retry recovery amendment.
       - stage: locked
         digest: d7f8f7f0f543629e676344996410148ecefb1d4900bf7bc04a9a50b198e7b7e0
         file: packages/coordination/contract.md
@@ -650,12 +658,12 @@ contracts:
     file: packages/execution/contract.md
     owner: execution
     stage: locked
-    digest: 1cefc338cb98af67952d13f90f4ae84d235142058353352ed05dc2ca90be2611
+    digest: 6b9e7c4c6a32f45df616bc435f69d0c95875f876b3b49c9c5d0341eb999b5aef
     dependsOn:
       - arcnexus/project
       - arcnexus/architecture-model
       - arcnexus/coordination
-    scenarios: 36
+    scenarios: 37
     acceptedBy: Adrian Webb (architect)
     acceptedAt: '2026-12-01'
     portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
@@ -663,7 +671,15 @@ contracts:
     componentSequenceAmendmentRecord: >-
       Exact proposal intent 71b447f514a53765df2f146edc9e7c56aee3fceebc8b26386f78eb8045cb7eaf. Approval of this exact change and
       named editor delegation must be recorded before applying it for issue #793.
+    stagingRetryRecoveryRecord: >-
+      Exact human approval and named editor delegation must be recorded before
+      applying the pre-dispatch staging Retry recovery amendment for issue #788.
     history:
+      - stage: locked
+        digest: 1cefc338cb98af67952d13f90f4ae84d235142058353352ed05dc2ca90be2611
+        file: packages/execution/contract.md
+        revision: 2891bcdbf85b4edfd8b2c84486de87cae15ef458
+        note: Prior locked revision for the exact staging Retry recovery amendment.
       - stage: locked
         digest: 17b897c5badf75420827d53befca23a1774a1c261653027fabe8d48d5c82422e
         file: packages/execution/contract.md
@@ -1002,20 +1018,28 @@ contracts:
     file: packages/delivery/contract.md
     owner: delivery
     stage: locked
-    digest: bf2d7586c58f53ca70fc575ce0caf81dd4a001c10971a6f534e234a49ebb91f1
+    digest: 6668eb3a39c2b86f5a9c515957219aabc4cc9ed75df5d5f7d96e96b4de445032
     dependsOn:
       - arcnexus/project
       - arcnexus/coordination
       - arcnexus/verification
       - arcnexus/collaboration-provider
-    scenarios: 20
+    scenarios: 21
     acceptedBy: Adrian Webb (architect)
     acceptedAt: '2026-12-01'
     portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
       Codex chat on 2026-12-01 for #774. Codex is authorized to apply the reviewed patch.'
     postMergeRecoveryApprovalRecord: 'Exact amendment 44951221 approved by Adrian Webb in
       Codex chat on 2026-12-01 for #788. Codex is authorized to apply the reviewed patch.'
+    stagingRetryRecoveryRecord: >-
+      Exact human approval and named editor delegation must be recorded before
+      applying the pre-dispatch staging Retry recovery amendment for issue #788.
     history:
+      - stage: locked
+        digest: bf2d7586c58f53ca70fc575ce0caf81dd4a001c10971a6f534e234a49ebb91f1
+        file: packages/delivery/contract.md
+        revision: 2891bcdbf85b4edfd8b2c84486de87cae15ef458
+        note: Prior locked revision for the exact staging Retry recovery amendment.
       - stage: locked
         digest: 2c7528992c36a40911aabc9212e601ad3e733b9ff66ea8c9c39e4ff26cba187b
         file: packages/delivery/contract.md
