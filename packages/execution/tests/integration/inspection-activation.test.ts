@@ -160,17 +160,8 @@ function assertReceipt(
   t: TestContext,
 ) {
   if (server) {
-    server.assertParity(view);
-    t.diagnostic(
-      JSON.stringify({
-        controlledAppServer: {
-          revision: task.capture.source.revision,
-          calls: server.calls,
-          listings: server.listings,
-          refusals: server.refusals,
-        },
-      }),
-    );
+    const receipt = server.assertParity(view);
+    t.diagnostic(JSON.stringify({ controlledAppServer: receipt }));
     return;
   }
   const probe = readProbe(task);
@@ -469,17 +460,9 @@ for (const transport of ['subprocess', 'app-server']) {
     const expected = returningContext(task, snapshots[1]!, start, enriched, data, answer);
     const view = fixture.agent.prepareRequest(task.capture, selection, expected);
     if (server) {
-      server.assertParity(view, true);
+      const receipt = server.assertParity(view, true);
       for (const path of snapshots[1]!) assert.equal(typeof task.readFile(path).text, 'string');
-      t.diagnostic(
-        JSON.stringify({
-          returningAppServer: {
-            revision: task.capture.source.revision,
-            calls: server.calls,
-            listings: server.listings,
-          },
-        }),
-      );
+      t.diagnostic(JSON.stringify({ returningAppServer: receipt }));
       return;
     }
     const probe = readProbe(task, true);
