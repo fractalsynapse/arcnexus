@@ -88,7 +88,7 @@ class BrowserStream {
 
   /** Recover a terminal browser stream even if no focus or visibility event follows. */
   private async repair() {
-    if (this.fallback || !navigator.onLine) return;
+    if (this.fallback || this.stream.signal.aborted) return;
     this.fallback = true;
     try {
       const received = await this.fetchStream(this.stream);

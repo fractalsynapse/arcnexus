@@ -254,6 +254,8 @@ export class ForeignHandoffScenario {
       assert(this.receipt);
       assert.equal(git(this.workspace, 'show', 'HEAD:fixture.txt'), ownedContent.trimEnd());
     }
+    if (this.requests.at(-1)!.component === requester.owner)
+      if (this.mode === 'handoff' || this.mode === 'resume') await this.refuseForeign(client);
     if (this.mode !== 'handoff') return;
     const result = await client.callTool({
       name: 'request-supplier',
@@ -265,6 +267,29 @@ export class ForeignHandoffScenario {
       },
     });
     assert(!result.isError, JSON.stringify(result));
+  }
+
+  /** Refuse foreign writes before and after supplier work without losing bytes or receipts. */
+  private async refuseForeign(client: Client) {
+    const path = join(this.workspace, 'other.txt');
+    const before = git(this.workspace, 'status', '--porcelain');
+    const receipts = this.task.observations<any>().filter(({ editReceipt }) => editReceipt);
+    const supplied = this.mode === 'resume';
+    const result = await client.callTool({
+      name: 'checked-edit',
+      arguments: { path: 'other.txt', expected: null, content: 'Unauthorized caller write' },
+    });
+    assert(result.isError, JSON.stringify(result));
+    assert.match(JSON.stringify(result.content), /captured owners: other/);
+    assert.equal(git(this.workspace, 'status', '--porcelain'), before);
+    if (supplied) assert.equal(readFileSync(path, 'utf8'), 'Migrated foreign consumer\n');
+    else assert.throws(() => readFileSync(path), /ENOENT/);
+    assert.deepEqual(
+      this.task.observations<any>().filter(({ editReceipt }) => editReceipt),
+      receipts,
+    );
+    assert.equal(this.requests.at(-1)!.component, requester.owner);
+    assert.equal(this.requests.at(-1)!.activity, 'implementation');
   }
 
   /** Activate the selected criterion and activity through the public steward entry. */
