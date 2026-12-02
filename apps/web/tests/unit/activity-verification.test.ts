@@ -34,6 +34,23 @@ test('historical and current verification remains in chronological Audit and out
   assert.deepEqual(view.frames, frames);
 });
 
+test('Audit displays a cached check once when its exact result is already visible', () => {
+  const scope = { owner: 'team', activity: 'implementation', expected: 'pass' };
+  const check = { id: 'owner-tests', status: 0, log: '/fixture/check.log' };
+  const frames = journal([
+    { check, scope },
+    { check, scope, reusedFrom: check.log },
+    { check, scope: { ...scope, activity: 'testing' }, reusedFrom: check.log },
+    { check: { ...check, log: '/fixture/changed.log' }, scope },
+  ]);
+  const { view } = projectActivities(frames);
+  assert.deepEqual(
+    view.entries.map(({ key }) => key),
+    ['1', '3', '4'],
+  );
+  assert.deepEqual(view.frames, frames);
+});
+
 test('a steward model return stays active until the Workflow checkpoint', () => {
   const { nativeStarted } = start('team', 'testing', 'testing', 'team-work');
   const ordered = { nativeStarted: { ...nativeStarted, orderedActivity: true } };

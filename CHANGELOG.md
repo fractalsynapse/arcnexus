@@ -75,7 +75,7 @@
 
 ### Changed
 
-- Show Host checks only in Audit, labeled Verification with their component and activity. Revalidate retained checks before candidate acceptance and reuse matching evidence without repeating the same Host check (#791).
+- Show Host checks only in Audit, labeled Verification with their component and activity. Keep cached duplicates of visible results in the Audit export. Revalidate retained checks before candidate acceptance and reuse matching evidence without repeating the same Host check (#791).
 
 - Resume eligible Plan, Architect, Run, and refinement receipts at their recorded checkpoint, including failures before the first plan. Route failed landed staging checks back to Direction. Expose Retry in the run header (#788).
 

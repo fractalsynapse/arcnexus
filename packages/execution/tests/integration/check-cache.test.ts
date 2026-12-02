@@ -26,7 +26,7 @@ test('a validated observation survives unchanged setup and reconstruction at ano
   );
 });
 
-test('retained verification records exact cached evidence once per attempt', async (t) => {
+test('completion and revalidation share exact cached evidence within each attempt', async (t) => {
   const fixture = new CheckCacheFixture(t);
   const result = fixture.observe();
   const scope = {
@@ -36,7 +36,10 @@ test('retained verification records exact cached evidence once per attempt', asy
   const signal = new AbortController().signal;
   for (const visit of [false, true]) {
     if (visit) fixture.restart();
-    const first = await fixture.task.check('fixture-check', signal, scope);
+    const first = await fixture.task.check('fixture-check', signal, {
+      ...scope,
+      activityVerification: { ...scope.activityVerification, mode: 'completion' },
+    });
     const repeated = await fixture.task.check('fixture-check', signal, scope);
     assert.deepEqual([first, repeated], [result, result]);
     const records = fixture.task.journal.events() as Array<{

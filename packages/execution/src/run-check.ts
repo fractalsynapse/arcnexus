@@ -40,28 +40,26 @@ export async function runCheck(
   const input = checkInput(task, id, scope, dependencies);
   const reused = reusableCheck(task.observations(), input);
   if (reused) {
-    if (alreadyRevalidated(task, scope, input, reused)) return reused;
+    if (alreadyVerified(task, scope, input, reused)) return reused;
     return recordCheck(task, reused, scope, input, reused.log);
   }
   return executeCheck(task, id, signal, scope, input, dependencies);
 }
 
-/** Keep the first revalidation proof in each attempt when later paths check the same inputs. */
-function alreadyRevalidated(
+/** Share the first activity gate proof across completion and revalidation in this attempt. */
+function alreadyVerified(
   task: CheckContext,
   scope: CheckScope | undefined,
   input: string | undefined,
   result: CheckResult,
 ) {
   return (
-    scope?.activityVerification?.mode === 'revalidation' &&
+    Boolean(scope?.activityVerification) &&
     task
       .observations<CheckObservation>('current')
       .some(
         ({ activityVerification, checkInput, check }) =>
-          activityVerification?.mode === 'revalidation' &&
-          checkInput === input &&
-          check?.log === result.log,
+          activityVerification !== undefined && checkInput === input && check?.log === result.log,
       )
   );
 }

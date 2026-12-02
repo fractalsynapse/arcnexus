@@ -98,6 +98,7 @@ type Observation = RecordedVerification & {
 class TimelineProjection {
   readonly entries: TimelineEntry[] = [];
   private readonly calls = new Map<string, Operation>();
+  private readonly visibleChecks = new Set<string>();
   private readonly questions = new Map<string, TimelineEntry>();
   private readonly answeredQuestions = new Map<string, TimelineEntry>();
   private readonly messages = new Map<string, TimelineEntry>();
@@ -127,6 +128,7 @@ class TimelineProjection {
   private reset() {
     this.entries.length = 0;
     this.calls.clear();
+    this.visibleChecks.clear();
     this.questions.clear();
     this.answeredQuestions.clear();
     this.retainedDrafts = undefined;
@@ -273,6 +275,11 @@ class TimelineProjection {
     { check, scope, reusedFrom }: RecordedVerification,
   ) {
     if (!check) return;
+    if (check.log) {
+      const identity = checkReceipt(frame, check, scope);
+      if (reusedFrom === check.log && this.visibleChecks.has(identity)) return;
+      this.visibleChecks.add(identity);
+    }
     const actor = observedActor({ component: scope?.owner, activity: scope?.activity });
     this.add(frame, { actor, verification: true }).operations.push({
       key: frame.sequence,
@@ -290,6 +297,19 @@ class TimelineProjection {
     this.entries.push(entry);
     return entry;
   }
+}
+
+/** Keep original results visible and omit only repeat references to the same evidence. */
+function checkReceipt({ run }: TimelineFrame, check: CheckResult, scope?: CheckScope) {
+  return JSON.stringify([
+    run,
+    check.id,
+    check.log,
+    check.status,
+    scope?.owner,
+    scope?.activity,
+    scope?.expected,
+  ]);
 }
 
 function recordedCheck(observation: Observation): RecordedVerification {
