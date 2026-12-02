@@ -1,5 +1,64 @@
 # Inspection parity characterization
 
+## Implementation assessment for run 270
+
+Implementation assessed engineering base and active authority
+`1e5b5d72ad0a4d8c74b71c09d2070a069d3cff42`, continuing issue 797,
+`797-task`, from Testing checkpoint
+`72ce9d94477d48f7851969d4f73f28b4055cbe88`.
+The nativeStarted observation in `270-1-run-timeline.jsonl` records that
+workspace, Execution/implementation, gpt-sol, gpt-6.1-sol, medium effort and
+Node v22.23.5. Complete artifacts remain in the registered task evidence directory.
+
+Fresh expected-pass mapped observations returned status zero for
+`270-129-owner-tests.log`, `270-134-owner-lint.log`,
+`270-139-repository-types.log`, `270-144-repository-build.log` and
+`270-151-owner-format.log`. Complete logs were read through mapped read-file.
+Commands and resolved selections remain the captured owner tests with
+`selectors: []`, Execution format/lint, repository strict types and build.
+The host receipts retain actual cwd, duration, status and resolved selection;
+these are current observations rather than inferred reuse of run 269.
+
+The owner log SHA-256 is
+`7885c07fe80c86cb0856d25fd9912feaaedce1ac869e90384c7b45ffc6981527`.
+It reports 327 tests, 301 passes, zero failures and 26 skips.
+Cases 155–177 establish the criterion-linked controlled comparisons described
+in Testing's assessment below, including returning context, requested empty
+listings and no fabricated listings. Cases 321–325 pass their separate App
+Server protocol assertions. Skips do not establish native results.
+
+Production review of activation, NativeObservation and AppServerHarness confirms
+that activation gives LocalMcp the prepared tools and sends the prepared request
+through the configured harness. App Server sends the complete input as one
+turn/start text item, effort and output schema as turn options, and model,
+workspace, MCP endpoint and independent web setting through thread/start.
+The isolated App Server test uses a handwritten view; its passing result still
+does not establish the complete enriched production actor matrix.
+
+Implementation independently compared the complete
+`270-3-native-request.json` options.tools with the completed requested response
+`270-6-mcp-observation.json`, removing only internal handler fields.
+All 13 identities, exact descriptions, schemas and order match. Call identity is
+`d8799631-4b72-4c8d-a514-71df4391cf36`; attribution is Testing, not a live
+Reviewer or empty-activity observation. Prepared web policy remains live,
+independent of that list.
+
+A later complete read of `270-4-codex.jsonl` now contains turn.completed,
+status completed, and Testing's final typed response. This supersedes only the
+earlier snapshot's absence of a terminal event. The stream exposes settings,
+startup, messages, tools, moderation and usage. It supplies no independent complete
+received-context receipt or authoritative automatic guidance-discovery receipt.
+No subprocess argv/version receipt is inferred from App Server events.
+
+No observed regression demonstrates a production correction is needed for
+`inspection-request-parity`, `inspection-project-authority` or
+`inspection-effects-provider-policy`. Preserve executable and test bytes,
+normal guidance discovery and independent provider policy. This evidence update
+contributes to `inspection-current-evidence`; the full configured-harness parity
+assertion and unavailable provider internals remain explicit gaps for the
+matching independent assessment. This is an engineering no-code-change result,
+not complete goal acceptance, CI, integration or qualification.
+
 ## Testing assessment for run 270
 
 Testing resumes the same issue 797 and branch `797-task`. Engineering base and
