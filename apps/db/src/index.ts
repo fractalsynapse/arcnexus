@@ -22,6 +22,8 @@ import {
   workflowDocumentationMigration,
   workflowReceiptsMigration,
   workflowRuntimeMigration,
+  runtimeAdoptionMigration,
+  adoptPlanRuntime,
   workflowContinuationMigration,
   workflowAnswersMigration,
   documentationDiscoveryMigration,
@@ -53,6 +55,7 @@ const modelMigrations = [
   contributorReceiptMigration,
   goalStagingMigration,
   landedStagingMigration,
+  runtimeAdoptionMigration,
 ];
 
 /** Refuse runtime schema mismatches before admitting requests. */
@@ -66,6 +69,11 @@ declare module 'cordis' {
       migrate(): Promise<void>;
       cutover(storage: string, remote: string): ReturnType<typeof cutoverSqliteJournal>;
       rehearseImport(storage: string, remote: string): ReturnType<typeof importSqliteJournal>;
+      adoptPlanRuntime(
+        remote: string,
+        staging: string,
+        approved: unknown,
+      ): ReturnType<typeof adoptPlanRuntime>;
     };
   }
 }
@@ -80,6 +88,8 @@ export function databaseSetupPlugin(database: Client) {
           cutoverSqliteJournal(database, storage, remote),
         rehearseImport: (storage: string, remote: string) =>
           importSqliteJournal(database, storage, remote),
+        adoptPlanRuntime: (remote, staging, approved) =>
+          adoptPlanRuntime(database, remote, staging, approved),
       });
     },
   };

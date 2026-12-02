@@ -48,6 +48,8 @@ export { contributorReceiptMigration } from './postgres/contributor-receipt-sche
 export { hostedCoordinationMigration } from './postgres/hosted-schema.js';
 export { hostSessionMigration } from './postgres/session-schema.js';
 export { workflowRuntimeMigration } from './postgres/workflow-runtime-schema.js';
+export { runtimeAdoptionMigration } from './postgres/runtime-adoption-schema.js';
+export { adoptPlanRuntime, planRuntimeApproval } from './postgres/runtime-adoption.js';
 export { workflowReceiptsMigration } from './postgres/workflow-receipts-schema.js';
 export {
   workflowRequestsMigration,

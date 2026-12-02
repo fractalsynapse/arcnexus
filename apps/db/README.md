@@ -25,3 +25,20 @@ deployment's own secret files to grant runtime roles. Restore the matching
 Host snapshots at their original mount paths before starting the gateways
 or restarting Hosts. The snapshot ID checks the intended pairing. Preserve
 the separate Host snapshots together with the database archive.
+
+## Adopt a Host image before Plan publication
+
+Use the database setup account to migrate, then run
+`adopt-plan-runtime <verified-checkout> <approval.json>` on the DB CLI.
+This applies to a finished, failed Plan with retained guide edits and no
+publication attempt. The command checks current staging and keeps the original
+receipt, answers, and evidence. It records the old and new image identities
+and the operator's approval together. Then use ordinary Retry on that receipt.
+
+Provide the exact `receipt`, `version`, `execution`, `revision`, and
+`operator` from the deployment. Set `previous` and `replacement` to their
+full `{ image, base }` digests and record the human decision in
+`approval: { by, statement }`. Inspect the replacement image and configure
+the trusted launcher to offer those same digests before retrying. Use a
+checkout that can read its staging ref. A changed baseline, open gate, or
+possible external write requires separate reconciliation.
