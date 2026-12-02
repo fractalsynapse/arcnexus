@@ -17,6 +17,7 @@ import { productionReleasePlugin, type ProductionObservation } from '../../src/i
 export class ProductionFixture {
   readonly goal = 'Keep the exact operator goal and its evidence.';
   readonly admissions: string[] = [];
+  readonly priorities: string[] = [];
   readonly root = mkdtempSync(join(tmpdir(), 'release-observation-'));
   readonly directory = join(this.root, 'project');
   readonly storage = join(this.root, 'state');
@@ -54,6 +55,8 @@ export class ProductionFixture {
       direction: {
         plan: async (task) => {
           this.admissions.push(task.goal);
+          for (const event of task.history?.() ?? [])
+            if ('taskPriority' in event) this.priorities.push(event.taskPriority);
           return {
             kind: 'question',
             question: 'Which recovery evidence is available?',

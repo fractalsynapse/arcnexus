@@ -23,6 +23,7 @@ test(
     assert(repeated.kind === 'blocked' && repeated.incident);
     assert.deepEqual(repeated.incident, failing.incident);
     assert.equal(fixture.admissions.length, 1);
+    assert.deepEqual(fixture.priorities, ['production-outage']);
     assert(fixture.admissions[0]?.includes(fixture.goal));
     assert.match(fixture.admissions[0] ?? '', /Production outage/);
 
@@ -67,6 +68,36 @@ test('RE-20: a staging revision or unrelated live evidence cannot verify product
   assert.doesNotMatch(blocked.reason, /production tag/);
   assert.equal(fixture.admissions.length, 0);
 });
+
+test(
+  'RE-20: passing source checks cannot verify an undeclared artifact from another commit',
+  native,
+  async (t) => {
+    const fixture = new ProductionFixture(t, true);
+    fixture.change('unrelated', (source) => ({
+      ...source,
+      requiredDeliverables: [],
+      deliverables: source.deliverables.map((item) => ({
+        ...item,
+        commit: fixture.authority,
+        evidence: '',
+      })),
+    }));
+    const result = await fixture.observe('unrelated');
+    assert(result.kind === 'blocked' && !result.incident);
+    assert.match(result.reason, /no matching publication evidence for the landed commit/);
+    assert.match(
+      result.reason,
+      /Applicable live checks are unavailable for observed production deliverable web/,
+    );
+    assert(
+      result.evidence.some(
+        (path) =>
+          path.endsWith('production-check.log') && readFileSync(path, 'utf8').includes('passing'),
+      ),
+    );
+  },
+);
 
 test('RE-21: restart admits the recorded incident before polling unavailable production facts', async (t) => {
   const fixture = new ProductionFixture(t);

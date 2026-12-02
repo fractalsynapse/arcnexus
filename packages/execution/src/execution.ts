@@ -81,6 +81,8 @@ export class Execution {
   /** Claim a child from its verified project writer or admit one foreground invocation. */
   private claim(config: HostConfig, input: TaskInput, parent?: TaskSession) {
     const ancestor = parent && hostTask(parent);
+    if (input.priority && !ancestor)
+      return invalid('Production outage priority requires a trusted parent task');
     if (ancestor && !this.coordination.owns(config.capture.source.remote, ancestor.journal))
       return invalid('The parent writer belongs to a different project store');
     const scope =
@@ -103,6 +105,7 @@ export class Execution {
     if ('activeGoal' in journal)
       return invalid(`Active goal: ${journal.activeGoal} (run ${journal.run})`);
     if (config.runtime) journal.record({ hostRuntime: config.runtime });
+    if (input.priority) journal.record({ taskPriority: input.priority });
     recordAdmission(journal, config, input);
     return new HostTask(config, input.goal, journal, ancestor, input.inbox);
   }

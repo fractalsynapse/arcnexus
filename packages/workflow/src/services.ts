@@ -27,6 +27,7 @@ export interface TaskInput {
   directory: string;
   goal: string;
   scope?: string;
+  priority?: 'production-outage';
   standing?: boolean;
   goalRecord?: string;
   contributor?: { pr: string; head: string; principal: string };
@@ -99,6 +100,7 @@ export interface CompletedRefinementRound {
 
 export type TaskEvent =
   | Observation
+  | { taskPriority: NonNullable<TaskInput['priority']> }
   | { invocation: { startedAt: string } }
   | { refinement: RefinementProgress }
   | { completedRound: CompletedRefinementRound }

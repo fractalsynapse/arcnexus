@@ -290,7 +290,12 @@ export class ProductionRelease {
       (retry && outcome.kind === 'blocked' && observer.answer !== undefined)
     )
       await this.workflow.run(
-        { directory: this.binding.directory, goal: incident.instruction, scope: incident.scope },
+        {
+          directory: this.binding.directory,
+          goal: incident.instruction,
+          scope: incident.scope,
+          priority: incident.priority,
+        },
         observer,
         signal,
         task,

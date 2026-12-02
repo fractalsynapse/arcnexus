@@ -80,9 +80,10 @@ function validateDeliverables({ requiredDeliverables, deliverables }: Production
     return 'Production deliverable identities are ambiguous.';
   for (const { id: name, checks } of requiredDeliverables as readonly DeliverableRequirement[]) {
     if (
+      !Array.isArray(checks) ||
       !checks.length ||
       new Set(checks).size !== checks.length ||
-      checks.some((check) => !check.trim())
+      checks.some((check) => !hasText(check))
     )
       return `Production deliverable ${name} has no distinct applicable live check policy.`;
   }
@@ -155,39 +156,55 @@ export function publicationChanged(
 function verifiedTag({ tag, commit, requiredTag }: ProductionObservation) {
   if (
     tag?.commit === commit &&
-    tag.name.trim() &&
-    tag.evidence.trim() &&
+    hasText(tag.name) &&
+    hasText(tag.evidence) &&
     (!requiredTag || tag.name === requiredTag)
   )
     return tag;
 }
 
 function published({ commit }: ProductionObservation, entry: ProductionDeliverable) {
-  return entry.commit === commit && entry.identity.trim() && entry.evidence.trim();
+  return entry.commit === commit && hasText(entry.identity) && hasText(entry.evidence);
+}
+
+function hasText(value: unknown) {
+  return typeof value === 'string' && Boolean(value.trim());
 }
 
 /** Accept results only from exact observed artifacts or deployments subject to the policy. */
 export function liveProductionChecks(release: ProductionObservation) {
-  const missing: string[] = [];
-  if ((release.requiredTag || release.tag) && !verifiedTag(release))
-    missing.push('The required production tag has no matching commit evidence.');
-  for (const { id } of release.deliverables)
-    if (!release.requiredDeliverables.some((requirement) => requirement.id === id))
-      missing.push(
-        `Applicable live checks are unavailable for observed production deliverable ${id}.`,
-      );
+  const missing = publicationHolds(release);
   const failed: FailedProductionCheck[] = [];
   for (const requirement of release.requiredDeliverables) {
     const entry = release.deliverables.find(({ id }) => id === requirement.id);
-    if (!entry || !published(release, entry)) {
+    if (!entry) {
       missing.push(
         `Production deliverable ${requirement.id} has no matching publication evidence.`,
       );
       continue;
     }
-    collectLiveChecks(entry, requirement.checks, missing, failed);
+    if (published(release, entry)) collectLiveChecks(entry, requirement.checks, missing, failed);
   }
   return { missing, failed };
+}
+
+/** Every reported publication needs proof of the landed commit and an explicit check policy. */
+function publicationHolds(release: ProductionObservation) {
+  const missing: string[] = [];
+  if ((release.requiredTag || release.tag) && !verifiedTag(release))
+    missing.push('The required production tag has no matching commit evidence.');
+  for (const entry of release.deliverables) {
+    const { id } = entry;
+    if (!published(release, entry))
+      missing.push(
+        `Production deliverable ${id} has no matching publication evidence for the landed commit.`,
+      );
+    if (!release.requiredDeliverables.some((requirement) => requirement.id === id))
+      missing.push(
+        `Applicable live checks are unavailable for observed production deliverable ${id}.`,
+      );
+  }
+  return missing;
 }
 
 /** Match a required check to the published subject and keep evidence before declaring the result. */
@@ -198,15 +215,14 @@ function collectLiveChecks(
   failed: FailedProductionCheck[],
 ) {
   for (const id of required) {
-    const matching = entry.checks.filter(
-      (check) => check.id === id && check.subject === entry.identity,
-    );
+    const checks = Array.isArray(entry.checks) ? entry.checks : [];
+    const matching = checks.filter((check) => check.id === id && check.subject === entry.identity);
     const [result] = matching;
     if (
       matching.length !== 1 ||
       !result ||
       !['passed', 'failed'].includes(result.status) ||
-      !result.evidence.trim()
+      !hasText(result.evidence)
     )
       missing.push(`Live production check ${id} for ${entry.id} has no exact result.`);
     else if (result.status === 'failed')
