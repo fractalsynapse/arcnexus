@@ -23,6 +23,7 @@ export interface HostConfig {
   base: string;
   fresh: boolean;
   documentationDirectories?: string[];
+  stagingRecovery?: import('../../coordination/src/index.js').StagingRecovery;
   contributor?: import('../../workflow/src/index.js').TaskInput['contributor'];
   storage: string;
   runtime?: RuntimeImage;

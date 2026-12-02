@@ -55,6 +55,7 @@ export {
   workflowContinuationMigration,
   workflowAnswersMigration,
 } from './postgres/workflow-requests-schema.js';
+export * from './staging-recovery.js';
 export type { ArchitectureContinuation } from './architecture-continuation.js';
 export {
   operationEvidenceDataPlugin,

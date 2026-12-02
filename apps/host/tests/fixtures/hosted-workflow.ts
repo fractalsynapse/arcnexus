@@ -63,12 +63,12 @@ export async function gateway(
   remote: string,
   revision: string,
   stagingHead = async (_baseline: string) => revision,
+  stagingRecovery?: { revision: string; runtime: { image: string; base: string } },
 ) {
   const context = new Context();
   await context.use(dataPlugin(({ scope }) => scope.project === 'fixture'));
-  await context.use(
-    hostedCommandsDataPlugin(requests, async () => ({ remote, revision, stagingHead })),
-  );
+  const binding = { remote, revision, stagingHead, stagingRecovery };
+  await context.use(hostedCommandsDataPlugin(requests, async () => binding));
   await context.use(
     apiPlugin(
       (_request, project) => ({ project, principal: 'isolated-operator' }),

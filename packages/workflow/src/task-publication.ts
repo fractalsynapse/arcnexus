@@ -52,8 +52,19 @@ export class TaskPublication {
     }
   }
 
+  /** Preserve the checked workspace when initial staging preparation needs an owner repair. */
+  async prepareWorkspace(setup: () => Promise<void>, recovering: boolean) {
+    try {
+      await setup();
+    } catch (error) {
+      if (!recovering || !(error instanceof StagingRepairRequired)) throw error;
+      return error;
+    }
+  }
+
   /** Reassemble a stale retained publication after restoring its exact issue workspace. */
-  restore() {
+  restore(repair?: StagingRepairRequired) {
+    if (repair) throw repair;
     if (this.landedFailure) throw this.landedFailure;
     if (this.stale) return this.refresh(this.stale);
   }

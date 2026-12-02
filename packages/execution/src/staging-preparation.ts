@@ -1,9 +1,10 @@
 import { taskRepository } from './repository.js';
-import type { Architecture, Capture } from '../../architecture/src/index.js';
+import { validateCapture, type Architecture, type Capture } from '../../architecture/src/index.js';
 import { mergeCheckpoint } from './prepared-recovery.js';
 import { stagingRepair } from './staging-repair.js';
 import { validateRetainedWork } from './architecture-adoption.js';
-import { git } from './git.js';
+import { git, gitChangedPaths } from './git.js';
+import { requiresArchitectureApproval } from './edits.js';
 import type { HostTask } from './index.js';
 import { checkFailureSignature, verifyActivity } from './steward-check.js';
 import {
@@ -110,15 +111,47 @@ export async function compatibleStaging(
   }
   requireDescendant(before, before.source.revision, revision);
   const next = architecture.capture(root, revision);
+  requirePreparedAuthority(task, architecture, before, next, landing);
+  validateRetainedWork(task, next);
+  return next;
+}
+
+/** Preserve the normal authority gate except for the exact approved recovery or landed adoption. */
+function requirePreparedAuthority(
+  task: HostTask,
+  architecture: Architecture,
+  before: Capture,
+  next: Capture,
+  landing?: string,
+) {
+  const { revision } = next.source;
+  const { root } = before.source;
   const adoption = landing && failedLandingAdoption(task, landing, revision);
   if (adoption && landing) {
     const adopted = architecture.capture(root, adoption.revision);
     const landed = architecture.capture(root, landing);
     requireUnchangedAuthority(adopted, landed);
     requireUnchangedAuthority(landed, next);
-  } else requireUnchangedAuthority(before, next);
-  validateRetainedWork(task, next);
-  return next;
+  } else if (
+    task.config.stagingRecovery?.prior.revision === before.source.revision &&
+    task.config.stagingRecovery.revision === revision
+  )
+    validateRecoveryDelta(task, before, next);
+  else requireUnchangedAuthority(before, next);
+}
+
+/** Recheck protected paths on both captured models, using the actual checked Git delta. */
+function validateRecoveryDelta(task: HostTask, before: Capture, next: Capture) {
+  if (!task.worktree) throw new Error('Staging recovery requires the retained issue worktree');
+  const protectedPath = gitChangedPaths(task.worktree, before.source.revision, 'HEAD').find(
+    (path) =>
+      requiresArchitectureApproval(before, path) || requiresArchitectureApproval(next, path),
+  );
+  if (protectedPath)
+    throw new Error(
+      `Staging recovery requires exact approval for retained protected path: ${protectedPath}`,
+    );
+  validateCapture(next);
 }
 
 /** Refuse a staging rewrite rather than inheriting a different engineering history. */

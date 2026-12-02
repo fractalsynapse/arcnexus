@@ -5,6 +5,7 @@ import { recordID } from '../../planner/src/guide-data.js';
 import { guideDraft, type GuideDraft } from '../../planner/src/guide-draft.js';
 import { architectureFileDraft } from '../../architecture/src/file-draft.js';
 import { documentationSettings } from '../../architecture/src/documentation-settings.js';
+import type { StagingRecovery } from '../../coordination/src/index.js';
 import type { ArchitectureContinuation } from '../../coordination/src/architecture-continuation.js';
 
 const text = z
@@ -67,6 +68,7 @@ type RetainedWorkflow = {
   contributorPrincipal?: string;
   documentationDirectories?: string[];
   continuation?: ArchitectureContinuation;
+  stagingRecovery?: StagingRecovery;
 };
 
 /** Dispatch the same structured request for local CLI and trusted Host consumers. */
@@ -107,7 +109,8 @@ function dispatchTask(
 ) {
   if (goal === undefined) return commands.runRound(directory, observer, signal);
   const scope = retained?.parallel ? 'hosted:' + retained.invocation : undefined;
-  if (contributor && (!scope || !retained?.contributorPrincipal))
+  const principal = retained?.contributorPrincipal;
+  if (contributor && (!scope || !principal))
     return {
       kind: 'invalid' as const,
       reason: 'Contributor admission requires a protected Host receipt',
@@ -118,10 +121,9 @@ function dispatchTask(
       directory,
       goal,
       scope,
+      stagingRecovery: retained?.stagingRecovery,
       ...(standingGoal && { standing: true, goalRecord: standingGoal }),
-      ...(contributor && {
-        contributor: { ...contributor, principal: retained!.contributorPrincipal! },
-      }),
+      ...(contributor && principal && { contributor: { ...contributor, principal } }),
     },
     observer,
     signal,

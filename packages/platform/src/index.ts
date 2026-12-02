@@ -139,6 +139,7 @@ async function projectResources(
       return {
         ...target,
         contributorMaintainer: configuration.contributorMaintainer(target.remote),
+        stagingRecovery: configuration.stagingRecovery(target.remote),
         stagingHead: (baseline) => configuration.stagingHead(target.remote, baseline),
         documentationDirectories: () =>
           context.catalog.documentationDirectories(scope.principal, target.id),

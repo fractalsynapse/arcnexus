@@ -1,4 +1,9 @@
 import type { Client } from 'pg';
+import {
+  missingPolicyCheckpoint,
+  queuePolicyRecovery,
+  type PolicyCheckpoint,
+} from './staging-retry-recovery.js';
 import type { ArchitectureContinuation } from '../architecture-continuation.js';
 import { readImportedTimeline } from './read-timeline.js';
 import {
@@ -10,10 +15,12 @@ import type { WorkflowReceipt } from './workflow-receipt-types.js';
 import { workflowRequestStore } from './workflow-run-lanes.js';
 
 export type RetryCaller = { remote: string; principal: string };
-export type RetryCheckpoint = { receipt: WorkflowReceipt } & (
-  | { kind: 'staging' | 'activity' }
-  | { kind: 'architecture'; continuation: ArchitectureContinuation }
-);
+export type RetryCheckpoint =
+  | ({ receipt: WorkflowReceipt } & (
+      | { kind: 'staging' | 'activity' }
+      | { kind: 'architecture'; continuation: ArchitectureContinuation }
+    ))
+  | PolicyCheckpoint;
 
 const newestExecution = `NOT EXISTS (SELECT 1 FROM ${workflowRequestStore} successor
   WHERE successor.project=workflow_requests.project AND successor.execution=workflow_requests.execution
@@ -36,7 +43,10 @@ export async function readRetryCheckpoint(
   receipt: WorkflowReceipt,
 ): Promise<RetryCheckpoint | undefined> {
   if (receipt.state !== 'finished' || receipt.gate) return;
-  if (receipt.reconcilable) return { kind: 'staging', receipt };
+  if (receipt.reconcilable)
+    return (
+      (await missingPolicyCheckpoint(database, caller, receipt)) ?? { kind: 'staging', receipt }
+    );
   if (!receipt.execution) return;
   const result = await database.query<{ command: string }>(
     `SELECT request->>'command' AS command FROM ${workflowRequestStore}
@@ -63,6 +73,8 @@ export async function queueRetry(
   caller: RetryCaller,
   checkpoint: RetryCheckpoint,
 ) {
+  if (checkpoint.kind === 'staging-policy')
+    return queuePolicyRecovery(database, caller, checkpoint);
   const continuation =
     checkpoint.kind === 'architecture' ? JSON.stringify(checkpoint.continuation) : null;
   const gate =
