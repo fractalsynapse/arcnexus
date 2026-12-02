@@ -7,7 +7,6 @@ import type { EvidenceStep } from './agent-run-source.js';
 import { useExecution } from './execution-scope.js';
 import { OutcomeLinks } from './outcome-links.js';
 import { AgentOutcomes } from './agent-outcomes.js';
-import { ReceiptRetry } from './receipt-retry.js';
 
 export interface RecordedOutcome {
   active?: boolean;
@@ -63,7 +62,6 @@ export function ExecutionOutcome({
     kind && outcome?.reason && h(MarkdownView, { content: outcome.reason, message: true }),
     h(AgentOutcomes, { responses: value.agentResponses }),
     children,
-    h(ReceiptRetry),
   );
 }
 

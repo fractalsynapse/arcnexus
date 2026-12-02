@@ -1,15 +1,17 @@
 import { createElement as h, type ComponentType } from 'react';
 import { LiveConnectionNotice, TimeRange } from '../../../../packages/ui/src/index.js';
 import { ActiveProject } from './active-project.js';
+import { ReceiptRetry } from './receipt-retry.js';
 import { useExecution } from './execution-scope.js';
 
-/** Give the selected execution its recording time beside the workspace title. */
+/** Place run metadata and actions together beside the workspace title. */
 export function ExecutionHeadingContext({ controls }: { controls?: ComponentType }) {
   return h(
     'div',
     { className: 'arc-platform-inline' },
     h(ExecutionRecording),
     controls && h(controls),
+    h(ReceiptRetry),
   );
 }
 

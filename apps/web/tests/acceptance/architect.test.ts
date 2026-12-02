@@ -31,7 +31,7 @@ test('Architect reads its own run, metrics and captured context through the shar
   await verifyArchitectSelection(page);
 });
 
-test('Architect retries the selected failed receipt with its displayed version', async (t) => {
+test('Architect retries the selected failed receipt from the header with its displayed version', async (t) => {
   const { application, page } = await browserPage(t);
   await architectResponses(page, await responses(page));
   const admissions = await resumableArchitecture(page);
@@ -44,7 +44,10 @@ test('Architect retries the selected failed receipt with its displayed version',
     'failed',
   );
   const retry = page.waitForResponse('**/retry');
-  await outcome.getByRole('button', { name: 'Retry', exact: true }).click();
+  await page
+    .locator('.arc-page-context')
+    .getByRole('button', { name: 'Retry', exact: true })
+    .click();
   await retry;
   assert.deepEqual(admissions, [{ version: '7' }]);
 });
