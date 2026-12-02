@@ -51,10 +51,9 @@ export class InspectionServer implements AppServerPort {
   private async probe(input: string) {
     const listing = await this.rpc('tools/list');
     this.listings.push(listing);
-    const other =
-      listing.tools.some((tool: any) => tool.name === 'inspect-read')
-        ? 'inspect-list'
-        : 'inspect-read';
+    const other = listing.tools.some((tool: any) => tool.name === 'inspect-read')
+      ? 'inspect-list'
+      : 'inspect-read';
     const refusals = [];
     for (const name of [other, 'shell'])
       refusals.push(await this.rpc('tools/call', { name, arguments: {} }));
@@ -112,6 +111,7 @@ export class InspectionServer implements AppServerPort {
       view.request.input,
       /Approved native guidance sentinel|Approved skill sentinel/,
     );
+    return { calls: this.calls, listings: this.listings, refusals: this.refusals };
   }
 }
 
