@@ -20,8 +20,11 @@ definitions and the current task position. Keep each rule at its authored source
 
 ## Activities
 
-An Agent activates for one named activity. The task position selects the current
-activity using the [plan template](../../.arc/architecture/plan-template.md). The acting component supplies its complete activity mapping from the captured
+An Agent activates for one named activity. The host resolves an assignment
+activation from the recorded position in the component sequence. A separate
+requested activation resolves through the authorized inbox; project actor
+activations use explicit project bindings. The acting component supplies its
+complete activity mapping from the captured
 [catalog](../../.arc/architecture/project.yaml). Resolve the activity's role,
 execution profile, instructions, applicable standards and declared operations
 against the actor's captured authority. Actor identity distinguishes director,
@@ -30,9 +33,27 @@ capabilities it receives for that work.
 
 Both inspection and activation expose the resolved activity. The host enforces
 its capabilities. A request from an Agent cannot switch its own activity or carry
-a capability from an earlier activity into a later one. Direction and the task
-lane advance the recorded position. The integration Step uses the catalog's
-host-only `release` activity.
+a capability from an earlier activity into a later one. Workflow advances the
+recorded activity position. Direction orders assignments. A declared
+`release` activity uses the catalog's host executor.
+
+At the start of the shared inspection and activation context, explain how to
+choose among local work, a requested activity, escalation and delegation.
+Display the actually available requested activity IDs, their purposes and
+their mapped invocations. Give stewards a decision-focused Research example:
+consult related retained reports, name the question and the action its answer
+could change, invoke the mapped operation and wait for the complete report.
+Expose no tool or grant absent from the captured requester scope.
+
+Escalate when necessary information is unavailable or evidence invalidates an
+assumption driving the accepted strategy. State the missing input or premise,
+its supporting evidence, affected acceptance and needed decision. Delegate
+through a supplier request when a required change belongs to another
+component's public contract. State the contract, observable change, affected
+criterion and evidence. The owning steward manages internal design and
+implementation. Report observed failures against an unchanged public contract
+for owner routing. Handle ordinary same-owner corrections within the current
+assignment.
 
 ## Public interface
 
@@ -57,9 +78,10 @@ The task lane handles Director and final Reviewer as special actor types through
 the same Agent interface used by stewards:
 
 1. The Director runs first under `direction/planning` and returns the initial plan.
-   [Direction](../direction/contract.md) owns the sequence and later revisions.
-2. Steward Agents execute the milestones in order. A steward can consult
-   [Team](../team/contract.md) for a supplier and return a request to Direction.
+   [Direction](../direction/contract.md) owns assignment order and later plan revisions.
+2. Steward Agents execute the milestones in order. Resolve a required foreign
+   contract change through [Team](../team/contract.md) and return the supplier
+   request to Direction.
 3. After the assembled checks, [Verification](../verification/contract.md)
    invokes the final read-only [Reviewer](../reviewer/contract.md) under
    `reviewer/assessment`. The Reviewer can return evidence-linked lessons in the
@@ -75,7 +97,7 @@ edit source. The steward's operations follow the current owner and activity. The
 reviewer receives the complete authorized evidence by reference.
 
 [Coordination](../coordination/contract.md) persists state and evidence. Direction
-owns sequence, Verification owns acceptance, and [Delivery](../delivery/contract.md)
+owns assignment order, Verification owns acceptance, and [Delivery](../delivery/contract.md)
 owns staging integration. An Agent is scoped to an actor and task. It carries no
 separate durable memory, peer scheduler or publication capability.
 
@@ -93,3 +115,4 @@ separate durable memory, peer scheduler or publication capability.
 | AGT-8 | An Agent attempt to activate the host-only `release` activity is refused. The task lane records integration from the host's delivery result. |
 | AGT-9 | A task starts with the Director, runs its stewards in order and reaches the final Reviewer through the same Agent interface. A rejection returns evidence to Direction for a correction and blocks delivery of the rejected candidate. The corrected candidate uses the same independent review gate. |
 | AGT-10 | After approved in-run model adoption, the next actor inspection/activation uses matching updated instructions and operation parameters. Prior activations keep their original identity and all actors can read their authorized complete run timeline without acquiring write authority. |
+| AGT-11 | Inspection and activation show the same early guidance on available requested activities, escalation and contract delegation. A component without a mapped request cannot acquire one from prompt text. |

@@ -44,13 +44,14 @@ export class ArchitectVerificationFixture extends ProductionCheckFixture {
   private configure() {
     this.update(catalog + '/project.yaml', (value) => {
       value.architect = selection;
+      value.planner = { component: 'planner', activity: 'planning' };
     });
     this.update(catalog + '/components/architecture.yaml', (value) => {
       value.activities = {
         updating: {
           role: 'assessor',
           profile: 'architecture',
-          instructions: ['Assess without approving.'],
+          instructions: 'Assess without approving.',
           operations: [{ operation: audit, parameters: { entry: 'nested/command.mjs' } }],
           verification: [audit],
           standards: [],
@@ -60,6 +61,17 @@ export class ArchitectVerificationFixture extends ProductionCheckFixture {
     this.update(catalog + '/execution-profiles/architecture.yaml', (value) => {
       value.operationCategories.push('check');
     });
+    this.configureFlows();
+  }
+
+  /** Make the catalog eligible for authoring while keeping special activations project-bound. */
+  private configureFlows() {
+    for (const component of ['planner', 'architecture', 'direction', 'reviewer', 'work']) {
+      this.update(catalog + '/components/' + component + '.yaml', (value) => {
+        const sequence = component === 'work' ? Object.keys(value.activities) : [];
+        value.activityFlow = { sequence, requested: [] };
+      });
+    }
   }
 
   /** Isolate the model response while leaving HostTask activation and completion enforcement real. */

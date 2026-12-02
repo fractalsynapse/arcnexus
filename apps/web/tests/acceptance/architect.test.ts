@@ -31,7 +31,7 @@ test('Architect reads its own run, metrics and captured context through the shar
   await verifyArchitectSelection(page);
 });
 
-test('Architect resumes a selected failed delivery using only the execution identity', async (t) => {
+test('Architect retries the selected failed receipt from the header with its displayed version', async (t) => {
   const { application, page } = await browserPage(t);
   await architectResponses(page, await responses(page));
   const admissions = await resumableArchitecture(page);
@@ -43,9 +43,13 @@ test('Architect resumes a selected failed delivery using only the execution iden
       .getAttribute('data-evidence-state'),
     'failed',
   );
-  await page.getByRole('button', { name: 'Resume', exact: true }).click();
-  assert.equal(admissions.length, 1);
-  assert.deepEqual(Object.keys(admissions[0] as object), ['id']);
+  const retry = page.waitForResponse('**/retry');
+  await page
+    .locator('.arc-page-context')
+    .getByRole('button', { name: 'Retry', exact: true })
+    .click();
+  await retry;
+  assert.deepEqual(admissions, [{ version: '7' }]);
 });
 
 test('Architect traces a supplier repair and displays one merge receipt', async (t) => {
@@ -395,28 +399,26 @@ async function resumableArchitecture(page: Page) {
   await page.route('**/architect-run/outcome', (route) =>
     route.fulfill({ json: failedArchitectRun }),
   );
-  await page.route('**/commands/current', (route) =>
-    route.fulfill({
-      contentType: 'text/event-stream',
-      body: 'event: command\ndata: {"canSubmit":true,"receipt":null}\n\n',
-    }),
+  const receipt = {
+    id: '76109a05-a99d-475f-807a-6204f208a036',
+    revision: project.revision,
+    state: 'finished',
+    request: { command: 'architecture_update' },
+    execution: failedArchitectRun.execution,
+    gate: null,
+    outcome: failedArchitectRun.outcome,
+    retryable: true,
+    version: '7',
+  };
+  await page.route('**/commands/executions/' + receipt.execution, (route) =>
+    route.fulfill({ json: receipt }),
   );
   const admissions: unknown[] = [];
-  await page.route('**/commands/architect/architect-run/resume', (route) => {
-    if (route.request().method() === 'GET') return route.fulfill({ json: { available: true } });
-    const { id } = route.request().postDataJSON();
+  await page.route('**/commands/' + receipt.id + '/retry', (route) => {
     admissions.push(route.request().postDataJSON());
     return route.fulfill({
       status: 202,
-      json: {
-        id,
-        revision: project.revision,
-        state: 'queued',
-        request: { command: 'architecture_update' },
-        execution: 'architect-run',
-        gate: null,
-        outcome: null,
-      },
+      json: { ...receipt, state: 'queued', retryable: false, version: '8', outcome: null },
     });
   });
   return admissions;

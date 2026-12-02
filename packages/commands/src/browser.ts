@@ -5,7 +5,9 @@ import { workflowReview } from '../../coordination/src/workflow-review.js';
 import { receiptState, workflowRunLane } from '../../coordination/src/workflow-run-lane.js';
 import { workflowRequest } from './request.js';
 
+const receiptVersion = z.string().regex(/^\d+$/);
 export const workflowSelection = z.strictObject({ id: z.uuid() });
+export const workflowRetry = workflowSelection.extend({ version: receiptVersion.optional() });
 export const workflowReceipt = z.strictObject({
   id: z.uuid(),
   request: workflowRequest,
@@ -22,9 +24,10 @@ export const workflowReceipt = z.strictObject({
     })
     .nullable(),
   outcome: z.unknown(),
-  version: z.string().regex(/^\d+$/).optional(),
+  version: receiptVersion.optional(),
   parallel: z.boolean().optional(),
   reconcilable: z.boolean().optional(),
+  retryable: z.boolean().optional(),
 });
 
 export const workflowSubmission = workflowSelection.extend({ request: workflowRequest });

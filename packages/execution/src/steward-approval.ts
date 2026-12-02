@@ -68,7 +68,7 @@ async function reviewStewardBatch(
     if (proposal.baseline !== head) throw new Error('The steward approval baseline has changed');
     const { choice, receipt } = await askArchitectureDecision(
       task,
-      stewardSelection(draft.assignment.owner),
+      stewardSelection(draft.assignment.owner, task.capture),
       proposal,
       signal,
     );
@@ -100,7 +100,7 @@ async function draftBatch(
   feedback?: string,
 ) {
   const { assignment } = draft;
-  const selection = stewardSelection(assignment.owner);
+  const selection = stewardSelection(assignment.owner, task.capture);
   const authority = task.capture;
   if (git(task.worktree!, 'status', '--porcelain'))
     throw new Error('Steward proposal requires a clean committed checkpoint');
@@ -187,7 +187,7 @@ function recordDraft(
       contribution,
     },
   );
-  assertStewardActivation(task, proposal);
+  assertStewardActivation(task, proposal, authority);
   validateScope(proposal, assignment, capture.project.contractRegistry, requested);
   return recordArchitectureProposal(task, proposal).proposal;
 }

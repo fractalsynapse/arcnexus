@@ -9,16 +9,18 @@ const id = text.regex(/^[a-z0-9][a-z0-9-]*$/);
 export const projectChecks = z.looseObject({
   acceptance: z.array(id),
   staging: z.array(id).optional(),
+  production: z.array(id).optional(),
 });
 const parameterValue = z.union([text, z.number(), z.boolean(), lines]);
 const parameters = z.record(text, parameterValue);
 const operationBinding = z.strictObject({ operation: id, parameters: parameters.optional() });
 const definition = z.looseObject({ id });
 const activity = z.looseObject({
+  purpose: text.optional(),
   role: id,
   profile: id.optional(),
   executor: z.literal('host').optional(),
-  instructions: lines,
+  instructions: text,
   operations: z.array(z.union([id, operationBinding])),
   standards: z.array(id),
   verification: z.array(id).optional(),
@@ -45,14 +47,79 @@ export type OperationParameter = z.infer<typeof operationParameter>;
 
 export const componentOwnership = definition.extend({ owns: lines });
 
+/** One component owns both its ordered assignments and separately requested activities. */
+export const componentActivityFlow = z.strictObject({
+  sequence: z.array(id),
+  requested: z.array(id),
+});
+
+export type ComponentActivityFlow = z.output<typeof componentActivityFlow>;
+
+const component = componentOwnership.extend({
+  purpose: text,
+  summary: text.optional(),
+  constraints: z.array(z.unknown()).optional(),
+  activities: z.record(id, activity),
+  operationParameters: z.record(id, parameters).optional(),
+});
+
+/** Read older committed instructions while leaving their original source bytes intact. */
+export const recordedActivityInstructions = z.union([
+  text,
+  lines.transform((parts) => parts.join('\n\n')),
+]);
+
+/** Read older committed component revisions without granting current authority. */
+export const historicalComponent = component.extend({
+  activityFlow: z.undefined().optional(),
+  activities: z.record(
+    id,
+    activity.extend({
+      instructions: recordedActivityInstructions,
+    }),
+  ),
+});
+
+const currentComponent = component
+  .extend({
+    activityFlow: componentActivityFlow,
+    activities: z.record(
+      id,
+      activity.superRefine(({ executor, profile }, context) => {
+        if (executor === 'host' ? profile !== undefined : profile === undefined)
+          context.addIssue({
+            code: 'custom',
+            path: ['profile'],
+            message:
+              executor === 'host'
+                ? 'A Host activity has no model profile'
+                : 'A model activity needs a profile',
+          });
+      }),
+    ),
+  })
+  .superRefine(({ activityFlow, activities }, context) => {
+    const seen = new Set<string>();
+    for (const field of ['sequence', 'requested'] as const) {
+      for (const [index, name] of activityFlow[field].entries()) {
+        const entry = Object.hasOwn(activities, name) ? activities[name] : undefined;
+        const path = ['activityFlow', field, index];
+        if (!entry) context.addIssue({ code: 'custom', path, message: `Unknown activity ${name}` });
+        if (seen.has(name))
+          context.addIssue({ code: 'custom', path, message: `Activity ${name} is already listed` });
+        if (field === 'requested' && entry && !entry.purpose?.trim())
+          context.addIssue({
+            code: 'custom',
+            path: ['activities', name, 'purpose'],
+            message: 'A requested activity needs a purpose',
+          });
+        seen.add(name);
+      }
+    }
+  });
+
 export const definitionSchemas = {
-  components: componentOwnership.extend({
-    purpose: text,
-    summary: text.optional(),
-    constraints: z.array(z.unknown()).optional(),
-    activities: z.record(id, activity),
-    operationParameters: z.record(id, parameters).optional(),
-  }),
+  components: currentComponent,
   roles: definition.extend({
     purpose: text.optional(),
     responsibilities: lines.optional(),

@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import type { Feedback, StewardCheckFailure } from '../../direction/src/index.js';
+import type { Feedback, Milestone, StewardCheckFailure } from '../../direction/src/index.js';
 import { checkMatches, type CheckResult, type CheckScope } from './check.js';
 import { AgentActivityHold, InvalidAgentResponse } from '../../agent/src/index.js';
-import type { ActivitySelection, Capture } from '../../architecture/src/index.js';
+import { operationID, type ActivitySelection, type Capture } from '../../architecture/src/index.js';
+import { localRepairTargets } from '../../workflow/src/index.js';
 import type { HostTask } from './index.js';
 import { establishedTestingRed } from './testing-red.js';
 import type { Clarification } from './clarifications.js';
@@ -11,6 +12,9 @@ import type { ResearchResult } from './research.js';
 
 export type StewardScope<Activity extends string = StewardCheckFailure['activity']> =
   CheckScope<Activity>;
+
+type VerificationMode = 'required' | 'captured-applicability';
+type CheckRequirement = { id: string } | VerificationMode | undefined;
 
 type CheckFailure<Activity extends string> = Omit<StewardCheckFailure, 'activity'> & {
   activity: Activity;
@@ -216,17 +220,16 @@ export async function performChecks<Activity extends string>(
   task: HostTask,
   scope: StewardScope<Activity>,
   checks: readonly { id: string; expected: 'pass' | 'fail' }[],
-  correction: { id: string } | 'required' | undefined,
+  correction: CheckRequirement,
   signal: AbortSignal,
 ): Promise<CheckFailure<Activity> | undefined> {
   for (const { id, expected } of checks) {
     const check = await task.check(id, signal, { ...scope, expected });
     signal.throwIfAborted();
-    const required = correction === 'required' || id === correction?.id;
-    if (check.status === 'not-applicable' && expected === 'pass' && !required) continue;
+    if (canSkipCheck(task.capture, check, expected, correction)) continue;
     if (typeof check.status !== 'number') {
       const message = `Operation ${id} reported ${check.status}; expected ${expected}; evidence: ${check.log}`;
-      if (correction === 'required') throw new AgentActivityHold(message, [check.log]);
+      if (typeof correction === 'string') throw new AgentActivityHold(message, [check.log]);
       throw new Error(message);
     }
     if (!checkMatches(check, expected))
@@ -241,6 +244,20 @@ export async function performChecks<Activity extends string>(
   }
 }
 
+/** Honor explicit applicability only for conditional model gates and optional checks. */
+function canSkipCheck(
+  capture: Capture,
+  { id, status }: CheckResult,
+  expected: 'pass' | 'fail',
+  requirement: CheckRequirement,
+) {
+  if (status !== 'not-applicable' || expected !== 'pass' || requirement === 'required')
+    return false;
+  if (requirement === 'captured-applicability')
+    return Boolean(capture.operations[id]?.applicability);
+  return id !== requirement?.id;
+}
+
 /** Read the verification bindings for the active activity. */
 export function activityVerificationIDs(capture: Capture, { owner, activity }: CheckScope) {
   return capture.components[owner]?.activities[activity]?.verification ?? [];
@@ -251,7 +268,7 @@ export function verifyActivity<Activity extends string>(
   task: HostTask,
   scope: StewardScope<Activity>,
   signal: AbortSignal,
-  required?: 'required',
+  required?: VerificationMode,
 ) {
   const operations = activityVerificationIDs(task.capture, scope);
   if (!operations.length) return;
@@ -262,6 +279,34 @@ export function verifyActivity<Activity extends string>(
     operations.map((id) => ({ id, expected: 'pass' })),
     required,
     signal,
+  );
+}
+
+/** Use strict Host gate evidence while respecting authored model-check applicability. */
+export function verifyAssignmentActivity(
+  task: HostTask,
+  milestone: Milestone,
+  scope: StewardScope,
+  signal: AbortSignal,
+) {
+  const host =
+    task.capture.components[scope.owner]?.activities[scope.activity]?.executor === 'host';
+  if (host) return verifyActivity(task, scope, signal, 'required');
+  const requirement = milestone.intent === undefined ? undefined : 'captured-applicability';
+  return verifyActivity(task, scope, signal, requirement);
+}
+
+/** Choose an earlier editable position when a read-only activity detects a defect. */
+export function repairCheckTarget(capture: Capture, milestone: Milestone, activity: string) {
+  const { components, operations } = capture;
+  const mappings = components[milestone.owner]?.activities;
+  if (milestone.intent === undefined && mappings?.[activity]?.executor !== 'host')
+    return activity === 'review' ? 'implementation' : activity;
+  const from = milestone.steps.findIndex((step) => step.activity === activity);
+  return localRepairTargets(capture, milestone, from).findLast((name) =>
+    mappings?.[name]?.operations.some(
+      (binding) => operations[operationID(binding)]?.tool === 'edit',
+    ),
   );
 }
 

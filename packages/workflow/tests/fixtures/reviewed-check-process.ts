@@ -1,6 +1,7 @@
 import childProcess, { type SpawnOptions } from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
 import type { TestContext } from 'node:test';
+import { confinedExitPolicy } from '../../../execution/src/check.js';
 
 /**
  * Control only nested confinement launch while production check/result/journal code executes.
@@ -16,7 +17,11 @@ export function controlledCheckLaunch(t: TestContext) {
       if (command !== '/usr/bin/bwrap') return spawn(command, args, options);
       const separator = args.indexOf('--');
       if (separator < 0) throw new Error('Expected a declared confined check command');
-      return spawn(args[separator + 1]!, args.slice(separator + 2), options);
+      const invocation = args.slice(separator + 1);
+      const statusPipe = args.indexOf(confinedExitPolicy);
+      if (statusPipe < 0) return spawn(invocation[0]!, invocation.slice(1), options);
+      if (args[statusPipe + 1] !== '3') throw new Error('Expected the dedicated status pipe');
+      return spawn('/usr/bin/sh', ['-c', observedCheck, 'fixture-check', ...invocation], options);
     },
   );
   syncBuiltinESMExports();
@@ -25,3 +30,9 @@ export function controlledCheckLaunch(t: TestContext) {
     syncBuiltinESMExports();
   });
 }
+
+const observedCheck = `printf '{"child-pid": %s}\\n' "$$" >&3
+"$@"
+status=$?
+printf '{"exit-code": %s}\\n' "$status" >&3
+exit "$status"`;

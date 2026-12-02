@@ -126,17 +126,20 @@ constraints:
 owns:
   - packages/collaboration
   - .arc/research/collaboration
+activityFlow:
+  sequence: [documentation, testing, implementation, review]
+  requested: [research]
 activities:
   research:
     role: researcher
     profile: gpt-astra
-    instructions:
-      - |
-        Investigate an actual uncertainty at the tracking-provider boundary. Read the Collaboration contract, the composed provider interface and the operation's host authorization path. Identify whether the caller needs to create an issue, append a linked comment, observe a branch or pull request, inspect checks and review, or request a merge at an already verified head. Separate provider semantics from the Delivery decision about whether an effect is authorized.
+    purpose: "Investigate an actual uncertainty at the tracking-provider boundary."
+    instructions: |-
+      Investigate an actual uncertainty at the tracking-provider boundary. Read the Collaboration contract, the composed provider interface and the operation's host authorization path. Identify whether the caller needs to create an issue, append a linked comment, observe a branch or pull request, inspect checks and review, or request a merge at an already verified head. Separate provider semantics from the Delivery decision about whether an effect is authorized.
 
-        For external behavior, use current primary provider documentation when the execution provider permits that access. Record the API or CLI version, repository permissions and exact response semantics relevant to the uncertainty. Distinguish an absent record from an unavailable observation, a pending check from a failed check, and an unknown mutation outcome from a proven non-effect. Existing reports may answer the question without another external investigation.
+      For external behavior, use current primary provider documentation when the execution provider permits that access. Record the API or CLI version, repository permissions and exact response semantics relevant to the uncertainty. Distinguish an absent record from an unavailable observation, a pending check from a failed check, and an unknown mutation outcome from a proven non-effect. Existing reports may answer the question without another external investigation.
 
-        Return a complete research report with source references, observations, applicability and remaining uncertainty. This read-only activity does not get credentials, choose an upstream, create tracking records, publish a PR or perform a merge. Recommend a narrowly relevant adapter or native integration scenario rather than treating documentation alone as proof that the actual configured provider behaves correctly.
+      Return a complete research report with source references, observations, applicability and remaining uncertainty. This read-only activity does not get credentials, choose an upstream, create tracking records, publish a PR or perform a merge. Recommend a narrowly relevant adapter or native integration scenario rather than treating documentation alone as proof that the actual configured provider behaves correctly.
     operations:
       - read-file
       - list-files
@@ -144,13 +147,12 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
-    instructions:
-      - |
-        Describe the public collaboration capability and the host-controlled authorization required for its effects. Document the actual input and output identities used for issues, comments, branch heads, pull requests, checks, reviews and verified-head merges. Make unavailable, pending, refused and successful observations distinguishable; no caller should infer success from an empty response or a transport exception. Keep provider credentials and repository selection outside model-facing examples.
+    instructions: |-
+      Describe the public collaboration capability and the host-controlled authorization required for its effects. Document the actual input and output identities used for issues, comments, branch heads, pull requests, checks, reviews and verified-head merges. Make unavailable, pending, refused and successful observations distinguishable; no caller should infer success from an empty response or a transport exception. Keep provider credentials and repository selection outside model-facing examples.
 
-        Explain how a caller reconciles an uncertain effect using a stable task or publication identity before requesting another effect. The provider must expose actual observations, while Workflow, Direction and Delivery retain their own lifecycle responsibilities. Direction decides tracking work through Collaboration; Execution manages checkpoints; Delivery decides final candidate publication. A provider adapter cannot silently absorb all three responsibilities.
+      Explain how a caller reconciles an uncertain effect using a stable task or publication identity before requesting another effect. The provider must expose actual observations, while Workflow, Direction and Delivery retain their own lifecycle responsibilities. Direction decides tracking work through Collaboration; Execution manages checkpoints; Delivery decides final candidate publication. A provider adapter cannot silently absorb all three responsibilities.
 
-        Write examples against the declared interface, including injected test providers and their isolation. State explicitly what their evidence proves and what still requires the real GitHub adapter. Do not introduce a simulation flag, alternative provider-selection command or evidence-package provider as though deferred capabilities were delivered. Link the consumer contracts rather than duplicating their acceptance gates.
+      Write examples against the declared interface, including injected test providers and their isolation. State explicitly what their evidence proves and what still requires the real GitHub adapter. Do not introduce a simulation flag, alternative provider-selection command or evidence-package provider as though deferred capabilities were delivered. Link the consumer contracts rather than duplicating their acceptance gates.
     operations:
       - read-file
       - list-files
@@ -159,17 +161,17 @@ activities:
       - checked-edit
       - archive-research
       - request-supplier
+      - escalate
     standards: [agent-operating-protocol]
   testing:
     role: designer
     profile: gpt-sol
-    instructions:
-      - |
-        Exercise the public provider seam with explicit repositories, authorized operations and stable remote identities. Model a successful response, an unavailable operation, an authentication or permission refusal, a pending CI/review observation, a head mismatch and a mutation whose response is lost after the remote effect. The important assertions are the returned facts and absence of an unauthorized or duplicate effect, not merely the number of internal helper calls.
+    instructions: |-
+      Exercise the public provider seam with explicit repositories, authorized operations and stable remote identities. Model a successful response, an unavailable operation, an authentication or permission refusal, a pending CI/review observation, a head mismatch and a mutation whose response is lost after the remote effect. The important assertions are the returned facts and absence of an unauthorized or duplicate effect, not merely the number of internal helper calls.
 
-        Use fixture providers that cannot reach live upstream credentials or network mutation. Separately cover the production adapter's request construction, result decoding, error preservation and version-dependent native behavior through the declared execution path. A fake merge returning a plausible hash proves neither GitHub permission nor a real staging integration. Include the exact verified head in merge assertions and reject a moved head before requesting the merge.
+      Use fixture providers that cannot reach live upstream credentials or network mutation. Separately cover the production adapter's request construction, result decoding, error preservation and version-dependent native behavior through the declared execution path. A fake merge returning a plausible hash proves neither GitHub permission nor a real staging integration. Include the exact verified head in merge assertions and reject a moved head before requesting the merge.
 
-        Build fixture records from the actual public response shapes, including nullable or pending fields and distinct issue, branch, PR and merge identities. Do not flatten every provider failure into not-found. Establish a meaningful failing regression at the boundary being changed, repair any setup or fixture defects locally, and run applicable mapped checks. Retain the precise observed request and response artifacts where the scenario requires them.
+      Build fixture records from the actual public response shapes, including nullable or pending fields and distinct issue, branch, PR and merge identities. Do not flatten every provider failure into not-found. Establish a meaningful failing regression at the boundary being changed, repair any setup or fixture defects locally, and run applicable mapped checks. Retain the precise observed request and response artifacts where the scenario requires them.
     operations:
       - read-file
       - list-files
@@ -183,6 +185,7 @@ activities:
       - repository-types
       - repository-build
       - owner-tests
+      - escalate
     standards:
       - readable-typescript
       - agent-operating-protocol
@@ -194,13 +197,12 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
-    instructions:
-      - |
-        Implement provider operations behind the existing Collaboration interface and the app's trusted composition. Validate host-supplied repository, branch, operation and expected head before an effect. Preserve credentials in the host/provider environment; neither a steward reply nor a request payload may select a new upstream or expose a secret. Reuse one adapter path for real consumers and injected test providers rather than growing transport-specific mutation helpers.
+    instructions: |-
+      Implement provider operations behind the existing Collaboration interface and the app's trusted composition. Validate host-supplied repository, branch, operation and expected head before an effect. Preserve credentials in the host/provider environment; neither a steward reply nor a request payload may select a new upstream or expose a secret. Reuse one adapter path for real consumers and injected test providers rather than growing transport-specific mutation helpers.
 
-        Return the real provider identity and status, with complete diagnostics for failure or unavailable behavior. An observation that cannot complete is not an empty successful inventory. A request whose outcome is uncertain must remain distinguishable so its caller can inspect the existing effect before replay. Preserve exact check and review state, including pending status, and request merges only for the head that was verified.
+      Return the real provider identity and status, with complete diagnostics for failure or unavailable behavior. An observation that cannot complete is not an empty successful inventory. A request whose outcome is uncertain must remain distinguishable so its caller can inspect the existing effect before replay. Preserve exact check and review state, including pending status, and request merges only for the head that was verified.
 
-        Keep issue-plan policy in Direction, Git worktree and checkpoint management in Execution, and candidate acceptance/publication in Delivery. Correct owned adapter and fixture defects through mapped checks and checked edits. When the provider's public response must change, align the authorized contract first rather than hiding a guessed compatibility record in this adapter. Do not broaden the supplied host authorization to make a native test pass.
+      Keep issue-plan policy in Direction, Git worktree and checkpoint management in Execution, and candidate acceptance/publication in Delivery. Correct owned adapter and fixture defects through mapped checks and checked edits. When the provider's public response must change, align the authorized contract first rather than hiding a guessed compatibility record in this adapter. Do not broaden the supplied host authorization to make a native test pass.
     operations:
       - read-file
       - list-files
@@ -214,6 +216,7 @@ activities:
       - repository-types
       - repository-build
       - owner-tests
+      - escalate
     standards:
       - readable-typescript
       - agent-operating-protocol
@@ -226,19 +229,19 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
-    instructions:
-      - |
-        Inspect the actual effect path from the authorized host call to the upstream request and back to the recorded observation. Verify that repository and credentials cannot be selected by a model, expected-head validation precedes merge, and unavailable or uncertain operations remain visible. Read the negative fixtures and confirm that their isolation prevents accidental live access rather than relying on a convention or an environment variable assumed absent.
+    instructions: |-
+      Inspect the actual effect path from the authorized host call to the upstream request and back to the recorded observation. Verify that repository and credentials cannot be selected by a model, expected-head validation precedes merge, and unavailable or uncertain operations remain visible. Read the negative fixtures and confirm that their isolation prevents accidental live access rather than relying on a convention or an environment variable assumed absent.
 
-        Trace how consumers discover an existing issue, branch, pull request or merge after an interrupted response. Look for ambiguous not-found fallbacks, blind retries, invented merge hashes, missing pending check states and mutations performed from a read operation. The provider should report facts without accepting the engineering candidate or bypassing Delivery gates.
+      Trace how consumers discover an existing issue, branch, pull request or merge after an interrupted response. Look for ambiguous not-found fallbacks, blind retries, invented merge hashes, missing pending check states and mutations performed from a read operation. The provider should report facts without accepting the engineering candidate or bypassing Delivery gates.
 
-        A failed provider fixture is local Collaboration work; route it to the earliest applicable local activity with the exact diagnostic and source evidence. A missing caller identity or publication policy belongs to its accountable owner through explicit escalation. This read-only self-review does not launch provider effects, approve a PR, or pronounce a live integration from fixture evidence. Preserve the distinction between adapter correctness, native observation and verified staging delivery.
+      A failed provider fixture is local Collaboration work; route it to the earliest applicable local activity with the exact diagnostic and source evidence. A missing caller identity or publication policy belongs to its accountable owner through explicit escalation. This read-only self-review does not launch provider effects, approve a PR, or pronounce a live integration from fixture evidence. Preserve the distinction between adapter correctness, native observation and verified staging delivery.
     operations:
       - read-file
       - list-files
       - ask-question
       - request-research
       - request-supplier
+      - escalate
     standards:
       - readable-typescript
       - agent-operating-protocol

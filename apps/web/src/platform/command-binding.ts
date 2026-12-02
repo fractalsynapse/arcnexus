@@ -1,7 +1,6 @@
 import { Subscriptions } from '../../../../packages/ui/src/index.js';
 import type { Context } from 'cordis';
 import {
-  architectureResumePath,
   workflowReceipt,
   type CurrentWorkflow,
 } from '../../../../packages/commands/src/browser.js';
@@ -66,10 +65,6 @@ class PlatformCommands implements WebCommands {
     return this.catalog.options;
   }
 
-  /** Resume a selected Architect execution using the original server-retained request. */
-  resumeArchitect = (execution: string, id: string) =>
-    this.mutate(architectureResumePath(execution), { id });
-
   /** Bind actions to the explicitly selected receipt rather than today's latest result. */
   receiptActions = (receipt: string) => ({
     answer: (key: string, answer: string) => {
@@ -83,7 +78,8 @@ class PlatformCommands implements WebCommands {
       );
     },
     cancel: () => this.mutate('/' + receipt + '/cancel', undefined, receipt),
-    retry: () => this.mutate('/' + receipt + '/retry', undefined, receipt),
+    retry: (version?: string) =>
+      this.mutate('/' + receipt + '/retry', version ? { version } : undefined, receipt),
   });
 
   /** Start one refinement round, matching the foreground default. */

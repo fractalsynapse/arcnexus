@@ -19,10 +19,13 @@ import {
   integrate,
   resume,
   PublicationCheckFailure,
+  StagingCheckFailure,
   type HostedGitDelivery,
 } from '../../src/index.js';
 import { verificationIdentity, type Candidate } from '../../../verification/src/index.js';
 import { activities, type Plan } from '../../../direction/src/index.js';
+import { ProtectedChecks } from '../../src/protected-checks.js';
+import { fixtureReceipt, fixtureStagingLease } from '../fixtures/staging-lease.js';
 
 export const suite = { owner: 'delivery', level: 'integration', tags: ['regression'] } as const;
 const remote = 'https://github.com/example/check-recovery.git';
@@ -110,17 +113,8 @@ class CheckScenario {
   /** Make a missing or stale acceptance incapable of opening a dispatch marker. */
   private bindLease(journal: HostTask['journal']) {
     this.t.mock.getter(journal, 'parallelPublication', () => true);
-    const fenced: typeof journal.withStagingIntegration = async (integrate) =>
-      integrate({
-        pending: false,
-        begin: async () => {
-          throw new Error('Unexpected dispatch');
-        },
-        resolved: async () => {
-          throw new Error('Unexpected dispatch resolution');
-        },
-      });
-    this.t.mock.method(journal, 'withStagingIntegration', fenced);
+    const lease = fixtureStagingLease({ prohibitDispatch: true });
+    this.t.mock.method(journal, 'withStagingIntegration', lease.withLease);
   }
 
   /** Return an existing PR and make any accidental duplicate or merge observable. */
@@ -271,6 +265,71 @@ test('Delivery retains complete CI diagnostics for the actual assembled candidat
   assert.equal(scenario.merged, 0);
   assert.equal(scenario.opened, 0);
 });
+
+test(
+  'a native staging check can print Bubblewrap diagnostics and still report its confirmed exit',
+  { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' },
+  async (t) => {
+    const scenario = new CheckScenario(t);
+    const checks = await selectNativeStagingCheck(t, scenario);
+    await assert.rejects(checks.verify('pull/7', scenario.head), (error) => {
+      assert(error instanceof StagingCheckFailure);
+      assert.equal(error.checks[0]?.status, 17);
+      assert.match(readFileSync(error.checks[0]!.log, 'utf8'), /^bwrap: fixture diagnostic/m);
+      assert.equal(error.commit, scenario.head);
+      return true;
+    });
+  },
+);
+
+/** Exercise a real confined command using the exact confirmed-landing evidence gate. */
+async function selectNativeStagingCheck(t: TestContext, scenario: CheckScenario) {
+  const { task, base: parent, head, signal } = scenario;
+  const target = 'staging';
+  const candidate = scenario.git('rev-parse', 'HEAD^{tree}');
+  task.config.capture = task.capture = nativeStagingAuthority(task.capture);
+  const checks = await ProtectedChecks.prepare(
+    task,
+    { target, parent, candidate, head, issue: '7', branch: '7-task' },
+    signal,
+    {
+      verifyCandidate: async () => {},
+      staging: { policy: async () => [], verify: async () => {} },
+    },
+  );
+  const lease = fixtureStagingLease({ task: () => task.taskID });
+  await lease.withLease(async (writer) => {
+    await writer.begin();
+    await writer.confirmed({
+      ...checks.proof('pull/7'),
+      target,
+      parent,
+      tree: candidate,
+      commit: head,
+    });
+  });
+  t.mock.getter(task.journal, 'stagingReceipt', () => fixtureReceipt);
+  t.mock.method(task.journal, 'withStagingIntegration', lease.withLease);
+  return checks;
+}
+
+/** The operation intentionally prints a string that could also occur in a launcher diagnostic. */
+function nativeStagingAuthority(capture: Capture): Capture {
+  const id = 'landed-fixture';
+  const operation = {
+    id,
+    category: 'test',
+    tool: 'check',
+    command: '/usr/bin/sh',
+    network: false,
+    args: ['-ec', 'printf "bwrap: fixture diagnostic\\n"; exit 17'],
+  };
+  return {
+    ...capture,
+    project: { ...capture.project, checks: { acceptance: [], staging: [id] } },
+    operations: { ...capture.operations, [id]: operation },
+  };
+}
 
 for (const change of ['base', 'head'] as const) {
   test(`an observed unmerged ${change} change cannot reuse prior publication approval`, async (t) => {

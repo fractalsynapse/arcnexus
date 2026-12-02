@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { browserPage, project } from '../fixtures/plan-browser.js';
-import { installRuns, lane, left, receipt, right } from '../fixtures/run-browser.js';
+import { installRuns, lane, left, receipt, receiptRoutes, right } from '../fixtures/run-browser.js';
 
 export const suite = { owner: 'web-app', level: 'acceptance', tags: ['browser'] } as const;
 
@@ -51,4 +51,31 @@ test('Run keeps an active goal visible after its guide is removed', async (t) =>
   const active = page.getByRole('region', { name: 'Active goals' });
   await active.getByRole('link', { name: 'removed-goal' }).click({ timeout: 5000 });
   await page.getByRole('log', { name: 'Task events' }).getByText('Journal for left').waitFor();
+});
+
+test('Run offers Retry at the end of the header for the displayed resumable receipt', async (t) => {
+  const { application, page } = await browserPage(t);
+  await installRuns(page);
+  await receiptRoutes(page, {
+    ...left,
+    state: 'finished',
+    retryable: true,
+    outcome: { kind: 'blocked', reason: 'Staging checks need reconciliation' },
+  });
+  await page.route('**/retry', (route) =>
+    route.fulfill({ json: { ...left, state: 'queued', execution: null, version: '2' } }),
+  );
+  await page.goto(
+    new URL('/run/execution/?project=' + project.id + '&execution=left', application.url).href,
+  );
+  const controls = page.locator('.arc-page-context').getByRole('button', { name: /^Retry/ });
+  await controls.waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Retry', exact: true }).count(), 1);
+  assert.equal(await controls.textContent(), 'Retry');
+  const response = page.waitForResponse('**/retry');
+  await controls.click();
+  const retried = (await response).request();
+  assert.equal(retried.method(), 'POST');
+  assert.equal(new URL(retried.url()).pathname.split('/').at(-2), left.id);
+  assert.deepEqual(retried.postDataJSON(), { version: left.version });
 });

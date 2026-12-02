@@ -112,6 +112,23 @@ test(
   },
 );
 
+test(
+  'a confined command that never starts is unavailable rather than a failed operation',
+  {
+    skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1',
+  },
+  async (t) => {
+    const fixture = new CheckCacheFixture(t);
+    fixture.restart({ ...fixtureOperation, command: './executable-that-does-not-exist' });
+    const signal = new AbortController().signal;
+    const result = await fixture.task.check('fixture-check', signal, fixture.scope);
+    assert.equal(result.status, null);
+    assert.match(result.diagnostic ?? '', /without a confirmed check exit/);
+    assert.match(readFileSync(result.log, 'utf8'), /executable-that-does-not-exist/);
+    assert.equal(reusableCheck(fixture.task.observations(), fixture.input()), undefined);
+  },
+);
+
 test('a missing latest failure log cannot expose an older success', (t) => {
   const fixture = new CheckCacheFixture(t);
   const earlier = fixture.observe();

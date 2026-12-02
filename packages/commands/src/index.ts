@@ -5,11 +5,15 @@ import type { ArchitectureDraft } from '../../architecture/src/file-draft.js';
 export { dispatchWorkflow, workflowRequest, type WorkflowRequest } from './request.js';
 export { commandInspectionPlugin } from './inspection-data.js';
 export { hostedCommandsDataPlugin } from './hosted-data.js';
-export { ArchitectureResumeUnavailable } from './hosted-resume.js';
+export {
+  WorkflowRetryUnavailable,
+  WorkflowRetryUnavailable as ArchitectureResumeUnavailable,
+} from './hosted-retry.js';
 export {
   currentWorkflow,
   workflowAnswer,
   workflowReceipt,
+  workflowRetry,
   workflowSelection,
   workflowSubmission,
 } from './browser.js';

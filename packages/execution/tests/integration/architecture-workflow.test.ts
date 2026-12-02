@@ -9,7 +9,7 @@ import {
   type TaskContext,
 } from '../../../architecture/src/index.js';
 import { Coordination } from '../../../coordination/src/index.js';
-import { activities, track, type Plan } from '../../../direction/src/index.js';
+import { bindAssignmentSequence, track, type Plan } from '../../../direction/src/index.js';
 import { GitHub } from '../../../collaboration/src/index.js';
 import {
   Workflow,
@@ -105,7 +105,7 @@ class ArchitectureDeliveryScenario {
       agent: {
         approveProtectedChanges: (_session, milestone, signal) =>
           approveStewardBatch(this.fixture.task, new Agent(new Architecture()), milestone, signal),
-        execute: async (_session, milestone) => this.activity(milestone.owner),
+        execute: async (_session, milestone, activity) => this.activity(milestone.owner, activity),
       },
       verification: { assess: async (_session, _plan, candidate) => this.review(candidate) },
       delivery: { integrate: async () => this.integrate() },
@@ -155,37 +155,29 @@ class ArchitectureDeliveryScenario {
         objectives: ['Check applicability'],
         constraints: ['Host-only exact guide writes'],
       },
-      milestones: (
-        this.fixture.proposal.assignments ?? [{ id: 'prerequisite', owner: 'service' }]
-      ).map(({ id, owner }) => ({
+      milestones: this.plannedMilestones(),
+    };
+  }
+
+  /** Derive the fixture's exact milestone steps with the same assignment binder as Direction. */
+  private plannedMilestones(): Plan['milestones'] {
+    const { proposal, task } = this.fixture;
+    const assignments = proposal.assignments ?? [
+      { id: 'prerequisite', owner: 'service', purpose: proposal.purpose, dependsOn: [] },
+    ];
+    return assignments.map(({ id, owner, purpose, dependsOn }) =>
+      bindAssignmentSequence(task.capture, {
         id,
         owner,
+        intent: purpose,
+        dependsOn,
         criteria: [
           {
             id: id + '-outcome',
             description: 'The proposal applies to the original service requirement',
           },
         ],
-        steps: this.steps(id + '-outcome'),
-      })),
-    };
-  }
-
-  /** Keep the explicit five-Step fixture plan canonical while activating only its read-only review. */
-  private steps(criterion: string): Plan['milestones'][number]['steps'] {
-    return activities.map((activity) =>
-      activity === 'review'
-        ? {
-            activity,
-            checklist: [
-              {
-                id: 'review-guide',
-                criteria: [criterion],
-                expected: 'Check proposal applicability',
-              },
-            ],
-          }
-        : { activity, checklist: [], inapplicable: 'Read-only proposal applicability scenario' },
+      }),
     );
   }
 
@@ -214,8 +206,8 @@ class ArchitectureDeliveryScenario {
   }
 
   /** Require the next steward to consume adopted authority while keeping the engineering base intact. */
-  private activity(owner: string) {
-    this.calls.push(this.staged ? owner + '-work' : 'steward');
+  private activity(owner: string, step: string) {
+    this.calls.push(owner + '/' + step);
     if (this.staged) {
       const { workspace, contract, dependent } = this.fixture;
       assert.equal(
@@ -276,6 +268,9 @@ class ArchitectureDeliveryScenario {
   }
 }
 
+const serviceActivities = ['service/documentation', 'service/implementation', 'service/review'];
+const clientActivities = ['client/documentation', 'client/review'];
+
 test('Architect delivers exact approved guides through the normal Director, steward and independent review sequence', async (t) => {
   const scenario = new ArchitectureDeliveryScenario(t);
   const outcome = await scenario.run();
@@ -283,7 +278,7 @@ test('Architect delivers exact approved guides through the normal Director, stew
   assert.deepEqual(scenario.calls, [
     'assessment',
     'director',
-    'steward',
+    ...serviceActivities,
     'independent-review',
     'delivery',
   ]);
@@ -301,7 +296,12 @@ test('Architect resumes an approved checkpoint and completes delivery without re
     afterRun: fixture.parent.journal.run,
   });
   assert.equal(result.kind, 'merged', JSON.stringify(result));
-  assert.deepEqual(scenario.calls, ['director', 'steward', 'independent-review', 'delivery']);
+  assert.deepEqual(scenario.calls, [
+    'director',
+    ...serviceActivities,
+    'independent-review',
+    'delivery',
+  ]);
 });
 
 test('a failing Architect verification holds the approved delivery before independent review', async (t) => {
@@ -309,7 +309,12 @@ test('a failing Architect verification holds the approved delivery before indepe
   const result = await scenario.run();
   assert.equal(result.kind, 'blocked', JSON.stringify(result));
   if (result.kind === 'blocked') assert.match(result.reason, /service-check.*exit 1/);
-  assert.deepEqual(scenario.calls, ['assessment', 'director', 'steward', 'architect-verification']);
+  assert.deepEqual(scenario.calls, [
+    'assessment',
+    'director',
+    ...serviceActivities,
+    'architect-verification',
+  ]);
 });
 
 test('the independent Reviewer receives an approved candidate only after Architect verification', async (t) => {
@@ -318,7 +323,7 @@ test('the independent Reviewer receives an approved candidate only after Archite
   assert.deepEqual(scenario.calls, [
     'assessment',
     'director',
-    'steward',
+    ...serviceActivities,
     'architect-verification',
     'independent-review',
     'delivery',
@@ -343,9 +348,9 @@ test('each steward has its own human gate and commits before dependent activatio
     'assessment',
     'director',
     'service-draft',
-    'service-work',
+    ...serviceActivities,
     'client-draft',
-    'client-work',
+    ...clientActivities,
     'independent-review',
     'delivery',
   ]);

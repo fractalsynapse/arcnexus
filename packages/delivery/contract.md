@@ -63,7 +63,29 @@ comment on the original PR and close it only if it still represents the
 delivered head and target. Preserve newer or retargeted work and retain
 observed forge state. Reconcile a closing operation that races with a
 provider change without discarding newer work. A documentation failure
-can be retried without another Git write. Release and simulation operations are deferred.
+can be retried without another Git write. Production observation and incident admission follow the [Release contract](../release/contract.md). Simulation is deferred.
+
+Keep a durable repository and target publication barrier from the confirmed
+landing until its required staging checks pass. Install it under the publication
+fence before releasing the short lease. Unrelated candidates may continue
+engineering and review while their staging publication waits. Preserve the
+landed commit, parent, reviewed tree and the applicable policy across retries.
+Do not roll the branch back or erase the failed observation.
+
+A confirmed failed post-merge check retains the exact check identity, landing,
+policy, diagnostic and evidence. Return that failure to Workflow for Direction
+in the originating task. Temporary or unavailable observations retain an
+explicit pending or retryable checkpoint without manufacturing a check failure.
+Retry first reconciles the prior landing and continues its verification without
+repeating the Git write. A confirmed failure owns a scoped repair lane through
+the same publication fence. Only a corrective candidate linked to that failure
+may publish through the barrier. Use current staging as the corrective base.
+Require fresh affected checks and independent review on the corrective candidate.
+Preserve the original work and review records and link a corrective review
+record when the original cannot represent the new head. A corrected landing
+must pass its own required staging checks before the barrier is released and
+the originating delivery is complete. Every continuation preserves the
+identity and observations of the earlier landing.
 
 ## Acceptance scenarios
 
@@ -88,6 +110,7 @@ can be retried without another Git write. Release and simulation operations are 
 | DE-21 | Every staging-capable command uses the same authoritative dispatch path. A hosted round with multiple publishing children or an approval continuation resumes its exact receipt and can reconcile a child effect without replacing the root. |
 | DE-22 | A write for the wrong repository, ref, source authority, tree or parent is refused. A lost acknowledgment retains the prepared commit identity and never triggers a blind second publication. |
 | DE-23 | A failed GitHub comment or close is retried independently after verified delivery. The recorded outcome retains the verified landing, real provider state and any still-pending documentation follow-up. |
+| DE-24 | A failed check on a confirmed staging landing blocks unrelated publication for that target. The same task receives the failed check and repairs it through reviewed conditional publication. After an interruption, retry reconciles the existing landing without another Git write and clears the barrier only after applicable checks pass. |
 
 ## Deferred
 

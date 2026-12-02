@@ -66,13 +66,15 @@ export function localRepairIndex(
 ) {
   const index = milestone.steps.findIndex((step) => step.activity === activity);
   const step = milestone.steps[index];
+  const mapping = capture.components[milestone.owner]?.activities[activity];
+  const legacyGate = milestone.intent === undefined && ['review', 'release'].includes(activity);
   if (
     !step ||
-    step.activity === 'review' ||
-    step.activity === 'release' ||
+    legacyGate ||
     step.inapplicable ||
     index > from ||
-    !capture.components[milestone.owner]?.activities[activity]
+    !mapping ||
+    mapping.executor === 'host'
   )
     return;
   return index;
@@ -130,6 +132,19 @@ function seenRepair(events: readonly TaskEvent[], repair: ActivityRepair) {
   );
 }
 
+/** Save the exact milestone and activity cursor together with any repair finding. */
+export function recordPosition(
+  session: TaskSession,
+  completed: number,
+  activities: ReadonlyMap<string, number>,
+  repair?: ActivityRepair,
+) {
+  session.record({
+    position: { completed, activities: Object.fromEntries(activities) },
+    ...(repair && { repair }),
+  });
+}
+
 /** Recover the committed cursor and only the outcomes that can still change it. */
 export function restorePosition(events: readonly TaskEvent[], activities: Map<string, number>) {
   const committed = events.findLastIndex((event) => 'position' in event);
@@ -174,7 +189,7 @@ function revalidateRetainedChecks(events: readonly TaskEvent[], milestone: numbe
 export function activityCheckpoint(
   milestone: Milestone,
   index: number,
-  step: Exclude<PlanActivity, 'release'>,
+  step: PlanActivity,
   outcome: ActivityOutcome,
 ): ActivityCheckpoint {
   return { milestone: milestone.id, owner: milestone.owner, index, step, outcome };

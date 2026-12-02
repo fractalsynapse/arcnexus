@@ -176,7 +176,7 @@ export class RecoveredProject {
         assessment: {
           role: 'auditor',
           profile: 'reviewer',
-          instructions: ['Preserve original requirements'],
+          instructions: 'Preserve original requirements',
           operations: verification.map((operation) => ({
             operation,
             parameters: { tag: 'activity-tag' },

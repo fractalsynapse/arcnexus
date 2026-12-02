@@ -6,7 +6,12 @@ import type {
   GitPublicationResult,
   GitRepositoryService,
 } from '../../collaboration/src/index.js';
-import type { Journal, StagingIntegration } from '../../coordination/src/index.js';
+import type {
+  Journal,
+  StagingAttempt,
+  StagingIntegration,
+  StagingLanding,
+} from '../../coordination/src/index.js';
 import {
   PublicationHold,
   StagingBaseMoved,
@@ -24,6 +29,13 @@ interface GitPublicationHistory {
   gitPublication?: GitPublication;
   gitLandingConfirmed?: string;
 }
+
+export interface StagingProof extends Pick<StagingAttempt, 'issue' | 'correction'> {
+  review: string;
+  policy: string;
+}
+
+type Effect = { draft: GitPublicationDraft; proof: StagingProof; signal: AbortSignal };
 
 export interface GitPublicationJournal extends Pick<
   Journal,
@@ -43,10 +55,11 @@ class GitDelivery {
     worktree: string,
     draft: GitPublicationDraft,
     signal: AbortSignal,
+    proof: StagingProof,
     publish: GitDispatch = this.repository.publish.bind(this.repository, worktree),
   ) {
     return journal.withStagingIntegration(
-      (lease) => this.integrate(journal, lease, worktree, draft, signal, publish),
+      (lease) => this.integrate(journal, lease, worktree, { draft, proof, signal }, publish),
       signal,
     );
   }
@@ -57,10 +70,10 @@ class GitDelivery {
     worktree: string,
     draft: GitPublicationDraft,
     signal: AbortSignal,
+    proof: StagingProof,
   ) {
     return journal.withStagingIntegration(async (lease) => {
-      const { publication, confirmed } = retainedLanding(journal, draft);
-      const landed = await this.recover(journal, lease, worktree, signal, publication, confirmed);
+      const landed = await this.recover(journal, lease, worktree, { draft, proof, signal });
       if (lease.pending && !landed) throw unresolved();
       return landed;
     }, signal);
@@ -71,18 +84,24 @@ class GitDelivery {
     journal: GitPublicationJournal,
     lease: StagingIntegration,
     worktree: string,
-    draft: GitPublicationDraft,
-    signal: AbortSignal,
+    effect: Effect,
     publish: GitDispatch,
   ) {
-    const { publication, confirmed } = retainedLanding(journal, draft);
-    const landed = await this.recover(journal, lease, worktree, signal, publication, confirmed);
+    const { draft, proof, signal } = effect;
+    const landed = await this.recover(journal, lease, worktree, effect);
     if (landed) return landed;
     if (lease.pending) throw unresolved();
-    const prepared = await this.prepare(journal, worktree, draft, signal, publication);
+    await lease.authorize({ target: draft.target, parent: draft.expectedTarget, ...proof });
+    const prepared = await this.prepare(
+      journal,
+      worktree,
+      draft,
+      signal,
+      retainedLanding(journal, draft).publication,
+    );
     signal.throwIfAborted();
     const landing = await this.dispatch(lease, worktree, prepared, signal, publish);
-    return confirm(journal, lease, landing);
+    return confirm(journal, lease, { ...prepared, landing }, proof, true, false);
   }
 
   /** Match a retained dispatch with exact Git evidence before releasing its marker. */
@@ -90,13 +109,12 @@ class GitDelivery {
     journal: GitPublicationJournal,
     lease: StagingIntegration,
     worktree: string,
-    signal: AbortSignal,
-    publication?: GitPublication,
-    confirmed = false,
+    { draft, proof, signal }: Effect,
   ) {
+    const { publication, confirmed } = retainedLanding(journal, draft);
     if (!publication) return undefined;
     if (await this.observe(worktree, publication, signal))
-      return confirm(journal, lease.pending ? lease : undefined, publication.landing, confirmed);
+      return confirm(journal, lease, publication, proof, lease.pending, confirmed);
     if (confirmed) throw unresolved();
   }
 
@@ -170,13 +188,19 @@ function retainedLanding(journal: GitPublicationJournal, draft: GitPublicationDr
 /** Retain proof before releasing a marker, including recovery after a lost acknowledgment. */
 async function confirm(
   journal: GitPublicationJournal,
-  lease: StagingIntegration | undefined,
-  landing: string,
-  confirmed = false,
+  lease: StagingIntegration,
+  publication: GitPublication,
+  proof: StagingProof,
+  pending: boolean,
+  confirmed: boolean,
 ) {
-  if (!confirmed) journal.record({ gitLandingConfirmed: landing });
-  await lease?.resolved();
-  return landing;
+  const { landing: commit, expectedTarget: parent, target, tree } = publication;
+  if (!confirmed) journal.record({ gitLandingConfirmed: commit });
+  const result: StagingLanding = { commit, parent, target, tree, ...proof };
+  const held = await lease.barrier(target);
+  if (pending || (held?.commit === commit && held.policy === 'legacy'))
+    await lease.confirmed({ ...result, correction: proof.correction });
+  return commit;
 }
 
 function rejected(

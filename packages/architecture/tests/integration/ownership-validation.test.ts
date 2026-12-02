@@ -38,6 +38,18 @@ test('ARC-3: uniquely owned committed inventory passes the complete public valid
   assert.equal(JSON.stringify(capture), before);
 });
 
+test('ARC-30: production check references use captured confined operations', (t) => {
+  const { capture } = new OwnershipProject(t);
+  const source = {
+    ...capture,
+    project: {
+      ...capture.project,
+      checks: { acceptance: [], production: ['read-file'] },
+    },
+  };
+  assert.throws(() => validateCapture(source), /checks\.production.*read-file/);
+});
+
 test('ARC-3: ownership refusal names every uncovered maintained resource', (t) => {
   const { capture } = new OwnershipProject(t, 'uncovered');
   assertComplete(ownershipDiagnostic(capture), uncoveredPaths, []);

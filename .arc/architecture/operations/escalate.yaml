@@ -1,0 +1,7 @@
+id: escalate
+purpose: >
+  Send a missing input or invalidated strategy assumption to Direction with the
+  affected acceptance criteria and the decision needed.
+kind: tool
+category: project-tool
+tool: escalate

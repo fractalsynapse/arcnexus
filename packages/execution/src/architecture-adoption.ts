@@ -1,14 +1,17 @@
 import { validateContributorOwnership } from './contributor-import.js';
 import { join } from 'node:path';
 import { validateProposalCatalog } from '../../architecture/src/proposal-catalog.js';
+import { AgentActivityHold } from '../../agent/src/index.js';
 import {
   Architecture,
+  resolveOperation,
   validateCapture,
   type ArchitectureProposal,
   type Capture,
 } from '../../architecture/src/index.js';
 import { team } from '../../team/src/index.js';
 import type { Plan } from '../../direction/src/index.js';
+import { adoptedActivityPlan } from '../../workflow/src/index.js';
 import {
   appliedArchitecture,
   approvedArchitecture,
@@ -19,11 +22,15 @@ import { checkCommand, validateCheckExecutable } from './check.js';
 import { git, gitChangedPaths, gitSource } from './git.js';
 import { requiresArchitectureApproval } from './edits.js';
 import type { HostTask } from './index.js';
+import type { ArchitectureAdoption } from './landed-authority.js';
 
 interface Adoption {
-  architectureAdoption?: { id: string; before: string; revision: string; receipt: string };
+  architectureAdoption?: ArchitectureAdoption;
   architecturePending?: { id: string; head: string; diagnostic: string };
 }
+
+/** Keep an incompatible recorded activity prefix at its adoption boundary. */
+class RetainedActivityAuthorityHold extends AgentActivityHold {}
 
 /** Apply exact approved guides and adopt a coherent committed architecture only between activities. */
 export async function refreshArchitecture(
@@ -40,10 +47,10 @@ export async function refreshArchitecture(
   const head = git(task.worktree, 'rev-parse', 'HEAD');
   try {
     if (required) validateStewardApprovals(task, proposal);
-    validateAssignmentImplementation(task, proposal.assignments ?? []);
     const capture = new Architecture().capture(task.config.capture.source.root, head);
     validateAuthority(task, proposal, capture);
     validateRetainedWork(task, capture);
+    validateAssignmentImplementation(task, proposal.assignments ?? []);
     if (task.capture.source.revision === head) return true;
     validateCapture(capture);
     await validateAvailability(task, capture, signal);
@@ -92,6 +99,7 @@ function pending(task: HostTask, id: string, head: string, error: unknown, requi
     .findLast((event) => event.architecturePending)?.architecturePending;
   if (!prior || prior.id !== id || prior.head !== head || prior.diagnostic !== diagnostic)
     task.note({ architecturePending: { id, head, diagnostic } });
+  if (error instanceof RetainedActivityAuthorityHold) throw error;
   if (required)
     throw new Error(`Architecture prerequisite unavailable: ${diagnostic}`, { cause: error });
   return false;
@@ -167,24 +175,10 @@ function validateStewardApprovals(task: HostTask, proposal: ArchitectureProposal
       throw new Error(`Missing committed steward approval for ${assignment.id}`);
 }
 
-/** Revalidate the accepted pending activities and actual checked owners without reconstructing the plan. */
+/** Revalidate the accepted activities and checked owners before changing their authority. */
 export function validateRetainedWork(task: HostTask, capture: Capture) {
   validateContributorOwnership(task, capture);
-  const events = task.history();
-  const plan = events.findLast((event) => 'plan' in event)?.plan as Plan | undefined;
-  const position = events.findLast((event) => 'position' in event)?.position;
-  for (const milestone of plan?.milestones.slice(position?.completed ?? 0) ?? []) {
-    for (const step of milestone.steps.slice(position?.activities[milestone.id] ?? 0)) {
-      if (step.inapplicable || step.activity === 'release') continue;
-      if (
-        !team.list(capture.components, { component: milestone.owner, activity: step.activity })
-          .length
-      )
-        throw new Error(
-          `Accepted pending activity is unavailable: ${milestone.owner}/${step.activity}`,
-        );
-    }
-  }
+  validateRetainedActivities(task, capture);
   const edits = task.observations<{ owner?: string; editIntent?: { path: string }[] }>();
   for (const event of edits) {
     for (const edit of event.editIntent ?? []) {
@@ -193,4 +187,83 @@ export function validateRetainedWork(task: HostTask, capture: Capture) {
         throw new Error(`Retained checked owner changed: ${edit.path} (${event.owner})`);
     }
   }
+}
+
+/** Keep prior activity evidence bound to unchanged required checks and a compatible sequence. */
+export function validateRetainedActivities(task: HostTask, capture: Capture) {
+  const events = task.history();
+  const saved = events.findLast((event) => 'plan' in event)?.plan as Plan | undefined;
+  if (!saved) return;
+  const { completed, cursor } = adoptionPosition(events);
+  const plan = retainedActivityPlan(task, capture, saved, completed, cursor);
+  for (const [index, milestone] of saved.milestones.entries()) {
+    if (milestone.intent === undefined) continue;
+    const finished = milestone.steps.slice(0, index < completed ? undefined : cursor(milestone.id));
+    for (const { activity } of finished)
+      if (
+        requiredVerification(task.capture, milestone.owner, activity) !==
+        requiredVerification(capture, milestone.owner, activity)
+      )
+        throw new RetainedActivityAuthorityHold(
+          `Approved verification changes retained evidence for ${milestone.owner}/${activity}`,
+          task.evidence.slice(),
+        );
+  }
+  for (const milestone of plan.milestones.slice(completed)) {
+    for (const step of milestone.steps.slice(cursor(milestone.id))) {
+      if (step.inapplicable || (step.activity === 'release' && !milestone.intent)) continue;
+      const mapping = capture.components[milestone.owner]?.activities[step.activity];
+      if (!mapping?.profile && mapping?.executor !== 'host')
+        throw new Error(
+          `Accepted pending activity is unavailable: ${milestone.owner}/${step.activity}`,
+        );
+    }
+  }
+}
+
+/** Prevent optional prerequisite adoption from swallowing an incompatible retained position. */
+function retainedActivityPlan(
+  task: HostTask,
+  capture: Capture,
+  plan: Plan,
+  completed: number,
+  cursor: (id: string) => number,
+) {
+  try {
+    return adoptedActivityPlan(capture, plan, completed, cursor);
+  } catch (error) {
+    throw new RetainedActivityAuthorityHold((error as Error).message, task.evidence.slice());
+  }
+}
+
+/** Compare resolved evidence requirements, including effective operation arguments. */
+function requiredVerification(capture: Capture, owner: string, activity: string) {
+  const mapping = capture.components[owner]?.activities[activity];
+  const operations = (mapping?.verification ?? []).map((id) => {
+    const { tool, command, args, cwd, network, applicability } = resolveOperation(
+      capture,
+      id,
+      owner,
+      activity,
+    );
+    return { id, tool, command, args, cwd, network, applicability };
+  });
+  return JSON.stringify({ executor: mapping?.executor, operations });
+}
+
+/** Include a successful activity saved immediately before its Workflow cursor advances. */
+function adoptionPosition(events: ReturnType<HostTask['history']>) {
+  const lastPosition = events.findLastIndex((event) => 'position' in event);
+  const saved = events[lastPosition];
+  const position = saved && 'position' in saved ? saved.position : undefined;
+  const checkpoint = events
+    .slice(lastPosition + 1)
+    .findLast((event) => 'activation' in event)?.activation;
+  return {
+    completed: position?.completed ?? 0,
+    cursor: (id: string) =>
+      checkpoint?.milestone === id && checkpoint.outcome.kind === 'completed'
+        ? Math.max(checkpoint.index + 1, position?.activities[id] ?? 0)
+        : (position?.activities[id] ?? 0),
+  };
 }

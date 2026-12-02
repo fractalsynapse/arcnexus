@@ -44,6 +44,18 @@ export function stagingCapture(
   capture: Capture,
   readRemote = remoteRead,
 ): Capture {
+  const { source } = capture;
+  const { branch, ref, revision } = observeStaging(capture, readRemote);
+  if (revision === source.revision) return capture;
+  ensureStagingCommit(source.root, ref, revision, readRemote);
+  const latest = architecture.capture(source.root, revision);
+  if (latest.project.delivery?.baseBranch !== branch)
+    throw new Error('The observed staging revision changed the configured target');
+  return latest;
+}
+
+/** Observe the captured staging target without loading or applying a different authority. */
+export function observeStaging(capture: Capture, readRemote = remoteRead) {
   const { source, project } = capture;
   const branch = project.delivery?.baseBranch;
   if (!branch) {
@@ -60,12 +72,7 @@ export function stagingCapture(
     '\t',
   )[0]!;
   if (!/^[a-f0-9]{40}$/.test(revision)) throw new Error('Invalid observed staging head');
-  if (revision === source.revision) return capture;
-  ensureStagingCommit(source.root, ref, revision, readRemote);
-  const latest = architecture.capture(source.root, revision);
-  if (latest.project.delivery?.baseBranch !== branch)
-    throw new Error('The observed staging revision changed the configured target');
-  return latest;
+  return { branch, ref, revision };
 }
 
 /** Fetch a new staging object and fail if the branch moved after observation. */
@@ -146,7 +153,13 @@ export function recordAdmission(journal: Journal, config: HostConfig, input: Tas
 }
 
 function runAdmission(journal: Journal, input: TaskInput, revision: string) {
-  if (input.planning || input.architecture || input.scope === 'refine') return {};
+  if (
+    input.planning ||
+    input.architecture ||
+    input.productionObservation ||
+    input.scope === 'refine'
+  )
+    return {};
   if (input.scope === 'task:inventory' || (journal.parent && !input.goalRecord)) return {};
   return { taskExecution: { revision, ...(input.goalRecord && { goalId: input.goalRecord }) } };
 }

@@ -13,13 +13,13 @@ export type { OwnershipAudit } from './working-tree.js';
 export type { OwnershipFinding } from './ownership.js';
 export { ownershipDiagnostic } from './ownership.js';
 
-export { projectCatalogPath } from './catalog.js';
+export { projectCatalogPath, type Activity } from './catalog.js';
 export { openProject, ProjectRevisionUnavailable, type ProjectSource } from './source.js';
 
 export type { ActivitySelection, Capture, TaskContext };
 export { activityActor, stewardSelection } from './activity.js';
 export { revisionCitation, type RevisionCitation } from './revision-citation.js';
-export { canResearch, researchDirectory } from './research.js';
+export { canResearch, requestedActivity, researchDirectory } from './research.js';
 export type AgentInspection = ReturnType<typeof buildCodexRequest>;
 export type { OperationHandler } from './tools.js';
 export { isAssessmentOperation, isReadOnlyOperation, operationTool } from './tools.js';
@@ -82,4 +82,10 @@ export {
   validateDocumentationDirectories,
 } from './documentation-proposal.js';
 export { assertOperationCategory, operationID, resolveOperation } from './operation.js';
-export { stagingOperations, validateCapture } from './validation.js';
+export {
+  landedOperations,
+  stagingOperations,
+  validateActivityFlows,
+  validateCapture,
+  type LandedCheckPolicy,
+} from './validation.js';

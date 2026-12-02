@@ -5,20 +5,12 @@ import { subscribeWorkflowRequests } from './workflow-notices.js';
 import type { RuntimeImage } from '../../../foundation/src/runtime-image.js';
 import type { Client } from 'pg';
 import type { ArchitectureContinuation } from '../architecture-continuation.js';
-import { readImportedTimeline } from './read-timeline.js';
+import { workflowReceiptColumns as columns } from './workflow-receipt-query.js';
+import { queueRetry, readRetryCheckpoint, type RetryCheckpoint } from './workflow-retry.js';
 import { readRunLanes, workflowRequestStore as store } from './workflow-run-lanes.js';
 import type { ClaimedReceipt, WorkflowGate, WorkflowReceipt } from './workflow-receipt-types.js';
 
 export type { WorkflowGate, WorkflowReceipt } from './workflow-receipt-types.js';
-
-const awaitingStaging = `outcome->>'resume'='staging'
-  OR outcome->'goals'->-1->'outcome'->>'resume'='staging' OR EXISTS (
-  SELECT 1 FROM arcnexus_coordination.pending_staging AS effect
-  WHERE effect.request_id=workflow_requests.id
-)`;
-const columns = `id, request, revision, runtime, state, execution, gate, outcome, version::text,
-   logical_task IS NOT NULL AS parallel,
-   (state='finished' AND COALESCE((${awaitingStaging}),false)) AS reconcilable`;
 
 const cancelledOutcome = { kind: 'cancelled', reason: 'Cancelled by operator', evidence: [] };
 
@@ -30,10 +22,6 @@ type Worker = {
   request?: string;
 };
 type RetriedReceipt = WorkflowReceipt & { continuation: ArchitectureContinuation | null };
-
-const idleProject = `NOT EXISTS (
-  SELECT 1 FROM arcnexus_coordination.runs WHERE project=$1 AND active=1 AND NOT documentation_only
-)`;
 
 /** Persist one authorized command position and its operator answer per project. */
 export class WorkflowRequests {
@@ -128,19 +116,23 @@ export class WorkflowRequests {
     return rows[0]?.allowed ?? false;
   }
 
-  /** Reopen the same execution only when its unresolved staging effect requires reconciliation. */
+  /** Find the durable position that the bound Host can restore. */
+  retryCheckpoint(caller: Caller, receipt: WorkflowReceipt) {
+    return readRetryCheckpoint(this.database, caller, receipt);
+  }
+
+  /** Compare and reopen the exact finished receipt without replacing its execution. */
+  queueRetry(caller: Caller, checkpoint: RetryCheckpoint) {
+    return queueRetry(this.database, caller, checkpoint);
+  }
+
+  /** Keep staging-only internal consumers on the same fenced retry operation. */
   async retryIntegration(caller: Caller, id: string) {
-    const { rows } = await this.database.query<WorkflowReceipt>(
-      `UPDATE ${store} SET state='queued',outcome=NULL,cancellation=false,scoped_claim=NULL
-       WHERE project=$1 AND principal=$2 AND id=$3 AND state='finished'
-         AND (logical_task IS NOT NULL OR scoped_claim=id
-           AND arcnexus_coordination.exclusive_publication(request,continuation))
-         AND (${awaitingStaging})
-       RETURNING ${columns}`,
-      [caller.remote, caller.principal, id],
-    );
-    if (!rows[0]) throw new Error('This workflow has no staging effect to reconcile');
-    return rows[0];
+    const receipt = await this.read(caller, id);
+    const retry =
+      receipt.reconcilable && (await this.queueRetry(caller, { kind: 'staging', receipt }));
+    if (!retry) throw new Error('This workflow has no staging effect to reconcile');
+    return retry;
   }
 
   /** Read a receipt in the original initiating operator's scope. */
@@ -168,62 +160,6 @@ export class WorkflowRequests {
     );
     if (!rows[0]) throw new Error('Workflow execution unavailable');
     return rows[0];
-  }
-
-  /** Look up the same retry after a lost acknowledgement without requeueing it. */
-  async architectureRetry(caller: Caller, execution: string, id: string) {
-    const { rows } = await this.database.query<WorkflowReceipt>(
-      `SELECT ${columns} FROM ${store} WHERE project=$1 AND principal=$2 AND execution=$3 AND id=$4
-         AND continuation IS NOT NULL AND NOT documentation_only`,
-      [caller.remote, caller.principal, execution, id],
-    );
-    return rows[0];
-  }
-
-  /** Find the most recent failed Architect receipt with its exact approved delivery checkpoint. */
-  async architectureCheckpoint(caller: Caller, execution: string) {
-    const {
-      rows: [receipt],
-    } = await this.database.query<WorkflowReceipt>(
-      `SELECT ${columns} FROM ${store} WHERE project=$1 AND principal=$2 AND execution=$3 AND NOT documentation_only
-       ORDER BY ordinal DESC FETCH FIRST ROW ONLY`,
-      [caller.remote, caller.principal, execution],
-    );
-    if (
-      receipt?.state !== 'finished' ||
-      (receipt.outcome as { kind?: string } | null)?.kind !== 'failed' ||
-      (receipt.request as { command?: string }).command !== 'architecture_update'
-    )
-      return;
-    const { events } = await readImportedTimeline(this.database, caller.remote, execution);
-    const frames = events.filter(
-      (frame) => frame.taskID === execution && frame.parent === undefined,
-    );
-    const checkpoint = approvedArchitecture(frames);
-    return checkpoint && { receipt, continuation: { ...checkpoint, execution } };
-  }
-
-  /** Queue a new receipt from the saved input only while its source receipt is still current. */
-  async queueArchitectureRetry(
-    caller: Caller,
-    id: string,
-    source: string,
-    continuation: ArchitectureContinuation,
-  ) {
-    const { rows } = await this.database.query<WorkflowReceipt>(
-      `INSERT INTO ${store} (project,principal,id,request,revision,state,execution,documentation_directories,continuation)
-       SELECT project,principal,$3,request,revision,'queued',execution,documentation_directories,
-         $5::jsonb || jsonb_build_object('source',prior.id,'scopeReceipt',
-           CASE WHEN prior.continuation ? 'scopeReceipt' THEN prior.continuation->'scopeReceipt'
-                WHEN prior.scoped_claim=prior.id THEN to_jsonb(prior.id) ELSE 'null'::jsonb END)
-       FROM ${store} AS prior WHERE project=$1 AND principal=$2 AND id=$4 AND state='finished'
-         AND NOT documentation_only AND ${idleProject}
-         AND NOT EXISTS (SELECT 1 FROM ${store} AS newer WHERE newer.project=prior.project
-           AND newer.execution=prior.execution AND newer.ordinal>prior.ordinal AND NOT newer.documentation_only)
-       ON CONFLICT DO NOTHING RETURNING ${columns}`,
-      [caller.remote, caller.principal, id, source, JSON.stringify(continuation)],
-    );
-    return rows[0] ?? this.architectureRetry(caller, continuation.execution, id);
   }
 
   /** Record a response only for the exact open approval and then make the request runnable. */
@@ -459,34 +395,6 @@ async function recoverWriter(database: Client, owner: Worker, request: RetriedRe
     if (retired || request.parallel) return retired;
   }
   return reconcileHosted(database, owner.remote, stopped);
-}
-
-function approvedArchitecture(events: readonly { observation: unknown; run: number }[]) {
-  let delivery: { proposal: string; baseline: string } | undefined;
-  let afterRun: number | undefined;
-  let decision: { action?: string; id?: string; baseline?: string } | undefined;
-  for (const { observation, run } of events) {
-    const event = observation as {
-      architectureDecision?: typeof decision;
-      architectureDelivery?: string;
-      outcome?: { kind?: string };
-    } | null;
-    if (event?.architectureDecision) decision = event.architectureDecision;
-    if (
-      event?.architectureDelivery &&
-      decision?.action === 'approve' &&
-      decision.id === event.architectureDelivery &&
-      decision.baseline
-    )
-      delivery = { proposal: decision.id, baseline: decision.baseline };
-    const kind = event?.outcome?.kind;
-    if (kind === 'failed') afterRun = run;
-    else if (kind && kind !== 'blocked') {
-      delivery = undefined;
-      afterRun = undefined;
-    }
-  }
-  if (delivery && afterRun !== undefined) return { ...delivery, afterRun };
 }
 
 function imageUnavailable(runtime: RuntimeImage) {

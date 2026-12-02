@@ -1,9 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Capture } from '../../../architecture/src/index.js';
-import { PublicationCheckFailure, StagingBaseMoved } from '../../../delivery/src/index.js';
+import {
+  PublicationCheckFailure,
+  StagingBaseMoved,
+  StagingCheckFailure,
+} from '../../../delivery/src/index.js';
 import { activities, type Milestone, type Plan } from '../../../direction/src/index.js';
-import { Workflow, type TaskEvent, type WorkflowServices } from '../../src/index.js';
+import {
+  StagingRepairRequired,
+  Workflow,
+  type TaskEvent,
+  type TaskInput,
+  type WorkflowServices,
+} from '../../src/index.js';
 
 export const suite = { owner: 'workflow', level: 'unit', tags: ['regression'] } as const;
 
@@ -40,6 +50,10 @@ class PublicationScenario implements WorkflowServices {
   recoverExternal = false;
   private recovered = false;
   stale = false;
+  landedFailure?: StagingCheckFailure;
+  persistentLandedFailure = false;
+  unchangedCorrection = false;
+  stagingConflict = false;
   private refreshed = false;
 
   /** Select first publication, resumed publication or a genuine external hold. */
@@ -67,7 +81,7 @@ class PublicationScenario implements WorkflowServices {
             implementation: {
               role: 'work',
               profile: 'profile',
-              instructions: [],
+              instructions: '',
               operations: [],
               standards: [],
             },
@@ -78,9 +92,9 @@ class PublicationScenario implements WorkflowServices {
   }
 
   /** Invoke the public lifecycle and retain its exact final outcome. */
-  run() {
+  run(planning?: TaskInput['planning']) {
     return new Workflow(this).run(
-      { directory: '.', goal: 'Deliver the goal' },
+      { directory: '.', goal: 'Deliver the goal', planning },
       { progress() {} },
       new AbortController().signal,
     );
@@ -100,6 +114,25 @@ class PublicationScenario implements WorkflowServices {
       this.calls.push('refresh staging');
       this.refreshed = true;
     },
+    prepareStagingCorrection: async (_session, landing) => {
+      assert.equal(landing, this.landedFailure?.commit);
+      this.calls.push('prepare landed repair');
+      if (this.stagingConflict)
+        throw new StagingRepairRequired(
+          'Repair the staged text conflict',
+          ['complete-staging.log'],
+          'staged-conflict',
+          [
+            {
+              owner: 'work',
+              criterion: 'behavior',
+              reason: 'Text conflict',
+              evidence: ['complete-staging.log'],
+            },
+          ],
+        );
+      this.refreshed = true;
+    },
     assemble: async () => ({
       digest: this.refreshed
         ? 'refreshed-tree'
@@ -107,6 +140,7 @@ class PublicationScenario implements WorkflowServices {
           ? 'corrected-tree'
           : 'original-tree',
       evidence: [],
+      unchanged: this.corrected && this.unchangedCorrection,
     }),
   };
 
@@ -115,6 +149,8 @@ class PublicationScenario implements WorkflowServices {
     revise: async (_session, _plan, feedback) => {
       this.calls.push('direction');
       assert.equal(feedback.kind, 'rejection', JSON.stringify(feedback));
+      if (this.landedFailure && feedback.kind === 'rejection')
+        assert.deepEqual(feedback.findings[0]?.evidence, ['complete-staging.log']);
       return {
         kind: 'plan',
         plan: { ...this.plan, milestones: [this.original, milestone('correction')] },
@@ -126,6 +162,14 @@ class PublicationScenario implements WorkflowServices {
     execute: async (_session, selected) => {
       this.calls.push(selected.id);
       this.corrected ||= selected.id === 'correction';
+      return { kind: 'completed', evidence: [] };
+    },
+  };
+
+  readonly planner: WorkflowServices['planner'] = {
+    propose: async () => this.plan,
+    apply: async () => {
+      this.calls.push('apply approved Planner bytes');
       return { kind: 'completed', evidence: [] };
     },
   };
@@ -176,7 +220,7 @@ class PublicationScenario implements WorkflowServices {
     this.calls.push('publish');
     if (this.stale) {
       if (!this.refreshed) return this.fail();
-    } else if (!this.corrected && !this.recovered) {
+    } else if (this.persistentLandedFailure || (!this.corrected && !this.recovered)) {
       this.fail();
     }
     return { kind: 'merged' as const, commit: 'staging', evidence: ['same-pr'] };
@@ -185,6 +229,7 @@ class PublicationScenario implements WorkflowServices {
   /** Model the typed actual failure after Delivery retained its complete diagnostics. */
   private fail(): never {
     if (this.stale) throw new StagingBaseMoved('staging', 'original-base', 'sibling-merge');
+    if (this.landedFailure) throw this.landedFailure;
     this.observed = true;
     throw new PublicationCheckFailure(
       'Required check failed on the same PR',
@@ -194,6 +239,104 @@ class PublicationScenario implements WorkflowServices {
     );
   }
 }
+
+const failedLanding = new StagingCheckFailure(
+  {
+    commit: 'failed-landing',
+    parent: 'original-parent',
+    tree: 'original-tree',
+    target: 'staging',
+    issue: 'original-issue',
+    receipt: 'original-receipt',
+    review: 'original-review',
+    policy: 'original-parent',
+  },
+  [{ id: 'repository-tests', status: 1, log: 'complete-staging.log' }],
+  ['complete-staging.log'],
+);
+
+for (const resumed of [false, true]) {
+  test(
+    'WFL-17: landed staging failure reaches Direction before corrective review (resumed=' +
+      resumed +
+      ')',
+    async () => {
+      const scenario = new PublicationScenario(resumed);
+      scenario.landedFailure = failedLanding;
+      const outcome = await scenario.run();
+      assert.equal(outcome.kind, 'merged', JSON.stringify(outcome));
+      assert.deepEqual(scenario.calls, [
+        ...(resumed ? ['resume'] : ['original', 'review:original-tree', 'publish']),
+        'prepare landed repair',
+        'direction',
+        'correction',
+        'review:refreshed-tree',
+        'publish',
+      ]);
+      assert(
+        scenario.events.some(
+          (event) =>
+            'stagingCorrection' in event &&
+            event.stagingCorrection?.failure === failedLanding.identity,
+        ),
+      );
+    },
+  );
+}
+
+test('WFL-17: an unchanged staging failure holds after the first corrective publication', async () => {
+  const scenario = new PublicationScenario();
+  scenario.landedFailure = failedLanding;
+  scenario.persistentLandedFailure = true;
+  const result = await scenario.run();
+  assert.deepEqual(result, {
+    kind: 'blocked',
+    resume: 'staging',
+    reason: 'Staging checks repeated the same failure',
+    evidence: ['complete-staging.log'],
+  });
+  assert.equal(scenario.calls.filter((call) => call === 'direction').length, 1);
+});
+
+test('WFL-17: a preparation conflict keeps its link to the landed failure', async () => {
+  const scenario = new PublicationScenario();
+  scenario.landedFailure = failedLanding;
+  scenario.stagingConflict = true;
+  assert.equal((await scenario.run()).kind, 'merged');
+  assert(
+    scenario.events.some(
+      (event) =>
+        'plan' in event &&
+        event.stagingRepair === 'staged-conflict' &&
+        event.stagingCorrection?.failure === failedLanding.identity,
+    ),
+  );
+});
+
+test('WFL-17: Plan applies the approved records once and delegates post-landing repair through normal steward work', async () => {
+  const scenario = new PublicationScenario();
+  scenario.landedFailure = failedLanding;
+  assert.equal((await scenario.run('exploration')).kind, 'merged');
+  assert.deepEqual(scenario.calls, [
+    'apply approved Planner bytes',
+    'review:original-tree',
+    'publish',
+    'prepare landed repair',
+    'direction',
+    'correction',
+    'review:refreshed-tree',
+    'publish',
+  ]);
+});
+
+test('WFL-17: an unchanged corrective tree cannot verify a failed staging landing', async () => {
+  const scenario = new PublicationScenario();
+  scenario.landedFailure = failedLanding;
+  scenario.unchangedCorrection = true;
+  const result = await scenario.run();
+  assert.equal(result.kind, 'blocked');
+  assert.equal(scenario.calls.filter((call) => call === 'publish').length, 1);
+});
 
 test('hosted check failure returns through independent rejection and accountable correction', async () => {
   const scenario = new PublicationScenario();

@@ -55,130 +55,129 @@ constraints:
   - failure: Data creates a competing store, changes domain ownership, or grants authority to imported source.
 owns:
   - packages/data
+activityFlow:
+  sequence: [documentation, testing, implementation, review]
+  requested: [research]
 activities:
   research:
     role: researcher
     profile: gpt-astra
-    instructions:
-      - |
-        Resolve the named registration, schema, authorization or invocation-parity
-        uncertainty from Data's public service. Read the resource definition and
-        real adapter or model consumer together. Determine whether the issue is
-        shared registration/validation behavior, domain policy or transport
-        representation before recommending its responsible correction.
+    purpose: "Resolve the named registration, schema, authorization or invocation-parity uncertainty from Data's public service."
+    instructions: |-
+      Resolve the named registration, schema, authorization or invocation-parity
+      uncertainty from Data's public service. Read the resource definition and
+      real adapter or model consumer together. Determine whether the issue is
+      shared registration/validation behavior, domain policy or transport
+      representation before recommending its responsible correction.
 
-        Trace both discovery and invocation where availability or access matters.
-        Compare typed resource identity with runtime name resolution and follow
-        registration disposal when lifecycle is involved. Use primary schema or
-        Cordis documentation only for an external semantic uncertainty that could
-        change the conclusion, recording the relevant installed version.
+      Trace both discovery and invocation where availability or access matters.
+      Compare typed resource identity with runtime name resolution and follow
+      registration disposal when lifecycle is involved. Use primary schema or
+      Cordis documentation only for an external semantic uncertainty that could
+      change the conclusion, recording the relevant installed version.
 
-        Return the complete report with direct findings, source provenance and
-        implications for affected owners. Distinguish an exported type, actual
-        registration and observed handler execution. A proposed declaration does
-        not provide its handler, and research cannot register a new executable
-        resource, mutate a model or broaden a caller's scope.
+      Return the complete report with direct findings, source provenance and
+      implications for affected owners. Distinguish an exported type, actual
+      registration and observed handler execution. A proposed declaration does
+      not provide its handler, and research cannot register a new executable
+      resource, mutate a model or broaden a caller's scope.
     operations: [read-file, list-files]
     standards: [agent-operating-protocol]
   documentation:
     role: technical-writer
     profile: gpt-sol
-    instructions:
-      - |
-        Describe the public registration and invocation contract for its actual
-        producer and adapter consumers. Explain supported operations, input/output
-        schemas, authenticated scope, authorization, duplicate registration refusal
-        and disposal. Show how a typed call and runtime lookup reach the same
-        owner-defined operation without maintaining parallel examples of policy.
+    instructions: |-
+      Describe the public registration and invocation contract for its actual
+      producer and adapter consumers. Explain supported operations, input/output
+      schemas, authenticated scope, authorization, duplicate registration refusal
+      and disposal. Show how a typed call and runtime lookup reach the same
+      owner-defined operation without maintaining parallel examples of policy.
 
-        Make responsibility decisions explicit. Data validates and dispatches;
-        the model owner decides domain transitions and persistence; adapters
-        represent results for their protocols. Describe an unavailable operation
-        and an owner-returned proposal honestly rather than suggesting a generic
-        CRUD action can bypass a guide or workflow approval.
+      Make responsibility decisions explicit. Data validates and dispatches;
+      the model owner decides domain transitions and persistence; adapters
+      represent results for their protocols. Describe an unavailable operation
+      and an owner-returned proposal honestly rather than suggesting a generic
+      CRUD action can bypass a guide or workflow approval.
 
-        Record changed intent before behavior changes and validate examples
-        against the actual public exports and registrations. Request an affected
-        owner's schema or documentation contribution when necessary. Completion
-        supplies a usable reference and decision walkthroughs, not a claim that
-        documenting a registration installed its handler or demonstrated gateway
-        integration.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit]
+      Record changed intent before behavior changes and validate examples
+      against the actual public exports and registrations. Request an affected
+      owner's schema or documentation contribution when necessary. Completion
+      supplies a usable reference and decision walkthroughs, not a claim that
+      documenting a registration installed its handler or demonstrated gateway
+      integration.
+    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, escalate]
     standards: [agent-operating-protocol]
   testing:
     role: designer
     profile: gpt-sol
-    instructions:
-      - |
-        Register explicit resources through the real Data Cordis plugin and call
-        the resulting service. Use distinct scopes and distinguishable values so
-        authorization or payload loss cannot hide behind a generic success. Assert
-        exact validated input passed to the owner and exact validated output
-        returned to the caller.
+    instructions: |-
+      Register explicit resources through the real Data Cordis plugin and call
+      the resulting service. Use distinct scopes and distinguishable values so
+      authorization or payload loss cannot hide behind a generic success. Assert
+      exact validated input passed to the owner and exact validated output
+      returned to the caller.
 
-        Compare discovery with both typed and runtime invocation. Cover the
-        relevant unauthorized, unknown, duplicate and disposed cases; a caller
-        must not invoke a hidden operation or replace a registered resource by
-        supplying another same-named object. Where schema description changes,
-        compare it with the schema used by execution rather than checking only
-        that a schema object exists.
+      Compare discovery with both typed and runtime invocation. Cover the
+      relevant unauthorized, unknown, duplicate and disposed cases; a caller
+      must not invoke a hidden operation or replace a registered resource by
+      supplying another same-named object. Where schema description changes,
+      compare it with the schema used by execution rather than checking only
+      that a schema object exists.
 
-        Keep model-specific persistence and HTTP/MCP translation outside the
-        claim of a Data unit fixture. Identify the faulty dispatch or validation
-        alternative each assertion rejects, observe the intended red and preserve
-        applicable passing quality checks. A required foreign model contribution
-        is sequenced through its owner instead of being reimplemented in Data's
-        fixture or becoming a circular prerequisite to this test.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests]
+      Keep model-specific persistence and HTTP/MCP translation outside the
+      claim of a Data unit fixture. Identify the faulty dispatch or validation
+      alternative each assertion rejects, observe the intended red and preserve
+      applicable passing quality checks. A required foreign model contribution
+      is sequenced through its owner instead of being reimplemented in Data's
+      fixture or becoming a circular prerequisite to this test.
+    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, escalate]
     standards: [readable-typescript, agent-operating-protocol]
     verification: [owner-format, owner-lint, repository-types, repository-build]
   implementation:
     role: systems-engineer
     profile: gpt-sol
-    instructions:
-      - |
-        Implement the accepted shared registration, authorization or validation
-        behavior in Data's canonical public path. Preserve one registered owner
-        per resource and agreement between description and invocation. Keep typed
-        and runtime access on the same operation semantics instead of fixing one
-        caller with a separate permissive dispatch path.
+    instructions: |-
+      Implement the accepted shared registration, authorization or validation
+      behavior in Data's canonical public path. Preserve one registered owner
+      per resource and agreement between description and invocation. Keep typed
+      and runtime access on the same operation semantics instead of fixing one
+      caller with a separate permissive dispatch path.
 
-        Validate declared input and output while preserving principal and project
-        scope for the owner. Keep domain transitions, revision checks and storage
-        with that owner. Registration disposal must remove callable availability
-        as well as the discovery entry. Do not promote imported schema text or
-        a model response into host authority.
+      Validate declared input and output while preserving principal and project
+      scope for the owner. Keep domain transitions, revision checks and storage
+      with that owner. Registration disposal must remove callable availability
+      as well as the discovery entry. Do not promote imported schema text or
+      a model response into host authority.
 
-        Obtain applicable mapped quality and behavioral observations, including
-        real Cordis wiring where registration behavior changed. Correct owned
-        fixtures locally and request concrete owner or adapter changes through
-        their public boundaries. Report the shared service behavior established
-        and identify remaining transport or persistence integration evidence
-        without adding another model store or compatibility wrapper.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests]
+      Obtain applicable mapped quality and behavioral observations, including
+      real Cordis wiring where registration behavior changed. Correct owned
+      fixtures locally and request concrete owner or adapter changes through
+      their public boundaries. Report the shared service behavior established
+      and identify remaining transport or persistence integration evidence
+      without adding another model store or compatibility wrapper.
+    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, escalate]
     standards: [readable-typescript, agent-operating-protocol]
     verification: [owner-format, owner-lint, repository-types, repository-build, owner-tests]
   review:
     role: self-reviewer
     profile: gpt-sol
-    instructions:
-      - |
-        Inspect the public registration lifecycle and compare discovery, typed
-        invocation and runtime invocation for the changed behavior. Follow access
-        checks and schemas to the actual handler. Look for duplicated validation,
-        stale registrations, same-name object substitution and domain policy
-        copied into the shared service.
+    instructions: |-
+      Inspect the public registration lifecycle and compare discovery, typed
+      invocation and runtime invocation for the changed behavior. Follow access
+      checks and schemas to the actual handler. Look for duplicated validation,
+      stale registrations, same-name object substitution and domain policy
+      copied into the shared service.
 
-        Read exact fixture payloads and refusal observations. A passing handler
-        call count cannot prove correct input, validated output or scope. Confirm
-        disposal assertions test invocation as well as descriptions and that real
-        Cordis composition supports claims about plugin availability. Keep owner
-        persistence and adapter behavior distinct from this service evidence.
+      Read exact fixture payloads and refusal observations. A passing handler
+      call count cannot prove correct input, validated output or scope. Confirm
+      disposal assertions test invocation as well as descriptions and that real
+      Cordis composition supports claims about plugin availability. Keep owner
+      persistence and adapter behavior distinct from this service evidence.
 
-        Return actionable findings to the responsible local activity, with the
-        plausible incorrect behavior that remains possible. Name foreign schema
-        work only when it is a real accepted dependency. Self-review is read-only
-        and does not register resources, run checks, mutate domain records or
-        replace the assembled independent assessment.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier]
+      Return actionable findings to the responsible local activity, with the
+      plausible incorrect behavior that remains possible. Name foreign schema
+      work only when it is a real accepted dependency. Self-review is read-only
+      and does not register resources, run checks, mutate domain records or
+      replace the assembled independent assessment.
+    operations: [read-file, list-files, ask-question, request-research, request-supplier, escalate]
     standards: [readable-typescript, agent-operating-protocol]

@@ -32,7 +32,7 @@ class RefinementGateProvider {
         changes: [
           {
             path: '.arc/architecture/plan-template.md',
-            content: 'Use the normal five ordered activities.\nRetain complete evidence.\n',
+            content: 'Run the complete captured component sequence.\nRetain complete evidence.\n',
           },
         ],
       };

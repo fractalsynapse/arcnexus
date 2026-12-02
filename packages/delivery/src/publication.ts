@@ -1,4 +1,8 @@
-import { StagingIntegrationUnavailable, type Journal } from '../../coordination/src/index.js';
+import {
+  StagingIntegrationUnavailable,
+  type Journal,
+  type StagingCorrectionBasis,
+} from '../../coordination/src/index.js';
 import type {
   ChangeReview,
   ChecksProvider,
@@ -6,7 +10,11 @@ import type {
   StagingCIPolicy,
 } from '../../collaboration/src/index.js';
 
-import { PublicationHold, StagingBaseMoved } from './staging-integration.js';
+import {
+  PublicationHold,
+  StagingBaseMoved,
+  StagingProviderUnavailable,
+} from './staging-integration.js';
 import type { VerificationIdentity } from '../../verification/src/index.js';
 
 export interface Publication {
@@ -18,6 +26,8 @@ export interface Publication {
   issue: string;
   candidate: string;
   parent: string;
+  correction?: StagingCorrectionBasis;
+  correctionReview?: string;
 }
 
 type ReviewRead = Pick<ChangeReview, 'publication'> &
@@ -31,6 +41,7 @@ interface PublicationActions {
   checks: Pick<ChecksProvider, 'verifyCandidate'>;
   withLease?: Journal['withStagingIntegration'];
   externalCI?: StagingCIPolicy;
+  correctiveReview?: { opening: boolean; url?: string };
   worktree: string;
   goal: string;
   title?: string;
@@ -47,7 +58,7 @@ export async function prepareReview(publication: Publication, actions: Publicati
   if (observed && (await repository.remoteHead(publication.branch)) !== publication.head)
     throw new PublicationHold('The reviewed source branch changed: ' + publication.branch);
   await currentBase(publication, actions);
-  const review = observed?.url ?? (await open(publication, actions));
+  const review = observed?.url ?? (await openReview(publication, actions));
   await verifyPublication(publication, actions, review);
   await confirmWaitingBasis(publication, actions, review);
   return review;
@@ -76,11 +87,19 @@ async function confirmWaitingBasis(
 /** Verify that each observed PR still corresponds to its retained candidate. */
 async function observePull(
   publication: Publication,
-  { record, withLease, review }: PublicationActions,
+  { record, withLease, review, correctiveReview }: PublicationActions,
 ) {
   const { branch, head, target } = publication;
-  const pull = await observePublication(publication, review);
+  const pull = await observePublication(publication, review, correctiveReview?.url);
   record({ publicationObserved: { branch, pull: pull ?? null } });
+  if (
+    !publication.contributor &&
+    pull &&
+    pull.state !== 'open' &&
+    pull.url === publication.correctionReview &&
+    !correctiveReview?.url
+  )
+    return;
   if (pull && (pull.head !== head || pull.target !== target)) {
     const message = `The review does not match the retained candidate: ${pull.url}`;
     throw withLease ? new PublicationHold(message) : new Error(message);
@@ -90,10 +109,18 @@ async function observePull(
 
 /** Resolve the originally bound contributor PR directly and reconfirm its open issue association. */
 export async function observePublication(
-  { contributor, branch, target }: Publication,
+  { contributor, branch, target, correctionReview }: Publication,
   provider: ReviewRead,
+  retainedReview?: string,
 ) {
-  if (!contributor) return provider.publication(branch);
+  if (!contributor) {
+    const url = retainedReview ?? correctionReview;
+    if (!url) return provider.publication(branch);
+    const observed = await provider.boundPublication?.(url, branch);
+    if (!observed || observed.url !== url || observed.target !== target)
+      throw new PublicationHold('Cannot confirm the exact staged corrective review: ' + url);
+    return observed;
+  }
   const pull = await provider.boundPublication?.(contributor.pr, branch);
   if (!pull || pull.url !== contributor.pr)
     throw new PublicationHold(
@@ -102,6 +129,26 @@ export async function observePublication(
   if (pull.state === 'open')
     await reconfirmContributor(provider, contributor, { branch, target, head: pull.head });
   return pull;
+}
+
+/** Open at most one replacement when the original review can no longer carry the correction. */
+async function openReview(publication: Publication, actions: PublicationActions) {
+  const { correction, correctionReview, contributor } = publication;
+  if (contributor)
+    throw new PublicationHold('The bound contributor review is unavailable: ' + contributor.pr);
+  if (!correction || !correctionReview) return open(publication, actions);
+  if (actions.correctiveReview?.opening)
+    throw new StagingProviderUnavailable(
+      'Reconcile the corrective review linked to ' + correctionReview,
+    );
+  const url = await open(publication, actions).catch((cause: unknown) => {
+    throw new StagingProviderUnavailable(
+      'Reconcile the corrective review linked to ' + correctionReview,
+      { cause },
+    );
+  });
+  actions.record({ correctiveReviewOpened: { failure: correction.failure, url } });
+  return url;
 }
 
 /** Observe the linked issue against the same live branch identity before publishing. */
@@ -159,11 +206,15 @@ async function open(publication: Publication, actions: PublicationActions) {
     await repository.push(worktree, branch, head);
   }
   record({ publicationAction: 'open', branch, head });
+  if (publication.correction) record({ correctiveReviewOpening: publication.correction.failure });
+  const original = publication.correctionReview
+    ? `\nCorrects checks on the staging landing from ${publication.correctionReview}.\n`
+    : '';
   return review.pull(
     target,
     branch,
     `chore: ${(actions.title ?? goal).trim().split('\n')[0]!} (#${issue})`,
-    `Part of #${issue}.\n\nVerified candidate: ${head}\n\n${goal}`,
+    `Part of #${issue}.\n${original}\nVerified candidate: ${head}\n\n${goal}`,
   );
 }
 

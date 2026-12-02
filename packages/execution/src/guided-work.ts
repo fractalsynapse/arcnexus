@@ -7,8 +7,9 @@ import {
   type Capture,
 } from '../../architecture/src/index.js';
 import type { Milestone, Plan } from '../../direction/src/index.js';
-import type { ActivityCheckpoint } from '../../workflow/src/index.js';
+import { localRepairTargets, type ActivityCheckpoint } from '../../workflow/src/index.js';
 import { appliedArchitecture } from './architecture-edits.js';
+import { validateRetainedActivities } from './architecture-adoption.js';
 import type { HostTask } from './index.js';
 import { git, gitChangedPaths } from './git.js';
 
@@ -45,6 +46,7 @@ export function requireAdoptedBindings(task: HostTask, milestone: Milestone, act
   const head = git(task.worktree, 'rev-parse', 'HEAD');
   if (task.capture.source.revision === head) return;
   const committed = new Architecture().capture(task.config.capture.source.root, head);
+  validateRetainedActivities(task, committed);
   const before = bindings(task.capture, owner, activity);
   const after = bindings(committed, owner, activity);
   if (before !== after)
@@ -69,6 +71,7 @@ function bindings(capture: Capture, owner: string, activity: string) {
   const mapping = capture.components[owner]?.activities[activity];
   if (!mapping) return;
   return JSON.stringify({
+    executor: mapping.executor,
     profile: mapping.profile ? capture.profiles[mapping.profile] : undefined,
     operations: mapping.operations.map((binding) => [
       binding,
@@ -93,9 +96,8 @@ function missingImplementation(task: HostTask, assignments: readonly Architectur
     implementationPaths.map((path) => ({ assignment: id, path })),
   );
   if (!targets.length) return [];
-  const changes = new Set(
-    gitChangedPaths(task.worktree!, task.config.capture.source.revision, 'HEAD'),
-  );
+  const baseline = task.guide?.proposal.baseline ?? task.config.capture.source.revision;
+  const changes = new Set(gitChangedPaths(task.worktree!, baseline, 'HEAD'));
   return targets.filter(({ path }) => !changes.has(path));
 }
 
@@ -109,11 +111,14 @@ export function assignmentImplementationRepair(
   const paths = missingImplementation(task, [assignment]).map(({ path }) => path);
   if (!paths.length) return;
   const reason = `Approved implementation is missing from the committed candidate: ${paths.join(', ')}. Supply the required work at the approved paths and preserve existing valid evidence.`;
+  const target = implementationRepairActivity(task.capture, milestone);
+  if (!target) throw new AgentActivityHold(reason, task.evidence.slice());
   const index = milestone.steps.findLastIndex(
-    ({ activity, inapplicable }) => activity !== 'release' && !inapplicable,
+    ({ activity, inapplicable }) =>
+      !inapplicable && (milestone.intent !== undefined || activity !== 'release'),
   );
   const step = milestone.steps[index]?.activity;
-  if (!step || step === 'release') throw new Error(reason);
+  if (!step) throw new AgentActivityHold(reason, task.evidence.slice());
   const evidence = task.store(
     'assignment-implementation.json',
     JSON.stringify({ assignment: assignment.id, paths }),
@@ -123,6 +128,16 @@ export function assignmentImplementationRepair(
     owner: milestone.owner,
     index,
     step,
-    outcome: { kind: 'repair', activity: 'implementation', reason, evidence: [evidence] },
+    outcome: { kind: 'repair', activity: target, reason, evidence: [evidence] },
   };
+}
+
+/** Rewind a new assignment to its first captured activity that can write owned implementation. */
+function implementationRepairActivity(capture: Capture, milestone: Milestone) {
+  if (milestone.intent === undefined) return 'implementation';
+  return localRepairTargets(capture, milestone, milestone.steps.length - 1).find((activity) =>
+    capture.components[milestone.owner]?.activities[activity]?.operations.some(
+      (binding) => capture.operations[operationID(binding)]?.tool === 'edit',
+    ),
+  );
 }

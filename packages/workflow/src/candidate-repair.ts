@@ -5,6 +5,10 @@ import type { CandidateCheckFailure } from '../../verification/src/index.js';
 import { activityCheckpoint, localRepairIndex } from './activity-repair.js';
 import { stopped, type TaskEvent, type TaskSession, type WorkflowServices } from './services.js';
 
+type CheckRepairEvidence = Pick<CandidateCheckFailure, 'reason' | 'evidence' | 'identity'> & {
+  checks: readonly Pick<CandidateCheckFailure['checks'][number], 'selection'>[];
+};
+
 /** Reopen only the first applicable activity implicated by trusted check scope. */
 export function candidateRepair(capture: Capture, plan: Plan, failure: CandidateCheckFailure) {
   const owner = singleCheckOwner(failure);
@@ -20,7 +24,7 @@ export function candidateRepair(capture: Capture, plan: Plan, failure: Candidate
           capture.components[owner]?.activities[activity]?.verification?.includes(id),
         ),
     );
-    if (!step || step.activity === 'review' || step.activity === 'release') continue;
+    if (!step) continue;
     if (match) return;
     const { reason, evidence, identity } = failure;
     const activation = activityCheckpoint(milestone, from, step.activity, {
@@ -36,7 +40,7 @@ export function candidateRepair(capture: Capture, plan: Plan, failure: Candidate
 }
 
 /** Bind a failed candidate gate to the original scope when Direction must sequence the repair. */
-function checkCorrectionFindings(plan: Plan, failure: CandidateCheckFailure) {
+function checkCorrectionFindings(plan: Plan, failure: CheckRepairEvidence) {
   const owners = checkOwners(failure);
   const milestones = plan.milestones.filter(({ owner }) => owners.has(owner));
   const affected = owners.has(undefined) || !milestones.length ? plan.milestones : milestones;
@@ -52,7 +56,7 @@ function checkCorrectionFindings(plan: Plan, failure: CandidateCheckFailure) {
 }
 
 /** Treat absent scope as an unresolved owner, even alongside a scoped failure. */
-function checkOwners(failure: CandidateCheckFailure) {
+function checkOwners(failure: CheckRepairEvidence) {
   return new Set(failure.checks.map(({ selection }) => selection?.owner));
 }
 
@@ -63,7 +67,7 @@ function singleCheckOwner(failure: CandidateCheckFailure) {
 }
 
 /** Give Direction the original accepted scope and exact result for a non-local failure. */
-export function directionCheckRepair(plan: Plan, failure: CandidateCheckFailure) {
+export function directionCheckRepair(plan: Plan, failure: CheckRepairEvidence) {
   return {
     ...failure,
     message: failure.reason,
@@ -106,7 +110,7 @@ function* retainedCheckSteps(capture: Capture, plan: Plan, retained: ReadonlySet
   for (const [target, milestone] of plan.milestones.entries()) {
     if (!retained.has(milestone.id)) continue;
     for (const [index, { activity, inapplicable }] of milestone.steps.entries()) {
-      if (inapplicable || activity === 'release') continue;
+      if (inapplicable || (activity === 'release' && milestone.intent === undefined)) continue;
       if (activityVerificationIDs(capture, { owner: milestone.owner, activity }).length)
         yield { target, milestone, index, activity };
     }

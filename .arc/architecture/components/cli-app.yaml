@@ -113,15 +113,18 @@ constraints:
 owns:
   - apps/cli
   - .arc/research/cli-app
+activityFlow:
+  sequence: [documentation, testing, implementation, review]
+  requested: [research]
 activities:
   research:
     role: researcher
     profile: gpt-astra
-    instructions:
-      - |
-        Investigate the CLI adapter only where the current assignment exposes an uncertain terminal or composition behavior. Read the CLI contract and the actual parser, renderer, question adapter and entry-point tests before consulting external material. Trace how a terminal argument becomes a Commands request and how one observer record becomes human output or JSONL. Establish which behavior belongs to this gateway and which belongs to Commands or Workflow; research must not become a reason to move the lifecycle into the app.
+    purpose: "Investigate the CLI adapter only where the current assignment exposes an uncertain terminal or composition behavior."
+    instructions: |-
+      Investigate the CLI adapter only where the current assignment exposes an uncertain terminal or composition behavior. Read the CLI contract and the actual parser, renderer, question adapter and entry-point tests before consulting external material. Trace how a terminal argument becomes a Commands request and how one observer record becomes human output or JSONL. Establish which behavior belongs to this gateway and which belongs to Commands or Workflow; research must not become a reason to move the lifecycle into the app.
 
-        For a platform-dependent uncertainty, describe the actual Node version, terminal conditions, signal sequence or redirected-stream configuration that matters. Distinguish a documented API guarantee from an observed subprocess result. Read existing component reports and return the complete findings, sources, applicability and unresolved questions through the supplied research response. Research itself is read-only. Do not attempt a live task, provider publication, shell operation or alternate gateway under this activity's local read capabilities. Recommend a focused subprocess scenario when it would settle a claim that a parser unit test cannot.
+      For a platform-dependent uncertainty, describe the actual Node version, terminal conditions, signal sequence or redirected-stream configuration that matters. Distinguish a documented API guarantee from an observed subprocess result. Read existing component reports and return the complete findings, sources, applicability and unresolved questions through the supplied research response. Research itself is read-only. Do not attempt a live task, provider publication, shell operation or alternate gateway under this activity's local read capabilities. Recommend a focused subprocess scenario when it would settle a claim that a parser unit test cannot.
     operations:
       - read-file
       - list-files
@@ -129,13 +132,12 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
-    instructions:
-      - |
-        Document the user-visible terminal behavior before changing its implementation. Start from the locked CLI contract and the selected milestone, preserving the distinction between delivered commands and approved but unfinished surfaces. Show the exact positional arguments, allowed general --json placements, stdout/stderr behavior, exit meanings, cancellation and resumable question behavior for the affected command. Both inspect selectors remain required; Director and Reviewer examples must resolve their actual component bindings.
+    instructions: |-
+      Document the user-visible terminal behavior before changing its implementation. Start from the locked CLI contract and the selected milestone, preserving the distinction between delivered commands and approved but unfinished surfaces. Show the exact positional arguments, allowed general --json placements, stdout/stderr behavior, exit meanings, cancellation and resumable question behavior for the affected command. Both inspect selectors remain required; Director and Reviewer examples must resolve their actual component bindings.
 
-        Explain the default rendered request as the same single input string used by activation, with source labels and named placeholders. Do not propose extra provider instruction channels or duplicate model-facing guidance in terminal templates. Describe long-running JSON output as ordered event records followed by a terminal result, without plaintext mixed into stdout. An input refusal occurs before admission and must not print a partial result.
+      Explain the default rendered request as the same single input string used by activation, with source labels and named placeholders. Do not propose extra provider instruction channels or duplicate model-facing guidance in terminal templates. Describe long-running JSON output as ordered event records followed by a terminal result, without plaintext mixed into stdout. An input refusal occurs before admission and must not print a partial result.
 
-        Keep transport examples in the app's owned documentation. Link lifecycle decisions to Commands and Workflow instead of re-authoring their policies. If the change needs a new SDK capability, request the concrete public contribution rather than implementing a private CLI-only lifecycle. Record truthful limitations and a meaningful acceptance example; do not label a deterministic renderer fixture as live execution.
+      Keep transport examples in the app's owned documentation. Link lifecycle decisions to Commands and Workflow instead of re-authoring their policies. If the change needs a new SDK capability, request the concrete public contribution rather than implementing a private CLI-only lifecycle. Record truthful limitations and a meaningful acceptance example; do not label a deterministic renderer fixture as live execution.
     operations:
       - read-file
       - list-files
@@ -144,17 +146,17 @@ activities:
       - checked-edit
       - archive-research
       - request-supplier
+      - escalate
     standards: [agent-operating-protocol]
   testing:
     role: designer
     profile: gpt-sol
-    instructions:
-      - |
-        Establish the terminal contract with class-based public scenarios that exercise the affected parser or built entry point at the level the claim requires. Cover both permitted --json placements and refusal of duplicate, misplaced, missing or extra arguments before task admission. Inspect must require component and activity, support Director and Reviewer aliases, render the exact request.input bytes with its header, and produce one JSON object in JSON mode without activating a model.
+    instructions: |-
+      Establish the terminal contract with class-based public scenarios that exercise the affected parser or built entry point at the level the claim requires. Cover both permitted --json placements and refusal of duplicate, misplaced, missing or extra arguments before task admission. Inspect must require component and activity, support Director and Reviewer aliases, render the exact request.input bytes with its header, and produce one JSON object in JSON mode without activating a model.
 
-        For streaming changes, supply distinct structured observations and assert that records arrive before the terminal result, preserve order, and keep diagnostics on stderr. Exercise a real subprocess when validating stdin, EOF, signal propagation, output flushing or exit status; a mocked renderer proves only rendering. Question fixtures must retain the full answer, including multiline input and an interruption followed by resumption. Do not let a fake terminal silently answer an approval.
+      For streaming changes, supply distinct structured observations and assert that records arrive before the terminal result, preserve order, and keep diagnostics on stderr. Exercise a real subprocess when validating stdin, EOF, signal propagation, output flushing or exit status; a mocked renderer proves only rendering. Question fixtures must retain the full answer, including multiline input and an interruption followed by resumption. Do not let a fake terminal silently answer an approval.
 
-        Use a temporary explicit project fixture and injected application services so negative cases cannot reach live GitHub or Codex. Check the production composition separately from parser isolation. A missing new command can be a legitimate behavioral red; missing compiled output, malformed fixtures or an unavailable executable are setup failures to correct. Run the mapped checks applicable to this Testing activity, retaining the observation without demanding the later implementation already pass.
+      Use a temporary explicit project fixture and injected application services so negative cases cannot reach live GitHub or Codex. Check the production composition separately from parser isolation. A missing new command can be a legitimate behavioral red; missing compiled output, malformed fixtures or an unavailable executable are setup failures to correct. Run the mapped checks applicable to this Testing activity, retaining the observation without demanding the later implementation already pass.
     operations:
       - read-file
       - list-files
@@ -168,6 +170,7 @@ activities:
       - repository-types
       - repository-build
       - owner-tests
+      - escalate
     standards:
       - readable-typescript
       - agent-operating-protocol
@@ -179,13 +182,12 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
-    instructions:
-      - |
-        Keep the Cordis app as the terminal gateway. Parse and validate input, resolve the working project, call the public Commands service, and translate the shared observer and typed result into terminal output. Reuse the same SDK operation for in-process callers and the CLI. Do not place task sequencing, architecture approval state, recovery routing, Git worktrees or provider delivery decisions in a parser branch.
+    instructions: |-
+      Keep the Cordis app as the terminal gateway. Parse and validate input, resolve the working project, call the public Commands service, and translate the shared observer and typed result into terminal output. Reuse the same SDK operation for in-process callers and the CLI. Do not place task sequencing, architecture approval state, recovery routing, Git worktrees or provider delivery decisions in a parser branch.
 
-        For inspection, preserve the existing single request string and render its contents without rewriting, clipping or selecting a different source set. For task, planning, architecture and refinement commands, stream the actual observer records as they arrive. Human and JSONL modes must describe the same execution; one mode cannot buffer until completion while claiming live progress. Preserve full question and answer delivery, valid exit status, stderr separation and cooperative signal cancellation.
+      For inspection, preserve the existing single request string and render its contents without rewriting, clipping or selecting a different source set. For task, planning, architecture and refinement commands, stream the actual observer records as they arrive. Human and JSONL modes must describe the same execution; one mode cannot buffer until completion while claiming live progress. Preserve full question and answer delivery, valid exit status, stderr separation and cooperative signal cancellation.
 
-        Make owned edits through the mapped checked-edit operation, one file per acknowledged change, and use declared owner checks for correction. If a Commands method is unavailable, identify its actual missing behavior and escalate that cross-owner contribution. Do not bypass the SDK by importing another plugin's private implementation. Finish local parser, rendering and fixture corrections within this activity, including owned tests when no earlier Testing rewind is available.
+      Make owned edits through the mapped checked-edit operation, one file per acknowledged change, and use declared owner checks for correction. If a Commands method is unavailable, identify its actual missing behavior and escalate that cross-owner contribution. Do not bypass the SDK by importing another plugin's private implementation. Finish local parser, rendering and fixture corrections within this activity, including owned tests when no earlier Testing rewind is available.
     operations:
       - read-file
       - list-files
@@ -199,6 +201,7 @@ activities:
       - repository-types
       - repository-build
       - owner-tests
+      - escalate
     standards:
       - readable-typescript
       - agent-operating-protocol
@@ -211,19 +214,19 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
-    instructions:
-      - |
-        Review the app as a user and as a transport adapter. Compare the documented examples, parser decisions, actual Commands calls, event rendering and terminal result against the CLI contract. Read the real changed code and tests; an assertion that a callback was installed is not evidence that a built subprocess streams, cancels or exits correctly. Verify inspect's two required selectors, Director/Reviewer access, unchanged request.input parity and explicit placeholders.
+    instructions: |-
+      Review the app as a user and as a transport adapter. Compare the documented examples, parser decisions, actual Commands calls, event rendering and terminal result against the CLI contract. Read the real changed code and tests; an assertion that a callback was installed is not evidence that a built subprocess streams, cancels or exits correctly. Verify inspect's two required selectors, Director/Reviewer access, unchanged request.input parity and explicit placeholders.
 
-        Look for lifecycle logic leaking into the gateway, plaintext corrupting JSONL, discarded messages or answers, false zero usage, delayed output, and success reported before the application outcome is known. Negative input must leave admission and stdout untouched. Distinguish a fixture provider demonstration from the production composition and a staging result from a main release.
+      Look for lifecycle logic leaking into the gateway, plaintext corrupting JSONL, discarded messages or answers, false zero usage, delayed output, and success reported before the application outcome is known. Negative input must leave admission and stdout untouched. Distinguish a fixture provider demonstration from the production composition and a staging result from a main release.
 
-        This activity has no edit or check-launch capability. Cite the concrete finding and select an available earlier local activity that can repair it; use Documentation for changed user semantics, Testing for an ineffective terminal assertion, or Implementation for the adapter defect. A genuine missing public capability belongs to its owner through escalation. Do not invoke Direction merely to fix a same-owner renderer or fixture. Preserve unaffected evidence and the original acceptance.
+      This activity has no edit or check-launch capability. Cite the concrete finding and select an available earlier local activity that can repair it; use Documentation for changed user semantics, Testing for an ineffective terminal assertion, or Implementation for the adapter defect. A genuine missing public capability belongs to its owner through escalation. Do not invoke Direction merely to fix a same-owner renderer or fixture. Preserve unaffected evidence and the original acceptance.
     operations:
       - read-file
       - list-files
       - ask-question
       - request-research
       - request-supplier
+      - escalate
     standards:
       - readable-typescript
       - agent-operating-protocol

@@ -47,16 +47,19 @@ export function ExecutionOutcome({
   remote?: string;
   planned: string;
 }>) {
-  const { source } = useExecution();
-  const { active, outcome, verificationProgress } = value;
+  const { source, active, execution, receipt } = useExecution();
+  const { outcome, verificationProgress } = value;
+  const exact = receipt?.execution === execution ? receipt : undefined;
+  const running = exact ? active : value.active;
+  const kind = exact?.state === 'queued' || exact?.state === 'running' ? undefined : outcome?.kind;
   return h(
     RunOutcome,
     {
-      status: outcomeStatus(active, outcome?.kind, planned, verificationProgress),
+      status: outcomeStatus(running, kind, planned, verificationProgress),
       references: h(OutcomeLinks, { value, remote }),
-      evidence: evidenceItems(source.evidence, verificationProgress, outcome?.kind),
+      evidence: evidenceItems(source.evidence, verificationProgress, kind),
     },
-    outcome?.reason && h(MarkdownView, { content: outcome.reason, message: true }),
+    kind && outcome?.reason && h(MarkdownView, { content: outcome.reason, message: true }),
     h(AgentOutcomes, { responses: value.agentResponses }),
     children,
   );

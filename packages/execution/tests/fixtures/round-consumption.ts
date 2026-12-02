@@ -17,6 +17,11 @@ import { integrate, resume } from '../../../delivery/src/index.js';
 
 const remote = 'https://github.com/example/round-consumption.git';
 const catalog = '.arc/architecture';
+const actorActivities: Readonly<Record<string, string>> = {
+  architecture: 'assessment',
+  reviewer: 'review',
+  work: 'implementation',
+};
 
 /** Own a committed generic project, local Git transport and the production service composition. */
 export class RoundConsumptionFixture {
@@ -109,7 +114,7 @@ function definitions(repository: string): Record<string, unknown> {
   return {
     [catalog + '/project.yaml']: projectDefinition(repository),
     'contracts.yaml': { contracts: [] },
-    [catalog + '/plan-template.md']: 'Use the normal five ordered activities.\n',
+    [catalog + '/plan-template.md']: 'Run the complete captured component sequence.\n',
     '.arc/goals/baseline.md':
       '---\npriority: 1\n---\nPreserve the baseline.\n\n## Success measures\nThe baseline contains durable evidence.\n',
     baseline: 'durable evidence\n',
@@ -157,6 +162,7 @@ function projectDefinition(repository: string) {
     director: { component: 'direction', activity: 'planning' },
     verifier: { component: 'reviewer', activity: 'review' },
     architect: { component: 'architecture', activity: 'assessment' },
+    planner: { component: 'planner', activity: 'planning' },
     delivery: { baseBranch: 'staging', protectedBranch: 'main', requiredGates: [] },
     checks: { acceptance: ['fixture-check'] },
   };
@@ -184,16 +190,17 @@ function operationDefinitions() {
 
 /** Describe the activity that the normal request builder resolves for each actor. */
 function actorDefinition(id: string, owns: string[]) {
-  const activity = id === 'architecture' ? 'assessment' : id === 'reviewer' ? 'review' : 'planning';
+  const activity = actorActivities[id] ?? 'planning';
   return {
     id,
     purpose: 'Assess ' + id + ' using complete retained findings',
     owns,
+    activityFlow: { sequence: id === 'work' ? [activity] : [], requested: [] },
     activities: {
       [activity]: {
         role: 'assessor',
         profile: id,
-        instructions: ['Use the real assignment and cite prior evidence.'],
+        instructions: 'Use the real assignment and cite prior evidence.',
         operations: ['read-file', 'ask-question'],
         standards: [],
       },

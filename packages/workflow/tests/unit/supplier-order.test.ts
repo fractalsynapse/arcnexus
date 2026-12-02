@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Capture } from '../../../architecture/src/index.js';
+import type { Activity, Capture } from '../../../architecture/src/index.js';
 import {
   activities,
+  bindAssignmentSequence,
   type Milestone,
   type Plan,
   type PlanActivity,
@@ -14,7 +15,7 @@ export const suite = { owner: 'workflow', level: 'unit', tags: ['regression'] } 
 const activity = {
   role: 'steward',
   profile: 'profile',
-  instructions: [],
+  instructions: '',
   operations: [],
   standards: [],
 };
@@ -195,6 +196,155 @@ test('WFL-2: an explicitly linked completed supplier is reused without redoing w
   assert.equal((await task.run()).kind, 'merged');
   assert.deepEqual(task.calls, [...beforeCorrection, 'requester/review']);
 });
+
+test('WFL-18: two owners use their full sequence and a Host gate rewinds before the next activity', async () => {
+  const task = new SupplierTask('already-complete');
+  const workflow = new Workflow(sequenceServices(task, sequenceCapture()));
+  const result = await workflow.run(
+    { directory: '.', goal: 'Verify complete flows' },
+    { progress() {}, answer: async () => 'Use the current published contract' },
+    new AbortController().signal,
+  );
+  assert.equal(result.kind, 'merged');
+  assert.deepEqual(task.calls, [
+    'owner/documentation',
+    'host/recheck',
+    'owner/documentation',
+    'host/recheck',
+    'owner/testing',
+    'direction/escalation',
+    'direction/answer',
+    'owner/testing',
+    'supplier/scope',
+    'supplier/build',
+  ]);
+});
+
+/** Reuse the ordinary verification and delivery fakes around a captured sequence. */
+function sequenceServices(task: SupplierTask, captured: Capture): WorkflowServices {
+  return {
+    ...task,
+    execution: {
+      ...task.execution,
+      admit: async () => ({
+        capture: captured,
+        goal: 'Verify complete flows',
+        record() {},
+        finish() {},
+        close() {},
+      }),
+      hostActivity: async (_session, _milestone, name) => sequenceGate(task.calls, name),
+    },
+    direction: sequenceDirection(task.calls, captured),
+    agent: {
+      execute: async (_session, { owner }, name) => sequenceActivity(task.calls, owner, name),
+    },
+  };
+}
+
+/** Route the named question through Direction, then keep the original accepted sequence. */
+function sequenceDirection(calls: string[], captured: Capture): WorkflowServices['direction'] {
+  return {
+    plan: async () => sequencePlan(captured),
+    revise: async (_session, _plan, feedback) => {
+      calls.push(`direction/${feedback.kind}`);
+      if (feedback.kind === 'escalation') {
+        assert.equal(feedback.activity, 'testing');
+        return { kind: 'question', question: feedback.question, evidence: feedback.evidence };
+      }
+      assert.equal(feedback.kind, 'answer');
+      assert.equal(feedback.answer, 'Use the current published contract');
+      return sequencePlan(captured);
+    },
+  };
+}
+
+/** Ask Direction only while a necessary decision is missing from the owned activity. */
+function sequenceActivity(calls: string[], owner: string, activityID: string): ActivityOutcome {
+  calls.push(`${owner}/${activityID}`);
+  if (owner === 'owner' && activityID === 'testing' && !calls.includes('direction/answer'))
+    return {
+      kind: 'escalation',
+      question: 'Which contract governs the assertion?',
+      reason: 'The fixture assumption was invalidated by the current public behavior',
+      criteria: ['owner'],
+      evidence: ['observed.log'],
+    };
+  return { kind: 'completed', evidence: ['Existing documentation already matches the contract'] };
+}
+
+/** Fail the first declared Host gate and accept it after the rewind. */
+function sequenceGate(calls: string[], name: string): ActivityOutcome {
+  const operation = `host/${name}`;
+  const repaired = calls.includes(operation);
+  calls.push(operation);
+  return repaired
+    ? { kind: 'completed', evidence: [] }
+    : {
+        kind: 'repair',
+        activity: 'documentation',
+        reason: 'Required check failed',
+        evidence: ['check.log'],
+      };
+}
+
+const hostCheckpoint: Activity = {
+  role: 'steward',
+  executor: 'host',
+  instructions: '',
+  operations: [],
+  standards: [],
+};
+
+/** Provide distinct model and Host sequences from the captured component specs. */
+function sequenceCapture(): Capture {
+  return {
+    ...capture,
+    components: {
+      owner: {
+        ...capture.components.owner!,
+        activityFlow: {
+          sequence: ['documentation', 'recheck', 'testing'],
+          requested: ['research'],
+        },
+        activities: {
+          documentation: activity,
+          testing: activity,
+          research: activity,
+          recheck: hostCheckpoint,
+        },
+      },
+      supplier: {
+        ...capture.components.supplier!,
+        activityFlow: { sequence: ['scope', 'build'], requested: [] },
+        activities: { scope: activity, build: activity },
+      },
+    },
+  };
+}
+
+/** Use the same assignment binding that materializes Director output. */
+function sequencePlan(captured: Capture) {
+  return {
+    kind: 'plan',
+    plan: {
+      focus: {
+        purpose: 'Deliver changes',
+        objectives: ['Review the work'],
+        constraints: ['Keep accepted work'],
+      },
+      milestones: ['owner', 'supplier'].map((owner) =>
+        bindAssignmentSequence(captured, {
+          id: owner,
+          owner,
+          intent: 'Run every captured activity',
+          dependsOn: [],
+          criteria: [{ id: owner, description: `Verify ${owner}` }],
+        }),
+      ),
+    },
+  };
+}
 
 for (const scenario of ['late', 'release-only'] as const) {
   test(`WFL-2: a ${scenario} correction blocks before review is reactivated`, async () => {

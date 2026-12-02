@@ -27,6 +27,7 @@ export interface TaskInput {
   directory: string;
   goal: string;
   scope?: string;
+  priority?: 'production-outage';
   standing?: boolean;
   goalRecord?: string;
   contributor?: { pr: string; head: string; principal: string };
@@ -34,6 +35,7 @@ export interface TaskInput {
   documentationDirectories?: string[];
   guideDraft?: import('../../planner/src/guide-draft.js').GuideDraft;
   architecture?: boolean;
+  productionObservation?: true;
   continuation?: import('../../coordination/src/architecture-continuation.js').ArchitectureContinuation;
   guide?: string;
   inbox?: { owner: string; question: string };
@@ -43,6 +45,12 @@ export interface Observation {
   phase: 'planning' | 'activity' | 'verification' | 'delivery' | 'question';
   message: string;
   evidence?: readonly string[];
+}
+
+export interface StagingCorrection {
+  failure: string;
+  tree: string;
+  diagnosis: string;
 }
 
 export interface TaskQuestion {
@@ -92,10 +100,17 @@ export interface CompletedRefinementRound {
 
 export type TaskEvent =
   | Observation
+  | { taskPriority: NonNullable<TaskInput['priority']> }
   | { invocation: { startedAt: string } }
   | { refinement: RefinementProgress }
   | { completedRound: CompletedRefinementRound }
-  | { plan: Plan; supplier?: SupplierLink; stagingRepair?: string; candidateCheckRepair?: string }
+  | {
+      plan: Plan;
+      supplier?: SupplierLink;
+      stagingRepair?: string;
+      candidateCheckRepair?: string;
+      stagingCorrection?: StagingCorrection;
+    }
   | {
       position: { completed: number; activities: Readonly<Record<string, number>> };
       repair?: ActivityRepair;
@@ -170,16 +185,17 @@ export function interruptedRun(error: unknown, signal: AbortSignal, evidence?: r
 }
 
 export type ActivityOutcome =
-  | { kind: 'completed'; evidence: readonly string[]; answer?: string }
+  | { kind: 'completed'; evidence: readonly string[]; answer?: string; summary?: string }
   | {
       kind: 'repair';
-      activity: Exclude<PlanActivity, 'release' | 'review'>;
+      activity: PlanActivity;
       reason: string;
       evidence: readonly string[];
       input?: string;
       failedCheck?: StewardCheckFailure;
     }
   | Omit<Extract<Feedback, { kind: 'supplier' }>, 'requester'>
+  | Omit<Extract<Feedback, { kind: 'escalation' }>, 'requester'>
   | Extract<DirectionResult, { kind: 'question' }>
   | {
       kind: 'blocked';
@@ -211,7 +227,7 @@ export interface ActivityCheckpoint {
   milestone: string;
   owner: string;
   index: number;
-  step: Exclude<PlanActivity, 'release'>;
+  step: PlanActivity;
   outcome: ActivityOutcome;
 }
 
@@ -260,6 +276,11 @@ export interface WorkflowServices {
       observed: string,
       signal: AbortSignal,
     ): Promise<void>;
+    prepareStagingCorrection?(
+      session: TaskSession,
+      landing: string,
+      signal: AbortSignal,
+    ): Promise<void>;
     prepareReadOnly?(session: TaskSession, signal: AbortSignal): void;
     validateAssignments?(session: TaskSession, plan: Plan): void;
     completeAssignment?(session: TaskSession, milestone: Milestone): ActivityCheckpoint | undefined;
@@ -267,9 +288,15 @@ export interface WorkflowServices {
     recheckCompleted?(
       session: TaskSession,
       milestone: Milestone,
-      activity: Exclude<PlanActivity, 'release'>,
+      activity: PlanActivity,
       signal: AbortSignal,
     ): Promise<Extract<ActivityOutcome, { kind: 'repair' | 'blocked' }> | undefined>;
+    hostActivity?(
+      session: TaskSession,
+      milestone: Milestone,
+      activity: PlanActivity,
+      signal: AbortSignal,
+    ): Promise<ActivityOutcome>;
     checkpoint?(
       session: TaskSession,
       activity: ActivityCheckpoint,
@@ -321,7 +348,7 @@ export interface WorkflowServices {
     execute(
       session: TaskSession,
       milestone: Milestone,
-      activity: Exclude<PlanActivity, 'release'>,
+      activity: PlanActivity,
       signal: AbortSignal,
     ): Promise<ActivityOutcome>;
   };

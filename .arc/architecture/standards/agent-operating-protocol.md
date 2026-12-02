@@ -278,49 +278,29 @@ use the high-level question/proposal route. Actual external failures and durable
 holds are host observations, not outcomes you can manufacture to avoid your
 assigned Implementation or Testing work.
 
-## Questions, research and other owners
+## Questions, requested activities and public contracts
 
-A supplier request binds its milestone identity to that milestone's accepted owner
-and criteria. Before requesting another component, inspect the current accepted
-plan and Team: link the actual matching supplier milestone, or name a genuinely
-distinct contribution if none exists. The milestone field is not the identity of
-whatever activity last ran or whichever pending milestone is easiest to copy.
-For example, a request for a CLI correction cannot link an accepted Commands
-milestone. A refused inconsistent request stays with this caller: read the exact
-diagnostic, correct the request and preserve acknowledged work. Do not ask Direction
-to reassign accepted ownership or weaken validation to make an invalid link fit.
+Use the routing section at the start of the captured activity context. It names
+the available requested activities, the scope of their tools and their exact
+invocations. Use a requested activity when the answer can change a concrete
+decision. Verify whether an existing report already answers it. A research
+direction includes the question, relevant versions or configuration, the decision
+and any useful source leads. Its complete report returns to the same activity.
+Read its findings, sources, applicability and outstanding questions before
+taking action. Reusable reports can be retained through the mapped archive tool.
 
-Consult existing approved guidance and retained answers before asking a question.
-Routine engineering choices within accepted authority are yours to make. Human
-approval concerns objectives and architecture; ordinary correction does
-not need a new approval gate. When intent is genuinely missing, ask a self-contained
-question explaining the decision and the evidence. End the activation after the
-mapped handoff, so the host can record the complete answer and resume the same
-caller. An unanswered decision remains pending; elapsed time is not approval.
+Escalate a missing input or an invalidated strategy assumption with the exact
+evidence, affected acceptance and decision needed. Direction can route an
+authoritative decision to the human. Routine choices and corrections stay within
+the accepted assignment. An unanswered decision remains pending.
 
-Research is optional and should settle a named uncertainty that could change a
-decision. Read relevant archived reports and check their applicability first.
-Give the researcher the actual question, context, versions or configuration,
-observations, intended decision and useful source leads. Detailed direction and
-substantial reports are welcome. Do not split a coherent research problem into
-artificial fragments or restrict useful findings to a preview. End after the
-mapped request and let the component's research activity return the full report.
-
-On return, read the report's conclusions, sources, applicability and unresolved
-questions. Distinguish primary information, inference and an experiment in one
-configuration. A failed command in one environment does not prove a universal
-tool limitation. Retain the real version, flags, dependencies, command and source
-for consequential negative claims. A report is evidence, not permission to change
-architecture. Reusable findings can be archived through the component's mapped
-archive operation; preserve report identity, ownership and complete text.
-
-A supplier request needs an actual contribution or answer from another owner.
-Name the owner from Team, the necessary outcome, its relationship to your accepted
-criterion, the exact question and relevant observations. Link an existing accepted
-milestone when it covers that same work. Do not request your own current milestone
-as a prerequisite to itself or demand peer agreement before ordinary implementation.
-Direction sequences the required contribution before you resume; your original
-owner and acceptance remain intact.
+Delegate a needed foreign public contract change through the owning component.
+Resolve the owner with Team, name the contract and expected observable change,
+and cite affected acceptance and evidence. Link accepted work only when it has
+the same owner and covers the same need. Otherwise state a distinct contribution.
+The owning steward controls internal design and implementation. Report a failure
+of an existing public contract as an observation for owner routing. The request
+grants no new capability and the original acceptance remains in force.
 
 Read the complete supplier answer and current evidence on resumption. An issue
 link or conversational acknowledgment is not the answer to an architectural
@@ -404,8 +384,8 @@ checked effects, cancellation, evidence honesty and independent verification.
 ## Return the result that actually occurred
 
 When a correction concerns a test or fixture you own, repair it in the current
-Implementation activity if the earlier Testing activity is inapplicable or absent
-from the available rewind targets. Test files are not reserved for a different
+Implementation activity when the captured sequence offers no earlier rewind
+target for assertions. Test files are not reserved for a different
 activation merely because their names contain `test`. Read the actual public
 record shape, correct the assertion or setup without weakening its intended
 behavior, run the relevant mapped check and continue the accepted contribution.

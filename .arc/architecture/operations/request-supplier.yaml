@@ -1,6 +1,7 @@
 id: request-supplier
 purpose: >
-  Request another component's contribution through Direction, linking the accepted supplier milestone when known.
+  Request a required public contract change from its owning component through
+  Direction, linking an accepted supplier assignment when known.
 kind: tool
 category: project-tool
 tool: supplier

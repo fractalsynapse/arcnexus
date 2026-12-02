@@ -42,14 +42,14 @@ function parseStandard(content: string) {
   return definition.errors.length ? undefined : definition.get('document');
 }
 
-/** Select only a unique owner with a captured documentation activity and matching registry ownership. */
+/** Select only a unique owner whose captured sequence permits protected documentation work. */
 export function standardDocumentOwner(capture: Capture, path: string) {
   const ownership = team.ownerFor(Object.values(capture.components), path);
   if (ownership.kind !== 'owned') return;
   const { id } = ownership.owner;
   try {
     assertArchitectureOwner(capture, id, path);
-    const selection = resolveActivity(capture, stewardSelection(id));
+    const selection = resolveActivity(capture, stewardSelection(id, capture));
     if (selection.component.id === id && selection.actor === 'steward') return id;
   } catch {
     return undefined;

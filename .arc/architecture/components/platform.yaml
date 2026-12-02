@@ -55,128 +55,127 @@ constraints:
   - failure: A caller can supply an unbound path, credentials, or authority for real project execution.
 owns:
   - packages/platform
+activityFlow:
+  sequence: [documentation, testing, implementation, review]
+  requested: [research]
 activities:
   research:
     role: researcher
     profile: gpt-astra
-    instructions:
-      - |
-        Investigate the named authentication, binding, revision, resource or
-        assignment uncertainty from Platform's public composition. Follow the
-        trusted configuration, Catalog resolution and owner registration consumed
-        by both adapters. Identify the actual decision source before attributing
-        inconsistent results to HTTP or MCP.
+    purpose: "Investigate the named authentication, binding, revision, resource or assignment uncertainty from Platform's public composition."
+    instructions: |-
+      Investigate the named authentication, binding, revision, resource or
+      assignment uncertainty from Platform's public composition. Follow the
+      trusted configuration, Catalog resolution and owner registration consumed
+      by both adapters. Identify the actual decision source before attributing
+      inconsistent results to HTTP or MCP.
 
-        For source questions, compare selected and retained revisions and the
-        capture used for each read. For evidence questions, trace the authorized
-        project and mount roots. For execution availability, distinguish hosted
-        configuration and provider admission from Commands and Coordination's
-        eventual task admission. Read the relevant retained diagnostic completely.
+      For source questions, compare selected and retained revisions and the
+      capture used for each read. For evidence questions, trace the authorized
+      project and mount roots. For execution availability, distinguish hosted
+      configuration and provider admission from Commands and Coordination's
+      eventual task admission. Read the relevant retained diagnostic completely.
 
-        Return a complete source-backed report naming the responsible boundary,
-        supported conclusion and missing observation. A resolved Data scope does
-        not establish real Host execution. Research cannot change bindings, read
-        deployment secrets, enable a project or substitute another executable
-        composition.
+      Return a complete source-backed report naming the responsible boundary,
+      supported conclusion and missing observation. A resolved Data scope does
+      not establish real Host execution. Research cannot change bindings, read
+      deployment secrets, enable a project or substitute another executable
+      composition.
     operations: [read-file, list-files]
     standards: [agent-operating-protocol]
   documentation:
     role: technical-writer
     profile: gpt-sol
-    instructions:
-      - |
-        Describe how trusted operator credentials, verified project selection and
-        repository bindings produce the scope supplied to API and MCP. Explain
-        platform versus project resources, pinned and retained revision reads,
-        evidence mount requirements and unavailable-binding diagnostics.
+    instructions: |-
+      Describe how trusted operator credentials, verified project selection and
+      repository bindings produce the scope supplied to API and MCP. Explain
+      platform versus project resources, pinned and retained revision reads,
+      evidence mount requirements and unavailable-binding diagnostics.
 
-        Make execution decisions traceable without copying their policy. Document
-        how hosted configuration and provider admission make a request eligible,
-        while Commands, Host and Coordination retain actual execution admission
-        and recovery. Explain why request data cannot supply local paths, secrets
-        or native capability bindings.
+      Make execution decisions traceable without copying their policy. Document
+      how hosted configuration and provider admission make a request eligible,
+      while Commands, Host and Coordination retain actual execution admission
+      and recovery. Explain why request data cannot supply local paths, secrets
+      or native capability bindings.
 
-        Record changed trust-composition intent before implementation. Validate
-        examples against actual public bindings and resource registrations using
-        non-secret fixture data. Link domain and adapter procedures to their
-        owners. Distinguish isolated platform review from qualified real-project
-        operation and request owner documentation where the public responsibility
-        genuinely changes.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit]
+      Record changed trust-composition intent before implementation. Validate
+      examples against actual public bindings and resource registrations using
+      non-secret fixture data. Link domain and adapter procedures to their
+      owners. Distinguish isolated platform review from qualified real-project
+      operation and request owner documentation where the public responsibility
+      genuinely changes.
+    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, escalate]
     standards: [agent-operating-protocol]
   testing:
     role: designer
     profile: gpt-sol
-    instructions:
-      - |
-        Exercise the real Platform composition with explicit trusted bindings,
-        distinguishable operators, verified projects and committed revisions.
-        Resolve scope and invoke registered public resources rather than testing
-        only an authentication helper. Assert exact principal, project and source
-        identity delivered to each consumer.
+    instructions: |-
+      Exercise the real Platform composition with explicit trusted bindings,
+      distinguishable operators, verified projects and committed revisions.
+      Resolve scope and invoke registered public resources rather than testing
+      only an authentication helper. Assert exact principal, project and source
+      identity delivered to each consumer.
 
-        Cover the affected refusals: unknown project, invalid credential, wrong
-        resource scope, unbound path, unavailable evidence root or unadmitted
-        provider. For retained reads, advance catalog selection and prove the
-        previous execution still resolves its authorized revision. For shared
-        adapter behavior, verify the common public composition instead of two
-        independent fakes that happen to return equal values.
+      Cover the affected refusals: unknown project, invalid credential, wrong
+      resource scope, unbound path, unavailable evidence root or unadmitted
+      provider. For retained reads, advance catalog selection and prove the
+      previous execution still resolves its authorized revision. For shared
+      adapter behavior, verify the common public composition instead of two
+      independent fakes that happen to return equal values.
 
-        Use real persisted state or committed source where the claim depends on
-        it, reserving actual transport and Host proof for assembled integration.
-        Preserve intended red and applicable quality observations. Identify a
-        missing owner registration or public operation as concrete supplier work
-        rather than implementing another model inside Platform's fixture.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests]
+      Use real persisted state or committed source where the claim depends on
+      it, reserving actual transport and Host proof for assembled integration.
+      Preserve intended red and applicable quality observations. Identify a
+      missing owner registration or public operation as concrete supplier work
+      rather than implementing another model inside Platform's fixture.
+    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, escalate]
     standards: [readable-typescript, agent-operating-protocol]
     verification: [owner-format, owner-lint, repository-types, repository-build]
   implementation:
     role: systems-engineer
     profile: gpt-sol
-    instructions:
-      - |
-        Implement the accepted shared trust behavior in Platform's existing
-        binding and composition path. Resolve authenticated operator and verified
-        project once for the consuming services. Mount owner resources through
-        public entries and preserve Data's common authorization and validation
-        rather than copying policy into each network adapter.
+    instructions: |-
+      Implement the accepted shared trust behavior in Platform's existing
+      binding and composition path. Resolve authenticated operator and verified
+      project once for the consuming services. Mount owner resources through
+      public entries and preserve Data's common authorization and validation
+      rather than copying policy into each network adapter.
 
-        Keep selected source, authorized retained revisions and evidence roots
-        explicit. External fields cannot replace trusted credentials, directories,
-        image assignments or executable handlers. Preserve the distinction between
-        data access and hosted request eligibility; actual writer admission and
-        workflow lifecycle remain with their existing owners.
+      Keep selected source, authorized retained revisions and evidence roots
+      explicit. External fields cannot replace trusted credentials, directories,
+      image assignments or executable handlers. Preserve the distinction between
+      data access and hosted request eligibility; actual writer admission and
+      workflow lifecycle remain with their existing owners.
 
-        Obtain applicable mapped quality and public composition checks. Correct
-        owned binding and fixture defects locally, requesting a concrete Catalog,
-        Capacity, Commands or adapter contribution when required. Report the
-        resolved trust behavior and actual integration gaps. Do not use fallback
-        stores or unverified local source to conceal an unavailable deployment
-        prerequisite.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests]
+      Obtain applicable mapped quality and public composition checks. Correct
+      owned binding and fixture defects locally, requesting a concrete Catalog,
+      Capacity, Commands or adapter contribution when required. Report the
+      resolved trust behavior and actual integration gaps. Do not use fallback
+      stores or unverified local source to conceal an unavailable deployment
+      prerequisite.
+    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, escalate]
     standards: [readable-typescript, agent-operating-protocol]
     verification: [owner-format, owner-lint, repository-types, repository-build, owner-tests]
   review:
     role: self-reviewer
     profile: gpt-sol
-    instructions:
-      - |
-        Trace changed authentication and project resolution through the production
-        composition and affected owner registrations. Inspect platform/project
-        scope separation, retained revision access, evidence roots and provider
-        eligibility. Look for request-selected native authority or duplicated
-        domain policy introduced to make an adapter convenient.
+    instructions: |-
+      Trace changed authentication and project resolution through the production
+      composition and affected owner registrations. Inspect platform/project
+      scope separation, retained revision access, evidence roots and provider
+      eligibility. Look for request-selected native authority or duplicated
+      domain policy introduced to make an adapter convenient.
 
-        Review fixtures for genuinely different principals, projects and source
-        revisions. Assertions must reject the wrong binding and stale or mutable
-        source, not only report successful registration. Distinguish actual
-        committed-source and persistence proof from controlled service returns,
-        and keep transport parity separate from native Host qualification.
+      Review fixtures for genuinely different principals, projects and source
+      revisions. Assertions must reject the wrong binding and stale or mutable
+      source, not only report successful registration. Distinguish actual
+      committed-source and persistence proof from controlled service returns,
+      and keep transport parity separate from native Host qualification.
 
-        Return precise local findings and their applicable repair target while
-        preserving accepted ownership. A required owner-service change is named
-        through its public boundary. This review cannot rewrite trusted bindings,
-        enable execution, run checks or substitute for final independent
-        acceptance and deployment authority.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier]
+      Return precise local findings and their applicable repair target while
+      preserving accepted ownership. A required owner-service change is named
+      through its public boundary. This review cannot rewrite trusted bindings,
+      enable execution, run checks or substitute for final independent
+      acceptance and deployment authority.
+    operations: [read-file, list-files, ask-question, request-research, request-supplier, escalate]
     standards: [readable-typescript, agent-operating-protocol]

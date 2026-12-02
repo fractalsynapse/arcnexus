@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import {
   workflowAnswer,
   workflowReceipt,
+  workflowRetry,
   workflowSelection,
   workflowSubmission,
   type WorkflowRequest,
@@ -24,10 +25,14 @@ function command(verb: string, args: string[]) {
     return { path: '', method: 'POST', body };
   }
   if (verb === 'receipts' && !args.length) return { path: '', method: 'GET' };
-  if (args.length === 1 && ['receipt', 'cancel', 'retry'].includes(verb)) {
+  if (args.length === 1 && ['receipt', 'cancel'].includes(verb)) {
     const { id } = workflowSelection.parse({ id: receipt });
     const read = verb === 'receipt';
     return { path: '/' + id + (read ? '' : '/' + verb), method: read ? 'GET' : 'POST' };
+  }
+  if (verb === 'retry' && receipt && args.length <= 2) {
+    const { id, version } = workflowRetry.parse({ id: receipt, version: gate });
+    return { path: '/' + id + '/retry', method: 'POST', body: version ? { version } : undefined };
   }
   if (verb === 'answer' && args.length === 2) {
     const { id, ...body } = workflowAnswer.parse({
@@ -38,7 +43,7 @@ function command(verb: string, args: string[]) {
     return { path: '/' + id + '/answer', method: 'POST', body };
   }
   throw new Error(
-    'Use platform submit <request.json>, receipts, receipt <id>, follow <id>, timeline <execution> [cursor], cancel <id>, retry <id>, or answer <id> <gate> (answer via stdin)',
+    'Use platform submit <request.json>, receipts, receipt <id>, follow <id>, timeline <execution> [cursor], cancel <id>, retry <id> [version], or answer <id> <gate> (answer via stdin)',
   );
 }
 
@@ -61,6 +66,7 @@ function printReceipt(receipt: Receipt, json: boolean, live = false) {
   else {
     console.log(receipt.id + ' · ' + receipt.state);
     if (receipt.execution) console.log('Execution ' + receipt.execution);
+    if (receipt.retryable) console.log('Retry available');
     if (receipt.state === 'waiting' && receipt.gate)
       console.log(
         humanQuestionPrompt(receipt.gate.question, receipt.gate.details) +

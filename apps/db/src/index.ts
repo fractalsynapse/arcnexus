@@ -10,6 +10,7 @@ import {
   coordinationMigration,
   exclusiveStagingMigration,
   goalStagingMigration,
+  landedStagingMigration,
   contributorReceiptMigration,
   importSqliteJournal,
   cutoverSqliteJournal,
@@ -51,6 +52,7 @@ const modelMigrations = [
   exclusiveStagingMigration,
   contributorReceiptMigration,
   goalStagingMigration,
+  landedStagingMigration,
 ];
 
 /** Refuse runtime schema mismatches before admitting requests. */

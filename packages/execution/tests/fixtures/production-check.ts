@@ -27,7 +27,7 @@ export class ProductionCheckFixture extends RoundConsumptionFixture {
       profile: 'work',
       operations: ['fixture-check', 'failing-check'],
       standards: [],
-      instructions: ['Exercise captured native commands'],
+      instructions: 'Exercise captured native commands',
     };
     writeFileSync(path, stringify(work));
     const profilePath = join(this.root, catalog, 'execution-profiles/work.yaml');

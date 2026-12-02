@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { activities } from '../../../direction/src/index.js';
+import type { Capture } from '../../../architecture/src/index.js';
+import { bindAssignmentSequence } from '../../../direction/src/index.js';
 import { hostTask } from '../../../execution/src/index.js';
 import type { TaskSession, WorkflowServices } from '../../src/index.js';
 import { RefinementPlanner } from './refinement-planner.js';
@@ -23,9 +24,10 @@ export class RefinementSupplier {
     services.architecture!.propose = async (session) => this.assess(session, planner);
     const planGoal = services.direction.plan;
     services.direction.plan = async (session, signal, standing) => {
-      if (!hostTask(session).inbox) return planGoal(session, signal, standing);
-      this.childTasks.add(hostTask(session).taskID);
-      return supplierPlan();
+      const task = hostTask(session);
+      if (!task.inbox) return planGoal(session, signal, standing);
+      this.childTasks.add(task.taskID);
+      return supplierPlan(task.capture);
     };
     services.agent.execute = (session, _milestone, _activity, signal) =>
       this.answer(session, signal);
@@ -75,7 +77,7 @@ export class RefinementSupplier {
 }
 
 /** Supply a valid Director plan for the accountable supplier's read-only answer. */
-function supplierPlan() {
+function supplierPlan(capture: Capture) {
   return {
     kind: 'plan',
     plan: {
@@ -85,31 +87,14 @@ function supplierPlan() {
         constraints: ['Read only'],
       },
       milestones: [
-        {
+        bindAssignmentSequence(capture, {
           id: 'answer',
           owner: 'supplier',
+          intent: 'Return the full finding and answer',
           criteria: [{ id: 'answer', description: 'Complete answer' }],
-          steps: supplierSteps(),
-        },
+          dependsOn: [],
+        }),
       ],
     },
   };
-}
-
-/** Keep every engineering step explicit for the read-only supplier activity. */
-function supplierSteps() {
-  return activities.map((activity) => ({
-    activity,
-    ...(activity === 'implementation'
-      ? {
-          checklist: [
-            {
-              id: 'answer',
-              criteria: ['answer'],
-              expected: 'Return the full finding and answer',
-            },
-          ],
-        }
-      : { checklist: [], inapplicable: 'Read-only answer fixture' }),
-  }));
 }

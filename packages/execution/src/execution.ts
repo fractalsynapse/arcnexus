@@ -1,9 +1,14 @@
 import type { RuntimeImage } from '../../foundation/src/runtime-image.js';
 import type { GitHubCredential, WorkCheckpointPublisher } from '../../collaboration/src/index.js';
-import type { Architecture } from '../../architecture/src/index.js';
+import { validateActivityFlows, type Architecture } from '../../architecture/src/index.js';
 import type { Coordination } from '../../coordination/src/index.js';
 import type { Candidate } from '../../verification/src/index.js';
-import type { Milestone, Plan, PlanActivity } from '../../direction/src/index.js';
+import {
+  assignmentPlanning,
+  type Milestone,
+  type Plan,
+  type PlanActivity,
+} from '../../direction/src/index.js';
 import type {
   ActivityCheckpoint,
   TaskInput,
@@ -16,6 +21,7 @@ import { candidateDiff, git } from './git.js';
 import {
   goalRound,
   observeGoal,
+  observeStaging,
   recordAdmission,
   stagingCapture,
   requireCapturedGoal,
@@ -25,14 +31,30 @@ import { preflight, type HostConfig } from './host-config.js';
 import { ownerEvidenceDigest } from './review-observations.js';
 import { HostTask, hostTask } from './index.js';
 import { requireActivityVerification } from './steward-check.js';
-import { recheckStewardActivity } from './steward.js';
+import { recheckStewardActivity, verifyHostActivity } from './steward.js';
 import { refreshArchitecture } from './architecture-edits.js';
 
 import {
   refreshPreparedStaging,
   restorePreparedStaging,
+  prepareLandedRepair,
   verifyPreparedStaging,
 } from './staging-preparation.js';
+
+/** Reobserve pre-publication approvals even when the Host checkout is already pinned. */
+function verifyContinuation(
+  continuation: TaskInput['continuation'],
+  capture: HostConfig['capture'],
+  pinned: boolean,
+) {
+  if (!continuation) return;
+  const { baseline, reconcileStaging } = continuation;
+  if (
+    capture.source.revision !== baseline ||
+    (pinned && !reconcileStaging && observeStaging(capture).revision !== baseline)
+  )
+    throw new Error('Staging has changed since approval. Start a new Architect run.');
+}
 
 /** Admit a clean project at its verified staging head before creating state. */
 export class Execution {
@@ -64,30 +86,43 @@ export class Execution {
   /** Claim a child from its verified project writer or admit one foreground invocation. */
   private claim(config: HostConfig, input: TaskInput, parent?: TaskSession) {
     const ancestor = parent && hostTask(parent);
+    if (input.priority && !ancestor)
+      return invalid('Production outage priority requires a trusted parent task');
     if (ancestor && !this.coordination.owns(config.capture.source.remote, ancestor.journal))
       return invalid('The parent writer belongs to a different project store');
+    const missingFlow = !assignmentPlanning(config.capture) && isEngineeringAssignment(input);
+    const journal = this.claimJournal(config, input, config.fresh && !missingFlow, ancestor);
+    if (!journal)
+      return invalid(
+        missingFlow
+          ? 'New assignments require explicit component activity flows. Update the project catalog first.'
+          : `Task admission requires the current verified ${config.base} head`,
+      );
+    if ('activeGoal' in journal)
+      return invalid(`Active goal: ${journal.activeGoal} (run ${journal.run})`);
+    if (config.runtime) journal.record({ hostRuntime: config.runtime });
+    if (input.priority) journal.record({ taskPriority: input.priority });
+    recordAdmission(journal, config, input);
+    return new HostTask(config, input.goal, journal, ancestor, input.inbox);
+  }
+
+  /** Reuse the journal's retained-only claim for engineering work in the old format. */
+  private claimJournal(config: HostConfig, input: TaskInput, fresh: boolean, ancestor?: HostTask) {
     const scope =
-      input.planning === 'exploration' && !parent
+      input.planning === 'exploration' && !ancestor
         ? `plan:exploration:${config.capture.source.revision}`
         : input.scope;
-    const journal = ancestor
-      ? ancestor.journal.child(input.goal, scope ?? input.goal, config.fresh)
+    return ancestor
+      ? ancestor.journal.child(input.goal, scope ?? input.goal, fresh)
       : this.coordination.admit(
           config.capture.source.remote,
           input.goal,
-          config.fresh,
+          fresh,
           this.receiptScope(scope, input.continuation),
           Boolean(
             input.architecture || input.scope === 'refine' || input.planning === 'recommendation',
           ),
         );
-    if (!journal)
-      return invalid(`Task admission requires the current verified ${config.base} head`);
-    if ('activeGoal' in journal)
-      return invalid(`Active goal: ${journal.activeGoal} (run ${journal.run})`);
-    if (config.runtime) journal.record({ hostRuntime: config.runtime });
-    recordAdmission(journal, config, input);
-    return new HostTask(config, input.goal, journal, ancestor, input.inbox);
   }
 
   /** Retain the logical root identity when an authorized retry uses a new transport receipt. */
@@ -102,15 +137,21 @@ export class Execution {
   private configuration(input: TaskInput, parent?: TaskSession) {
     const capture = this.architecture.capture(input.directory);
     const fresh = Boolean(
-      parent || input.standing || input.planning || input.architecture || input.scope === 'refine',
+      parent ||
+      input.standing ||
+      input.planning ||
+      input.architecture ||
+      input.productionObservation ||
+      input.scope === 'refine',
     );
+    const refresh = fresh && (parent || !this.coordination.exclusiveReceipt);
     const selected =
-      fresh && (parent || !this.coordination.exclusiveReceipt)
+      refresh && !input.continuation?.reconcileStaging
         ? stagingCapture(this.architecture, capture)
         : capture;
     requireCapturedGoal(selected, input);
-    if (input.continuation && selected.source.revision !== input.continuation.baseline)
-      throw new Error('Staging has changed since approval. Start a new Architect run.');
+    if (assignmentPlanning(selected)) validateActivityFlows(selected);
+    verifyContinuation(input.continuation, selected, !refresh);
     return {
       ...preflight(selected, this.storage, fresh, this.coordination.independentHosted),
       documentationDirectories: input.documentationDirectories,
@@ -159,6 +200,11 @@ export class Execution {
     );
   }
 
+  /** Continue an observed landing failure on current, descendant staging. */
+  prepareStagingCorrection(session: TaskSession, landing: string, signal: AbortSignal) {
+    return prepareLandedRepair(hostTask(session), this.architecture, landing, signal);
+  }
+
   /** Read a supplier answer without establishing a delivery issue or writable issue branch. */
   prepareReadOnly(session: TaskSession, signal: AbortSignal) {
     const task = hostTask(session);
@@ -179,10 +225,20 @@ export class Execution {
   recheckCompleted(
     session: TaskSession,
     milestone: Milestone,
-    activity: Exclude<PlanActivity, 'release'>,
+    activity: PlanActivity,
     signal: AbortSignal,
   ) {
     return recheckStewardActivity(hostTask(session), milestone, activity, signal);
+  }
+
+  /** Execute a milestone's declared Host checkpoint in its scoped verification gate. */
+  hostActivity(
+    session: TaskSession,
+    milestone: Milestone,
+    activity: PlanActivity,
+    signal: AbortSignal,
+  ) {
+    return verifyHostActivity(hostTask(session), milestone, activity, signal);
   }
 
   /** Publish checked bytes and record the cursor for the just-completed activation. */
@@ -226,6 +282,17 @@ export class Execution {
       ownerEvidenceDigest: ownerEvidenceDigest(task.ownerReviewChecks(), candidate.digest),
     };
   }
+}
+
+/** Apply the sequence admission rule to engineering work, including Architect assignments. */
+function isEngineeringAssignment(input: TaskInput) {
+  return (
+    !input.planning &&
+    !input.architecture &&
+    !input.productionObservation &&
+    !input.inbox &&
+    input.scope !== 'refine'
+  );
 }
 
 /** Map unavailable project input to an SDK error without admitting a run. */
