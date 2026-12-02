@@ -240,7 +240,7 @@ test('Architect supplier handoff preserves the request without claiming required
 
 test('EX-27: a required Host checkpoint does not advance on a skipped operation', async (t) => {
   const { task } = new VerificationScenario(t, 'not-applicable');
-  task.capture.components.owner!.activities.checkpoint = {
+  task.capture.components.owner!.activities.review = {
     role: 'steward',
     instructions: '',
     executor: 'host',
@@ -249,13 +249,14 @@ test('EX-27: a required Host checkpoint does not advance on a skipped operation'
     standards: [],
   };
   const assigned = { ...milestone, intent: 'Finish required verification', dependsOn: [] };
-  await assert.rejects(
-    verifyHostActivity(task, assigned, 'checkpoint', new AbortController().signal),
-    (error: unknown) =>
-      error instanceof AgentActivityHold &&
-      error.message.includes('not-applicable') &&
-      error.evidence.length > 0,
-  );
+  for (const retained of [assigned, milestone])
+    await assert.rejects(
+      verifyHostActivity(task, retained, 'review', new AbortController().signal),
+      (error: unknown) =>
+        error instanceof AgentActivityHold &&
+        error.message.includes('not-applicable') &&
+        error.evidence.length > 0,
+    );
 });
 
 /** Expose writing only in Implementation, and apply the same declared check after it. */

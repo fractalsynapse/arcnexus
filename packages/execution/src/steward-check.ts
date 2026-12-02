@@ -289,19 +289,22 @@ export function verifyAssignmentActivity(
   scope: StewardScope,
   signal: AbortSignal,
 ) {
-  if (milestone.intent === undefined) return verifyActivity(task, scope, signal);
   const host =
     task.capture.components[scope.owner]?.activities[scope.activity]?.executor === 'host';
-  return verifyActivity(task, scope, signal, host ? 'required' : 'captured-applicability');
+  if (host) return verifyActivity(task, scope, signal, 'required');
+  const requirement = milestone.intent === undefined ? undefined : 'captured-applicability';
+  return verifyActivity(task, scope, signal, requirement);
 }
 
 /** Choose an earlier editable position when a read-only activity detects a defect. */
 export function repairCheckTarget(capture: Capture, milestone: Milestone, activity: string) {
-  const from = milestone.steps.findIndex((step) => step.activity === activity);
-  if (milestone.intent === undefined) return activity === 'review' ? 'implementation' : activity;
   const { components, operations } = capture;
+  const mappings = components[milestone.owner]?.activities;
+  if (milestone.intent === undefined && mappings?.[activity]?.executor !== 'host')
+    return activity === 'review' ? 'implementation' : activity;
+  const from = milestone.steps.findIndex((step) => step.activity === activity);
   return localRepairTargets(capture, milestone, from).findLast((name) =>
-    components[milestone.owner]?.activities[name]?.operations.some(
+    mappings?.[name]?.operations.some(
       (binding) => operations[operationID(binding)]?.tool === 'edit',
     ),
   );
