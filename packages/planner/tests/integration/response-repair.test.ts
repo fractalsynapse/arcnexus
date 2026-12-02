@@ -6,6 +6,7 @@ import test, { type TestContext } from 'node:test';
 import { AgentActivityHold, InvalidAgentResponse, type Agent } from '../../../agent/src/index.js';
 import type { Capture, TaskContext } from '../../../architecture/src/index.js';
 import { Coordination } from '../../../coordination/src/index.js';
+import { validatePlan } from '../../../direction/src/index.js';
 import { HostTask } from '../../../execution/src/index.js';
 import { Planner } from '../../src/index.js';
 
@@ -87,8 +88,16 @@ test('the Planner uses the edited objective as the delivery title and scope', as
   );
   assert('focus' in plan);
   assert.equal(plan.focus.purpose, `Update objective “${heading}”`);
-  assert.equal(plan.milestones[0]?.intent, plan.focus.purpose);
   assert(plan.milestones[0]?.criteria[0]?.description.includes(path));
+  Object.assign(task.capture.components, {
+    planner: {
+      id: 'planner',
+      owns: ['.arc/objectives', '.arc/goals'],
+      activityFlow: { sequence: ['documentation', 'testing', 'implementation', 'review'] },
+      activities: { documentation: { profile: 'fixture' } },
+    },
+  });
+  validatePlan(task.capture, plan);
 });
 
 test('Planner repairs successive native and proposal findings within the original mapping', async (t) => {

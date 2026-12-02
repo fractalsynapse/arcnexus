@@ -426,8 +426,7 @@ function deliveryPlan(
     },
   ];
   const steps = guideDeliverySteps(id);
-  const intent = changes.map(({ description }) => description).join('; ');
-  return { focus, milestones: [{ id, owner: selection.component, intent, criteria, steps }] };
+  return { focus, milestones: [{ id, owner: selection.component, criteria, steps }] };
 }
 
 function guideChanges(task: TaskSession, edits: readonly GoalPatch[]) {
