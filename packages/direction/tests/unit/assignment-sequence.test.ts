@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Capture } from '../../../architecture/src/index.js';
 import {
+  activities,
   decodeDirectorResponse,
   decodeRevisionResponse,
   scheduledSupplier,
@@ -197,26 +198,26 @@ test('DI-24: an escalation can request a human decision without scheduling a sup
   );
 });
 
-test('DI-5: a new supplier in a historical plan starts the current complete sequence', () => {
-  const original: Plan['milestones'][number] = {
-    id: 'consumer',
-    owner: 'consumer',
-    criteria: assignment('consumer').criteria,
-    steps: ['documentation', 'testing', 'implementation', 'review', 'release'].map((activity) => ({
+/** Retain the existing completed documentation and recorded legacy dispositions. */
+function historicalConsumer(): Plan['milestones'][number] {
+  const { id, owner, criteria } = assignment('consumer');
+  return {
+    id,
+    owner,
+    criteria,
+    steps: activities.map((activity) => ({
       activity,
       checklist:
         activity === 'documentation'
-          ? [
-              {
-                id: activity,
-                criteria: ['consumer-coverage'],
-                expected: 'Retain documented coverage',
-              },
-            ]
+          ? [{ id: activity, criteria: [criteria[0]!.id], expected: 'Retain documented coverage' }]
           : [],
       ...(activity !== 'documentation' && { inapplicable: 'Historical accepted disposition' }),
     })),
   };
+}
+
+test('DI-5: a new supplier in a historical plan starts the current complete sequence', () => {
+  const original = historicalConsumer();
   const accepted = { focus, milestones: [original] };
   const pending = { id: original.id, steps: original.steps.slice(1) };
   assert.throws(
@@ -230,10 +231,21 @@ test('DI-5: a new supplier in a historical plan starts the current complete sequ
     sequence,
   );
   assert.deepEqual(revised.plan.milestones[1], original);
+});
+
+test('DI-21: later revisions keep both accepted dialects at their recorded positions', () => {
+  const original = historicalConsumer();
+  const pending = { id: original.id, steps: original.steps.slice(1) };
+  const accepted = supplierRevision(
+    { focus, milestones: [original] },
+    assignment('supplier'),
+    pending,
+  );
+  assert(accepted.kind === 'plan');
   const next = decodeRevisionResponse(
     { kind: 'plan', plan: { milestones: [{ id: 'supplier' }, pending] } },
     capture,
-    revised.plan,
+    accepted.plan,
     {
       acceptedPlan: '/evidence/accepted.json',
       retainedEvidence: '/evidence/retained.json',
@@ -246,7 +258,7 @@ test('DI-5: a new supplier in a historical plan starts the current complete sequ
       },
     },
   );
-  assert.deepEqual(next, revised);
+  assert.deepEqual(next, accepted);
 });
 
 test('DI-5: a completed supplier must cover the linked contract criterion', () => {

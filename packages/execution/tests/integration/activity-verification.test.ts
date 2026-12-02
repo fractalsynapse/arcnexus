@@ -49,7 +49,7 @@ class VerificationScenario {
       'activate',
       async (_agent: Agent, { activity }: { activity: string }) => {
         this.calls.push(activity);
-        return { kind: 'completed', edits: [], checks: [] };
+        return { kind: 'completed', summary: 'Check evidence recorded', edits: [], checks: [] };
       },
     );
     this.observeChecks(t, diagnostic);
@@ -258,8 +258,8 @@ test('EX-27: a required Host checkpoint does not advance on a skipped operation'
   );
 });
 
-test('EX-27: verification at read-only Review or a Host checkpoint rewinds to editable Implementation', async (t) => {
-  const { task } = new VerificationScenario(t, 1);
+/** Expose writing only in Implementation, and apply the same declared check after it. */
+function readOnlyGate(task: StewardFixture['task']): Milestone {
   const { activities } = task.capture.components.owner!;
   activities.implementation!.operations = ['checked-edit'];
   task.capture = {
@@ -271,7 +271,7 @@ test('EX-27: verification at read-only Review or a Host checkpoint rewinds to ed
   };
   activities.review = { ...activities.implementation!, operations: ['owner-tests'] };
   activities.checkpoint = { ...activities.review, profile: undefined, executor: 'host' };
-  const assigned = {
+  return {
     ...milestone,
     intent: 'Repair current evidence',
     dependsOn: [],
@@ -280,12 +280,11 @@ test('EX-27: verification at read-only Review or a Host checkpoint rewinds to ed
       checklist: [],
     })),
   };
-  t.mock.method(task, 'activate', async () => ({
-    kind: 'completed',
-    summary: 'Check evidence recorded',
-    edits: [],
-    checks: [],
-  }));
+}
+
+test('EX-27: verification at read-only Review or a Host checkpoint rewinds to editable Implementation', async (t) => {
+  const { task } = new VerificationScenario(t, 1);
+  const assigned = readOnlyGate(task);
   const signal = new AbortController().signal;
   for (const outcome of [
     await steward(new Agent(new Architecture()), task, assigned, 'review', signal),
@@ -294,4 +293,26 @@ test('EX-27: verification at read-only Review or a Host checkpoint rewinds to ed
     assert(outcome.kind === 'repair');
     assert.equal(outcome.activity, 'implementation');
   }
+});
+
+test('EX-27: a model assignment respects a captured optional owner test applicability', async (t) => {
+  const { task } = new VerificationScenario(t, 'not-applicable');
+  const assigned = { ...milestone, intent: 'Improve maintained documentation', dependsOn: [] };
+  const operation = {
+    id: 'owner-tests',
+    category: 'verification',
+    applicability: 'owner-test-suites' as const,
+  };
+  task.capture = {
+    ...task.capture,
+    operations: { ...task.capture.operations, 'owner-tests': operation },
+  };
+  const result = await steward(
+    new Agent(new Architecture()),
+    task,
+    assigned,
+    'implementation',
+    new AbortController().signal,
+  );
+  assert.equal(result.kind, 'completed');
 });

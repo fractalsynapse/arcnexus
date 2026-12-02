@@ -23,7 +23,8 @@ import { CheckedEditOwnershipRefusal, StaleCheckedEdit } from './edits.js';
 import { InvalidCodexResponse } from './codex.js';
 import {
   performChecks,
-  verifyActivity,
+  verifyAssignmentActivity,
+  repairCheckTarget,
   checkFailureSignature,
   correctionMadeProgress,
   stewardInput,
@@ -146,21 +147,6 @@ export async function recheckStewardActivity(
     return stewardCheckOutcome(task, milestone, failed, correction, task.evidence.slice(before));
 }
 
-/** Apply the required-pass contract to explicit assignments and preserve historical dispositions. */
-function verifyAssignmentActivity(
-  task: HostTask,
-  milestone: Milestone,
-  scope: StewardScope,
-  signal: AbortSignal,
-) {
-  return verifyActivity(
-    task,
-    scope,
-    signal,
-    milestone.intent === undefined ? undefined : 'required',
-  );
-}
-
 /** Run only the scoped checks of a declared Host activity. Publication is task-wide. */
 export async function verifyHostActivity(
   task: HostTask,
@@ -185,42 +171,29 @@ function stewardCheckOutcome(
   failed: StewardCheckFailure,
   correction: StewardCheckFailure | undefined,
   evidence: readonly string[],
-): Extract<ActivityOutcome, { kind: 'repair' | 'blocked' }> {
-  const reason =
-    failed.diagnostic ??
-    `Operation ${failed.id} exited ${failed.status}; expected ${failed.expected}`;
-  const activity = repairCheckTarget(task, milestone, failed.activity);
-  if (
-    !activity ||
-    (correction?.id === failed.id &&
-      !checkedCorrectionProgress(task, milestone, correction.log, failed.log))
-  )
+) {
+  const { id, expected, status, log } = failed;
+  const reason = failed.diagnostic ?? `Operation ${id} exited ${status}; expected ${expected}`;
+  const activity = repairCheckTarget(task.capture, milestone, failed.activity);
+  const unchanged =
+    correction?.id === id && !checkedCorrectionProgress(task, milestone, correction.log, log);
+  if (!activity || unchanged)
     return {
-      kind: 'blocked',
-      reason: activity ? reason : `${reason}. No earlier activity has an owned edit operation.`,
+      kind: 'blocked' as const,
+      reason: activity
+        ? reason
+        : `${reason}. No activity through this checkpoint has an owned edit operation.`,
       failedCheck: failed,
       evidence: correction ? [correction.log, ...evidence] : evidence,
     };
   return {
-    kind: 'repair',
+    kind: 'repair' as const,
     activity,
-    input: `${stewardInput(task.observations())}:${checkFailureSignature(failed.log)}`,
+    input: `${stewardInput(task.observations())}:${checkFailureSignature(log)}`,
     reason,
     failedCheck: failed,
     evidence,
   };
-}
-
-/** Choose an earlier editable position when a read-only activity detects a defect. */
-function repairCheckTarget(task: HostTask, milestone: Milestone, activity: string) {
-  const from = milestone.steps.findIndex((step) => step.activity === activity);
-  if (milestone.intent === undefined) return activity === 'review' ? 'implementation' : activity;
-  const { components, operations } = task.capture;
-  return localRepairTargets(task.capture, milestone, from).findLast((name) =>
-    components[milestone.owner]?.activities[name]?.operations.some(
-      (binding) => operations[operationID(binding)]?.tool === 'edit',
-    ),
-  );
 }
 
 /** Repair one invalid reply with the same steward before any requested effects are applied. */

@@ -115,22 +115,10 @@ function directorInput(
   revision?: RevisionRequest,
   plan?: Plan,
 ) {
-  const historical =
-    plan?.milestones
-      .slice(revision?.position.completed)
-      .filter(({ intent }) => intent === undefined)
-      .map(({ id }) => id) ?? [];
   return {
     assignment: {
       ...actorAssignment(task, assigned, feedback, standing, revision),
-      ...(assigned &&
-        historical.length > 0 && {
-          historicalAssignments: {
-            ids: historical,
-            instructions:
-              'Reference each pending historical milestone by id and include its remaining recorded Steps. Preserve its existing scope and cursor. All distinct new assignments use intent and dependsOn with the complete host sequence.',
-          },
-        }),
+      ...(assigned && historicalPendingAssignments(plan, revision?.position.completed)),
     },
     milestone: revision
       ? 'Pending plan revision'
@@ -140,6 +128,22 @@ function directorInput(
     acceptance: [],
     evidence: revision ? revisionEvidence(revision) : task.evidence.slice(),
   };
+}
+
+/** Guide only the pending grandfathered milestones through their recorded response shape. */
+function historicalPendingAssignments(plan: Plan | undefined, completed: number | undefined) {
+  const ids = plan?.milestones
+    .slice(completed)
+    .filter(({ intent }) => intent === undefined)
+    .map(({ id }) => id);
+  if (ids?.length)
+    return {
+      historicalAssignments: {
+        ids,
+        instructions:
+          'Reference each pending historical milestone by id and include its remaining recorded Steps. Preserve its existing scope and cursor. All distinct new assignments use intent and dependsOn with the complete host sequence.',
+      },
+    };
 }
 
 /** Retain complete history by reference and inline only the current finding's evidence links. */
