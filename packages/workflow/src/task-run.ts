@@ -125,11 +125,14 @@ export class TaskRun {
       const planning = await this.startPlanning();
       if (planning) return planning;
     }
-    if (!this.input.guide && !this.input.contributor) await setup();
+    const repair =
+      !this.input.guide && !this.input.contributor
+        ? await this.publication.prepareWorkspace(setup, Boolean(this.input.stagingRecovery))
+        : undefined;
     const held = await this.restore();
-    if (held || this.plan!.milestones[this.completed]) return held;
+    if (held || (!repair && this.plan!.milestones[this.completed])) return held;
     try {
-      return await this.publication.restore();
+      return await this.publication.restore(repair);
     } catch (error) {
       return this.publication.recover(error, this.plan!);
     }

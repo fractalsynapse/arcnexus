@@ -75,6 +75,8 @@
 
 ### Changed
 
+- Retry an unpublished Run held for missing staging checks on a verified current staging base with an approved Host, preserving the original receipt, checked work and evidence (#788).
+
 - Resume eligible Plan, Architect, Run, and refinement receipts at their recorded checkpoint, including failures before the first plan. Route failed landed staging checks back to Direction. Expose Retry in the run header (#788).
 
 - Use an exact Git staging lease and repository-scoped GitHub App Contents access for hosted publication (#774).

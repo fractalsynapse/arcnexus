@@ -12,10 +12,10 @@ import {
   type HostTask,
 } from '../../execution/src/index.js';
 import { checkMatches, textDigest } from '../../foundation/src/index.js';
-import type { StagingLanding } from '../../coordination/src/index.js';
+import { missingStagingPolicy, type StagingLanding } from '../../coordination/src/index.js';
 import type { Publication } from './publication.js';
 import type { StagingProof } from './git-delivery.js';
-import { StagingProviderUnavailable } from './staging-integration.js';
+import { MissingStagingPolicy, StagingProviderUnavailable } from './staging-integration.js';
 import {
   StagingCheckFailure,
   type FailedStagingCheck,
@@ -56,6 +56,7 @@ export class ProtectedChecks {
       return new ProtectedChecks(task, publication, signal, authority, policy, checks.staging);
     } catch (cause) {
       signal.throwIfAborted();
+      if (cause instanceof MissingStagingPolicy) throw cause;
       throw new StagingProviderUnavailable(`Observe the staging check policy: ${String(cause)}`, {
         cause,
       });
@@ -219,8 +220,7 @@ async function recordRequirements(
     return { ...prior, identity: prior.identity, native: prior.native };
   }
   const external = combineStagingRequirements(prior?.external ?? [], await provider.policy(target));
-  if (!external.length && !native.length)
-    throw new Error('No native staging checks or required external CI are declared');
+  if (!external.length && !native.length) throw new MissingStagingPolicy(missingStagingPolicy);
   const identity = textDigest(JSON.stringify([parent, target, native, external]));
   const policy = { head, parent, identity, native, external };
   task.note({ protectedStagingPolicy: policy });

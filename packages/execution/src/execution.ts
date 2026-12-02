@@ -32,6 +32,12 @@ import { ownerEvidenceDigest } from './review-observations.js';
 import { HostTask, hostTask } from './index.js';
 import { requireActivityVerification } from './steward-check.js';
 import { recheckStewardActivity, verifyHostActivity } from './steward.js';
+import {
+  originalRecovery,
+  prepareStagingRecovery,
+  recoveryGoalCapture,
+  refreshStagingRecovery,
+} from './staging-recovery.js';
 import { refreshArchitecture } from './architecture-edits.js';
 
 import {
@@ -54,6 +60,18 @@ function verifyContinuation(
     (pinned && !reconcileStaging && observeStaging(capture).revision !== baseline)
   )
     throw new Error('Staging has changed since approval. Start a new Architect run.');
+}
+
+/** Use current staging for an explicitly fresh phase or standing-goal assessment. */
+function permitsFreshCapture(input: TaskInput, parent?: TaskSession) {
+  return Boolean(
+    parent ||
+    input.standing ||
+    input.planning ||
+    input.architecture ||
+    input.productionObservation ||
+    input.scope === 'refine',
+  );
 }
 
 /** Admit a clean project at its verified staging head before creating state. */
@@ -91,7 +109,12 @@ export class Execution {
     if (ancestor && !this.coordination.owns(config.capture.source.remote, ancestor.journal))
       return invalid('The parent writer belongs to a different project store');
     const missingFlow = !assignmentPlanning(config.capture) && isEngineeringAssignment(input);
-    const journal = this.claimJournal(config, input, config.fresh && !missingFlow, ancestor);
+    const journal = this.claimJournal(
+      config,
+      input,
+      config.fresh && !missingFlow && !input.stagingRecovery,
+      ancestor,
+    );
     if (!journal)
       return invalid(
         missingFlow
@@ -100,6 +123,10 @@ export class Execution {
       );
     if ('activeGoal' in journal)
       return invalid(`Active goal: ${journal.activeGoal} (run ${journal.run})`);
+    if (!originalRecovery(journal, input.stagingRecovery)) {
+      journal.close();
+      return invalid('Staging recovery requires the original receipt and retained execution');
+    }
     if (config.runtime) journal.record({ hostRuntime: config.runtime });
     if (input.priority) journal.record({ taskPriority: input.priority });
     recordAdmission(journal, config, input);
@@ -136,25 +163,22 @@ export class Execution {
   /** Capture current staging for assessments while retaining ordinary task admission checks. */
   private configuration(input: TaskInput, parent?: TaskSession) {
     const capture = this.architecture.capture(input.directory);
-    const fresh = Boolean(
-      parent ||
-      input.standing ||
-      input.planning ||
-      input.architecture ||
-      input.productionObservation ||
-      input.scope === 'refine',
-    );
+    const fresh = permitsFreshCapture(input, parent);
     const refresh = fresh && (parent || !this.coordination.exclusiveReceipt);
     const selected =
       refresh && !input.continuation?.reconcileStaging
         ? stagingCapture(this.architecture, capture)
         : capture;
-    requireCapturedGoal(selected, input);
+    requireCapturedGoal(
+      recoveryGoalCapture(this.architecture, selected, input, this.runtime),
+      input,
+    );
     if (assignmentPlanning(selected)) validateActivityFlows(selected);
     verifyContinuation(input.continuation, selected, !refresh);
     return {
       ...preflight(selected, this.storage, fresh, this.coordination.independentHosted),
       documentationDirectories: input.documentationDirectories,
+      stagingRecovery: input.stagingRecovery,
       contributor: input.contributor,
       runtime: this.runtime,
       github: this.github,
@@ -186,6 +210,8 @@ export class Execution {
   async prepare(session: TaskSession, issue: string, signal: AbortSignal) {
     const task = hostTask(session);
     await restorePreparedStaging(task, this.architecture, signal);
+    if (task.config.stagingRecovery)
+      return prepareStagingRecovery(task, this.architecture, issue, signal);
     await task.setupWorkspace(issue, signal);
     if (task.guide) await refreshArchitecture(task, task.guide.proposal.id, signal, false);
   }
@@ -258,6 +284,7 @@ export class Execution {
     const task = hostTask(session);
     if (!task.worktree) throw new Error('The plan produced no candidate worktree');
     if (task.config.contributor) await reconcileCheckpoint(task, signal);
+    await refreshStagingRecovery(task, this.architecture, signal);
     await verifyPreparedStaging(task, signal);
     const digest = stageCheckedTree(task);
     const unchanged =

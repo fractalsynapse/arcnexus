@@ -211,17 +211,44 @@ export async function occupiedProviderHosts(provider: string) {
     }));
 }
 
-/** Bind every managed worker to its receipt without reserving a credential mount. */
-export async function availableManagedHost(provider: string, request: string, project: string) {
-  const host = await existingHost(managedHostName(provider, request));
+/** Reserve the continuation only after the original worker has safely relinquished its receipt. */
+export async function availableManagedHost(
+  provider: string,
+  request: string,
+  project: string,
+  recoveryRevision?: string,
+) {
+  const host = await existingHost(managedHostName(provider, request, recoveryRevision));
+  const settled = !recoveryRevision || (await priorHostReleased(provider, request, project));
   return {
-    available: !host || host.Config.Labels['io.arcnexus.project'] === project,
+    available: settled && (!host || host.Config.Labels['io.arcnexus.project'] === project),
     existing: host?.Id,
   };
 }
 
-function managedHostName(provider: string, request: string) {
-  return 'arcnexus-managed-' + textDigest(JSON.stringify([provider, request]));
+/** A recovery container has a distinct scope while stopped prior diagnostics stay available. */
+function managedHostName(provider: string, request: string, recoveryRevision?: string) {
+  return (
+    'arcnexus-managed-' +
+    textDigest(
+      JSON.stringify(
+        recoveryRevision ? [provider, request, recoveryRevision] : [provider, request],
+      ),
+    )
+  );
+}
+
+async function priorHostReleased(provider: string, request: string, project: string) {
+  const prior = await existingHost(managedHostName(provider, request));
+  const labels = prior?.Config.Labels;
+  return (
+    !prior ||
+    (releasedHost(prior) &&
+      matchesHostPolicy(prior) &&
+      labels?.['io.arcnexus.provider'] === provider &&
+      labels['io.arcnexus.request'] === request &&
+      labels['io.arcnexus.project'] === project)
+  );
 }
 
 function releasedHost(host: NonNullable<Awaited<ReturnType<typeof existingHost>>>) {
@@ -265,7 +292,10 @@ async function startManagedHost(
   workers: ManagedWorkers,
   request: string,
 ) {
-  const name = managedHostName(provider, request);
+  const revision = config.stagingRecovery ? config.revision : undefined;
+  if (revision && !(await priorHostReleased(provider, request, config.project)))
+    throw new Error('The original Host has not safely released this staging recovery receipt');
+  const name = managedHostName(provider, request, revision);
   const existing = await existingHost(name);
   if (existing) {
     assertManagedIdentity(existing, image, binding, config, provider);

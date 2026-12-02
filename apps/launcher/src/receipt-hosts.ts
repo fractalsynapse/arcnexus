@@ -9,7 +9,11 @@ type Offer = {
 };
 
 export interface ReceiptRuntime {
-  available: (request: string, project: string) => ReturnType<typeof availableManagedHost>;
+  available: (
+    request: string,
+    project: string,
+    recoveryRevision?: string,
+  ) => ReturnType<typeof availableManagedHost>;
   occupied: () => ReturnType<typeof occupiedProviderHosts>;
   start: (input: unknown) => ReturnType<typeof startHost>;
   wait: typeof waitForContainer;
@@ -65,7 +69,12 @@ export class ReceiptHosts {
   private async launch(offer: Offer) {
     const { target, capture } = offer;
     const occupied = await this.runtime.occupied();
-    const slot = await this.runtime.available(target.id, target.project);
+    const recovery = target.stagingRecovery;
+    const slot = await this.runtime.available(
+      target.id,
+      target.project,
+      recovery ? target.revision : undefined,
+    );
     if (this.lifetime.signal.aborted) return;
     for (const host of occupied) if (host.running) this.followExit(host.id);
     if (!providerHasSlot(occupied, slot, this.concurrency())) return;
@@ -73,6 +82,7 @@ export class ReceiptHosts {
       ...capture,
       request: target.id,
       parallel: Boolean(target.parallel),
+      stagingRecovery: recovery,
     });
     if (
       this.pending.get(target.id) === offer &&

@@ -4,8 +4,12 @@ import { workflowReceiptChannel } from './workflow-receipts-schema.js';
 import { subscribeWorkflowRequests } from './workflow-notices.js';
 import type { RuntimeImage } from '../../../foundation/src/runtime-image.js';
 import type { Client } from 'pg';
-import type { ArchitectureContinuation } from '../architecture-continuation.js';
-import { workflowReceiptColumns as columns } from './workflow-receipt-query.js';
+import {
+  assignedRevision,
+  assignedRuntime,
+  recoveryBinding,
+  workflowReceiptColumns as columns,
+} from './workflow-receipt-query.js';
 import { queueRetry, readRetryCheckpoint, type RetryCheckpoint } from './workflow-retry.js';
 import { readRunLanes, workflowRequestStore as store } from './workflow-run-lanes.js';
 import type { ClaimedReceipt, WorkflowGate, WorkflowReceipt } from './workflow-receipt-types.js';
@@ -21,7 +25,8 @@ type Worker = {
   runtime?: RuntimeImage;
   request?: string;
 };
-type RetriedReceipt = WorkflowReceipt & { continuation: ArchitectureContinuation | null };
+type RetriedReceipt = Omit<WorkflowReceipt, 'runtime'> &
+  Pick<ClaimedReceipt, 'continuation'> & { assignedRuntime: RuntimeImage | null };
 
 /** Persist one authorized command position and its operator answer per project. */
 export class WorkflowRequests {
@@ -193,13 +198,17 @@ export class WorkflowRequests {
       revision: string;
       parallel: boolean;
       state: 'queued' | 'running';
+      recovery: boolean;
     }>(
-      `SELECT id,revision,state,logical_task IS NOT NULL AS parallel FROM ${store}
+      `SELECT id,${assignedRevision} AS revision,state,logical_task IS NOT NULL AS parallel,
+         ${recoveryBinding} IS NOT NULL AS recovery FROM ${store}
        WHERE project=$1 AND NOT documentation_only AND state IN ('queued','running')
        ORDER BY ordinal`,
       [remote],
     );
-    return rows;
+    return rows.map(({ recovery, ...assignment }) =>
+      recovery ? { ...assignment, stagingRecovery: true as const } : assignment,
+    );
   }
 
   /** Select the protected path for an exact eligible guide receipt before constructing a Host. */
@@ -231,14 +240,15 @@ export class WorkflowRequests {
       `UPDATE ${store} SET state='running',worker=$2,scoped_claim=$5,runtime=COALESCE(runtime,$4::jsonb)
        WHERE id=(
          SELECT id FROM ${store}
-         WHERE project=$1 AND revision=$3 AND state='queued' AND NOT cancellation
-           AND NOT documentation_only AND (runtime IS NULL OR runtime=$4::jsonb)
+         WHERE project=$1 AND ${assignedRevision}=$3 AND state='queued' AND NOT cancellation
+           AND NOT documentation_only AND (${assignedRuntime} IS NULL OR ${assignedRuntime}=$4::jsonb)
            AND (id=$5::uuid OR ($5 IS NULL AND logical_task IS NULL))
          ORDER BY ordinal LIMIT 1 FOR UPDATE SKIP LOCKED
        ) AND NOT EXISTS (
          SELECT 1 FROM ${store} WHERE project=$1 AND worker=$2 AND state='running'
        )
-       RETURNING ${columns},principal,reply,documentation_directories AS "documentationDirectories",continuation`,
+       RETURNING ${columns},principal,reply,documentation_directories AS "documentationDirectories",
+         NULLIF(continuation - 'stagingRecovery','{}'::jsonb) AS continuation,${recoveryBinding} AS "stagingRecovery"`,
       [owner.remote, owner.worker, owner.revision, runtime, owner.request ?? null],
     );
     if (!rows[0]) await this.verifyQueuedImage(owner, runtime);
@@ -248,8 +258,8 @@ export class WorkflowRequests {
   /** Name the retained prerequisite when the queued command needs a different image. */
   private async verifyQueuedImage(owner: Worker & { revision: string }, runtime: string | null) {
     const { rows } = await this.database.query<{ runtime: RuntimeImage }>(
-      `SELECT runtime FROM ${store} WHERE project=$1 AND revision=$2 AND state='queued'
-         AND NOT documentation_only AND runtime IS NOT NULL AND runtime IS DISTINCT FROM $3::jsonb
+      `SELECT ${assignedRuntime} AS runtime FROM ${store} WHERE project=$1 AND ${assignedRevision}=$2 AND state='queued'
+         AND NOT documentation_only AND ${assignedRuntime} IS NOT NULL AND ${assignedRuntime} IS DISTINCT FROM $3::jsonb
          AND (id=$4::uuid OR ($4 IS NULL AND logical_task IS NULL))`,
       [owner.remote, owner.revision, runtime, owner.request ?? null],
     );
@@ -283,19 +293,16 @@ export class WorkflowRequests {
   /** Reconcile the departed assigned worker before consuming its retained command. */
   async recover(owner: Worker, confirmStopped: (worker: string) => boolean | Promise<boolean>) {
     const { rows } = await this.database.query<RetriedReceipt>(
-      `SELECT ${columns},continuation FROM ${store}
+      `SELECT ${columns},continuation,${assignedRuntime} AS "assignedRuntime" FROM ${store}
        WHERE project=$1 AND worker=$2 AND state='running' AND NOT documentation_only
          AND (id=$3::uuid OR ($3 IS NULL AND logical_task IS NULL))`,
       [owner.remote, owner.worker, owner.request ?? null],
     );
     const request = rows[0];
     if (!request || !(await confirmStopped(owner.worker))) return false;
-    if (
-      request.runtime &&
-      (request.runtime.image !== owner.runtime?.image ||
-        request.runtime.base !== owner.runtime.base)
-    )
-      throw imageUnavailable(request.runtime);
+    const runtime = request.assignedRuntime;
+    if (runtime && (runtime.image !== owner.runtime?.image || runtime.base !== owner.runtime.base))
+      throw imageUnavailable(runtime);
     const retired = await recoverWriter(this.database, owner, request);
     if (!retired && (await finishRetainedRound(this.database, owner, request.id))) return true;
     const terminal = !retired && (await this.recoveredOutcome(owner, request));

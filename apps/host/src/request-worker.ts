@@ -1,6 +1,10 @@
 import type { Context } from 'cordis';
 import { dispatchWorkflow, workflowRequest } from '../../../packages/commands/src/index.js';
-import type { WorkflowGate, WorkflowRequests } from '../../../packages/coordination/src/index.js';
+import {
+  stagingRecovery,
+  type WorkflowGate,
+  type WorkflowRequests,
+} from '../../../packages/coordination/src/index.js';
 import type { RuntimeImage } from '../../../packages/foundation/src/runtime-image.js';
 import { textDigest } from '../../../packages/foundation/src/index.js';
 import type {
@@ -38,6 +42,9 @@ export async function runHostedRequest(
       contributorPrincipal: owner.contributorPublication ? request.principal : undefined,
       documentationDirectories: request.documentationDirectories ?? undefined,
       continuation: request.continuation ?? undefined,
+      stagingRecovery: request.stagingRecovery
+        ? stagingRecovery.parse(request.stagingRecovery)
+        : undefined,
     }),
   );
   await settleResult(requests, owner, request.id, observer, outcome);

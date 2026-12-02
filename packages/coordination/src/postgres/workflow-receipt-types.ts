@@ -3,6 +3,7 @@ import type { receiptState } from '../workflow-run-lane.js';
 import type { HumanQuestionDetails } from '../../../architecture/src/browser.js';
 import type { RuntimeImage } from '../../../foundation/src/runtime-image.js';
 import type { ArchitectureContinuation } from '../architecture-continuation.js';
+import type { StagingRecovery } from '../staging-recovery.js';
 import type { WorkflowReview } from '../workflow-review.js';
 
 export interface WorkflowGate {
@@ -31,4 +32,5 @@ export interface ClaimedReceipt extends WorkflowReceipt {
   reply: string | null;
   documentationDirectories: string[] | null;
   continuation: ArchitectureContinuation | null;
+  stagingRecovery: StagingRecovery | null;
 }

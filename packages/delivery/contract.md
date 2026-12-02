@@ -57,6 +57,17 @@ or waive a configured gate. A repaired or rebuilt candidate needs fresh
 affected checks and independent acceptance under the same work and review
 identities. Ordinary staging repairs and retries add no human approval.
 
+A receipt marked retryable for missing staging check policy can recover before
+publication dispatch. Require the exact retained candidate and trusted evidence
+that the prior publication was neither dispatched nor landed. Resolve the new
+parent from the current configured upstream staging ref. Reprepare the checked
+work on that parent through the existing Workflow and Execution paths and retain
+the earlier work and review identities, observations, and accepted criteria.
+Use the new parent's policy after fresh affected checks and independent review of
+the new tree and parent. An unresolved dispatch or confirmed landing keeps its
+original intent and applicable policy for reconciliation. The recovery cannot
+supply policy from the candidate or waive a gate.
+
 After verification, reconcile the work and review records independently of
 the Git effect. On GitHub, link the verified landed commit in an idempotent
 comment on the original PR and close it only if it still represents the
@@ -111,6 +122,7 @@ identity and observations of the earlier landing.
 | DE-22 | A write for the wrong repository, ref, source authority, tree or parent is refused. A lost acknowledgment retains the prepared commit identity and never triggers a blind second publication. |
 | DE-23 | A failed GitHub comment or close is retried independently after verified delivery. The recorded outcome retains the verified landing, real provider state and any still-pending documentation follow-up. |
 | DE-24 | A failed check on a confirmed staging landing blocks unrelated publication for that target. The same task receives the failed check and repairs it through reviewed conditional publication. After an interruption, retry reconciles the existing landing without another Git write and clears the barrier only after applicable checks pass. |
+| DE-25 | On an authorized Retry after a missing staging policy hold and before dispatch, the same receipt preserves earlier evidence and the exact checked work, prepares it against verified current staging, and requires fresh applicable checks and independent review. A confirmed or uncertain dispatch retains its original policy and publication identity. |
 
 ## Deferred
 
