@@ -8,6 +8,7 @@ import { Agent } from '../../../agent/src/index.js';
 import { GitHub } from '../../../collaboration/src/index.js';
 import { Coordination } from '../../../coordination/src/index.js';
 import { Execution, HostTask } from '../../src/index.js';
+import type { CodexHarness } from '../../src/codex-harness.js';
 import type { TaskInput } from '../../../workflow/src/index.js';
 import { RoundConsumptionFixture } from './round-consumption.js';
 
@@ -22,7 +23,7 @@ export class InspectionFixture extends RoundConsumptionFixture {
   readonly agent = new Agent(this.architecture);
 
   /** Extend the generic catalog with disjoint activities and independently controlled web profiles. */
-  constructor(t: TestContext) {
+  constructor(t: TestContext, private readonly harness?: CodexHarness) {
     const sessions: HostTask[] = [];
     t.after(() => {
       for (const task of sessions) {
@@ -64,6 +65,9 @@ export class InspectionFixture extends RoundConsumptionFixture {
       this.architecture,
       new Coordination(this.storage),
       this.storage,
+      undefined,
+      undefined,
+      this.harness,
     );
     const session = await execution.admit(
       { ...input, directory: this.root },
