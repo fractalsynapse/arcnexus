@@ -62,7 +62,7 @@ function assertUnchanged(fixture: RoundConsumptionFixture, revision: string) {
   );
   assert.equal(
     readFileSync(fixture.root + '/.arc/architecture/plan-template.md', 'utf8'),
-    'Use the normal five ordered activities.\n',
+    'Run the complete captured component sequence.\n',
   );
 }
 

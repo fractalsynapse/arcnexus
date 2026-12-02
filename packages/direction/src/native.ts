@@ -13,44 +13,54 @@ import {
   type HostTask,
 } from '../../execution/src/index.js';
 import type { TaskSession } from '../../workflow/src/index.js';
-import type { Feedback, Plan, StandingGoalEvidence } from './index.js';
+import {
+  assignmentPlanning,
+  type Feedback,
+  type Plan,
+  type StandingGoalEvidence,
+} from './index.js';
 import type { RevisionRequest } from './response.js';
-import { decodeRevisionResponse, DirectorResponseError } from './response.js';
+import {
+  decodeDirectorResponse,
+  decodeRevisionResponse,
+  DirectorResponseError,
+} from './response.js';
 
-const shape = {
+const responseInstructions = {
   response: 'Return one JSON object only. No code fences.',
-  plan: {
-    kind: 'plan',
-    plan: {
-      focus: { purpose: 'string', objectives: ['string'], constraints: ['string'] },
-      milestones: [
-        {
-          id: 'stable id',
-          owner: 'component id',
-          criteria: [
-            {
-              id: 'stable id',
-              description: 'engineering evidence available before independent review and delivery',
-            },
-          ],
-          steps: [
-            {
-              activity: 'documentation, testing, implementation, review, release (in order)',
-              checklist: [
-                { id: 'stable id', criteria: ['criterion id'], expected: 'observable result' },
-              ],
-            },
-          ],
-        },
-      ],
+  question:
+    'When a genuine decision needs human authority, use the mapped ask-question tool and end this activation.',
+};
+
+const milestoneIdentity = {
+  id: 'stable id',
+  owner: 'component id',
+  criteria: [
+    {
+      id: 'stable id',
+      description: 'engineering evidence available before independent review and delivery',
     },
+  ],
+};
+
+const plannedAssignment = {
+  ...milestoneIdentity,
+  intent: 'observable work for this accountable owner',
+  dependsOn: ['earlier milestone id, or use an empty array'],
+};
+
+const historicalSteps = [
+  {
+    activity: 'documentation, testing, implementation, review, release (in order)',
+    checklist: [{ id: 'stable id', criteria: ['criterion id'], expected: 'observable result' }],
   },
+];
+
+const historicalInstructions = {
   inapplicable:
     'For each required Step, use an empty checklist and put its reason in inapplicable as a plain string only when inactive.',
   delivery:
     'Put hosted CI, required PR review, and the observed staging merge in the Release checklist as future host observations. Reference engineering IDs there. Keep delivery observations and the independent verdict out of milestone criteria and steward work.',
-  question:
-    'When a genuine decision needs human authority, use the mapped ask-question tool and end this activation.',
 };
 
 interface DirectorOptions {
@@ -69,10 +79,11 @@ export async function direct(
   const task = hostTask(session);
   const selection = task.capture.project.director;
   const revision = plan && feedback ? revisionRequest(task, plan, feedback) : undefined;
+  const assigned = assignmentPlanning(task.capture);
   try {
-    const input = directorInput(task, feedback, standing, revision);
+    const input = directorInput(task, assigned, feedback, standing, revision, plan);
     const reply = await task.activate(agent, selection, input, signal);
-    const result = revision ? decodeRevisionResponse(reply, task.capture, plan!, revision) : reply;
+    const result = directorResult(reply, task, assigned, standing, plan, revision);
     if ((result as { kind?: unknown } | null)?.kind !== 'question')
       await requireActivityVerification(task, selection, signal);
     return result;
@@ -81,15 +92,34 @@ export async function direct(
   }
 }
 
+function directorResult(
+  reply: unknown,
+  task: HostTask,
+  assigned: boolean,
+  standing?: StandingGoalEvidence,
+  plan?: Plan,
+  revision?: RevisionRequest,
+) {
+  if (plan && revision) return decodeRevisionResponse(reply, task.capture, plan, revision);
+  if (assigned && (reply as { kind?: unknown } | null)?.kind === 'plan')
+    return decodeDirectorResponse(reply, standing, task.capture);
+  return reply;
+}
+
 /** Preserve the assessment inputs and artifact references for the selected Director activity. */
 function directorInput(
   task: HostTask,
+  assigned: boolean,
   feedback?: Feedback,
   standing?: StandingGoalEvidence,
   revision?: RevisionRequest,
+  plan?: Plan,
 ) {
   return {
-    assignment: actorAssignment(task, feedback, standing, revision),
+    assignment: {
+      ...actorAssignment(task, assigned, feedback, standing, revision),
+      ...(assigned && historicalPendingAssignments(plan, revision?.position.completed)),
+    },
     milestone: revision
       ? 'Pending plan revision'
       : standing
@@ -98,6 +128,22 @@ function directorInput(
     acceptance: [],
     evidence: revision ? revisionEvidence(revision) : task.evidence.slice(),
   };
+}
+
+/** Guide only the pending grandfathered milestones through their recorded response shape. */
+function historicalPendingAssignments(plan: Plan | undefined, completed: number | undefined) {
+  const ids = plan?.milestones
+    .slice(completed)
+    .filter(({ intent }) => intent === undefined)
+    .map(({ id }) => id);
+  if (ids?.length)
+    return {
+      historicalAssignments: {
+        ids,
+        instructions:
+          'Reference each pending historical milestone by id and include its remaining recorded Steps. Preserve its existing scope and cursor. All distinct new assignments use intent and dependsOn with the complete host sequence.',
+      },
+    };
 }
 
 /** Retain complete history by reference and inline only the current finding's evidence links. */
@@ -148,11 +194,12 @@ function directorFailure(error: unknown): never {
 
 /** Give the Director the current observation and a decision that can open engineering work. */
 function directorAssignment(
+  assigned: boolean,
   feedback?: Feedback,
   standing?: StandingGoalEvidence,
   request?: RevisionRequest,
 ) {
-  const assignment = directorAssignmentBase(feedback, request);
+  const assignment = directorAssignmentBase(assigned, feedback, request);
   return standing ? standingAssignment(assignment, standing) : assignment;
 }
 
@@ -185,26 +232,37 @@ function standingAssignment(
   };
 }
 
-/** Builds shared Director fields without adding standing-goal context. */
-function directorAssignmentBase(feedback?: Feedback, request?: RevisionRequest) {
-  const revisionShape = request
+/** Show only fields the Director may supply for this planning format. */
+function directorMilestones(assigned: boolean, revised: boolean) {
+  const current = assigned
     ? {
-        ...shape,
-        plan: {
-          kind: 'plan',
-          plan: {
-            milestones: [
-              { id: 'existing accepted milestone id', steps: shape.plan.plan.milestones[0]!.steps },
-              { ...shape.plan.plan.milestones[0], id: 'new distinct milestone id' },
-            ],
-          },
-        },
+        id: 'existing accepted milestone id',
+        intent: 'optional revised intent',
+        dependsOn: ['retain accepted dependencies; add earlier prerequisites when needed'],
       }
-    : shape;
+    : { id: 'existing accepted milestone id', steps: historicalSteps };
+  const added = {
+    ...(assigned ? plannedAssignment : { ...milestoneIdentity, steps: historicalSteps }),
+    ...(revised && { id: 'new distinct milestone id' }),
+  };
+  return revised ? [current, added] : [added];
+}
+
+/** Build shared Director fields without adding standing-goal context. */
+function directorAssignmentBase(assigned: boolean, feedback?: Feedback, request?: RevisionRequest) {
   return {
-    revision: revisionInstructions(feedback, Boolean(request)),
-    ...revisionShape,
-    inapplicable: request ? shape.inapplicable : `Include all five Steps. ${shape.inapplicable}`,
+    ...responseInstructions,
+    ...(!assigned && historicalInstructions),
+    plan: {
+      kind: 'plan',
+      plan: {
+        ...(!request && {
+          focus: { purpose: 'string', objectives: ['string'], constraints: ['string'] },
+        }),
+        milestones: directorMilestones(assigned, Boolean(request)),
+      },
+    },
+    revision: revisionInstructions(assigned, feedback, Boolean(request)),
     feedback,
     revisionContext: request && {
       acceptedPlan: request.acceptedPlan,
@@ -216,25 +274,34 @@ function directorAssignmentBase(feedback?: Feedback, request?: RevisionRequest) 
 }
 
 /** Tell the Director which portions of the sequence the current feedback can change. */
-function revisionInstructions(feedback?: Feedback, bounded = false): string {
+function revisionInstructions(assigned: boolean, feedback?: Feedback, bounded = false): string {
   if (feedback?.kind === 'plan-repair') {
     const boundary = bounded
       ? 'Correct only the pending Director response.'
       : 'Correct the complete initial plan response.';
     const evidence = bounded ? 'the immutable retained-evidence index' : 'Evidence';
-    return `${boundary} Use the exact diagnostic in feedback.diagnostic. Find the rejected reply in ${evidence}. Use feedback.original for the original finding when present. ${revisionInstructions(feedback.original, bounded)}`;
+    return `${boundary} Use the exact diagnostic in feedback.diagnostic. Find the rejected reply in ${evidence}. Use feedback.original for the original finding when present. ${revisionInstructions(assigned, feedback.original, bounded)}`;
   }
-  if (!feedback)
-    return 'Plan the smallest sufficient changes for the goal. Keep the scope, owner and acceptance explicit.';
-  const preserve = bounded
-    ? 'Return the complete pending milestone sequence, omitting completed milestones and Steps. The host retains the accepted plan and completed outcomes. For each existing milestone, return only id and Steps after its committed position; omit owner and criteria because the host restores their immutable accepted values. For each new milestone, include owner, criteria and all five Steps. Activate only activities with distinct work or evidence required by the finding; mark other Steps inapplicable with a reason.'
+  const assignment = assigned
+    ? 'State the assignment intent, accountable owner, stable criteria and earlier dependencies. The host attaches the complete captured activity sequence. Never supply activity selections or dispositions.'
     : 'Return a complete plan. For each milestone, include all five Steps and mark inactive Steps inapplicable with a reason.';
+  if (!feedback)
+    return `Plan the smallest sufficient changes for the goal. Keep the scope, owner and acceptance explicit. ${assignment}`;
+  const preserve = bounded
+    ? assigned
+      ? `Return all pending assignments and omit completed assignments and Focus. Existing assignments allow id, revised intent and dependencies. Preserve accepted dependencies. Supply owner and criteria only for distinct new assignments. ${assignment}`
+      : 'Return the complete pending milestone sequence, omitting completed milestones and Steps. The host retains the accepted plan and completed outcomes. For each existing milestone, return only id and Steps after its committed position; omit owner and criteria because the host restores their immutable accepted values. For each new milestone, include owner, criteria and all five Steps. Activate only activities with distinct work or evidence required by the finding; mark other Steps inapplicable with a reason.'
+    : assignment;
   if (feedback.kind === 'supplier') {
     if (feedback.failedCheck)
-      return `${preserve} Add a fresh correction milestone owned by feedback.owner before feedback.requester. Activate feedback.failedCheck.activity so the steward can diagnose the retained exit and log and correct the work. Reference the original engineering criteria. The host reruns the original check before the paused activity resumes.`;
-    return `${preserve} Put runnable work for feedback.owner before feedback.requester so that work can finish before the paused activity resumes. Move the existing supplier if feedback.milestone links one, or reuse it if complete. Give distinct correction work its own milestone, even when the requester and supplier have the same owner.`;
+      return `${preserve} Add a fresh correction milestone owned by feedback.owner before feedback.requester. ${assigned ? 'Use the retained exit and log to state the required correction.' : 'Activate feedback.failedCheck.activity so the steward can diagnose the retained exit and log and correct the work.'} Reference the original engineering criteria. The host reruns the original check before the paused activity resumes.`;
+    return `${preserve} Put runnable work for feedback.owner before feedback.requester so that work can finish before the paused activity resumes. Move the existing supplier if feedback.milestone links its qualifying accepted criterion, or reuse it if complete. Give distinct correction work its own milestone, even when the requester and supplier have the same owner.`;
   }
-  return `${preserve} For a rejection, append correction milestones with the original owner, criterion ID and description.`;
+  if (feedback.kind === 'rejection')
+    return `${preserve} Append correction milestones with the original owner, criterion ID and description.`;
+  if (feedback.kind === 'escalation')
+    return `${preserve} Review the missing information or invalidated assumption, affected criteria and retained evidence. Resolve it from captured authority when possible. Use the mapped ask-question tool if the decision needs human authority.`;
+  return `${preserve} Resume the pending work using the recorded answer.`;
 }
 
 /** Observe the task's hosted issue before creating or reusing its tracking identity. */
@@ -333,12 +400,13 @@ function architectureDirective(task: HostTask) {
 /** Combine normal planning with verified prerequisite outcomes and any read-only question. */
 function actorAssignment(
   task: HostTask,
+  assigned: boolean,
   feedback?: Feedback,
   standing?: StandingGoalEvidence,
   revision?: RevisionRequest,
 ) {
   return {
-    ...directorAssignment(feedback, standing, revision),
+    ...directorAssignment(assigned, feedback, standing, revision),
     architecture: architectureDirective(task),
     inbox: task.inbox && {
       ...task.inbox,

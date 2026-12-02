@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import { projectChecks, type definitionSchemas } from './catalog-schema.js';
+import { definitionSchemas, historicalComponent, projectChecks } from './catalog-schema.js';
 import { createHash } from 'node:crypto';
 import { parse } from 'yaml';
 import { bareRepositoryPath } from '../../foundation/src/git-identity.js';
@@ -21,11 +21,17 @@ export interface Project {
   contractRegistry: string;
   planTemplate: string;
   bindings?: string;
-  delivery?: { baseBranch: string; protectedBranch: string; requiredGates: string[] };
+  delivery?: {
+    baseBranch: string;
+    protectedBranch: string;
+    requiredGates: string[];
+    integrationActivity?: Binding;
+  };
   checks?: z.infer<typeof projectChecks>;
   director: Binding;
   verifier: Binding;
   architect?: Binding;
+  planner?: Binding;
 }
 
 export {
@@ -35,7 +41,8 @@ export {
   type OperationParameter,
 } from './catalog-schema.js';
 
-export type Component = z.infer<typeof definitionSchemas.components>;
+export type Component =
+  z.infer<typeof definitionSchemas.components> | z.infer<typeof historicalComponent>;
 export type Activity = Component['activities'][string];
 type Role = z.infer<typeof definitionSchemas.roles>;
 type Profile = z.infer<(typeof definitionSchemas)['execution-profiles']>;
@@ -75,12 +82,21 @@ export function captureProject(source: ProjectSource): Capture {
     source,
     project,
     contracts: freeze(contracts),
-    components: load<Component>(source, 'components'),
+    components: load<Component>(source, 'components', capturedComponent),
     roles: load<Role>(source, 'roles'),
     profiles: load<Profile>(source, 'execution-profiles'),
     operations: load<Operation>(source, 'operations'),
     standards: load<Standard>(source, 'standards'),
   });
+}
+
+/** Apply the live schema whenever activity flow is present, with a separate older read path. */
+function capturedComponent(value: Component) {
+  return freeze(
+    Object.hasOwn(value, 'activityFlow')
+      ? definitionSchemas.components.parse(value)
+      : historicalComponent.parse(value),
+  );
 }
 
 /** Read project identity consistently for committed capture and candidate inspection. */
@@ -114,6 +130,7 @@ function sameRemote(declared: string, actual: string) {
 export function load<T extends Definition>(
   source: Pick<ProjectSource, 'paths' | 'read'>,
   family: string,
+  validate?: (value: T) => T,
 ) {
   const prefix = catalogDirectory(family) + '/';
   const paths = source.paths
@@ -125,7 +142,7 @@ export function load<T extends Definition>(
         const definition = read<T>(source, path);
         if (path !== definitionPath(family, definition.id))
           throw new Error(`Catalog identity mismatch: ${path}`);
-        return [definition.id, definition];
+        return [definition.id, validate ? validate(definition) : definition];
       }),
     ),
   );

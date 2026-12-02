@@ -19,7 +19,7 @@ import type { GuideDraft } from './guide-draft.js';
 import { ObjectiveRecommendations } from './objective-recommendation.js';
 import { generatePlannerResponse, validatePlannerResponse } from './model-response.js';
 import { objectiveChangeMessages, type ObjectiveDraft } from './objective-review.js';
-import { plannerActivity as selection, plannerAssignment } from './assignment.js';
+import { plannerActivity as selection, plannerAssignment, plannerSelection } from './assignment.js';
 import { decodeProposal, type Proposal } from './proposal.js';
 import {
   objectivePath,
@@ -215,9 +215,10 @@ export class Planner {
     previous?: Map<string, string | null>,
   ) {
     const ids = [...guideIndex(task.capture, 'goals', previous).keys()];
+    const selected = plannerSelection(task.capture);
     return generatePlannerResponse(task, signal, async (diagnostic) => {
       const input = { ...data, assignment: { ...data.assignment, diagnostic } };
-      const reply = await task.activate(this.agent, selection, input, signal);
+      const reply = await task.activate(this.agent, selected, input, signal);
       const result = validatePlannerResponse(() =>
         decodeProposal(
           reply,
@@ -227,7 +228,7 @@ export class Planner {
           data.assignment.verifiedRun,
         ),
       );
-      await requireActivityVerification(task, selection, signal, 'repair');
+      await requireActivityVerification(task, selected, signal, 'repair');
       return result;
     });
   }
@@ -274,7 +275,7 @@ async function includeObjective(
   },
 ) {
   const { proposal, edits, previous, data, signal, progress } = input;
-  const dialogue = new Clarifications(task, selection, signal);
+  const dialogue = new Clarifications(task, plannerSelection(task.capture), signal);
   const record = objectiveEdit(task, proposal, dialogue.answers(data), edits, previous);
   record.before = previous?.get(record.path) ?? null;
   if (record.before === record.content) return true;

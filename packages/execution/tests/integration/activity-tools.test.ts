@@ -106,25 +106,22 @@ const testingCapture = {
 };
 
 /** Open one native testing activation without invoking external services. */
-function testingActivation(retainedSelfLink = false) {
+function testingActivation(retainedRequest?: Record<string, unknown>) {
   const selection = { component: 'fixture', activity: 'testing' };
   const input = {
     goal: 'Verify a checkpoint',
     assignment: {},
     milestone: { id: 'current' },
-    acceptance: [],
+    acceptance: [{ id: 'accepted-check', description: 'Exercise the accepted check' }],
     worktree: '.',
   };
   const events: unknown[] = [];
   const task = testingTask(events);
-  if (retainedSelfLink)
+  if (retainedRequest)
     events.push({
       projectRequest: {
         scope: inboxIdentity(task, selection, input),
-        kind: 'supplier',
-        owner: 'fixture',
-        milestone: 'current',
-        reason: 'Previously acknowledged self-link',
+        ...retainedRequest,
       },
     });
   return new ActivationTools(task, selection, input, new AbortController().signal);
@@ -202,7 +199,12 @@ test('a self-linked supplier request leaves the steward active for a different c
 });
 
 test('restart leaves a formerly acknowledged self-link in the journal and resumes the activity', () => {
-  const activation = testingActivation(true);
+  const activation = testingActivation({
+    kind: 'supplier',
+    owner: 'fixture',
+    milestone: 'current',
+    reason: 'Previously acknowledged self-link',
+  });
   assert(!activation.requestedHandoff);
   assert.deepEqual(activation.finish({ kind: 'completed' }), {
     kind: 'completed',
@@ -242,3 +244,26 @@ for (const actor of ['director', 'verifier'] as const) {
     });
   });
 }
+
+test('EX-30: MCP refuses an unknown escalation criterion and resumes with an amended request', async () => {
+  const tool = { name: 'escalate', handler: 'escalate' } as const;
+  const request = {
+    reason: 'Existing evidence invalidated the assumption',
+    question: 'Which API is authoritative?',
+    criteria: ['unrelated'],
+  };
+  for (const activation of [
+    testingActivation(),
+    testingActivation({ kind: 'escalation', ...request }),
+  ]) {
+    assert(!activation.requestedHandoff);
+    await assert.rejects(
+      activation.invoke(tool, request),
+      /criterion outside the accepted assignment/,
+    );
+    assert(!activation.requestedHandoff);
+    const corrected = { ...request, criteria: ['accepted-check'] };
+    await activation.invoke(tool, corrected);
+    assert.deepEqual(activation.finish({}), { kind: 'escalation', ...corrected });
+  }
+});

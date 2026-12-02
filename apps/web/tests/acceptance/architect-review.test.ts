@@ -377,8 +377,17 @@ async function proposalRoutes(page: Page) {
   return { reads: () => reads, answers };
 }
 
-const retainedSettings =
-  '\nkind: plugin\npurpose: Document settings\nowns: []\nactivities: {}\nnetwork: false\nsummary: preserved setting\n';
+const retainedSettings = `
+kind: plugin
+purpose: Document settings
+owns: []
+activityFlow:
+  sequence: []
+  requested: []
+activities: {}
+network: false
+summary: preserved setting
+`;
 
 const registryDraft = {
   path: 'docs/interface/registry.yaml',

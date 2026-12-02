@@ -11,6 +11,9 @@ delivery:
   workBranch: <issue>-<description>
   provider: collaboration
   owner: delivery
+  integrationActivity:
+    component: delivery
+    activity: release
   requiredGates:
   - CI
   - configured review
@@ -23,6 +26,9 @@ verifier:
 architect:
   component: architecture
   activity: updating
+planner:
+  component: planner
+  activity: planning
 checks:
   acceptance:
   - repository-build

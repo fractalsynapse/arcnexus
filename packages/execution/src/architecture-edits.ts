@@ -5,6 +5,7 @@ import {
   stewardSelection,
   type ArchitectureRecord,
   type ArchitectureProposal,
+  type Capture,
 } from '../../architecture/src/index.js';
 import { textDigest } from '../../foundation/src/index.js';
 import { assertArchitectureOwner } from '../../architecture/src/proposal.js';
@@ -64,26 +65,21 @@ function approvedSteward(task: HostTask, record: ArchitectureRecord) {
     proposal.id !== architectureIdentity(proposal)
   )
     throw new Error('Invalid steward approval scope');
-  assertStewardActivation(task, proposal);
   const authority = new Architecture().capture(task.config.capture.source.root, owner.authority);
+  assertStewardActivation(task, proposal, authority);
   validateOwners(authority, proposal, owner.owner, assignment.protectedPaths);
-  const receipt = approvedReceipt(task, stewardSelection(owner.owner), proposal);
+  const receipt = approvedReceipt(task, stewardSelection(owner.owner, authority), proposal);
   return { ...record, receipt: receipt.evidence };
 }
 
 /** Bind a steward draft to an observed successful activation at its exact workspace checkpoint. */
-export function assertStewardActivation(task: HostTask, proposal: ArchitectureProposal) {
+export function assertStewardActivation(
+  task: HostTask,
+  proposal: ArchitectureProposal,
+  authority: Capture,
+) {
   const owner = proposal.contribution!;
-  type Start = {
-    activation: string;
-    assignment: string;
-    component: string;
-    activity: string;
-    revision: string;
-    workspace: string;
-  };
-  type End = { activation: string; failure?: string };
-  const events = task.observations<{ nativeStarted?: Start; nativeFinished?: End }>();
+  const events = task.observations<StewardDraftObservations>();
   const start = events.find(
     ({ nativeStarted }) => nativeStarted?.activation === owner.activation,
   )?.nativeStarted;
@@ -96,11 +92,23 @@ export function assertStewardActivation(task: HostTask, proposal: ArchitecturePr
     end.failure ||
     start.component !== owner.owner ||
     start.assignment !== owner.assignment ||
-    start.activity !== stewardSelection(owner.owner).activity ||
+    start.activity !== stewardSelection(owner.owner, authority).activity ||
     start.revision !== owner.authority ||
     start.workspace !== proposal.baseline
   )
     throw new Error('Steward proposal has no matching scoped activation and checkpoint');
+}
+
+interface StewardDraftObservations {
+  nativeStarted?: {
+    activation: string;
+    assignment: string;
+    component: string;
+    activity: string;
+    revision: string;
+    workspace: string;
+  };
+  nativeFinished?: { activation: string; failure?: string };
 }
 
 function validateOwners(

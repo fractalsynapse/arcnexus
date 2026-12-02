@@ -14,7 +14,7 @@ export const collisionPaths = ['src/shared/deep/first.ts', 'src/shared/deep/seco
 const activity = {
   role: 'steward',
   profile: 'standard',
-  instructions: ['Inspect the captured project through its declared read boundary.'],
+  instructions: 'Inspect the captured project through its declared read boundary.',
   operations: ['read-file'],
   standards: ['guide'],
 };
@@ -120,10 +120,19 @@ export class OwnershipProject {
     const components = {
       zeta: {
         owns: ['.arc', 'contracts', 'plan.md', 'src/zeta'],
+        activityFlow: { sequence: [], requested: [] },
         activities: { testing: activity },
       },
-      beta: { owns: ['src/beta'], activities: { maintenance: activity } },
-      alpha: { owns: ['src/alpha'], activities: { testing: activity } },
+      beta: {
+        owns: ['src/beta'],
+        activityFlow: { sequence: ['maintenance'], requested: [] },
+        activities: { maintenance: activity },
+      },
+      alpha: {
+        owns: ['src/alpha'],
+        activityFlow: { sequence: [], requested: [] },
+        activities: { testing: activity },
+      },
     };
     if (colliding) {
       components.zeta.owns.push('src/shared');

@@ -57,129 +57,128 @@ constraints:
   - failure: A pending or revoked provider is authorized to start project work.
 owns:
   - packages/capacity
+activityFlow:
+  sequence: [documentation, testing, implementation, review]
+  requested: [research]
 activities:
   research:
     role: researcher
     profile: gpt-astra
-    instructions:
-      - |
-        Resolve the specific enrollment, transition, authentication or presence
-        question through Capacity's public service and actual consumers. Read the
-        persisted state and transition conditions alongside the gateway and
-        launcher call sites. Determine which fact is durable authorization and
-        which is an observation of connectivity.
+    purpose: "Resolve the specific enrollment, transition, authentication or presence question through Capacity's public service and actual consumers."
+    instructions: |-
+      Resolve the specific enrollment, transition, authentication or presence
+      question through Capacity's public service and actual consumers. Read the
+      persisted state and transition conditions alongside the gateway and
+      launcher call sites. Determine which fact is durable authorization and
+      which is an observation of connectivity.
 
-        For a credential question, follow where the secret is created, returned,
-        digested, stored and checked without reading live operator credentials.
-        For a concurrency question, inspect the real persistence statement rather
-        than inferring atomicity from a service method name. Identify the exact
-        observation that would distinguish safe code consumption or revocation.
+      For a credential question, follow where the secret is created, returned,
+      digested, stored and checked without reading live operator credentials.
+      For a concurrency question, inspect the real persistence statement rather
+      than inferring atomicity from a service method name. Identify the exact
+      observation that would distinguish safe code consumption or revocation.
 
-        Return the required report with source-backed conclusions, configuration
-        applicability and unresolved information. Explain which consumer must use
-        the public decision and which responsibility remains with execution
-        admission. A source inspection is not evidence that a real launcher
-        connected, and research cannot issue credentials or admit a provider.
+      Return the required report with source-backed conclusions, configuration
+      applicability and unresolved information. Explain which consumer must use
+      the public decision and which responsibility remains with execution
+      admission. A source inspection is not evidence that a real launcher
+      connected, and research cannot issue credentials or admit a provider.
     operations: [read-file, list-files]
     standards: [agent-operating-protocol]
   documentation:
     role: technical-writer
     profile: gpt-sol
-    instructions:
-      - |
-        Document the accepted provider lifecycle and the operator decision it
-        supports. Explain issuing and claiming an enrollment code, the resulting
-        pending identity, admission, revocation and disconnection. Describe public
-        response fields and refusal conditions without copying raw credentials
-        into examples, logs or maintained source.
+    instructions: |-
+      Document the accepted provider lifecycle and the operator decision it
+      supports. Explain issuing and claiming an enrollment code, the resulting
+      pending identity, admission, revocation and disconnection. Describe public
+      response fields and refusal conditions without copying raw credentials
+      into examples, logs or maintained source.
 
-        Make the important distinction actionable: a recognized pending provider
-        is not admitted, an admitted disconnected provider retains its durable
-        state, and a revoked provider cannot regain permission through presence.
-        Link launcher credential storage and project execution admission to their
-        actual owners rather than implying Capacity starts tasks.
+      Make the important distinction actionable: a recognized pending provider
+      is not admitted, an admitted disconnected provider retains its durable
+      state, and a revoked provider cannot regain permission through presence.
+      Link launcher credential storage and project execution admission to their
+      actual owners rather than implying Capacity starts tasks.
 
-        Record changed transition intent before behavioral implementation. Check
-        examples against the public service and persisted schema, including which
-        operator can make each decision. Retain the difference between proposed
-        behavior, isolated verification and demonstrated deployment. Request
-        consumer documentation changes through their owners when the accepted
-        transition requires them.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit]
+      Record changed transition intent before behavioral implementation. Check
+      examples against the public service and persisted schema, including which
+      operator can make each decision. Retain the difference between proposed
+      behavior, isolated verification and demonstrated deployment. Request
+      consumer documentation changes through their owners when the accepted
+      transition requires them.
+    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, escalate]
     standards: [agent-operating-protocol]
   testing:
     role: designer
     profile: gpt-sol
-    instructions:
-      - |
-        Exercise enrollment and provider transitions through the public service
-        with isolated persistence. Use different operators and distinguishable
-        provider identities. Assert that a claimed code cannot produce another
-        provider, that stored secret fields contain digests, and that a refused
-        action leaves the relevant durable state intact.
+    instructions: |-
+      Exercise enrollment and provider transitions through the public service
+      with isolated persistence. Use different operators and distinguishable
+      provider identities. Assert that a claimed code cannot produce another
+      provider, that stored secret fields contain digests, and that a refused
+      action leaves the relevant durable state intact.
 
-        Cover the transition affected by acceptance with exact observations:
-        pending registration does not authorize a connection for work, admitted
-        state permits the intended presence, revocation disconnects and refuses
-        later use, and a network disconnect does not rewrite durable admission.
-        Where atomic code consumption is claimed, use the actual database path;
-        a sequential in-memory fake cannot prove competing claims are exclusive.
+      Cover the transition affected by acceptance with exact observations:
+      pending registration does not authorize a connection for work, admitted
+      state permits the intended presence, revocation disconnects and refuses
+      later use, and a network disconnect does not rewrite durable admission.
+      Where atomic code consumption is claimed, use the actual database path;
+      a sequential in-memory fake cannot prove competing claims are exclusive.
 
-        Keep service transition proof separate from end-to-end launcher execution.
-        Establish the intended behavioral red with valid fixtures and retain
-        required passing quality observations. Request a foreign integration
-        assertion only when it is genuinely part of another owner's contribution,
-        leaving Capacity's lower-level regression able to complete before its
-        future implementation.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests]
+      Keep service transition proof separate from end-to-end launcher execution.
+      Establish the intended behavioral red with valid fixtures and retain
+      required passing quality observations. Request a foreign integration
+      assertion only when it is genuinely part of another owner's contribution,
+      leaving Capacity's lower-level regression able to complete before its
+      future implementation.
+    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, escalate]
     standards: [readable-typescript, agent-operating-protocol]
     verification: [owner-format, owner-lint, repository-types, repository-build]
   implementation:
     role: systems-engineer
     profile: gpt-sol
-    instructions:
-      - |
-        Change the canonical Capacity service and owner-authored schema for the
-        accepted lifecycle outcome. Preserve atomic enrollment consumption and
-        operator-scoped transitions. Retain only secret digests in persistence and
-        expose credential material solely through the intended enrollment return
-        path. Do not broaden the public provider projection to simplify a consumer.
+    instructions: |-
+      Change the canonical Capacity service and owner-authored schema for the
+      accepted lifecycle outcome. Preserve atomic enrollment consumption and
+      operator-scoped transitions. Retain only secret digests in persistence and
+      expose credential material solely through the intended enrollment return
+      path. Do not broaden the public provider projection to simplify a consumer.
 
-        Keep presence subordinate to durable admission. Recheck actual state where
-        authentication or connection depends on it, and ensure revocation affects
-        an existing connection as well as later requests. Reuse the existing
-        service and presence responsibility rather than adding a second provider
-        registry, task scheduler or credential store.
+      Keep presence subordinate to durable admission. Recheck actual state where
+      authentication or connection depends on it, and ensure revocation affects
+      an existing connection as well as later requests. Reuse the existing
+      service and presence responsibility rather than adding a second provider
+      registry, task scheduler or credential store.
 
-        Obtain the applicable mapped checks and inspect the public transition
-        evidence. Correct owned fixtures and schema failures locally. A required
-        API, Launcher or Platform change is a concrete supplier contribution with
-        its actual owner. Report provider lifecycle evidence without presenting
-        it as proof of Host confinement, successful project admission or production
-        launcher availability.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests]
+      Obtain the applicable mapped checks and inspect the public transition
+      evidence. Correct owned fixtures and schema failures locally. A required
+      API, Launcher or Platform change is a concrete supplier contribution with
+      its actual owner. Report provider lifecycle evidence without presenting
+      it as proof of Host confinement, successful project admission or production
+      launcher availability.
+    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, escalate]
     standards: [readable-typescript, agent-operating-protocol]
     verification: [owner-format, owner-lint, repository-types, repository-build, owner-tests]
   review:
     role: self-reviewer
     profile: gpt-sol
-    instructions:
-      - |
-        Follow each changed provider transition from the public call to persisted
-        state and presence. Verify operator isolation, secret handling and the
-        conditions for admission and revocation. Inspect whether a consumer could
-        mistake recognition or connectivity for permission to serve project work.
+    instructions: |-
+      Follow each changed provider transition from the public call to persisted
+      state and presence. Verify operator isolation, secret handling and the
+      conditions for admission and revocation. Inspect whether a consumer could
+      mistake recognition or connectivity for permission to serve project work.
 
-        Assess the actual regression fixtures and observations. Tests must
-        distinguish pending, admitted, revoked and disconnected behavior and reject
-        repeated enrollment consumption. A database-shaped fake does not establish
-        atomic persistence, and a returned provider record does not establish a
-        connected or confined launcher. Preserve those evidence boundaries.
+      Assess the actual regression fixtures and observations. Tests must
+      distinguish pending, admitted, revoked and disconnected behavior and reject
+      repeated enrollment consumption. A database-shaped fake does not establish
+      atomic persistence, and a returned provider record does not establish a
+      connected or confined launcher. Preserve those evidence boundaries.
 
-        Route an inaccurate lifecycle explanation to Documentation, a weak fixture
-        to Testing and a transition defect to Implementation when those targets
-        are applicable. Name any concrete consumer correction through its owner.
-        This self-review cannot issue enrollment codes, admit a provider, edit the
-        candidate or replace the final independent verdict.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier]
+      Route an inaccurate lifecycle explanation to Documentation, a weak fixture
+      to Testing and a transition defect to Implementation when those targets
+      are applicable. Name any concrete consumer correction through its owner.
+      This self-review cannot issue enrollment codes, admit a provider, edit the
+      candidate or replace the final independent verdict.
+    operations: [read-file, list-files, ask-question, request-research, request-supplier, escalate]
     standards: [readable-typescript, agent-operating-protocol]

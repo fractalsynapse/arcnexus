@@ -41,6 +41,7 @@ export type {
 export type { StandingGoal } from '../../planner/src/inventory.js';
 export { ClarificationRequired, StagingRepairRequired, selfLinkedSupplier } from './services.js';
 export { localRepairIndex, localRepairTargets } from './activity-repair.js';
+export { adoptedActivityPlan } from './adopted-activity-plan.js';
 
 declare module 'cordis' {
   interface Context {

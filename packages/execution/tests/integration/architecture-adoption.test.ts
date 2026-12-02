@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { accessSync, constants, copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import {
@@ -17,11 +18,14 @@ import {
   saveCheckpoint,
 } from '../../src/index.js';
 import { Coordination } from '../../../coordination/src/index.js';
+import { AgentActivityHold } from '../../../agent/src/index.js';
+import { bindAssignmentSequence } from '../../../direction/src/index.js';
 import * as edits from '../../src/architecture-edits.js';
 import { AdoptionFixture } from '../fixtures/architecture-adoption.js';
 import { git } from '../../src/git.js';
 import { validateCheckExecutable } from '../../src/check.js';
 import { Clarifications } from '../../src/clarifications.js';
+import { requireAdoptedBindings } from '../../src/guided-work.js';
 import { prepareLandedRepair, restorePreparedStaging } from '../../src/staging-preparation.js';
 
 export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
@@ -95,6 +99,83 @@ test('approved architecture changes the next request in the same task while pres
   assert.equal(git(fixture.workspace, 'rev-parse', 'HEAD'), head);
   assert.equal(fixture.task.observations().length, events);
 });
+
+test('an incompatible approved sequence stays held at the completed prefix', async (context) => {
+  const fixture = new AdoptionFixture(context);
+  const { task, parent } = fixture;
+  const milestone = retainAssignmentPrefix(task, 1);
+  const before = task.capture;
+  const proposal = reorderedService(before);
+  await fixture.approve(proposal);
+  parent.note({ architectureDelivery: proposal.id });
+  await assert.rejects(edits.refreshArchitecture(task, proposal.id, signal, false), {
+    name: 'Error',
+    message: /completed activities.*service-work/,
+  });
+  assert.equal(task.capture, before);
+  assert.equal(
+    task.observations<{ architecturePending?: { id: string } }>().at(-1)?.architecturePending?.id,
+    proposal.id,
+  );
+  assert.throws(() => requireAdoptedBindings(task, milestone, 'implementation'), AgentActivityHold);
+});
+
+/** Prepare a valid catalog revision that is incompatible with the retained assignment prefix. */
+function reorderedService(capture: HostTask['capture']) {
+  return prepareArchitectureProposal(capture, {
+    purpose: 'Reorder the service assignment',
+    consequences: [],
+    implementation: [],
+    changes: [
+      {
+        path: '.arc/architecture/components/service.yaml',
+        content: stringify({
+          ...capture.components.service!,
+          activityFlow: { sequence: ['implementation', 'documentation', 'review'], requested: [] },
+        }),
+      },
+    ],
+  });
+}
+
+test('new verification cannot adopt behind the completed activity which would run it', async (context) => {
+  const fixture = new AdoptionFixture(context);
+  fixture.controlAvailability(context);
+  const { task } = fixture;
+  retainAssignmentPrefix(task, 2);
+  const before = task.capture;
+  await fixture.approve();
+  await assert.rejects(
+    adopt(fixture, false),
+    (error: unknown) =>
+      error instanceof AgentActivityHold &&
+      /verification.*service\/implementation/i.test(error.message),
+  );
+  assert.equal(task.capture, before);
+});
+
+/** Give the model admission a durable captured sequence and a completed activity prefix. */
+function retainAssignmentPrefix(task: HostTask, position: number) {
+  const milestone = bindAssignmentSequence(task.capture, {
+    id: 'service-work',
+    owner: 'service',
+    intent: 'Complete assigned service work',
+    dependsOn: [],
+    criteria: [{ id: 'result', description: 'Keep the accepted outcome' }],
+  });
+  task.record({
+    plan: {
+      focus: {
+        purpose: 'Keep evidence scoped',
+        objectives: ['Service behavior'],
+        constraints: ['Own scope'],
+      },
+      milestones: [milestone],
+    },
+  });
+  task.record({ position: { completed: 0, activities: { 'service-work': position } } });
+  return milestone;
+}
 
 test('restart restores the journaled architecture version without treating adoption as a changed approval baseline', async (context) => {
   const fixture = new AdoptionFixture(context);
@@ -216,7 +297,7 @@ test(
   'a Host-only executable cannot authorize adoption outside the confined filesystem',
   native,
   async (context) => {
-    const directory = mkdtempSync('/tmp/arcnexus-host-only-');
+    const directory = mkdtempSync(join(tmpdir(), 'arcnexus-host-only-'));
     context.after(() => rmSync(directory, { recursive: true, force: true }));
     const executable = join(directory, 'service-check');
     copyFileSync('/usr/bin/true', executable);

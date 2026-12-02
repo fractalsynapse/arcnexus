@@ -1,0 +1,279 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { Capture } from '../../../architecture/src/index.js';
+import {
+  activities,
+  decodeDirectorResponse,
+  decodeRevisionResponse,
+  scheduledSupplier,
+  type Plan,
+  type RevisionRequest,
+} from '../../src/index.js';
+
+export const suite = { owner: 'direction', level: 'unit', tags: ['regression'] } as const;
+
+const focus = { purpose: 'Deliver', objectives: ['Improve'], constraints: ['Preserve authority'] };
+const profile = {
+  role: 'steward',
+  profile: 'steward',
+  instructions: 'Check existing coverage.',
+  operations: [],
+  standards: [],
+};
+const sequence = ['documentation', 'record-handoff', 'schema-check'];
+const components = Object.fromEntries(
+  ['consumer', 'supplier', 'observer', 'host'].map((id) => [
+    id,
+    {
+      id,
+      purpose: id,
+      owns: [id],
+      activityFlow: {
+        sequence: id === 'observer' ? [] : id === 'host' ? ['record-handoff'] : sequence,
+        requested: ['research'],
+      },
+      activities: {
+        documentation: profile,
+        'record-handoff': { ...profile, profile: undefined, executor: 'host' },
+        'schema-check': profile,
+        research: profile,
+      },
+    },
+  ]),
+);
+const capture = { components } as unknown as Capture;
+
+function assignment(id: string, owner = id, dependsOn: string[] = []) {
+  return {
+    id,
+    owner,
+    intent: `Deliver ${id} evidence`,
+    criteria: [{ id: `${id}-coverage`, description: `${id} behavior is covered` }],
+    dependsOn,
+  };
+}
+
+function decode(...milestones: unknown[]) {
+  const result = decodeDirectorResponse(
+    { kind: 'plan', plan: { focus, milestones } },
+    undefined,
+    capture,
+  );
+  assert.equal(result.kind, 'plan');
+  if (result.kind !== 'plan') throw new Error('Expected a Plan');
+  return result.plan;
+}
+
+test('DI-1: Direction admits the complete declared sequence and reserves requested activities', () => {
+  const plan = decode(assignment('supplier'), assignment('consumer', 'consumer', ['supplier']));
+  const milestone = plan.milestones[1]!;
+  assert.deepEqual(
+    milestone.steps.map(({ activity }) => activity),
+    sequence,
+  );
+  assert.deepEqual(milestone.criteria, assignment('consumer').criteria);
+  assert.equal(milestone.intent, assignment('consumer').intent);
+  assert.deepEqual(milestone.dependsOn, ['supplier']);
+  assert(milestone.steps.every(({ inapplicable, checklist }) => !inapplicable && checklist.length));
+});
+
+test('DI-1: Director cannot select, omit or reorder sequence activities or supply host dispositions', () => {
+  for (const fields of [
+    { steps: [{ activity: 'documentation', inapplicable: 'No changes', checklist: [] }] },
+    { activities: ['research', 'documentation'] },
+    { sequence: ['schema-check', 'documentation'] },
+    { inapplicable: 'No changes' },
+  ])
+    assert.throws(
+      () => decode({ ...assignment('consumer'), ...fields }),
+      /not permitted|host-owned/i,
+    );
+  assert.throws(() => decode(assignment('observer')), /no.*sequence/i);
+});
+
+test('DI-1: a configured Host checkpoint does not cover engineering acceptance alone', () => {
+  assert.throws(() => decode(assignment('host')), /needs an applicable steward step/i);
+});
+
+test('DI-1: each dependency names a distinct previously ordered assignment', () => {
+  for (const dependencies of [['consumer'], ['missing'], ['supplier', 'supplier']]) {
+    assert.throws(
+      () => decode(assignment('supplier'), assignment('consumer', 'consumer', dependencies)),
+      /dependency/i,
+    );
+  }
+  assert.throws(
+    () => decode(assignment('consumer', 'consumer', ['supplier']), assignment('supplier')),
+    /dependency/i,
+  );
+});
+
+function supplierRevision(accepted: Plan, ...milestones: unknown[]) {
+  const request: RevisionRequest = {
+    acceptedPlan: '/evidence/accepted.json',
+    retainedEvidence: '/evidence/retained.json',
+    position: { completed: 0, activities: { consumer: 1 } },
+    finding: {
+      kind: 'supplier',
+      milestone: 'supplier',
+      requester: 'consumer',
+      owner: 'supplier',
+      reason: 'Need contract evidence',
+      evidence: [],
+    },
+  };
+  return decodeRevisionResponse({ kind: 'plan', plan: { milestones } }, capture, accepted, request);
+}
+
+test('DI-5: an assignment revision preserves the requester activity prefix and binds a new supplier', () => {
+  const accepted = decode(assignment('consumer'));
+  const supplier = assignment('supplier');
+  const consumer = {
+    id: 'consumer',
+    intent: 'Verify the completed supplier contribution',
+    dependsOn: ['supplier'],
+  };
+  const revised = supplierRevision(accepted, supplier, consumer);
+  assert(revised.kind === 'plan');
+  assert.deepEqual(
+    revised.plan.milestones[0]?.steps.map(({ activity }) => activity),
+    sequence,
+  );
+  assert.deepEqual(revised.plan.milestones[1]?.steps, accepted.milestones[0]?.steps);
+  assert.equal(revised.plan.milestones[1]?.criteria, accepted.milestones[0]?.criteria);
+  assert.equal(revised.plan.milestones[1]?.intent, consumer.intent);
+  assert.throws(
+    () => supplierRevision(accepted, supplier, { ...consumer, steps: [] }),
+    /not permitted|host-owned/i,
+  );
+});
+
+test('DI-21: an existing dependency cannot be removed from a pending assignment', () => {
+  const accepted = decode(assignment('supplier'), assignment('consumer', 'consumer', ['supplier']));
+  const request: RevisionRequest = {
+    acceptedPlan: '/evidence/accepted.json',
+    retainedEvidence: '/evidence/retained.json',
+    position: { completed: 1, activities: { consumer: 1 } },
+    finding: {
+      kind: 'answer',
+      question: 'Which public interface?',
+      answer: 'The existing one.',
+      evidence: [],
+    },
+  };
+  assert.throws(
+    () =>
+      decodeRevisionResponse(
+        { kind: 'plan', plan: { milestones: [{ id: 'consumer', dependsOn: [] }] } },
+        capture,
+        accepted,
+        request,
+      ),
+    /preserve accepted dependencies/,
+  );
+});
+
+test('DI-24: an escalation can request a human decision without scheduling a supplier', () => {
+  const accepted = decode(assignment('consumer'));
+  const question = {
+    kind: 'question',
+    question: 'Which approved interface should own this behavior?',
+    evidence: ['/evidence/conflict.log'],
+  };
+  assert.deepEqual(
+    decodeRevisionResponse(question, capture, accepted, {
+      acceptedPlan: '/evidence/accepted.json',
+      retainedEvidence: '/evidence/retained.json',
+      position: { completed: 0, activities: { consumer: 1 } },
+      finding: {
+        kind: 'escalation',
+        requester: 'consumer',
+        reason: 'The captured contracts conflict.',
+        question: question.question,
+        criteria: ['consumer-coverage'],
+        evidence: question.evidence,
+      },
+    }),
+    question,
+  );
+});
+
+/** Retain the existing completed documentation and recorded legacy dispositions. */
+function historicalConsumer(): Plan['milestones'][number] {
+  const { id, owner, criteria } = assignment('consumer');
+  return {
+    id,
+    owner,
+    criteria,
+    steps: activities.map((activity) => ({
+      activity,
+      checklist:
+        activity === 'documentation'
+          ? [{ id: activity, criteria: [criteria[0]!.id], expected: 'Retain documented coverage' }]
+          : [],
+      ...(activity !== 'documentation' && { inapplicable: 'Historical accepted disposition' }),
+    })),
+  };
+}
+
+test('DI-5: a new supplier in a historical plan starts the current complete sequence', () => {
+  const original = historicalConsumer();
+  const accepted = { focus, milestones: [original] };
+  const pending = { id: original.id, steps: original.steps.slice(1) };
+  assert.throws(
+    () => supplierRevision(accepted, { ...assignment('supplier'), steps: original.steps }, pending),
+    /not permitted/i,
+  );
+  const revised = supplierRevision(accepted, assignment('supplier'), pending);
+  assert(revised.kind === 'plan');
+  assert.deepEqual(
+    revised.plan.milestones[0]?.steps.map(({ activity }) => activity),
+    sequence,
+  );
+  assert.deepEqual(revised.plan.milestones[1], original);
+});
+
+test('DI-21: later revisions keep both accepted dialects at their recorded positions', () => {
+  const original = historicalConsumer();
+  const pending = { id: original.id, steps: original.steps.slice(1) };
+  const accepted = supplierRevision(
+    { focus, milestones: [original] },
+    assignment('supplier'),
+    pending,
+  );
+  assert(accepted.kind === 'plan');
+  const next = decodeRevisionResponse(
+    { kind: 'plan', plan: { milestones: [{ id: 'supplier' }, pending] } },
+    capture,
+    accepted.plan,
+    {
+      acceptedPlan: '/evidence/accepted.json',
+      retainedEvidence: '/evidence/retained.json',
+      position: { completed: 0, activities: { consumer: 1 } },
+      finding: {
+        kind: 'answer',
+        question: 'Which interface?',
+        answer: 'The accepted interface.',
+        evidence: [],
+      },
+    },
+  );
+  assert.deepEqual(next, accepted);
+});
+
+test('DI-5: a completed supplier must cover the linked contract criterion', () => {
+  const plan = decode(assignment('supplier'), assignment('consumer'));
+  const request = {
+    kind: 'supplier' as const,
+    requester: 'consumer',
+    owner: 'supplier',
+    milestone: 'supplier',
+    reason: 'The public contract must return the promised observation.',
+    evidence: [],
+  };
+  assert.equal(scheduledSupplier(plan, plan, request, 1, new Map(), capture), undefined);
+  const unrelated = { ...request, criterion: 'different-coverage' };
+  const qualifying = { ...request, criterion: 'supplier-coverage' };
+  assert.equal(scheduledSupplier(plan, plan, unrelated, 1, new Map(), capture), undefined);
+  assert.equal(scheduledSupplier(plan, plan, qualifying, 1, new Map(), capture), 'supplier');
+});

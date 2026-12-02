@@ -13,7 +13,7 @@ export const suite = { owner: 'foundation', level: 'unit', tags: ['regression'] 
 const checker = fileURLToPath(new URL('../../scripts/check-specification.js', import.meta.url));
 const inspect = {
   role: 'inspector',
-  instructions: ['Inspect the fixture.'],
+  instructions: 'Inspect the fixture.',
   operations: [],
   standards: [],
 };

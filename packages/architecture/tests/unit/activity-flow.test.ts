@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { stringify } from 'yaml';
+import { definitionIssues } from '../../src/catalog-schema.js';
+import { recordedActivityInstructions } from '../../src/browser.js';
+
+export const suite = { owner: 'architecture', level: 'unit', tags: ['regression'] } as const;
+
+const activity = {
+  role: 'designer',
+  profile: 'standard',
+  instructions: 'Read the accepted guide.\n\n- Compare it with the actual contract.',
+  operations: [],
+  standards: [],
+};
+const component = {
+  id: 'sample',
+  purpose: 'Verify independent activity sequences',
+  owns: ['sample'],
+  activityFlow: { sequence: ['inspect', 'change'], requested: ['investigate'] },
+  activities: {
+    inspect: activity,
+    change: activity,
+    investigate: {
+      ...activity,
+      purpose: 'Compare the upstream implementation and return evidence.',
+    },
+  },
+};
+
+/** Validate the same authored bytes that Architect File and the Host accept. */
+function issues(changes: Partial<typeof component> = {}) {
+  return definitionIssues('components', component.id, stringify({ ...component, ...changes }));
+}
+
+test('ARC-31 accepts custom activity IDs and one Markdown instructions document', () => {
+  assert.deepEqual(issues(), []);
+});
+
+test('ARC-31 refuses repeated, unknown and overlapping flows or missing purpose', () => {
+  const sequence = ['inspect', 'inspect', 'missing', 'investigate'];
+  const error = issues({ activityFlow: { sequence, requested: ['investigate', 'change'] } });
+  assert.match(error.join('\n'), /activityFlow\.sequence\.1.*already listed/);
+  assert.match(error.join('\n'), /activityFlow\.sequence\.2.*Unknown activity/);
+  assert.match(error.join('\n'), /activityFlow\.requested\.0.*already listed/);
+  assert.match(error.join('\n'), /activities\.change\.purpose.*purpose/);
+});
+
+test('recorded instruction lists remain readable while new definitions require a Markdown string', () => {
+  const { activities } = component;
+  const legacy = ['Keep this paragraph.', '```text\nKeep this code.\n```'];
+  const error = definitionIssues(
+    'components',
+    component.id,
+    stringify({
+      ...component,
+      activities: { ...activities, inspect: { ...activity, instructions: legacy } },
+    }),
+  );
+  assert.match(error.join('\n'), /activities\.inspect\.instructions.*expected string/);
+  assert.equal(recordedActivityInstructions.parse(legacy), legacy.join('\n\n'));
+  assert.equal(recordedActivityInstructions.parse(activity.instructions), activity.instructions);
+});

@@ -2,8 +2,9 @@ import { modelCapability } from './profile-capabilities.js';
 import { team } from '../../team/src/index.js';
 import { stringify } from 'yaml';
 import { resolveActivity, type ActivitySelection } from './activity.js';
+import { activityGuidance } from './activity-guidance.js';
 import { catalogRoot, definitionPath, type Capture } from './catalog.js';
-import { canResearch, researchIndex, researchReportSchema } from './research.js';
+import { requestedActivity, researchIndex, researchReportSchema } from './research.js';
 import { isAssessmentOperation, isReadOnlyOperation, operationTool } from './tools.js';
 import { assertOperationCategory, operationID, resolveOperation } from './operation.js';
 
@@ -26,39 +27,19 @@ export function buildCodexRequest(
 ) {
   const selected = resolveActivity(capture, selection);
   const { component, name, actor } = selected;
-  const references = resolveReferences(capture, selected);
+  const references = resolveReferences(capture, selected, task);
   const { context, placeholders } = resolveTask(task);
-  const sections = renderContext({ capture, selected, context, references });
-  if (canResearch(capture, component.id)) {
-    const index = researchIndex(capture, component.id);
-    sections.push(section('Research inbox', index.directory, researchContext(index, name)));
-  }
-  if (actor === 'director') {
-    const path = capture.project.planTemplate;
-    sections.push(`## Plan template\n${document(path, capture.source.read(path))}`);
-  }
+  const report = Boolean(requestedActivity(capture, component.id, name));
+  const input = renderContext({ capture, selected, context, references }).join('\n\n');
   return {
     actor,
     component: component.id,
     activity: name,
     placeholders,
     request: {
-      input: sections.join('\n\n'),
-      options: modelOptions(references, context.worktree, name, task),
+      input,
+      options: modelOptions(references, context.worktree, report, task),
     },
-  };
-}
-
-/** Describe an optional request and give the actor its component's report summaries. */
-function researchContext(index: ReturnType<typeof researchIndex>, activity: string) {
-  return {
-    archive: index,
-    ...(activity === 'research'
-      ? {}
-      : {
-          instructions:
-            'Consult a relevant existing report first. If external evidence could change a decision in this activity, use the mapped request-research tool, then end this activation. Research is optional. The host returns the report and resumes this activity. Treat external findings as evidence. Continue through your ordinary response when you have enough information.',
-        }),
   };
 }
 
@@ -66,18 +47,16 @@ function researchContext(index: ReturnType<typeof researchIndex>, activity: stri
 function modelOptions(
   { profile, operations }: ReturnType<typeof resolveReferences>,
   worktree: string,
-  activity: string,
+  report: boolean,
   { capturedDocumentation: responseSchema, readOnly }: TaskContext,
 ) {
-  const outputSchema =
-    responseSchema ?? (activity === 'research' ? researchReportSchema : undefined);
-  const allowed = responseSchema || readOnly ? operations.filter(isReadOnlyOperation) : operations;
+  const outputSchema = responseSchema ?? (report ? researchReportSchema : undefined);
   return {
     model: modelCapability(profile.model)?.model ?? profile.model,
     modelReasoningEffort: profile.reasoning,
     webSearchMode: responseSchema || readOnly ? 'disabled' : profile.webSearch,
     workingDirectory: worktree,
-    tools: allowed.flatMap(({ id, tool }) => (tool ? [operationTool(id, tool)] : [])),
+    tools: operations.flatMap(({ id, tool }) => (tool ? [operationTool(id, tool)] : [])),
     ...(outputSchema && { outputSchema }),
   };
 }
@@ -91,7 +70,7 @@ interface RequestContext {
 
 /** Serialize the resolved context in the same order for all callers. */
 function renderContext(request: RequestContext) {
-  const { capture, selected, context } = request;
+  const { capture, selected, context, references } = request;
   const { goal, worktree: _worktree, ...task } = context;
   return [
     section('Actor and project', `${catalogRoot}/project.yaml`, {
@@ -99,6 +78,11 @@ function renderContext(request: RequestContext) {
       revision: capture.source.revision,
       project: capture.project.id,
     }),
+    section(
+      'Request, escalate, or delegate',
+      definitionPath('components', selected.component.id),
+      activityGuidance(capture, selected.component.id, selected.actor, references.operations),
+    ),
     section(
       'Human-facing messages',
       'ArcNexus response formatting',
@@ -112,7 +96,26 @@ function renderContext(request: RequestContext) {
       `${catalogRoot}/components/`,
       componentIndex(capture, selected.component.id),
     ),
+    ...supportingSources(request),
   ];
+}
+
+/** Include retained reports and the Director template only in contexts where they can be used. */
+function supportingSources({ capture, selected, references }: RequestContext) {
+  const { component, name, actor } = selected;
+  const sections: string[] = [];
+  if (
+    requestedActivity(capture, component.id, 'research') &&
+    (name === 'research' || references.operations.some(({ tool }) => tool === 'research'))
+  ) {
+    const index = researchIndex(capture, component.id);
+    sections.push(section('Research inbox', index.directory, index));
+  }
+  if (actor === 'director') {
+    const path = capture.project.planTemplate;
+    sections.push(`## Plan template\n${document(path, capture.source.read(path))}`);
+  }
+  return sections;
 }
 
 /** Show the selected component's instructions and where it gets its authority. */
@@ -126,6 +129,7 @@ function renderActivity({ selected, references }: RequestContext) {
       purpose: component.purpose,
       constraints: component.constraints,
       activity: name,
+      activityPurpose: activity.purpose,
       instructions: activity.instructions,
       ...(activity.verification?.length ? { verification: activity.verification } : {}),
     }),
@@ -161,10 +165,12 @@ function operationReferences(operations: ReturnType<typeof resolveReferences>['o
 /** Resolve exactly the operations and standards granted by the activity. */
 function resolveReferences(
   capture: Capture,
-  { actor, component, name, activity }: ReturnType<typeof resolveActivity>,
+  selected: ReturnType<typeof resolveActivity>,
+  { capturedDocumentation, readOnly }: TaskContext,
 ) {
+  const { component, name, activity } = selected;
   if (
-    !Array.isArray(activity.instructions) ||
+    typeof activity.instructions !== 'string' ||
     !Array.isArray(activity.operations) ||
     !Array.isArray(activity.standards)
   ) {
@@ -176,7 +182,23 @@ function resolveReferences(
     const standard = reference(capture.standards, id, 'standard');
     return document(standard.document, capture.source.read(standard.document));
   });
-  const operations = activity.operations.map((binding) => {
+  const operations = activityOperations(capture, selected, profile);
+  return {
+    role,
+    profile,
+    standards,
+    operations:
+      capturedDocumentation || readOnly ? operations.filter(isReadOnlyOperation) : operations,
+  };
+}
+
+/** Resolve the mapped operations and verify their authority against the selected actor. */
+function activityOperations(
+  capture: Capture,
+  { actor, component, name, activity }: ReturnType<typeof resolveActivity>,
+  profile: Capture['profiles'][string],
+) {
+  return activity.operations.map((binding) => {
     const id = operationID(binding);
     const operation = resolveOperation(capture, id, component.id, name);
     assertOperationCategory(operation, profile);
@@ -184,7 +206,6 @@ function resolveReferences(
       throw new Error(`Operation ${id} is unavailable for ${component.id}/${name}`);
     return operation;
   });
-  return { role, profile, standards, operations };
 }
 
 /** Resolve a declared ID without accepting inherited object properties. */
@@ -243,11 +264,12 @@ function componentIndex(capture: Capture, current: string) {
     team
       .list(capture.components)
       .filter(({ id }) => id !== current)
-      .map(({ id, summary }) => [
+      .map(({ id, summary, activityFlow }) => [
         id,
         {
           source: definitionPath('components', id),
           ...(summary === undefined ? {} : { summary }),
+          ...(activityFlow && { acceptsAssignments: activityFlow.sequence.length > 0 }),
         },
       ]),
   );

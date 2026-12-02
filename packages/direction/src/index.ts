@@ -9,7 +9,7 @@ export const activities = [
   'review',
   'release',
 ] as const;
-export type PlanActivity = (typeof activities)[number];
+export type PlanActivity = string;
 
 export interface Criterion {
   id: string;
@@ -26,7 +26,14 @@ export interface Milestone {
   id: string;
   owner: string;
   criteria: readonly Criterion[];
+  intent?: string;
+  dependsOn?: readonly string[];
   steps: readonly Step[];
+}
+
+export interface Assignment extends Pick<Milestone, 'id' | 'owner' | 'criteria'> {
+  intent: string;
+  dependsOn: readonly string[];
 }
 
 export interface Plan {
@@ -43,7 +50,7 @@ export interface Rejection {
 
 export interface StewardCheckFailure {
   diagnostic?: string;
-  activity: Exclude<PlanActivity, 'release'>;
+  activity: PlanActivity;
   id: string;
   expected: 'pass' | 'fail';
   status: number;
@@ -59,8 +66,18 @@ export type RevisionFeedback =
       owner: string;
       reason: string;
       question?: string;
+      criterion?: string;
       evidence: readonly string[];
       failedCheck?: StewardCheckFailure;
+    }
+  | {
+      kind: 'escalation';
+      requester: string;
+      activity?: string;
+      reason: string;
+      question: string;
+      criteria?: readonly string[];
+      evidence: readonly string[];
     }
   | { kind: 'answer'; question: string; answer: string; evidence: readonly string[] };
 
@@ -86,18 +103,52 @@ export type DirectionResult =
   | GoalAssessment
   | { kind: 'question'; question: string; evidence: readonly string[] };
 
+/** Select the captured sequence format for newly admitted assignments. */
+export function assignmentPlanning(capture: Capture) {
+  return Object.values(capture.components).some(({ activityFlow }) => activityFlow !== undefined);
+}
+
+/** Attach every activity and derive its checklist from the assignment's stable criteria. */
+export function bindAssignmentSequence(capture: Capture, assignment: Assignment): Milestone {
+  const { owner, criteria } = assignment;
+  const sequence = assignmentSequence(capture, owner);
+  return {
+    ...assignment,
+    steps: sequence.map((activity) => ({
+      activity,
+      checklist: [
+        {
+          id: activity,
+          criteria: criteria.map(({ id }) => id),
+          expected: `Record the ${activity} contribution and its evidence for the assignment, including why no change is needed when applicable.`,
+        },
+      ],
+    })),
+  };
+}
+
+function assignmentSequence(capture: Capture, owner: string) {
+  if (!Object.hasOwn(capture.components, owner))
+    throw new Error(`Unknown milestone owner: ${owner}`);
+  const flow = capture.components[owner]?.activityFlow;
+  if (!flow?.sequence.length)
+    throw new Error(`Component ${owner} has no engineering assignment sequence`);
+  return flow.sequence;
+}
+
 /** Check the Director's proposed work against captured ownership and the plan template. */
-export function validatePlan(capture: Capture, plan: Plan) {
+export function validatePlan(capture: Capture, plan: Plan, completed = 0) {
   if (!plan.focus.purpose.trim() || !plan.focus.objectives.length || !plan.focus.constraints.length)
     throw new Error('The Director plan needs a purpose, objectives and constraints');
   if (!plan.milestones.length) throw new Error('The Director plan has no milestones');
   const ids = new Set<string>();
   const acceptance = new Map<string, { owner: string; description: string }>();
-  for (const milestone of plan.milestones) {
+  for (const [index, milestone] of plan.milestones.entries()) {
     if (!milestone.id.trim() || ids.has(milestone.id))
       throw new Error(`Duplicate or empty milestone id: ${milestone.id}`);
+    validateDependencies(milestone, ids);
     ids.add(milestone.id);
-    validateMilestone(capture, milestone);
+    if (index >= completed) validateMilestone(capture, milestone);
     for (const { id, description } of milestone.criteria) {
       const existing = acceptance.get(id);
       if (
@@ -109,16 +160,34 @@ export function validatePlan(capture: Capture, plan: Plan) {
       acceptance.set(id, { owner: milestone.owner, description });
     }
   }
-  validateEngineeringCoverage(plan, acceptance.keys());
+  validateEngineeringCoverage(capture, plan, acceptance.keys(), completed);
 }
 
-/** Require every acceptance ID to be covered before the host-owned Release step. */
-function validateEngineeringCoverage(plan: Plan, criteria: Iterable<string>) {
+/** Require every named prerequisite to be a distinct earlier assignment. */
+function validateDependencies({ id, dependsOn }: Milestone, earlier: ReadonlySet<string>) {
+  if (!dependsOn) return;
+  const seen = new Set<string>();
+  for (const dependency of dependsOn) {
+    if (seen.has(dependency) || !earlier.has(dependency))
+      throw new Error(
+        `Invalid dependency for ${id}: ${dependency} must name a distinct earlier assignment`,
+      );
+    seen.add(dependency);
+  }
+}
+
+/** Require every acceptance ID to be covered by steward engineering. */
+function validateEngineeringCoverage(
+  capture: Capture,
+  plan: Plan,
+  criteria: Iterable<string>,
+  completed: number,
+) {
   const covered = new Set<string>();
-  for (const { steps } of plan.milestones) {
-    for (const { activity, checklist, inapplicable } of steps) {
-      if (activity === 'release' || inapplicable) continue;
-      for (const { criteria } of checklist) {
+  for (const [index, milestone] of plan.milestones.entries()) {
+    for (const step of milestone.steps) {
+      if (!engineeringStep(index < completed ? undefined : capture, milestone, step)) continue;
+      for (const { criteria } of step.checklist) {
         for (const id of criteria) covered.add(id);
       }
     }
@@ -132,7 +201,12 @@ function validateEngineeringCoverage(plan: Plan, criteria: Iterable<string>) {
 }
 
 /** Require fresh work for each rejected criterion under its original accountable owner. */
-export function validateCorrection(plan: Plan, completed: number, findings: readonly Rejection[]) {
+export function validateCorrection(
+  plan: Plan,
+  completed: number,
+  findings: readonly Rejection[],
+  capture?: Capture,
+) {
   const pending = plan.milestones.slice(completed);
   for (const { owner, criterion } of findings) {
     if (
@@ -141,7 +215,7 @@ export function validateCorrection(plan: Plan, completed: number, findings: read
           milestone.owner === owner &&
           milestone.steps.some(
             (step) =>
-              step.activity !== 'release' &&
+              engineeringStep(capture, milestone, step) &&
               step.checklist.some(({ criteria }) => criteria.includes(criterion)),
           ),
       )
@@ -157,27 +231,65 @@ function validateMilestone(capture: Capture, milestone: Milestone) {
   const criteria = new Set(milestone.criteria.map(({ id }) => id));
   if (!criteria.size || criteria.size !== milestone.criteria.length)
     throw new Error(`Missing or duplicate acceptance criteria in ${milestone.id}`);
-  if (milestone.steps.map(({ activity }) => activity).join() !== activities.join())
-    throw new Error(`Milestone ${milestone.id} must include all five Steps in order`);
+  const assigned = milestone.intent !== undefined;
+  validateSequence(capture, milestone, assigned);
   const checklist = new Set<string>();
   for (const step of milestone.steps) {
+    if (assigned && step.inapplicable !== undefined)
+      throw new Error(
+        `Milestone ${milestone.id}/${step.activity} cannot skip an assigned activity`,
+      );
     if (step.inapplicable?.trim() && !step.checklist.length) continue;
     if (step.inapplicable || !step.checklist.length)
       throw new Error(`Step ${milestone.id}/${step.activity} needs a checklist or a reason`);
-    if (step.activity !== 'release' && !owner.activities[step.activity]?.profile)
-      throw new Error(`Unavailable activity: ${milestone.owner}/${step.activity}`);
-    for (const item of step.checklist) {
-      if (
-        !item.id.trim() ||
-        checklist.has(item.id) ||
-        !item.expected.trim() ||
-        !item.criteria.length ||
-        item.criteria.some((id) => !criteria.has(id))
-      )
-        throw new Error(`Invalid checklist item: ${milestone.id}/${item.id}`);
-      checklist.add(item.id);
-    }
+    const activity = owner.activities[step.activity];
+    const available = assigned
+      ? activity?.executor === 'host' || Boolean(activity?.profile)
+      : step.activity === 'release' || Boolean(activity?.profile);
+    if (!available) throw new Error(`Unavailable activity: ${milestone.owner}/${step.activity}`);
+    validateChecklist(milestone.id, step, criteria, checklist);
   }
+}
+
+function validateSequence(capture: Capture, milestone: Milestone, assigned: boolean) {
+  if (assigned && (!milestone.intent?.trim() || milestone.dependsOn === undefined))
+    throw new Error(`Milestone ${milestone.id} needs assignment intent and dependencies`);
+  const sequence = assigned ? assignmentSequence(capture, milestone.owner) : activities;
+  if (
+    milestone.steps.length !== sequence.length ||
+    milestone.steps.some(({ activity }, index) => activity !== sequence[index])
+  )
+    throw new Error(
+      assigned
+        ? `Milestone ${milestone.id} must retain the captured assignment sequence`
+        : `Milestone ${milestone.id} must include all five Steps in order`,
+    );
+}
+
+function validateChecklist(
+  milestone: string,
+  step: Step,
+  criteria: ReadonlySet<string>,
+  checklist: Set<string>,
+) {
+  for (const item of step.checklist) {
+    if (
+      !item.id.trim() ||
+      checklist.has(item.id) ||
+      !item.expected.trim() ||
+      !item.criteria.length ||
+      item.criteria.some((id) => !criteria.has(id))
+    )
+      throw new Error(`Invalid checklist item: ${milestone}/${item.id}`);
+    checklist.add(item.id);
+  }
+}
+
+/** A host checkpoint cannot substitute for accountable steward engineering evidence. */
+function engineeringStep(capture: Capture | undefined, milestone: Milestone, step: Step) {
+  if (step.inapplicable) return false;
+  if (milestone.intent === undefined || !capture) return step.activity !== 'release';
+  return capture.components[milestone.owner]?.activities[step.activity]?.executor !== 'host';
 }
 
 /** Preserve completed work and original acceptance while admitting a Director revision. */
@@ -197,6 +309,12 @@ export function validateRevision(
     const current = after.milestones.find(({ id }) => id === milestone.id);
     if (current?.owner !== milestone.owner || !unchanged(current.criteria, milestone.criteria))
       throw new Error(`A revised plan must preserve owner and acceptance for ${milestone.id}`);
+    if (
+      milestone.intent !== undefined &&
+      (current.intent === undefined ||
+        milestone.dependsOn?.some((id) => !current.dependsOn?.includes(id)))
+    )
+      throw new Error(`A revised plan must preserve accepted dependencies for ${milestone.id}`);
     const position = positions.get(milestone.id) ?? 0;
     if (!unchanged(milestone.steps.slice(0, position), current.steps.slice(0, position)))
       throw new Error(`A revised plan must preserve completed Steps for ${milestone.id}`);
@@ -210,6 +328,7 @@ export function scheduledSupplier(
   feedback: Extract<Feedback, { kind: 'supplier' }>,
   completed: number,
   positions: ReadonlyMap<string, number>,
+  capture?: Capture,
 ) {
   const linked = before.milestones.findIndex(
     ({ id }) => id === feedback.milestone && id !== feedback.requester,
@@ -219,30 +338,50 @@ export function scheduledSupplier(
 
   const requester = after.milestones.findIndex(({ id }) => id === feedback.requester);
   if (requester < completed) return;
-  return after.milestones.slice(completed, requester).find(({ id, owner, steps }) => {
+  return after.milestones.slice(completed, requester).find((milestone) => {
+    const { id, owner, steps } = milestone;
     if (owner !== feedback.owner || (linked >= 0 && id !== feedback.milestone)) return false;
-    if (feedback.failedCheck && before.milestones.some((milestone) => milestone.id === id))
+    if (
+      (feedback.failedCheck || (linked < 0 && milestone.intent !== undefined)) &&
+      before.milestones.some((milestone) => milestone.id === id)
+    )
       return false;
-    return steps.slice(positions.get(id) ?? 0).some(({ activity, inapplicable }) => {
-      if (activity === 'release' || inapplicable) return false;
-      return !feedback.failedCheck || activity === feedback.failedCheck.activity;
+    return steps.slice(positions.get(id) ?? 0).some((step) => {
+      if (!engineeringStep(capture, milestone, step)) return false;
+      return !feedback.failedCheck || step.activity === feedback.failedCheck.activity;
     });
   })?.id;
 }
 
-/** Reject an existing supplier link that would change its accepted accountable owner. */
+/** Validate the recorded scope of a supplier link before it can stand in for new work. */
 export function supplierLinkDiagnostic(
   plan: Plan | undefined,
-  request: { kind: string; milestone?: unknown; owner?: unknown; requester?: string },
+  request: {
+    kind: string;
+    milestone?: unknown;
+    owner?: unknown;
+    requester?: string;
+    criterion?: unknown;
+  },
 ) {
   if (request.kind !== 'supplier' || request.milestone === request.requester) return;
   const linked = plan?.milestones.find(({ id }) => id === request.milestone);
-  if (!linked || linked.owner === request.owner) return;
-  return `Supplier milestone ${linked.id} belongs to ${linked.owner}, but the request names ${String(request.owner)}. Link accepted work owned by the requested supplier, or name a distinct new contribution. Preserve the accepted milestone's owner and criteria.`;
+  if (!linked) return;
+  if (linked.owner !== request.owner)
+    return `Supplier milestone ${linked.id} belongs to ${linked.owner}, but the request names ${String(request.owner)}. Link accepted work owned by the requested supplier, or name a distinct new contribution. Preserve the accepted milestone's owner and criteria.`;
+  const requester = plan?.milestones.find(({ id }) => id === request.requester);
+  if (
+    (linked.intent !== undefined ||
+      requester?.intent !== undefined ||
+      request.criterion !== undefined) &&
+    !linked.criteria.some(({ id }) => id === request.criterion)
+  )
+    return `Supplier milestone ${linked.id} needs an accepted criterion covering the requested public contract change. Supply its criterion ID or request a distinct assignment.`;
 }
 
 export { direct, track } from './native.js';
 export {
+  decodeAdmittedDirectorResponse,
   decodeDirectorResponse,
   decodeRevisionResponse,
   DirectorResponseError,

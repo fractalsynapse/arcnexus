@@ -25,7 +25,7 @@ const capture: Capture = {
         documentation: {
           role: 'writer',
           profile: 'profile',
-          instructions: [],
+          instructions: '',
           operations: [],
           standards: [],
         },

@@ -19,9 +19,14 @@ Initial Architect drafting uses captured read-only source before a
 delivery branch exists. After initial approval, write and commit the exact
 Architect batch under the shared issue before an assignment starts. Subsequent
 steward contract drafting uses read-only access to the committed issue worktree.
-Director-requested research before plan acceptance uses the same read-only source
-as planning. Research stays inside the requesting execution and
-can invoke only its mapped read-only project tools. The execution provider controls built-in web access. All milestones contribute in order to the same branch. Record each activation outcome,
+Director-dispatched requested activities before plan acceptance use the same
+read-only source as planning. Research and other evidence-gathering requests stay
+inside the requesting execution. Resolve the requested activity by its declared
+ID through the same inbox dispatcher and enforce the mapped read-only tools.
+Retain the requester position, exact question, decision and complete typed
+reply with evidence. Director requests cannot grant new capabilities. The
+execution provider controls built-in web access. All milestones contribute in
+order to the same branch. Record each activation outcome,
 attribution and evidence. Commit checked changes and push a work-linked checkpoint
 through Collaboration's Git repository service before advancing. An unchanged activation records an event. Assemble one candidate by snapshotting the
 goal worktree. Refuse a stale edit, mismatched worktree or ownership conflict and
@@ -164,7 +169,7 @@ verification against the new exact tree and engineering base.
 | --- | --- |
 | EX-1 | A checked edit inside the owner's scope applies and records the change with its before and after digests. |
 | EX-2 | The same edit against a stale expected hash is refused naming the file, and nothing is applied. |
-| EX-3 | An edit to another owner’s path returns the refused path and captured owner to the requesting steward in the same run. An explicit supplier request is sequenced by Direction and grants no additional authority. |
+| EX-3 | An edit to another owner’s path returns the refused path and captured owner to the requesting steward in the same run. A needed foreign public contract change routes through the explicit supplier request and grants no additional authority. |
 | EX-4 | Checked edits to a locked file or the registry are refused in a product run, with the lock named. |
 | EX-5 | A symlink, alias or hardlink anywhere in the workspace, target path or evidence path is refused. |
 | EX-6 | `activate` produces byte-identical context to `inspect` for the same revision, component, activity and milestone, apart from declared placeholders. |

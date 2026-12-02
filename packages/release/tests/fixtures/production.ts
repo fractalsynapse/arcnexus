@@ -196,12 +196,7 @@ export class ProductionFixture {
       delivery: { baseBranch: 'staging', protectedBranch: 'main', requiredGates: [] },
       checks: { acceptance: ['check'], ...(native && { production: ['check'] }) },
     });
-    this.write('.arc/architecture/components/work.yaml', {
-      id: 'work',
-      purpose: 'Own the fixture',
-      owns: ['readiness'],
-      activities: {},
-    });
+    this.incidentActivities();
     this.write('.arc/architecture/operations/check.yaml', {
       id: 'check',
       category: 'test',
@@ -209,6 +204,32 @@ export class ProductionFixture {
       network: false,
       command: '/usr/bin/sh',
       args: ['-ec', 'cat readiness; test "$(cat readiness)" = passing'],
+    });
+  }
+
+  /** Admit fresh incident work under a declared owner sequence and separate project actors. */
+  private incidentActivities() {
+    const activity = {
+      role: 'work',
+      profile: 'work',
+      instructions: '',
+      operations: [],
+      standards: [],
+    };
+    this.write('.arc/architecture/components/work.yaml', {
+      id: 'work',
+      purpose: 'Own the fixture',
+      owns: ['readiness'],
+      activityFlow: { sequence: ['implementation'], requested: [] },
+      activities: { planning: activity, implementation: activity, review: activity },
+    });
+    this.write('.arc/architecture/roles/work.yaml', { id: 'work', instructions: [] });
+    this.write('.arc/architecture/execution-profiles/work.yaml', {
+      id: 'work',
+      model: 'setup-fixture',
+      reasoning: 'medium',
+      webSearch: 'disabled',
+      operationCategories: [],
     });
   }
 

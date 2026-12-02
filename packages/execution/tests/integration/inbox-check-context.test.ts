@@ -52,7 +52,7 @@ class InboxCheckContext {
     this.task.capture.components.owner!.activities.research = {
       profile: 'fixture',
       operations: [],
-      instructions: [],
+      instructions: '',
       standards: [],
       role: 'researcher',
     };

@@ -5,6 +5,7 @@ import {
   type Plan,
   type RevisionFeedback,
 } from '../../direction/src/index.js';
+import type { Capture } from '../../architecture/src/index.js';
 import { stopped } from './services.js';
 
 /** Correct a malformed Director response while distinct validation findings make progress. */
@@ -42,9 +43,10 @@ export function planCheckpoint(
   reason: RevisionFeedback | undefined,
   completed: number,
   positions: ReadonlyMap<string, number>,
+  capture?: Capture,
 ) {
   if (!prior || reason?.kind !== 'supplier') return { plan };
-  const milestone = scheduledSupplier(prior, plan, reason, completed, positions);
+  const milestone = scheduledSupplier(prior, plan, reason, completed, positions, capture);
   return milestone
     ? { plan, supplier: { milestone, request: reason } }
     : stopped(

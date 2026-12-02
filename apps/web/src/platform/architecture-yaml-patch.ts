@@ -11,11 +11,7 @@ import {
 } from 'yaml';
 
 export type YamlPath = string | readonly (string | number)[];
-export type YamlListEdit =
-  | { add: unknown }
-  | { remove: number }
-  | { from: number; to: number }
-  | { replace: readonly string[] };
+export type YamlListEdit = { add: unknown } | { remove: number } | { from: number; to: number };
 export interface YamlFields {
   document: Document.Parsed;
   update?(path: YamlPath, value: unknown): void;
@@ -37,10 +33,15 @@ export function patchYamlField(
 ) {
   const path = yamlPath(key);
   const field = document.getIn(path, true);
-  if (isScalar(field) && field.range && (typeof value === 'string' || typeof value === 'boolean')) {
+  const inline = isScalar(field) || (isSeq(field) && field.flow);
+  if (inline && field.range && (typeof value === 'string' || typeof value === 'boolean')) {
     const [start, end] = field.range;
     const original = source.slice(start, end);
-    const encoded = stringify(value).trimEnd();
+    const encoded = stringify(value, {
+      blockQuote: false,
+      doubleQuotedAsJSON: true,
+      lineWidth: 0,
+    }).trimEnd();
     if (!original.includes('\n') && !encoded.includes('\n'))
       return source.slice(0, start) + encoded + source.slice(end);
   }
@@ -69,8 +70,6 @@ export function patchYamlList(
   const range = preserveLeadingComment(source, sequence, 'from' in edit);
   if ('add' in edit) sequence.add(edit.add);
   else if ('remove' in edit) sequence.items.splice(edit.remove, 1);
-  else if ('replace' in edit)
-    sequence.items = edit.replace.map((value) => document.createNode(value));
   else sequence.items.splice(edit.to, 0, ...sequence.items.splice(edit.from, 1));
   return replaceSequence(source, range, document.toString(), path);
 }
