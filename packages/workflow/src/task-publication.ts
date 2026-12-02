@@ -63,6 +63,7 @@ export class TaskPublication {
     if (error instanceof StagingRepairRequired) return this.repair(error);
     if (!(error instanceof StagingCheckFailure)) throw error;
     const { commit, diagnosis, tree, identity, checks, evidence, message } = error;
+    const correction = { failure: identity, tree, diagnosis };
     if (this.corrections().some((prior) => prior.tree === tree && prior.diagnosis === diagnosis))
       return stagingHold('Staging checks repeated the same failure', evidence);
     const prepare = this.services.execution.prepareStagingCorrection?.bind(this.services.execution);
@@ -71,14 +72,14 @@ export class TaskPublication {
       await prepare(this.session, commit, this.signal);
     } catch (error) {
       this.signal.throwIfAborted();
-      if (error instanceof StagingRepairRequired) return this.repair(error);
+      if (error instanceof StagingRepairRequired) return this.repair(error, correction);
       return stagingHold(
         `Prepare the failed staging landing for repair: ${String(error)}`,
         evidence,
       );
     }
     const finding = directionCheckRepair(plan, { reason: message, evidence, identity, checks });
-    return this.repair(finding, { failure: identity, tree, diagnosis });
+    return this.repair(finding, correction);
   }
 
   /** Read the committed correction identities from the original task's retained history. */
@@ -88,9 +89,14 @@ export class TaskPublication {
     );
   }
 
+  /** Select the ordinary steward workflow after Direction accepts a landed correction. */
+  get repairingLanding() {
+    return this.corrections().length > 0;
+  }
+
   /** Let the same issue and PR continue only after fresh verification for the new base. */
   async publish(candidate: Candidate, verdict: Extract<Verdict, { kind: 'accepted' }>) {
-    if (candidate.unchanged && this.corrections().length)
+    if (candidate.unchanged && this.repairingLanding)
       return stagingHold(
         'The staging correction has no new candidate to verify',
         this.session.evidence,

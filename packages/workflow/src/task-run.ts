@@ -61,6 +61,11 @@ export class TaskRun {
   private readonly activityPositions = new Map<string, number>();
   private readonly rejectedReviews = new Set<string>();
 
+  /** Apply approved Plan records through Planner, then use normal steward repair after landing. */
+  private get planningMode() {
+    return this.publication.repairingLanding ? undefined : this.input.planning;
+  }
+
   /** Bind this invocation to one admitted session and cancellation signal. */
   constructor(
     private readonly services: WorkflowServices,
@@ -121,7 +126,7 @@ export class TaskRun {
 
   /** Give Direction the authored standing goal and measured staging context before admitting work. */
   private async startPlanning() {
-    if (this.input.planning) return this.startPlanner(this.input.planning);
+    if (this.input.planning) return this.requestPlanner(this.input.planning);
     if (this.input.standing) {
       if (!this.services.execution.observeGoal)
         throw new Error('Standing goal assessment is unavailable in this build');
@@ -139,18 +144,25 @@ export class TaskRun {
     );
   }
 
-  /** Admit exact Planner edits or record its read-only result. */
-  private async startPlanner(mode: NonNullable<TaskInput['planning']>) {
-    const decision = await requestPlan(this.services.planner, this.session, {
+  /** Preserve the same proposal inputs and commit path for initial and corrective Planner runs. */
+  private async requestPlanner(
+    mode: NonNullable<TaskInput['planning']>,
+    findings?: Extract<Feedback, { kind: 'rejection' }>['findings'],
+  ) {
+    const inputs = {
       mode,
       progress: this.report.bind(this),
       signal: this.signal,
       draft: this.input.guideDraft,
-    });
+    };
+    const planner = this.services.planner;
+    const decision = findings
+      ? await plannerCorrection(planner!, this.session, this.plan!, inputs, findings, this.evidence)
+      : await requestPlan(planner, this.session, inputs);
     return 'kind' in decision ? decision : this.commitPlan(decision);
   }
 
-  /** Read the durable cursor and handle an outcome observed just before interruption. */
+  /** Recover the accepted cursor and resume pending recorded outcomes. */
   private async restore(): Promise<TaskOutcome | undefined> {
     const events = this.session.history?.() ?? [];
     const restored = restorePosition(events, this.activityPositions);
@@ -376,7 +388,7 @@ export class TaskRun {
     activity: Exclude<Milestone['steps'][number]['activity'], 'release'>,
   ) {
     this.report({ phase: 'activity', message: `${milestone.owner}/${activity} (${milestone.id})` });
-    if (this.input.planning) return this.services.planner!.apply(this.session, this.signal);
+    if (this.planningMode) return this.services.planner!.apply(this.session, this.signal);
     return this.services.agent.execute(this.session, milestone, activity, this.signal);
   }
 
@@ -413,7 +425,7 @@ export class TaskRun {
       const result = await assessCandidate(
         this.services,
         this.session,
-        this.input,
+        { ...this.input, planning: this.planningMode },
         plan,
         this.signal,
         this.rejectedReviews,
@@ -435,7 +447,7 @@ export class TaskRun {
   /** Rewind a proven owner or ask Direction to sequence a candidate-wide correction. */
   private repairChecks(failure: CandidateCheckFailure) {
     const plan = this.plan!;
-    const local = !this.input.planning && candidateRepair(this.session.capture, plan, failure);
+    const local = !this.planningMode && candidateRepair(this.session.capture, plan, failure);
     if (local) return this.repair(local.activation, local.target);
     return this.repairRevision('candidateCheckRepair', directionCheckRepair(plan, failure));
   }
@@ -455,8 +467,8 @@ export class TaskRun {
       return stopped('blocked', message, evidence);
     this.correction = { kind, identity, stagingCorrection };
     try {
-      if (kind === 'candidateCheckRepair' && this.input.planning)
-        return await this.correctPlanner(findings);
+      if (kind === 'candidateCheckRepair' && this.planningMode)
+        return await this.requestPlanner(this.planningMode, findings);
       return await this.revise({ kind: 'rejection', findings });
     } finally {
       this.correction = undefined;
@@ -474,25 +486,7 @@ export class TaskRun {
       message: 'Reviewer rejected criteria',
       evidence: findings.flatMap((finding) => finding.evidence),
     });
-    if (this.input.planning) return this.correctPlanner(findings);
+    if (this.planningMode) return this.requestPlanner(this.planningMode, findings);
     return this.revise({ kind: 'rejection', findings });
-  }
-
-  /** Retain earlier Planner checkpoints before reassessing its corrected proposal. */
-  private async correctPlanner(findings: Extract<Feedback, { kind: 'rejection' }>['findings']) {
-    const decision = await plannerCorrection(
-      this.services.planner!,
-      this.session,
-      this.plan!,
-      {
-        mode: this.input.planning!,
-        progress: this.report.bind(this),
-        signal: this.signal,
-        draft: this.input.guideDraft,
-      },
-      findings,
-      this.evidence,
-    );
-    return 'kind' in decision ? decision : this.commitPlan(decision);
   }
 }

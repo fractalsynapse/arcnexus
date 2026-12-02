@@ -11,6 +11,7 @@ import { assertArchitectureOwner } from '../../architecture/src/proposal.js';
 import { Architecture } from '../../architecture/src/index.js';
 import { git } from './git.js';
 import type { HostTask } from './index.js';
+import { retainedLandedAdoption } from './landed-authority.js';
 import { protectedFingerprint, replaceProtected, StaleCheckedEdit } from './edits.js';
 import { reconcileCheckpoint, saveCheckpoint } from './checkpoint.js';
 import {
@@ -41,8 +42,8 @@ export function approvedArchitecture(task: HostTask, id: string) {
     throw new Error('The exact architecture proposal changed');
   const receipt = approvedReceipt(parent, selection, proposal);
   if (
-    proposal.baseline !== task.config.capture.source.revision ||
-    proposal.baseline !== parent.config.capture.source.revision
+    proposal.baseline !== parent.config.capture.source.revision ||
+    (proposal.baseline !== task.config.capture.source.revision && !retainedLandedAdoption(task, id))
   )
     throw new Error('Architecture proposal baseline changed; renewed approval is required');
   validateOwners(parent.capture, proposal, selection.component);

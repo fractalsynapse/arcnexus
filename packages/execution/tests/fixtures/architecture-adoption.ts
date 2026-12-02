@@ -42,7 +42,7 @@ export class AdoptionFixture {
     this.parent = this.admit(capture);
     const journal = this.parent.journal.child('Deliver a useful guide', 'delivery');
     assert(journal instanceof Journal);
-    this.task = new HostTask(this.parent.config, journal.goal, journal, this.parent);
+    this.task = new HostTask({ ...this.parent.config }, journal.goal, journal, this.parent);
     Object.assign(this.task, { worktree: this.workspace, branch: '10-task', issue: '10' });
     this.proposal = this.propose(handler, command);
     this.parent.note({ architectureProposal: { proposal: this.proposal, report: 'fixture' } });

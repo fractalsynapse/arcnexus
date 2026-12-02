@@ -7,7 +7,13 @@ import {
   StagingCheckFailure,
 } from '../../../delivery/src/index.js';
 import { activities, type Milestone, type Plan } from '../../../direction/src/index.js';
-import { Workflow, type TaskEvent, type WorkflowServices } from '../../src/index.js';
+import {
+  StagingRepairRequired,
+  Workflow,
+  type TaskEvent,
+  type TaskInput,
+  type WorkflowServices,
+} from '../../src/index.js';
 
 export const suite = { owner: 'workflow', level: 'unit', tags: ['regression'] } as const;
 
@@ -47,6 +53,7 @@ class PublicationScenario implements WorkflowServices {
   landedFailure?: StagingCheckFailure;
   persistentLandedFailure = false;
   unchangedCorrection = false;
+  stagingConflict = false;
   private refreshed = false;
 
   /** Select first publication, resumed publication or a genuine external hold. */
@@ -85,9 +92,9 @@ class PublicationScenario implements WorkflowServices {
   }
 
   /** Invoke the public lifecycle and retain its exact final outcome. */
-  run() {
+  run(planning?: TaskInput['planning']) {
     return new Workflow(this).run(
-      { directory: '.', goal: 'Deliver the goal' },
+      { directory: '.', goal: 'Deliver the goal', planning },
       { progress() {} },
       new AbortController().signal,
     );
@@ -110,6 +117,20 @@ class PublicationScenario implements WorkflowServices {
     prepareStagingCorrection: async (_session, landing) => {
       assert.equal(landing, this.landedFailure?.commit);
       this.calls.push('prepare landed repair');
+      if (this.stagingConflict)
+        throw new StagingRepairRequired(
+          'Repair the staged text conflict',
+          ['complete-staging.log'],
+          'staged-conflict',
+          [
+            {
+              owner: 'work',
+              criterion: 'behavior',
+              reason: 'Text conflict',
+              evidence: ['complete-staging.log'],
+            },
+          ],
+        );
       this.refreshed = true;
     },
     assemble: async () => ({
@@ -141,6 +162,14 @@ class PublicationScenario implements WorkflowServices {
     execute: async (_session, selected) => {
       this.calls.push(selected.id);
       this.corrected ||= selected.id === 'correction';
+      return { kind: 'completed', evidence: [] };
+    },
+  };
+
+  readonly planner: WorkflowServices['planner'] = {
+    propose: async () => this.plan,
+    apply: async () => {
+      this.calls.push('apply approved Planner bytes');
       return { kind: 'completed', evidence: [] };
     },
   };
@@ -267,6 +296,37 @@ test('WFL-17: an unchanged staging failure holds after the first corrective publ
     evidence: ['complete-staging.log'],
   });
   assert.equal(scenario.calls.filter((call) => call === 'direction').length, 1);
+});
+
+test('WFL-17: a preparation conflict keeps its link to the landed failure', async () => {
+  const scenario = new PublicationScenario();
+  scenario.landedFailure = failedLanding;
+  scenario.stagingConflict = true;
+  assert.equal((await scenario.run()).kind, 'merged');
+  assert(
+    scenario.events.some(
+      (event) =>
+        'plan' in event &&
+        event.stagingRepair === 'staged-conflict' &&
+        event.stagingCorrection?.failure === failedLanding.identity,
+    ),
+  );
+});
+
+test('WFL-17: Plan applies the approved records once and delegates post-landing repair through normal steward work', async () => {
+  const scenario = new PublicationScenario();
+  scenario.landedFailure = failedLanding;
+  assert.equal((await scenario.run('exploration')).kind, 'merged');
+  assert.deepEqual(scenario.calls, [
+    'apply approved Planner bytes',
+    'review:original-tree',
+    'publish',
+    'prepare landed repair',
+    'direction',
+    'correction',
+    'review:refreshed-tree',
+    'publish',
+  ]);
 });
 
 test('WFL-17: an unchanged corrective tree cannot verify a failed staging landing', async () => {

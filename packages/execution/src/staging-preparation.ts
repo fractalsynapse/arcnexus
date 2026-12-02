@@ -3,15 +3,16 @@ import type { Architecture, Capture } from '../../architecture/src/index.js';
 import { mergeCheckpoint } from './prepared-recovery.js';
 import { stagingRepair } from './staging-repair.js';
 import { validateRetainedWork } from './architecture-adoption.js';
-import { requiresArchitectureApproval } from './edits.js';
-import { git, gitChangedPaths } from './git.js';
+import { git } from './git.js';
 import type { HostTask } from './index.js';
 import { checkFailureSignature, verifyActivity } from './steward-check.js';
-
-interface StagingPreparation {
-  expected: string;
-  revision: string;
-}
+import {
+  failedLandingAdoption,
+  failedChildLanding,
+  requireUnchangedAuthority,
+  retainedFailedLanding,
+  type StagingPreparation,
+} from './landed-authority.js';
 
 /** Prepare a repair only when the failed landing remains part of the observed staging history. */
 export async function prepareLandedRepair(
@@ -25,12 +26,10 @@ export async function prepareLandedRepair(
   if (!revision) throw new Error('The current staging revision is unavailable for repair');
   const { root } = task.config.capture.source;
   await repository.retainRevision(root, revision);
-  if (git(root, 'merge-base', landing, revision) !== landing)
-    throw new Error('Current staging does not contain the failed landing');
   await refreshPreparedStaging(
     task,
     architecture,
-    { expected: task.config.capture.source.revision, revision },
+    { expected: task.config.capture.source.revision, revision, landing },
     signal,
   );
 }
@@ -47,12 +46,16 @@ export async function refreshPreparedStaging(
   if (change.revision === task.config.capture.source.revision) return;
   if (change.expected !== task.config.capture.source.revision)
     throw new Error('The retained staging refresh does not match this candidate');
-  const capture = await compatibleStaging(task, architecture, change.revision, signal);
+  const landing =
+    change.landing ??
+    retainedFailedLanding(task, change.expected) ??
+    failedChildLanding(task, change.expected);
+  const capture = await compatibleStaging(task, architecture, change.revision, signal, landing);
   if ((await taskRepository(task, signal).remoteHead(task.config.base)) !== change.revision)
     throw new Error('Observe the new staging head before retrying candidate preparation');
   const parent = git(task.worktree, 'rev-parse', 'HEAD');
   const tree = mergeCheckpoint(task, change.expected, parent, change.revision);
-  task.note({ stagingPreparation: { ...change, preview: { parent, tree } } });
+  task.note({ stagingPreparation: { ...change, landing, preview: { parent, tree } } });
   task.cleanup();
   task.capture = task.config.capture = capture;
   await task.setupWorkspace(task.issue, signal);
@@ -79,7 +82,13 @@ export async function restorePreparedStaging(
     (await taskRepository(task, signal).remoteHead(task.config.base)) !== revision
   )
     return;
-  const capture = await compatibleStaging(task, architecture, revision, signal);
+  const capture = await compatibleStaging(
+    task,
+    architecture,
+    revision,
+    signal,
+    preparation.landing,
+  );
   task.capture = task.config.capture = capture;
 }
 
@@ -89,6 +98,7 @@ export async function compatibleStaging(
   architecture: Architecture,
   revision: string,
   signal: AbortSignal,
+  landing?: string,
 ) {
   if (!/^[a-f0-9]{40}$/.test(revision)) throw new Error('Invalid observed staging revision');
   const before = task.config.capture;
@@ -100,12 +110,13 @@ export async function compatibleStaging(
   }
   requireDescendant(before, before.source.revision, revision);
   const next = architecture.capture(root, revision);
-  const protectedPath = gitChangedPaths(root, before.source.revision, revision).find(
-    (path) =>
-      requiresArchitectureApproval(before, path) || requiresArchitectureApproval(next, path),
-  );
-  if (protectedPath)
-    throw new Error(`Reconcile the changed staging authority before retrying: ${protectedPath}`);
+  const adoption = landing && failedLandingAdoption(task, landing, revision);
+  if (adoption && landing) {
+    const adopted = architecture.capture(root, adoption.revision);
+    const landed = architecture.capture(root, landing);
+    requireUnchangedAuthority(adopted, landed);
+    requireUnchangedAuthority(landed, next);
+  } else requireUnchangedAuthority(before, next);
   validateRetainedWork(task, next);
   return next;
 }
