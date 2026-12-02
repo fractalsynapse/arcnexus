@@ -42,7 +42,13 @@ alone establishes no live release claim.
    separately authorized corrective publication. Record the main commit and
    any applicable tag or live artifact identity with passing check evidence.
 4. Extend the existing receipt retry operation. Have the server resolve the
-   retained checkpoint, and wire the Web, API, MCP and CLI through the shared
-   command. Exercise restart and retry from a failed activity, a staging check
-   hold and a production verification hold. Verify that stale or ineligible
-   requests cannot reopen a decision or issue another publication.
+   retained checkpoint from admission through publication, and wire the Web,
+   API, MCP and CLI through the shared command. Exercise restart and retry from
+   a failed activity, a staging check hold and a production verification hold.
+   Verify that stale or ineligible requests cannot reopen a decision or issue
+   another publication.
+
+The staging increment covers retained hosted Plan, Architect, Run, and
+refinement receipts and the trusted production observer's retained incident.
+The shared hosted Release receipt still needs a configured production observation
+provider and a Host admission path. Keep #788 open for that integration.

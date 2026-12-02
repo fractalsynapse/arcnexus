@@ -25,10 +25,9 @@ const selectable = `project=$1 AND principal=$2 AND id=$3 AND version=$4::bigint
 const reconcileRetained = `CASE WHEN (${retainedStagingEffect})
   THEN continuation || '{"reconcileStaging":true}'::jsonb ELSE continuation - 'reconcileStaging' END`;
 
-const activityCommands = new Set(['task_plan', 'task_run', 'refine']);
-const sourceFailed = `(outcome->>'kind'='failed' OR
+const retryOutcome = `(outcome->>'kind' IN ('failed','blocked') OR
   (outcome->>'kind'='round' AND outcome->>'completed'='false'
-    AND outcome->'goals'->-1->'outcome'->>'kind'='failed'))`;
+    AND outcome->'goals'->-1->'outcome'->>'kind' IN ('failed','blocked')))`;
 
 /** Verify the selected receipt has an owned checkpoint that its current Host can restore. */
 export async function readRetryCheckpoint(
@@ -41,23 +40,21 @@ export async function readRetryCheckpoint(
   if (!receipt.execution) return;
   const result = await database.query<{ command: string }>(
     `SELECT request->>'command' AS command FROM ${workflowRequestStore}
-     WHERE ${selectable} AND ${newestExecution} AND ${sourceFailed}`,
+     WHERE ${selectable} AND ${newestExecution} AND ${retryOutcome}`,
     selection(caller, receipt),
   );
   const command = result.rows[0]?.command;
+  if (!command) return;
   if (command === 'architecture_update') {
-    const continuation = await resumeApprovedArchitecture(
+    const { continuation, delivery } = await architecturePosition(
       database,
       caller.remote,
       receipt.execution,
     );
     if (continuation) return { kind: 'architecture', receipt, continuation };
-  } else if (
-    command &&
-    activityCommands.has(command) &&
-    (await retainedActivity(database, caller, receipt))
-  )
-    return { kind: 'activity', receipt };
+    if (delivery) return;
+  }
+  if (await retainedCheckpoint(database, caller, receipt)) return { kind: 'activity', receipt };
 }
 
 /** Resume only on the exact receipt generation that supplied the checkpoint. */
@@ -69,7 +66,7 @@ export async function queueRetry(
   const continuation =
     checkpoint.kind === 'architecture' ? JSON.stringify(checkpoint.continuation) : null;
   const gate =
-    checkpoint.kind === 'staging' ? pendingStagingRetry : newestExecution + ' AND ' + sourceFailed;
+    checkpoint.kind === 'staging' ? pendingStagingRetry : newestExecution + ' AND ' + retryOutcome;
   const retained = checkpoint.kind === 'staging' ? reconcileRetained : 'continuation';
   const { rows } = await database.query<WorkflowReceipt>(
     `UPDATE ${workflowRequestStore}
@@ -89,8 +86,8 @@ function selection(caller: RetryCaller, receipt: WorkflowReceipt) {
   return [caller.remote, caller.principal, receipt.id, receipt.version];
 }
 
-/** Match a retained accepted plan under this exact inactive writer and its descendant attempts. */
-async function retainedActivity(database: Client, caller: RetryCaller, receipt: WorkflowReceipt) {
+/** Match a durable admission or plan under this exact inactive writer and its descendants. */
+async function retainedCheckpoint(database: Client, caller: RetryCaller, receipt: WorkflowReceipt) {
   const { rowCount } = await database.query(
     `WITH RECURSIVE attempts AS (
        SELECT id,task_id FROM arcnexus_coordination.runs
@@ -108,21 +105,26 @@ async function retainedActivity(database: Client, caller: RetryCaller, receipt: 
        ORDER BY attempts.task_id, attempts.id DESC, terminal.id DESC
      )
      SELECT 1 FROM attempts
-     JOIN latest ON latest.task_id=attempts.task_id AND latest.kind='failed'
+     JOIN latest ON latest.task_id=attempts.task_id AND latest.kind IN ('failed','blocked')
      JOIN arcnexus_coordination.events AS recorded ON recorded.project=$1 AND recorded.run=attempts.id
-     WHERE jsonb_typeof(recorded.content::jsonb->'plan')='object'
+     WHERE jsonb_typeof(recorded.content::jsonb->'baseRevision')='string'
+        OR jsonb_typeof(recorded.content::jsonb->'plan')='object'
      LIMIT 1`,
     [caller.remote, receipt.id, receipt.execution],
   );
   return Boolean(rowCount);
 }
 
-/** Match approved proposal identity and the last failed attempt in the authoritative root journal. */
-async function resumeApprovedArchitecture(database: Client, remote: string, execution: string) {
+/** Prevent generic retry from skipping validation of a retained approved delivery. */
+async function architecturePosition(database: Client, remote: string, execution: string) {
   const { events } = await readImportedTimeline(database, remote, execution);
   const frames = events.filter((frame) => frame.taskID === execution && frame.parent === undefined);
+  const delivery = frames.some(
+    ({ observation }) =>
+      observation && typeof observation === 'object' && 'architectureDelivery' in observation,
+  );
   const checkpoint = approvedArchitecture(frames);
-  return checkpoint && { ...checkpoint, execution };
+  return { delivery, continuation: checkpoint && { ...checkpoint, execution } };
 }
 
 function approvedArchitecture(events: readonly { observation: unknown; run: number }[]) {
@@ -147,8 +149,8 @@ function approvedArchitecture(events: readonly { observation: unknown; run: numb
     )
       delivery = { proposal: decision.id, baseline: decision.baseline };
     const kind = event?.outcome?.kind;
-    if (kind === 'failed') afterRun = run;
-    else if (kind && kind !== 'blocked') {
+    if (kind === 'failed' || kind === 'blocked') afterRun = run;
+    else if (kind) {
       delivery = undefined;
       afterRun = undefined;
     }

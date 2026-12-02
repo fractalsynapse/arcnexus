@@ -119,6 +119,28 @@ test('RE-21: restart admits the recorded incident before polling unavailable pro
 });
 
 test(
+  'RE-21: explicit Retry resumes the same incident child after a recorded activity failure',
+  native,
+  async (t) => {
+    const fixture = new ProductionFixture(t, true);
+    fixture.failNextDirection('The admitted Director stopped during the incident.');
+    const failed = await fixture.observe('first');
+    assert(failed.kind === 'blocked' && failed.incident?.task);
+    assert.equal(fixture.admissions.length, 1);
+
+    const observed = await fixture.observe('first');
+    assert(observed.kind === 'blocked' && observed.incident?.task);
+    assert.equal(observed.incident.task, failed.incident.task);
+    assert.equal(fixture.admissions.length, 1);
+
+    const retried = await fixture.retry('first');
+    assert(retried.kind === 'blocked' && retried.incident);
+    assert.deepEqual(retried.incident, failed.incident);
+    assert.deepEqual(fixture.admissions, [fixture.admissions[0], fixture.admissions[0]]);
+  },
+);
+
+test(
   'RE-21: native source checks run on the separately observed main commits',
   native,
   async (t) => {

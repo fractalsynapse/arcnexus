@@ -274,7 +274,7 @@ export class ProductionRelease {
     return this.incidentResult(task, incident, undefined, evidence);
   }
 
-  /** Resume a missing admission from retained evidence even when the production provider is unavailable. */
+  /** Resume the same incident child before polling production again. */
   private async admitIncident(
     task: HostTask,
     incident: IncidentRecord,
@@ -283,11 +283,13 @@ export class ProductionRelease {
     retry: boolean,
   ) {
     const outcome = task.childOutcome(incident.instruction, incident.scope);
+    const retryable =
+      outcome?.kind === 'failed' || (outcome?.kind === 'blocked' && observer.answer !== undefined);
     if (
       !outcome ||
       outcome.kind === 'cancelled' ||
       outcome.kind === 'invalid' ||
-      (retry && outcome.kind === 'blocked' && observer.answer !== undefined)
+      (retry && retryable)
     )
       await this.workflow.run(
         {

@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { stagingOperations, type Capture } from '../../architecture/src/index.js';
 import {
   combineStagingRequirements,
@@ -12,7 +11,7 @@ import {
   verifyLandedChecks,
   type HostTask,
 } from '../../execution/src/index.js';
-import { textDigest } from '../../foundation/src/index.js';
+import { checkMatches, textDigest } from '../../foundation/src/index.js';
 import type { StagingLanding } from '../../coordination/src/index.js';
 import type { Publication } from './publication.js';
 import type { StagingProof } from './git-delivery.js';
@@ -289,16 +288,10 @@ function classifyHostChecks(results: Awaited<ReturnType<typeof verifyLandedCheck
   const failed: FailedStagingCheck[] = [];
   const unavailable = [];
   for (const check of results) {
-    if (check.status === 0 && !check.diagnostic) continue;
-    if (
-      check.prerequisite ||
-      typeof check.status !== 'number' ||
-      check.status === 0 ||
-      /^bwrap:/m.test(readFileSync(check.log, 'utf8'))
-    )
-      unavailable.push(check);
-    else
+    if (checkMatches(check)) continue;
+    if (typeof check.status === 'number' && checkMatches(check, 'fail'))
       failed.push({ ...check, status: check.status, signature: checkFailureSignature(check.log) });
+    else unavailable.push(check);
   }
   return { failed, unavailable };
 }

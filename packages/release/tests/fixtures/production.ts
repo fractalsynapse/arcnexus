@@ -25,6 +25,7 @@ export class ProductionFixture {
   readonly remote = 'file://' + this.repository;
   readonly authority: string;
   private readonly observed = new Map<string, ProductionObservation>();
+  private directionFailure?: string;
   private readonly context = new Context();
   private readonly ready: Promise<unknown>;
 
@@ -55,6 +56,9 @@ export class ProductionFixture {
       direction: {
         plan: async (task) => {
           this.admissions.push(task.goal);
+          const failure = this.directionFailure;
+          this.directionFailure = undefined;
+          if (failure) throw new Error(failure);
           for (const event of task.history?.() ?? [])
             if ('taskPriority' in event) this.priorities.push(event.taskPriority);
           return {
@@ -108,6 +112,11 @@ export class ProductionFixture {
   async retry(id: string) {
     await this.ready;
     return this.context.productionRelease.retry(id, new AbortController().signal);
+  }
+
+  /** Interrupt the next admitted child after the Host has recorded its execution. */
+  failNextDirection(reason: string) {
+    this.directionFailure = reason;
   }
 
   /** Supply alternate trusted readback evidence without altering a retained authorization. */
