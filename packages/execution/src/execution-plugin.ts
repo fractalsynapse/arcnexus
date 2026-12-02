@@ -4,6 +4,12 @@ import type { GitHubCredential, WorkCheckpointPublisher } from '../../collaborat
 import { applicationStorage } from './host-config.js';
 import { Execution } from './execution.js';
 
+declare module 'cordis' {
+  interface Context {
+    execution: Execution;
+  }
+}
+
 /** Give every Host service the same trusted storage root. */
 export function executionPluginFor(
   storage?: string,

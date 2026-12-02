@@ -295,14 +295,15 @@ export function verifyAssignmentActivity(
   scope: StewardScope,
   signal: AbortSignal,
   mode: ActivityVerification['mode'],
-  recheck?: { id: string },
 ) {
   const host =
     task.capture.components[scope.owner]?.activities[scope.activity]?.executor === 'host';
   const requirement = host
     ? 'required'
     : milestone.intent === undefined
-      ? recheck
+      ? mode === 'completion'
+        ? task.pendingCheck(scope)
+        : undefined
       : 'captured-applicability';
   return verifyActivity(task, scope, signal, { mode, milestone: milestone.id }, requirement);
 }

@@ -125,14 +125,7 @@ async function completeSteward(
   const failed =
     (await performChecks(task, scope, requested, correction, signal)) ??
     (await reconcileCheck(task, scope, correction, required, signal)) ??
-    (await verifyAssignmentActivity(
-      task,
-      milestone,
-      scope,
-      signal,
-      'completion',
-      task.pendingCheck(scope),
-    ));
+    (await verifyAssignmentActivity(task, milestone, scope, signal, 'completion'));
   const evidence = task.evidence.slice(before);
   return failed
     ? stewardCheckOutcome(task, milestone, failed, correction, evidence)

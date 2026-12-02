@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Page } from 'playwright';
+import type { Locator, Page } from 'playwright';
 import { downloadAudit } from '../fixtures/audit-download.js';
 import { browserPage, project } from '../fixtures/plan-browser.js';
 import { installRuns, journalObservation } from '../fixtures/run-browser.js';
@@ -17,25 +17,12 @@ test('Run shows Host verification only in Audit and preserves its raw records', 
 
   const timeline = page.getByRole('log', { name: 'Task events' });
   const tabs = page.getByRole('tablist', { name: 'Event log' });
-  await timeline.locator('summary').getByText('Team Verification', { exact: true }).click();
-  await timeline.locator('summary').getByText('Testing', { exact: true }).click();
-  await timeline.getByText('Agent progress stays visible.', { exact: true }).waitFor();
-  assert.equal(await timeline.getByText(/verification results?/).count(), 0);
+  await assertAgentProgress(timeline);
   await tabs.getByRole('tab', { name: 'Flow' }).click();
-  const handoff = page.getByRole('region', { name: 'Selected handoff' });
-  await handoff.locator('summary').getByText('Team Verification', { exact: true }).click();
-  await handoff.locator('summary').getByText('Testing', { exact: true }).click();
-  await handoff.getByText('Agent progress stays visible.', { exact: true }).waitFor();
+  await assertAgentProgress(page.getByRole('region', { name: 'Selected handoff' }));
   assert.equal(await page.getByText(/verification results?/).count(), 0);
   await tabs.getByRole('tab', { name: 'Audit' }).click();
-  assert.equal(
-    await page.locator('.arc-run-actor').getByText('Verification', { exact: true }).count(),
-    3,
-  );
-  const results = page.getByText('1 verification result', { exact: true });
-  for (const result of await results.all()) await result.click();
-  await page.getByText('Reused · Passed', { exact: true }).waitFor();
-  assert.equal(await page.getByText('owner-tests', { exact: true }).count(), 2);
+  await assertVerificationAudit(page);
   const frames = await downloadAudit<{ reusedFrom?: string }>(page);
   assert.deepEqual(
     frames.map(({ sequence }) => sequence),
@@ -46,6 +33,24 @@ test('Run shows Host verification only in Audit and preserves its raw records', 
     '/original.log',
   );
 });
+
+async function assertAgentProgress(pane: Locator) {
+  await pane.locator('summary').getByText('Team Verification', { exact: true }).click();
+  await pane.locator('summary').getByText('Testing', { exact: true }).click();
+  await pane.getByText('Agent progress stays visible.', { exact: true }).waitFor();
+  assert.equal(await pane.getByText(/verification results?/).count(), 0);
+}
+
+async function assertVerificationAudit(page: Page) {
+  assert.equal(
+    await page.locator('.arc-run-actor').getByText('Verification', { exact: true }).count(),
+    3,
+  );
+  const results = page.getByText('1 verification result', { exact: true });
+  for (const result of await results.all()) await result.click();
+  await page.getByText('Reused · Passed', { exact: true }).waitFor();
+  assert.equal(await page.getByText('owner-tests', { exact: true }).count(), 2);
+}
 
 const milestone = 'team-verification';
 const scope = { owner: 'team', activity: 'testing' };

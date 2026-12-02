@@ -86,6 +86,8 @@ export class TaskRun {
       services.execution,
       session,
       signal,
+      () => Boolean(this.planningMode),
+      this.repair.bind(this),
     );
     this.publication = new TaskPublication(
       services,
@@ -270,13 +272,8 @@ export class TaskRun {
 
   /** Carry the same accepted plan and assessment inputs into each Direction reply. */
   private directionReply(feedback: Feedback) {
-    return this.services.direction.revise(
-      this.session,
-      this.plan,
-      feedback,
-      this.signal,
-      this.assessmentInput(),
-    );
+    const { services, session, plan, signal } = this;
+    return services.direction.revise(session, plan, feedback, signal, this.assessmentInput());
   }
 
   /** Check proposal shape, plan rules and preservation of any already accepted work. */
@@ -357,7 +354,7 @@ export class TaskRun {
     }
     const repair = this.services.execution.completeAssignment?.(this.session, milestone);
     if (repair) return this.repair(repair);
-    const verification = await this.retainedVerification(this.plan!, this.completed + 1);
+    const verification = await this.correctionVerification.verify(this.plan!, this.completed + 1);
     if (verification) return verification.outcome;
     this.completed++;
     recordPosition(this.session, this.completed, this.activityPositions);
@@ -432,7 +429,7 @@ export class TaskRun {
 
   /** Evaluate one assembled candidate and keep a rejected candidate out of delivery. */
   private async review(plan: Plan): Promise<TaskOutcome | undefined> {
-    const verification = await this.retainedVerification(plan);
+    const verification = await this.correctionVerification.verify(plan);
     if (verification) return verification.outcome;
     this.report({ phase: 'verification', message: 'Checking the assembled candidate' });
     try {
@@ -452,15 +449,6 @@ export class TaskRun {
     } catch (error) {
       return this.publication.recover(error, plan);
     }
-  }
-
-  /** Rewind affected retained work before the correction can enter candidate acceptance. */
-  private async retainedVerification(plan: Plan, completed = plan.milestones.length) {
-    if (this.planningMode || completed < plan.milestones.length) return;
-    const result = await this.correctionVerification.verify(plan);
-    if (result?.kind === 'retained-check-repair')
-      return { outcome: this.repair(result.activation, result.target) };
-    if (result) return { outcome: result };
   }
 
   /** Rewind a proven owner or ask Direction to sequence a candidate-wide correction. */

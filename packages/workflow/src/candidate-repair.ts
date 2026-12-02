@@ -3,7 +3,13 @@ import type { Plan } from '../../direction/src/index.js';
 import { activityVerificationIDs } from '../../execution/src/index.js';
 import type { CandidateCheckFailure } from '../../verification/src/index.js';
 import { activityCheckpoint, localRepairIndex } from './activity-repair.js';
-import { stopped, type TaskEvent, type TaskSession, type WorkflowServices } from './services.js';
+import {
+  stopped,
+  type Interrupted,
+  type TaskEvent,
+  type TaskSession,
+  type WorkflowServices,
+} from './services.js';
 
 type CheckRepairEvidence = Pick<CandidateCheckFailure, 'reason' | 'evidence' | 'identity'> & {
   checks: readonly Pick<CandidateCheckFailure['checks'][number], 'selection'>[];
@@ -84,10 +90,16 @@ export class DirectionRepairVerification {
     private readonly execution: WorkflowServices['execution'],
     private readonly session: TaskSession,
     private readonly signal: AbortSignal,
+    private readonly isPlanning: () => boolean,
+    private readonly repair: (
+      activation: ReturnType<typeof activityCheckpoint>,
+      target: number,
+    ) => Interrupted | undefined,
   ) {}
 
   /** Let the Host validate cached inputs and log availability after each restart. */
-  async verify(plan: Plan) {
+  async verify(plan: Plan, completed = plan.milestones.length) {
+    if (this.isPlanning() || completed < plan.milestones.length) return;
     const { execution, session, signal } = this;
     const retained = retainedMilestones(session.history?.() ?? []);
     if (!retained || this.checkedThrough === retained.change) return;
@@ -98,7 +110,9 @@ export class DirectionRepairVerification {
       retained.milestones,
       signal,
     );
-    if (interruption) return interruption;
+    if (interruption?.kind === 'retained-check-repair')
+      return { outcome: this.repair(interruption.activation, interruption.target) };
+    if (interruption) return { outcome: interruption };
     this.checkedThrough = retained.change;
     session.record({ retainedVerification: retained.identity });
     signal.throwIfAborted();

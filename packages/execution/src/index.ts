@@ -25,11 +25,7 @@ import type { HostConfig } from './host-config.js';
 import { runCheck } from './run-check.js';
 import { pendingStewardCheck, type StewardScope } from './steward-check.js';
 import type { CheckScope } from './check.js';
-import {
-  cleanCandidate,
-  ownerReviewObservations,
-  type OwnerObservation,
-} from './review-observations.js';
+import { cleanCandidate, ownerReviewObservations } from './review-observations.js';
 import { Execution } from './execution.js';
 import {
   Clarifications,
@@ -51,12 +47,6 @@ export { InvalidCodexResponse } from './codex.js';
 export { checkMatches } from './check.js';
 export type { ActivityVerification, CheckResult, CheckScope } from './check.js';
 export { retainedEvidence } from './context-evidence.js';
-declare module 'cordis' {
-  interface Context {
-    execution: Execution;
-  }
-}
-
 /** Carry the admitted authority and one worktree through the workflow. */
 export class HostTask implements TaskSession {
   ask?: TaskSession['ask'];
@@ -222,10 +212,8 @@ export class HostTask implements TaskSession {
 
   /** Read the current journal, with retained attempts available for evidence reuse. */
   observations<T>(source: 'all' | 'current' = 'all'): T[] {
-    const current = this.journal.events();
-    return (
-      source === 'current' ? current : [...(this.journal.retained?.events ?? []), ...current]
-    ) as T[];
+    const retained = source === 'all' ? this.journal.retained?.events : undefined;
+    return [...(retained ?? []), ...this.journal.events()] as T[];
   }
 
   /** Provide a neutral provider directory outside the repository. */
@@ -433,9 +421,12 @@ export class HostTask implements TaskSession {
   }
 
   /** Bind exact owner observations to the clean checkpoint when the edit history permits it. */
-  ownerReviewChecks(): OwnerObservation[] {
-    const events = this.observations<Parameters<typeof ownerReviewObservations>[0][number]>();
-    return ownerReviewObservations(events, cleanCandidate(this), this.capture.operations);
+  ownerReviewChecks() {
+    return ownerReviewObservations(
+      this.observations(),
+      cleanCandidate(this),
+      this.capture.operations,
+    );
   }
 
   /** Read reusable research observations from the same project journal. */
@@ -494,10 +485,13 @@ export function hostTask(session: TaskSession): HostTask {
 export * from './repository.js';
 export { executionPlugin, executionPluginFor } from './execution-plugin.js';
 export { steward } from './steward.js';
-export { checkFailureSignature } from './steward-check.js';
 export type { HoldContext, StewardOutcome } from './hold-context.js';
 export { approvedArchitecture } from './architecture-edits.js';
 export { approveStewardBatch } from './steward-approval.js';
-export { activityVerificationIDs, requireActivityVerification } from './steward-check.js';
+export {
+  activityVerificationIDs,
+  checkFailureSignature,
+  requireActivityVerification,
+} from './steward-check.js';
 export * from './app-server.js';
 export { landedCheckAuthority, stagingAuthority, verifyLandedChecks } from './landed-checks.js';
