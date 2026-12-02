@@ -7,7 +7,7 @@ import {
   ownerTestInapplicability,
   type CheckResult,
 } from './check.js';
-import { checkInput, reusableCheck } from './check-cache.js';
+import { checkInput, reusableCheck, type CheckObservation } from './check-cache.js';
 import { CheckDependencies } from './dependencies.js';
 import type { HostTask } from './index.js';
 import type { CheckScope } from './check.js';
@@ -40,10 +40,28 @@ export async function runCheck(
   const input = checkInput(task, id, scope, dependencies);
   const reused = reusableCheck(task.observations(), input);
   if (reused) {
-    task.note({ check: reused, scope, checkInput: input, reusedFrom: reused.log });
-    return reused;
+    if (alreadyVerified(task, scope, input, reused)) return reused;
+    return recordCheck(task, reused, scope, input, reused.log);
   }
   return executeCheck(task, id, signal, scope, input, dependencies);
+}
+
+/** Share the first activity gate proof across completion and revalidation in this attempt. */
+function alreadyVerified(
+  task: CheckContext,
+  scope: CheckScope | undefined,
+  input: string | undefined,
+  result: CheckResult,
+) {
+  return (
+    Boolean(scope?.activityVerification) &&
+    task
+      .observations<CheckObservation>('current')
+      .some(
+        ({ activityVerification, checkInput, check }) =>
+          activityVerification !== undefined && checkInput === input && check?.log === result.log,
+      )
+  );
 }
 
 /** Record unavailable captured operation evidence without claiming a process ran. */
@@ -57,8 +75,7 @@ function unavailableOperation(
   const log = task.artifact('unavailable-check.log');
   writeFileSync(log, `Required operation unavailable: ${reason}\n`, { mode: 0o600, flag: 'wx' });
   const check = { id, command: '', args: [], cwd, status: null, reason, durationMs: 0, log };
-  task.note({ check, scope });
-  return check;
+  return recordCheck(task, check, scope);
 }
 
 /** Keep unavailable commands distinct from unrelated resolver or ownership errors. */
@@ -85,8 +102,7 @@ function prerequisiteFailure(
     prerequisite: 'dependencies',
     reason: `Dependency prerequisite failed; requested check ${id} did not run. See ${failure.log}`,
   };
-  task.note({ check: result, scope });
-  return result;
+  return recordCheck(task, result, scope);
 }
 
 /** Record only checks that actually reached their declared command. */
@@ -110,6 +126,25 @@ async function executeCheck(
     dependencies,
     scope?.activity,
   );
-  task.note({ check: result, scope, checkInput: input });
-  return result;
+  return recordCheck(task, result, scope, input);
+}
+
+/** Attribute Host verification without changing the scope used by evidence and cache consumers. */
+function recordCheck(
+  task: CheckContext,
+  check: CheckResult,
+  scope?: CheckScope,
+  checkInput?: string,
+  reusedFrom?: string,
+) {
+  const { activityVerification, checkOrigin, ...selected } = scope ?? {};
+  task.note({
+    check,
+    scope: scope && selected,
+    activityVerification,
+    checkOrigin,
+    checkInput,
+    reusedFrom,
+  });
+  return check;
 }

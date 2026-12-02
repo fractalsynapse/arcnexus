@@ -12,7 +12,11 @@ import {
   type StandingGoalEvidence,
 } from '../../direction/src/index.js';
 import type { Candidate, CandidateCheckFailure } from '../../verification/src/index.js';
-import { candidateRepair, directionCheckRepair } from './candidate-repair.js';
+import {
+  candidateRepair,
+  directionCheckRepair,
+  DirectionRepairVerification,
+} from './candidate-repair.js';
 import { TaskPublication } from './task-publication.js';
 import {
   activityCheckpoint,
@@ -63,6 +67,7 @@ export class TaskRun {
   private completed = 0;
   private readonly activityPositions = new Map<string, number>();
   private readonly rejectedReviews = new Set<string>();
+  private readonly correctionVerification: DirectionRepairVerification;
 
   /** Apply approved Plan records through Planner, then use normal steward repair after landing. */
   private get planningMode() {
@@ -77,6 +82,13 @@ export class TaskRun {
     private readonly signal: AbortSignal,
     private readonly input: TaskInput,
   ) {
+    this.correctionVerification = new DirectionRepairVerification(
+      services.execution,
+      session,
+      signal,
+      () => Boolean(this.planningMode),
+      this.repair.bind(this),
+    );
     this.publication = new TaskPublication(
       services,
       session,
@@ -176,11 +188,8 @@ export class TaskRun {
   /** Recover the accepted cursor and resume pending recorded outcomes. */
   private async restore(): Promise<TaskOutcome | undefined> {
     const events = this.session.history?.() ?? [];
-    const restored = restorePosition(events, this.activityPositions);
+    const restored = restorePosition(events, this.activityPositions, this.rejectedReviews);
     this.completed = restored.completed;
-    for (const event of events)
-      if ('verdict' in event && event.verdict.kind === 'rejected')
-        this.rejectedReviews.add(reviewKey(event.candidate));
     return this.replayOutcomes(restored.pending);
   }
 
@@ -263,13 +272,8 @@ export class TaskRun {
 
   /** Carry the same accepted plan and assessment inputs into each Direction reply. */
   private directionReply(feedback: Feedback) {
-    return this.services.direction.revise(
-      this.session,
-      this.plan,
-      feedback,
-      this.signal,
-      this.assessmentInput(),
-    );
+    const { services, session, plan, signal } = this;
+    return services.direction.revise(session, plan, feedback, signal, this.assessmentInput());
   }
 
   /** Check proposal shape, plan rules and preservation of any already accepted work. */
@@ -350,6 +354,8 @@ export class TaskRun {
     }
     const repair = this.services.execution.completeAssignment?.(this.session, milestone);
     if (repair) return this.repair(repair);
+    const verification = await this.correctionVerification.verify(this.plan!, this.completed + 1);
+    if (verification) return verification.outcome;
     this.completed++;
     recordPosition(this.session, this.completed, this.activityPositions);
   }
@@ -390,6 +396,7 @@ export class TaskRun {
       this.session.history?.() ?? [],
     );
     if ('kind' in result) return result;
+    result.repair.revalidateDownstream = target < this.completed || undefined;
     this.completed = target;
     this.activityPositions.set(milestone.id, result.index);
     recordPosition(this.session, this.completed, this.activityPositions, result.repair);
@@ -422,23 +429,18 @@ export class TaskRun {
 
   /** Evaluate one assembled candidate and keep a rejected candidate out of delivery. */
   private async review(plan: Plan): Promise<TaskOutcome | undefined> {
-    this.report({
-      phase: 'verification',
-      message: 'Checking the assembled candidate',
-    });
+    const verification = await this.correctionVerification.verify(plan);
+    if (verification) return verification.outcome;
+    this.report({ phase: 'verification', message: 'Checking the assembled candidate' });
     try {
       const result = await assessCandidate(
         this.services,
         this.session,
-        { ...this.input, planning: this.planningMode },
+        this.input,
         plan,
         this.signal,
         this.rejectedReviews,
       );
-      if ('kind' in result)
-        return result.kind === 'retained-check-repair'
-          ? this.repair(result.activation, result.target)
-          : result;
       if ('candidateCheckFailure' in result) return this.repairChecks(result.candidateCheckFailure);
       const { candidate, verdict } = result;
       if (verdict.kind === 'blocked') return stopped('blocked', verdict.reason, verdict.evidence);

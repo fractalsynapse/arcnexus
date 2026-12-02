@@ -58,7 +58,12 @@ class ArchitectureDeliveryScenario {
     t.mock.method(task, 'check', async (id: string, _signal: AbortSignal, scope: unknown) => {
       this.calls.push('architect-verification');
       assert.equal(id, 'service-check');
-      assert.deepEqual(scope, { owner: 'architecture', activity: 'updating', expected: 'pass' });
+      assert.deepEqual(scope, {
+        owner: 'architecture',
+        activity: 'updating',
+        expected: 'pass',
+        activityVerification: { mode: 'completion' },
+      });
       assert(task.capture.components.architecture?.activities.updating?.verification?.includes(id));
       return {
         id,

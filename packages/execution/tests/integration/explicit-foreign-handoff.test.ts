@@ -151,7 +151,6 @@ function assertSupplierReturn(scenario: ForeignHandoffScenario, evidence: string
     [
       ['repository-types', 23],
       ['repository-types', 0],
-      ['repository-types', 0],
     ],
   );
 }

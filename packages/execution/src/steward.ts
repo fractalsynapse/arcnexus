@@ -22,6 +22,7 @@ import { materializeEdits } from './formatter.js';
 import { CheckedEditOwnershipRefusal, StaleCheckedEdit } from './edits.js';
 import { InvalidCodexResponse } from './codex.js';
 import {
+  activityVerificationIDs,
   performChecks,
   verifyAssignmentActivity,
   repairCheckTarget,
@@ -117,10 +118,14 @@ async function completeSteward(
   signal: AbortSignal,
   before: number,
 ): Promise<ActivityOutcome> {
+  const required = activityVerificationIDs(task.capture, scope);
+  const requested = result.checks.filter(
+    ({ id, expected }) => expected !== 'pass' || !required.includes(id),
+  );
   const failed =
-    (await performChecks(task, scope, result.checks, correction, signal)) ??
-    (await reconcileCheck(task, scope, correction, signal)) ??
-    (await verifyAssignmentActivity(task, milestone, scope, signal));
+    (await performChecks(task, scope, requested, correction, signal)) ??
+    (await reconcileCheck(task, scope, correction, required, signal)) ??
+    (await verifyAssignmentActivity(task, milestone, scope, signal, 'completion'));
   const evidence = task.evidence.slice(before);
   return failed
     ? stewardCheckOutcome(task, milestone, failed, correction, evidence)
@@ -142,7 +147,7 @@ export async function recheckStewardActivity(
   const before = task.evidence.length;
   const scope = { owner: milestone.owner, activity };
   const correction = task.pendingCheck(scope);
-  const failed = await verifyAssignmentActivity(task, milestone, scope, signal);
+  const failed = await verifyAssignmentActivity(task, milestone, scope, signal, 'revalidation');
   if (failed)
     return stewardCheckOutcome(task, milestone, failed, correction, task.evidence.slice(before));
 }
@@ -470,6 +475,7 @@ async function reconcileCheck(
   task: HostTask,
   scope: StewardScope,
   correction: StewardCheckFailure | undefined,
+  required: readonly string[],
   signal: AbortSignal,
 ) {
   const pending = task.pendingCheck(scope);
@@ -477,6 +483,7 @@ async function reconcileCheck(
     pending &&
     (pending.log === correction?.log || correctionMadeProgress(task.observations(), pending.log))
   ) {
+    if (pending.expected === 'pass' && required.includes(pending.id)) return;
     const result = await performChecks(task, scope, [pending], pending, signal);
     if (result) return result;
   }

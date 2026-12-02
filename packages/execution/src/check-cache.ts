@@ -5,11 +5,12 @@ import { release } from 'node:os';
 import { checkCommand, checkEnvironment, confinedExitPolicy, type CheckResult } from './check.js';
 import { git } from './git.js';
 import type { CheckContext } from './run-check.js';
-import type { CheckScope } from './check.js';
+import type { ActivityVerification, CheckScope } from './check.js';
 
 export interface CheckObservation {
   check?: CheckResult;
   scope?: CheckScope;
+  activityVerification?: ActivityVerification;
   checkInput?: string;
 }
 

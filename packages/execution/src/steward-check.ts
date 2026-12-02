@@ -1,7 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import type { Feedback, Milestone, StewardCheckFailure } from '../../direction/src/index.js';
-import { checkMatches, type CheckResult, type CheckScope } from './check.js';
+import {
+  checkMatches,
+  type ActivityVerification,
+  type CheckResult,
+  type CheckScope,
+} from './check.js';
 import { AgentActivityHold, InvalidAgentResponse } from '../../agent/src/index.js';
 import { operationID, type ActivitySelection, type Capture } from '../../architecture/src/index.js';
 import { localRepairTargets } from '../../workflow/src/index.js';
@@ -268,16 +273,17 @@ export function verifyActivity<Activity extends string>(
   task: HostTask,
   scope: StewardScope<Activity>,
   signal: AbortSignal,
-  required?: VerificationMode,
+  activityVerification: ActivityVerification,
+  requirement?: CheckRequirement,
 ) {
   const operations = activityVerificationIDs(task.capture, scope);
   if (!operations.length) return;
   if (!task.worktree) task.planningWorkspace(signal);
   return performChecks(
     task,
-    scope,
+    { ...scope, activityVerification },
     operations.map((id) => ({ id, expected: 'pass' })),
-    required,
+    requirement,
     signal,
   );
 }
@@ -288,12 +294,18 @@ export function verifyAssignmentActivity(
   milestone: Milestone,
   scope: StewardScope,
   signal: AbortSignal,
+  mode: ActivityVerification['mode'],
 ) {
   const host =
     task.capture.components[scope.owner]?.activities[scope.activity]?.executor === 'host';
-  if (host) return verifyActivity(task, scope, signal, 'required');
-  const requirement = milestone.intent === undefined ? undefined : 'captured-applicability';
-  return verifyActivity(task, scope, signal, requirement);
+  const requirement = host
+    ? 'required'
+    : milestone.intent === undefined
+      ? mode === 'completion'
+        ? task.pendingCheck(scope)
+        : undefined
+      : 'captured-applicability';
+  return verifyActivity(task, scope, signal, { mode, milestone: milestone.id }, requirement);
 }
 
 /** Choose an earlier editable position when a read-only activity detects a defect. */
@@ -318,7 +330,7 @@ export async function requireActivityVerification(
   onFailure: 'hold' | 'repair' = 'hold',
 ) {
   const scope = { owner: selection.component, activity: selection.activity };
-  const failure = await verifyActivity(task, scope, signal, 'required');
+  const failure = await verifyActivity(task, scope, signal, { mode: 'completion' }, 'required');
   if (!failure) return;
   const reason = failure.diagnostic ?? `exit ${failure.status}`;
   const message = `Required operation ${failure.id} failed (${reason}). Read the check log for the complete findings: ${failure.log}`;
