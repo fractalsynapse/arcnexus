@@ -1,9 +1,9 @@
 # Templated collaboration records
 
-Status is proposed. The architect must approve exact patch `1fc94500` and
-authorize its application before the locked contracts or registry change.
-The manifest records the full patch digest and the base and resulting file
-identities. The registry text in the patch calls for a separate approval receipt.
+Status is approved and applied. Adrian Webb approved exact patch `1fc94500`
+and authorized Codex to implement and verify it in Codex chat on 2026-12-02.
+The manifest records the approved patch digest and the base and resulting
+file identities.
 
 - [Exact contract and registry patch](templated-collaboration-records.patch)
 - [Baseline and digests](templated-collaboration-records.json)

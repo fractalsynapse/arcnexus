@@ -29,6 +29,16 @@ A run that ends before review retains its observations. The host records the
 outcome without inventing a verdict or lesson. A reviewer can cite earlier task
 observations when they belong to its captured evidence scope.
 
+### Commit wording from review
+
+Reviewers may return a proposed commit subject and body tied to the exact
+changes and evidence they assessed. The final independent Reviewer can provide
+the wording for the staging landing message alongside its verdict. Retain
+wording separately from the verdict and validate it against observed changes.
+A wording proposal grants no write, approval or publication capability and
+does not change the candidate or the verdict. An unavailable or inapplicable
+suggestion leaves the Host to render the same template from verified facts.
+
 ## Acceptance scenarios
 
 | ID | Observation |
@@ -37,3 +47,4 @@ observations when they belong to its captured evidence scope.
 | RVR-2 | A lesson cites actual execution evidence and carries no authority to weaken acceptance or change active instructions. |
 | RVR-3 | Recording a lesson through Coordination leaves the accepted candidate digest and its delivery eligibility unchanged. |
 | RVR-4 | An interruption before review preserves observed evidence with no fabricated verdict or lesson. |
+| RVR-5 | The independent Reviewer can propose specific commit wording for an exact candidate. Missing or unsupported wording leaves the evidence and verdict unchanged and the Host renders a fact-based message. |

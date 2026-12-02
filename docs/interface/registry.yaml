@@ -650,12 +650,12 @@ contracts:
     file: packages/execution/contract.md
     owner: execution
     stage: locked
-    digest: 1cefc338cb98af67952d13f90f4ae84d235142058353352ed05dc2ca90be2611
+    digest: 799114c1739fb5898ab9e9c14475d2ac8209ec37ba6a06bf96feed497f7013d9
     dependsOn:
       - arcnexus/project
       - arcnexus/architecture-model
       - arcnexus/coordination
-    scenarios: 36
+    scenarios: 37
     acceptedBy: Adrian Webb (architect)
     acceptedAt: '2026-12-01'
     portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
@@ -663,7 +663,15 @@ contracts:
     componentSequenceAmendmentRecord: >-
       Exact proposal intent 71b447f514a53765df2f146edc9e7c56aee3fceebc8b26386f78eb8045cb7eaf. Approval of this exact change and
       named editor delegation must be recorded before applying it for issue #793.
+    templatedCollaborationRecord: >-
+      Exact human approval and named editor delegation must be recorded before
+      applying the templated collaboration records amendment for issue #799.
     history:
+      - stage: locked
+        digest: 1cefc338cb98af67952d13f90f4ae84d235142058353352ed05dc2ca90be2611
+        file: packages/execution/contract.md
+        revision: f0623519f9cbdd433eee78084661d02395514f77
+        note: Prior contract revision for the exact templated collaboration records amendment.
       - stage: locked
         digest: 17b897c5badf75420827d53befca23a1774a1c261653027fabe8d48d5c82422e
         file: packages/execution/contract.md
@@ -802,19 +810,27 @@ contracts:
     file: packages/direction/contract.md
     owner: direction
     stage: locked
-    digest: 89dbffd4814dd0b8decca9e0c13a078f19224add2386f6be3e7ea5f120f29b51
+    digest: 5666bf5eb68a50c6c97136ce54f881e295fbb155afa5e72be750373125825d33
     dependsOn:
       - arcnexus/project
       - arcnexus/architecture-model
       - arcnexus/coordination
       - arcnexus/team
-    scenarios: 22
+    scenarios: 23
     acceptedBy: Adrian Webb (architect)
     acceptedAt: '2026-11-30'
     componentSequenceAmendmentRecord: >-
       Exact proposal intent 71b447f514a53765df2f146edc9e7c56aee3fceebc8b26386f78eb8045cb7eaf. Approval of this exact change and
       named editor delegation must be recorded before applying it for issue #793.
+    templatedCollaborationRecord: >-
+      Exact human approval and named editor delegation must be recorded before
+      applying the templated collaboration records amendment for issue #799.
     history:
+      - stage: locked
+        digest: 89dbffd4814dd0b8decca9e0c13a078f19224add2386f6be3e7ea5f120f29b51
+        file: packages/direction/contract.md
+        revision: f0623519f9cbdd433eee78084661d02395514f77
+        note: Prior contract revision for the exact templated collaboration records amendment.
       - stage: locked
         digest: ff14dab1efda73eebaed932db43484ed174c3f650235fcdf9d5b0cb7cab05937
         file: packages/direction/contract.md
@@ -1002,20 +1018,28 @@ contracts:
     file: packages/delivery/contract.md
     owner: delivery
     stage: locked
-    digest: bf2d7586c58f53ca70fc575ce0caf81dd4a001c10971a6f534e234a49ebb91f1
+    digest: 23b94fe652502c4eadbef6e609b635b627d8cf67c3ba0d31f6c15f82fcfd989b
     dependsOn:
       - arcnexus/project
       - arcnexus/coordination
       - arcnexus/verification
       - arcnexus/collaboration-provider
-    scenarios: 20
+    scenarios: 21
     acceptedBy: Adrian Webb (architect)
     acceptedAt: '2026-12-01'
     portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
       Codex chat on 2026-12-01 for #774. Codex is authorized to apply the reviewed patch.'
     postMergeRecoveryApprovalRecord: 'Exact amendment 44951221 approved by Adrian Webb in
       Codex chat on 2026-12-01 for #788. Codex is authorized to apply the reviewed patch.'
+    templatedCollaborationRecord: >-
+      Exact human approval and named editor delegation must be recorded before
+      applying the templated collaboration records amendment for issue #799.
     history:
+      - stage: locked
+        digest: bf2d7586c58f53ca70fc575ce0caf81dd4a001c10971a6f534e234a49ebb91f1
+        file: packages/delivery/contract.md
+        revision: f0623519f9cbdd433eee78084661d02395514f77
+        note: Prior contract revision for the exact templated collaboration records amendment.
       - stage: locked
         digest: 2c7528992c36a40911aabc9212e601ad3e733b9ff66ea8c9c39e4ff26cba187b
         file: packages/delivery/contract.md
@@ -1147,15 +1171,23 @@ contracts:
     file: packages/collaboration/contract.md
     owner: collaboration
     stage: locked
-    digest: c12ddfbf4cf64e462152a5d221e48ec998345967bac0b585bf8476c08f8bbcb9
+    digest: b517196f2e96a548e39e5513221f6b72e9fcf8a1bb4fa9dbe7bfd569e65b05fc
     dependsOn:
       - arcnexus/project
-    scenarios: 6
+    scenarios: 8
     acceptedBy: Adrian Webb (architect)
     acceptedAt: '2026-12-01'
     portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
       Codex chat on 2026-12-01 for #774. Codex is authorized to apply the reviewed patch.'
+    templatedCollaborationRecord: >-
+      Exact human approval and named editor delegation must be recorded before
+      applying the templated collaboration records amendment for issue #799.
     history:
+      - stage: locked
+        digest: c12ddfbf4cf64e462152a5d221e48ec998345967bac0b585bf8476c08f8bbcb9
+        file: packages/collaboration/contract.md
+        revision: f0623519f9cbdd433eee78084661d02395514f77
+        note: Prior contract revision for the exact templated collaboration records amendment.
       - stage: locked
         digest: e32f8957258e30f8333fb7d24dd418bd65474a8a0e37f5403613002a9bf1ebc7
         file: packages/collaboration/contract.md
@@ -1339,9 +1371,17 @@ contracts:
     dependsOn:
       - arcnexus/agent
       - arcnexus/coordination
-    digest: 5be62c588fd6b722a62f16d93480d55741eb610724cf5fff4e7ed0215628556b
-    scenarios: 4
+    digest: eb0b52f34c31555d290566c8a743ad04b564984f24417cc423ee5c55cc8e46db
+    scenarios: 5
+    templatedCollaborationRecord: >-
+      Exact human approval and named editor delegation must be recorded before
+      applying the templated collaboration records amendment for issue #799.
     history:
+      - stage: locked
+        digest: 5be62c588fd6b722a62f16d93480d55741eb610724cf5fff4e7ed0215628556b
+        file: packages/reviewer/contract.md
+        revision: f0623519f9cbdd433eee78084661d02395514f77
+        note: Prior contract revision for the exact templated collaboration records amendment.
       - stage: locked
         digest: 0df6e58eb6508e067dd226760c33e39c7112d543db761bb705c9c5d4546c7034
         file: packages/reviewer/contract.md
@@ -1381,8 +1421,8 @@ contracts:
       - arcnexus/coordination
       - arcnexus/verification
       - arcnexus/delivery
-    digest: bb679e975fa7cb34417859c1ad294ec4afe0a5d4866a3050626d263f4f764281
-    scenarios: 18
+    digest: 2b05caad221307c5feaa3a63d1e22f258a85e958c6fad53abf736ab2ae95ebde
+    scenarios: 19
     portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
       Codex chat on 2026-12-01 for #774. Codex is authorized to apply the reviewed patch.'
     verificationGateApprovalRecord: 'Exact amendment d779a864 approved by Adrian Webb in
@@ -1392,7 +1432,15 @@ contracts:
     componentSequenceAmendmentRecord: >-
       Exact proposal intent 71b447f514a53765df2f146edc9e7c56aee3fceebc8b26386f78eb8045cb7eaf. Approval of this exact change and
       named editor delegation must be recorded before applying it for issue #793.
+    templatedCollaborationRecord: >-
+      Exact human approval and named editor delegation must be recorded before
+      applying the templated collaboration records amendment for issue #799.
     history:
+      - stage: proposed
+        digest: bb679e975fa7cb34417859c1ad294ec4afe0a5d4866a3050626d263f4f764281
+        file: packages/workflow/contract.md
+        revision: f0623519f9cbdd433eee78084661d02395514f77
+        note: Prior contract revision for the exact templated collaboration records amendment.
       - stage: proposed
         digest: 25f4bde5441031caf83e1488cc015d14f3a07e26282fd51f45517a5ffe1f2243
         file: packages/workflow/contract.md
