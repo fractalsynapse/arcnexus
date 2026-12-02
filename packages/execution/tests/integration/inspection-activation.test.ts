@@ -11,6 +11,8 @@ import { parse } from 'yaml';
 import type { AgentInspection } from '../../../architecture/src/index.js';
 import { guidance, InspectionFixture, skill } from '../fixtures/inspection.js';
 
+import { InspectionServer } from '../fixtures/inspection-server.js';
+
 export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
 
 interface Probe {
@@ -197,8 +199,10 @@ for (const [component, activity, actor, names, web] of [
     assert.equal(rendered.slice(start + marker.length), view.request.input + '\n');
   });
 
-  test('EX-6/EX-16: native inspection parity for ' + component + '/' + activity, async (t) => {
-    const fixture = new InspectionFixture(t);
+  for (const transport of ['subprocess', 'app-server']) {
+  test('EX-6/EX-16: native inspection parity for ' + component + '/' + activity + ' via ' + transport, async (t) => {
+    const server = transport === 'app-server' ? new InspectionServer() : undefined;
+    const fixture = new InspectionFixture(t, server?.harness);
     const task = await fixture.open(t);
     const selection = { component, activity };
     const enriched = enrichment(task);
@@ -211,6 +215,11 @@ for (const [component, activity, actor, names, web] of [
       selection,
       liveContext(task, enriched, actor === 'reviewer'),
     );
+    if (server) {
+      server.assertParity(view);
+      t.diagnostic(JSON.stringify({ controlledAppServer: { revision: task.capture.source.revision, calls: server.calls, listings: server.listings, refusals: server.refusals } }));
+      return;
+    }
     const probe = readProbe(task);
     t.diagnostic(
       JSON.stringify({
@@ -226,6 +235,7 @@ for (const [component, activity, actor, names, web] of [
       'foreign original\n',
     );
   });
+  }
 }
 
 test('native activation mounts the target of a symlinked Codex executable', async (t) => {
@@ -408,8 +418,8 @@ function returningContext(
 }
 
 /** Prepare a real returning caller with distinguishable retained and newly observed artifacts. */
-async function returningScenario(t: TestContext) {
-  const fixture = new InspectionFixture(t);
+async function returningScenario(t: TestContext, server?: InspectionServer) {
+  const fixture = new InspectionFixture(t, server?.harness);
   questionBinding(fixture);
   const task = await fixture.open(t);
   const enriched = enrichment(task);
@@ -430,14 +440,21 @@ async function returningScenario(t: TestContext) {
   return { fixture, task, enriched, data, snapshots, answer, start: task.evidence.length };
 }
 
-test('EX-6: returning caller preserves exact enriched native input', async (t) => {
-  const scenario = await returningScenario(t);
+for (const transport of ['subprocess', 'app-server']) {
+test('EX-6: returning caller preserves exact enriched input via ' + transport, async (t) => {
+  const server = transport === 'app-server' ? new InspectionServer() : undefined;
+  const scenario = await returningScenario(t, server);
   const { fixture, task, enriched, data, snapshots, answer, start } = scenario;
   const selection = { component: 'work', activity: 'testing' };
   await task.activate(fixture.agent, selection, data, new AbortController().signal);
   assert.equal(snapshots.length, 2, 'the mapped question resumes the same caller exactly once');
   const expected = returningContext(task, snapshots[1]!, start, enriched, data, answer);
   const view = fixture.agent.prepareRequest(task.capture, selection, expected);
+  if (server) {
+    server.assertParity(view, true);
+    t.diagnostic(JSON.stringify({ returningAppServer: { revision: task.capture.source.revision, calls: server.calls, listings: server.listings } }));
+    return;
+  }
   const probe = readProbe(task, true);
   const actual = taskSection(probe.input);
   assert.deepEqual(actual.assignment, expected.assignment);
@@ -449,3 +466,4 @@ test('EX-6: returning caller preserves exact enriched native input', async (t) =
   const observed = { revision: task.capture.source.revision, probe };
   t.diagnostic(JSON.stringify({ returningNativeObservation: observed }));
 });
+}
