@@ -153,8 +153,10 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
   /** Commit changed ownership or missing activity instead of mutating a synthetic capture. */
   changeOwner(unavailable = false) {
     const owner = this.definition('components/work');
-    if (unavailable) owner.activities = {};
-    else owner.owns = ['baseline'];
+    if (unavailable) {
+      owner.activities = {};
+      owner.activityFlow.sequence = [];
+    } else owner.owns = ['baseline'];
     this.write(catalog + '/components/work.yaml', owner);
     if (!unavailable) {
       const reviewer = this.definition('components/reviewer');

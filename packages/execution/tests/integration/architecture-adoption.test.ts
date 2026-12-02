@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { accessSync, constants, copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import {
@@ -296,7 +297,7 @@ test(
   'a Host-only executable cannot authorize adoption outside the confined filesystem',
   native,
   async (context) => {
-    const directory = mkdtempSync('/tmp/arcnexus-host-only-');
+    const directory = mkdtempSync(join(tmpdir(), 'arcnexus-host-only-'));
     context.after(() => rmSync(directory, { recursive: true, force: true }));
     const executable = join(directory, 'service-check');
     copyFileSync('/usr/bin/true', executable);

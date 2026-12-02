@@ -98,8 +98,11 @@ export class InspectionFixture extends RoundConsumptionFixture {
     for (const id of ['direction', 'work', 'reviewer']) {
       const path = catalog + '/components/' + id + '.yaml';
       const component = parse(readFileSync(join(this.root, path), 'utf8'));
-      if (id === 'work') component.owns.push('AGENTS.md', '.agents');
       component.activities = activityDefinitions(id);
+      if (id === 'work') {
+        component.owns.push('AGENTS.md', '.agents');
+        component.activityFlow.sequence = Object.keys(component.activities);
+      }
       this.write(path, component);
     }
     this.write(catalog + '/execution-profiles/web.yaml', {
