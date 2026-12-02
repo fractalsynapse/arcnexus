@@ -1,4 +1,4 @@
-import { createElement as h, type ReactElement } from 'react';
+import { Fragment, createElement as h, type ReactElement } from 'react';
 import { RunFlow } from '../../../../packages/ui/src/index.js';
 import { RunActivityList } from './run-activity-list.js';
 import { TimelineMessage } from './timeline-message.js';
@@ -20,19 +20,31 @@ export function EventFlow({
   descendsFrom: ReturnType<typeof runLineage>;
 }): ReactElement {
   const index = new Map(handoffs.map((item) => [item.id, item]));
-  return h(RunFlow, {
-    handoffs,
-    detail: ({ id }) => {
-      const handoff = index.get(id)!;
-      const related = relatedActivities(handoff, activities, descendsFrom);
-      return [
-        handoff.reason && h(TimelineMessage, { key: 'reason', message: handoff.reason }),
-        related.length
-          ? h(RunActivityList, { key: 'activities', scope, activities: related })
-          : h('p', { key: 'empty' }, 'No related activity has been recorded.'),
-      ];
-    },
-  });
+  const verification = activities.filter((row) => row.verification);
+  return h(
+    Fragment,
+    null,
+    h(RunFlow, {
+      handoffs,
+      detail: ({ id }) => handoffDetail(index.get(id)!, activities, descendsFrom, scope),
+    }),
+    verification.length > 0 && h(RunActivityList, { scope, activities: verification }),
+  );
+}
+
+function handoffDetail(
+  handoff: RecordedHandoff,
+  activities: readonly RunActivity[],
+  descendsFrom: ReturnType<typeof runLineage>,
+  scope: RunViewScope,
+) {
+  const related = relatedActivities(handoff, activities, descendsFrom);
+  return [
+    handoff.reason && h(TimelineMessage, { key: 'reason', message: handoff.reason }),
+    related.length
+      ? h(RunActivityList, { key: 'activities', scope, activities: related })
+      : h('p', { key: 'empty' }, 'No related activity has been recorded.'),
+  ];
 }
 
 function relatedActivities(
@@ -54,6 +66,7 @@ function belongs(
   activity: RunActivity,
   descendsFrom: ReturnType<typeof runLineage>,
 ) {
+  if (activity.verification) return false;
   if (handoff.activityIDs?.includes(activity.id)) return true;
   const sequence = BigInt(activity.id);
   if (sequence < BigInt(handoff.id) || (handoff.until && sequence >= BigInt(handoff.until)))

@@ -151,7 +151,7 @@ export class ActivationTools {
     };
     repairCheckExpectation(this.task, id, scope);
     if (!this.task.worktree) this.task.planningWorkspace(this.signal);
-    return this.task.check(id, this.signal, scope);
+    return this.task.check(id, this.signal, { ...scope, checkOrigin: 'tool' });
   }
 
   /** Keep special actors and research read-only even if a capture is misconfigured. */

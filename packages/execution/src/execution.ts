@@ -241,19 +241,11 @@ export class Execution {
       'candidate.diff',
       candidateDiff(task.worktree, task.config.capture.source.revision),
     );
-    return this.refreshCandidateEvidence(session, {
+    return {
       digest,
       ...(unchanged ? { unchanged } : {}),
       evidence: [log],
-    });
-  }
-
-  /** Bind the current owner observations to the exact assembled tree without reassembling it. */
-  refreshCandidateEvidence(session: TaskSession, candidate: Candidate): Candidate {
-    const task = hostTask(session);
-    return {
-      ...candidate,
-      ownerEvidenceDigest: ownerEvidenceDigest(task.ownerReviewChecks(), candidate.digest),
+      ownerEvidenceDigest: ownerEvidenceDigest(task.ownerReviewChecks(), digest),
     };
   }
 }

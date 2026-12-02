@@ -40,7 +40,6 @@ import {
 import { readToolFile } from './tool-files.js';
 import { approvedArchitecture, recoverArchitectureWrites } from './architecture-edits.js';
 import { boundContributor, prepareContributor } from './contributor-import.js';
-
 export { Execution, boundContributor, prepareContributor };
 export { verifyCheckSandbox } from './check-sandbox.js';
 export { type CheckedEdit, editFingerprint } from './edits.js';
@@ -50,6 +49,7 @@ export { citesVerifiedRun, verifiedGoalRun, type VerifiedGoalRun } from './goal-
 export { applicationStorage } from './host-config.js';
 export { InvalidCodexResponse } from './codex.js';
 export { checkMatches } from './check.js';
+export type { ActivityVerification, CheckResult, CheckScope } from './check.js';
 export { retainedEvidence } from './context-evidence.js';
 declare module 'cordis' {
   interface Context {

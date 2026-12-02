@@ -24,34 +24,48 @@ interface EntryProps {
 /** Keep the status message and its expandable tool calls together. */
 export function EventEntry({ entry, execution, command, binding, role }: EntryProps) {
   const { timestamp, message, finalResponse, question, operations, actor } = entry;
+  const verification = entry.verification && (!role || role === 'host');
+  const badge = verification
+    ? h(RunActor, { role: 'host', label: 'Verification' })
+    : role && h(RunActor, { role });
   return h(
     'article',
     { className: 'arc-plan-event' },
-    (timestamp || actor || role) &&
+    (timestamp || actor || badge) &&
       h(
         'header',
         { className: 'arc-platform-inline' },
         h(LocalTime, { timestamp }),
-        role && h(RunActor, { role }),
+        badge,
         actor && h(EventActivity, { actor }),
       ),
     message && h(TimelineMessage, { message, finalResponse, actor }),
     question && h(EventQuestion, { question, command, binding, execution }),
-    !!operations.length && h(OperationGroup, { operations, execution }),
+    !!operations.length && h(OperationGroups, { operations, execution }),
   );
 }
 
-function OperationGroup({
+function OperationGroups({
   operations,
   execution,
 }: {
   operations: Operation[];
   execution?: string;
 }) {
-  const label = operations.length + (operations.length === 1 ? ' operation' : ' operations');
+  const tools = operations.filter(({ check }) => !check);
+  const verification = operations.filter(({ check }) => !!check);
+  return [
+    operationGroup('operation', tools, execution),
+    operationGroup('verification result', verification, execution),
+  ];
+}
+
+function operationGroup(name: string, operations: Operation[], execution?: string) {
+  if (!operations.length) return;
+  const label = operations.length + ' ' + name + (operations.length === 1 ? '' : 's');
   return h(
     Disclosure,
-    { label },
+    { key: name, label },
     h(
       'ul',
       { className: 'arc-timeline-operations' },

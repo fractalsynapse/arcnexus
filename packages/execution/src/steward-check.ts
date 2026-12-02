@@ -1,7 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import type { Feedback, StewardCheckFailure } from '../../direction/src/index.js';
-import { checkMatches, type CheckResult, type CheckScope } from './check.js';
+import {
+  checkMatches,
+  type ActivityVerification,
+  type CheckResult,
+  type CheckScope,
+} from './check.js';
 import { AgentActivityHold, InvalidAgentResponse } from '../../agent/src/index.js';
 import type { ActivitySelection, Capture } from '../../architecture/src/index.js';
 import type { HostTask } from './index.js';
@@ -251,16 +256,22 @@ export function verifyActivity<Activity extends string>(
   task: HostTask,
   scope: StewardScope<Activity>,
   signal: AbortSignal,
-  required?: 'required',
+  {
+    required,
+    recheck,
+    ...activityVerification
+  }: ActivityVerification & { required?: boolean; recheck?: { id: string } } = {
+    mode: 'completion',
+  },
 ) {
   const operations = activityVerificationIDs(task.capture, scope);
   if (!operations.length) return;
   if (!task.worktree) task.planningWorkspace(signal);
   return performChecks(
     task,
-    scope,
+    { ...scope, activityVerification },
     operations.map((id) => ({ id, expected: 'pass' })),
-    required,
+    required ? 'required' : recheck,
     signal,
   );
 }
@@ -273,7 +284,7 @@ export async function requireActivityVerification(
   onFailure: 'hold' | 'repair' = 'hold',
 ) {
   const scope = { owner: selection.component, activity: selection.activity };
-  const failure = await verifyActivity(task, scope, signal, 'required');
+  const failure = await verifyActivity(task, scope, signal, { mode: 'completion', required: true });
   if (!failure) return;
   const reason = failure.diagnostic ?? `exit ${failure.status}`;
   const message = `Required operation ${failure.id} failed (${reason}). Read the check log for the complete findings: ${failure.log}`;

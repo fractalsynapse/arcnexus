@@ -73,6 +73,8 @@
 
 ### Changed
 
+- Group Host verification with its activity and label independent checks Verification. Revalidate retained checks at the correction checkpoint before candidate acceptance, and reuse matching evidence (#791).
+
 - Resume eligible Plan, Architect, Run, and refinement receipts at their recorded checkpoint, including failures before the first plan. Route failed landed staging checks back to Direction. Expose Retry in the run header (#788).
 
 - Use an exact Git staging lease and repository-scoped GitHub App Contents access for hosted publication (#774).

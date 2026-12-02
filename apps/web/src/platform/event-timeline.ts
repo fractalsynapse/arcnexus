@@ -11,6 +11,8 @@ export function EventTimeline({
   scope: RunViewScope;
   activities: readonly RunActivity[];
 }) {
-  const progression = activities.filter(({ role }) => role !== 'host');
+  const progression = activities.filter(
+    ({ role, verification }) => role !== 'host' || verification,
+  );
   return h(RunEventLog, { scope }, h(RunActivityList, { scope, activities: progression }));
 }

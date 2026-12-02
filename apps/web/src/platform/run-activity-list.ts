@@ -8,7 +8,7 @@ import {
   type ActivityDisclosures,
 } from './run-activity-disclosures.js';
 import { displayName } from './display-name.js';
-import type { RunActivity } from './run-activities.js';
+import { milestoneState, type RunActivity } from './run-activities.js';
 import type { RunViewScope } from './run-event-log.js';
 
 type ActivityGroup = { id: string; rows: RunActivity[]; milestone?: string; scope: string };
@@ -47,7 +47,7 @@ function milestoneCard(group: ActivityGroup, scope: RunViewScope, choices?: Acti
       timestamp: first.timestamp,
       details:
         group.rows.length + (group.rows.length === 1 ? ' agent activity' : ' agent activities'),
-      state: status(group.rows.at(-1)?.state, scope.active),
+      state: status(milestoneState(group.rows), scope.active),
       ...activityDisclosure(scope, group.rows, choices, 'milestone:' + group.id, hasOpenChild),
     },
     h('div', { className: 'arc-run-list' }, cards),

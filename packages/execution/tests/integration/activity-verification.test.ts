@@ -170,7 +170,6 @@ test('WFL-12: a required verification failure repeats the activity before activa
     'check:1',
     'implementation',
     'check:0',
-    'check:0',
     'review',
     'independent-review',
   ]);

@@ -75,44 +75,74 @@ export function directionCheckRepair(plan: Plan, failure: CheckRepairEvidence) {
   };
 }
 
-/** Revalidate retained activities against the assembled tree after Direction completes its repair. */
-export async function recheckDirectionRepair(
-  { execution }: WorkflowServices,
+/** Avoid revisiting the same correction twice in one Host attempt. */
+export class DirectionRepairVerification {
+  private checkedThrough?: number;
+
+  /** Use the task's admitted Host and cancellation signal for all correction checkpoints. */
+  constructor(
+    private readonly execution: WorkflowServices['execution'],
+    private readonly session: TaskSession,
+    private readonly signal: AbortSignal,
+  ) {}
+
+  /** Let the Host validate cached inputs and log availability after each restart. */
+  async verify(plan: Plan) {
+    const { execution, session, signal } = this;
+    const retained = retainedMilestones(session.history?.() ?? []);
+    if (!retained || this.checkedThrough === retained.change) return;
+    const interruption = await checkRetainedActivities(
+      execution,
+      session,
+      plan,
+      retained.milestones,
+      signal,
+    );
+    if (interruption) return interruption;
+    this.checkedThrough = retained.change;
+    session.record({ retainedVerification: retained.identity });
+    signal.throwIfAborted();
+  }
+}
+
+/** Resolve affected completed checks before the correction enters candidate acceptance. */
+async function checkRetainedActivities(
+  execution: WorkflowServices['execution'],
   session: TaskSession,
   plan: Plan,
+  milestones: ReadonlySet<string>,
   signal: AbortSignal,
 ) {
-  const retained = retainedMilestones(session.history?.() ?? []);
-  if (!retained) return;
-  let checked = false;
   for (const { target, milestone, index, activity } of retainedCheckSteps(
     session.capture,
     plan,
-    retained,
+    milestones,
   )) {
     signal.throwIfAborted();
     if (!execution.recheckCompleted)
       return stopped('blocked', `Required recheck unavailable for ${milestone.owner}/${activity}`);
     const outcome = await execution.recheckCompleted(session, milestone, activity, signal);
     signal.throwIfAborted();
-    checked = true;
     if (!outcome) continue;
     const activation = activityCheckpoint(milestone, index, activity, outcome);
     return outcome.kind === 'blocked'
       ? stopped('blocked', outcome.reason, outcome.evidence)
       : { kind: 'retained-check-repair' as const, target, activation };
   }
-  if (checked) return 'passed' as const;
 }
 
 /** Select only original, applicable activities with captured verification bindings. */
 function* retainedCheckSteps(capture: Capture, plan: Plan, retained: ReadonlySet<string>) {
+  const scopes = new Set<string>();
   for (const [target, milestone] of plan.milestones.entries()) {
     if (!retained.has(milestone.id)) continue;
     for (const [index, { activity, inapplicable }] of milestone.steps.entries()) {
       if (inapplicable || activity === 'release') continue;
-      if (activityVerificationIDs(capture, { owner: milestone.owner, activity }).length)
-        yield { target, milestone, index, activity };
+      const scope = { owner: milestone.owner, activity };
+      const key = JSON.stringify(scope);
+      if (scopes.has(key) || !activityVerificationIDs(capture, scope).length) continue;
+      scopes.add(key);
+      yield { target, milestone, index, activity };
     }
   }
 }
@@ -121,6 +151,17 @@ function* retainedCheckSteps(capture: Capture, plan: Plan, retained: ReadonlySet
 function retainedMilestones(events: readonly TaskEvent[]) {
   const index = events.findLastIndex((event) => 'plan' in event && event.candidateCheckRepair);
   if (index < 0) return;
+  const correction = events[index];
+  if (!correction || !('plan' in correction) || !correction.candidateCheckRepair) return;
+  const identity = correction.candidateCheckRepair;
+  const change = events.findLastIndex(
+    (event) =>
+      'plan' in event ||
+      ('position' in event && event.repair) ||
+      'checkpoint' in event ||
+      'stagingPreparation' in event ||
+      'architectureWrite' in event,
+  );
   const prior = events.slice(0, index).findLast((event) => 'plan' in event)?.plan;
-  if (prior) return new Set(prior.milestones.map(({ id }) => id));
+  if (prior) return { identity, change, milestones: new Set(prior.milestones.map(({ id }) => id)) };
 }

@@ -6,29 +6,37 @@ import type { Operation } from './timeline-groups.js';
 
 /** Show the recorded result inline and leave the complete payload on demand. */
 export function OperationRow({ entry, execution }: { entry: Operation; execution?: string }) {
-  const { check, state, tool, label, sequence, actor } = entry;
+  const { check, state, tool, label, sequence, actor, reusedFrom } = entry;
   const result = operationState(entry);
   return h(
     'li',
     { className: 'arc-timeline-operation', 'data-operation-state': result.tone },
     h('code', null, label),
-    actor && h(EventActivity, { actor }),
+    actor && !check && h(EventActivity, { actor }),
     h('small', null, result.label),
     execution && tool && h(OperationDetail, { sequence, execution, operation: tool, phase: state }),
     check &&
       h(DialogButton, {
         icon: 'info',
         title: label + ' check details',
-        children: h(JsonView, { value: check }),
+        children: h(JsonView, { value: reusedFrom ? { ...check, reusedFrom } : check }),
       }),
   );
 }
 
-function operationState({ check, state }: Operation) {
+function operationState({ check, state, reusedFrom }: Operation) {
   if (check)
     return {
-      tone: check.status === 0 ? 'passed' : typeof check.status === 'number' ? 'failed' : undefined,
-      label: checkState(check.status),
+      tone: check.prerequisite
+        ? undefined
+        : check.status === 0
+          ? 'passed'
+          : typeof check.status === 'number'
+            ? 'failed'
+            : undefined,
+      label: check.prerequisite
+        ? 'Prerequisite unavailable'
+        : (reusedFrom ? 'Reused · ' : '') + checkState(check.status),
     };
   if (state === 'completed') return { tone: 'passed', label: 'Completed' };
   if (state === 'failed' || state === 'refused' || state === 'cancelled')
@@ -41,7 +49,7 @@ function operationState({ check, state }: Operation) {
   };
 }
 
-function checkState(status?: number | string) {
+function checkState(status: NonNullable<Operation['check']>['status']) {
   if (status === 0) return 'Passed';
   if (typeof status === 'number') return 'Failed (exit ' + status + ')';
   if (status === 'not-applicable') return 'Not applicable';

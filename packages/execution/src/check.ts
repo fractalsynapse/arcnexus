@@ -23,6 +23,13 @@ export interface CheckScope<Activity extends string = string> {
   owner: string;
   activity: Activity;
   expected?: 'pass' | 'fail';
+  activityVerification?: ActivityVerification;
+  checkOrigin?: 'tool';
+}
+
+export interface ActivityVerification {
+  mode: 'completion' | 'revalidation';
+  milestone?: string;
 }
 
 export interface CheckResult {

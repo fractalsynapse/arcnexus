@@ -239,6 +239,7 @@ for (const actor of ['director', 'verifier'] as const) {
       owner: 'fixture',
       activity: 'reviewing',
       expected: 'pass',
+      checkOrigin: 'tool',
     });
   });
 }

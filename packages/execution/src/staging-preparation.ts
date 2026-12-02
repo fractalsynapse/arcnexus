@@ -156,8 +156,8 @@ async function verifyCompletedActivities(
   signal: AbortSignal,
 ) {
   const scopes = completedScopes(task);
-  for (const scope of scopes.values()) {
-    const failure = await verifyActivity(task, scope, signal);
+  for (const { milestone, ...scope } of scopes.values()) {
+    const failure = await verifyActivity(task, scope, signal, { mode: 'revalidation', milestone });
     if (failure)
       throw stagingRepair(
         task,
@@ -178,13 +178,14 @@ function completedScopes(task: HostTask) {
   const history = task.history();
   const plan = history.findLast((event) => 'plan' in event)?.plan;
   const position = history.findLast((event) => 'position' in event)?.position;
-  const scopes = new Map<string, { owner: string; activity: string }>();
+  const scopes = new Map<string, { owner: string; activity: string; milestone: string }>();
   for (const milestone of plan?.milestones.slice(0, position?.completed ?? 0) ?? [])
     for (const step of milestone.steps)
       if (!step.inapplicable && step.activity !== 'release')
         scopes.set(JSON.stringify([milestone.owner, step.activity]), {
           owner: milestone.owner,
           activity: step.activity,
+          milestone: milestone.id,
         });
   return scopes;
 }

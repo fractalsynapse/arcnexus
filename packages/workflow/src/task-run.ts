@@ -12,7 +12,11 @@ import {
   type StandingGoalEvidence,
 } from '../../direction/src/index.js';
 import type { Candidate, CandidateCheckFailure } from '../../verification/src/index.js';
-import { candidateRepair, directionCheckRepair } from './candidate-repair.js';
+import {
+  candidateRepair,
+  directionCheckRepair,
+  DirectionRepairVerification,
+} from './candidate-repair.js';
 import { TaskPublication } from './task-publication.js';
 import {
   activityCheckpoint,
@@ -60,6 +64,7 @@ export class TaskRun {
   private completed = 0;
   private readonly activityPositions = new Map<string, number>();
   private readonly rejectedReviews = new Set<string>();
+  private readonly correctionVerification: DirectionRepairVerification;
 
   /** Apply approved Plan records through Planner, then use normal steward repair after landing. */
   private get planningMode() {
@@ -74,6 +79,11 @@ export class TaskRun {
     private readonly signal: AbortSignal,
     private readonly input: TaskInput,
   ) {
+    this.correctionVerification = new DirectionRepairVerification(
+      services.execution,
+      session,
+      signal,
+    );
     this.publication = new TaskPublication(
       services,
       session,
@@ -165,11 +175,8 @@ export class TaskRun {
   /** Recover the accepted cursor and resume pending recorded outcomes. */
   private async restore(): Promise<TaskOutcome | undefined> {
     const events = this.session.history?.() ?? [];
-    const restored = restorePosition(events, this.activityPositions);
+    const restored = restorePosition(events, this.activityPositions, this.rejectedReviews);
     this.completed = restored.completed;
-    for (const event of events)
-      if ('verdict' in event && event.verdict.kind === 'rejected')
-        this.rejectedReviews.add(reviewKey(event.candidate));
     return this.replayOutcomes(restored.pending);
   }
 
@@ -212,18 +219,7 @@ export class TaskRun {
       const feedback = await this.ask(result);
       if ('reason' in feedback) return feedback;
       this.session.record({ feedback });
-      result = await this.planResponse(
-        () =>
-          this.services.direction.revise(
-            this.session,
-            this.plan,
-            feedback,
-            this.signal,
-            this.assessmentInput(),
-          ),
-        reason,
-        feedback,
-      );
+      result = await this.planResponse(() => this.directionReply(feedback), reason, feedback);
     }
     if ('reason' in result) return result;
     if (result.kind === 'satisfied') {
@@ -258,6 +254,11 @@ export class TaskRun {
     };
     this.session.record({ feedback });
     this.report({ phase: 'planning', message: `Director proposal requires repair: ${diagnostic}` });
+    return this.directionReply(feedback);
+  }
+
+  /** Reuse the exact plan and assessment authority across Director replies. */
+  private directionReply(feedback: Feedback) {
     return this.services.direction.revise(
       this.session,
       this.plan,
@@ -334,6 +335,8 @@ export class TaskRun {
     }
     const repair = this.services.execution.completeAssignment?.(this.session, milestone);
     if (repair) return this.repair(repair);
+    const verification = await this.retainedVerification(this.plan!, this.completed + 1);
+    if (verification) return verification.outcome;
     this.completed++;
     recordPosition(this.session, this.completed, this.activityPositions);
   }
@@ -372,6 +375,7 @@ export class TaskRun {
       this.session.history?.() ?? [],
     );
     if ('kind' in result) return result;
+    result.repair.revalidateDownstream = target < this.completed || undefined;
     this.completed = target;
     this.activityPositions.set(milestone.id, result.index);
     recordPosition(this.session, this.completed, this.activityPositions, result.repair);
@@ -402,38 +406,23 @@ export class TaskRun {
           ? 'Director is routing a failed candidate check for repair'
           : `Director is considering ${feedback.kind} feedback`,
     });
-    return this.acceptPlan(
-      () =>
-        this.services.direction.revise(
-          this.session,
-          this.plan,
-          feedback,
-          this.signal,
-          this.assessmentInput(),
-        ),
-      feedback,
-    );
+    return this.acceptPlan(() => this.directionReply(feedback), feedback);
   }
 
   /** Evaluate one assembled candidate and keep a rejected candidate out of delivery. */
   private async review(plan: Plan): Promise<TaskOutcome | undefined> {
-    this.report({
-      phase: 'verification',
-      message: 'Checking the assembled candidate',
-    });
+    const verification = await this.retainedVerification(plan);
+    if (verification) return verification.outcome;
+    this.report({ phase: 'verification', message: 'Checking the assembled candidate' });
     try {
       const result = await assessCandidate(
         this.services,
         this.session,
-        { ...this.input, planning: this.planningMode },
+        this.input,
         plan,
         this.signal,
         this.rejectedReviews,
       );
-      if ('kind' in result)
-        return result.kind === 'retained-check-repair'
-          ? this.repair(result.activation, result.target)
-          : result;
       if ('candidateCheckFailure' in result) return this.repairChecks(result.candidateCheckFailure);
       const { candidate, verdict } = result;
       if (verdict.kind === 'blocked') return stopped('blocked', verdict.reason, verdict.evidence);
@@ -442,6 +431,15 @@ export class TaskRun {
     } catch (error) {
       return this.publication.recover(error, plan);
     }
+  }
+
+  /** Rewind affected retained work before the correction can enter candidate acceptance. */
+  private async retainedVerification(plan: Plan, completed = plan.milestones.length) {
+    if (this.planningMode || completed < plan.milestones.length) return;
+    const result = await this.correctionVerification.verify(plan);
+    if (result?.kind === 'retained-check-repair')
+      return { outcome: this.repair(result.activation, result.target) };
+    if (result) return { outcome: result };
   }
 
   /** Rewind a proven owner or ask Direction to sequence a candidate-wide correction. */

@@ -5,6 +5,11 @@ import {
 import { architectureReviewLabel } from '../../../../packages/architecture/src/review.js';
 import type { ArchitectureReviewDecision } from '../../../../packages/architecture/src/review.js';
 import type { WorkflowReview } from '../../../../packages/coordination/src/workflow-review.js';
+import type {
+  ActivityVerification,
+  CheckResult,
+  CheckScope,
+} from '../../../../packages/execution/src/index.js';
 import type { TimelineFrame } from './timeline-stream.js';
 import { AttemptWindow } from '../../../../packages/coordination/src/attempt-window.js';
 import {
@@ -13,7 +18,15 @@ import {
   recordedPullReference,
 } from '../../../../packages/coordination/src/execution-resources.js';
 
-export type CheckResult = { id: string; status?: number | string; diagnostic?: string };
+type VerificationStage = 'staging' | 'production';
+
+interface RecordedVerification {
+  check?: CheckResult;
+  checkOrigin?: 'tool';
+  scope?: CheckScope;
+  activityVerification?: ActivityVerification;
+  reusedFrom?: string;
+}
 export type Question = {
   scope?: string;
   question: string;
@@ -28,6 +41,7 @@ export type TimelineEntry = {
   message?: string;
   finalResponse?: { timestamp: string | null };
   question?: Question;
+  verification?: true;
   actor?: ActivityAttribution;
   operations: Operation[];
 };
@@ -38,7 +52,7 @@ export interface ActivityAttribution {
 }
 
 type ObservedActor = Partial<ActivityAttribution>;
-type MessageOrQuestion = Pick<TimelineEntry, 'message' | 'question' | 'actor'>;
+type DisplayEntry = Pick<TimelineEntry, 'message' | 'question' | 'actor' | 'verification'>;
 
 export interface Operation {
   key: string;
@@ -47,10 +61,13 @@ export interface Operation {
   state?: string;
   tool?: string;
   check?: CheckResult;
+  activityVerification?: ActivityVerification;
+  verificationStage?: VerificationStage;
+  reusedFrom?: string;
   actor?: ActivityAttribution;
 }
 
-type Observation = {
+type Observation = RecordedVerification & {
   phase?: string;
   message?: string;
   onboardingSelection?: { drafts: { title: string }[] };
@@ -72,9 +89,9 @@ type Observation = {
     };
   };
   operation?: ObservedActor & { name?: string; call?: string; phase?: string };
-  scope?: { owner?: string; activity?: string };
   actor?: ObservedActor;
-  check?: CheckResult;
+  stagingCheck?: { observation?: RecordedVerification };
+  productionCheck?: { observation?: RecordedVerification };
   clarification?: Question;
   architectureDecision?: ArchitectureReviewDecision & { receipt?: string };
   outcome?: {
@@ -153,7 +170,10 @@ class TimelineProjection {
       this.add(frame, { actor, message: message ?? outcomeMessage(outcome, this.retainedDrafts) });
       return;
     }
-    this.addOperation(frame, observation, actor);
+    const [verification, stage] = recordedCheck(observation);
+    if (verification.check?.id && verification.checkOrigin !== 'tool')
+      this.addVerification(frame, verification, stage);
+    else this.addOperation(frame, observation, actor);
   }
 
   /** Show a delivery merge once even when its outcome is returned to a parent run. */
@@ -231,10 +251,10 @@ class TimelineProjection {
     observation: Observation,
     actor?: ActivityAttribution,
   ) {
-    const { operation, check, nativeEvent } = observation;
+    const { operation, nativeEvent } = observation;
     const item = nativeEvent?.event?.item;
     const builtin = item?.type === 'command_execution' || item?.type === 'web_search';
-    if (!operation?.name && !check?.id && !builtin) return;
+    if (!operation?.name && !builtin) return;
     const call = operation?.call ?? (builtin ? item?.id : undefined);
     const key = call ? JSON.stringify([frame.run, call, nativeEvent?.activation]) : frame.sequence;
     const prior = this.calls.get(key);
@@ -246,22 +266,50 @@ class TimelineProjection {
     const entry = {
       key,
       sequence: frame.sequence,
-      label: operation?.name ?? check?.id ?? item!.type!,
+      label: operation?.name ?? item!.type!,
       state,
       tool: operation?.name,
-      check,
       actor,
     };
     this.calls.set(key, entry);
-    (this.entries.at(-1) ?? this.add(frame)).operations.push(entry);
+    const latest = this.entries.at(-1);
+    (latest && !latest.verification ? latest : this.add(frame)).operations.push(entry);
+  }
+
+  /** Keep verification results at their journal position for Audit and separate from tool calls. */
+  private addVerification(
+    frame: TimelineFrame,
+    verification: RecordedVerification,
+    verificationStage?: VerificationStage,
+  ) {
+    const { check, scope, activityVerification, reusedFrom } = verification;
+    if (!check) return;
+    const actor = observedActor({ component: scope?.owner, activity: scope?.activity });
+    this.add(frame, { actor, verification: true }).operations.push({
+      key: frame.sequence,
+      sequence: frame.sequence,
+      label: check.id,
+      actor,
+      check,
+      activityVerification,
+      verificationStage,
+      reusedFrom,
+    });
   }
 
   /** Start one status group at the original observation time. */
-  private add(frame: TimelineFrame, value: MessageOrQuestion = {}): TimelineEntry {
+  private add(frame: TimelineFrame, value: DisplayEntry = {}): TimelineEntry {
     const entry = { key: frame.sequence, timestamp: frame.timestamp, operations: [], ...value };
     this.entries.push(entry);
     return entry;
   }
+}
+
+function recordedCheck(observation: Observation): [RecordedVerification, VerificationStage?] {
+  const { stagingCheck, productionCheck } = observation;
+  if (stagingCheck?.observation) return [stagingCheck.observation, 'staging'];
+  if (productionCheck?.observation) return [productionCheck.observation, 'production'];
+  return [observation];
 }
 
 function reviewReceipt(frame: TimelineFrame, path: string) {

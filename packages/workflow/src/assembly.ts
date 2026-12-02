@@ -7,7 +7,6 @@ import {
   type TaskSession,
   type WorkflowServices,
 } from './services.js';
-import { recheckDirectionRepair } from './candidate-repair.js';
 import { validateVerdict, type Candidate, type Verdict } from '../../verification/src/index.js';
 import {
   validatePlan,
@@ -36,10 +35,6 @@ export async function assembleCandidate(
   return services.execution.assemble(session, signal, Boolean(input.standing || input.inbox));
 }
 
-type RetainedAssessment = Exclude<
-  Awaited<ReturnType<typeof recheckDirectionRepair>>,
-  undefined | 'passed'
->;
 type CandidateAssessment = Extract<TaskEvent, { candidate: Candidate }>;
 
 /** Bind the independent verdict to the exact assembled candidate and current evidence. */
@@ -50,18 +45,9 @@ export async function assessCandidate(
   plan: Plan,
   signal: AbortSignal,
   rejected: ReadonlySet<string>,
-): Promise<CandidateAssessment | RetainedAssessment> {
-  let candidate = await assembleCandidate(services, session, input, signal);
+): Promise<CandidateAssessment> {
+  const candidate = await assembleCandidate(services, session, input, signal);
   signal.throwIfAborted();
-  const recheck =
-    !input.planning && (await recheckDirectionRepair(services, session, plan, signal));
-  if (recheck && recheck !== 'passed') return recheck;
-  if (recheck === 'passed') {
-    const { execution } = services;
-    if (!execution.refreshCandidateEvidence)
-      return stopped('blocked', 'Unable to bind retained check evidence to the candidate');
-    candidate = execution.refreshCandidateEvidence(session, candidate);
-  }
   if (rejected.has(reviewKey(candidate)))
     throw new Error('Correction repeated a rejected candidate and its review evidence');
   return recordAssessment(services.verification, session, plan, candidate, signal);
