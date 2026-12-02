@@ -1,5 +1,106 @@
 # Inspection parity characterization
 
+## Testing assessment for run 270
+
+Testing resumes the same issue 797 and branch `797-task`. Engineering base and
+captured authority remain `1e5b5d72ad0a4d8c74b71c09d2070a069d3cff42`;
+the evaluated documentation checkpoint is
+`b1d6334c5acbf316c3a507777273b81e884790ee`.
+The current nativeStarted receipt in `270-1-run-timeline.jsonl` identifies
+Execution/testing, gpt-sol, gpt-6.1-sol, medium effort and Node v22.23.5.
+Artifact basenames resolve in the registered task directory identified below.
+
+### Applicable characterization and reuse
+
+Mapped expected-pass requests returned retained status-zero observations, rather
+than executing new processes. The host records matching check-input identities
+and `reusedFrom` in the current timeline. Complete logs were retrieved through
+read-file; the original commands, cwd, duration and selections remain unchanged.
+
+| Operation | Complete original log | Current reuse sequence | Check-input identity |
+| --- | --- | --- | --- |
+| owner-tests | `269-208-owner-tests.log` | 219170 | `31cf290467d9338913249a77ee2a448456e55902db99cdf70819c9d14dd1c9d7` |
+| owner-format | `269-231-owner-format.log` | 219190 | `22349d3120df9f0da7313c7c3bc34609136387683c1f4c7859c11613b5caed05` |
+| owner-lint | `269-234-owner-lint.log` | 219197 | `a2a8fe62daf3d79704e7713956c1ffa4591f339e92c8671e1240a4a620f557b9` |
+| repository-types | `269-237-repository-types.log` | 219204 | `44293ba458036584b5121288163413ef669404a05f4f25a4e96e7a8a6510fea2` |
+| repository-build | `269-240-repository-build.log` | 219211 | `4550502f916f49fef0836499a4f893127003ea9d182f0d931e162427b936ad8d` |
+
+Tests select 68 Execution suites with the captured default `selectors: []`.
+The log reports 327 tests, 301 passes, zero failures and 26 skips. Its SHA-256 is
+`1c852a4c7c4b56a74009ff00e2aeb639d7fd2eb0426f18d50f89466625fb981c`.
+Skipped native scenarios remain unavailable evidence, not native passes.
+Format/lint retain their complete owner file selections. Types runs strict
+`tsc --noEmit`; build compiles the repository and builds the web app.
+Reuse establishes applicability to unchanged checked inputs; it does not turn the
+original run-269 worktree or durations into new run-270 executions.
+
+### Criterion-linked coverage and discriminating assertions
+
+- `inspection-request-parity`: cases 155–166 exercise rendered and structured
+  CLI inspection and the actual controlled subprocess for Director, disjoint
+  steward activities, empty mappings and Reviewer. Exact stdin and options
+  comparisons reject silent prompt or policy changes. Independently authored
+  purpose, procedure and source labels reject shared-builder omissions.
+  Case 172 preserves the returning caller's full multiline answer, assignment,
+  milestone, acceptance and ordered evidence before whole-input equality.
+- `inspection-project-authority`: the matrix compares actual MCP names,
+  descriptions and schemas and refuses unmapped operations before effects.
+  Cases 173–175 compare complete requested responses and durable call/activity
+  attribution between native start and finish, including explicit empty tools.
+  Cases 176–177 reject a fabricated empty response when no listing was requested.
+  These assertions distinguish disjoint mappings, exact metadata and real empty
+  responses from a generic successful activation.
+- `inspection-effects-provider-policy`: case 168 checks repeatability, all six
+  live placeholders, unchanged Git/worktrees and absent storage, with throwing
+  model/admission/upstream sentinels. Matrix argv assertions compare independent
+  cached, disabled and live web settings with populated and empty tools.
+  Guidance and skill bytes remain discoverable without pasted copies or
+  discovery-disabling flags. Cases 169–170 exercise changed-guidance refusal
+  before startup and captured staging guidance for a worktree-free Director.
+  Controlled file visibility does not prove model interpretation.
+- `inspection-current-evidence`: the original logs and current host reuse
+  receipts retain actual outcomes and matching inputs. The assembled CLI case
+  171 passes; App Server cases 321–325 separately characterize event routing,
+  streaming, final-answer selection and cancellation through an isolated port.
+
+### Current configured harness and remaining gaps
+
+Source trace remains Agent preparation → Architecture request builder →
+activation enrichment → NativeObservation → configured AppServerHarness, with
+LocalMcp using the exact prepared tools. The fallback matrix constructs Execution
+without that harness. It proves real subprocess stdin/argv and MCP exchanges,
+not complete App Server request parity.
+
+Complete reads of `270-3-native-request.json` and
+`270-6-mcp-observation.json` establish exact equality of all 13 prepared tool
+names, descriptions, schemas and order after removing only internal `handler`.
+The response is a completed requested `tools/list`, call
+`d8799631-4b72-4c8d-a514-71df4391cf36`, for this Testing activation.
+This supplements Documentation's populated listings; it does not establish an
+empty or Reviewer live listing.
+
+The current stream `270-4-codex.jsonl`, read during this activation, exposes
+settings for environment `b8573720-4505-416c-965a-f33c433ab30f`, matching
+run-270 cwd, model and medium effort, read-only filesystem and networkAccess
+false. Prepared web policy is independently live. The stream contains native
+settings, messages, tools, moderation and usage events, but the inspected snapshot
+has no terminal result. No new invocation/argv artifact or installed Codex version
+is inferred for App Server.
+
+The App Server unit fixture uses a handwritten inspection view and fake protocol
+port. Its executed assertions do not compare the complete enriched actor matrix
+with received thread/start and turn/start parameters. That remains an assertion
+gap for independent assembled verification. Complete model-received context and
+authoritative automatic guidance-discovery receipts also remain unavailable in
+the inspected provider artifacts. Source trace and controlled visibility cannot
+substitute for them.
+
+No executed assertion demonstrates an Execution behavior defect. This assessment
+therefore preserves all executable and test bytes, records characterization
+instead of manufacturing red, and updates only this evidence description.
+The contribution supplies engineering observations with explicit gaps; it does
+not claim complete goal acceptance, independent verification or delivery.
+
 ## Documentation assessment for run 269
 
 The current assessment serves Execution maintainers and the independent reviewer
