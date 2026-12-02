@@ -127,7 +127,7 @@ function activityDefinitions(id: string) {
       {
         role: 'assessor',
         profile: name === 'empty-web' ? 'web' : id,
-        instructions: ['Selected ' + id + '/' + name + ' procedure café 🛠'],
+        instructions: 'Selected ' + id + '/' + name + ' procedure café 🛠',
         operations: name.startsWith('empty')
           ? []
           : name === 'documentation'

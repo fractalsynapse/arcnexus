@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Page } from 'playwright';
+import { parse, stringify } from 'yaml';
 import { chooseOption } from '../fixtures/browser-select.js';
 import { browserPage, project, responses } from '../fixtures/plan-browser.js';
 
@@ -48,7 +49,7 @@ test('the component form exposes structured guidance and one focused activity at
   await verifyGuidance(page);
   await verifyActivitySections(page);
   await page.getByRole('tab', { name: 'Raw', exact: true }).click();
-  const raw = (await page.getByRole('textbox', { name: 'Raw YAML' }).textContent()) ?? '';
+  const raw = await page.getByRole('textbox', { name: 'Raw YAML' }).innerText();
   assert.match(raw, /# Component review fixture/);
   assert.match(raw, /kind: {3}plugin/);
   assert.match(raw, /# Scope comment/);
@@ -57,8 +58,95 @@ test('the component form exposes structured guidance and one focused activity at
   assert.match(raw, /packages\/updated-service/);
   assert.doesNotMatch(raw, /packages\/service/);
   assert.match(raw, /role: maintainer/);
-  assert.match(raw, /Review verification results/);
+  assert.equal(
+    parse(raw).activities.implementation.instructions,
+    'Keep behavior stable.\n\nReview verification results.',
+  );
 });
+
+test('historical component instructions remain readable in the shared YAML viewer', async (t) => {
+  const { application, page } = await browserPage(t);
+  await responses(page);
+  const path = await fileRoute(page, 'components', component, componentSource);
+  const historical = 'e'.repeat(40);
+  await page.goto(new URL(path.replace(project.revision, historical), application.url).href);
+  for (const key of ['activities', 'implementation', 'instructions'])
+    await page
+      .locator('summary')
+      .filter({ hasText: new RegExp('^' + key + ':') })
+      .click();
+  assert.equal(await page.getByRole('checkbox', { name: 'Edit' }).isEnabled(), false);
+  await page.getByText('Keep behavior stable.', { exact: true }).waitFor();
+  await page.getByText('Verify every change.', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('combobox', { name: 'Participation' }).count(), 0);
+});
+
+test('a component saves its ordered and requested activities with exact IDs and Markdown instructions', async (t) => {
+  const { application, page } = await browserPage(t);
+  await responses(page);
+  const path = await fileRoute(page, 'components', component, stringify(flowFixture()));
+  const submissions = await draftRoutes(page);
+  await page.goto(new URL(path, application.url).href);
+  await page.getByRole('checkbox', { name: 'Edit' }).check();
+  await editActivityFlow(page);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.waitForURL('**/architect/');
+  assert.equal(submissions.length, 1);
+  const { draft } = submissions[0] as { draft: { content: string } };
+  const saved = parse(draft.content) as ReturnType<typeof flowFixture>;
+  assert.deepEqual(saved.activityFlow, {
+    sequence: ['index-audit', 'review'],
+    requested: ['research', 'dependency-survey'],
+  });
+  assert.equal(saved.activities['index-audit'].instructions, '## Audit\n\nKeep the exact IDs.');
+  assert.equal(saved.activities['dependency-survey'].purpose, 'Describe upstream dependencies.');
+  assert.equal(Object.hasOwn(saved.activities, 'project-planning'), true);
+});
+
+function flowFixture() {
+  const activity = (fields?: { instructions?: string; purpose?: string }) => ({
+    role: 'engineer',
+    profile: 'gpt-sol',
+    instructions: '',
+    operations: [],
+    standards: [],
+    ...fields,
+  });
+  return {
+    id: component.id,
+    kind: 'plugin',
+    purpose: 'Describes one service.',
+    owns: ['packages/service'],
+    activityFlow: { sequence: ['review', 'index-audit'], requested: ['research'] },
+    activities: {
+      review: activity(),
+      'index-audit': activity({ instructions: '## Audit\n\nKeep the exact IDs.' }),
+      research: activity({ purpose: 'Gather evidence for implementation.' }),
+      'dependency-survey': activity(),
+      'project-planning': activity(),
+    },
+  };
+}
+
+async function editActivityFlow(page: Page) {
+  const sequence = page.getByRole('list', { name: 'Milestone sequence' });
+  await sequence.locator('summary').filter({ hasText: 'Index Audit' }).waitFor();
+  await page.getByRole('button', { name: 'Reorder Milestone sequence item 2' }).press('ArrowUp');
+  await page
+    .getByRole('list', { name: 'Project-selected activities' })
+    .locator('summary')
+    .filter({ hasText: 'Dependency Survey' })
+    .click();
+  await chooseOption(page, 'Participation', 'Requested activities');
+  const requested = page.getByRole('list', { name: 'Requested activities' });
+  await requested.locator('summary').filter({ hasText: 'Dependency Survey' }).click();
+  assert.equal(await requested.getByRole('button', { name: /Reorder/ }).count(), 0);
+  await page
+    .getByRole('alert')
+    .getByText(/activities\.dependency-survey\.purpose/)
+    .waitFor();
+  await page.getByLabel('Purpose of requested activity').fill('Describe upstream dependencies.');
+}
 
 async function verifyGuidance(page: Page) {
   for (const [tab, entry, content] of [

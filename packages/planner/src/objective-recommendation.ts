@@ -9,7 +9,7 @@ import {
 } from '../../execution/src/index.js';
 import type { Context } from 'cordis';
 import { z } from 'zod';
-import { plannerActivity as selection } from './assignment.js';
+import { plannerSelection } from './assignment.js';
 import { recordID } from './guide-data.js';
 import { guideCategory, guideDirectory, guideIndex, withGuideID } from './guide-index.js';
 import { generatePlannerResponse, validatePlannerResponse } from './model-response.js';
@@ -69,7 +69,11 @@ export class ObjectiveRecommendations {
 
   /** Match a reply to the exact rendered batch and verify any human edits. */
   private async decide(review: ObjectiveReview) {
-    const dialogue = new Clarifications(this.task, selection, this.signal);
+    const dialogue = new Clarifications(
+      this.task,
+      plannerSelection(this.task.capture),
+      this.signal,
+    );
     const answer = await dialogue.decide(
       {
         milestone: `Objective recommendations ${review.id}`,
@@ -127,6 +131,7 @@ export class ObjectiveRecommendations {
   /** Invoke only the revision-bound discovery tools and repair invalid model findings. */
   private generateModel(revision?: Revision) {
     const assignment = recommendationAssignment(this.task, revision);
+    const selection = plannerSelection(this.task.capture);
     return generatePlannerResponse(this.task, this.signal, async (diagnostic) => {
       const reply = await this.task.activate(
         this.agent,

@@ -1,4 +1,5 @@
 import type { TaskSession } from '../../workflow/src/index.js';
+import type { ActivitySelection, Capture } from '../../architecture/src/index.js';
 import { refinement } from './records.js';
 import type { VerifiedGoalRun } from '../../execution/src/index.js';
 import { goalInventory } from './inventory.js';
@@ -6,6 +7,11 @@ import type { ObjectiveDraft } from './objective-review.js';
 import { guideIndex } from './guide-index.js';
 
 export const plannerActivity = { component: 'planner', activity: 'planning' };
+
+/** Resolve live Planner activation from the captured project and retain historical identity. */
+export function plannerSelection(capture: Capture): ActivitySelection {
+  return capture.project.planner ?? plannerActivity;
+}
 
 const citation = { path: 'exact repository-relative path', quote: 'verbatim excerpt' };
 

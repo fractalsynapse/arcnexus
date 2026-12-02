@@ -74,12 +74,14 @@ export class AdoptionFixture {
   }
 
   /** Record the genuine exact host question and human answer through the normal decision mechanism. */
-  async approve() {
+  async approve(proposal = this.proposal) {
+    if (proposal !== this.proposal)
+      this.parent.note({ architectureProposal: { proposal, report: 'fixture' } });
     this.parent.ask = async () => 'approve';
     await this.parent.requestDecision(
       this.parent.capture.project.architect!,
-      architectureGate(this.proposal),
-      architectureQuestion(this.proposal),
+      architectureGate(proposal),
+      architectureQuestion(proposal),
       new AbortController().signal,
     );
   }
@@ -231,7 +233,7 @@ export class AdoptionFixture {
 const activity = {
   role: 'engineer',
   profile: 'worker',
-  instructions: ['Perform the accepted responsibility.'],
+  instructions: 'Perform the accepted responsibility.',
   operations: [],
   standards: [],
 };
@@ -252,18 +254,21 @@ const definitions: Record<string, string> = {
     id: 'architecture',
     purpose: 'Maintain approved guides',
     owns: ['.arc', 'registry.yaml', 'AGENTS.md'],
+    activityFlow: { sequence: [], requested: [] },
     activities: { updating: activity },
   }),
   '.arc/architecture/components/service.yaml': stringify({
     id: 'service',
     purpose: 'Provide the service',
     owns: ['src'],
+    activityFlow: { sequence: ['documentation', 'implementation', 'review'], requested: [] },
     activities: { documentation: activity, implementation: activity, review: activity },
   }),
   '.arc/architecture/components/client.yaml': stringify({
     id: 'client',
     purpose: 'Consume the service',
     owns: ['client'],
+    activityFlow: { sequence: ['documentation', 'review'], requested: [] },
     activities: { documentation: activity, review: activity },
   }),
   '.arc/architecture/standards/service-guide.yaml': stringify({

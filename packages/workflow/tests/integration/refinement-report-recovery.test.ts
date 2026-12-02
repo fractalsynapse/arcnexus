@@ -14,6 +14,8 @@ import { Coordination } from '../../../coordination/src/index.js';
 import { Execution } from '../../../execution/src/index.js';
 import { Workflow, type TaskObserver, type WorkflowServices } from '../../src/index.js';
 
+import { refinementCaptureBindings } from '../../../execution/tests/fixtures/refinement-capture.js';
+
 export const suite = { owner: 'workflow', level: 'integration', tags: ['regression'] } as const;
 
 type State = ReturnType<typeof services>;
@@ -41,12 +43,14 @@ function fixture(t: TestContext) {
   return { directory, root, revision, reopen: () => services(root, directory, revision) };
 }
 
+const bodies = {
+  '.arc/goals/first.md': '---\npriority: 1\n---\nFirst goal\n',
+  baseline: 'durable report evidence\n',
+};
+
 /** Reopen accepted project authority and application storage with fresh service objects. */
 function services(root: string, directory: string, revision: string) {
-  const bodies = {
-    '.arc/goals/first.md': '---\npriority: 1\n---\nFirst goal\n',
-    baseline: 'durable report evidence\n',
-  };
+  const { actors, components } = refinementCaptureBindings();
   const capture = {
     source: {
       root,
@@ -55,8 +59,9 @@ function services(root: string, directory: string, revision: string) {
       paths: Object.keys(bodies),
       read: (path: string) => bodies[path as keyof typeof bodies],
     },
-    components: { planner: { activities: { planning: { profile: 'planner-fixture' } } } },
+    components,
     project: {
+      ...actors,
       knowledgeRoot: '.arc',
       delivery: { baseBranch: 'staging', protectedBranch: 'main' },
       checks: { acceptance: ['fixture'] },
@@ -312,11 +317,12 @@ function nestedServices(state: State, planner: RefinementPlanner, supplier: Refi
       id: 'supplier',
       purpose: 'Answer Architect',
       owns: [],
+      activityFlow: { sequence: ['implementation'], requested: [] },
       activities: {
         implementation: {
           role: 'steward',
           profile: 'supplier-fixture',
-          instructions: [],
+          instructions: '',
           operations: [],
           standards: [],
         },

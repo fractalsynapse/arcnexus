@@ -160,7 +160,7 @@ test('WFL-12: a required verification failure repeats the activity before activa
   scenario.task.capture.components.owner!.activities.review = {
     role: 'reviewer',
     profile: 'profile',
-    instructions: [],
+    instructions: '',
     operations: [],
     standards: [],
   };

@@ -8,7 +8,14 @@ import { Architecture, type Capture, type TaskContext } from '../../../architect
 import { Coordination } from '../../../coordination/src/index.js';
 import { HostTask } from '../../../execution/src/index.js';
 import { Workflow, type WorkflowServices } from '../../../workflow/src/index.js';
-import { activities, direct, type Feedback, type Milestone, type Plan } from '../../src/index.js';
+import {
+  activities,
+  direct,
+  type DirectionResult,
+  type Feedback,
+  type Milestone,
+  type Plan,
+} from '../../src/index.js';
 
 export const suite = { owner: 'direction', level: 'integration', tags: ['regression'] } as const;
 
@@ -28,10 +35,11 @@ function milestone(id: string): Milestone {
 const activity = {
   role: 'fixture',
   profile: 'fixture',
-  instructions: [],
+  instructions: '',
   operations: [],
   standards: [],
 };
+
 const catalog: Omit<Capture, 'source'> = {
   project: {
     id: 'fixture',
@@ -237,6 +245,48 @@ class NativeRevision {
   }
 }
 
+function setAssignmentSequence(task: HostTask, sequence: string[]) {
+  const owner = task.capture.components.direction!;
+  task.capture = {
+    ...task.capture,
+    components: {
+      ...task.capture.components,
+      direction: {
+        ...owner,
+        activities: { ...owner.activities, 'cross-check': activity },
+        activityFlow: { sequence, requested: [] },
+      },
+    },
+  };
+}
+
+test('DI-1: the native Director receives the assignment shape and the Host adds every declared activity', async (t) => {
+  const fixture = new NativeRevision(t, 0);
+  const { task } = fixture;
+  const sequence = ['documentation', 'cross-check'];
+  setAssignmentSequence(task, sequence);
+  const { focus } = fixture.plan;
+  const planned = {
+    id: 'requested-change',
+    owner: 'direction',
+    intent: 'Record and verify the new handoff',
+    criteria: [{ id: 'handoff', description: 'The receiving activity remains accountable.' }],
+    dependsOn: [],
+  };
+  fixture.replies.push({ kind: 'plan', plan: { focus, milestones: [planned] } });
+  const signal = new AbortController().signal;
+  const result = (await direct(fixture.agent, task, signal)) as DirectionResult;
+  assert(result.kind === 'plan');
+  assert.deepEqual(
+    result.plan.milestones[0]?.steps.map(({ activity }) => activity),
+    sequence,
+  );
+  const supplied = fixture.inputs[0]?.data.assignment as {
+    plan: { plan: { milestones: object[] } };
+  };
+  const fields = Object.keys(supplied.plan.plan.milestones[0]!).sort();
+  assert.deepEqual(fields, ['criteria', 'dependsOn', 'id', 'intent', 'owner']);
+});
 test('the actual native request omits completed work and reconstructs its partial pending milestone', async (t) => {
   const fixture = new NativeRevision(t);
   fixture.replies.push({

@@ -1,8 +1,9 @@
 # Component-owned activity sequences
 
-Status: proposed. The [exact amendment](component-activity-sequences.patch) `4d899346` and
-[digest manifest](component-activity-sequences.json) are ready for architect review.
-The approved baseline and named editor must be recorded before applying the patch.
+Status: approved. Adrian Webb approved the [exact amendment](component-activity-sequences.patch)
+`4d899346` and delegated application to Codex in this chat on 2026-12-02. The
+approved bytes and staging baseline match the [digest manifest](component-activity-sequences.json).
+Codex applied the exact amendment in `aff1ebce`.
 This is the scheduling decision for [issue #793](https://github.com/fractalsynapse/arcnexus/issues/793).
 
 ## Assignments and requests

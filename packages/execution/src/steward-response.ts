@@ -12,6 +12,7 @@ export type StewardResult =
       checks: CheckRequest[];
       archiveResearch?: string[];
       answer?: string;
+      summary?: string;
     }
   | Exclude<ActivityOutcome, { kind: 'completed' }>;
 
@@ -31,6 +32,8 @@ export function decodeSteward(
       return completedReply(value, allowed, correction, hostChecks);
     case 'supplier':
       return supplier(value);
+    case 'escalation':
+      return escalation(value);
     case 'question':
       return { kind: 'question', question: required(value.question, 'question'), evidence: [] };
     case 'blocked':
@@ -42,7 +45,7 @@ export function decodeSteward(
       return localRepair(value);
     default:
       throw new StewardResponseError(
-        'response.kind: expected a top-level completed, repair, supplier, question, or blocked outcome',
+        'response.kind: expected a top-level completed, repair, supplier, escalation, question, or blocked outcome',
       );
   }
 }
@@ -60,17 +63,30 @@ function completedReply(
     checks: checks(value.checks, allowed, correction, hostChecks),
     ...archiveSelection(value.archiveResearch),
     ...(typeof value.answer === 'string' && value.answer.trim() ? { answer: value.answer } : {}),
+    ...(typeof value.summary === 'string' && value.summary.trim()
+      ? { summary: value.summary }
+      : {}),
   };
 }
 
 /** Accept a steward finding without letting it supply progress evidence or new authority. */
 function localRepair(value: Record<string, unknown>): StewardResult {
-  const activity = value.activity;
-  if (activity !== 'documentation' && activity !== 'testing' && activity !== 'implementation')
-    throw new StewardResponseError(
-      'response.activity: expected documentation, testing or implementation',
-    );
+  const activity = required(value.activity, 'activity');
   return { kind: 'repair', activity, reason: required(value.reason, 'reason'), evidence: [] };
+}
+
+/** Preserve the decision and affected acceptance IDs for Direction to resolve. */
+function escalation(value: Record<string, unknown>): StewardResult {
+  const criteria = value.criteria;
+  if (criteria !== undefined && !Array.isArray(criteria))
+    throw new StewardResponseError('response.criteria: expected an array');
+  return {
+    kind: 'escalation',
+    reason: required(value.reason, 'reason'),
+    question: required(value.question, 'question'),
+    ...(criteria && { criteria: criteria.map((id: unknown) => required(id, 'criteria')) }),
+    evidence: [],
+  };
 }
 
 /** Accept only distinct report identities for copying checked evidence into the archive. */

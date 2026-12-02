@@ -157,7 +157,7 @@ export class ForeignHandoffScenario {
     const implementation = {
       role: 'engineer',
       profile: 'controlled',
-      instructions: ['Use mapped operations'],
+      instructions: 'Use mapped operations',
       standards: [],
       operations,
       verification: ['repository-types'],

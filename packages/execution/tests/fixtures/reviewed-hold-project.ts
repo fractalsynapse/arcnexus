@@ -14,7 +14,7 @@ const project = {
 const activity = {
   role: 'steward',
   profile: 'controlled',
-  instructions: [],
+  instructions: '',
   operations: ['checked-edit', 'read-file', 'owner-tests'],
   standards: [],
 };
