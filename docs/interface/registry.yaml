@@ -372,16 +372,24 @@ contracts:
     file: packages/architecture/contract.md
     owner: architecture
     stage: locked
-    digest: 3ac6b8a7102a7604e6ac92f96571584c8789d14ba6bac651b03c5a6f457c32cd
+    digest: 125533dc840916bc0e887da011b67eab653a2d2c15b677d7d9ca0bab6138aee5
     dependsOn:
       - arcnexus/project
       - arcnexus/foundation
-    scenarios: 30
+    scenarios: 31
     acceptedBy: Adrian Webb (architect)
     acceptedAt: '2026-12-01'
     postMergeRecoveryApprovalRecord: 'Exact amendment 44951221 approved by Adrian Webb in
       Codex chat on 2026-12-01 for #788. Codex is authorized to apply the reviewed patch.'
+    componentSequenceAmendmentRecord: >-
+      Exact proposal intent 71b447f514a53765df2f146edc9e7c56aee3fceebc8b26386f78eb8045cb7eaf. Approval of this exact change and
+      named editor delegation must be recorded before applying it for issue #793.
     history:
+      - stage: locked
+        digest: 3ac6b8a7102a7604e6ac92f96571584c8789d14ba6bac651b03c5a6f457c32cd
+        file: packages/architecture/contract.md
+        revision: e060319a4ce0ab96374543ba6acf16cd1f89b4c5
+        note: Prior record for the exact component activity sequences amendment.
       - stage: locked
         digest: 9c1a4b119b3ae84c92e5b7134935bdf5a7711be11636ec1ce6c05de3361c431c
         file: packages/architecture/contract.md
@@ -642,7 +650,7 @@ contracts:
     file: packages/execution/contract.md
     owner: execution
     stage: locked
-    digest: 17b897c5badf75420827d53befca23a1774a1c261653027fabe8d48d5c82422e
+    digest: 1cefc338cb98af67952d13f90f4ae84d235142058353352ed05dc2ca90be2611
     dependsOn:
       - arcnexus/project
       - arcnexus/architecture-model
@@ -652,7 +660,15 @@ contracts:
     acceptedAt: '2026-12-01'
     portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
       Codex chat on 2026-12-01 for #774. Codex is authorized to apply the reviewed patch.'
+    componentSequenceAmendmentRecord: >-
+      Exact proposal intent 71b447f514a53765df2f146edc9e7c56aee3fceebc8b26386f78eb8045cb7eaf. Approval of this exact change and
+      named editor delegation must be recorded before applying it for issue #793.
     history:
+      - stage: locked
+        digest: 17b897c5badf75420827d53befca23a1774a1c261653027fabe8d48d5c82422e
+        file: packages/execution/contract.md
+        revision: e060319a4ce0ab96374543ba6acf16cd1f89b4c5
+        note: Prior record for the exact component activity sequences amendment.
       - stage: locked
         digest: 477700002cef1fce32606cdec465bc7ca3026cf725d1d2079fddce77c5589cf7
         file: packages/execution/contract.md
@@ -786,16 +802,24 @@ contracts:
     file: packages/direction/contract.md
     owner: direction
     stage: locked
-    digest: ff14dab1efda73eebaed932db43484ed174c3f650235fcdf9d5b0cb7cab05937
+    digest: 89dbffd4814dd0b8decca9e0c13a078f19224add2386f6be3e7ea5f120f29b51
     dependsOn:
       - arcnexus/project
       - arcnexus/architecture-model
       - arcnexus/coordination
       - arcnexus/team
-    scenarios: 20
+    scenarios: 22
     acceptedBy: Adrian Webb (architect)
     acceptedAt: '2026-11-30'
+    componentSequenceAmendmentRecord: >-
+      Exact proposal intent 71b447f514a53765df2f146edc9e7c56aee3fceebc8b26386f78eb8045cb7eaf. Approval of this exact change and
+      named editor delegation must be recorded before applying it for issue #793.
     history:
+      - stage: locked
+        digest: ff14dab1efda73eebaed932db43484ed174c3f650235fcdf9d5b0cb7cab05937
+        file: packages/direction/contract.md
+        revision: e060319a4ce0ab96374543ba6acf16cd1f89b4c5
+        note: Prior record for the exact component activity sequences amendment.
       - stage: locked
         digest: 40939c10a70abe3a451fc79a1ec0bb878573fb753e69c3b20ea177b827a7ee82
         file: packages/direction/contract.md
@@ -1154,12 +1178,20 @@ contracts:
     file: packages/agent/contract.md
     owner: agent
     stage: proposed
-    digest: 0a0632263ce40592672621c4437a09f43d464039a3650587ae92e1cca20c8279
+    digest: 4b5aefb61b36fcb1a4275472f892f440e8a514c3efd5b188e953c4491e607ad5
     dependsOn:
       - arcnexus/architecture-model
       - arcnexus/execution
-    scenarios: 10
+    scenarios: 11
+    componentSequenceAmendmentRecord: >-
+      Exact proposal intent 71b447f514a53765df2f146edc9e7c56aee3fceebc8b26386f78eb8045cb7eaf. Approval of this exact change and
+      named editor delegation must be recorded before applying it for issue #793.
     history:
+      - stage: proposed
+        digest: 0a0632263ce40592672621c4437a09f43d464039a3650587ae92e1cca20c8279
+        file: packages/agent/contract.md
+        revision: e060319a4ce0ab96374543ba6acf16cd1f89b4c5
+        note: Prior record for the exact component activity sequences amendment.
       - stage: proposed
         digest: f52eb30d665f485eef8daf64148d7ad974afe8c8281f7f09f0edce80a0480016
         file: packages/agent/contract.md
@@ -1349,15 +1381,23 @@ contracts:
       - arcnexus/coordination
       - arcnexus/verification
       - arcnexus/delivery
-    digest: 25f4bde5441031caf83e1488cc015d14f3a07e26282fd51f45517a5ffe1f2243
-    scenarios: 17
+    digest: bb679e975fa7cb34417859c1ad294ec4afe0a5d4866a3050626d263f4f764281
+    scenarios: 18
     portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
       Codex chat on 2026-12-01 for #774. Codex is authorized to apply the reviewed patch.'
     verificationGateApprovalRecord: 'Exact amendment d779a864 approved by Adrian Webb in
       Codex chat on 2026-12-01 for #780. Codex is authorized to apply the reviewed patch.'
     postMergeRecoveryApprovalRecord: 'Exact amendment 44951221 approved by Adrian Webb in
       Codex chat on 2026-12-01 for #788. Codex is authorized to apply the reviewed patch.'
+    componentSequenceAmendmentRecord: >-
+      Exact proposal intent 71b447f514a53765df2f146edc9e7c56aee3fceebc8b26386f78eb8045cb7eaf. Approval of this exact change and
+      named editor delegation must be recorded before applying it for issue #793.
     history:
+      - stage: proposed
+        digest: 25f4bde5441031caf83e1488cc015d14f3a07e26282fd51f45517a5ffe1f2243
+        file: packages/workflow/contract.md
+        revision: e060319a4ce0ab96374543ba6acf16cd1f89b4c5
+        note: Prior record for the exact component activity sequences amendment.
       - stage: proposed
         digest: fa292ff231c9d2b8e671e5a9b48877ba05b9b78b25b7156e7b35b0e4c0e3b7a6
         file: packages/workflow/contract.md
