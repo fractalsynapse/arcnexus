@@ -16,6 +16,7 @@ import { candidateDiff, git } from './git.js';
 import {
   goalRound,
   observeGoal,
+  observeStaging,
   recordAdmission,
   stagingCapture,
   requireCapturedGoal,
@@ -31,8 +32,24 @@ import { refreshArchitecture } from './architecture-edits.js';
 import {
   refreshPreparedStaging,
   restorePreparedStaging,
+  prepareLandedRepair,
   verifyPreparedStaging,
 } from './staging-preparation.js';
+
+/** Reobserve pre-publication approvals even when the Host checkout is already pinned. */
+function verifyContinuation(
+  continuation: TaskInput['continuation'],
+  capture: HostConfig['capture'],
+  pinned: boolean,
+) {
+  if (!continuation) return;
+  const { baseline, reconcileStaging } = continuation;
+  if (
+    capture.source.revision !== baseline ||
+    (pinned && !reconcileStaging && observeStaging(capture).revision !== baseline)
+  )
+    throw new Error('Staging has changed since approval. Start a new Architect run.');
+}
 
 /** Admit a clean project at its verified staging head before creating state. */
 export class Execution {
@@ -64,6 +81,8 @@ export class Execution {
   /** Claim a child from its verified project writer or admit one foreground invocation. */
   private claim(config: HostConfig, input: TaskInput, parent?: TaskSession) {
     const ancestor = parent && hostTask(parent);
+    if (input.priority && !ancestor)
+      return invalid('Production outage priority requires a trusted parent task');
     if (ancestor && !this.coordination.owns(config.capture.source.remote, ancestor.journal))
       return invalid('The parent writer belongs to a different project store');
     const scope =
@@ -86,6 +105,7 @@ export class Execution {
     if ('activeGoal' in journal)
       return invalid(`Active goal: ${journal.activeGoal} (run ${journal.run})`);
     if (config.runtime) journal.record({ hostRuntime: config.runtime });
+    if (input.priority) journal.record({ taskPriority: input.priority });
     recordAdmission(journal, config, input);
     return new HostTask(config, input.goal, journal, ancestor, input.inbox);
   }
@@ -102,15 +122,20 @@ export class Execution {
   private configuration(input: TaskInput, parent?: TaskSession) {
     const capture = this.architecture.capture(input.directory);
     const fresh = Boolean(
-      parent || input.standing || input.planning || input.architecture || input.scope === 'refine',
+      parent ||
+      input.standing ||
+      input.planning ||
+      input.architecture ||
+      input.productionObservation ||
+      input.scope === 'refine',
     );
+    const refresh = fresh && (parent || !this.coordination.exclusiveReceipt);
     const selected =
-      fresh && (parent || !this.coordination.exclusiveReceipt)
+      refresh && !input.continuation?.reconcileStaging
         ? stagingCapture(this.architecture, capture)
         : capture;
     requireCapturedGoal(selected, input);
-    if (input.continuation && selected.source.revision !== input.continuation.baseline)
-      throw new Error('Staging has changed since approval. Start a new Architect run.');
+    verifyContinuation(input.continuation, selected, !refresh);
     return {
       ...preflight(selected, this.storage, fresh, this.coordination.independentHosted),
       documentationDirectories: input.documentationDirectories,
@@ -157,6 +182,11 @@ export class Execution {
       { expected, revision: observed },
       signal,
     );
+  }
+
+  /** Continue an observed landing failure on current, descendant staging. */
+  prepareStagingCorrection(session: TaskSession, landing: string, signal: AbortSignal) {
+    return prepareLandedRepair(hostTask(session), this.architecture, landing, signal);
   }
 
   /** Read a supplier answer without establishing a delivery issue or writable issue branch. */

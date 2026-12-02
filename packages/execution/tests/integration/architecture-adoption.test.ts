@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { accessSync, constants, copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import {
   Architecture,
   architectureGate,
@@ -22,6 +22,7 @@ import { AdoptionFixture } from '../fixtures/architecture-adoption.js';
 import { git } from '../../src/git.js';
 import { validateCheckExecutable } from '../../src/check.js';
 import { Clarifications } from '../../src/clarifications.js';
+import { prepareLandedRepair, restorePreparedStaging } from '../../src/staging-preparation.js';
 
 export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
 const signal = new AbortController().signal;
@@ -114,6 +115,81 @@ test('restart restores the journaled architecture version without treating adopt
     fixture.proposal.id,
   );
 });
+
+test('a confirmed failed squash landing preserves only its already adopted authority during repair and restart', async (context) => {
+  const fixture = new AdoptionFixture(context);
+  fixture.controlAvailability(context);
+  await fixture.approve();
+  await adopt(fixture);
+  const { task, workspace, architecture } = fixture;
+  const original = { ...task.config };
+  const landing = recordFailedLanding(fixture, context);
+  const { provider, remoteHead } = observeStagingRepair(fixture, context, landing);
+  const later = unapprovedDescendant(fixture, landing);
+  remoteHead.mock.mockImplementation(async () => later);
+  await assert.rejects(
+    prepareLandedRepair(task, architecture, landing, signal),
+    /unrelated-guide\.md/,
+  );
+  git(workspace, 'reset', '--hard', task.capture.source.revision);
+  remoteHead.mock.mockImplementation(async () => landing);
+  await prepareLandedRepair(task, architecture, landing, signal);
+  assert.equal(task.config.capture.source.revision, landing);
+  const recovered = new HostTask(original, task.goal, task.journal, task.parent);
+  context.mock.method(recovered, 'provider', () => provider);
+  await restorePreparedStaging(recovered, architecture, signal);
+  assert.equal(recovered.capture.source.revision, landing);
+  assert.equal(
+    edits.approvedArchitecture(recovered, fixture.proposal.id).proposal.id,
+    fixture.proposal.id,
+  );
+});
+
+/** Move staging through an independent commit that has no authority approval. */
+function unapprovedDescendant(fixture: AdoptionFixture, landing: string) {
+  fixture.commit('.arc/architecture/unrelated-guide.md', 'Unapproved external authority');
+  const tree = git(fixture.workspace, 'rev-parse', 'HEAD^{tree}');
+  return git(fixture.workspace, 'commit-tree', tree, '-p', landing, '-m', 'Later staging');
+}
+
+/** Record the exact observed Git landing and failed check against the hosted writer. */
+function recordFailedLanding({ task, workspace }: AdoptionFixture, context: TestContext) {
+  const { remote, revision: base } = task.config.capture.source;
+  const source = task.capture.source.revision;
+  const tree = git(workspace, 'rev-parse', `${source}^{tree}`);
+  const landing = git(workspace, 'commit-tree', tree, '-p', base, '-m', 'Land adopted guides');
+  const receipt = 'hosted-architecture-receipt';
+  task.note({
+    gitPublication: {
+      remote,
+      target: 'staging',
+      expectedTarget: base,
+      reviewedSource: source,
+      tree,
+      landing,
+    },
+  });
+  task.note({ gitLandingConfirmed: landing });
+  task.note({
+    stagingCheckFailure: {
+      landing: { target: 'staging', commit: landing, parent: base, tree, issue: '10', receipt },
+    },
+  });
+  context.mock.getter(task.journal, 'stagingReceipt', () => receipt);
+  context.mock.getter(task.journal, 'parallelPublication', () => true);
+  return landing;
+}
+
+/** Supply local Git objects while isolating remote ref observation and workspace creation. */
+function observeStagingRepair({ task }: AdoptionFixture, context: TestContext, landing: string) {
+  const provider = task.provider(signal);
+  const remoteHead = context.mock.method(provider, 'remoteHead', async () => landing);
+  context.mock.method(provider, 'retainRevision', async () => {});
+  context.mock.method(task, 'provider', () => provider);
+  context.mock.method(task, 'cleanup', () => {});
+  context.mock.method(task, 'setupWorkspace', async () => {});
+  return { provider, remoteHead };
+}
 
 test('unavailable handlers prevent adoption and preserve the prior resolved authority', async (context) => {
   const fixture = new AdoptionFixture(context, 'missing-handler');

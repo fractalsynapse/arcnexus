@@ -3,6 +3,13 @@ import type { Context } from 'cordis';
 import { sqliteBackend } from './sqlite-store.js';
 import type { JournalBackend, JournalStore } from './journal-store.js';
 import { type StagingIntegration, StagingIntegrationUnavailable } from './staging-integration.js';
+export type {
+  StagingAttempt,
+  StagingBarrier,
+  StagingCorrectionBasis,
+  StagingLanding,
+} from './staging-integration.js';
+export { landedStagingMigration } from './postgres/staging-barrier.js';
 export { StagingIntegrationUnavailable, type StagingIntegration };
 import { journalPath } from './journal-path.js';
 import {
@@ -94,6 +101,11 @@ export class Journal {
   /** Use the staging fence shared by independent and project-exclusive hosted tasks. */
   get parallelPublication() {
     return Boolean(this.database.stagingIntegration);
+  }
+
+  /** Identify the hosting receipt that owns this task's fenced publication. */
+  get stagingReceipt() {
+    return this.database.stagingReceipt;
   }
 
   /** Protect a single staging effect with the backend's durable integration boundary. */

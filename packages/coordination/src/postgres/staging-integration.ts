@@ -1,8 +1,8 @@
 import { Client } from 'pg';
 import type { JournalStore } from '../journal-store.js';
 import { StagingIntegrationUnavailable } from '../staging-integration.js';
+import { pendingStaging as pending, StagingBarriers } from './staging-barrier.js';
 
-const pending = 'arcnexus_coordination.pending_staging';
 const key = "hashtextextended('arcnexus/staging/' || $1, 0)";
 
 /** Wait for the staging fence without blocking the execution journal or sibling tasks. */
@@ -74,11 +74,11 @@ async function stagingLease(
 
 function publicationMarker(
   client: Client,
-  values: string[],
+  values: [project: string, receipt: string, task: string],
   unfinished: boolean,
   guard: () => void,
 ) {
-  return {
+  return Object.assign(new StagingBarriers(client, values, guard), {
     pending: unfinished,
     async begin() {
       guard();
@@ -95,5 +95,5 @@ function publicationMarker(
         values,
       );
     },
-  };
+  });
 }

@@ -16,14 +16,17 @@ interface ProcessOptions {
   env?: NodeJS.ProcessEnv;
   output?(event: ProcessObservation): void;
   captureOutput?: boolean;
+  captureStatusPipe?: boolean;
 }
+
+type ProcessResult = { status: number | null; stdout: string; stderr: string; statusPipe?: string };
 
 /** Run a managed host process and retain complete output while forwarding observed data. */
 export async function execute(
   command: string,
   args: readonly string[],
   options: ProcessOptions,
-): Promise<{ status: number | null; stdout: string; stderr: string }> {
+): Promise<ProcessResult> {
   options.signal.throwIfAborted();
   for (const file of new Set([options.log, options.stderrLog]))
     if (file) appendFileSync(file, '', { mode: 0o600 });
@@ -31,7 +34,7 @@ export async function execute(
     cwd: options.cwd,
     detached: true,
     env: options.env,
-    stdio: 'pipe',
+    stdio: options.captureStatusPipe ? ['pipe', 'pipe', 'pipe', 'pipe'] : 'pipe',
   });
   child.stdin.on('error', () => {});
   child.stdin.end(options.input);
@@ -41,6 +44,7 @@ export async function execute(
 /** Preserve stream provenance and propagate a failed observer through managed cancellation. */
 class ProcessOutput {
   readonly text = { stdout: '', stderr: '' };
+  statusPipe = '';
   failure?: unknown;
 
   /** Attach listeners before process output and retain the requested channel files. */
@@ -51,6 +55,8 @@ class ProcessOutput {
   ) {
     this.capture(child.stdout, 'stdout', options.log);
     this.capture(child.stderr, 'stderr', options.stderrLog ?? options.log);
+    if (options.captureStatusPipe)
+      child.stdio[3]?.on('data', (bytes: Buffer) => (this.statusPipe += bytes.toString('utf8')));
   }
 
   /** Decode Unicode across pipe boundaries and retain data before notifying the caller. */
@@ -72,23 +78,26 @@ class ProcessOutput {
 /** Wait for descendants to release the pipes before reporting completion or an observation failure. */
 function observe(child: ChildProcessWithoutNullStreams, options: ProcessOptions) {
   const { signal } = options;
-  return new Promise<{ status: number | null; stdout: string; stderr: string }>(
-    (resolve, reject) => {
-      const stop = () => {
-        if (child.pid) kill(child.pid);
-      };
-      const output = new ProcessOutput(child, options, stop);
-      signal.addEventListener('abort', stop, { once: true });
-      if (signal.aborted) stop();
-      child.once('error', reject);
-      child.once('close', (status) => {
-        signal.removeEventListener('abort', stop);
-        if (signal.aborted) reject(signal.reason);
-        else if (output.failure !== undefined) reject(output.failure);
-        else resolve({ status, ...output.text });
-      });
-    },
-  );
+  return new Promise<ProcessResult>((resolve, reject) => {
+    const stop = () => {
+      if (child.pid) kill(child.pid);
+    };
+    const output = new ProcessOutput(child, options, stop);
+    signal.addEventListener('abort', stop, { once: true });
+    if (signal.aborted) stop();
+    child.once('error', reject);
+    child.once('close', (status) => {
+      signal.removeEventListener('abort', stop);
+      if (signal.aborted) reject(signal.reason);
+      else if (output.failure !== undefined) reject(output.failure);
+      else
+        resolve({
+          status,
+          ...output.text,
+          ...(options.captureStatusPipe && { statusPipe: output.statusPipe }),
+        });
+    });
+  });
 }
 
 /** Stop the managed process group, including descendants that still hold pipes. */

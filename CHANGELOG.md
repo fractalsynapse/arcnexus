@@ -4,6 +4,10 @@
 
 ### Added
 
+- Route failed checks on a confirmed staging landing back to Direction and hold other staging publications until the corrective landing is verified (#788).
+
+- Verify maintainer-authorized production observations through a trusted release binding and retain one incident when checks fail (#788).
+
 - Keep active tasks and goals visible in Run while filtering history, and reuse the shared agent timeline and captured file displays for each execution. Frame empty lanes, reveal complete task instructions and goal names on hover, and hide the launch button for active goals. Fold completed Run activities while keeping sections the reader opens, and distinguish a blocked run from an open question (#777).
 
 - Show suggested answers and a write-in option for agent questions, with the decision separated from supporting context (#783).
@@ -68,6 +72,8 @@
 - Let isolated gateways obtain repository-scoped read tokens from a GitHub App and provision HTTPS checkouts with the system CA bundle (#706).
 
 ### Changed
+
+- Resume eligible Plan, Architect, Run, and refinement receipts at their recorded checkpoint, including failures before the first plan. Route failed landed staging checks back to Direction. Expose recovery as Retry (#788).
 
 - Use an exact Git staging lease and repository-scoped GitHub App Contents access for hosted publication (#774).
 

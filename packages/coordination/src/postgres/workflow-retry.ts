@@ -1,0 +1,159 @@
+import type { Client } from 'pg';
+import type { ArchitectureContinuation } from '../architecture-continuation.js';
+import { readImportedTimeline } from './read-timeline.js';
+import {
+  pendingStagingRetry,
+  retainedStagingEffect,
+  workflowReceiptColumns,
+} from './workflow-receipt-query.js';
+import type { WorkflowReceipt } from './workflow-receipt-types.js';
+import { workflowRequestStore } from './workflow-run-lanes.js';
+
+export type RetryCaller = { remote: string; principal: string };
+export type RetryCheckpoint = { receipt: WorkflowReceipt } & (
+  | { kind: 'staging' | 'activity' }
+  | { kind: 'architecture'; continuation: ArchitectureContinuation }
+);
+
+const newestExecution = `NOT EXISTS (SELECT 1 FROM ${workflowRequestStore} successor
+  WHERE successor.project=workflow_requests.project AND successor.execution=workflow_requests.execution
+    AND successor.ordinal>workflow_requests.ordinal AND NOT successor.documentation_only)`;
+
+const selectable = `project=$1 AND principal=$2 AND id=$3 AND version=$4::bigint
+  AND state='finished' AND gate IS NULL AND NOT documentation_only`;
+
+const reconcileRetained = `CASE WHEN (${retainedStagingEffect})
+  THEN continuation || '{"reconcileStaging":true}'::jsonb ELSE continuation - 'reconcileStaging' END`;
+
+const retryOutcome = `(outcome->>'kind'='failed' OR
+  (outcome->>'kind'='round' AND outcome->>'completed'='false'
+    AND outcome->'goals'->-1->'outcome'->>'kind'='failed'))`;
+
+/** Verify the selected receipt has an owned checkpoint that its current Host can restore. */
+export async function readRetryCheckpoint(
+  database: Client,
+  caller: RetryCaller,
+  receipt: WorkflowReceipt,
+): Promise<RetryCheckpoint | undefined> {
+  if (receipt.state !== 'finished' || receipt.gate) return;
+  if (receipt.reconcilable) return { kind: 'staging', receipt };
+  if (!receipt.execution) return;
+  const result = await database.query<{ command: string }>(
+    `SELECT request->>'command' AS command FROM ${workflowRequestStore}
+     WHERE ${selectable} AND ${newestExecution} AND ${retryOutcome}`,
+    selection(caller, receipt),
+  );
+  const command = result.rows[0]?.command;
+  if (!command) return;
+  if (command === 'architecture_update') {
+    const { continuation, delivery } = await architecturePosition(
+      database,
+      caller.remote,
+      receipt.execution,
+    );
+    if (continuation) return { kind: 'architecture', receipt, continuation };
+    if (delivery) return;
+  }
+  if (await retainedCheckpoint(database, caller, receipt)) return { kind: 'activity', receipt };
+}
+
+/** Resume only on the exact receipt generation that supplied the checkpoint. */
+export async function queueRetry(
+  database: Client,
+  caller: RetryCaller,
+  checkpoint: RetryCheckpoint,
+) {
+  const continuation =
+    checkpoint.kind === 'architecture' ? JSON.stringify(checkpoint.continuation) : null;
+  const gate =
+    checkpoint.kind === 'staging' ? pendingStagingRetry : newestExecution + ' AND ' + retryOutcome;
+  const retained = checkpoint.kind === 'staging' ? reconcileRetained : 'continuation';
+  const { rows } = await database.query<WorkflowReceipt>(
+    `UPDATE ${workflowRequestStore}
+     SET state='queued',outcome=NULL,cancellation=false,scoped_claim=NULL,
+       continuation=CASE WHEN $5::jsonb IS NULL THEN ${retained} ELSE $5::jsonb ||
+         jsonb_build_object('source',COALESCE(continuation->>'source',id::text),'scopeReceipt',
+           CASE WHEN continuation ? 'scopeReceipt' THEN continuation->'scopeReceipt'
+             WHEN scoped_claim=id THEN to_jsonb(id) ELSE 'null'::jsonb END)
+         END
+     WHERE ${selectable} AND (${gate}) RETURNING ${workflowReceiptColumns}`,
+    [...selection(caller, checkpoint.receipt), continuation],
+  );
+  return rows[0];
+}
+
+function selection(caller: RetryCaller, receipt: WorkflowReceipt) {
+  return [caller.remote, caller.principal, receipt.id, receipt.version];
+}
+
+/** Match a durable admission or plan under this exact inactive writer and its descendants. */
+async function retainedCheckpoint(database: Client, caller: RetryCaller, receipt: WorkflowReceipt) {
+  const { rowCount } = await database.query(
+    `WITH RECURSIVE attempts AS (
+       SELECT id,task_id FROM arcnexus_coordination.runs
+       WHERE project=$1 AND request_id=$2 AND task_id=$3 AND parent_id IS NULL AND active=0
+       UNION
+       SELECT child.id,child.task_id FROM arcnexus_coordination.runs AS child
+       JOIN attempts AS parent ON child.parent_id=parent.id
+       WHERE child.project=$1 AND child.request_id=$2 AND child.active=0
+     ), latest AS (
+       SELECT DISTINCT ON (attempts.task_id) attempts.task_id,
+         terminal.content::jsonb#>>'{outcome,kind}' AS kind
+       FROM attempts
+       JOIN arcnexus_coordination.events AS terminal ON terminal.project=$1 AND terminal.run=attempts.id
+       WHERE terminal.content::jsonb ? 'outcome'
+       ORDER BY attempts.task_id, attempts.id DESC, terminal.id DESC
+     )
+     SELECT 1 FROM attempts
+     JOIN latest ON latest.task_id=attempts.task_id AND latest.kind='failed'
+     JOIN arcnexus_coordination.events AS recorded ON recorded.project=$1 AND recorded.run=attempts.id
+     WHERE jsonb_typeof(recorded.content::jsonb->'baseRevision')='string'
+        OR jsonb_typeof(recorded.content::jsonb->'plan')='object'
+     LIMIT 1`,
+    [caller.remote, receipt.id, receipt.execution],
+  );
+  return Boolean(rowCount);
+}
+
+/** Prevent generic retry from skipping validation of a retained approved delivery. */
+async function architecturePosition(database: Client, remote: string, execution: string) {
+  const { events } = await readImportedTimeline(database, remote, execution);
+  const frames = events.filter((frame) => frame.taskID === execution && frame.parent === undefined);
+  const delivery = frames.some(
+    ({ observation }) =>
+      observation && typeof observation === 'object' && 'architectureDelivery' in observation,
+  );
+  const checkpoint = approvedArchitecture(frames);
+  return { delivery, continuation: checkpoint && { ...checkpoint, execution } };
+}
+
+function approvedArchitecture(events: readonly { observation: unknown; run: number }[]) {
+  let delivery: { proposal: string; baseline: string } | undefined;
+  let afterRun: number | undefined;
+  let decision: { action?: string; id?: string; baseline?: string } | undefined;
+  for (const { observation, run } of events) {
+    const event = observation as {
+      architectureDecision?: typeof decision;
+      architectureDelivery?: string;
+      outcome?: { kind?: string };
+    } | null;
+    if (event?.architectureDecision) {
+      decision = event.architectureDecision;
+      if (decision.action !== 'approve' || decision.id !== delivery?.proposal) delivery = undefined;
+    }
+    if (
+      event?.architectureDelivery &&
+      decision?.action === 'approve' &&
+      decision.id === event.architectureDelivery &&
+      decision.baseline
+    )
+      delivery = { proposal: decision.id, baseline: decision.baseline };
+    const kind = event?.outcome?.kind;
+    if (kind === 'failed') afterRun = run;
+    else if (kind && kind !== 'blocked') {
+      delivery = undefined;
+      afterRun = undefined;
+    }
+  }
+  if (delivery && afterRun !== undefined) return { ...delivery, afterRun };
+}

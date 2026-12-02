@@ -19,9 +19,10 @@ import { checkCommand, validateCheckExecutable } from './check.js';
 import { git, gitChangedPaths, gitSource } from './git.js';
 import { requiresArchitectureApproval } from './edits.js';
 import type { HostTask } from './index.js';
+import type { ArchitectureAdoption } from './landed-authority.js';
 
 interface Adoption {
-  architectureAdoption?: { id: string; before: string; revision: string; receipt: string };
+  architectureAdoption?: ArchitectureAdoption;
   architecturePending?: { id: string; head: string; diagnostic: string };
 }
 

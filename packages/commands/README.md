@@ -179,3 +179,16 @@ positions in ordered phase events. Preserve the complete observation,
 measurement, pending-answer and cancellation assertions. These regressions
 establish consumer fidelity through direct delegation; Workflow's own
 regressions establish validation, arithmetic and durable recovery.
+
+## Hosted retries
+
+Retry selects one existing receipt. The gateway checks the current caller,
+receipt version, and retained checkpoint before requeuing it. The Host uses
+that receipt's recorded execution, input, and runtime. An open human decision
+is answered through the existing answer operation.
+
+The receipt read exposes Retry when an approved recovery can run. Use
+`POST /commands/{id}/retry`, MCP `retry_workflow`, or
+`arcnexus platform retry <id>`. The API and MCP accept the observed receipt
+version for stale-request protection. Existing Architect recovery routes
+resolve the original receipt and delegate to the same operation.

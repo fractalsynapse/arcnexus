@@ -141,6 +141,23 @@ the task. The architect can use the observations to refine the next goal and
 guidance. Production release and verification of a published MVP belong to the
 separate [release boundary](../release/contract.md).
 
+On a confirmed failed staging check, Workflow records the landed revision and
+the Delivery evidence and invokes Direction inside the originating task.
+Direction assigns the accountable repair while preserving the original goal,
+accepted criteria and completed observations. The correction follows ordinary
+steward verification, independent review and guarded delivery. An unchanged
+failing diagnosis with unchanged relevant inputs leaves a named hold. An
+inventory Run or refinement retains its cursor while the staging delivery
+remains unresolved.
+
+A production incident admitted by Release invokes Direction through the same
+task path with production-outage priority, the original goal and the release
+and failed-check evidence. The incident can prepare and verify a staging
+correction. Completion of the engineering correction does not satisfy the
+production incident until Release observes the approved corrective publication
+and its passing production checks. New production effects still require the
+maintainer's normal authorization.
+
 ## Acceptance scenarios
 
 | ID | Observation |
@@ -161,3 +178,4 @@ separate [release boundary](../release/contract.md).
 | WFL-14 | The Architect approval and committed application occur before Director activates for assignments. Each affected steward receives a separate exact human approval. Its approved file commit precedes dependent work. Decline at the initial Architect gate creates no delivery work or review record. |
 | WFL-15 | An approved multi-owner delivery retains one work record, branch, staging review record and Architect timeline across owner approvals, retries and restart. A later declined required batch holds integration and preserves earlier checkpoints. A failed required Architect check prevents independent review. |
 | WFL-16 | Explicit hosted task invocations can overlap and each retains its own ordered milestones, question handling, checkpoints, work record and staging review record. Inventory and refinement still preserve their sequential accepted order. |
+| WFL-17 | A failed landed staging check reaches Direction on the original invocation, and a production incident reaches Direction with release evidence. The Reviewer starts for each corrective candidate only after its required checks pass. |

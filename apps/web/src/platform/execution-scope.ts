@@ -119,7 +119,7 @@ function useExactExecution(
   root: string | undefined,
   { execution, events }: ReturnType<typeof selectExecution>,
 ) {
-  const receipt = useExecutionReceipt(exact ? root : undefined, execution);
+  const receipt = useExecutionReceipt(root, execution);
   const path = exact && events ? events + '/events' : undefined;
   const timeline = useTimeline(path, true);
   const refresh = exact
@@ -132,7 +132,13 @@ function displayedReceipt(
   view: ReturnType<typeof selectExecution>,
   receipt?: ReturnType<typeof useExecutionReceipt>,
 ) {
-  if (!receipt || receipt.execution === view.execution || !view.execution || view.recorded?.active)
+  if (
+    !receipt ||
+    !view.execution ||
+    receipt.execution === view.execution ||
+    view.recorded?.active ||
+    receipt.retryable
+  )
     return receipt;
 }
 

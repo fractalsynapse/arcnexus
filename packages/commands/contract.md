@@ -91,6 +91,17 @@ cancellation lifecycle. Commands adds no terminal output, argument parsing,
 rendering or exit-code policy. Application callers inspect the same complete
 result and decide how their transport presents it.
 
+Use a single receipt-scoped Retry operation for recoverable Run, Plan,
+Architect and Release failures. The capability is derived from a durable
+checkpoint and the caller's authority. Its request identifies the receipt.
+The server resolves the applicable resume position and reconciles uncertain
+effects before issuing new ones. Preserve decisions and evidence under the
+same receipt and ignore duplicate submissions while the continuation is
+admitted. Waiting for a human decision uses the existing answer operation.
+Clients display Retry only when authorized by the receipt and subscribe to
+the same execution after resumption. They do not infer the retry phase from
+display text or start a replacement run.
+
 ## Acceptance scenarios
 
 | ID | Observation |
@@ -105,3 +116,4 @@ result and decide how their transport presents it.
 | CMD-8 | Calling `checkOwnership` from a nested project directory resolves the same repository root, remote and HEAD revision as calling from its root. Candidate ownership declarations and nonignored untracked paths are audited without changing source, the Git index or active captured authority, and without task admission, durable task writes, worktree creation, provider activation or upstream effects. Invalid project input preserves Architecture's error instead of returning a fabricated clean result. |
 | CMD-9 | CLI and hosted Architect approval use the same exact batch and durable gate. A hosted revision answer retains feedback, and a stale, foreign or invalid answer grants no approval. |
 | CMD-10 | Observe two admitted tasks and independently reconnect, answer or cancel by execution and receipt through the shared data and command interfaces. Independent stream order and out-of-order responses do not change another task’s displayed state or controls. |
+| CMD-11 | An authorized Retry on an eligible receipt resumes the recorded activity or delivery checkpoint. Another receipt, an unresolved approval and a nonrecoverable outcome cannot be retried by a stale client. |

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { release } from 'node:os';
-import { checkCommand, checkEnvironment, type CheckResult } from './check.js';
+import { checkCommand, checkEnvironment, confinedExitPolicy, type CheckResult } from './check.js';
 import { git } from './git.js';
 import type { CheckContext } from './run-check.js';
 import type { CheckScope } from './check.js';
@@ -77,6 +77,7 @@ function environmentIdentity(
     node: process.versions,
     kernel: release(),
     confinement: checkEnvironment,
+    confinedExitPolicy,
     executable: local ? relative(task.worktree!, file!) : fileIdentity(file),
     nodeExecutable: fileIdentity(process.execPath),
     sandbox: fileIdentity('/usr/bin/bwrap'),

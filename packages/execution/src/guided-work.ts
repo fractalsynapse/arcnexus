@@ -93,9 +93,8 @@ function missingImplementation(task: HostTask, assignments: readonly Architectur
     implementationPaths.map((path) => ({ assignment: id, path })),
   );
   if (!targets.length) return [];
-  const changes = new Set(
-    gitChangedPaths(task.worktree!, task.config.capture.source.revision, 'HEAD'),
-  );
+  const baseline = task.guide?.proposal.baseline ?? task.config.capture.source.revision;
+  const changes = new Set(gitChangedPaths(task.worktree!, baseline, 'HEAD'));
   return targets.filter(({ path }) => !changes.has(path));
 }
 

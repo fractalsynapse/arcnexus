@@ -9,6 +9,7 @@ import { operationID, resolveOperation } from './operation.js';
 export function validateCapture(capture: Capture) {
   validateOwnership(capture);
   stagingOperations(capture);
+  landedOperations(capture, 'production');
   for (const component of team.list(capture.components)) {
     assert(component.purpose?.trim(), `Missing purpose: ${component.id}`);
     for (const [activity, mapping] of Object.entries(component.activities)) {
@@ -38,13 +39,22 @@ export function validateCapture(capture: Capture) {
 
 /** Resolve declared Host observations using the authority already in force at publication. */
 export function stagingOperations(capture: Capture) {
-  const ids = capture.project.checks?.staging ?? [];
-  assert.equal(new Set(ids).size, ids.length, 'checks.staging: duplicate operations');
+  return landedOperations(capture, 'staging');
+}
+
+export type LandedCheckPolicy = 'staging' | 'production';
+
+/** Reuse the same confined operation rules for both landed check policies. */
+export function landedOperations(capture: Capture, policy: LandedCheckPolicy) {
+  const field = 'checks.' + policy;
+  const ids = capture.project.checks?.[policy] ?? [];
+  assert.equal(new Set(ids).size, ids.length, field + ': duplicate operations');
   for (const id of ids) {
+    assert(Object.hasOwn(capture.operations, id), `${field}: unknown operation ${id}`);
     const operation = resolveOperation(capture, id);
     assert(
       operation.tool === 'check' && operation.command && operation.network === false,
-      `checks.staging: unavailable confined operation ${id}`,
+      `${field}: unavailable confined operation ${id}`,
     );
   }
   return ids;

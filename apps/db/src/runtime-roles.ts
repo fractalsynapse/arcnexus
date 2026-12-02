@@ -13,7 +13,8 @@ const roles = {
       GRANT SELECT, INSERT, DELETE ON arcnexus_capacity.registration_codes TO arc_api;
       GRANT SELECT, INSERT, UPDATE ON arcnexus_capacity.providers TO arc_api;
       GRANT SELECT ON arcnexus_coordination.runs, arcnexus_coordination.events,
-        arcnexus_coordination.hosted_projects, arcnexus_coordination.pending_staging TO arc_api;
+        arcnexus_coordination.hosted_projects, arcnexus_coordination.pending_staging,
+        arcnexus_coordination.staging_barriers TO arc_api;
       GRANT SELECT, INSERT, UPDATE ON arcnexus_coordination.workflow_requests TO arc_api;
       GRANT UPDATE (publisher_dispatched) ON arcnexus_coordination.pending_staging TO arc_api;
     `,
@@ -27,7 +28,8 @@ const roles = {
       GRANT SELECT (id, operator, state) ON arcnexus_capacity.providers TO arc_mcp;
       GRANT SELECT, INSERT, UPDATE ON arcnexus_catalog.projects TO arc_mcp;
       GRANT SELECT ON arcnexus_coordination.runs, arcnexus_coordination.events,
-        arcnexus_coordination.hosted_projects, arcnexus_coordination.pending_staging TO arc_mcp;
+        arcnexus_coordination.hosted_projects, arcnexus_coordination.pending_staging,
+        arcnexus_coordination.staging_barriers TO arc_mcp;
       GRANT SELECT, INSERT, UPDATE ON arcnexus_coordination.workflow_requests TO arc_mcp;
     `,
   },
@@ -40,6 +42,7 @@ const roles = {
         ON arcnexus_coordination.runs, arcnexus_coordination.rounds, arcnexus_coordination.events,
            arcnexus_coordination.workflow_requests TO arc_host;
       GRANT SELECT, INSERT, DELETE ON arcnexus_coordination.pending_staging TO arc_host;
+      GRANT SELECT, INSERT, UPDATE, DELETE ON arcnexus_coordination.staging_barriers TO arc_host;
     `,
   },
 } as const;

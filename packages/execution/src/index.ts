@@ -497,4 +497,4 @@ export { approvedArchitecture } from './architecture-edits.js';
 export { approveStewardBatch } from './steward-approval.js';
 export { activityVerificationIDs, requireActivityVerification } from './steward-check.js';
 export * from './app-server.js';
-export { stagingAuthority, verifyLandedChecks } from './landed-checks.js';
+export { landedCheckAuthority, stagingAuthority, verifyLandedChecks } from './landed-checks.js';

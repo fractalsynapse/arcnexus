@@ -25,10 +25,10 @@ const tools: Record<string, { resource: string; operation: string; description: 
     operation: 'list',
     description: 'List your independent and retained workflow receipts.',
   },
-  retry_workflow_integration: {
+  retry_workflow: {
     resource: 'workflow-requests',
     operation: 'retry',
-    description: 'Resume reconciliation of an uncertain staging effect on the exact receipt.',
+    description: "Retry this receipt's authorized, retained recovery checkpoint.",
   },
   read_workflow: {
     resource: 'workflow-requests',
@@ -160,6 +160,8 @@ const tools: Record<string, { resource: string; operation: string; description: 
   },
 } as const;
 
+const legacyRetryTool = 'retry_workflow_integration';
+
 declare module 'cordis' {
   interface Context {
     operatorMcp: (scope: DataScope) => Server;
@@ -186,7 +188,8 @@ async function list(data: Data, scope: DataScope) {
 }
 
 async function call(data: Data, scope: DataScope, params: CallToolRequest['params']) {
-  const tool = Object.hasOwn(tools, params.name) ? tools[params.name] : undefined;
+  const name = params.name === legacyRetryTool ? 'retry_workflow' : params.name;
+  const tool = Object.hasOwn(tools, name) ? tools[name] : undefined;
   if (!tool)
     return { isError: true, content: [{ type: 'text' as const, text: 'Tool unavailable.' }] };
   try {

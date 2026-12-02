@@ -34,10 +34,16 @@ import {
 import { plannerPlugin } from '../../../packages/planner/src/index.js';
 import { verify } from '../../../packages/verification/src/index.js';
 import { workflowPlugin, type WorkflowServices } from '../../../packages/workflow/src/index.js';
+import { hostProductionPlugin, type HostProductionBinding } from './production.js';
+
+export type { HostProductionBinding } from './production.js';
 
 /** Compose the native Host using the selected application storage. */
-export function hostPlugin(storage = applicationStorage()) {
-  return mountHost(storage, coordinationPlugin(storage));
+export function hostPlugin(storage = applicationStorage(), production?: HostProductionBinding) {
+  return async (context: Context) => {
+    await context.use(mountHost(storage, coordinationPlugin(storage)));
+    if (production) await context.use(hostProductionPlugin(production));
+  };
 }
 
 /** Use a PostgreSQL writer with the same Execution and Workflow plugins. */

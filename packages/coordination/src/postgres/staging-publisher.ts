@@ -1,5 +1,6 @@
 import type { Client } from 'pg';
 import type { GitStagingDispatch } from '../../../collaboration/src/index.js';
+import { stagingBarriers } from './staging-barrier.js';
 
 /** Keep a single publisher dispatch on the existing durable staging effect. */
 export const stagingPublisherMigration = {
@@ -39,6 +40,8 @@ const claimStatement = `WITH RECURSIVE ownership AS (
        JOIN arcnexus_coordination.runs AS owner
          ON owner.project=task.project AND owner.request_id=task.id
          CROSS JOIN publication CROSS JOIN independent LEFT JOIN external ON true
+         LEFT JOIN ${stagingBarriers} barrier ON barrier.project=owner.project
+           AND barrier.target=publication.intent->>'target'
        WHERE effect.project=$1 AND effect.request_id=$2 AND NOT effect.publisher_dispatched
          AND task.id=effect.request_id AND task.project=effect.project
          AND task.state='running' AND task.worker=$4 AND task.scoped_claim=task.id AND NOT task.cancellation
@@ -52,7 +55,14 @@ const claimStatement = `WITH RECURSIVE ownership AS (
            AND external.verification->'reviewDecision' IN ('"APPROVED"'::jsonb,'null'::jsonb)))
          AND independent.verdict @> $8::jsonb
          AND independent.candidate->>'digest'=publication.intent->>'candidate'
-         AND independent.verdict->'verification'=publication.intent->'verification'`;
+         AND independent.verdict->'verification'=publication.intent->'verification'
+         AND ((barrier.target IS NULL AND publication.intent->>'correction' IS NULL) OR (
+           barrier.receipt=task.id AND barrier.task=owner.task_id
+           AND barrier.landing=publication.intent#>>'{correction,landing}' AND barrier.issue=publication.intent->>'issue'
+           AND barrier.failure=publication.intent#>>'{correction,failure}'
+           AND publication.intent->>'parent'=publication.intent#>>'{correction,base}'
+           AND EXISTS (SELECT 1 FROM retained WHERE observation#>>'{stagingCorrection,failure}'=barrier.failure)
+         ))`;
 
 /** Claim the exact Git effect after checking journaled intent and native review on its receipt. */
 export async function claimGitStagingDispatch(
