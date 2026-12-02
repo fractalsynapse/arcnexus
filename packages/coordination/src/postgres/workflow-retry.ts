@@ -25,9 +25,9 @@ const selectable = `project=$1 AND principal=$2 AND id=$3 AND version=$4::bigint
 const reconcileRetained = `CASE WHEN (${retainedStagingEffect})
   THEN continuation || '{"reconcileStaging":true}'::jsonb ELSE continuation - 'reconcileStaging' END`;
 
-const retryOutcome = `(outcome->>'kind' IN ('failed','blocked') OR
+const retryOutcome = `(outcome->>'kind'='failed' OR
   (outcome->>'kind'='round' AND outcome->>'completed'='false'
-    AND outcome->'goals'->-1->'outcome'->>'kind' IN ('failed','blocked')))`;
+    AND outcome->'goals'->-1->'outcome'->>'kind'='failed'))`;
 
 /** Verify the selected receipt has an owned checkpoint that its current Host can restore. */
 export async function readRetryCheckpoint(
@@ -105,7 +105,7 @@ async function retainedCheckpoint(database: Client, caller: RetryCaller, receipt
        ORDER BY attempts.task_id, attempts.id DESC, terminal.id DESC
      )
      SELECT 1 FROM attempts
-     JOIN latest ON latest.task_id=attempts.task_id AND latest.kind IN ('failed','blocked')
+     JOIN latest ON latest.task_id=attempts.task_id AND latest.kind='failed'
      JOIN arcnexus_coordination.events AS recorded ON recorded.project=$1 AND recorded.run=attempts.id
      WHERE jsonb_typeof(recorded.content::jsonb->'baseRevision')='string'
         OR jsonb_typeof(recorded.content::jsonb->'plan')='object'
@@ -149,8 +149,8 @@ function approvedArchitecture(events: readonly { observation: unknown; run: numb
     )
       delivery = { proposal: decision.id, baseline: decision.baseline };
     const kind = event?.outcome?.kind;
-    if (kind === 'failed' || kind === 'blocked') afterRun = run;
-    else if (kind) {
+    if (kind === 'failed') afterRun = run;
+    else if (kind && kind !== 'blocked') {
       delivery = undefined;
       afterRun = undefined;
     }

@@ -111,11 +111,36 @@ for (const failed of [
   );
 }
 
+test(
+  'an immutable blocked contributor head stays ineligible without a trusted recovery marker',
+  { skip: !connectionString },
+  async (t) => {
+    const { database, remote, revision } = await fixture(t);
+    const requests = new WorkflowRequests(database);
+    const { source } = await earlyFailure(
+      requests,
+      { remote, revision },
+      {
+        command: 'task_run',
+        goal: 'Review contributor pull request #7',
+        contributor: { pr: '7', head: revision },
+      },
+      'blocked',
+    );
+    const { api } = await gateway(t, requests, remote, revision);
+    const call = commandClient(api);
+    const path = '/' + source.id;
+    assert.equal(workflowReceipt.parse(await (await call(path)).json()).retryable, false);
+    assert.equal((await call(path + '/retry', 'POST')).status, 422);
+  },
+);
+
 /** Retain an actual hosted journal admission without any accepted plan or decision. */
 async function earlyFailure(
   requests: WorkflowRequests,
   { remote, revision }: { remote: string; revision: string },
   request: WorkflowRequest,
+  outcome: 'blocked' | 'failed' = 'failed',
 ) {
   const id = randomUUID();
   const caller = { remote, principal: 'isolated-operator' };
@@ -124,10 +149,10 @@ async function earlyFailure(
   assert.ok(await requests.claim(owner));
   const run = admission(owner, request);
   run.record({ baseRevision: revision });
-  run.finish({ kind: 'failed', reason: 'Fixture provider interruption', evidence: [] });
+  run.finish({ kind: outcome, reason: 'Fixture provider interruption', evidence: [] });
   run.close();
   await requests.bind(owner, id, run.taskID);
-  await requests.settle(owner, id, { kind: 'failed' });
+  await requests.settle(owner, id, { kind: outcome });
   return { source: await requests.read(caller, id), owner };
 }
 
