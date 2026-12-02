@@ -201,6 +201,46 @@ export function collaborationSubject(text: string) {
   return sentences.segment(line)[Symbol.iterator]().next().value?.segment.trim();
 }
 
+const proofHeading =
+  /^(?:verification|validation|testing|test results?|checks?|check results?|ci(?: status)?|independent review|staging verification)\b/i;
+const checkTopic =
+  /\b(?:checks?|tests?|testing|builds?|lint|types?|typecheck|formatting|ci|verification|validation|review|assessment|integration|staging|delivery gates?)\b/i;
+const checkOutcome =
+  /\b(?:pass(?:ed|es)?|fail(?:ed|ures?)?|skip(?:ped|s)?|exited|succeeded|successful(?:ly)?|green|pending|unavailable|not run|accept(?:ed|s)|rejected|approved|remain(?:s)? (?:delivery )?gates?)\b/i;
+const changeDescription =
+  /^(?:[-*]\s+)?(?:add|allow|clarify|display|document|exclude|expose|keep|make|preserve|record|render|retain|show|surface|update)\b/i;
+const checkCount =
+  /^(?:[-*]\s+)?(?:all\s+)?[\d,]+\s+(?:pass(?:ed|es)?|fail(?:ed|ures?)?|skip(?:ped|s)?)\b/i;
+
+/** Keep rationale in the review summary and leave check claims to the Host's evidence. */
+export function reviewRationale(text: string) {
+  return text
+    .split(/(?=^#+\s+)/m)
+    .flatMap(rationaleSection)
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+function rationaleSection(section: string) {
+  const heading = /^(?:#+\s+)([^\n]+)\n?/.exec(section);
+  if (heading && proofHeading.test(heading[1]!)) return [];
+  return section
+    .slice(heading?.[0].length ?? 0)
+    .split(/\n\s*\n/)
+    .map((paragraph) =>
+      Array.from(sentences.segment(paragraph), ({ segment }) => segment.trim())
+        .filter((sentence) => !isCheckReport(sentence))
+        .join(' '),
+    );
+}
+
+function isCheckReport(sentence: string) {
+  return (
+    checkCount.test(sentence) ||
+    (!changeDescription.test(sentence) && checkTopic.test(sentence) && checkOutcome.test(sentence))
+  );
+}
+
 /** Keep observed check results and intentional negative checks distinct in public records. */
 export function collaborationCheckResult(
   status: number | string | null | undefined,

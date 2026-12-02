@@ -17,6 +17,7 @@ import { splitMarkdown } from '../../foundation/src/markdown-document.js';
 import { readGoal } from './inventory.js';
 import { guideDirectory, guideIndex, guideRecord, withGuideID } from './guide-index.js';
 import type { GuideDraft } from './guide-draft.js';
+import { guideDraftOutcome } from './draft-outcome.js';
 import { ObjectiveRecommendations } from './objective-recommendation.js';
 import { generatePlannerResponse, validatePlannerResponse } from './model-response.js';
 import { objectiveChangeMessages, type ObjectiveDraft } from './objective-review.js';
@@ -77,8 +78,8 @@ export class Planner {
     signal: AbortSignal,
   ) {
     const task = hostTask(session);
-    const { source } = task.capture;
-    if (source.revision !== draft.revision) throw new Error('The selected guide revision is stale');
+    if (task.capture.source.revision !== draft.revision)
+      throw new Error('The selected guide revision is stale');
     const kind = draft.kind ?? 'goals';
     const existing = guideIndex(task.capture, kind).get(draft.id);
     if (!existing) throw new Error('The selected guide is unavailable');
@@ -86,19 +87,13 @@ export class Planner {
     validateDraft(task, path, draft);
     if (before === draft.content) return planned(task, 'The guide is unchanged.', []);
     signal.throwIfAborted();
-    const edits = [{ path, before, content: draft.content }];
-    const report = task.store('guide-draft.diff', showPatch(edits));
-    if (kind === 'objectives') {
-      const authorization = {
-        id: draft.id,
-        revision: draft.revision,
-        ...toCheckedEdit(edits[0]!),
-        report,
-      };
-      task.note({ objectiveDraftAuthorization: authorization });
-    }
+    const edit = { path, before, content: draft.content };
+    const edits = [edit];
+    const patch = showPatch(edits);
+    const report = task.store('guide-draft.diff', patch);
+    if (kind === 'objectives') recordObjectiveDraft(task, draft, edit, report);
     progress({ phase: 'planning', message: 'Guide draft prepared for review', evidence: [report] });
-    return retainEdits(task, edits, report);
+    return retainEdits(task, edits, report, guideDraftOutcome(kind, draft.content, patch));
   }
 
   /** Report a mapping, or use the shared task lane to deliver its approved records. */
@@ -233,6 +228,18 @@ export class Planner {
       return result;
     });
   }
+}
+
+/** Bind the recorded human authorization to the exact saved objective preimage and bytes. */
+function recordObjectiveDraft(task: HostTask, draft: GuideDraft, edit: GoalPatch, report: string) {
+  task.note({
+    objectiveDraftAuthorization: {
+      id: draft.id,
+      revision: draft.revision,
+      ...toCheckedEdit(edit),
+      report,
+    },
+  });
 }
 
 /** Publish the source assessment even when there are no new objectives. */
@@ -409,20 +416,22 @@ function deliveryPlan(
   const id = 'exact-planner-records';
   const paths = edits.map((edit) => edit.path).join(', ');
   const changes = guideChanges(task, edits);
-  const primary =
-    changes.find(({ path }) => path.startsWith(guideDirectory(task.capture, 'objectives') + '/')) ??
-    changes[0]!;
+  const objectives = guideDirectory(task.capture, 'objectives') + '/';
+  const objective = changes.find(({ path }) => path.startsWith(objectives));
+  const primary = objective ?? changes[0]!;
   const focus = {
     purpose: primary.description,
     objectives: summary ? [summary] : changes.map(({ description }) => description),
     constraints: [
-      'Review exact journaled guide bytes and retain human authorization for objectives',
+      objective
+        ? 'Review exact journaled guide bytes and retain human authorization for objectives'
+        : 'Review exact journaled goal bytes',
     ],
   };
   const criteria = [
     {
       id,
-      description: `The exact guide changes are reflected in ${paths}; compare with ${report} and any retained objective decision.`,
+      description: `Compare the exact changes to ${paths} with ${report}${objective ? ' and any retained objective decision' : ''}.`,
     },
   ];
   const steps = guideDeliverySteps(id);

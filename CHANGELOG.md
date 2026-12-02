@@ -75,7 +75,7 @@
 
 ### Changed
 
-- Publish concise issues with a clear next action, PRs with evidence grouped by result, and short progress or handoff comments. Checkpoint and staging commit subjects identify the accountable component when the changed paths have one owner (#799).
+- Publish concise issues with a reason and next action, PRs with check evidence grouped under Verification, and short progress or handoff comments. Checkpoint and staging commit subjects identify the accountable component when the changed paths have one owner (#799).
 - Let an operator approve a replacement Host image for a failed Plan before publication, then Retry the same receipt with its approved changes and evidence (#799).
 
 - Resume eligible Plan, Architect, Run, and refinement receipts at their recorded checkpoint, including failures before the first plan. Route failed landed staging checks back to Direction. Expose Retry in the run header (#788).

@@ -89,10 +89,38 @@ test('the Planner uses the edited objective as the delivery title and scope', as
   assert('focus' in plan);
   assert.equal(plan.focus.purpose, `Update objective “${heading}”`);
   assert(plan.milestones[0]?.criteria[0]?.description.includes(path));
-  await assertTrackedPlan(task, plan, `Update objective “${heading}”`);
+  await assertTrackedPlan(
+    task,
+    plan,
+    `Update objective “${heading}”`,
+    /human direction[\s\S]*Include the next accountable action/,
+  );
 });
 
-async function assertTrackedPlan(task: HostTask, plan: Plan, expectedSubject: string) {
+test('a Plan File goal edit explains why the added success measure matters on the issue', async (t) => {
+  const { task, draft } = draftFixture(t);
+  draft.content += '\n## Success measures\n\n- Record evidence from a recovery rehearsal.\n';
+  const plan = await new Planner({} as Agent).proposeDraft(
+    task,
+    draft,
+    () => {},
+    new AbortController().signal,
+  );
+  assert('focus' in plan);
+  await assertTrackedPlan(
+    task,
+    plan,
+    plan.focus.purpose,
+    /what reviewers can observe[\s\S]*recovery rehearsal/,
+  );
+});
+
+async function assertTrackedPlan(
+  task: HostTask,
+  plan: Plan,
+  expectedSubject: string,
+  outcome: RegExp,
+) {
   Object.assign(task.capture.components, {
     planner: {
       id: 'planner',
@@ -107,15 +135,32 @@ async function assertTrackedPlan(task: HostTask, plan: Plan, expectedSubject: st
     find: async () => undefined,
     read: async (id) => ({ id }),
     open: async (body, _task, _goal, subject) => {
-      assert.equal(subject, expectedSubject);
-      assert.match(body, /^## Problem and outcome\n+Update objective/);
-      assert.match(
-        body,
-        /## Start or resume[\s\S]*<summary>Original instruction<\/summary>[\s\S]*Assess goals/,
-      );
+      assertIssueOutcome({ body, subject, expectedSubject, outcome });
       return { id: '1' };
     },
   }));
+}
+
+function assertIssueOutcome({
+  body,
+  subject,
+  expectedSubject,
+  outcome,
+}: {
+  body: string;
+  subject: string;
+  expectedSubject: string;
+  outcome: RegExp;
+}) {
+  assert.equal(subject, expectedSubject);
+  const problem = body.split('## Scope and ownership')[0]!;
+  assert.match(problem, /^## Problem and outcome/);
+  assert.match(problem, outcome);
+  assert(!problem.includes(expectedSubject));
+  assert.match(
+    body,
+    /## Start or resume[\s\S]*<summary>Original instruction<\/summary>[\s\S]*Assess goals/,
+  );
 }
 
 test('Planner repairs successive native and proposal findings within the original mapping', async (t) => {

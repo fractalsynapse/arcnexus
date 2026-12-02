@@ -302,7 +302,7 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
       criteria: [criterion.id],
       commitMessage: {
         subject: 'Preserve checked work across Retry',
-        body: 'Retain checked.txt so Retry can continue from the confirmed checkpoint.',
+        body: 'Retain checked.txt so Retry can continue from the confirmed checkpoint. Repository tests passed.\n\nThe test report records 1045 passes and 110 skips. Hosted checks remain delivery gates.',
       },
       evidence: task.evidence,
     };

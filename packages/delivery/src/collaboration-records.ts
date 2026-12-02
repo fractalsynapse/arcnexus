@@ -4,6 +4,7 @@ import {
   collaborationComparison,
   collaborationText,
   commitWording,
+  reviewRationale,
   type GitPublication,
   type GitPublicationDraft,
   type RenderedRecord,
@@ -46,7 +47,7 @@ export class DeliveryRecords {
     const records = taskRecords(task);
     const record = records.render('review', this.identity(), {
       subject: this.title(changes),
-      summary: this.summary(changes),
+      summary: this.summary(changes, 'review'),
       changes: [
         changeList(changes),
         this.comparison(),
@@ -223,7 +224,7 @@ export class DeliveryRecords {
   }
 
   /** Prefer accepted reviewer rationale and fall back to the observed file changes. */
-  private summary(changes: ReturnType<DeliveryRecords['changes']>) {
+  private summary(changes: ReturnType<DeliveryRecords['changes']>, destination?: 'review') {
     const wording = commitWording.safeParse(this.verdict()?.commitMessage);
     if (
       wording.success &&
@@ -232,7 +233,9 @@ export class DeliveryRecords {
         changes.map(({ path }) => path),
       )
     ) {
-      const body = publicEvidence(this.task, wording.data.body);
+      const prose =
+        destination === 'review' ? reviewRationale(wording.data.body) : wording.data.body;
+      const body = publicEvidence(this.task, prose);
       if (body) return body;
     }
     return changes.length

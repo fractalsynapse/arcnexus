@@ -6,14 +6,14 @@
 ## Summary
 
 <!-- arcnexus-slot:summary -->
-<!-- Lead with the main change, why it matters, and the resulting behavior. Clarify any limit readers need to understand the scope. -->
+<!-- Lead with the main change, why it matters, and the resulting behavior. Put check results and independent review in Verification. -->
 
 ## Changes
 
 <!-- arcnexus-slot:changes -->
 <!-- Group meaningful changes by behavior or component. Point the reviewer to the diff or the best starting file. -->
 
-## Review and verification
+## Verification
 
 <!-- arcnexus-slot:criteria -->
 <!-- Describe what the reviewer should validate and connect the independent verdict to the accepted criteria. -->

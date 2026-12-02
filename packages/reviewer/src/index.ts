@@ -200,7 +200,7 @@ function responseVerdicts(binding: Pick<CitedVerdict, 'candidate' | 'verificatio
       criteria: ['all accepted criterion IDs'],
       commitMessage: {
         subject: 'Standalone imperative naming what the reviewed diff changes',
-        body: 'Why the change matters and what reviewers should verify. Describe guide-only edits as guidance and keep pending delivery checks separate.',
+        body: 'Describe what the reviewed diff changes and why it matters. Describe guide-only edits as guidance. Leave check results, verdicts and delivery gates to the existing evidence fields.',
       },
       evidence: ['evidence paths'],
     },
