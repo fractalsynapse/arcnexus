@@ -13,6 +13,12 @@ The review record explains resulting behavior, identifies the assessed candidate
 
 After interruption, linked records identify the last confirmed checkpoint, completed and pending work, unresolved findings or prerequisites, and the next action with its accountable role. Keep the handoff readable and use retained evidence references for complete detail. An uncertain effect remains unresolved until confirmed. Collaboration summaries confer no approval or publication authority.
 
+Identify each exact cited observation, its applicable task or run and reviewed candidate revision. Explain how an authorized reader can locate and read the complete retained artifact through the existing evidence-access path. A citation alone does not establish successful access. Retrieval preserves the original observation without substituting a newer result or regenerating evidence.
+
+GitHub issue, pull-request and comment prose must contain no private filesystem paths. Use stable evidence identities and safe access guidance in public prose, retaining private artifact locations within authorized evidence access. A public reference grants no additional access or publication authority.
+
+After restart or reconnect, recover the same cited observation through retained identities and the existing index and replay path, without the prior agent transcript or a surviving temporary worktree. Missing, inaccessible or identity-mismatched evidence remains explicitly unresolved, identifying the affected claim and next required action. Retrieval failure cannot become a passing result or proof that an uncertain effect did not occur. Retrieval establishes access to an observation, not additional proof beyond its actual scope.
+
 ## Success measures
 
 - In GitHub and Git-only configurations, a reviewer can follow the work record, progress history, commits and review record to recover original intent, acceptance, actual changes and their rationale without reading the prior agent transcript.
@@ -20,3 +26,8 @@ After interruption, linked records identify the last confirmed checkpoint, compl
 - Following interruption during engineering or delivery, a returning steward can identify the last confirmed checkpoint, completed and pending work, unresolved findings or prerequisites, and the next accountable action from linked collaboration records and readable retained references.
 - An uncertain effect remains explicitly unresolved until observed confirmation; a collaboration summary cannot authorize approval, publication or integration.
 - A later correction preserves original intent, acceptance and historical findings while making the current checkpoint, rationale and remaining obligations clear.
+- In GitHub and Git-only handoffs, an authorized reader follows the supplied reference and access guidance to the complete exact observation, confirming its observation identity, applicable task or run and reviewed candidate revision.
+- After restart and after client reconnect, the same references resolve to the original retained observation, including failed observations, without substituting the latest run or relying on a temporary worktree.
+- GitHub issue, pull-request and comment prose contains no private filesystem path; an authorized reader can still locate the retained evidence through stable identities and the existing access path.
+- Missing artifacts, denied access and mismatched identities produce explicit unresolved handoff findings identifying the affected claim and next required action. They cannot disappear silently, appear as successful verification or establish that an uncertain effect did not occur.
+- Evidence retrieval preserves distinctions among steward claims, local checks, independent review, hosted checks and confirmed integration. Successful retrieval establishes access only and does not enlarge the cited observation's scope.
