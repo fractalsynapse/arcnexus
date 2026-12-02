@@ -233,27 +233,30 @@ for (const [component, activity, actor, names, web] of [
   });
 
   for (const transport of ['subprocess', 'app-server']) {
-    test('EX-6/EX-16: native inspection parity for ' + component + '/' + activity + ' via ' + transport, async (t) => {
-      const server = transport === 'app-server' ? new InspectionServer() : undefined;
-      const fixture = new InspectionFixture(t, server?.harness);
-      const task = await fixture.open(t);
-      const selection = { component, activity };
-      const enriched = enrichment(task);
-      const supplied = liveContext(task, enriched);
-      const initial = fixture.agent.prepareRequest(task.capture, selection, supplied);
-      assertSelected(initial, actor, names, web);
-      await task.activate(fixture.agent, selection, context(task), new AbortController().signal);
-      const view = fixture.agent.prepareRequest(
-        task.capture,
-        selection,
-        liveContext(task, enriched, actor === 'reviewer'),
-      );
-      assertReceipt(task, view, server, t);
-      assert.equal(
-        readFileSync(join(task.worktree!, 'review/foreign.txt'), 'utf8'),
-        'foreign original\n',
-      );
-    });
+    test(
+      'EX-6/EX-16: native inspection parity for ' + component + '/' + activity + ' via ' + transport,
+      async (t) => {
+        const server = transport === 'app-server' ? new InspectionServer() : undefined;
+        const fixture = new InspectionFixture(t, server?.harness);
+        const task = await fixture.open(t);
+        const selection = { component, activity };
+        const enriched = enrichment(task);
+        const supplied = liveContext(task, enriched);
+        const initial = fixture.agent.prepareRequest(task.capture, selection, supplied);
+        assertSelected(initial, actor, names, web);
+        await task.activate(fixture.agent, selection, context(task), new AbortController().signal);
+        const view = fixture.agent.prepareRequest(
+          task.capture,
+          selection,
+          liveContext(task, enriched, actor === 'reviewer'),
+        );
+        assertReceipt(task, view, server, t);
+        assert.equal(
+          readFileSync(join(task.worktree!, 'review/foreign.txt'), 'utf8'),
+          'foreign original\n',
+        );
+      },
+    );
   }
 }
 
