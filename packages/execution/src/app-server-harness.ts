@@ -38,6 +38,12 @@ export class AppServerHarness implements CodexHarness {
   /** Subscribe through the turn and unload the ephemeral thread after the last evidence. */
   async activate(activation: CodexActivation) {
     activation.signal.throwIfAborted();
+    if (activation.tools.stderr)
+      appendFileSync(
+        activation.tools.stderr,
+        'Unavailable: App Server does not expose per-activation process stderr.\n',
+        { mode: 0o600 },
+      );
     const threadId = await this.startThread(activation);
     const detach = () => this.server.request('thread/unsubscribe', { threadId });
     let result: unknown;
