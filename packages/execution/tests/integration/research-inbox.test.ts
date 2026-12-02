@@ -51,7 +51,7 @@ class ResearchScenario {
   checks = 0;
 
   /** Set up a local Git source without a delivery branch or task worktree. */
-  constructor(t: TestContext, operations = ['read-file', 'list-files']) {
+  constructor(t: TestContext, operations = ['read-file', 'list-files'], requested?: string) {
     t.after(() => rmSync(this.base, { force: true, recursive: true }));
     mkdirSync(this.root);
     execFileSync('git', ['init', '-q', this.root]);
@@ -67,7 +67,7 @@ class ResearchScenario {
       '-qm',
       'Committed research fixture',
     ]);
-    this.capture = researchCapture(this.root, operations);
+    this.capture = researchCapture(this.root, operations, requested);
   }
 
   /** Run an actor and capture the actual selections and supplied research evidence. */
@@ -178,15 +178,19 @@ class ResearchScenario {
 }
 
 /** Capture the explicit review operation and actors against the fixture's committed source. */
-function researchCapture(root: string, operations: string[]): Capture {
+function researchCapture(root: string, operations: string[], requested?: string): Capture {
+  const project = {
+    knowledgeRoot: '.arc',
+    verifier: { component: 'reviewer', activity: 'assessment' },
+    checks: { acceptance: ['build'] },
+  };
   return {
-    project: {
-      knowledgeRoot: '.arc',
-      verifier: { component: 'reviewer', activity: 'assessment' },
-      checks: { acceptance: ['build'] },
-    },
+    project,
     contracts: [],
-    components: researchComponents(operations),
+    components: researchComponents(operations, requested),
+    roles: { researcher: { id: 'researcher' } },
+    profiles: { fixture: { operationCategories: ['project-tool'] } },
+    standards: {},
     operations: {
       build: {
         id: 'build',
@@ -199,24 +203,39 @@ function researchCapture(root: string, operations: string[]): Capture {
       'read-file': { id: 'read-file', kind: 'tool', category: 'project-tool', tool: 'read' },
       'list-files': { id: 'list-files', kind: 'tool', category: 'project-tool', tool: 'list' },
     },
-    source: {
-      root: root,
-      revision: execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
-      paths: [],
-      remote: 'https://example.com',
-    },
+    source: researchSource(root),
   } as unknown as Capture;
 }
 
+/** Use the exact committed fixture revision as the report's source. */
+function researchSource(root: string) {
+  return {
+    root,
+    revision: execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
+    paths: [],
+    remote: 'https://example.com',
+  };
+}
+
 /** Give each generic actor the same explicit read-only research capability. */
-function researchComponents(operations: string[]) {
+function researchComponents(operations: string[], requested?: string) {
   return Object.fromEntries(
     ['direction', 'reviewer', 'team'].map((id) => [
       id,
       {
         id,
         owns: [`.arc/research/${id}`],
-        activities: { research: { profile: 'fixture', operations } },
+        ...(requested && { activityFlow: { sequence: ['testing'], requested: [requested] } }),
+        activities: {
+          [requested ?? 'research']: {
+            purpose: 'Establish documented upstream behavior',
+            role: 'researcher',
+            profile: 'fixture',
+            instructions: 'Verify the documented API behavior.',
+            standards: [],
+            operations,
+          },
+        },
       },
     ]),
   );
@@ -333,6 +352,31 @@ test('a resumed requester reuses a completed report without launching research a
   assert(
     fixture.activations.at(-1)?.task.evidence?.some((path) => String(path).endsWith('research.md')),
   );
+});
+
+test('a steward requests a custom activity and resumes Testing with the same acceptance and full report', async (t) => {
+  const fixture = new ResearchScenario(t, ['read-file'], 'upstream-analysis');
+  const completed = { kind: 'completed' };
+  assert.deepEqual(
+    await fixture.activate('team', 'testing', [
+      { ...request, activity: 'upstream-analysis' },
+      report,
+      completed,
+    ]),
+    completed,
+  );
+  const [started, requested, resumed] = fixture.activations;
+  assert.deepEqual(requested?.selection, { component: 'team', activity: 'upstream-analysis' });
+  assert.deepEqual(resumed?.selection, started?.selection);
+  assert.equal(resumed?.task.milestone, started?.task.milestone);
+  assert.deepEqual(resumed?.task.acceptance, started?.task.acceptance);
+  const evidence = resumed?.task.evidence?.find(
+    (path): path is string => typeof path === 'string' && path.endsWith('research.md'),
+  );
+  assert(evidence);
+  const markdown = readFileSync(evidence, 'utf8');
+  assert(markdown.includes(report.findings));
+  assert(markdown.includes(report.sources[0]!.url));
 });
 
 test('an actor can finish in a single activation with no research request', async (t) => {

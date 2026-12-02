@@ -1,5 +1,11 @@
 import { z } from 'zod';
 
+export {
+  componentActivityFlow,
+  recordedActivityInstructions,
+  type ComponentActivityFlow,
+} from './catalog-schema.js';
+
 const text = z.string().refine((value) => Boolean(value.trim()));
 
 /** Share the optional presentation across the local tool and durable browser receipt. */

@@ -3,10 +3,13 @@ import { InvalidAgentResponse } from '../../agent/src/index.js';
 import { revisionCitation, type Capture } from '../../architecture/src/index.js';
 import {
   activities,
+  assignmentPlanning,
+  bindAssignmentSequence,
   scheduledSupplier,
   validateCorrection,
   validatePlan,
   validateRevision,
+  type Assignment,
   type DirectionResult,
   type Milestone,
   type Plan,
@@ -21,6 +24,47 @@ export class DirectorResponseError extends InvalidAgentResponse {}
 export function decodeDirectorResponse(
   response: unknown,
   standing?: StandingGoalEvidence,
+  capture?: Capture,
+): DirectionResult {
+  if (!capture || !assignmentPlanning(capture))
+    return decodeAdmittedDirectorResponse(response, standing);
+  return decodeResponse(
+    response,
+    standing,
+    (plan) => {
+      permittedFields(plan, 'plan', ['focus', 'milestones']);
+      permittedFields(plan.focus as Record<string, unknown>, 'plan.focus', [
+        'purpose',
+        'objectives',
+        'constraints',
+      ]);
+      const milestones: Milestone[] = [];
+      list(plan.milestones, 'plan.milestones', (value, path) => {
+        milestones.push(bindAssignment(capture, value, path));
+      });
+      const bound = { focus: plan.focus as Plan['focus'], milestones };
+      return directorBoundary(() => {
+        validatePlan(capture, bound);
+        return bound;
+      });
+    },
+    true,
+  );
+}
+
+/** Decode the Host-normalized response at the Workflow boundary. */
+export function decodeAdmittedDirectorResponse(
+  response: unknown,
+  standing?: StandingGoalEvidence,
+): DirectionResult {
+  return decodeResponse(response, standing, admittedPlan);
+}
+
+function decodeResponse(
+  response: unknown,
+  standing: StandingGoalEvidence | undefined,
+  decodePlan: (value: Record<string, unknown>) => Plan,
+  assigned = false,
 ): DirectionResult {
   const value = mapping(response, 'response');
   if (value.kind === 'question') {
@@ -29,12 +73,13 @@ export function decodeDirectorResponse(
       throw new DirectorResponseError('question: expected a nonempty human question');
     list(value.evidence, 'evidence', string);
   } else if (value.kind === 'plan') {
+    if (assigned) permittedFields(value, 'response', ['kind', 'plan']);
     const plan = mapping(value.plan, 'plan');
     const focus = mapping(plan.focus, 'plan.focus');
     string(focus.purpose, 'plan.focus.purpose');
     list(focus.objectives, 'plan.focus.objectives', string);
     list(focus.constraints, 'plan.focus.constraints', string);
-    list(plan.milestones, 'plan.milestones', milestone);
+    return { kind: 'plan', plan: decodePlan(plan) };
   } else if (standing && value.kind === 'satisfied') {
     return assessment(value, standing);
   } else {
@@ -42,6 +87,11 @@ export function decodeDirectorResponse(
     throw new DirectorResponseError(`response.kind: expected ${expected}`);
   }
   return response as DirectionResult;
+}
+
+function admittedPlan(plan: Record<string, unknown>): Plan {
+  list(plan.milestones, 'plan.milestones', milestone);
+  return plan as unknown as Plan;
 }
 
 /** Admit inaction only with an explicit rationale and revision-applicable source evidence. */
@@ -78,21 +128,29 @@ function assessment(
 /** Check the fields consumed by milestone admission and scope validation. */
 function milestone(value: unknown, path: string): void {
   const entry = mapping(value, path);
+  ownership(entry, path);
+  if (entry.intent !== undefined) assignmentFields(entry, path);
+  list(entry.steps, `${path}.steps`, (value, path) =>
+    step(value, path, entry.intent === undefined),
+  );
+}
+
+function ownership(entry: Record<string, unknown>, path: string, assigned = false): void {
   string(entry.id, `${path}.id`);
   string(entry.owner, `${path}.owner`);
   list(entry.criteria, `${path}.criteria`, (value, path) => {
     const criterion = mapping(value, path);
+    if (assigned) permittedFields(criterion, path, ['id', 'description']);
     string(criterion.id, `${path}.id`);
     string(criterion.description, `${path}.description`);
   });
-  list(entry.steps, `${path}.steps`, step);
 }
 
 /** Check activity data and include the full field path for repair feedback. */
-function step(value: unknown, path: string): void {
+function step(value: unknown, path: string, historical = true): void {
   const entry = mapping(value, path);
   string(entry.activity, `${path}.activity`);
-  if (!activities.some((activity) => activity === entry.activity))
+  if (historical && !activities.some((activity) => activity === entry.activity))
     throw new DirectorResponseError(`${path}.activity: expected one of ${activities.join(', ')}`);
   if (entry.inapplicable !== undefined) string(entry.inapplicable, `${path}.inapplicable`);
   list(entry.checklist, `${path}.checklist`, (value, path) => {
@@ -103,6 +161,25 @@ function step(value: unknown, path: string): void {
   });
 }
 
+function bindAssignment(capture: Capture, value: unknown, path: string) {
+  const entry = mapping(value, path);
+  permittedFields(entry, path, ['id', 'owner', 'intent', 'criteria', 'dependsOn']);
+  ownership(entry, path, true);
+  assignmentFields(entry, path);
+  return directorBoundary(() => bindAssignmentSequence(capture, entry as unknown as Assignment));
+}
+
+function assignmentFields(entry: Record<string, unknown>, path: string) {
+  string(entry.intent, `${path}.intent`);
+  list(entry.dependsOn, `${path}.dependsOn`, string);
+}
+
+function permittedFields(entry: Record<string, unknown>, path: string, fields: readonly string[]) {
+  for (const key of Object.keys(entry))
+    if (!fields.includes(key))
+      throw new DirectorResponseError(`${path}.${key}: not permitted in an assignment response`);
+}
+
 /** Host-owned immutable references and committed cursor for a revision activation. */
 export interface RevisionRequest {
   acceptedPlan: string;
@@ -111,7 +188,7 @@ export interface RevisionRequest {
   finding: RevisionFeedback;
 }
 
-type RevisionMilestone = Pick<Milestone, 'id' | 'steps'>;
+type RevisionMilestone = Pick<Milestone, 'id' | 'steps' | 'intent' | 'dependsOn'>;
 
 /** Reconstruct and validate a pending-only proposal without mutating accepted inputs. */
 export function decodeRevisionResponse(
@@ -123,7 +200,8 @@ export function decodeRevisionResponse(
   const value = mapping(response, 'response');
   if (value.kind === 'question') return decodeDirectorResponse(response);
   if (value.kind !== 'plan') throw new DirectorResponseError('response.kind: expected "plan"');
-  const proposed = pendingMilestones(value.plan, accepted);
+  if (assignmentPlanning(capture)) permittedFields(value, 'response', ['kind', 'plan']);
+  const proposed = pendingMilestones(value.plan, accepted, capture);
   const { completed, activities: positions } = request.position;
   const plan = reconstructPlan(accepted, proposed, completed, positions);
   validateRevisionPlan(capture, accepted, plan, request, completed, positions);
@@ -131,21 +209,52 @@ export function decodeRevisionResponse(
 }
 
 /** Decode only the pending milestone array and report malformed revision fields. */
-function pendingMilestones(value: unknown, accepted: Plan): RevisionMilestone[] {
+function pendingMilestones(value: unknown, accepted: Plan, capture: Capture): RevisionMilestone[] {
   const proposedPlan = mapping(value, 'plan');
   if ('focus' in proposedPlan)
     throw new DirectorResponseError('plan.focus: revisions cannot replace Focus');
+  const assigned = assignmentPlanning(capture);
+  if (assigned) permittedFields(proposedPlan, 'plan', ['milestones']);
+  const proposed: RevisionMilestone[] = [];
   list(proposedPlan.milestones, 'plan.milestones', (value, path) => {
     const entry = mapping(value, path);
     string(entry.id, `${path}.id`);
-    if (!accepted.milestones.some(({ id }) => id === entry.id)) return milestone(value, path);
-    if ('owner' in entry || 'criteria' in entry)
-      throw new DirectorResponseError(
-        `${path}: the host retains accepted ownership and acceptance; omit owner and criteria for ${entry.id}`,
-      );
-    list(entry.steps, `${path}.steps`, step);
+    const original = accepted.milestones.find(({ id }) => id === entry.id);
+    if (original?.intent !== undefined) {
+      proposed.push(reviseAssignment(entry, path, original));
+      return;
+    }
+    if (!original && assigned) {
+      proposed.push(bindAssignment(capture, entry, path));
+      return;
+    }
+    if (original) {
+      if ('owner' in entry || 'criteria' in entry)
+        throw new DirectorResponseError(
+          `${path}: the host retains accepted ownership and acceptance; omit owner and criteria for ${entry.id}`,
+        );
+      list(entry.steps, `${path}.steps`, step);
+    } else milestone(value, path);
+    proposed.push(entry as unknown as RevisionMilestone);
   });
-  return proposedPlan.milestones as RevisionMilestone[];
+  return proposed;
+}
+
+function reviseAssignment(
+  entry: Record<string, unknown>,
+  path: string,
+  original: Milestone,
+): RevisionMilestone {
+  permittedFields(entry, path, ['id', 'intent', 'dependsOn']);
+  const intent = entry.intent === undefined ? original.intent : entry.intent;
+  const dependsOn = entry.dependsOn === undefined ? original.dependsOn : entry.dependsOn;
+  assignmentFields({ intent, dependsOn }, path);
+  return {
+    id: original.id,
+    steps: original.steps,
+    intent: intent as string,
+    dependsOn: dependsOn as string[],
+  };
 }
 
 /** Rebuild the trusted plan while preserving completed milestones and Step prefixes. */
@@ -187,6 +296,8 @@ function reconstructMilestone(
   positions: Readonly<Record<string, number>>,
 ): Milestone {
   const offset = positions[candidate.id] ?? 0;
+  if (original.intent !== undefined)
+    return { ...original, intent: candidate.intent, dependsOn: candidate.dependsOn };
   return { ...original, steps: [...original.steps.slice(0, offset), ...candidate.steps] };
 }
 
@@ -199,11 +310,11 @@ function validateRevisionPlan(
   completed: number,
   positions: Readonly<Record<string, number>>,
 ): void {
-  try {
-    validatePlan(capture, plan);
+  directorBoundary(() => {
+    validatePlan(capture, plan, completed);
     validateRevision(accepted, plan, completed, new Map(Object.entries(positions)));
     if (request.finding.kind === 'rejection')
-      validateCorrection(plan, completed, request.finding.findings);
+      validateCorrection(plan, completed, request.finding.findings, capture);
     if (
       request.finding.kind === 'supplier' &&
       !scheduledSupplier(
@@ -212,13 +323,21 @@ function validateRevisionPlan(
         request.finding,
         completed,
         new Map(Object.entries(positions)),
+        capture,
       )
     )
       throw new Error(
         `The Director did not schedule supplier work for ${request.finding.requester}`,
       );
+  });
+}
+
+function directorBoundary<T>(operation: () => T): T {
+  try {
+    return operation();
   } catch (error) {
-    throw new DirectorResponseError((error as Error).message, { cause: error });
+    if (!(error instanceof Error) || error instanceof DirectorResponseError) throw error;
+    throw new DirectorResponseError(error.message, { cause: error });
   }
 }
 

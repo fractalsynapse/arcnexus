@@ -186,16 +186,17 @@ export function interruptedRun(error: unknown, signal: AbortSignal, evidence?: r
 }
 
 export type ActivityOutcome =
-  | { kind: 'completed'; evidence: readonly string[]; answer?: string }
+  | { kind: 'completed'; evidence: readonly string[]; answer?: string; summary?: string }
   | {
       kind: 'repair';
-      activity: Exclude<PlanActivity, 'release' | 'review'>;
+      activity: PlanActivity;
       reason: string;
       evidence: readonly string[];
       input?: string;
       failedCheck?: StewardCheckFailure;
     }
   | Omit<Extract<Feedback, { kind: 'supplier' }>, 'requester'>
+  | Omit<Extract<Feedback, { kind: 'escalation' }>, 'requester'>
   | Extract<DirectionResult, { kind: 'question' }>
   | {
       kind: 'blocked';
@@ -227,7 +228,7 @@ export interface ActivityCheckpoint {
   milestone: string;
   owner: string;
   index: number;
-  step: Exclude<PlanActivity, 'release'>;
+  step: PlanActivity;
   outcome: ActivityOutcome;
 }
 
@@ -288,9 +289,15 @@ export interface WorkflowServices {
     recheckCompleted?(
       session: TaskSession,
       milestone: Milestone,
-      activity: Exclude<PlanActivity, 'release'>,
+      activity: PlanActivity,
       signal: AbortSignal,
     ): Promise<Extract<ActivityOutcome, { kind: 'repair' | 'blocked' }> | undefined>;
+    hostActivity?(
+      session: TaskSession,
+      milestone: Milestone,
+      activity: PlanActivity,
+      signal: AbortSignal,
+    ): Promise<ActivityOutcome>;
     checkpoint?(
       session: TaskSession,
       activity: ActivityCheckpoint,
@@ -342,7 +349,7 @@ export interface WorkflowServices {
     execute(
       session: TaskSession,
       milestone: Milestone,
-      activity: Exclude<PlanActivity, 'release'>,
+      activity: PlanActivity,
       signal: AbortSignal,
     ): Promise<ActivityOutcome>;
   };

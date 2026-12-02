@@ -4,6 +4,8 @@
 
 ### Added
 
+- Run complete component-owned activity sequences for new assignments, show available ad hoc work in steward context, and return research reports to the requesting activity. Edit each activity instruction as one Markdown document (#793).
+
 - Route failed checks on a confirmed staging landing back to Direction and hold other staging publications until the corrective landing is verified (#788).
 
 - Verify maintainer-authorized production observations through a trusted release binding and retain one incident when checks fail (#788).
@@ -73,7 +75,7 @@
 
 ### Changed
 
-- Group Host verification with its activity and label independent checks Verification. Revalidate retained checks at the correction checkpoint before candidate acceptance, and reuse matching evidence (#791).
+- Show Host checks only in Audit, labeled Verification with their component and activity. Revalidate retained checks before candidate acceptance and reuse matching evidence without repeating the same Host check (#791).
 
 - Resume eligible Plan, Architect, Run, and refinement receipts at their recorded checkpoint, including failures before the first plan. Route failed landed staging checks back to Direction. Expose Retry in the run header (#788).
 

@@ -2,7 +2,7 @@ import { humanQuestionInput } from '../../architecture/src/browser.js';
 import { createHash } from 'node:crypto';
 import {
   activityActor,
-  canResearch,
+  requestedActivity,
   isReadOnlyOperation,
   resolveOperation,
   type ActivitySelection,
@@ -16,8 +16,8 @@ import { supplierLinkDiagnostic } from '../../direction/src/index.js';
 import { selfLinkedSupplier, type ActivityCheckpoint } from '../../workflow/src/index.js';
 import { materializeEdits } from './formatter.js';
 import type { HostTask } from './index.js';
-import { callerRevision, inboxIdentity, researchFields } from './research.js';
-import { decodeEdit } from './steward-response.js';
+import { callerRevision, inboxIdentity, researchFields, researchTarget } from './research.js';
+import { decodeEdit, escalationCriterionDiagnostic } from './steward-response.js';
 import {
   capturedToolDirectory,
   capturedToolFile,
@@ -32,11 +32,18 @@ type Evidence = {
   editReceipt?: { id: string; path: string; before: string | null; after: string | null };
 };
 
-type Request = Record<string, unknown> & { kind: 'supplier' | 'research' | 'question' };
+type Request = Record<string, unknown> & {
+  kind: 'supplier' | 'research' | 'question' | 'escalation';
+};
 type RequestEvidence = {
   projectRequest?: Request & { scope: string };
   clarification?: { scope: string; question: string };
-  researchRequest?: { inbox: string; question: string; decision: string };
+  researchRequest?: {
+    inbox: string;
+    question: string;
+    decision: string;
+    target?: ActivitySelection;
+  };
   activation?: ActivityCheckpoint;
   projectReply?: { scope: string };
 };
@@ -46,6 +53,7 @@ export class ActivationTools {
   activation?: string;
   private readonly scope: string;
   private readonly milestone?: string;
+  private readonly acceptance: readonly unknown[];
   private readonly capturedDocumentation: boolean;
   private readonly readOnly: boolean;
   private handoff?: Request;
@@ -64,6 +72,7 @@ export class ActivationTools {
   ) {
     this.scope = inboxIdentity(task, selection, input, callerRevision(task, selection));
     this.milestone = (input.milestone as { id?: string } | undefined)?.id;
+    this.acceptance = input.acceptance ?? [];
     this.capturedDocumentation = input.capturedDocumentation !== undefined;
     this.readOnly = Boolean(input.readOnly);
     this.handoff = this.capturedDocumentation || this.readOnly ? undefined : this.pendingRequest();
@@ -76,7 +85,7 @@ export class ActivationTools {
       ({ projectRequest }) => projectRequest?.scope === this.scope,
     );
     const request = events[index]?.projectRequest;
-    if (!request || selfLinkedSupplier(request, this.milestone) || this.supplierDiagnostic(request))
+    if (!request || selfLinkedSupplier(request, this.milestone) || this.requestDiagnostic(request))
       return;
     const handled = events
       .slice(index + 1)
@@ -87,14 +96,13 @@ export class ActivationTools {
         if (request.kind === 'research')
           return (
             researchRequest?.inbox === this.scope &&
-            researchRequest.question === request.question &&
-            researchRequest.decision === request.decision
+            sameResearchRequest(this.selection.component, researchRequest, request)
           );
         return (
           !!activation &&
           activation.milestone === this.milestone &&
           activation.step === this.selection.activity &&
-          activation.outcome.kind === 'supplier'
+          activation.outcome.kind === request.kind
         );
       });
     if (!handled) return request;
@@ -118,6 +126,8 @@ export class ActivationTools {
         return this.archive(String(args.id));
       case 'check':
         return this.check(tool.name, args.expected as 'pass' | 'fail');
+      case 'escalate':
+        return this.request('escalation', args);
       default:
         return this.request(tool.handler, args);
     }
@@ -160,9 +170,11 @@ export class ActivationTools {
       throw new Error(
         'An inbox contribution is read-only; request explicit implementation through escalation',
       );
-    if (!['edit', 'archive', 'check', 'supplier'].includes(tool.handler)) return;
+    if (!['edit', 'archive', 'check', 'supplier', 'escalate'].includes(tool.handler)) return;
     const actor = activityActor(this.task.capture.project, this.selection);
-    if (actor !== 'steward' || this.selection.activity === 'research') this.assertReadOnly(tool);
+    const { component, activity } = this.selection;
+    if (actor !== 'steward' || requestedActivity(this.task.capture, component, activity))
+      this.assertReadOnly(tool);
   }
 
   /** Restrict protected assessments to the captured operation's real read-only capability. */
@@ -217,17 +229,21 @@ export class ActivationTools {
   }
 
   /** Hand deferred requests back to the sequential workflow after this tool session ends. */
-  private request(kind: 'supplier' | 'research' | 'question', args: Record<string, unknown>) {
-    if (kind === 'research' && !canResearch(this.task.capture, this.selection.component))
-      throw new Error(`No research activity is mapped for ${this.selection.component}`);
+  private request(kind: Request['kind'], args: Record<string, unknown>) {
     const fields =
-      kind === 'question' ? humanQuestionInput.parse(args) : requestStrings(args, kind);
-    const request = { ...fields, ...(kind === 'research' ? researchFields(args) : {}), kind };
+      kind === 'question'
+        ? humanQuestionInput.parse(args)
+        : kind === 'research'
+          ? this.researchFields(args)
+          : kind === 'escalation'
+            ? escalationFields(args)
+            : requestStrings(args, kind);
+    const request = { ...fields, kind };
     if (selfLinkedSupplier(request, this.milestone))
       throw new Error(
         `Supplier milestone ${this.milestone} is your current milestone. Continue this activity or link a distinct contribution.`,
       );
-    const diagnostic = this.supplierDiagnostic(request);
+    const diagnostic = this.requestDiagnostic(request);
     if (diagnostic) throw new Error(diagnostic);
     this.handoff = request;
     this.task.note({ projectRequest: { scope: this.scope, ...this.handoff } });
@@ -237,8 +253,18 @@ export class ActivationTools {
     };
   }
 
-  /** Resolve a link against the canonical accepted plan, including on acknowledged-request recovery. */
-  private supplierDiagnostic(request: Request) {
+  /** Validate the target before recording an acknowledged inbox handoff. */
+  private researchFields(args: Record<string, unknown>) {
+    const fields = researchFields(args);
+    researchTarget(this.task.capture, this.selection, fields);
+    return fields;
+  }
+
+  /** Validate the retained authority both before acknowledgement and after interruption. */
+  private requestDiagnostic(request: Request) {
+    if (request.kind === 'escalation')
+      return escalationCriterionDiagnostic(request, this.acceptance);
+    if (request.kind !== 'supplier') return;
     const plan = this.task.history().findLast((event) => 'plan' in event)?.plan;
     return supplierLinkDiagnostic(plan, { ...request, requester: this.milestone });
   }
@@ -247,7 +273,7 @@ export class ActivationTools {
   finish(reply: unknown) {
     if (this.handoff) return this.handoff;
     if (!reply || typeof reply !== 'object' || !('kind' in reply)) return reply;
-    if (['research', 'question', 'supplier'].includes(String(reply.kind)))
+    if (['research', 'question', 'supplier', 'escalation'].includes(String(reply.kind)))
       throw new InvalidCodexResponse(`Use the mapped MCP tool for ${String(reply.kind)} requests`);
     if (reply.kind !== 'completed') return reply;
     if (this.hasDirectOperations(reply as Record<string, unknown>))
@@ -275,4 +301,30 @@ function requestStrings(args: Record<string, unknown>, kind: string) {
   for (const value of Object.values(args))
     if (typeof value !== 'string' || !value.trim()) throw new Error(`Empty ${kind} request field`);
   return args;
+}
+
+/** Match the complete acknowledged route, including explicit custom activity IDs. */
+function sameResearchRequest(
+  component: string,
+  current: NonNullable<RequestEvidence['researchRequest']>,
+  request: Request,
+) {
+  return (
+    current.question === request.question &&
+    current.decision === request.decision &&
+    (current.target?.component ?? component) === (request.component ?? component) &&
+    (current.target?.activity ?? 'research') === (request.activity ?? 'research')
+  );
+}
+
+/** Require a decision and preserve any named criteria without granting authority. */
+function escalationFields(args: Record<string, unknown>) {
+  const { reason, question, criteria } = args;
+  const fields = requestStrings({ reason, question }, 'escalation');
+  if (
+    criteria !== undefined &&
+    (!Array.isArray(criteria) || criteria.some((id) => typeof id !== 'string' || !id.trim()))
+  )
+    throw new Error('Escalation criteria must be nonempty acceptance IDs');
+  return { ...fields, ...(criteria !== undefined && { criteria }) };
 }

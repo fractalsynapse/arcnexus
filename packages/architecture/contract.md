@@ -25,10 +25,24 @@ ensures the harness sees approved project guidance for the captured revision.
 A component may inherit a missing non-activity property from the project where
 that property permits inheritance. Authority and owned roots stay explicit. Every
 component authors its own activity map. Each activity declares role, profile,
-instructions, operations and standards. An empty list explicitly contributes
-nothing. A host activity declares the host as executor and carries no model profile.
+instructions, operations and standards. Store activity instructions as one
+Markdown string, preserving the authored line breaks and formatting. An empty
+instruction string or operation or standard list explicitly contributes nothing.
+A host activity declares the host as executor and carries no model profile.
 An absent activity is unavailable. A partial mapping or unresolved reference is a
 validation finding. Neither activities nor their fields inherit project defaults.
+Each component chooses its own activity IDs and explicitly declares
+`activityFlow.sequence` and `activityFlow.requested` as references to its own
+definitions. Sequence order is binding for a new engineering assignment. An
+empty sequence makes the component unavailable for engineering assignments.
+Requested activities serve separate authorized inbox work. Each declares a
+purpose describing the decision it can inform and the evidence it returns.
+Resolve available requested activities and their invocation from the requester
+scope and captured operation bindings. Reject unknown IDs, repeated entries,
+membership in both lists and unavailable bindings. Activities outside both
+lists require an explicit project actor binding. Form and host validation share
+the same model. Keep older captured definitions readable by revision; new live
+definitions and edits require string-valued instructions.
 The project selects director and verifier by their component and explicit activity.
 Architecture updates select the project's explicit architect component and activity;
 a missing binding makes that capability unavailable without affecting inspection.
@@ -174,7 +188,7 @@ select provider credentials or grant itself network or release authority.
 | ARC-15 | Proposing an architecture change records the exact proposal and leaves source byte-identical. Only a recorded human delegation to apply that exact proposal can enable the trusted host application path; model checked edits remain refused. |
 | ARC-16 | Validation on an unchanged tree produces byte-identical finding output. |
 | ARC-17 | The resolved model identifies each composed plugin. A candidate cannot replace trusted composition. A recorded approved model transition and validated runtime adoption can update subsequent activations without changing an in-flight invocation or historical evidence. |
-| ARC-18 | An explicitly empty list stays empty. A missing activity remains unavailable. Omitting a required field or referencing an unknown role, profile, operation or standard produces a finding. |
+| ARC-18 | Empty operation and standard lists remain empty. Activity instructions round-trip as one Markdown string in Form, Raw, inspection and activation. Live definitions with instruction arrays, missing required fields or unknown references are refused. Older captured bytes remain readable. |
 | ARC-19 | The director and independent verifier resolve their role and profile from their own explicitly selected component activity. |
 | ARC-20 | The Architecture Agent uses its explicitly mapped activity, can request optional research, and returns a source-linked no-change assessment or one purpose, consequences and exact diff batch. |
 | ARC-21 | Host application refuses missing, declined, forged or stale approval, changed expected content, and bytes outside the approved batch. The journal retains the approval and original failed observations. |
@@ -187,3 +201,4 @@ select provider credentials or grant itself network or release authority.
 | ARC-28 | The initial Architect gate covers its own guide changes and assignment intent. Each steward receives a separate exact protected-batch gate during its assignment. Foreign or forged owner evidence, registry disagreement, an unowned path or a collision blocks the affected gate. |
 | ARC-29 | Host application validates the owning steward evidence, that batch’s human approval and its preimages against the current checkpoint. A different owner’s approval or stale draft grants no write. Matching records permit only the exact approved files and derived registry delta for that stage. |
 | ARC-30 | Staging and production operation references resolve offline through a common validator. An invalid reference names its catalog field, and a candidate-side edit cannot change the policy used for its own verification. |
+| ARC-31 | The catalog and Architect File agree on ordered assignment and requested activity membership. Unknown IDs, duplicate membership and missing bindings are rejected. Components declare different activity IDs, orders and requested activities using the same schema. |

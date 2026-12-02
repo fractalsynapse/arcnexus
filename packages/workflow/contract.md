@@ -5,35 +5,39 @@ Stage: **proposed**. The [registry](../../docs/interface/registry.yaml) records 
 Workflow owns the ordered execution of one goal through the task lane. The
 [Commands SDK](../commands/contract.md) submits structured input and receives
 progress and outcomes. [Direction](../direction/contract.md) authors and revises
-the plan. Workflow executes the selected activity for the current milestone and
-passes outcomes back to their owning services.
+the plan. Workflow executes the component's complete captured sequence for each
+new milestone and passes outcomes back to their owning services.
 
 | Diagram step | ArcNexus boundary |
 | --- | --- |
 | Assignment, Plan and Checklist | The Director Agent establishes a plan through Direction and the [plan template](../../.arc/architecture/plan-template.md). Coordination persists accepted checklist and position. |
-| Research, Document, Design and Implement | Workflow advances through the applicable component mappings. Design uses `testing`. Research supports the activity that needs it. [Agent](../agent/contract.md) uses Execution to run the selected activity in its captured scope. |
+| Research, Document, Design and Implement | Workflow advances through the captured component sequence. Research runs through a separate authorized request and returns to its caller. [Agent](../agent/contract.md) uses Execution to run the selected activity in its captured scope. |
 | Review | Steward self-review routes local repair within its milestone. [Verification](../verification/contract.md) obtains the final independent verdict from [Reviewer](../reviewer/contract.md); a valid rejection returns to Direction. |
 | Release and Updates | [Delivery](../delivery/contract.md) performs the host-owned staging integration and returns its observation. Workflow records the outcome through Coordination. |
 | Logs and Report | Coordination retains task position, observations and evidence references. Commands forwards progress and results to the caller. |
 | Agent Registry, Standards and Contracts | [Team](../team/contract.md) resolves eligible stewards. [Architecture](../architecture/contract.md) resolves captured standards and contracts. |
 
 `run(input, observer, signal)` drives the canonical admitted task lifecycle.
-It invokes the Director initially and executes applicable steward activities with
-their required verification. The assembled acceptance checklist must pass before
+It invokes the Director initially, binds and records each accepted assignment's
+complete component sequence, and executes it in order starting at its first
+activity. An activity with no changes returns an evidence-backed no-change
+outcome and still passes its required verification before advancement. A configured
+host milestone checkpoint follows the same position rules. The assembled acceptance checklist must pass before
 independent review, and a valid independent verdict is required before host
 integration. Execution enforces confinement, checkpoints and cancellation;
 Coordination retains state.
 
 Operation refusals and failures return exact diagnostics and retained successful
 receipts to the caller. A same-owner check or self-review finding rewinds within
-the accepted milestone to the earliest applicable activity that must change:
+the accepted milestone to the earliest activity that must change:
 documentation for intent, testing for the assertion, or implementation for code.
 Persist the rewind before activation, retain unaffected evidence, and rerun the
 affected downstream activities and checks. The host validates the target against
-the milestone's applicable Steps and the captured activity map. A local repair
+the milestone's captured sequence and activity map. A local repair
 cannot change ownership, acceptance or operations, add a milestone, or invoke
-Direction. An explicit escalation for different responsibility or scope and a
-valid final independent rejection invoke Direction.
+Direction. An escalation for missing information or invalidated assumptions,
+a delegated foreign contract change, and a valid final independent rejection
+reach Direction with affected criteria and evidence.
 
 Compare a repeated diagnostic with its relevant inputs and checked progress.
 Distinct failures or changed inputs can continue correction. An unchanged failure
@@ -41,6 +45,14 @@ without progress retains an actionable hold or explicit escalation before anothe
 identical automatic attempt. Research is an optional inbox contribution when
 knowledge is missing; it is never a mandatory repair step. Complete answers and
 edit receipts survive rewinds and restart.
+A requested activation, selected by its captured declared activity ID, returns
+its complete result to the originating activity without advancing the assignment.
+New supplier and distinct correction assignments start at
+position zero. Resume preserves the recorded binding and progress. A validated
+approved adoption checks the completed prefix and affected pending work before
+changing a bound sequence; an incompatible change holds at the adoption boundary.
+Admitted assignments and historical outcomes retain the workflow under which
+they were recorded.
 
 Human approvals concern objectives and architecture. Unavailable external
 prerequisites retain observable holds. Ordinary technical correction, sequencing
@@ -162,13 +174,13 @@ maintainer's normal authorization.
 
 | ID | Observation |
 | --- | --- |
-| WFL-1 | Commands submits a task, and Workflow invokes the Director, selected activities in plan order, the final Reviewer, and authorized host integration through their existing boundaries. |
+| WFL-1 | Commands submits a task, and Workflow invokes the Director, executes each assigned component sequence in full, then invokes the final Reviewer and authorized host integration through their existing boundaries. |
 | WFL-2 | A supplier request or rejected verdict goes to Direction. The recorded revised plan controls what Workflow executes next. |
 | WFL-3 | A competing goal cannot enter a standalone or exclusive lane, or acquire an active logical task identity. Cancellation retains progress and evidence for the addressed invocation through the existing Execution and Coordination services. |
 | WFL-4 | Inspecting an actor and activity creates no admitted task, workflow state or activation. |
 | WFL-5 | A correction that resolves a compiler error and exposes a different assertion failure returns the exact new finding to the accountable activity. Local rewinds remain within its milestone and preserve original ownership and acceptance without another Director call. |
 | WFL-6 | A repeated unchanged diagnostic with unchanged relevant inputs holds or explicitly escalates before another identical correction. Human approvals concern objectives and architecture. Unavailable external prerequisites retain named holds. |
-| WFL-7 | Self-review rewinds to the earliest affected applicable Step; after repair only affected downstream activities and checks replay, with prior receipts and complete answers retained. |
+| WFL-7 | Self-review rewinds to the earliest affected sequence activity; after repair only affected downstream activities and checks replay, with prior receipts and complete answers retained. |
 | WFL-8 | Architect delivers required implementation and approved architecture through the canonical task lifecycle before Run captures it. A candidate cannot approve or activate its own authority. |
 | WFL-9 | Each refinement round assesses Plan and Architect and invokes Direction for every goal in the verified inventory in priority order. A restarted phase or approval pause resumes the same invocation without repeating completed outcomes. |
 | WFL-10 | Three consecutive live rounds assess every captured goal and show approved guide improvement, a useful staged implementation and later consumption of prior findings. Justified no change is valid. Operator state repair, bypassed checks or uncontrolled aborts break the streak; execution-path changes restart qualification. |
@@ -179,3 +191,4 @@ maintainer's normal authorization.
 | WFL-15 | An approved multi-owner delivery retains one work record, branch, staging review record and Architect timeline across owner approvals, retries and restart. A later declined required batch holds integration and preserves earlier checkpoints. A failed required Architect check prevents independent review. |
 | WFL-16 | Explicit hosted task invocations can overlap and each retains its own ordered milestones, question handling, checkpoints, work record and staging review record. Inventory and refinement still preserve their sequential accepted order. |
 | WFL-17 | A failed landed staging check reaches Direction on the original invocation, and a production incident reaches Direction with release evidence. The Reviewer starts for each corrective candidate only after its required checks pass. |
+| WFL-18 | Documentation activates first when declared first, even when existing guidance already covers the assignment. Its no-change evidence and mandatory checks precede Testing. A requested Research activation leaves the position intact. Rewind and restart use the retained sequence; a new corrective assignment starts at its first position. |

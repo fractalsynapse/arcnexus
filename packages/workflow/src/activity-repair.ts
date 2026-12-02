@@ -67,13 +67,15 @@ export function localRepairIndex(
 ) {
   const index = milestone.steps.findIndex((step) => step.activity === activity);
   const step = milestone.steps[index];
+  const mapping = capture.components[milestone.owner]?.activities[activity];
+  const legacyGate = milestone.intent === undefined && ['review', 'release'].includes(activity);
   if (
     !step ||
-    step.activity === 'review' ||
-    step.activity === 'release' ||
+    legacyGate ||
     step.inapplicable ||
     index > from ||
-    !capture.components[milestone.owner]?.activities[activity]
+    !mapping ||
+    mapping.executor === 'host'
   )
     return;
   return index;
@@ -195,7 +197,7 @@ function revalidateRetainedChecks(events: readonly TaskEvent[], milestone: numbe
 export function activityCheckpoint(
   milestone: Milestone,
   index: number,
-  step: Exclude<PlanActivity, 'release'>,
+  step: PlanActivity,
   outcome: ActivityOutcome,
 ): ActivityCheckpoint {
   return { milestone: milestone.id, owner: milestone.owner, index, step, outcome };

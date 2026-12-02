@@ -3,12 +3,13 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { Agent } from '../../../agent/src/index.js';
+import { Agent, AgentActivityHold } from '../../../agent/src/index.js';
 import { Architecture } from '../../../architecture/src/index.js';
 import { activities, type Milestone, type Plan } from '../../../direction/src/index.js';
 import { Workflow } from '../../../workflow/src/index.js';
 import { ActivationTools } from '../../src/activation-tools.js';
 import { steward } from '../../src/index.js';
+import { verifyHostActivity } from '../../src/steward.js';
 import { StewardFixture } from '../fixtures/steward.js';
 import { ArchitectVerificationFixture, selection } from '../fixtures/architect-verification.js';
 
@@ -26,11 +27,11 @@ class VerificationScenario {
   readonly task: StewardFixture['task'];
   readonly checks: string[] = [];
   readonly calls: string[] = [];
-  status: number;
+  status: number | 'not-applicable';
   private ownedByWorkflow = false;
 
   /** Model a completion claim that omits its required operation; no native pass is simulated here. */
-  constructor(t: TestContext, status: number, diagnostic?: string) {
+  constructor(t: TestContext, status: VerificationScenario['status'], diagnostic?: string) {
     this.status = status;
     const root = mkdtempSync(join(tmpdir(), 'arcnexus-activity-verification-'));
     this.task = new StewardFixture(t, root).task;
@@ -48,7 +49,7 @@ class VerificationScenario {
       'activate',
       async (_agent: Agent, { activity }: { activity: string }) => {
         this.calls.push(activity);
-        return { kind: 'completed', edits: [], checks: [] };
+        return { kind: 'completed', summary: 'Check evidence recorded', edits: [], checks: [] };
       },
     );
     this.observeChecks(t, diagnostic);
@@ -160,7 +161,7 @@ test('WFL-12: a required verification failure repeats the activity before activa
   scenario.task.capture.components.owner!.activities.review = {
     role: 'reviewer',
     profile: 'profile',
-    instructions: [],
+    instructions: '',
     operations: [],
     standards: [],
   };
@@ -234,4 +235,84 @@ test('Architect supplier handoff preserves the request without claiming required
   const reply = await task.activate(fixture.agent, selection, {}, new AbortController().signal);
   assert.deepEqual(reply, request);
   assert(!task.observations<{ check?: unknown }>().some((event) => event.check));
+});
+
+test('EX-27: a required Host checkpoint does not advance on a skipped operation', async (t) => {
+  const { task } = new VerificationScenario(t, 'not-applicable');
+  task.capture.components.owner!.activities.review = {
+    role: 'steward',
+    instructions: '',
+    executor: 'host',
+    operations: ['owner-tests'],
+    verification: ['owner-tests'],
+    standards: [],
+  };
+  const assigned = { ...milestone, intent: 'Finish required verification', dependsOn: [] };
+  for (const retained of [assigned, milestone])
+    await assert.rejects(
+      verifyHostActivity(task, retained, 'review', new AbortController().signal),
+      (error: unknown) =>
+        error instanceof AgentActivityHold &&
+        error.message.includes('not-applicable') &&
+        error.evidence.length > 0,
+    );
+});
+
+/** Expose writing only in Implementation, and apply the same declared check after it. */
+function readOnlyGate(task: StewardFixture['task']): Milestone {
+  const { activities } = task.capture.components.owner!;
+  activities.implementation!.operations = ['checked-edit'];
+  task.capture = {
+    ...task.capture,
+    operations: {
+      ...task.capture.operations,
+      'checked-edit': { id: 'checked-edit', kind: 'tool', category: 'project-tool', tool: 'edit' },
+    },
+  };
+  activities.review = { ...activities.implementation!, operations: ['owner-tests'] };
+  activities.checkpoint = { ...activities.review, profile: undefined, executor: 'host' };
+  return {
+    ...milestone,
+    intent: 'Repair current evidence',
+    dependsOn: [],
+    steps: ['implementation', 'review', 'checkpoint'].map((activity) => ({
+      activity,
+      checklist: [],
+    })),
+  };
+}
+
+test('EX-27: verification at read-only Review or a Host checkpoint rewinds to editable Implementation', async (t) => {
+  const { task } = new VerificationScenario(t, 1);
+  const assigned = readOnlyGate(task);
+  const signal = new AbortController().signal;
+  for (const outcome of [
+    await steward(new Agent(new Architecture()), task, assigned, 'review', signal),
+    await verifyHostActivity(task, assigned, 'checkpoint', signal),
+  ]) {
+    assert(outcome.kind === 'repair');
+    assert.equal(outcome.activity, 'implementation');
+  }
+});
+
+test('EX-27: a model assignment respects a captured optional owner test applicability', async (t) => {
+  const { task } = new VerificationScenario(t, 'not-applicable');
+  const assigned = { ...milestone, intent: 'Improve maintained documentation', dependsOn: [] };
+  const operation = {
+    id: 'owner-tests',
+    category: 'verification',
+    applicability: 'owner-test-suites' as const,
+  };
+  task.capture = {
+    ...task.capture,
+    operations: { ...task.capture.operations, 'owner-tests': operation },
+  };
+  const result = await steward(
+    new Agent(new Architecture()),
+    task,
+    assigned,
+    'implementation',
+    new AbortController().signal,
+  );
+  assert.equal(result.kind, 'completed');
 });

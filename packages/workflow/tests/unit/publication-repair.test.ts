@@ -81,7 +81,7 @@ class PublicationScenario implements WorkflowServices {
             implementation: {
               role: 'work',
               profile: 'profile',
-              instructions: [],
+              instructions: '',
               operations: [],
               standards: [],
             },

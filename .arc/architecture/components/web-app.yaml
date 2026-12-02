@@ -57,130 +57,129 @@ constraints:
   - failure: A workspace reimplements a component already owned by UI.
 owns:
   - apps/web
+activityFlow:
+  sequence: [documentation, testing, implementation, review]
+  requested: [research]
 activities:
   research:
     role: researcher
     profile: gpt-astra
-    instructions:
-      - |
-        Investigate the named browser boot, composition, binding or acceptance
-        question through the built-entry source and UI public consumer. Follow
-        workspace registration and the actual data or command binding rather than
-        assuming the preview and application use the same path.
+    purpose: "Investigate the named browser boot, composition, binding or acceptance question through the built-entry source and UI public consumer."
+    instructions: |-
+      Investigate the named browser boot, composition, binding or acceptance
+      question through the built-entry source and UI public consumer. Follow
+      workspace registration and the actual data or command binding rather than
+      assuming the preview and application use the same path.
 
-        For lifecycle questions, trace project and execution selection, request
-        sharing, cancellation and cursor retention. For command or file review,
-        inspect the exact receipt, question and source revision presented to the
-        user. Consult primary browser or library documentation only when an
-        external behavior could change the architectural decision.
+      For lifecycle questions, trace project and execution selection, request
+      sharing, cancellation and cursor retention. For command or file review,
+      inspect the exact receipt, question and source revision presented to the
+      user. Consult primary browser or library documentation only when an
+      external behavior could change the architectural decision.
 
-        Return the complete report with source-backed conclusions, a concrete
-        browser observation that would settle uncertainty and the responsible
-        owner for any missing public behavior. Distinguish static composition,
-        controlled browser interaction and real gateway integration. Research
-        cannot launch live agent work or turn a fixture's apparent success into
-        evidence of qualified execution.
+      Return the complete report with source-backed conclusions, a concrete
+      browser observation that would settle uncertainty and the responsible
+      owner for any missing public behavior. Distinguish static composition,
+      controlled browser interaction and real gateway integration. Research
+      cannot launch live agent work or turn a fixture's apparent success into
+      evidence of qualified execution.
     operations: [read-file, list-files]
     standards: [agent-operating-protocol]
   documentation:
     role: technical-writer
     profile: gpt-sol
-    instructions:
-      - |
-        Describe the accepted browser behavior and operator decision before
-        implementation changes. Explain boot, trusted plugin composition,
-        workspace registration and the relevant command or resource binding.
-        Reference UI's canonical layouts and controls instead of documenting a
-        competing presentation implementation.
+    instructions: |-
+      Describe the accepted browser behavior and operator decision before
+      implementation changes. Explain boot, trusted plugin composition,
+      workspace registration and the relevant command or resource binding.
+      Reference UI's canonical layouts and controls instead of documenting a
+      competing presentation implementation.
 
-        Specify visible loading, empty, unavailable, pending, failed and completed
-        states where they matter. Explain selected project/revision identity,
-        reconnect behavior, draft retention and the exact question being answered.
-        Distinguish local design preview, controlled acceptance binding and
-        configured gateway behavior without implying the shell owns admission.
+      Specify visible loading, empty, unavailable, pending, failed and completed
+      states where they matter. Explain selected project/revision identity,
+      reconnect behavior, draft retention and the exact question being answered.
+      Distinguish local design preview, controlled acceptance binding and
+      configured gateway behavior without implying the shell owns admission.
 
-        Validate examples against the actual browser entry and public interfaces.
-        Record how the built acceptance scenario will distinguish the intended
-        behavior from stale data or a superficial render. Request reusable UI or
-        API documentation from its owner when required; completion supplies
-        reader-facing intent and decision walkthroughs rather than unobserved
-        claims of native workflow or production availability.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit]
+      Validate examples against the actual browser entry and public interfaces.
+      Record how the built acceptance scenario will distinguish the intended
+      behavior from stale data or a superficial render. Request reusable UI or
+      API documentation from its owner when required; completion supplies
+      reader-facing intent and decision walkthroughs rather than unobserved
+      claims of native workflow or production availability.
+    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, escalate]
     standards: [agent-operating-protocol]
   testing:
     role: designer
     profile: gpt-sol
-    instructions:
-      - |
-        Exercise the built browser entry and the same public plugin composition
-        used by the application. Supply a controlled binding only at the declared
-        seam, keeping shared UI components unchanged. Assert concrete interactions,
-        resulting state, keyboard/focus behavior and responsive placement relevant
-        to the accepted criterion rather than only page text or screenshots.
+    instructions: |-
+      Exercise the built browser entry and the same public plugin composition
+      used by the application. Supply a controlled binding only at the declared
+      seam, keeping shared UI components unchanged. Assert concrete interactions,
+      resulting state, keyboard/focus behavior and responsive placement relevant
+      to the accepted criterion rather than only page text or screenshots.
 
-        Use distinguishable projects, revisions, receipts and events for lifecycle
-        scenarios. Observe actual requests while enabling, disabling or rearranging
-        displays and switching selection. Verify late responses and reconnects
-        preserve current scope, ordered cursors and existing command identity.
-        For approval or file review, assert exact draft, gate and revision behavior
-        instead of accepting any successful dialog submission.
+      Use distinguishable projects, revisions, receipts and events for lifecycle
+      scenarios. Observe actual requests while enabling, disabling or rearranging
+      displays and switching selection. Verify late responses and reconnects
+      preserve current scope, ordered cursors and existing command identity.
+      For approval or file review, assert exact draft, gate and revision behavior
+      instead of accepting any successful dialog submission.
 
-        Retain a meaningful behavioral red separately from required passing
-        quality checks. A missing browser executable or invalid fixture is setup
-        feedback, not that red. Request reusable UI changes from its owner and
-        keep browser acceptance owned here. Label controlled bindings and real
-        gateway observations distinctly; neither alone proves live Host execution
-        or independent staging acceptance.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests]
+      Retain a meaningful behavioral red separately from required passing
+      quality checks. A missing browser executable or invalid fixture is setup
+      feedback, not that red. Request reusable UI changes from its owner and
+      keep browser acceptance owned here. Label controlled bindings and real
+      gateway observations distinctly; neither alone proves live Host execution
+      or independent staging acceptance.
+    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, escalate]
     standards: [readable-typescript, agent-operating-protocol]
     verification: [owner-format, owner-lint, repository-types, repository-build]
   implementation:
     role: systems-engineer
     profile: gpt-sol
-    instructions:
-      - |
-        Implement the accepted browser composition or binding change through the
-        existing boot and public plugin entries. Reuse UI layouts, displays and
-        controls. Keep app-local request and workspace wiring here while domain
-        schema, trusted task admission and persistence remain with their services.
-        Do not duplicate a shared component to avoid its owning contribution.
+    instructions: |-
+      Implement the accepted browser composition or binding change through the
+      existing boot and public plugin entries. Reuse UI layouts, displays and
+      controls. Keep app-local request and workspace wiring here while domain
+      schema, trusted task admission and persistence remain with their services.
+      Do not duplicate a shared component to avoid its owning contribution.
 
-        Preserve project, revision, execution and receipt identity throughout
-        asynchronous updates. Cancel obsolete readers and subscriptions without
-        cancelling unrelated work, retain relevant unsent drafts and represent
-        runtime availability honestly. Controlled previews use the same component
-        and composition seam with explicit fixture bindings.
+      Preserve project, revision, execution and receipt identity throughout
+      asynchronous updates. Cancel obsolete readers and subscriptions without
+      cancelling unrelated work, retain relevant unsent drafts and represent
+      runtime availability honestly. Controlled previews use the same component
+      and composition seam with explicit fixture bindings.
 
-        Obtain applicable mapped quality and built-browser observations for the
-        changed behavior. Correct owned acceptance fixtures and binding defects
-        locally, consuming concrete UI or API supplier results where required.
-        Report the actual browser outcome and remaining integration evidence.
-        A built shell or controlled command response does not authorize live task
-        admission, publication or a claim that staging delivery already occurred.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests]
+      Obtain applicable mapped quality and built-browser observations for the
+      changed behavior. Correct owned acceptance fixtures and binding defects
+      locally, consuming concrete UI or API supplier results where required.
+      Report the actual browser outcome and remaining integration evidence.
+      A built shell or controlled command response does not authorize live task
+      admission, publication or a claim that staging delivery already occurred.
+    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, escalate]
     standards: [readable-typescript, agent-operating-protocol]
     verification: [owner-format, owner-lint, repository-types, repository-build, owner-tests]
   review:
     role: self-reviewer
     profile: gpt-sol
-    instructions:
-      - |
-        Trace the built application entry, workspace registrations and changed
-        binding through their public UI and gateway interfaces. Inspect scope
-        retention, subscription disposal, draft behavior and availability. Look
-        for a preview-only path, duplicated reusable control or browser code
-        acquiring trusted execution responsibility.
+    instructions: |-
+      Trace the built application entry, workspace registrations and changed
+      binding through their public UI and gateway interfaces. Inspect scope
+      retention, subscription disposal, draft behavior and availability. Look
+      for a preview-only path, duplicated reusable control or browser code
+      acquiring trusted execution responsibility.
 
-        Review actual browser assertions and request observations. They must
-        reject stale project responses, duplicate submission, lost gate identity
-        or incorrect responsive interaction when those risks are part of
-        acceptance. Confirm the controlled binding reaches the same composition
-        and identify which results still require real gateway or Host evidence.
+      Review actual browser assertions and request observations. They must
+      reject stale project responses, duplicate submission, lost gate identity
+      or incorrect responsive interaction when those risks are part of
+      acceptance. Confirm the controlled binding reaches the same composition
+      and identify which results still require real gateway or Host evidence.
 
-        Return specific local findings to the earliest applicable activity and
-        request another owner's concrete contribution only when necessary.
-        Preserve original criteria and unaffected evidence. This read-only
-        self-review cannot edit the browser, run checks, answer real approvals,
-        issue the assembled verdict or authorize staging and production delivery.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier]
+      Return specific local findings to the earliest applicable activity and
+      request another owner's concrete contribution only when necessary.
+      Preserve original criteria and unaffected evidence. This read-only
+      self-review cannot edit the browser, run checks, answer real approvals,
+      issue the assembled verdict or authorize staging and production delivery.
+    operations: [read-file, list-files, ask-question, request-research, request-supplier, escalate]
     standards: [readable-typescript, agent-operating-protocol]

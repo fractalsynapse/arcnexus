@@ -1,12 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parse } from 'yaml';
-import { Architecture, type Capture } from '../../src/index.js';
+import {
+  Architecture,
+  requestedActivity,
+  stewardSelection,
+  type Capture,
+} from '../../src/index.js';
+import { researchReportSchema } from '../../src/research.js';
 
 export const suite = { owner: 'architecture', level: 'unit', tags: ['regression'] } as const;
 
 const actingPurpose = 'Acting purpose with complete detail. '.repeat(200);
-const instructions = ['Selected instructions with complete detail. '.repeat(200)];
+const instructions = 'Selected instructions with complete detail. '.repeat(200);
 const foreignPurpose = 'Foreign purpose that must remain outside the index. '.repeat(200);
 const foreignInstruction = 'Foreign activity instructions must remain outside the index.';
 const activity = {
@@ -47,7 +53,7 @@ const capture: Capture = {
       purpose: foreignPurpose,
       summary: 'A deliberately authored summary.',
       owns: ['other'],
-      activities: { direct: { ...activity, instructions: [foreignInstruction] } },
+      activities: { direct: { ...activity, instructions: foreignInstruction } },
     },
     plain: {
       id: 'plain',
@@ -108,6 +114,77 @@ test('request preserves complete selected content with source and task placehold
   assert.ok(result.request.input.includes('paragraphs, lists, tables'));
   assert.ok(result.request.input.includes('preserve the required machine-readable format'));
 });
+
+test('AGT-11 advertises exact mapped requests, escalation and delegation early', () => {
+  const scenario = requestCapture();
+  const selection = { component: 'acting', activity: 'work' };
+  const architecture = new Architecture();
+  const { request } = architecture.request(scenario, selection);
+  assert.ok(
+    request.input.indexOf('## Request, escalate, or delegate') <
+      request.input.indexOf('## Activity'),
+  );
+  assert.match(
+    request.input,
+    /activity: compare[\s\S]*?tool: probe-upstream[\s\S]*?arguments:\n\s+activity: compare/,
+  );
+  assert.match(request.input, /escalation:\n\s+tool: decide/);
+  assert.match(request.input, /delegation:\n\s+tool: contribution/);
+  assert.doesNotMatch(request.input, /Incorrect foreign report/);
+  assert.deepEqual(stewardSelection('acting', scenario), selection);
+  const readOnly = architecture.request(scenario, selection, { readOnly: true }).request;
+  assert.doesNotMatch(readOnly.input, /probe-upstream|tool: decide|tool: contribution/);
+});
+
+test('a custom requested activity gets the existing typed report and a sequence step cannot be requested', () => {
+  const scenario = requestCapture();
+  assert.equal(requestedActivity(scenario, 'acting', 'work'), undefined);
+  assert.equal(
+    requestedActivity(scenario, 'acting', 'compare')?.purpose,
+    'Compare upstream behavior.',
+  );
+  const { options } = new Architecture().request(scenario, {
+    component: 'acting',
+    activity: 'compare',
+  }).request;
+  assert.deepEqual(options.outputSchema, researchReportSchema);
+  assert.deepEqual(
+    options.tools.map(({ name }) => name),
+    ['read'],
+  );
+});
+
+/** Give one requester distinct report and assisted action mappings without granting foreign access. */
+function requestCapture(): Capture {
+  return {
+    ...capture,
+    components: {
+      ...capture.components,
+      acting: {
+        ...capture.components.acting!,
+        activityFlow: { sequence: ['work'], requested: ['compare'] },
+        activities: {
+          work: { ...activity, operations: ['read', 'probe-upstream', 'decide', 'contribution'] },
+          compare: { ...activity, purpose: 'Compare upstream behavior.' },
+        },
+      },
+      other: {
+        ...capture.components.other!,
+        activityFlow: { sequence: [], requested: ['foreign'] },
+        activities: {
+          ...capture.components.other!.activities,
+          foreign: { ...activity, purpose: 'Incorrect foreign report' },
+        },
+      },
+    },
+    operations: {
+      read: { id: 'read', category: 'read', tool: 'read' },
+      'probe-upstream': { id: 'probe-upstream', category: 'read', tool: 'research' },
+      decide: { id: 'decide', category: 'read', tool: 'escalate' },
+      contribution: { id: 'contribution', category: 'read', tool: 'supplier' },
+    },
+  };
+}
 
 test('component index exposes authored summaries and sources without foreign definitions', () => {
   const result = new Architecture().request(capture, { component: 'acting', activity: 'work' });

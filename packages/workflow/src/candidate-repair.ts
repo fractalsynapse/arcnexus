@@ -24,7 +24,7 @@ export function candidateRepair(capture: Capture, plan: Plan, failure: Candidate
           capture.components[owner]?.activities[activity]?.verification?.includes(id),
         ),
     );
-    if (!step || step.activity === 'review' || step.activity === 'release') continue;
+    if (!step) continue;
     if (match) return;
     const { reason, evidence, identity } = failure;
     const activation = activityCheckpoint(milestone, from, step.activity, {
@@ -137,7 +137,7 @@ function* retainedCheckSteps(capture: Capture, plan: Plan, retained: ReadonlySet
   for (const [target, milestone] of plan.milestones.entries()) {
     if (!retained.has(milestone.id)) continue;
     for (const [index, { activity, inapplicable }] of milestone.steps.entries()) {
-      if (inapplicable || activity === 'release') continue;
+      if (inapplicable || (activity === 'release' && milestone.intent === undefined)) continue;
       const scope = { owner: milestone.owner, activity };
       const key = JSON.stringify(scope);
       if (scopes.has(key) || !activityVerificationIDs(capture, scope).length) continue;

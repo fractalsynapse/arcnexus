@@ -10,7 +10,7 @@ const remote = 'https://example.invalid/fixture/target.git';
 const activity = (role: string, operations: string[] = []) => ({
   role,
   profile: 'fixture',
-  instructions: ['Component activity instruction'],
+  instructions: 'Component activity instruction',
   operations,
   standards: ['fixture'],
 });
@@ -119,9 +119,15 @@ function component(
     id,
     purpose,
     owns: [path],
+    activityFlow: { sequence: id === 'work' ? [phase] : [], requested: ['research'] },
     activities: {
       [phase]: binding,
-      research: { ...binding, instructions: ['Inactive activity instructions'] },
+      research: {
+        ...binding,
+        purpose: 'Supply scoped fixture evidence.',
+        instructions: 'Inactive activity instructions',
+        operations: [],
+      },
     },
   };
 }

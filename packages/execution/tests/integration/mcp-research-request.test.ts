@@ -65,7 +65,7 @@ class ResearchMcpScenario {
     this.task.capture.components.owner!.activities.research = {
       role: 'researcher',
       profile: 'fixture',
-      instructions: [],
+      instructions: '',
       standards: [],
       operations: permitted ? ['read-file', 'list-files'] : ['checked-edit'],
     };

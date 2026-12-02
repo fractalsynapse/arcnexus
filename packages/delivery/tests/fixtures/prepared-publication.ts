@@ -371,7 +371,7 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
       implementation: {
         role: 'assessor',
         profile: 'work',
-        instructions: ['Preserve original acceptance'],
+        instructions: 'Preserve original acceptance',
         operations: ['checked-edit', 'ask-question'],
         standards: [],
         ...(verifyOwner && {

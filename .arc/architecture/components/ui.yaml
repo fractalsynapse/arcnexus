@@ -57,128 +57,127 @@ constraints:
   - failure: A second implementation of a shared display or layout is authored for fixture use.
 owns:
   - packages/ui
+activityFlow:
+  sequence: [documentation, testing, implementation, review]
+  requested: [research]
 activities:
   research:
     role: researcher
     profile: gpt-astra
-    instructions:
-      - |
-        Investigate the named registry, display, layout, theme or interaction
-        uncertainty through UI's public exports and actual browser consumer. Read
-        the binding and feature contract alongside the component. Identify which
-        state is transient presentation, which belongs to a durable application
-        service and which consumer owns the deciding observation.
+    purpose: "Investigate the named registry, display, layout, theme or interaction uncertainty through UI's public exports and actual browser consumer."
+    instructions: |-
+      Investigate the named registry, display, layout, theme or interaction
+      uncertainty through UI's public exports and actual browser consumer. Read
+      the binding and feature contract alongside the component. Identify which
+      state is transient presentation, which belongs to a durable application
+      service and which consumer owns the deciding observation.
 
-        For lifecycle questions, follow registration, subscription and disposal
-        together. For interaction questions, examine keyboard behavior, focus,
-        draft retention and availability rather than only static appearance.
-        Consult primary browser or library documentation when an external semantic
-        uncertainty affects the proposed correction, recording applicability.
+      For lifecycle questions, follow registration, subscription and disposal
+      together. For interaction questions, examine keyboard behavior, focus,
+      draft retention and availability rather than only static appearance.
+      Consult primary browser or library documentation when an external semantic
+      uncertainty affects the proposed correction, recording applicability.
 
-        Return the complete report with concrete findings, source provenance and
-        unresolved browser evidence. Distinguish a preview, inspected component,
-        controlled interaction and live gateway result. Research cannot change
-        preferences, submit a command or use a trusted Host to compensate for a
-        missing browser binding.
+      Return the complete report with concrete findings, source provenance and
+      unresolved browser evidence. Distinguish a preview, inspected component,
+      controlled interaction and live gateway result. Research cannot change
+      preferences, submit a command or use a trusted Host to compensate for a
+      missing browser binding.
     operations: [read-file, list-files]
     standards: [agent-operating-protocol]
   documentation:
     role: technical-writer
     profile: gpt-sol
-    instructions:
-      - |
-        Explain the reusable public behavior affected by the assignment: workspace
-        or display contribution, layout, shared control, theme or application
-        binding. Describe the consumer's inputs, lifecycle and visible states,
-        including disposal and unavailable behavior. Link canonical definitions
-        rather than reproducing layout or command configuration in prose.
+    instructions: |-
+      Explain the reusable public behavior affected by the assignment: workspace
+      or display contribution, layout, shared control, theme or application
+      binding. Describe the consumer's inputs, lifecycle and visible states,
+      including disposal and unavailable behavior. Link canonical definitions
+      rather than reproducing layout or command configuration in prose.
 
-        Record intended interactions before implementation. Make keyboard use,
-        focus, responsive placement, draft retention and pending decisions concrete
-        where affected. Explain what a controlled binding demonstrates and what
-        still depends on Web or a gateway. An illustration must not imply a command
-        or approval has actually completed.
+      Record intended interactions before implementation. Make keyboard use,
+      focus, responsive placement, draft retention and pending decisions concrete
+      where affected. Explain what a controlled binding demonstrates and what
+      still depends on Web or a gateway. An illustration must not imply a command
+      or approval has actually completed.
 
-        Validate examples against public exports and real component reuse. Keep
-        UI material within its ownership and request Web's application explanation
-        or browser acceptance contribution when needed. Completion supplies a
-        usable component explanation and reader walkthrough, leaving runtime and
-        visual observations attributed to the actual consumer that produced them.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit]
+      Validate examples against public exports and real component reuse. Keep
+      UI material within its ownership and request Web's application explanation
+      or browser acceptance contribution when needed. Completion supplies a
+      usable component explanation and reader walkthrough, leaving runtime and
+      visual observations attributed to the actual consumer that produced them.
+    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, escalate]
     standards: [agent-operating-protocol]
   testing:
     role: designer
     profile: gpt-sol
-    instructions:
-      - |
-        Design regressions against UI's public registry, binding or exported
-        component responsibility. Use distinguishable workspaces, displays and
-        state snapshots. Assert exact ordering, disposal, subscription ownership
-        and affected user interaction rather than merely finding rendered text or
-        checking a registration count.
+    instructions: |-
+      Design regressions against UI's public registry, binding or exported
+      component responsibility. Use distinguishable workspaces, displays and
+      state snapshots. Assert exact ordering, disposal, subscription ownership
+      and affected user interaction rather than merely finding rendered text or
+      checking a registration count.
 
-        For controls and layout, specify the visible state, keyboard/focus result,
-        draft behavior and responsive relationship that reject the relevant bad
-        implementation. Live and fixture state must reach the same component.
-        A browser assertion in Web's composed acceptance suite belongs to Web;
-        request that concrete contribution through Direction instead of editing
-        its files or creating a duplicate harness in UI.
+      For controls and layout, specify the visible state, keyboard/focus result,
+      draft behavior and responsive relationship that reject the relevant bad
+      implementation. Live and fixture state must reach the same component.
+      A browser assertion in Web's composed acceptance suite belongs to Web;
+      request that concrete contribution through Direction instead of editing
+      its files or creating a duplicate harness in UI.
 
-        Use owned regressions where appropriate and interpret absent owner suites
-        through declared applicability. Preserve meaningful behavioral red and
-        required quality observations. Record which behavior is established at
-        the reusable seam and which needs assembled browser evidence; a visual
-        preview or mocked command result does not prove real workflow operation.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests]
+      Use owned regressions where appropriate and interpret absent owner suites
+      through declared applicability. Preserve meaningful behavioral red and
+      required quality observations. Record which behavior is established at
+      the reusable seam and which needs assembled browser evidence; a visual
+      preview or mocked command result does not prove real workflow operation.
+    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, escalate]
     standards: [readable-typescript, agent-operating-protocol]
     verification: [owner-format, owner-lint, repository-types, repository-build]
   implementation:
     role: systems-engineer
     profile: gpt-sol
-    instructions:
-      - |
-        Implement the accepted reusable browser behavior through UI's public
-        components and registry. Reuse canonical layout definitions, controls,
-        hooks, tokens and styles. Keep one implementation for fixture and
-        application data, and preserve registration identity, ordering and disposal
-        rather than adding a special path for the current screen.
+    instructions: |-
+      Implement the accepted reusable browser behavior through UI's public
+      components and registry. Reuse canonical layout definitions, controls,
+      hooks, tokens and styles. Keep one implementation for fixture and
+      application data, and preserve registration identity, ordering and disposal
+      rather than adding a special path for the current screen.
 
-        Respect command and preferences binding availability. Preserve keyboard
-        interaction, focus, responsive behavior and relevant unsent drafts. Durable
-        requests, revision checks and approvals remain with their services; UI
-        renders their actual state and invokes only the supported binding action.
-        Do not import trusted Host services or conceal unavailable capability.
+      Respect command and preferences binding availability. Preserve keyboard
+      interaction, focus, responsive behavior and relevant unsent drafts. Durable
+      requests, revision checks and approvals remain with their services; UI
+      renders their actual state and invokes only the supported binding action.
+      Do not import trusted Host services or conceal unavailable capability.
 
-        Obtain applicable mapped quality and owned behavioral observations. If
-        composed browser coverage or application wiring must change, request the
-        precise Web contribution and consume its evidence. Correct owned fixtures
-        locally and report suite applicability honestly. Completion identifies
-        what the reusable component and actual browser observations establish
-        without claiming independent acceptance or staging integration.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests]
+      Obtain applicable mapped quality and owned behavioral observations. If
+      composed browser coverage or application wiring must change, request the
+      precise Web contribution and consume its evidence. Correct owned fixtures
+      locally and report suite applicability honestly. Completion identifies
+      what the reusable component and actual browser observations establish
+      without claiming independent acceptance or staging integration.
+    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, escalate]
     standards: [readable-typescript, agent-operating-protocol]
     verification: [owner-format, owner-lint, repository-types, repository-build, owner-tests]
   review:
     role: self-reviewer
     profile: gpt-sol
-    instructions:
-      - |
-        Inspect the changed reusable component and actual consumers together.
-        Verify shared implementation, registry lifecycle, theme/layout reuse and
-        binding availability. Follow subscription disposal and transient draft
-        state across the affected navigation or dialog transition rather than
-        judging a static screenshot alone.
+    instructions: |-
+      Inspect the changed reusable component and actual consumers together.
+      Verify shared implementation, registry lifecycle, theme/layout reuse and
+      binding availability. Follow subscription disposal and transient draft
+      state across the affected navigation or dialog transition rather than
+      judging a static screenshot alone.
 
-        Read the relevant owned and Web-supplied evidence. Assertions must reject
-        duplicated handlers, lost input, stale scope or the wrong responsive order
-        when those are the accepted risks. Check keyboard and focus behavior where
-        changed. An absent UI suite is not a generic pass, and a controlled browser
-        binding does not establish a real gateway or Host result.
+      Read the relevant owned and Web-supplied evidence. Assertions must reject
+      duplicated handlers, lost input, stale scope or the wrong responsive order
+      when those are the accepted risks. Check keyboard and focus behavior where
+      changed. An absent UI suite is not a generic pass, and a controlled browser
+      binding does not establish a real gateway or Host result.
 
-        Return precise local findings or the concrete Web contribution needed for
-        assembled evidence. Preserve ownership and do not duplicate another
-        consumer's suite to obtain a local green result. This read-only self-review
-        cannot edit controls, run browser checks, answer approvals or authorize
-        the assembled task's delivery.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier]
+      Return precise local findings or the concrete Web contribution needed for
+      assembled evidence. Preserve ownership and do not duplicate another
+      consumer's suite to obtain a local green result. This read-only self-review
+      cannot edit controls, run browser checks, answer approvals or authorize
+      the assembled task's delivery.
+    operations: [read-file, list-files, ask-question, request-research, request-supplier, escalate]
     standards: [readable-typescript, agent-operating-protocol]

@@ -14,7 +14,7 @@ import {
   type TaskSession,
 } from '../../workflow/src/index.js';
 import { hostTask, type HostTask } from './index.js';
-import { citedAssemblyChecks, correctionFinding } from './correction.js';
+import { citedAssemblyChecks, correctionFinding, escalationDecision } from './correction.js';
 import type { CheckResult } from './check.js';
 import type { ContextRefresh } from './activation.js';
 import { archiveResearch, pendingResearch } from './research-archive.js';
@@ -24,14 +24,20 @@ import { InvalidCodexResponse } from './codex.js';
 import {
   activityVerificationIDs,
   performChecks,
-  verifyActivity,
+  verifyAssignmentActivity,
+  repairCheckTarget,
   checkFailureSignature,
   correctionMadeProgress,
   stewardInput,
   stewardReplyInput,
   type StewardScope,
 } from './steward-check.js';
-import { decodeSteward, StewardResponseError, type StewardResult } from './steward-response.js';
+import {
+  decodeSteward,
+  escalationCriterionDiagnostic,
+  StewardResponseError,
+  type StewardResult,
+} from './steward-response.js';
 import { retainedSupplierRepair, supplierAssignment } from './supplier-context.js';
 import { stewardProgress } from './steward-progress.js';
 import { retainedTesting } from './testing-rewind.js';
@@ -43,7 +49,7 @@ import { operationID } from '../../architecture/src/index.js';
 import { approvedAssignment, requireAdoptedBindings } from './guided-work.js';
 
 const correctionInstruction =
-  'Read failedCheck.log first. It is the latest observed failure. Preserve the earlier finding and acknowledged edits. Correct an owned defect through this activity. If a required check needs unfinished work from another owner, use request-supplier before returning completed. Link the existing accepted milestone with its actual owner and criteria when it covers that work; already accepted pending work still requires explicit sequencing. Describe distinct new work only when no accepted milestone covers it. Listing foreign failures in summary or answer does not request their contribution. After the supplier result, refresh affected checks; the host preserves the original expectation and required completion verification.';
+  'Read failedCheck.log and preserve earlier findings and acknowledged edits. Fix owned defects within the assignment. Use the routing guidance for a public contract change or a failed public boundary owned by another component. Resume with affected checks after any contribution. The host preserves the original expectation and required verification.';
 
 /** Distinguish a caller's mistaken prediction from an actual failing required-pass operation. */
 function checkRepairInstruction(task: HostTask, scope: StewardScope, failed: StewardCheckFailure) {
@@ -119,33 +125,55 @@ async function completeSteward(
   const failed =
     (await performChecks(task, scope, requested, correction, signal)) ??
     (await reconcileCheck(task, scope, correction, required, signal)) ??
-    (await verifyActivity(task, scope, signal, {
-      mode: 'completion',
-      milestone: milestone.id,
-      recheck: task.pendingCheck(scope),
-    }));
+    (await verifyAssignmentActivity(
+      task,
+      milestone,
+      scope,
+      signal,
+      'completion',
+      task.pendingCheck(scope),
+    ));
   const evidence = task.evidence.slice(before);
   return failed
     ? stewardCheckOutcome(task, milestone, failed, correction, evidence)
-    : { kind: 'completed', evidence, ...(result.answer ? { answer: result.answer } : {}) };
+    : {
+        kind: 'completed',
+        evidence,
+        ...(result.answer && { answer: result.answer }),
+        ...(result.summary && { summary: result.summary }),
+      };
 }
 
 /** Revalidate a retained activity without another model activation when its evidence still passes. */
 export async function recheckStewardActivity(
   task: HostTask,
   milestone: Milestone,
-  activity: Exclude<PlanActivity, 'release'>,
+  activity: PlanActivity,
   signal: AbortSignal,
 ) {
   const before = task.evidence.length;
   const scope = { owner: milestone.owner, activity };
   const correction = task.pendingCheck(scope);
-  const failed = await verifyActivity(task, scope, signal, {
-    mode: 'revalidation',
-    milestone: milestone.id,
-  });
+  const failed = await verifyAssignmentActivity(task, milestone, scope, signal, 'revalidation');
   if (failed)
     return stewardCheckOutcome(task, milestone, failed, correction, task.evidence.slice(before));
+}
+
+/** Run only the scoped checks of a declared Host activity. Publication is task-wide. */
+export async function verifyHostActivity(
+  task: HostTask,
+  milestone: Milestone,
+  activity: string,
+  signal: AbortSignal,
+): Promise<ActivityOutcome> {
+  const before = task.evidence.length;
+  requireAdoptedBindings(task, milestone, activity);
+  return (
+    (await recheckStewardActivity(task, milestone, activity, signal)) ?? {
+      kind: 'completed',
+      evidence: task.evidence.slice(before),
+    }
+  );
 }
 
 /** Return failed checks to their caller and hold unchanged failures without new progress. */
@@ -155,24 +183,25 @@ function stewardCheckOutcome(
   failed: StewardCheckFailure,
   correction: StewardCheckFailure | undefined,
   evidence: readonly string[],
-): Extract<ActivityOutcome, { kind: 'repair' | 'blocked' }> {
-  const reason =
-    failed.diagnostic ??
-    `Operation ${failed.id} exited ${failed.status}; expected ${failed.expected}`;
-  if (
-    correction?.id === failed.id &&
-    !checkedCorrectionProgress(task, milestone, correction.log, failed.log)
-  )
+) {
+  const { id, expected, status, log } = failed;
+  const reason = failed.diagnostic ?? `Operation ${id} exited ${status}; expected ${expected}`;
+  const activity = repairCheckTarget(task.capture, milestone, failed.activity);
+  const unchanged =
+    correction?.id === id && !checkedCorrectionProgress(task, milestone, correction.log, log);
+  if (!activity || unchanged)
     return {
-      kind: 'blocked',
-      reason,
+      kind: 'blocked' as const,
+      reason: activity
+        ? reason
+        : `${reason}. No activity through this checkpoint has an owned edit operation.`,
       failedCheck: failed,
-      evidence: [correction.log, ...evidence],
+      evidence: correction ? [correction.log, ...evidence] : evidence,
     };
   return {
-    kind: 'repair',
-    activity: failed.activity === 'review' ? 'implementation' : failed.activity,
-    input: `${stewardInput(task.observations())}:${checkFailureSignature(failed.log)}`,
+    kind: 'repair' as const,
+    activity,
+    input: `${stewardInput(task.observations())}:${checkFailureSignature(log)}`,
     reason,
     failedCheck: failed,
     evidence,
@@ -305,7 +334,12 @@ function stewardContinuation(
       ...(await stewardAssignment(task, milestone, scope, signal)),
       ...archiveContext(task, scope),
     },
-    evidence: retainedEvidence(task, [task.pendingCheck(scope)?.log]),
+    evidence: [
+      ...new Set([
+        ...(input.evidence ?? []),
+        ...retainedEvidence(task, [task.pendingCheck(scope)?.log]),
+      ]),
+    ],
   });
 }
 
@@ -335,6 +369,8 @@ async function stewardAssignment(
   const failedCheck = task.pendingCheck(scope);
   const from = milestone.steps.findIndex(({ activity }) => activity === scope.activity);
   return {
+    intent: milestone.intent,
+    escalation: escalationDecision(history, milestone.id, scope.activity),
     repairTargets: localRepairTargets(task.capture, milestone, from - 1),
     approvedAssignment: approvedAssignment(task, milestone),
     ...retainedSupplierRepair(task, milestone, scope.activity),
@@ -377,9 +413,9 @@ async function correctionChecks(
 function responseShape(formatter: boolean) {
   return {
     repair:
-      'Repair tool and check failures within this milestone. Return kind repair only to rewind to an earlier activity from repairTargets, with the exact reason. Continue current-activity corrections directly with mapped tools. Choose the earliest affected applicable activity: documentation for intent, testing for incorrect assertions or fixture assumptions, and implementation for code. If localRepair is present, read its diagnostic. When targetCompleted is true, that target already finished; continue the current activity using its results. Completed Testing with a satisfied expected-fail check is valid retained red evidence. A rewind does not require reproducing it against the implemented candidate. For behavior-preserving corrections, characterize with expected pass. If you mistakenly predicted failure but the actual check passed, correct the prediction with expected pass through the same tool. The host retains the original observation and requires a current passing recheck; this neither invents red nor changes goal acceptance. Add new red only for a relevant new behavioral regression. completedActivities comes from the host cursor. Absence of localRepair is normal initially. Request a supplier only for distinct work requiring another responsibility. Return blocked only for an unavailable prerequisite, not for an ordinary repairable defect.',
+      'Repair tool and check failures within this milestone. Return kind repair only to rewind to an earlier activity from repairTargets, with the exact reason. Continue current-activity corrections directly with mapped tools. Choose the earliest affected activity from the captured rewind targets and explain what it can correct. If localRepair is present, read its diagnostic. When targetCompleted is true, that target already finished; continue the current activity using its results. Completed Testing with a satisfied expected-fail check is valid retained red evidence. A rewind does not require reproducing it against the implemented candidate. For behavior-preserving corrections, characterize with expected pass. If you mistakenly predicted failure but the actual check passed, correct the prediction with expected pass through the same tool. The host retains the original observation and requires a current passing recheck; this neither invents red nor changes goal acceptance. Add new red only for a relevant new behavioral regression. completedActivities comes from the host cursor. Absence of localRepair is normal initially. Follow the routing section for requested activities, escalation and public contract delegation. Return blocked only for an unavailable prerequisite, not for an ordinary repairable defect.',
     instructions:
-      'Unfinished assigned work is not a blocked outcome: continue the current activity with mapped operations until its checklist is met. Request optional research for missing knowledge. Do not return blocked or a self-repair merely as a progress report. Historical evidence is supplied through a complete readable index; use mapped read-file to retrieve complete relevant observations. Current diagnostics and accepted criteria are authoritative. Use the mapped local MCP tools for project reads, checked edits and owner checks. The read-only filesystem is deliberate. Make authorized changes through the mapped checked-edit MCP tool even when direct writes are unavailable. Attempt that operation for an owned path before reporting that edits are blocked, and report any exact refusal. A successful edit is already recorded. Mapped checks execute during the MCP call and return their actual status and log. Read that result, correct an ordinary defect locally and recheck without weakening a required-pass check. These tools govern this activation; authored product code may use declared public APIs. Put any narration in summary and omit checks from your reply. If another edit is refused, correct the call or request a distinct supplier contribution. Link its accepted milestone when known, or give the new contribution its own ID. If a required check needs unfinished work from another owner, use request-supplier before returning completed. Link matching accepted work with its actual owner and criteria; accepted pending work still requires explicit sequencing. Describe distinct new work only when no accepted milestone covers it. End with one JSON object with kind completed, or kind repair with an activity from repairTargets and its reason. Use mapped tools for research, questions and distinct supplier requests. Return kind blocked only for an actually unavailable prerequisite. Include answer in a completed response when answering a supplier question. Read retained evidence with read-file. Checks in currentChecks are host-managed. Preserve accepted work when correcting a diagnostic. Only the host performs assembled verification and delivery.',
+      'Unfinished assigned work is not a blocked outcome: continue the current activity with mapped operations until its checklist is met. Request optional research for missing knowledge. Do not return blocked or a self-repair merely as a progress report. Historical evidence is supplied through a complete readable index; use mapped read-file to retrieve complete relevant observations. Current diagnostics and accepted criteria are authoritative. Use the mapped local MCP tools for project reads, checked edits and owner checks. The read-only filesystem is deliberate. Make authorized changes through the mapped checked-edit MCP tool even when direct writes are unavailable. Attempt that operation for an owned path before reporting that edits are blocked, and report any exact refusal. A successful edit is already recorded. Mapped checks execute during the MCP call and return their actual status and log. Read that result, correct an ordinary defect locally and recheck without weakening a required-pass check. These tools govern this activation; authored product code may use declared public APIs. Put any narration in summary and omit checks from your reply. If another edit is refused, correct the call or use the captured routing guidance. Report a failure of a foreign public interface without proposing internal changes to that component. End with one JSON object with kind completed and a summary citing the evidence. Explain a valid no-change result. For a local rewind, return kind repair with an activity from repairTargets and its reason. For a handoff, use the mapped tool and end this activation. Return kind blocked only for an actually unavailable prerequisite. Include answer in a completed response when answering a supplier question. Read retained evidence with read-file. Checks in currentChecks are host-managed. Preserve accepted work when correcting a diagnostic. Only the host performs assembled verification and delivery.',
     requests: { formatAvailable: formatter },
   };
 }
@@ -393,12 +429,11 @@ async function applyStewardReply(
   signal: AbortSignal,
   milestone: Milestone,
 ) {
-  const hostChecks = assignment.currentChecks?.map(({ id }) => id);
   const result = decodeSteward(
     reply,
     stewardOperations(task, scope),
     assignment.failedCheck,
-    hostChecks,
+    assignment.currentChecks?.map(({ id }) => id),
   );
   validateActivityTransition(task, milestone, scope, result);
   if (result.kind === 'completed' && assignment.answerRequired && !result.answer)
@@ -429,6 +464,10 @@ function validateActivityTransition(
     },
   );
   if (diagnostic) throw new StewardResponseError(diagnostic);
+  if (result.kind === 'completed' && milestone.intent !== undefined && !result.summary)
+    throw new StewardResponseError('Summarize this activity and the evidence for its result.');
+  const escalation = escalationCriterionDiagnostic(result, milestone.criteria);
+  if (escalation) throw new StewardResponseError(escalation);
   if (result.kind !== 'repair') return;
   const from = milestone.steps.findIndex(({ activity }) => activity === scope.activity);
   if (localRepairIndex(task.capture, milestone, from - 1, result.activity) !== undefined) return;

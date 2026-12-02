@@ -59,13 +59,18 @@ const definitions = {
     ['question'],
   ),
   research: tool(
-    'Request optional research for a decision and end the current response. The host resumes this activity with the report.',
-    { question: string, decision: string },
+    'Request a declared read-only activity for a decision and end the current response. Activity defaults to research and component defaults to your own. Only the Director may specify another component. The host resumes this activity with the report.',
+    { question: string, decision: string, activity: string, component: string },
     ['question', 'decision'],
   ),
+  escalate: tool(
+    'Ask Direction for a decision on missing information or an invalidated assumption. Give the relevant evidence in reason and name the affected criterion IDs when known. End the current response once recorded.',
+    { reason: string, question: string, criteria: { type: 'array', items: string } },
+    ['reason', 'question'],
+  ),
   supplier: tool(
-    'Request an owning component contribution through Direction and end the current response. Link an existing supplier milestone when known.',
-    { owner: string, milestone: string, reason: string, question: string },
+    'Request an owning component contribution through Direction and end the current response. To reuse a known supplier milestone, supply its accepted criterion covering the requested change.',
+    { owner: string, milestone: string, criterion: string, reason: string, question: string },
     ['owner', 'milestone', 'reason'],
   ),
   check: tool(

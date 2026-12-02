@@ -16,9 +16,6 @@ import {
 
 export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
 
-const approvedCorrection =
-  'Read failedCheck.log first. It is the latest observed failure. Preserve the earlier finding and acknowledged edits. Correct an owned defect through this activity. If a required check needs unfinished work from another owner, use request-supplier before returning completed. Link the existing accepted milestone with its actual owner and criteria when it covers that work; already accepted pending work still requires explicit sequencing. Describe distinct new work only when no accepted milestone covers it. Listing foreign failures in summary or answer does not request their contribution. After the supplier result, refresh affected checks; the host preserves the original expectation and required completion verification.';
-
 test('the actual steward correction request explicitly sequences accepted unfinished foreign work', async (t) => {
   const scenario = new ForeignHandoffScenario(t);
   assert.equal((await scenario.run()).kind, 'repair');
@@ -28,12 +25,12 @@ test('the actual steward correction request explicitly sequences accepted unfini
   assert(
     scenario.requests.at(-1)!.request.options.tools.some(({ name }) => name === 'request-supplier'),
   );
-  assert.equal(assignment.correction, approvedCorrection);
-  const guidance = String(assignment.instructions) + String(assignment.repair);
-  assert.match(guidance, /request-supplier before returning completed/);
-  assert.match(guidance, /accepted.*milestone.*owner.*criteria/);
-  assert.match(guidance, /accepted pending work.*explicit sequencing/);
-  assert.match(guidance, /distinct new work.*no accepted milestone/);
+  assert.match(String(assignment.correction), /preserve earlier findings and acknowledged edits/);
+  assert.match(String(assignment.instructions), /Report a failure of a foreign public interface/);
+  assert.match(
+    scenario.requests.at(-1)!.request.input,
+    /needed change to a public contract owned by another\s+component/,
+  );
 });
 
 test('accepted foreign handoff retains the owned checkpoint and consumes the complete supplier result', async (t) => {

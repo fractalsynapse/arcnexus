@@ -1,6 +1,6 @@
 import { parse } from 'yaml';
-import type { Capture } from './catalog.js';
-import { operationID } from './operation.js';
+import type { Activity, Capture } from './catalog.js';
+import { assertOperationCategory, operationID, resolveOperation } from './operation.js';
 import { isReadOnlyOperation } from './tools.js';
 
 /** Resolve the component's research archive under the captured knowledge root. */
@@ -8,17 +8,63 @@ export function researchDirectory(capture: Capture, component: string) {
   return `${capture.project.knowledgeRoot ?? '.arc'}/research/${component}`;
 }
 
-/** Research is selectable only when the component declares a read-only model activity. */
+/** Resolve an explicitly requested read-only model report within its captured component. */
+export function requestedActivity(capture: Capture, component: string, name: string) {
+  const definition = Object.hasOwn(capture.components, component) && capture.components[component];
+  if (!definition) return;
+  if (!(definition.activityFlow?.requested.includes(name) ?? name === 'research')) return;
+  const activity = Object.hasOwn(definition.activities, name) && definition.activities[name];
+  if (!activity || !activity.profile || activity.executor) return;
+  const available = definition.activityFlow
+    ? hasRequestedBindings(capture, component, name, activity)
+    : legacyReadOnlyActivity(capture, activity);
+  return available ? activity : undefined;
+}
+
+/** Preserve the old Research capability for receipts without a declared flow. */
 export function canResearch(capture: Capture, component: string) {
-  const research = capture.components[component]?.activities.research;
-  return (
-    !!research?.profile &&
-    !research.executor &&
-    !!research.operations?.every((binding) => {
-      const operation = capture.operations?.[operationID(binding)];
-      return !!operation && isReadOnlyOperation(operation);
+  return Boolean(requestedActivity(capture, component, 'research'));
+}
+
+/** Read the original report mapping without requiring profile records absent from old receipts. */
+function legacyReadOnlyActivity(capture: Capture, activity: Activity) {
+  return activity.operations?.every((binding) => {
+    const id = operationID(binding);
+    const operation = Object.hasOwn(capture.operations, id) && capture.operations[id];
+    return !!operation && isReadOnlyOperation(operation);
+  });
+}
+
+/** Reject unavailable profiles or actual resolved operations without advertising a partial mapping. */
+function hasRequestedBindings(
+  capture: Capture,
+  component: string,
+  name: string,
+  activity: Activity,
+) {
+  const profile =
+    activity.profile && Object.hasOwn(capture.profiles, activity.profile)
+      ? capture.profiles[activity.profile]
+      : undefined;
+  if (!profile || !activity.purpose?.trim()) return false;
+  if (
+    !Object.hasOwn(capture.roles, activity.role) ||
+    !activity.standards.every((id) => {
+      const standard = Object.hasOwn(capture.standards, id) && capture.standards[id];
+      return standard && capture.source.paths.includes(standard.document);
     })
-  );
+  )
+    return false;
+  try {
+    for (const binding of activity.operations) {
+      const operation = resolveOperation(capture, operationID(binding), component, name);
+      assertOperationCategory(operation, profile);
+      if (!isReadOnlyOperation(operation)) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Derive a compact component index from the summaries committed with the reports. */

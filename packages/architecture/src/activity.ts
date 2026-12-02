@@ -1,15 +1,23 @@
 import { team } from '../../team/src/index.js';
 import type { Capture } from './catalog.js';
-import { canResearch } from './research.js';
+import { requestedActivity } from './research.js';
 
 export interface ActivitySelection {
   component: string;
   activity: string;
 }
 
-/** Use the owning component's documentation activity for protected drafts and confirmation. */
-export function stewardSelection(owner: string): ActivitySelection {
-  return { component: owner, activity: 'documentation' };
+/** Use the first model activity in the owner's captured sequence for protected drafts. */
+export function stewardSelection(owner: string, capture?: Capture): ActivitySelection {
+  const component =
+    capture && Object.hasOwn(capture.components, owner) ? capture.components[owner] : undefined;
+  if (!component?.activityFlow) return { component: owner, activity: 'documentation' };
+  const activity = component.activityFlow.sequence.find((id) => {
+    const entry = component.activities[id];
+    return entry?.profile && !entry.executor;
+  });
+  if (!activity) throw new Error(`No model activity for protected documentation owned by ${owner}`);
+  return { component: owner, activity };
 }
 
 /** Resolve the special actor bindings and ordinary declared activities. */
@@ -31,8 +39,13 @@ export function resolveActivity(capture: Capture, selection: ActivitySelection) 
       `Unknown activity: ${name}; valid activities for ${id}: ${Object.keys(component.activities ?? {}).join(', ')}`,
     );
   }
-  if (name === 'research' && !canResearch(capture, id))
-    throw new Error(`Research activity ${id}/${name} requires a model and mapped read-only tools`);
+  if (
+    (component.activityFlow?.requested.includes(name) ?? name === 'research') &&
+    !requestedActivity(capture, id, name)
+  )
+    throw new Error(
+      `Requested activity ${id}/${name} requires a purpose, model and mapped read-only tools`,
+    );
   const actor = activityActor(capture.project, { component: id, activity: name });
   if (activity.executor === 'host')
     throw new Error(`Activity ${id}/${name} is host-only and has no Codex request`);

@@ -371,17 +371,20 @@ owns:
   - .arc/goals
   - .arc/objectives
   - .arc/research/planner
+activityFlow:
+  sequence: [documentation, testing, implementation, review]
+  requested: [research]
 activities:
   research:
     role: researcher
     profile: gpt-astra
-    instructions:
-      - |
-        Investigate a specific uncertainty in objective formation, goal comparison or exploratory mapping. Read relevant captured project documentation, existing objectives and goals, and the relevant implementation and findings. Distinguish a human's desired outcome from a model's suggested interpretation, and distinguish a durable success measure from an observed test result.
+    purpose: "Investigate a specific uncertainty in objective formation, goal comparison or exploratory mapping."
+    instructions: |-
+      Investigate a specific uncertainty in objective formation, goal comparison or exploratory mapping. Read relevant captured project documentation, existing objectives and goals, and the relevant implementation and findings. Distinguish a human's desired outcome from a model's suggested interpretation, and distinguish a durable success measure from an observed test result.
 
-        Research should identify a useful missing capability, conflict, ambiguity or measure rather than manufacture new goals to keep a round busy. Consider whether multiple existing goals express the same aspiration and whether a proposed goal would remain valid if components were reorganized. Source observations belong in the report, not embedded as results in the goal.
+      Research should identify a useful missing capability, conflict, ambiguity or measure rather than manufacture new goals to keep a round busy. Consider whether multiple existing goals express the same aspiration and whether a proposed goal would remain valid if components were reorganized. Source observations belong in the report, not embedded as results in the goal.
 
-        Return the complete report through the supplied research response. This activity is read-only and does not persist objectives, edit goal files, approve an inventory or assign owners. Respect the available archive and ownership mappings; an unavailable Planner research archive is an architectural mapping gap to report, not permission to write another component's directory. Existing local knowledge may settle the issue without external access.
+      Return the complete report through the supplied research response. This activity is read-only and does not persist objectives, edit goal files, approve an inventory or assign owners. Respect the available archive and ownership mappings; an unavailable Planner research archive is an architectural mapping gap to report, not permission to write another component's directory. Existing local knowledge may settle the issue without external access.
     operations:
       - read-file
       - list-files
@@ -389,13 +392,12 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
-    instructions:
-      - |
-        Document the Planner contract's three modes, their source evidence and the shared delivery lifecycle. Explain the human objective review and independent goal review using examples from explicit fixtures.
+    instructions: |-
+      Document the Planner contract's three modes, their source evidence and the shared delivery lifecycle. Explain the human objective review and independent goal review using examples from explicit fixtures.
 
-        Show the actual objective, goal and Planner response formats. Keep goals independent of ownership and free of results, logs or evidence. Explain priority ordering, relationships, proposed removals and how the next round consumes earlier findings without copying those findings into durable aspirations. Clarification is a dialog with retained full answers, not an automatic substitute for human approval.
+      Show the actual objective, goal and Planner response formats. Keep goals independent of ownership and free of results, logs or evidence. Explain priority ordering, relationships, proposed removals and how the next round consumes earlier findings without copying those findings into durable aspirations. Clarification is a dialog with retained full answers, not an automatic substitute for human approval.
 
-        Document exact proposal/baseline approval and pending-decision resumption, linking Workflow and Coordination for lifecycle mechanics. State the real operation mapping and any unavailable research archive rather than promising an unimplemented path. Use examples from explicit fixtures or clearly labeled proposals; do not quietly create or replace approved project goals while documenting the planner.
+      Document exact proposal/baseline approval and pending-decision resumption, linking Workflow and Coordination for lifecycle mechanics. State the real operation mapping and any unavailable research archive rather than promising an unimplemented path. Use examples from explicit fixtures or clearly labeled proposals; do not quietly create or replace approved project goals while documenting the planner.
     operations:
       - read-file
       - list-files
@@ -404,17 +406,17 @@ activities:
       - checked-edit
       - archive-research
       - request-supplier
+      - escalate
     standards: [agent-operating-protocol]
   testing:
     role: designer
     profile: gpt-sol
-    instructions:
-      - |
-        Test the real Planner service with documentation in different repository layouts and with captured objective and goal fixtures. Exercise exploration without a human objective, explicit objective capture with verbatim original text, clarification and full answer reuse, conflict comparison, priority changes, deletion, no-change and malformed response repair. Assert the actual raw Planner fields instead of a fabricated kind discriminator.
+    instructions: |-
+      Test the real Planner service with documentation in different repository layouts and with captured objective and goal fixtures. Exercise exploration without a human objective, explicit objective capture with verbatim original text, clarification and full answer reuse, conflict comparison, priority changes, deletion, no-change and malformed response repair. Assert the actual raw Planner fields instead of a fabricated kind discriminator.
 
-        Include an exploration regression that fails if an internal refinement description is saved as a human objective. Reopen retained state and confirm a completed assessment is reused only for its actual identity, while a new round still invokes Planner. Use distinct prior and resumed findings so an unchanged generic summary cannot satisfy evidence-consumption assertions.
+      Include an exploration regression that fails if an internal refinement description is saved as a human objective. Reopen retained state and confirm a completed assessment is reused only for its actual identity, while a new round still invokes Planner. Use distinct prior and resumed findings so an unchanged generic summary cannot satisfy evidence-consumption assertions.
 
-        Validate exact proposed bytes, approval baseline, declined or pending decisions and refusal to apply unauthorized objectives. Inspect resulting goals for owner assignments and results masquerading as success measures. A fake Planner.propose proves its consumer, not Planner mode selection or persistence; use the real service for those obligations with an isolated controlled actor. Establish the meaningful red and mapped checks without demanding the later Implementation already pass.
+      Validate exact proposed bytes, approval baseline, declined or pending decisions and refusal to apply unauthorized objectives. Inspect resulting goals for owner assignments and results masquerading as success measures. A fake Planner.propose proves its consumer, not Planner mode selection or persistence; use the real service for those obligations with an isolated controlled actor. Establish the meaningful red and mapped checks without demanding the later Implementation already pass.
     operations:
       - read-file
       - list-files
@@ -428,6 +430,7 @@ activities:
       - repository-types
       - repository-build
       - owner-tests
+      - escalate
     standards: [agent-operating-protocol]
     verification:
       - owner-format
@@ -437,13 +440,12 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
-    instructions:
-      - |
-        Implement objective and goal assessment through the existing Planner public service and Workflow lane. Select exploration when there is no real human objective and objective mode only for the submitted human text. Preserve the original submission, full clarification answers and the exact proposal identity. Do not synthesize an objective from an internal phase prompt merely to reuse a convenient API.
+    instructions: |-
+      Implement objective and goal assessment through the existing Planner public service and Workflow lane. Select exploration when there is no real human objective and objective mode only for the submitted human text. Preserve the original submission, full clarification answers and the exact proposal identity. Do not synthesize an objective from an internal phase prompt merely to reuse a convenient API.
 
-        Parse and validate the actual Planner response, returning exact errors to the same activity. Keep ratings, comparisons, source relationships and changes complete. Goals remain aspirations and success measures without owners or results. Pending or declined objective proposals stay outside the active inventory. Require exact objective authorization and independently verified delivery of guide edits.
+      Parse and validate the actual Planner response, returning exact errors to the same activity. Keep ratings, comparisons, source relationships and changes complete. Goals remain aspirations and success measures without owners or results. Pending or declined objective proposals stay outside the active inventory. Require exact objective authorization and independently verified delivery of guide edits.
 
-        Reuse Coordination for durable position and answers and the existing normal task workflow for implementation/delivery. Correct owned fixtures, mode selection and persistence tests locally, including when earlier Testing is unavailable. Do not add another planner scheduler, approval database or direct protected-write path. If a missing operation or archive root is needed, propose the concrete architecture mapping rather than granting it in prose.
+      Reuse Coordination for durable position and answers and the existing normal task workflow for implementation/delivery. Correct owned fixtures, mode selection and persistence tests locally, including when earlier Testing is unavailable. Do not add another planner scheduler, approval database or direct protected-write path. If a missing operation or archive root is needed, propose the concrete architecture mapping rather than granting it in prose.
     operations:
       - read-file
       - list-files
@@ -457,6 +459,7 @@ activities:
       - repository-types
       - repository-build
       - owner-tests
+      - escalate
     standards: [agent-operating-protocol]
     verification:
       - owner-format
@@ -467,32 +470,31 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
-    instructions:
-      - |
-        Inspect both real mode selection and the resulting approved inventory proposal. Verify that exploration does not create a synthetic human objective, explicit submissions retain their original text, goals stay owner-free and aspirational, and comparison genuinely considers every captured goal. Read the complete proposed content and source relationships rather than accepting a summary alone.
+    instructions: |-
+      Inspect both real mode selection and the resulting approved inventory proposal. Verify that exploration does not create a synthetic human objective, explicit submissions retain their original text, goals stay owner-free and aspirational, and comparison genuinely considers every captured goal. Read the complete proposed content and source relationships rather than accepting a summary alone.
 
-        Review exact approval, baseline, clarification resumption and retained-state tests. A mocked Planner method cannot establish that the real service chose exploration, persisted the right objective identity or resumed the same proposal. Distinct findings, answers and round observations must remain distinguishable; generic repeated No change text does not prove learning.
+      Review exact approval, baseline, clarification resumption and retained-state tests. A mocked Planner method cannot establish that the real service chose exploration, persisted the right objective identity or resumed the same proposal. Distinct findings, answers and round observations must remain distinguishable; generic repeated No change text does not prove learning.
 
-        This self-review cannot approve an inventory or edit goals. Return a concrete local finding to an applicable earlier Planner activity, or escalate genuinely changed human direction. Missing research operation/archive mappings remain explicit gaps until approved. Report what deterministic tests prove and leave actual planning usefulness and continuous live refinement for authorized acceptance after the human reviews this rewrite.
+      This self-review cannot approve an inventory or edit goals. Return a concrete local finding to an applicable earlier Planner activity, or escalate genuinely changed human direction. Missing research operation/archive mappings remain explicit gaps until approved. Report what deterministic tests prove and leave actual planning usefulness and continuous live refinement for authorized acceptance after the human reviews this rewrite.
     operations:
       - read-file
       - list-files
       - ask-question
       - request-research
       - request-supplier
+      - escalate
     standards: [agent-operating-protocol]
   planning:
     role: planner
     profile: gpt-sol
-    instructions:
-      - |
-        Assess the supplied human objective or map the standing inventory as directed by the assigned mode. Read relevant captured documentation, the objective index, complete goal inventory, actual implementation and applicable prior findings. A synthetic internal phase description is not human input and must never be persisted as an objective.
+    instructions: |-
+      Assess the supplied human objective or map the standing inventory as directed by the assigned mode. Read relevant captured documentation, the objective index, complete goal inventory, actual implementation and applicable prior findings. A synthetic internal phase description is not human input and must never be persisted as an objective.
 
-        Compare and rate existing goals against direction and implementation, identifying conflicts, overlap, missing measures and useful omissions. Goals contain aspirations and abstract or concrete success measures, with no component owners, prescribed team, execution results or evidence fields. Preserve the human's original submitted words separately from proposed refinements. Explain the relationship between every proposed objective and its goals, including removals and unresolved ambiguity.
+      Compare and rate existing goals against direction and implementation, identifying conflicts, overlap, missing measures and useful omissions. Goals contain aspirations and abstract or concrete success measures, with no component owners, prescribed team, execution results or evidence fields. Preserve the human's original submitted words separately from proposed refinements. Explain the relationship between every proposed objective and its goals, including removals and unresolved ambiguity.
 
-        Return the exact host-supplied Planner response shape with summary, ratings, comparison, changes, links and sources. Use complete content for proposed files and the defined deletion representation; do not add a guessed kind discriminator. A justified no-change assessment still analyzes the actual inventory. Ask a focused clarification when human intent is needed, retaining the complete answer across restart.
+      Return the exact host-supplied Planner response shape with summary, ratings, comparison, changes, links and sources. Use complete content for proposed files and the defined deletion representation; do not add a guessed kind discriminator. A justified no-change assessment still analyzes the actual inventory. Ask a focused clarification when human intent is needed, retaining the complete answer across restart.
 
-        Return proposals through the host. The host retains the exact objective decision and delivers eligible guide changes through checked edits, independent review and verified staging. When captured sources and retained reports leave a named uncertainty that could change the planning decision, use request-research with the complete question and intended decision, then end the activation. Resume with the complete report as evidence, not approval. Captured-document recommendation discovery remains restricted to its host-supplied read-only tools.
+      Return proposals through the host. The host retains the exact objective decision and delivers eligible guide changes through checked edits, independent review and verified staging. When captured sources and retained reports leave a named uncertainty that could change the planning decision, use request-research with the complete question and intended decision, then end the activation. Resume with the complete report as evidence, not approval. Captured-document recommendation discovery remains restricted to its host-supplied read-only tools.
     operations:
       - read-file
       - list-files
