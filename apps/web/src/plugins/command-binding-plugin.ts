@@ -7,9 +7,8 @@ export type WebCommands = CommandBinding & {
   receiptActions?(receipt: string): {
     answer(key: string, answer: string): Promise<void>;
     cancel(): Promise<void>;
-    retry(): Promise<void>;
+    retry(version?: string): Promise<void>;
   };
-  resumeArchitect?(execution: string, id: string): Promise<void>;
 };
 
 declare module 'cordis' {

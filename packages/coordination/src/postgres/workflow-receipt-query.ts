@@ -1,0 +1,18 @@
+import { pendingStaging, stagingBarriers } from './staging-barrier.js';
+
+export const retainedStagingEffect = `
+  EXISTS (SELECT 1 FROM ${pendingStaging} AS effect
+    WHERE effect.project=workflow_requests.project AND effect.request_id=workflow_requests.id)
+  OR EXISTS (SELECT 1 FROM ${stagingBarriers} AS landing
+    WHERE landing.project=workflow_requests.project AND landing.receipt=workflow_requests.id)`;
+
+export const pendingStagingRetry = `
+  ((logical_task IS NOT NULL OR scoped_claim=id
+      AND arcnexus_coordination.exclusive_publication(request,continuation))
+    AND (outcome->>'resume'='staging' OR outcome->'goals'->-1->'outcome'->>'resume'='staging'))
+  OR (${retainedStagingEffect})`;
+
+export const workflowReceiptColumns = `id,request,revision,runtime,state,execution,gate,outcome,version::text,
+  logical_task IS NOT NULL AS parallel,
+  (state='finished' AND gate IS NULL AND NOT documentation_only
+    AND COALESCE((${pendingStagingRetry}),false)) AS reconcilable`;

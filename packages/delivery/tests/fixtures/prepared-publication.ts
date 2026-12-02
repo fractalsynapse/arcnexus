@@ -21,6 +21,7 @@ import { verify } from '../../../verification/src/index.js';
 import { integrate, resume, type HostedGitDelivery } from '../../src/index.js';
 import { assertExecutedChecks } from './recovery-evidence.js';
 import type { CheckResult } from '../../../execution/src/check.js';
+import { fixtureReceipt, fixtureStagingLease } from './staging-lease.js';
 
 export const answer = '  Preserve the original requirement.\n\nKeep café and trailing spaces.  \n';
 export const continuationQuestion = 'Which newly captured requirement governs this continuation?';
@@ -248,6 +249,7 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
     this.context.mock.method(admitted, 'provider', () => this.provider);
     if (this.withIntegrationLease) {
       this.context.mock.getter(admitted.journal, 'parallelPublication', () => true);
+      this.context.mock.getter(admitted.journal, 'stagingReceipt', () => fixtureReceipt);
       this.context.mock.method(
         admitted.journal,
         'withStagingIntegration',
@@ -464,18 +466,7 @@ export async function prepared(fixture: PreparedRecoveryFixture) {
 
 /** Track guarded merge markers while using the native execution and recovery path. */
 export function withIntegrationLease(fixture: PreparedRecoveryFixture) {
-  let pending = false;
-  let begun = 0;
-  fixture.withIntegrationLease = (run) =>
-    run({
-      pending,
-      async begin() {
-        pending = true;
-        begun++;
-      },
-      async resolved() {
-        pending = false;
-      },
-    });
-  return () => ({ pending, begun });
+  const lease = fixtureStagingLease({ task: () => fixture.tasks.at(-1)!.taskID });
+  fixture.withIntegrationLease = lease.withLease;
+  return lease.state;
 }

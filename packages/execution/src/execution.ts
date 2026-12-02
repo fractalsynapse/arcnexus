@@ -16,6 +16,7 @@ import { candidateDiff, git } from './git.js';
 import {
   goalRound,
   observeGoal,
+  observeStaging,
   recordAdmission,
   stagingCapture,
   requireCapturedGoal,
@@ -34,6 +35,21 @@ import {
   prepareLandedRepair,
   verifyPreparedStaging,
 } from './staging-preparation.js';
+
+/** Reobserve pre-publication approvals even when the Host checkout is already pinned. */
+function verifyContinuation(
+  continuation: TaskInput['continuation'],
+  capture: HostConfig['capture'],
+  pinned: boolean,
+) {
+  if (!continuation) return;
+  const { baseline, reconcileStaging } = continuation;
+  if (
+    capture.source.revision !== baseline ||
+    (pinned && !reconcileStaging && observeStaging(capture).revision !== baseline)
+  )
+    throw new Error('Staging has changed since approval. Start a new Architect run.');
+}
 
 /** Admit a clean project at its verified staging head before creating state. */
 export class Execution {
@@ -110,13 +126,13 @@ export class Execution {
       input.productionObservation ||
       input.scope === 'refine',
     );
+    const refresh = fresh && (parent || !this.coordination.exclusiveReceipt);
     const selected =
-      fresh && (parent || !this.coordination.exclusiveReceipt)
+      refresh && !input.continuation?.reconcileStaging
         ? stagingCapture(this.architecture, capture)
         : capture;
     requireCapturedGoal(selected, input);
-    if (input.continuation && selected.source.revision !== input.continuation.baseline)
-      throw new Error('Staging has changed since approval. Start a new Architect run.');
+    verifyContinuation(input.continuation, selected, !refresh);
     return {
       ...preflight(selected, this.storage, fresh, this.coordination.independentHosted),
       documentationDirectories: input.documentationDirectories,

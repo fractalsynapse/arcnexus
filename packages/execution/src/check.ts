@@ -17,6 +17,8 @@ import type { QualityScope } from '../../foundation/src/index.js';
 export { checkEnvironment } from './check-sandbox.js';
 export { checkMatches } from '../../foundation/src/index.js';
 
+export const confinedExitPolicy = '--json-status-fd';
+
 export interface CheckScope<Activity extends string = string> {
   owner: string;
   activity: Activity;
@@ -57,16 +59,71 @@ export async function check(
     writeFileSync(log, `Not applicable: ${reason}\n`, { mode: 0o600, flag: 'wx' });
     return { ...parameters, status: 'not-applicable', reason, durationMs: 0 };
   }
+  const input = { worktree, common, dependencies, executable, args, cwd, log, signal };
+  const { stdout, ...observed } = await runConfinedCheck(input);
+  const result = { ...parameters, ...observed };
+  return result.diagnostic ? result : qualityObservation(capture, worktree, owner, result, stdout);
+}
+
+type ConfinedCheck = {
+  worktree: string;
+  common: string;
+  dependencies: string;
+  executable: string;
+  args: string[];
+  cwd: string;
+  log: string;
+  signal: AbortSignal;
+};
+
+/** Require an exit from the executed check rather than Bubblewrap's launcher. */
+async function runConfinedCheck(input: ConfinedCheck) {
+  const { worktree, common, dependencies, executable, args, cwd, log, signal } = input;
   const start = performance.now();
   const sandbox = checkMounts(worktree, common, dependencies);
-  const invocation = [...sandbox, '--chdir', cwd, '--', executable, ...args];
-  const { status, stdout } = await execute('/usr/bin/bwrap', invocation, {
+  const invocation = [
+    confinedExitPolicy,
+    '3',
+    ...sandbox,
+    '--chdir',
+    cwd,
+    '--',
+    executable,
+    ...args,
+  ];
+  const { status, stdout, statusPipe } = await execute('/usr/bin/bwrap', invocation, {
     cwd: worktree,
     log,
     signal,
+    captureStatusPipe: true,
   });
-  const result = { ...parameters, status, durationMs: Math.round(performance.now() - start) };
-  return qualityObservation(capture, worktree, owner, result, stdout);
+  const durationMs = Math.round(performance.now() - start);
+  return confirmedCheckExit(status, statusPipe)
+    ? { status, durationMs, stdout }
+    : {
+        status: null,
+        durationMs,
+        stdout,
+        diagnostic: 'Check sandbox ended without a confirmed check exit.',
+      };
+}
+
+/** Bubblewrap omits the terminal exit record when sandbox setup or executable launch fails. */
+function confirmedCheckExit(status: number | null, records = '') {
+  if (status === null) return false;
+  try {
+    const [child, exit, ...other] = records
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+    return (
+      other.length === 0 &&
+      typeof child?.['child-pid'] === 'number' &&
+      exit?.['exit-code'] === status
+    );
+  } catch {
+    return false;
+  }
 }
 
 /** Probe the resolved executable inside the same filesystem and PATH used by operation checks. */

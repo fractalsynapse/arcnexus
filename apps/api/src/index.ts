@@ -3,7 +3,7 @@ import type { Context } from 'cordis';
 import { ZodError } from 'zod';
 import { InvalidDocumentationDirectories } from '../../../packages/architecture/src/index.js';
 import { InvalidObjectiveEdits } from '../../../packages/planner/src/objective-review.js';
-import { ArchitectureResumeUnavailable } from '../../../packages/commands/src/index.js';
+import { WorkflowRetryUnavailable } from '../../../packages/commands/src/index.js';
 import type { Data, DataScope, ResolveDataScope } from '../../../packages/data/src/index.js';
 import { matchPlatform, platformRequest } from './platform-routes.js';
 import { openApi } from './openapi.js';
@@ -34,7 +34,7 @@ function apiError(error: unknown) {
   if (
     error instanceof InvalidDocumentationDirectories ||
     error instanceof InvalidObjectiveEdits ||
-    error instanceof ArchitectureResumeUnavailable
+    error instanceof WorkflowRetryUnavailable
   )
     return problem(422, error.message);
   if (error instanceof URIError || error instanceof SyntaxError || error instanceof ZodError)

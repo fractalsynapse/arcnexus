@@ -86,13 +86,14 @@ export async function gateway(
   return { api: context.api, mcp: client };
 }
 
-export async function commands(project: RoundConsumptionFixture, remote: string) {
+export async function commands(project: RoundConsumptionFixture, remote: string, request?: string) {
   const host = new Context();
   for (const plugin of [teamPlugin, architecturePlugin, agentPlugin]) await host.use(plugin);
   await host.use(
     hostedHostPlugin(project.storage, {
       project: remote,
       worker: 'isolated-host',
+      ...(request && { request, exclusivePublication: true }),
       connectionString: connectionString!,
     }),
   );

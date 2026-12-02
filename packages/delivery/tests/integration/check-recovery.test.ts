@@ -23,6 +23,7 @@ import {
 } from '../../src/index.js';
 import { verificationIdentity, type Candidate } from '../../../verification/src/index.js';
 import { activities, type Plan } from '../../../direction/src/index.js';
+import { fixtureStagingLease } from '../fixtures/staging-lease.js';
 
 export const suite = { owner: 'delivery', level: 'integration', tags: ['regression'] } as const;
 const remote = 'https://github.com/example/check-recovery.git';
@@ -110,17 +111,8 @@ class CheckScenario {
   /** Make a missing or stale acceptance incapable of opening a dispatch marker. */
   private bindLease(journal: HostTask['journal']) {
     this.t.mock.getter(journal, 'parallelPublication', () => true);
-    const fenced: typeof journal.withStagingIntegration = async (integrate) =>
-      integrate({
-        pending: false,
-        begin: async () => {
-          throw new Error('Unexpected dispatch');
-        },
-        resolved: async () => {
-          throw new Error('Unexpected dispatch resolution');
-        },
-      });
-    this.t.mock.method(journal, 'withStagingIntegration', fenced);
+    const lease = fixtureStagingLease({ prohibitDispatch: true });
+    this.t.mock.method(journal, 'withStagingIntegration', lease.withLease);
   }
 
   /** Return an existing PR and make any accidental duplicate or merge observable. */

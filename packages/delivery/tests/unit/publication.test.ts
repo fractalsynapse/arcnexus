@@ -56,6 +56,74 @@ test('DE-5: a closed retained PR is rejected after observation without mutation'
   assert.deepEqual(actions.calls, ['observe PR']);
 });
 
+const repair = {
+  ...accepted,
+  correctionReview: url,
+  correction: { failure: 'fault', landing: 'failed-landing', base: accepted.parent },
+};
+const repairedReview = 'https://github.com/example/target/pull/21';
+
+test('DE-24: a closed review creates one corrective review tied to the original issue and landing', async () => {
+  const actions = replacementReview();
+  assert.equal(await prepareReview(repair, actions), repairedReview);
+  assert.deepEqual(
+    actions.events.find((event) => event.correctiveReviewOpened)?.correctiveReviewOpened,
+    {
+      failure: repair.correction.failure,
+      url: repairedReview,
+    },
+  );
+  assert.equal(
+    await prepareReview(repair, {
+      ...actions,
+      correctiveReview: { opening: true, url: repairedReview },
+    }),
+    repairedReview,
+  );
+  assert.equal(actions.calls.filter((call) => call === 'open corrective review').length, 1);
+});
+
+test('DE-24: uncertain replacement and a closed contributor review cannot open another PR', async () => {
+  const actions = replacementReview();
+  await assert.rejects(
+    prepareReview(repair, { ...actions, correctiveReview: { opening: true } }),
+    /Reconcile the corrective review/,
+  );
+  await assert.rejects(
+    prepareReview({ ...repair, contributor: { pr: url, issue: 'tracking issue' } }, actions),
+    /does not match the retained candidate|retained review must still be open/,
+  );
+  assert(!actions.calls.includes('open corrective review'));
+});
+
+function replacementReview() {
+  const actions = fixture(undefined, accepted.head);
+  const events: Record<string, unknown>[] = [];
+  const provider: FixtureProvider = {
+    ...actions.provider,
+    async boundPublication(uri) {
+      return {
+        url: uri,
+        head: uri === url ? 'prior-head' : accepted.head,
+        target: accepted.target,
+        state: uri === url ? 'closed' : 'open',
+        commit: null,
+      };
+    },
+    async pull(_base, _head, _title, description) {
+      assert(description.includes('#10') && description.includes(url));
+      actions.calls.push('open corrective review');
+      return repairedReview;
+    },
+  };
+  return {
+    ...actions,
+    events,
+    provider,
+    record: (event: Record<string, unknown>) => events.push(event),
+  };
+}
+
 test('successful verification retains earlier check attempts before making a review ready', async () => {
   const actions = fixture(undefined, accepted.head);
   const evidence: GitHubPullObservation = {

@@ -73,6 +73,11 @@ class PostgresStore implements JournalStore {
   }
 
   /** Return the exact opaque owner identity shared by this writer and its children. */
+  get stagingReceipt() {
+    return this.project.request;
+  }
+
+  /** Return the exact opaque owner identity shared by this writer and its children. */
   holder() {
     return this.lease;
   }

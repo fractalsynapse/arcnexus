@@ -296,6 +296,7 @@ class GitEffectFixture {
       '/fixture',
       this.draft,
       new AbortController().signal,
+      { issue: '9', policy: 'required', review: 'review:9' },
     );
   }
 

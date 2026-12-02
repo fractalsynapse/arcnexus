@@ -10,6 +10,7 @@ export type JournalReader = { prepare(sql: string): JournalStatement };
 export interface JournalStore extends JournalReader {
   readonly key: string;
   readonly signal?: AbortSignal;
+  readonly stagingReceipt?: string;
   holder(): string;
   canReclaim(lease: unknown): boolean;
   guard(run?: number): void;

@@ -4,7 +4,7 @@ import { parseArchitectureDecision } from '../../architecture/src/review.js';
 import { z } from 'zod';
 import { dataOperation, type Data, type DataScope } from '../../data/src/index.js';
 import type { WorkflowRequests } from '../../coordination/src/index.js';
-import { architectureResumeOperations } from './hosted-resume.js';
+import { HostedRetry } from './hosted-retry.js';
 import {
   currentWorkflow,
   workflowAnswer,
@@ -35,20 +35,20 @@ async function caller(scope: DataScope, resolve: Resolve) {
 }
 
 function operations(data: Data, requests: WorkflowRequests, resolve: Resolve) {
+  const retry = new HostedRetry(
+    requests,
+    (scope) => caller(scope, resolve),
+    (scope) => data.allows(scope, resource, 'create'),
+  );
   return {
     current: currentOperation(data, requests, resolve),
     create: submitOperation(requests, resolve),
-    ...receiptReads(requests, resolve),
-    retry: retryOperation(data, requests, resolve),
+    ...receiptReads(requests, resolve, retry),
     cancel: dataOperation(workflowSelection, workflowReceipt, async (scope, { id }) =>
       workflowReceipt.parse(await requests.cancel(await caller(scope, resolve), id)),
     ),
     answer: answerOperation(requests, resolve),
-    ...architectureResumeOperations(
-      requests,
-      (scope) => caller(scope, resolve),
-      (scope) => data.allows(scope, resource, 'create'),
-    ),
+    ...retry.operations(),
   };
 }
 
@@ -64,7 +64,7 @@ function currentOperation(data: Data, requests: WorkflowRequests, resolve: Resol
   });
 }
 
-function receiptReads(requests: WorkflowRequests, resolve: Resolve) {
+function receiptReads(requests: WorkflowRequests, resolve: Resolve, retry: HostedRetry) {
   return {
     list: dataOperation(z.strictObject({}), workflowReceipts, async (scope) =>
       workflowReceipts.parse({ entries: await requests.list(await caller(scope, resolve)) }),
@@ -72,26 +72,19 @@ function receiptReads(requests: WorkflowRequests, resolve: Resolve) {
     'run-lanes': dataOperation(z.strictObject({}), workflowRunLanes, async (scope) => ({
       entries: await requests.runLanes(await caller(scope, resolve)),
     })),
-    read: dataOperation(workflowSelection, workflowReceipt, async (scope, { id }) =>
-      workflowReceipt.parse(await requests.read(await caller(scope, resolve), id)),
-    ),
+    read: dataOperation(workflowSelection, workflowReceipt, async (scope, { id }) => {
+      const binding = await caller(scope, resolve);
+      return retry.present(scope, binding, await requests.read(binding, id));
+    }),
     execution: dataOperation(
       z.strictObject({ execution: z.string().min(1) }),
       workflowReceipt,
-      async (scope, { execution }) =>
-        workflowReceipt.parse(
-          await requests.readExecution(await caller(scope, resolve), execution),
-        ),
+      async (scope, { execution }) => {
+        const binding = await caller(scope, resolve);
+        return retry.present(scope, binding, await requests.readExecution(binding, execution));
+      },
     ),
   };
-}
-
-function retryOperation(data: Data, requests: WorkflowRequests, resolve: Resolve) {
-  return dataOperation(workflowSelection, workflowReceipt, async (scope, { id }) => {
-    if (!(await data.allows(scope, resource, 'create')))
-      throw new Error('Data operation not authorized');
-    return workflowReceipt.parse(await requests.retryIntegration(await caller(scope, resolve), id));
-  });
 }
 
 function answerOperation(requests: WorkflowRequests, resolve: Resolve) {

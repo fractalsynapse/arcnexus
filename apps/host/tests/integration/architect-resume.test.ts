@@ -45,28 +45,56 @@ test(
 );
 
 test(
-  'the Host rejects a queued resume if staging moves after the gateway admits it',
+  'Retry resumes the authoritative Architect receipt and ignores a duplicate admission',
+  { skip: !connectionString },
+  async (t) => {
+    const { database, remote, revision } = await fixture(t);
+    const requests = new WorkflowRequests(database);
+    const owner = { remote, revision, worker: 'isolated-host' };
+    const source = await failedArchitecture(requests, owner);
+    const { api } = await gateway(t, requests, remote, revision);
+    const call = commandClient(api);
+    const path = '/' + source.id;
+    const receipt = workflowReceipt.parse(await (await call(path)).json());
+    assert.equal(receipt.retryable, true);
+    const stale = await call(path + '/retry', 'POST', { version: '0' });
+    assert.equal(stale.status, 422);
+    assert.equal((await call('/' + randomUUID() + '/retry', 'POST')).status, 409);
+    const retry = await call(path + '/retry', 'POST', { version: receipt.version });
+    assert.equal(retry.status, 202);
+    const queued = workflowReceipt.parse(await retry.json());
+    assert.equal(queued.id, source.id);
+    assert.equal(queued.execution, source.execution);
+    assert.equal(queued.state, 'queued');
+    const duplicate = await call(path + '/retry', 'POST', { version: receipt.version });
+    assert.equal(duplicate.status, 202);
+    assert.equal(workflowReceipt.parse(await duplicate.json()).version, queued.version);
+  },
+);
+
+test(
+  'a protected Host rechecks the approval baseline after exact Retry is queued',
   { skip: !connectionString },
   async (t) => {
     const { database, project, remote, revision } = await fixture(t);
     const requests = new WorkflowRequests(database);
-    const owner = { remote, revision, directory: project.root, worker: 'isolated-host' };
-    const source = await failedArchitecture(requests, owner);
+    const worker = { remote, revision, directory: project.root, worker: 'isolated-host' };
+    const source = await failedArchitecture(requests, worker, true);
+    const owner = { ...worker, request: source.id };
     const { api } = await gateway(t, requests, remote, revision);
     const call = commandClient(api);
-    const id = randomUUID();
-    const path = '/architect/' + source.execution + '/resume';
-    assert.equal((await call(path, 'POST', { id })).status, 202);
+    assert.equal((await call('/' + source.id + '/retry', 'POST')).status, 202);
     project.git('commit', '--allow-empty', '-m', 'Advance fixture staging');
+    project.git('checkout', '--detach', revision);
     assert.ok(
       await runHostedRequest(
         requests,
-        await commands(project, remote),
+        await commands(project, remote, source.id),
         owner,
         new AbortController().signal,
       ),
     );
-    const receipt = workflowReceipt.parse(await (await call('/' + id)).json());
+    const receipt = workflowReceipt.parse(await (await call('/' + source.id)).json());
     assert.equal(receipt.execution, source.execution);
     assert.match(JSON.stringify(receipt.outcome), /Staging has changed since approval/);
     assert.equal(receipt.gate, null);
@@ -76,30 +104,51 @@ test(
 async function failedArchitecture(
   requests: WorkflowRequests,
   owner: { remote: string; revision: string; worker: string },
+  pinned = false,
 ) {
   const id = randomUUID();
   const request = { command: 'architecture_update', feedback: 'Preserve the exact instruction.' };
   const caller = { remote: owner.remote, principal: 'isolated-operator' };
   await requests.submit(caller, id, request, owner.revision);
-  await requests.claim(owner);
+  const receiver = pinned ? { ...owner, request: id } : owner;
+  assert.ok(await requests.claim(receiver));
+  const { journal, proposal } = recordFailedProposal(owner, id, request.feedback, pinned);
+  journal.finish({ kind: 'failed', reason: 'Host failed after approval' });
+  journal.close();
+  await requests.bind(receiver, id, journal.taskID);
+  await requests.settle(receiver, id, { kind: 'failed' });
+  return { id, execution: journal.taskID, request, proposal };
+}
+
+function recordFailedProposal(
+  owner: { remote: string; revision: string; worker: string },
+  id: string,
+  goal: string,
+  pinned: boolean,
+) {
   const coordination = hostedProjectCoordination({
     project: owner.remote,
     worker: owner.worker,
+    ...(pinned && { request: id, exclusivePublication: true }),
     connectionString: connectionString!,
   });
-  const journal = coordination.admit(owner.remote, 'Approved architecture fixture');
-  assert.ok('record' in journal);
+  const journal = pinned
+    ? coordination.admit(
+        owner.remote,
+        goal,
+        true,
+        JSON.stringify([id, 'architecture:update']),
+        true,
+      )
+    : coordination.admit(owner.remote, 'Approved architecture fixture');
+  assert.ok(journal && 'record' in journal);
   const proposal = 'approved-batch';
   journal.record({ architectureExecution: { revision: owner.revision } });
   journal.record({
     architectureDecision: { id: proposal, action: 'approve', baseline: owner.revision },
   });
   journal.record({ architectureDelivery: proposal });
-  journal.finish({ kind: 'failed', reason: 'Host failed after approval' });
-  journal.close();
-  await requests.bind(owner, id, journal.taskID);
-  await requests.settle(owner, id, { kind: 'failed' });
-  return { id, execution: journal.taskID, request, proposal };
+  return { journal, proposal };
 }
 
 async function verifyArchitectureRetry(
@@ -116,15 +165,16 @@ async function verifyArchitectureRetry(
     arguments: { execution: source.execution, id },
   });
   const receipt = workflowReceipt.parse(queued.structuredContent);
+  assert.equal(receipt.id, source.id);
   assert.equal(receipt.execution, source.execution);
   assert.equal(receipt.state, 'queued');
   assert.deepEqual(receipt.request, source.request);
   assert.equal(receipt.gate, null);
   assert.equal((await call(path, 'POST', { id })).status, 202);
-  assert.equal((await call(path, 'POST', { id: randomUUID() })).status, 422);
+  assert.equal((await call(path, 'POST', { id: randomUUID() })).status, 202);
   const retained = await requests.claim(owner);
-  assert.equal(retained?.id, id);
+  assert.equal(retained?.id, source.id);
   assert.equal(retained?.continuation?.proposal, source.proposal);
   assert.equal(retained?.continuation?.baseline, owner.revision);
-  assert.equal((await (await call('/' + source.id)).json()).outcome.kind, 'failed');
+  assert.equal((await (await call('/' + source.id)).json()).state, 'running');
 }

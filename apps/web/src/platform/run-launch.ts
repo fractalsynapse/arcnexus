@@ -88,11 +88,8 @@ function TaskOutcome({ value, remote }: ExecutionOutcomeProps<RecordedOutcome>) 
 function TaskControls() {
   const { receipt, exact, execution } = useExecution();
   const { pending, error, perform } = useCommandAction();
-  if (!receipt || !exact) return null;
-  const stopped = receipt.state === 'finished';
-  if (stopped && !receipt.reconcilable) return null;
+  if (!receipt || !exact || receipt.state === 'finished') return null;
   const child = execution && receipt.execution !== execution;
-  const label = stopped ? 'Retry' : child ? 'Stop goal round' : 'Stop task';
   return h(
     'div',
     null,
@@ -100,10 +97,9 @@ function TaskControls() {
       Button,
       {
         disabled: pending,
-        onClick: () =>
-          void perform(stopped ? exact.retry : exact.cancel, 'Unable to update this task.'),
+        onClick: () => void perform(exact.cancel, 'Unable to stop this task.'),
       },
-      label,
+      child ? 'Stop goal round' : 'Stop task',
     ),
     error && h('p', { role: 'alert' }, error),
   );

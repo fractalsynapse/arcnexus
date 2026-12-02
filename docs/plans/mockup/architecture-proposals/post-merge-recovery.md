@@ -2,10 +2,10 @@
 
 Proposed under [#788](https://github.com/fractalsynapse/arcnexus/issues/788).
 Run 267 passed independent review, then held publication before staging moved.
-The [exact amendment](post-merge-recovery.patch) is based on staging commit
-`69c94c47d09bbb3f2027b8ed06b3f0ded01abbb1`. Its SHA-256 approval ID begins with
-`44951221`. Apply the amendment and update the contract registry after the
-architect approves those exact bytes.
+The architect approved the [exact amendment](post-merge-recovery.patch)
+`44951221` on December 1, 2026 against staging
+`69c94c47d09bbb3f2027b8ed06b3f0ded01abbb1`. The contract registry records
+approval and the superseded digests.
 
 ## Project policy
 

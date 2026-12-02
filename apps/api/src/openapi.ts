@@ -60,10 +60,11 @@ function projectOperation(route: Route, definition: Definition) {
 }
 
 function workflowRejection({ resource, operation }: Route) {
-  if (resource !== 'workflow-requests' || !['answer', 'resume'].includes(operation)) return {};
+  if (resource !== 'workflow-requests' || !['answer', 'resume', 'retry'].includes(operation))
+    return {};
   const description =
-    operation === 'resume'
-      ? 'The failed delivery cannot resume. The response explains the next action.'
+    operation !== 'answer'
+      ? 'The retained receipt cannot resume. The response explains the next action.'
       : 'Objective Markdown is invalid. The review remains open.';
   const schema = { type: 'object', required: ['error'], properties: { error: string } };
   return { 422: { description, content: { 'application/json': { schema } } } };

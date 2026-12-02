@@ -2,34 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Context } from 'cordis';
 import type { GitPublication, GitPublicationDraft } from '../../../collaboration/src/index.js';
-import { gitDeliveryPlugin, type GitPublicationJournal } from '../../src/index.js';
+import { gitDeliveryPlugin } from '../../src/index.js';
 import { accepted } from '../fixtures/publication-calls.js';
+import { fixtureStagingLease } from '../fixtures/staging-lease.js';
 
 export const suite = { owner: 'delivery', level: 'unit', tags: ['regression'] } as const;
-
-type IntegrationAction = GitPublicationJournal['withStagingIntegration'];
-
-/** Track the durable merge marker across releases and reopened holders. */
-function integrationFixture(calls: string[]) {
-  let pending = false;
-  const withLease: IntegrationAction = async (run) => {
-    calls.push('acquire staging integration');
-    return run({
-      pending,
-      async begin() {
-        assert(!pending);
-        pending = true;
-        calls.push('begin exact merge');
-      },
-      async resolved() {
-        assert(pending);
-        pending = false;
-        calls.push('resolve exact merge');
-      },
-    });
-  };
-  return { withLease, isPending: () => pending };
-}
 
 test('DE-22: reconcile the retained Git landing after a lost response without another dispatch', async () => {
   const fixture = await GitDeliveryFixture.create();
@@ -53,7 +30,7 @@ test('DE-22: reconcile the retained Git landing after a lost response without an
 /** Keep one modeled journal across Delivery calls without mounting any forge service. */
 class GitDeliveryFixture {
   readonly events: unknown[] = [];
-  readonly integration = integrationFixture([]);
+  readonly integration = fixtureStagingLease();
   readonly context = new Context();
   dispatched = 0;
   visible = false;
@@ -101,6 +78,7 @@ class GitDeliveryFixture {
       '/fixture',
       this.intent,
       new AbortController().signal,
+      { issue: '17', policy: 'required', review: 'review:17' },
     );
   }
 }

@@ -5,4 +5,5 @@ export interface ArchitectureContinuation {
   proposal: string;
   afterRun: number;
   scopeReceipt?: string | null;
+  reconcileStaging?: true;
 }

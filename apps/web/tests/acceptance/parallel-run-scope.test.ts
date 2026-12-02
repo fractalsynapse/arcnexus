@@ -59,7 +59,7 @@ test('Run exposes Retry and posts it only for the displayed resumable receipt', 
   await receiptRoutes(page, {
     ...left,
     state: 'finished',
-    reconcilable: true,
+    retryable: true,
     outcome: { kind: 'blocked', reason: 'Staging checks need reconciliation' },
   });
   await page.route('**/retry', (route) =>
@@ -76,4 +76,5 @@ test('Run exposes Retry and posts it only for the displayed resumable receipt', 
   const retried = (await response).request();
   assert.equal(retried.method(), 'POST');
   assert.equal(new URL(retried.url()).pathname.split('/').at(-2), left.id);
+  assert.deepEqual(retried.postDataJSON(), { version: left.version });
 });
