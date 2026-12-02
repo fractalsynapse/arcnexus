@@ -43,9 +43,13 @@ export async function prepareStagingRecovery(
   const recovery = task.config.stagingRecovery!;
   if (issue !== recovery.publication.issue)
     throw new Error('Staging recovery requires the original work issue');
-  const history = task.observations<{ baseRevision?: string; stagingRecovery?: StagingRecovery }>();
+  const history = task.observations<RecoveryObservation>();
   const last = history.findLast(({ baseRevision }) => baseRevision)?.baseRevision;
-  if (last && last !== recovery.prior.revision && last === task.capture.source.revision)
+  if (
+    last &&
+    last !== recovery.prior.revision &&
+    recordedPreparation(task, recovery, history, last)
+  )
     return task.setupWorkspace(issue, signal);
   await observeRecoveryHead(task, recovery, signal);
   if (last !== recovery.prior.revision)
@@ -55,6 +59,28 @@ export async function prepareStagingRecovery(
   task.capture = task.config.capture = architecture.capture(task.capture.source.root, last);
   await task.setupWorkspace(issue, signal);
   await refreshStagingRecovery(task, architecture, signal);
+}
+
+interface RecoveryObservation {
+  baseRevision?: string;
+  stagingRecovery?: StagingRecovery;
+  stagingPreparation?: { expected: string; revision: string };
+}
+
+/** Reuse a secured base or the exact later transition restored by ordinary staging preparation. */
+function recordedPreparation(
+  task: HostTask,
+  recovery: StagingRecovery,
+  history: readonly RecoveryObservation[],
+  last: string,
+) {
+  if (!history.some((event) => isDeepStrictEqual(event.stagingRecovery, recovery))) return false;
+  const current = task.capture.source.revision;
+  if (last === current) return true;
+  const prepared = history.findLast(
+    ({ stagingPreparation }) => stagingPreparation,
+  )?.stagingPreparation;
+  return prepared?.expected === last && prepared.revision === current;
 }
 
 /** Rebase again after scoped repair, while the exact approved staging head remains current. */
