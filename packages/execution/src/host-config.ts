@@ -1,3 +1,4 @@
+import type { Context } from 'cordis';
 import { accessSync, constants, existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
@@ -28,7 +29,9 @@ export interface HostConfig {
   runtime?: RuntimeImage;
   github?: GitHubCredential;
   workCheckpoint?: WorkCheckpointPublisher;
-  collaboration?: Pick<CollaborationServices, 'workRepository' | 'reviewProvider'>;
+  collaboration?: Pick<CollaborationServices, 'workRepository' | 'reviewProvider'> & {
+    records?: Context['collaborationRecords'];
+  };
 }
 
 /** Refuse dirty or unverified source and executable settings before writing a lane row. */

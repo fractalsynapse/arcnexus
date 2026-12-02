@@ -35,7 +35,6 @@ export function fixture(pull?: PublishedPull, remoteBranch?: string) {
     calls,
     provider,
     worktree: '/fixture/worktree',
-    goal: 'Deliver the goal',
     validateLocal: () => calls.push('validate'),
     record() {},
   };
@@ -44,13 +43,24 @@ export function fixture(pull?: PublishedPull, remoteBranch?: string) {
 /** Select each production port explicitly while testing the same modeled upstream. */
 export function prepareReview(
   publication: Publication,
-  actions: Omit<Parameters<typeof prepare>[1], 'repository' | 'review' | 'checks'> & {
+  actions: Omit<Parameters<typeof prepare>[1], 'repository' | 'review' | 'checks' | 'describe'> & {
     provider: FixtureProvider;
   },
 ) {
   const { provider, ...options } = actions;
   return prepare(publication, {
     ...options,
+    describe: () => ({
+      title: 'Deliver the goal',
+      record: {
+        key: 'review',
+        kind: 'review',
+        event: 'acceptance',
+        template: 'fixture',
+        fields: {},
+        text: ['Part of #' + publication.issue, publication.correctionReview].join('\n'),
+      },
+    }),
     repository: provider,
     review: provider,
     checks: { verifyCandidate: provider.verify },

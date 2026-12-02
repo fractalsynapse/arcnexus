@@ -5,7 +5,7 @@ import type { TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse, stringify } from 'yaml';
 import { Agent } from '../../../agent/src/index.js';
-import { GitHub } from '../../../collaboration/src/index.js';
+import { GitHub, type RenderedRecord } from '../../../collaboration/src/index.js';
 import { textDigest } from '../../../foundation/src/index.js';
 import { Coordination } from '../../../coordination/src/index.js';
 import { activities, track, type Plan, type Rejection } from '../../../direction/src/index.js';
@@ -47,6 +47,8 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
   readonly provider = new GitHub('https://github.com/example/round-consumption.git', signal);
   readonly reviews: unknown[] = [];
   issues = 0;
+  issueBody?: string;
+  readonly progressComments: RenderedRecord[] = [];
   plans = 0;
   private head?: string;
   private interrupted = false;
@@ -350,9 +352,13 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
     const mock = this.context.mock;
     mock.method(this.provider, 'publication', async () => undefined);
     mock.method(this.provider, 'findIssue', async () => undefined);
-    mock.method(this.provider, 'issue', async () => {
+    mock.method(this.provider, 'issue', async (body: string) => {
+      this.issueBody = body;
       this.issues += 1;
       return '7';
+    });
+    mock.method(this.provider, 'workComment', async (_issue: string, record: RenderedRecord) => {
+      this.progressComments.push(record);
     });
     mock.method(this.provider, 'verifyIssue', async (issue: string) => assert.equal(issue, '7'));
     mock.method(this.provider, 'remoteHead', async (branch: string) =>

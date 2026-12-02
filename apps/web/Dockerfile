@@ -7,6 +7,7 @@ RUN npm ci --include=dev
 COPY tsconfig.json ./
 COPY apps ./apps
 COPY packages ./packages
+COPY .github ./.github
 RUN npm run build
 
 FROM node-base

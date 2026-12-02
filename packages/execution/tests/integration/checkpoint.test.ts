@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { test } from 'node:test';
+import { git } from '../../src/git.js';
 import { RecoveryScenario } from '../fixtures/checkpoint.js';
 
 export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
@@ -29,6 +30,17 @@ test('retry confirms a lost checkpoint push, reconstructs the worktree and resum
   assert.equal(dirname(scenario.artifacts[0]!), dirname(scenario.artifacts[1]!));
   assert.notEqual(scenario.artifacts[0], scenario.artifacts[1]);
   scenario.checkCleanup();
+});
+
+test('a checked checkpoint explains its actual changes and preserves the message after Retry', async (t) => {
+  const scenario = new RecoveryScenario(t);
+  assert.equal((await scenario.run()).kind, 'failed');
+  const head = scenario.remote.head!;
+  const saved = git(scenario.root, 'show', '-s', '--format=%B', head);
+  assert.match(saved, /first\.txt/);
+  assert.match(saved, /#7/);
+  assert.equal((await scenario.run()).kind, 'merged');
+  assert.equal(git(scenario.root, 'show', '-s', '--format=%B', head), saved);
 });
 
 test('single-file tool checkpoints survive a refused write and interrupted push', async (t) => {

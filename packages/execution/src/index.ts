@@ -1,3 +1,4 @@
+import { publishTaskProgress } from './task-records.js';
 import {
   appendFileSync,
   existsSync,
@@ -25,11 +26,7 @@ import type { HostConfig } from './host-config.js';
 import { runCheck } from './run-check.js';
 import { pendingStewardCheck, type StewardScope } from './steward-check.js';
 import type { CheckScope } from './check.js';
-import {
-  cleanCandidate,
-  ownerReviewObservations,
-  type OwnerObservation,
-} from './review-observations.js';
+import { cleanCandidate, ownerReviewObservations } from './review-observations.js';
 import { Execution } from './execution.js';
 import {
   Clarifications,
@@ -51,12 +48,6 @@ export { applicationStorage } from './host-config.js';
 export { InvalidCodexResponse } from './codex.js';
 export { checkMatches } from './check.js';
 export { retainedEvidence } from './context-evidence.js';
-declare module 'cordis' {
-  interface Context {
-    execution: Execution;
-  }
-}
-
 /** Carry the admitted authority and one worktree through the workflow. */
 export class HostTask implements TaskSession {
   ask?: TaskSession['ask'];
@@ -151,6 +142,11 @@ export class HostTask implements TaskSession {
   /** Record Workflow observations through Coordination. */
   record(event: TaskEvent) {
     this.note(event);
+  }
+
+  /** Reconcile retained provider documentation independently of the workflow outcome. */
+  documentProgress(outcome: TaskOutcome, signal: AbortSignal) {
+    return publishTaskProgress(this, signal, outcome);
   }
 
   /** Read journaled Workflow checkpoints, including previously published activities. */
@@ -430,9 +426,12 @@ export class HostTask implements TaskSession {
   }
 
   /** Bind exact owner observations to the clean checkpoint when the edit history permits it. */
-  ownerReviewChecks(): OwnerObservation[] {
-    const events = this.observations<Parameters<typeof ownerReviewObservations>[0][number]>();
-    return ownerReviewObservations(events, cleanCandidate(this), this.capture.operations);
+  ownerReviewChecks() {
+    return ownerReviewObservations(
+      this.observations(),
+      cleanCandidate(this),
+      this.capture.operations,
+    );
   }
 
   /** Read reusable research observations from the same project journal. */
@@ -498,3 +497,4 @@ export { approveStewardBatch } from './steward-approval.js';
 export { activityVerificationIDs, requireActivityVerification } from './steward-check.js';
 export * from './app-server.js';
 export { landedCheckAuthority, stagingAuthority, verifyLandedChecks } from './landed-checks.js';
+export * from './task-records.js';

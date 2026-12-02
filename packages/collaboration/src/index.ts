@@ -1,3 +1,4 @@
+import type { RenderedRecord } from './records.js';
 import { execFile } from 'node:child_process';
 import {
   checksSatisfyPolicy,
@@ -19,7 +20,6 @@ import {
   type ContributorPush,
 } from './contributor-pull.js';
 import { managedRepository } from './managed-checkout.js';
-import { GitHubIssueCreationFailure } from './issue-failure.js';
 import {
   confirmationChanged,
   failedSuiteDiagnostic,
@@ -56,6 +56,8 @@ export {
 
 import {
   documentVerifiedReview,
+  documentWorkComment,
+  documentWorkIssue,
   githubReviewDocumentation,
   type ReviewClosureJournal,
   type VerifiedReview,
@@ -100,24 +102,7 @@ export class GitHub {
 
   /** Create the issue that identifies this admitted task. */
   async issue(goal: string, taskID: string, goalID: string, subject = goal) {
-    const marker = `<!-- arcnexus-goal:${goalID} -->
-<!-- arcnexus-task:${taskID} -->`;
-    const url = await this.command([
-      'issue',
-      'create',
-      '--title',
-      title(subject),
-      '--body',
-      `${goal}
-
-${marker}`,
-    ]).catch((cause: unknown) => {
-      this.signal.throwIfAborted();
-      throw new GitHubIssueCreationFailure(cause);
-    });
-    const issue = /\/issues\/(\d+)$/.exec(url)?.[1];
-    if (!issue) throw new Error('GitHub did not return an issue number');
-    return issue;
+    return documentWorkIssue(goal, taskID, goalID, subject, this.signal, this.command.bind(this));
   }
 
   /** Correlate an uncertain issue creation through the exact hosted task marker. */
@@ -143,6 +128,19 @@ ${marker}`,
     );
     if (String(observed.number) !== issue || observed.pull_request)
       throw new Error(`GitHub issue #${issue} could not be verified`);
+  }
+
+  /** Reconcile a progress comment through its exact durable identity. */
+  async workComment(issue: string, record: RenderedRecord, original?: RenderedRecord<'review'>) {
+    const id = issue.startsWith('https:') ? String(pullNumber(issue, this.repository)) : issue;
+    return documentWorkComment(
+      this.repository,
+      id,
+      record,
+      this.pages.bind(this),
+      this.command.bind(this),
+      original,
+    );
   }
 
   /** Create one staging PR after the checked candidate has been pushed. */
@@ -486,3 +484,5 @@ export { githubGitEnvironment } from './git-transport.js';
 export * from './provider-services.js';
 export * from './repository-identity.js';
 export * from './work-refs.js';
+
+export * from './records.js';

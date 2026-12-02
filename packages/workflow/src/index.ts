@@ -153,15 +153,20 @@ export class Workflow {
     } catch (error) {
       outcome = interruptedRun(error, active, session?.evidence);
     }
-    return this.complete(session, outcome);
+    return this.complete(session, outcome, active);
   }
 
   /** Release one admitted session only after its cleanup and terminal observation are recorded. */
-  private complete(session: TaskSession | undefined, outcome: TaskOutcome) {
+  private async complete(
+    session: TaskSession | undefined,
+    outcome: TaskOutcome,
+    signal: AbortSignal,
+  ) {
     try {
       if (session?.signal?.aborted)
         return interruptedRun(session.signal.reason, session.signal, session.evidence);
       outcome = this.finalize(session, outcome);
+      await session?.documentProgress?.(outcome, signal);
       session?.finish(outcome);
       return outcome;
     } finally {

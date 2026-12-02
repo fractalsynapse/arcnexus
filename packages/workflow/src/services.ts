@@ -129,6 +129,7 @@ export interface TaskSession {
   readonly evidence?: readonly string[];
   record(event: TaskEvent): void;
   finish(outcome: TaskOutcome): void;
+  documentProgress?(outcome: TaskOutcome, signal: AbortSignal): Promise<void>;
   close(): void;
   cleanup?(): void;
   history?(): readonly TaskEvent[];
@@ -185,7 +186,13 @@ export function interruptedRun(error: unknown, signal: AbortSignal, evidence?: r
 }
 
 export type ActivityOutcome =
-  | { kind: 'completed'; evidence: readonly string[]; answer?: string; summary?: string }
+  | {
+      kind: 'completed';
+      evidence: readonly string[];
+      answer?: string;
+      summary?: string;
+      commitMessage?: { subject: string; body: string };
+    }
   | {
       kind: 'repair';
       activity: PlanActivity;

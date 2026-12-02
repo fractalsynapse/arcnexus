@@ -1,3 +1,4 @@
+import { checkpointRecord } from './task-records.js';
 import { taskRepository, taskReview } from './repository.js';
 import { AgentActivityHold } from '../../agent/src/index.js';
 import type { PublishedPull } from '../../collaboration/src/index.js';
@@ -81,18 +82,9 @@ export async function recoverPrepared(task: HostTask, signal: AbortSignal) {
     prior?.revision === revision && prior.preview?.parent === parent
       ? prior.preview.tree
       : mergeCheckpoint(task, before, parent, revision);
-  const head = git(
-    root,
-    'commit-tree',
-    tree,
-    '-p',
-    parent,
-    '-p',
-    revision,
-    '-m',
-    `chore: reconcile prepared checkpoint with staging (#${task.issue})`,
-  );
-  task.note({ checkpoint: { head, parent, previous: parent }, baseRevision: revision });
+  const record = checkpointRecord(task, root, parent, tree, undefined, revision);
+  const head = git(root, 'commit-tree', tree, '-p', parent, '-p', revision, '-m', record.text);
+  task.note({ checkpoint: { head, parent, previous: parent, record }, baseRevision: revision });
 }
 
 /** Require an already secured branch and the exact observed staging head before preparing recovery. */

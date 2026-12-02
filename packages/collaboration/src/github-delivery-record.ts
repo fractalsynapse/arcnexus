@@ -1,3 +1,6 @@
+import { title } from './github-transport.js';
+import { GitHubIssueCreationFailure } from './issue-failure.js';
+import { collaborationRecordText, type RenderedRecord } from './records.js';
 import { publishedPull, type PublishedPull } from './github-pull.js';
 import { z } from 'zod';
 
@@ -6,6 +9,7 @@ export interface VerifiedReview {
   source: string;
   target: string;
   landing: string;
+  record?: RenderedRecord<'comment'>;
 }
 
 export type ReviewClosureState = { requestedAfter?: string } | 'settled';
@@ -28,6 +32,58 @@ interface ReviewTransport {
   pages<T>(endpoint: string, selection: string, decode: (items: unknown[]) => T): Promise<T>;
   command(args: string[]): Promise<string>;
   app(): { id: number; actor: string };
+}
+
+/** Publish the admitted issue text and keep the stable recovery markers out of its title. */
+export async function documentWorkIssue(
+  goal: string,
+  taskID: string,
+  goalID: string,
+  subject: string,
+  signal: AbortSignal,
+  command: ReviewTransport['command'],
+) {
+  const marker = `<!-- arcnexus-goal:${goalID} -->
+<!-- arcnexus-task:${taskID} -->`;
+  const url = await command([
+    'issue',
+    'create',
+    '--title',
+    title(subject),
+    '--body',
+    `${goal}
+
+${marker}`,
+  ]).catch((cause: unknown) => {
+    signal.throwIfAborted();
+    throw new GitHubIssueCreationFailure(cause);
+  });
+  const issue = /\/issues\/(\d+)$/.exec(url)?.[1];
+  if (!issue) throw new Error('GitHub did not return an issue number');
+  return issue;
+}
+
+/** Resolve a previously authored progress comment before retrying the write. */
+export async function documentWorkComment(
+  repository: string,
+  issue: string,
+  record: RenderedRecord,
+  pages: ReviewTransport['pages'],
+  command: ReviewTransport['command'],
+  original?: RenderedRecord<'review'>,
+) {
+  if (!/^\d+$/.test(issue)) throw new Error('Invalid GitHub work record');
+  const endpoint = `repos/${repository}/issues/${issue}/comments`;
+  const body = collaborationRecordText(record);
+  if (original) {
+    const prior = await command(['api', `repos/${repository}/pulls/${issue}`, '--jq', '.body']);
+    if (prior === collaborationRecordText(original)) return;
+  }
+  const observed = await pages(endpoint, '.[]|{body}', (items) =>
+    items.some((item) => (item as { body?: string }).body === body),
+  );
+  if (!observed)
+    await command(['api', endpoint, '--method', 'POST', '--raw-field', 'body=' + body]);
 }
 
 /** Bind GitHub-specific comments and state history at the provider boundary. */
@@ -83,7 +139,9 @@ export async function documentVerifiedReview(
 ) {
   const marker = `<!-- arcnexus-verified-staging:${review.landing} -->`;
   const url = `https://github.com/${repository}/commit/${review.landing}`;
-  const body = `Verified on staging at [${review.landing.slice(0, 8)}](${url}).\n\n${marker}`;
+  const description =
+    review.record?.text ?? `Verified on staging at [${review.landing.slice(0, 8)}](${url}).`;
+  const body = description + '\n\n' + marker;
   if (!(await provider.commented(body))) await provider.comment(body);
   const current = await provider.observe();
   if (closure.state() === 'settled') return current;

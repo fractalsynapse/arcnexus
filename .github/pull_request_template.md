@@ -1,24 +1,31 @@
-<!-- Title: <type>: <concrete change> (#issue). Target staging for development. -->
+<!-- Use a conventional title and target staging for development. -->
 
 ## Summary
 
-<!-- Lead with the problem and resulting behavior. -->
+<!-- arcnexus-slot:summary -->
+<!-- Lead with the original intent and the resulting behavior. -->
 
-## Changes
+## Changes by component
 
-<!-- Explain the final implementation, affected contracts, and material limitations. -->
+<!-- arcnexus-slot:changes -->
+<!-- Explain meaningful changes, accountable components, and confirmed commits. -->
+
+## Acceptance and independent review
+
+<!-- arcnexus-slot:criteria -->
+<!-- Relate the independent verdict and its evidence to the accepted criteria. -->
 
 ## Verification
 
-<!-- State the exact revision and observed results. Distinguish local tests,
-build/static checks, CI, native enforcement, real-agent simulation, and live
-integration where applicable. Name skipped or unavailable checks honestly. -->
+<!-- arcnexus-slot:verification -->
+<!-- State the evaluated revision and observed checks. Mark outstanding evidence pending. -->
 
 ## Related issue
 
-<!-- Use Part of #N for staging work. Reserve Closes #N for the human-controlled
-release PR to main after the issue's acceptance criteria are satisfied. -->
+<!-- arcnexus-slot:work -->
+<!-- Use Part of #N for staging. Use closure references on human-controlled release PRs. -->
 
 ## Risks and remaining work
 
-<!-- Describe unresolved risks, compatibility changes, and explicitly deferred work. -->
+<!-- arcnexus-slot:risks -->
+<!-- Describe known limitations and any deferred work. -->

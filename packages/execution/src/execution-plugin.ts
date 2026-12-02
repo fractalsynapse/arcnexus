@@ -4,6 +4,12 @@ import type { GitHubCredential, WorkCheckpointPublisher } from '../../collaborat
 import { applicationStorage } from './host-config.js';
 import { Execution } from './execution.js';
 
+declare module 'cordis' {
+  interface Context {
+    execution: Execution;
+  }
+}
+
 /** Give every Host service the same trusted storage root. */
 export function executionPluginFor(
   storage?: string,
@@ -27,9 +33,7 @@ export function executionPluginFor(
           github,
           binding ? context.codexHarness : undefined,
           workCheckpoint,
-          bindCollaboration
-            ? { workRepository: context.workRepository, reviewProvider: context.reviewProvider }
-            : undefined,
+          bindCollaboration ? collaborationBinding(context) : undefined,
         ),
       );
     },
@@ -40,9 +44,14 @@ function executionDependencies(binding?: 'app-server', bindCollaboration = false
   return [
     'architecture',
     'coordination',
-    ...(bindCollaboration ? ['workRepository', 'reviewProvider'] : []),
+    ...(bindCollaboration ? ['workRepository', 'reviewProvider', 'collaborationRecords'] : []),
     ...(binding ? ['codexHarness'] : []),
   ];
 }
 
 export const executionPlugin = executionPluginFor();
+
+function collaborationBinding(context: Context) {
+  const { workRepository, reviewProvider, collaborationRecords: records } = context;
+  return { workRepository, reviewProvider, records };
+}

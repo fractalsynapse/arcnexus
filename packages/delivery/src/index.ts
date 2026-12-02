@@ -1,3 +1,4 @@
+import { DeliveryRecords, gitDraft } from './collaboration-records.js';
 import type { Context } from 'cordis';
 import {
   boundContributor,
@@ -6,6 +7,7 @@ import {
   taskRepository,
   taskReview,
   taskCollaborationScope,
+  taskRecords,
 } from '../../execution/src/index.js';
 import type { Candidate, Verdict } from '../../verification/src/index.js';
 import type { TaskObserver, TaskOutcome, TaskSession } from '../../workflow/src/index.js';
@@ -22,7 +24,6 @@ import {
   githubChecksProvider,
   bareRepositoryPath,
   nativeChecksProvider,
-  type GitPublicationDraft,
   type GitPublicationResult,
   type GitStagingDispatch,
   type ReviewClosureState,
@@ -262,7 +263,7 @@ async function deliver(
     const commit = await publisher.git.land(
       task.journal,
       task.capture.source.root,
-      gitDraft(task, publication),
+      gitDraft(task, publication, true),
       signal,
       checks.proof(pr),
       (intent, active) =>
@@ -326,19 +327,6 @@ function stagingChecks(
   );
 }
 
-function gitDraft(task: HostTask, publication: Publication): GitPublicationDraft {
-  const { target, parent, head, candidate, branch, contributor } = publication;
-  const { remote } = task.config.capture.source;
-  return {
-    remote,
-    target,
-    expectedTarget: parent,
-    reviewedSource: head,
-    tree: candidate,
-    ...(contributor && { contributor: { remote, branch } }),
-  };
-}
-
 async function finishGitPublication(
   task: HostTask,
   publication: Publication,
@@ -371,10 +359,12 @@ async function recordVerifiedReview(
   publisher: HostedGitDelivery,
 ) {
   try {
+    const record = new DeliveryRecords(task, publication).delivered(commit);
     const review = await publicationReview(task, signal, publisher).documentPublication(
-      { url: pr, source: publication.head, target: publication.target, landing: commit },
+      { url: pr, source: publication.head, target: publication.target, landing: commit, record },
       reviewClosure(task, pr, commit),
     );
+    taskRecords(task).written(record);
     task.note({ gitReviewDocumented: { review, commit } });
   } catch (cause) {
     signal.throwIfAborted();
@@ -422,13 +412,15 @@ function checkedReview(
   publisher: HostedGitDelivery,
 ) {
   const git = taskRepository(task, signal);
+  const records = new DeliveryRecords(task, publication);
   return prepareReview(publication, {
     repository: git,
     review: publicationReview(task, signal, publisher),
     checks: publicationChecks(task, signal, publisher),
     worktree: task.capture.source.root,
-    goal: task.goal,
-    title: task.trackingTitle,
+    describe: () => records.review(),
+    update: (record) => records.reviewUpdate(record),
+    written: (record) => taskRecords(task).written(record),
     validateLocal: () =>
       task.validatePublication(
         publication.branch,

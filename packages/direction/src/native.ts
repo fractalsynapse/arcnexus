@@ -1,3 +1,4 @@
+import { taskRecords, workRecord } from '../../execution/src/index.js';
 import type { Agent } from '../../agent/src/index.js';
 import {
   GitHubIssueCreationFailure,
@@ -311,6 +312,7 @@ export async function track(
   binding?: (remote: string, signal: AbortSignal) => WorkTracker,
 ): Promise<string> {
   const task = hostTask(session);
+  taskRecords(task).admit();
   const contributor = await prepareContributor(task, signal);
   if (contributor) return contributor;
   const tracker = taskWorkTracker(task, signal, binding);
@@ -334,12 +336,13 @@ async function trackWork(
   }
   if (uncertainIssueCreation(recorded, taskID))
     throw new Error('The work tracker has yet to confirm whether the issue was created.');
+  const record = workRecord(task, taskID);
   task.note({ issueIntent: taskID });
-  const subject = task.guide ? 'Update project architecture' : task.trackingTitle;
   const created = await tracker
-    .open(task.goal, taskID, goalID, subject)
+    .open(record.text, taskID, goalID, record.fields.summary!)
     .catch((error: unknown) => recordIssueCreationFailure(task, error));
   task.note({ issue: created.id, workRecord: created });
+  taskRecords(task).written(record);
   return created.id;
 }
 

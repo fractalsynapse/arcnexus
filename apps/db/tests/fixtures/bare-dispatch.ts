@@ -80,12 +80,18 @@ export class BareDispatch {
       expectedTarget: this.base,
       reviewedSource: this.head,
       tree: this.tree,
+      message:
+        'fix: publish reviewed contributor message\n\nPurpose\nRetain the reviewed message.txt change.',
       contributor: { remote: this.remote, branch: 'contributor' },
     };
     const landing = await this.context.gitRepository.prepare(this.root, draft, this.signal);
     const args = { receipt, worker, run: journal.run, publication: { ...draft, landing } };
     this.accept(journal, args.publication);
     await this.apply(journal, args);
+    assert.equal(
+      this.git('--git-dir=' + this.upstream, 'show', '-s', '--format=%B', landing),
+      draft.message,
+    );
     assert.equal(await this.remoteHead('main'), this.base);
   }
 

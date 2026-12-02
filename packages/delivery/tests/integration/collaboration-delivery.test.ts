@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { PreparedRecoveryFixture, prepared } from '../fixtures/prepared-publication.js';
+import { PublicationProvider } from '../fixtures/publication-provider.js';
+
+export const suite = {
+  owner: 'delivery',
+  level: 'integration',
+  tags: ['native', 'regression'],
+} as const;
+
+test(
+  'a resumed delivery publishes templated records alongside real checked and staging commits',
+  { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' },
+  async (t) => {
+    const fixture = new PreparedRecoveryFixture(t);
+    const provider = new PublicationProvider(fixture, t);
+    const original = await prepared(fixture);
+    const result = await fixture.run();
+    assert(result.kind === 'merged', JSON.stringify(result));
+    assert(fixture.tasks.every((task) => task.taskID === original.task));
+    assert.equal(fixture.issues, 1);
+    assert.equal(provider.opened, 1);
+    const proof = publishedRecords(fixture, provider, original.checkpoint, result.commit);
+    assert.match(proof.issue!, /## Scope and accountable components/);
+    assert.match(proof.issue!, /Preserve checked bytes and exact answers/);
+    assert.match(proof.checkpoint, /checked\.txt/);
+    assert(proof.progress.some((text) => text.includes(original.checkpoint)));
+    assert.equal(
+      new Set(fixture.progressComments.map(({ key }) => key)).size,
+      proof.progress.length,
+    );
+    assert.match(proof.review!, /## Acceptance and independent review/);
+    assert.match(proof.review!, /Independent review accepted/);
+    assert.match(proof.stagingCommit, /Changes[\s\S]*checked\.txt/);
+    assert.match(proof.verification!, /## Verified on staging/);
+    assert(proof.verification!.includes(result.commit));
+    assert.match(proof.resume, /collaboration:[\s\S]*Preserve checked bytes and exact answers/);
+    assert(proof.resume.includes('checkpoint: ' + original.checkpoint));
+    t.diagnostic(JSON.stringify({ collaborationProof: proof }));
+  },
+);
+
+function publishedRecords(
+  fixture: PreparedRecoveryFixture,
+  provider: PublicationProvider,
+  original: string,
+  landed: string,
+) {
+  const request = fixture.tasks
+    .at(-1)!
+    .evidence.findLast((path) => path.endsWith('native-request.json'));
+  assert(request);
+  return {
+    issue: fixture.issueBody,
+    progress: fixture.progressComments.map(({ text }) => text),
+    checkpoint: fixture.git('show', '-s', '--format=%B', original),
+    review: provider.reviewBody,
+    stagingCommit: fixture.git('show', '-s', '--format=%B', landed),
+    verification: provider.deliveredBody,
+    resume: (JSON.parse(readFileSync(request, 'utf8')) as { input: string }).input,
+  };
+}
