@@ -11,6 +11,7 @@ export const gitPublication = z.strictObject({
   reviewedSource: gitObjectId,
   tree: gitObjectId,
   landing: gitObjectId,
+  message: z.string().min(1).optional(),
   contributor: z.strictObject({ remote: repositoryUrl, branch: z.string().min(1) }).optional(),
 });
 

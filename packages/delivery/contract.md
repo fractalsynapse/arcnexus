@@ -87,6 +87,26 @@ must pass its own required staging checks before the barrier is released and
 the originating delivery is complete. Every continuation preserves the
 identity and observations of the earlier landing.
 
+### Reviewed delivery records
+
+Use the admitted Collaboration review template for the final candidate's issue
+link, original intent, confirmed changes by owner, criteria and evidence,
+applicable independent verdict, known risks and deferred work. Label configured
+checks still outstanding as pending. Refresh changed facts on the same
+ArcNexus-authored record when the candidate is repaired or check state changes.
+For an imported review, publish a templated ArcNexus update on the original
+record. Apply this documentation behavior to a Git-only review record as well.
+
+Before obtaining write authority, render and retain a specific staging landing
+commit message using the admitted commit template, confirmed contributing
+commits and the applicable review. Use independently suggested wording when
+it matches those facts. Bind the message to the already defined landing object
+identity, tree and parent. A resumed dispatch uses the retained landing
+object. After the applicable post-landing checks, add the templated delivery
+update with the exact landed commit, check outcome and any follow-up. A
+publication result and a pending record update remain separate. Human authority
+for production publication remains unchanged.
+
 ## Acceptance scenarios
 
 | ID | Observation |
@@ -111,6 +131,7 @@ identity and observations of the earlier landing.
 | DE-22 | A write for the wrong repository, ref, source authority, tree or parent is refused. A lost acknowledgment retains the prepared commit identity and never triggers a blind second publication. |
 | DE-23 | A failed GitHub comment or close is retried independently after verified delivery. The recorded outcome retains the verified landing, real provider state and any still-pending documentation follow-up. |
 | DE-24 | A failed check on a confirmed staging landing blocks unrelated publication for that target. The same task receives the failed check and repairs it through reviewed conditional publication. After an interruption, retry reconciles the existing landing without another Git write and clears the barrier only after applicable checks pass. |
+| DE-26 | The review record explains the exact accepted candidate and status of its checks. Staging receives a descriptive commit with the reviewed tree and exact parent. A restarted dispatch keeps that commit identity and a repeated update records the landing only once. |
 
 ## Deferred
 

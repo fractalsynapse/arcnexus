@@ -1,3 +1,6 @@
+import { title } from './github-transport.js';
+import { GitHubIssueCreationFailure } from './issue-failure.js';
+import { collaborationRecordText, type RenderedRecord } from './records.js';
 import { publishedPull, type PublishedPull } from './github-pull.js';
 import { z } from 'zod';
 
@@ -6,6 +9,7 @@ export interface VerifiedReview {
   source: string;
   target: string;
   landing: string;
+  record?: RenderedRecord<'comment'>;
 }
 
 export type ReviewClosureState = { requestedAfter?: string } | 'settled';
@@ -30,6 +34,73 @@ interface ReviewTransport {
   app(): { id: number; actor: string };
 }
 
+interface RecordAuthor {
+  actor: string;
+  app?: number;
+}
+
+const authoredRecordFields = '{body,app:.performed_via_github_app.id,actor:.user.login}';
+
+/** Publish the admitted issue text and keep the stable recovery markers out of its title. */
+export async function documentWorkIssue(
+  goal: string,
+  taskID: string,
+  goalID: string,
+  subject: string,
+  signal: AbortSignal,
+  command: ReviewTransport['command'],
+) {
+  const marker = `<!-- arcnexus-goal:${goalID} -->
+<!-- arcnexus-task:${taskID} -->`;
+  const url = await command([
+    'issue',
+    'create',
+    '--title',
+    title(subject),
+    '--body',
+    `${goal}
+
+${marker}`,
+  ]).catch((cause: unknown) => {
+    signal.throwIfAborted();
+    throw new GitHubIssueCreationFailure(cause);
+  });
+  const issue = /\/issues\/(\d+)$/.exec(url)?.[1];
+  if (!issue) throw new Error('GitHub did not return an issue number');
+  return issue;
+}
+
+/** Resolve a previously authored progress comment before retrying the write. */
+export async function documentWorkComment(
+  repository: string,
+  issue: string,
+  record: RenderedRecord,
+  pages: ReviewTransport['pages'],
+  command: ReviewTransport['command'],
+  author: () => Promise<RecordAuthor>,
+  original?: RenderedRecord<'review'>,
+) {
+  if (!/^\d+$/.test(issue)) throw new Error('Invalid GitHub work record');
+  const identity = await author();
+  const endpoint = `repos/${repository}/issues/${issue}/comments`;
+  const body = collaborationRecordText(record);
+  if (original) {
+    const prior = await command([
+      'api',
+      `repos/${repository}/pulls/${issue}`,
+      '--jq',
+      authoredRecordFields,
+    ]);
+    if (hasAuthoredRecord([JSON.parse(prior)], collaborationRecordText(original), identity, 'pull'))
+      return;
+  }
+  const observed = await pages(endpoint, '.[]|' + authoredRecordFields, (items) =>
+    hasAuthoredRecord(items, body, identity),
+  );
+  if (!observed)
+    await command(['api', endpoint, '--method', 'POST', '--raw-field', 'body=' + body]);
+}
+
 /** Bind GitHub-specific comments and state history at the provider boundary. */
 export function githubReviewDocumentation(
   repository: string,
@@ -41,8 +112,8 @@ export function githubReviewDocumentation(
   return {
     observe: io.observe,
     commented: (body) =>
-      io.pages(comments, '.[]|{body,app:.performed_via_github_app.id}', (items) =>
-        hasVerifiedReviewComment(items, body, io.app().id),
+      io.pages(comments, '.[]|' + authoredRecordFields, (items) =>
+        hasVerifiedReviewComment(items, body, io.app()),
       ),
     lastClose: () =>
       io.pages(
@@ -83,7 +154,9 @@ export async function documentVerifiedReview(
 ) {
   const marker = `<!-- arcnexus-verified-staging:${review.landing} -->`;
   const url = `https://github.com/${repository}/commit/${review.landing}`;
-  const body = `Verified on staging at [${review.landing.slice(0, 8)}](${url}).\n\n${marker}`;
+  const description =
+    review.record?.text ?? `Verified on staging at [${review.landing.slice(0, 8)}](${url}).`;
+  const body = description + '\n\n' + marker;
   if (!(await provider.commented(body))) await provider.comment(body);
   const current = await provider.observe();
   if (closure.state() === 'settled') return current;
@@ -142,17 +215,34 @@ function changed(current: PublishedPull, review: VerifiedReview) {
   return current.head !== review.source || current.target !== review.target;
 }
 
-const commentSchema = z.object({ body: z.string().nullish(), app: z.int().nullish() });
+const commentSchema = z.object({
+  body: z.string().nullish(),
+  app: z.int().nullish(),
+  actor: z.string().nullish(),
+});
 const closeEvent = z.object({
   id: z.string().regex(/^\d+$/),
   actor: z.object({ login: z.string(), type: z.string() }).nullable(),
 });
 
 /** A matching user comment does not satisfy the App's documentation receipt. */
-export function hasVerifiedReviewComment(items: unknown[], body: string, app: number) {
+export function hasVerifiedReviewComment(
+  items: unknown[],
+  body: string,
+  app: ReturnType<ReviewTransport['app']>,
+) {
+  return hasAuthoredRecord(items, body, { app: app.id, actor: app.actor });
+}
+
+/** A pull response can omit installation metadata, but always identifies its author. */
+function hasAuthoredRecord(items: unknown[], body: string, author: RecordAuthor, source?: 'pull') {
   return items.some((item) => {
     const comment = commentSchema.parse(item);
-    return comment.app === app && comment.body === body;
+    return (
+      comment.body === body &&
+      comment.actor === author.actor &&
+      ((comment.app ?? undefined) === author.app || (source === 'pull' && comment.app == null))
+    );
   });
 }
 

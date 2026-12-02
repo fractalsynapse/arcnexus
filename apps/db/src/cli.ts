@@ -5,6 +5,7 @@ import { configureRuntimeRoles } from './runtime-roles.js';
 import { databaseSetupPlugin, verifyPlatformDatabase } from './index.js';
 
 import { databaseArchives } from './archive.js';
+import { adoptPlanRuntimeCommand } from './plan-runtime-command.js';
 
 const [command, project, storage] = process.argv.slice(2);
 if (command === 'backup' || command === 'restore') {
@@ -23,15 +24,12 @@ async function projectDatabase() {
       await configureRuntimeRoles(database);
       console.log('Database migrations verified');
     } else if (project && storage && process.argv.length === 5) {
-      const { source } = new Architecture().capture(project);
       console.log(
-        JSON.stringify(
-          await projectCommand(context.databaseSetup, command, storage, source.remote),
-        ),
+        JSON.stringify(await projectCommand(context.databaseSetup, command, project, storage)),
       );
     } else
       throw new Error(
-        'Use migrate, rehearse-import <project> <storage>, or cutover <project> <storage>',
+        'Use migrate, rehearse-import <project> <storage>, cutover <project> <storage>, or adopt-plan-runtime <checkout> <approval.json>',
       );
   } finally {
     await database.end();
@@ -60,9 +58,11 @@ async function archiveCommand(command: 'backup' | 'restore', location?: string, 
 async function projectCommand(
   setup: Context['databaseSetup'],
   command: string | undefined,
+  project: string,
   storage: string,
-  remote: string,
 ) {
+  if (command === 'adopt-plan-runtime') return adoptPlanRuntimeCommand(setup, project, storage);
+  const { remote } = new Architecture().capture(project).source;
   if (command === 'rehearse-import') return setup.rehearseImport(storage, remote);
   if (command === 'cutover' && process.env.ARC_ISOLATED_REVIEW === '1')
     return setup.cutover(storage, remote);

@@ -1,3 +1,4 @@
+import { commitWording } from '../../collaboration/src/index.js';
 import type { ActivityOutcome } from '../../workflow/src/index.js';
 import { InvalidAgentResponse } from '../../agent/src/index.js';
 import type { StewardCheckFailure } from '../../direction/src/index.js';
@@ -13,6 +14,7 @@ export type StewardResult =
       archiveResearch?: string[];
       answer?: string;
       summary?: string;
+      commitMessage?: { subject: string; body: string };
     }
   | Exclude<ActivityOutcome, { kind: 'completed' }>;
 
@@ -57,8 +59,10 @@ function completedReply(
   correction: StewardCheckFailure | undefined,
   hostChecks: readonly string[],
 ): StewardResult {
+  const wording = commitWording.safeParse(value.commitMessage);
   return {
     kind: 'completed',
+    ...(wording.success && { commitMessage: wording.data }),
     edits: edits(value.edits),
     checks: checks(value.checks, allowed, correction, hostChecks),
     ...archiveSelection(value.archiveResearch),

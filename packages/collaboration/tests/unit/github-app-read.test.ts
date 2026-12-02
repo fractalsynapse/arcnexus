@@ -2,10 +2,13 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync, verify } from 'node:crypto';
 import test from 'node:test';
 import {
+  collaborationRecordText,
   githubAppPublication,
   githubAppReadToken,
   githubAppContentsWriteToken,
+  type RenderedRecord,
 } from '../../src/index.js';
+import { ProviderResults } from '../fixtures/provider-results.js';
 
 export const suite = {
   owner: 'collaboration',
@@ -16,6 +19,14 @@ export const suite = {
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const key = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
 const remote = 'https://github.com/example/private-fixture.git';
+const progress: RenderedRecord<'comment'> = {
+  kind: 'comment',
+  key: 'retained identity',
+  event: 'verified',
+  template: 'captured',
+  fields: {},
+  text: 'Verification passed.',
+};
 
 test('a GitHub App resolves the exact repository installation and mints a Contents read token', async () => {
   const requests: string[] = [];
@@ -48,6 +59,46 @@ test('publication credentials stay scoped to the Host repository', async () => {
   assert.equal(await token(remote), 'publication-fixture');
   await assert.rejects(token('https://github.com/example/other.git'), /another repository/);
 });
+
+test('a bound App ignores a human copy and reconciles its own comment after a lost acknowledgment', async (t) => {
+  const app = 123;
+  const body = collaborationRecordText(progress);
+  const entries = [
+    { body, app: null, actor: 'human' },
+    { body, app, actor: 'human' },
+    { body, app: 789, actor: 'arc-fixture[bot]' },
+  ];
+  const { provider } = new ProviderResults(
+    t,
+    (args) => {
+      assert.equal(args[1], 'repos/example/private-fixture/issues/1/comments');
+      if (!args.includes('POST')) return JSON.stringify(entries);
+      entries.push({ body: args.at(-1)!.slice('body='.length), app, actor: 'arc-fixture[bot]' });
+      throw new Error('Lost acknowledgment');
+    },
+    remote,
+    fixturePublication(app),
+  );
+  await assert.rejects(provider.workComment('1', progress), /Lost acknowledgment/);
+  await provider.workComment('1', progress);
+  assert.equal(
+    entries.filter((entry) => entry.app === app && entry.actor === 'arc-fixture[bot]').length,
+    1,
+  );
+});
+
+/** Supply a real installation binding while keeping provider I/O local to the fixture. */
+function fixturePublication(app: number) {
+  return githubAppPublication(remote, {
+    appId: String(app),
+    privateKey: key,
+    async request(_url, init) {
+      return init?.method === 'GET'
+        ? Response.json({ id: 456, app_id: app, app_slug: 'arc-fixture' })
+        : Response.json({ token: 'publication-fixture' });
+    },
+  });
+}
 
 test('the staging publisher requests only Contents write for its exact repository', async () => {
   const token = await githubAppContentsWriteToken(remote, {

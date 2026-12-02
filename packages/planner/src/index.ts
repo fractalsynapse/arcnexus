@@ -3,9 +3,11 @@ import { activities, type Plan, type Rejection } from '../../direction/src/index
 import {
   Clarifications,
   editFingerprint,
+  fileChange,
   hostTask,
   requireActivityVerification,
   reconcileCheckpoint,
+  recordWorkBrief,
   saveCheckpoint,
   type CheckedEdit,
   verifiedGoalRun,
@@ -16,6 +18,7 @@ import { splitMarkdown } from '../../foundation/src/markdown-document.js';
 import { readGoal } from './inventory.js';
 import { guideDirectory, guideIndex, guideRecord, withGuideID } from './guide-index.js';
 import type { GuideDraft } from './guide-draft.js';
+import { guideDraftBrief, guideDraftOutcome } from './draft-outcome.js';
 import { ObjectiveRecommendations } from './objective-recommendation.js';
 import { generatePlannerResponse, validatePlannerResponse } from './model-response.js';
 import { objectiveChangeMessages, type ObjectiveDraft } from './objective-review.js';
@@ -24,6 +27,7 @@ import { decodeProposal, type Proposal } from './proposal.js';
 import {
   objectivePath,
   objectiveRecord,
+  planningBrief,
   reportProposal,
   showPatch,
   textDigest,
@@ -76,8 +80,8 @@ export class Planner {
     signal: AbortSignal,
   ) {
     const task = hostTask(session);
-    const { source } = task.capture;
-    if (source.revision !== draft.revision) throw new Error('The selected guide revision is stale');
+    if (task.capture.source.revision !== draft.revision)
+      throw new Error('The selected guide revision is stale');
     const kind = draft.kind ?? 'goals';
     const existing = guideIndex(task.capture, kind).get(draft.id);
     if (!existing) throw new Error('The selected guide is unavailable');
@@ -85,19 +89,14 @@ export class Planner {
     validateDraft(task, path, draft);
     if (before === draft.content) return planned(task, 'The guide is unchanged.', []);
     signal.throwIfAborted();
-    const edits = [{ path, before, content: draft.content }];
-    const report = task.store('guide-draft.diff', showPatch(edits));
-    if (kind === 'objectives') {
-      const authorization = {
-        id: draft.id,
-        revision: draft.revision,
-        ...toCheckedEdit(edits[0]!),
-        report,
-      };
-      task.note({ objectiveDraftAuthorization: authorization });
-    }
+    const edit = { path, before, content: draft.content };
+    const edits = [edit];
+    const patch = showPatch(edits);
+    const report = task.store('guide-draft.diff', patch);
+    if (kind === 'objectives') recordObjectiveDraft(task, draft, edit, report);
+    recordWorkBrief(task, guideDraftBrief(kind, path, before));
     progress({ phase: 'planning', message: 'Guide draft prepared for review', evidence: [report] });
-    return retainEdits(task, edits, report);
+    return retainEdits(task, edits, report, guideDraftOutcome(kind, draft.content, patch));
   }
 
   /** Report a mapping, or use the shared task lane to deliver its approved records. */
@@ -152,7 +151,8 @@ export class Planner {
         previous?.get(path) === content ? [] : [{ path, before, content }],
       ),
     );
-    return retainEdits(task, edits, report);
+    if (edits.length) recordWorkBrief(task, planningBrief(proposal, approved));
+    return retainEdits(task, edits, report, proposal.summary);
   }
 
   /** Apply exactly the journaled edits, skipping files already recovered from checkpoints. */
@@ -234,6 +234,18 @@ export class Planner {
   }
 }
 
+/** Bind the recorded human authorization to the exact saved objective preimage and bytes. */
+function recordObjectiveDraft(task: HostTask, draft: GuideDraft, edit: GoalPatch, report: string) {
+  task.note({
+    objectiveDraftAuthorization: {
+      id: draft.id,
+      revision: draft.revision,
+      ...toCheckedEdit(edit),
+      report,
+    },
+  });
+}
+
 /** Publish the source assessment even when there are no new objectives. */
 function recordRecommendations(
   task: HostTask,
@@ -312,11 +324,11 @@ async function reviewObjective(
 }
 
 /** Keep one exact edit receipt for review, checkpointing and delivery. */
-function retainEdits(task: HostTask, edits: GoalPatch[], report: string) {
+function retainEdits(task: HostTask, edits: GoalPatch[], report: string, summary?: string) {
   if (!edits.length)
     return planned(task, 'Goal mapping completed with no inventory changes.', [report]);
   task.note({ plannerEdits: { edits: edits.map(toCheckedEdit), report } satisfies RetainedEdits });
-  return deliveryPlan(task, edits, report);
+  return deliveryPlan(task, edits, report, summary);
 }
 
 /** Derive complete Planner activity input once so dialogue resumes at the same position. */
@@ -399,24 +411,46 @@ function planned(task: TaskSession, summary: string, evidence: readonly string[]
 }
 
 /** Route the exact Planner bytes through the ordinary documented milestone and independent review. */
-function deliveryPlan(task: TaskSession, edits: readonly GoalPatch[], report: string): Plan {
+function deliveryPlan(
+  task: TaskSession,
+  edits: readonly GoalPatch[],
+  report: string,
+  summary?: string,
+): Plan {
   const id = 'exact-planner-records';
   const paths = edits.map((edit) => edit.path).join(', ');
+  const changes = guideChanges(task, edits);
+  const objectives = guideDirectory(task.capture, 'objectives') + '/';
+  const objective = changes.find(({ path }) => path.startsWith(objectives));
+  const primary = objective ?? changes[0]!;
   const focus = {
-    purpose: 'Preserve scoped Planner records from the captured project',
-    objectives: [task.goal],
+    purpose: primary.description,
+    objectives: summary ? [summary] : changes.map(({ description }) => description),
     constraints: [
-      'Review exact journaled guide bytes and retain human authorization for objectives',
+      objective
+        ? 'Review exact journaled guide bytes and retain human authorization for objectives'
+        : 'Review exact journaled goal bytes',
     ],
   };
   const criteria = [
     {
       id,
-      description: `The exact guide changes are reflected in ${paths}; compare with ${report} and any retained objective decision.`,
+      description: `Compare the exact changes to ${paths} with ${report}${objective ? ' and any retained objective decision' : ''}.`,
     },
   ];
   const steps = guideDeliverySteps(id);
   return { focus, milestones: [{ id, owner: selection.component, criteria, steps }] };
+}
+
+function guideChanges(task: TaskSession, edits: readonly GoalPatch[]) {
+  return edits.map(({ path, before, content }) =>
+    fileChange(
+      path,
+      content === null ? 'D' : before === null ? 'A' : 'M',
+      content ?? before ?? undefined,
+      task.capture.project.knowledgeRoot,
+    ),
+  );
 }
 
 /** Use the ordinary checked-edit and release activities for Markdown-only delivery. */

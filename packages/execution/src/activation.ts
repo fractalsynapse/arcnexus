@@ -1,3 +1,4 @@
+import { collaborationResumeContext } from './task-records.js';
 import { rmSync } from 'node:fs';
 import type { Agent } from '../../agent/src/index.js';
 import type {
@@ -106,7 +107,15 @@ function invocationContext(task: HostTask, current: ActivityData, observed?: num
     worktree: task.worktree ?? task.capture.source.root,
   };
   const retained = completedRoundContext(task, context.assignment);
-  context.assignment = retained.assignment;
+  const collaboration = collaborationResumeContext(task);
+  context.assignment = collaboration
+    ? {
+        ...(typeof retained.assignment === 'object' && retained.assignment
+          ? retained.assignment
+          : { instructions: retained.assignment }),
+        collaboration,
+      }
+    : retained.assignment;
   context.evidence = [...new Set([...(context.evidence ?? []), ...retained.evidence])];
   if (observed !== undefined)
     context.evidence = [

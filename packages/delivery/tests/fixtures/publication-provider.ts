@@ -15,6 +15,8 @@ export class PublicationProvider {
   pull?: PublishedPull;
   head?: string;
   opened = 0;
+  reviewBody?: string;
+  deliveredBody?: string;
   merged = 0;
   lose?: 'push' | 'open' | 'merge';
   unavailable = false;
@@ -29,6 +31,7 @@ export class PublicationProvider {
   ) {
     this.observe();
     this.effects();
+    this.documents();
     withIntegrationLease(fixture);
     fixture.hostedPublication = this.bind();
   }
@@ -96,7 +99,6 @@ export class PublicationProvider {
       verify: async () => {},
     }));
     mock.method(this.fixture.provider, 'retainRevision', async () => {});
-    mock.method(this.fixture.provider, 'documentPublication', async () => this.pull!);
   }
 
   /** Prove exact landed identity in the fixture staging ref independently of PR state. */
@@ -139,20 +141,38 @@ export class PublicationProvider {
         this.lost('push');
       },
     );
-    mock.method(this.fixture.provider, 'pull', async (target: string, branch: string) => {
-      this.calls.push('open ' + branch);
-      assert.equal(this.pull, undefined, 'A second PR would abandon retained publication');
-      this.opened++;
-      this.pull = {
-        url: 'https://github.com/example/round-consumption/pull/17',
-        target,
-        head: this.head!,
-        state: 'open',
-        commit: null,
-      };
-      this.lost('open');
-      return this.pull.url;
-    });
+  }
+
+  /** Capture the text at the same isolated boundary used by GitHub. */
+  private documents() {
+    const mock = this.t.mock;
+    mock.method(
+      this.fixture.provider,
+      'documentPublication',
+      async (input: Parameters<PreparedRecoveryFixture['provider']['documentPublication']>[0]) => {
+        this.deliveredBody = input.record?.text;
+        return this.pull!;
+      },
+    );
+    mock.method(
+      this.fixture.provider,
+      'pull',
+      async (target: string, branch: string, _title: string, body: string) => {
+        this.reviewBody = body;
+        this.calls.push('open ' + branch);
+        assert.equal(this.pull, undefined, 'A second PR would abandon retained publication');
+        this.opened++;
+        this.pull = {
+          url: 'https://github.com/example/round-consumption/pull/17',
+          target,
+          head: this.head!,
+          state: 'open',
+          commit: null,
+        };
+        this.lost('open');
+        return this.pull.url;
+      },
+    );
   }
 
   /** Land the exact prepared commit using the retained staging parent as the Git lease. */

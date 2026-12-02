@@ -69,6 +69,17 @@ proposal or verification finding to its accountable owner and resequence work
 as required. Director and steward assignments share the parent issue and PR
 identity. An assignment cannot confer a source write grant or change ownership.
 
+### Work record baseline
+
+For work admitted to delivery, supply the concise work title, original goal or
+instruction, problem and intended outcome, scope, accountable components, and
+accepted observable criteria with their planned checks to the Collaboration
+work template. Preserve the original baseline as Direction revises a plan.
+When an existing authorized workflow creates its work record before full
+assignment admission, mark the outstanding fields pending and document the
+accepted assignment on that same record when available. Keep observed results
+separate from intent and planned verification.
+
 ## Acceptance scenarios
 
 | ID | Observation |
@@ -95,6 +106,7 @@ identity. An assignment cannot confer a source write grant or change ownership.
 | DI-22 | Architect’s approved commit precedes Director planning. Team resolves distinct assignments with stable owner criteria. Each dependent steward receives the latest committed predecessor files. Revision preserves unaffected assignments and evidence. |
 | DI-23 | Direction can request a captured read-only requested activity. An attempt to dispatch a sequence activity as a request is refused. The result returns to the requesting position without completing assignment work. |
 | DI-24 | Missing information or an invalidated assumption reaches Direction with evidence and the needed decision. A separate request to change a foreign public contract sequences the owning component and grants the requester no foreign write authority. |
+| DI-25 | Direction supplies a readable issue baseline with the original instruction, scope, accountable owners and acceptance. An accepted plan revision links its changed intent and affected criteria on the same work record. |
 
 ## Deferred
 

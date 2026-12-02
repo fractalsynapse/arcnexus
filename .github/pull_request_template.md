@@ -1,24 +1,27 @@
-<!-- Title: <type>: <concrete change> (#issue). Target staging for development. -->
+<!-- Use a conventional title that describes the reviewed diff. Target staging for development. -->
+
+<!-- arcnexus-slot:work -->
+<!-- Use Part of #N for staging and link the work item. Use closure references on human-controlled release PRs. -->
 
 ## Summary
 
-<!-- Lead with the problem and resulting behavior. -->
+<!-- arcnexus-slot:summary -->
+<!-- Lead with the main change, why it matters, and the resulting behavior. Put check results and independent review in Verification. -->
 
 ## Changes
 
-<!-- Explain the final implementation, affected contracts, and material limitations. -->
+<!-- arcnexus-slot:changes -->
+<!-- Group meaningful changes by behavior or component. Point the reviewer to the diff or the best starting file. -->
 
 ## Verification
 
-<!-- State the exact revision and observed results. Distinguish local tests,
-build/static checks, CI, native enforcement, real-agent simulation, and live
-integration where applicable. Name skipped or unavailable checks honestly. -->
+<!-- arcnexus-slot:criteria -->
+<!-- Describe what the reviewer should validate and connect the independent verdict to the accepted criteria. -->
 
-## Related issue
+<!-- arcnexus-slot:verification -->
+<!-- Give the evaluated revision, observed results, and evidence. Include validation steps or visual evidence when useful. -->
 
-<!-- Use Part of #N for staging work. Reserve Closes #N for the human-controlled
-release PR to main after the issue's acceptance criteria are satisfied. -->
+## Remaining work
 
-## Risks and remaining work
-
-<!-- Describe unresolved risks, compatibility changes, and explicitly deferred work. -->
+<!-- arcnexus-slot:risks -->
+<!-- State a pending gate, limitation, or next action when it matters. Record later verification in a linked comment. -->

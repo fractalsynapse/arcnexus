@@ -184,7 +184,7 @@ function responseShape(candidate: Candidate, checks: unknown) {
     ...binding,
     ...responseVerdicts(binding),
     instructions:
-      'Read the candidate diff and trusted check evidence to assess the engineering criteria and engineering goal. The ownerChecks field contains exact host operations and statuses. An observation with a candidate tree and captured operation binds to that checkpoint. Compare its tree with the candidate being reviewed. Owner checks run in a networkless overlay. Observations before the last edit remain historical. The host observes GitHub checks, configured PR review, and the staging merge after independent acceptance. Unperformed Release gates remain future delivery observations. When publicationFailure is present, read its complete evidence and assess whether the actual reported engineering defect remains in the current candidate; reject its affected criteria and name the accountable owner. Preserve historical failure evidence after a correction. Use ask-question if human clarification is required. Once the assessment is complete, return one JSON verdict without code fences. Evidence includes complete retained-task-evidence index files and current artifact paths. Read an index to discover the original references, read the relevant complete artifacts, and cite their exact retained paths.',
+      'Read the candidate diff and trusted check evidence to assess the engineering criteria and engineering goal. The ownerChecks field contains exact host operations and statuses. An observation with a candidate tree and captured operation binds to that checkpoint. Compare its tree with the candidate being reviewed. Owner checks run in a networkless overlay. Observations before the last edit remain historical. The host observes GitHub checks, configured PR review, and the staging merge after independent acceptance. Unperformed Release gates remain future delivery observations. When publicationFailure is present, read its complete evidence and assess whether the actual reported engineering defect remains in the current candidate; reject its affected criteria and name the accountable owner. Preserve historical failure evidence after a correction. Use ask-question if human clarification is required. On acceptance, optionally include commitMessage with a subject and body explaining the exact reviewed changes and their purpose. Once the assessment is complete, return one JSON verdict without code fences. Evidence includes complete retained-task-evidence index files and current artifact paths. Read an index to discover the original references, read the relevant complete artifacts, and cite their exact retained paths.',
     ownerEvidenceDigest: candidate.ownerEvidenceDigest,
     diagnostic: undefined as string | undefined,
     checks,
@@ -198,6 +198,10 @@ function responseVerdicts(binding: Pick<CitedVerdict, 'candidate' | 'verificatio
       kind: 'accepted',
       ...binding,
       criteria: ['all accepted criterion IDs'],
+      commitMessage: {
+        subject: 'Standalone imperative naming what the reviewed diff changes',
+        body: 'Describe what the reviewed diff changes and why it matters. Describe guide-only edits as guidance. Leave check results, verdicts and delivery gates to the existing evidence fields.',
+      },
       evidence: ['evidence paths'],
     },
     rejected: {

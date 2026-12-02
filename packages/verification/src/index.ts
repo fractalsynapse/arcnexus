@@ -21,6 +21,7 @@ export interface Candidate {
 export type Verdict =
   | {
       kind: 'accepted';
+      commitMessage?: { subject: string; body: string };
       candidate: string;
       verification?: VerificationIdentity;
       criteria: readonly string[];

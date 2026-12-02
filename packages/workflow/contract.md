@@ -170,6 +170,27 @@ production incident until Release observes the approved corrective publication
 and its passing production checks. New production effects still require the
 maintainer's normal authorization.
 
+### Collaboration progress and resume
+
+Use the same templated work, comment, commit and review records for admitted
+Plan, Architect, tasks, goal runs and refinement children that produce
+collaboration effects. Keep one work and review identity per existing delivery
+lifecycle. Record a progress update for a confirmed contribution, a handoff or
+repair that changes the next action, and a material hold or decision. Use the
+responsible agent's intent, confirmed commit descriptions, affected criteria,
+observed checks, unresolved questions and next accountable action. Link the
+actual commits when present. Ordinary model messages and individual tool
+events stay in the journal; a progress comment derives from a durable workflow
+event.
+
+On restart or handoff provide the receiving agent with the original acceptance,
+current assignment, latest confirmed commits, decisions and applicable check
+evidence, open work and next action from the same authorized work and journal
+records. Supply reusable references and their provenance through the existing
+Agent context and reads. Resolve the execution cursor from the journal and use
+authored prose to explain it. Retain these observations even if a provider
+update is pending.
+
 ## Acceptance scenarios
 
 | ID | Observation |
@@ -192,3 +213,4 @@ maintainer's normal authorization.
 | WFL-16 | Explicit hosted task invocations can overlap and each retains its own ordered milestones, question handling, checkpoints, work record and staging review record. Inventory and refinement still preserve their sequential accepted order. |
 | WFL-17 | A failed landed staging check reaches Direction on the original invocation, and a production incident reaches Direction with release evidence. The Reviewer starts for each corrective candidate only after its required checks pass. |
 | WFL-18 | Documentation activates first when declared first, even when existing guidance already covers the assignment. Its no-change evidence and mandatory checks precede Testing. A requested Research activation leaves the position intact. Rewind and restart use the retained sequence; a new corrective assignment starts at its first position. |
+| WFL-19 | A resumed steward reads the original acceptance, confirmed commits, decisions, failed and applicable passing checks, and next action from retained records. Replaying the same workflow event creates no duplicate progress comment. |

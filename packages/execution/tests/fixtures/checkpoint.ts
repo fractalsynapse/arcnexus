@@ -68,6 +68,10 @@ class CheckpointRemote extends GitHub {
   }
 
   /** Allocate one issue and account for duplicate creation attempts. */
+  /** Keep progress effects in the isolated fixture. */
+  override async workComment() {}
+
+  /** Provide the fixture work record. */
   override async issue() {
     this.issues += 1;
     return '7';

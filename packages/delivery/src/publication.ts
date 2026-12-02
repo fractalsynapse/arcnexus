@@ -1,4 +1,12 @@
 import {
+  collaborationRecordText,
+  GitHubCheckFailure,
+  GitHubPullReadFailure,
+  GitHubReviewRejection,
+  type GitHubPullObservation,
+  type RenderedRecord,
+} from '../../collaboration/src/index.js';
+import {
   StagingIntegrationUnavailable,
   type Journal,
   type StagingCorrectionBasis,
@@ -33,7 +41,9 @@ export interface Publication {
 type ReviewRead = Pick<ChangeReview, 'publication'> &
   Partial<Pick<ChangeReview, 'boundPublication' | 'contributorPullRequest'>>;
 
-type ReviewOperations = ReviewRead & Pick<ChangeReview, 'pull'>;
+type ReviewOperations = ReviewRead & Pick<ChangeReview, 'pull' | 'workComment'>;
+
+export type ReviewCheckResult = 'pending' | 'verified' | 'failed' | 'unavailable';
 
 interface PublicationActions {
   repository: Pick<WorkRefs, 'remoteHead' | 'push'>;
@@ -43,8 +53,15 @@ interface PublicationActions {
   externalCI?: StagingCIPolicy;
   correctiveReview?: { opening: boolean; url?: string };
   worktree: string;
-  goal: string;
-  title?: string;
+  describe(): { title: string; record: RenderedRecord<'review'>; written?: boolean };
+  update?(record: RenderedRecord<'review'>): RenderedRecord<'comment'>;
+  retainReviewChecks?(
+    url: string,
+    observation: GitHubPullObservation,
+    result: ReviewCheckResult,
+  ): void;
+  flushReviewUpdates?(url: string): Promise<void>;
+  written?(record: RenderedRecord): void;
   validateLocal(): void;
   record(event: Record<string, unknown>): void;
 }
@@ -59,6 +76,7 @@ export async function prepareReview(publication: Publication, actions: Publicati
     throw new PublicationHold('The reviewed source branch changed: ' + publication.branch);
   await currentBase(publication, actions);
   const review = observed?.url ?? (await openReview(publication, actions));
+  if (observed) await refreshDescription(actions, observed.url);
   await verifyPublication(publication, actions, review);
   await confirmWaitingBasis(publication, actions, review);
   return review;
@@ -172,31 +190,76 @@ async function reconfirmContributor(
 }
 
 /** Retain the head-pinned provider evidence before attempting or confirming integration. */
-function verifyPublication(publication: Publication, actions: PublicationActions, pr: string) {
+async function verifyPublication(
+  publication: Publication,
+  actions: PublicationActions,
+  pr: string,
+) {
   const { head, target, branch } = publication;
-  const { checks, record } = actions;
-  return checks.verifyCandidate(
-    pr,
-    head,
-    target,
-    'OPEN',
-    branch,
-    (observation, result) =>
-      record(
-        result === 'pending'
-          ? { publicationVerificationPending: observation }
-          : { publicationVerification: observation },
-      ),
-    actions.withLease ? () => confirmWaitingBasis(publication, actions, pr) : undefined,
-    actions.externalCI,
-  );
+  try {
+    await actions.checks.verifyCandidate(
+      pr,
+      head,
+      target,
+      'OPEN',
+      branch,
+      (observation, result) => observeReviewChecks(actions, pr, observation, result),
+      actions.withLease || actions.flushReviewUpdates
+        ? () => flushAndCheckBasis(publication, actions, pr)
+        : undefined,
+      actions.externalCI,
+    );
+  } catch (error) {
+    retainUnsuccessfulReviewChecks(actions, pr, error);
+    throw error;
+  } finally {
+    await flushReviewChecks(actions, pr);
+  }
+}
+
+/** Preserve the complete pinned check snapshot and stage its human-readable update. */
+function observeReviewChecks(
+  actions: PublicationActions,
+  pr: string,
+  observation: GitHubPullObservation,
+  result: 'pending' | 'verified',
+) {
+  const key = result === 'pending' ? 'publicationVerificationPending' : 'publicationVerification';
+  actions.record({ [key]: observation });
+  actions.retainReviewChecks?.(pr, observation, result);
+}
+
+/** Preserve actual negative or unavailable provider facts without changing its failure outcome. */
+function retainUnsuccessfulReviewChecks(actions: PublicationActions, pr: string, error: unknown) {
+  if (error instanceof GitHubPullReadFailure)
+    actions.retainReviewChecks?.(pr, error.observation, 'unavailable');
+  if (
+    (error instanceof GitHubCheckFailure || error instanceof GitHubReviewRejection) &&
+    error.observation
+  )
+    actions.retainReviewChecks?.(pr, error.observation, 'failed');
+}
+
+/** Refresh changed facts while the check provider is waiting on its existing poll boundary. */
+async function flushAndCheckBasis(
+  publication: Publication,
+  actions: PublicationActions,
+  pr: string,
+) {
+  await flushReviewChecks(actions, pr);
+  await confirmWaitingBasis(publication, actions, pr);
+}
+
+/** The retained documentation can be reconciled independently of provider acceptance. */
+async function flushReviewChecks(actions: PublicationActions, pr: string) {
+  await actions.flushReviewUpdates?.(pr).catch(() => {});
 }
 
 /** Open one PR after observing the exact issue branch and checking the retained base. */
 async function open(publication: Publication, actions: PublicationActions) {
-  const { goal, worktree, record, review } = actions;
+  const { worktree, record } = actions;
   const repository = actions.repository;
-  const { branch, target, head, issue } = publication;
+  const { branch, head, target } = publication;
   const remote = await repository.remoteHead(branch);
   record({ publicationObserved: { branch, head: remote ?? null } });
   if (remote && remote !== head) throw new Error(`Remote publication branch changed: ${branch}`);
@@ -205,17 +268,28 @@ async function open(publication: Publication, actions: PublicationActions) {
     record({ publicationAction: 'push', branch, head });
     await repository.push(worktree, branch, head);
   }
+  const description = actions.describe();
   record({ publicationAction: 'open', branch, head });
   if (publication.correction) record({ correctiveReviewOpening: publication.correction.failure });
-  const original = publication.correctionReview
-    ? `\nCorrects checks on the staging landing from ${publication.correctionReview}.\n`
-    : '';
-  return review.pull(
+  const url = await actions.review.pull(
     target,
     branch,
-    `chore: ${(actions.title ?? goal).trim().split('\n')[0]!} (#${issue})`,
-    `Part of #${issue}.\n${original}\nVerified candidate: ${head}\n\n${goal}`,
+    description.title,
+    collaborationRecordText(description.record),
   );
+  actions.written?.(description.record);
+  return url;
+}
+
+/** Refresh the same review without replacing prose supplied by a contributor. */
+async function refreshDescription(actions: PublicationActions, url: string) {
+  if (!actions.review.workComment || !actions.update) return;
+  const description = actions.describe();
+  if (description.written) return;
+  const update = actions.update(description.record);
+  await actions.review.workComment(url, update, description.record);
+  actions.written?.(update);
+  actions.written?.(description.record);
 }
 
 /** Require the reviewed parent before creating or verifying an unmerged publication. */

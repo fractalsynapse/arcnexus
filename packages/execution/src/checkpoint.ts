@@ -1,3 +1,5 @@
+import { publishTaskProgress } from './task-records.js';
+import { checkpointRecord } from './record-changes.js';
 import { taskRepository } from './repository.js';
 import type { ActivityCheckpoint } from '../../workflow/src/index.js';
 import { digest, editFingerprint, protectedFingerprint, type ObservedEdit } from './edits.js';
@@ -13,6 +15,7 @@ interface CommitCheckpoint {
   readonly previous: string;
   readonly parent: string;
   readonly activity?: ActivityCheckpoint;
+  readonly record?: ReturnType<typeof checkpointRecord>;
 }
 
 interface CheckpointEvent {
@@ -35,6 +38,7 @@ export async function checkpoint(
     if (task.branch && pendingCheckpoints(task).length) await reconcileCheckpoint(task, signal);
     task.note({ activation: activity });
   }
+  await publishTaskProgress(task, signal);
 }
 
 /** Protect checked edits before a workspace is removed, including failure during an operation. */
@@ -47,20 +51,12 @@ export function saveCheckpoint(
   if (!worktree || !branch || !issue || !git(worktree, 'status', '--porcelain')) return undefined;
   const parent = git(worktree, 'rev-parse', 'HEAD');
   const tree = stageCheckedTree(task);
-  const scope = activity ? `${activity.owner}/${activity.step}` : 'interrupted checked edits';
-  const head = git(
-    worktree,
-    'commit-tree',
-    tree,
-    '-p',
-    parent,
-    '-m',
-    `chore: checkpoint ${scope} (#${issue})`,
-  );
+  const record = checkpointRecord(task, parent, tree, activity);
+  const head = git(worktree, 'commit-tree', tree, '-p', parent, '-m', record.text);
   const previous =
     task.observations<CheckpointEvent>().findLast(({ checkpoint }) => checkpoint)?.checkpoint
       ?.head ?? '';
-  const saved = { head, parent, previous, activity };
+  const saved = { head, parent, previous, activity, record };
   task.note({ checkpoint: saved, ...receipt });
   git(worktree, 'update-ref', `refs/heads/${branch}`, head, parent);
   return saved;

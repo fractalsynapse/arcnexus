@@ -75,6 +75,10 @@
 
 ### Changed
 
+- Publish issues with the captured planning rationale, source references, decisions and next action. Group PR checks under Verification and keep progress or handoff comments short. Checkpoint and staging commit subjects identify the accountable component when the changed paths have one owner (#799).
+- Keep accepted assignments, repairs, and changing verification results on the original GitHub records. Retry pending documentation after staging verification and keep private Host paths out of public records (#799).
+- Let an operator approve a replacement Host image for a failed Plan before publication, then Retry the same receipt with its approved changes and evidence (#799).
+
 - Resume eligible Plan, Architect, Run, and refinement receipts at their recorded checkpoint, including failures before the first plan. Route failed landed staging checks back to Direction. Expose Retry in the run header (#788).
 
 - Use an exact Git staging lease and repository-scoped GitHub App Contents access for hosted publication (#774).

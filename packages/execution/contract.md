@@ -163,6 +163,20 @@ reconciliation preserves the recorded import and its original authorization,
 records new effects separately, and refreshes affected checks and independent
 verification against the new exact tree and engineering base.
 
+### Checkpoint commit messages
+
+Use the admitted Collaboration commit template for checked edits, protected
+applications, recovery checkpoints and staging sync commits written by
+Execution. Select the subject and body from the scoped activity's recorded
+intent and actual changes. Include the purpose, meaningful change, accountable
+owner or activity, and work reference. Use steward summaries and scoped
+reviewers' suggestions as input. The Host validates the wording against observed
+edits and binds the rendered message to the checkpoint. On interrupted work or
+when wording is unavailable, fill the same template from retained intent and
+the changes actually saved. Preserve the distinction between a partial
+checkpoint and a completed activity. Recovery preserves the exact recorded
+commit and its message before advancing the existing branch or activity cursor.
+
 ## Acceptance scenarios
 
 | ID | Observation |
@@ -203,6 +217,7 @@ verification against the new exact tree and engineering base.
 | EX-35 | Native hosted activations for independent tasks overlap. Each uses its own admitted base, worktree, checked writer, evidence scope and authorized provider session. Cancellation or Host loss on one execution cannot stop, adopt authority for or clean up the other. |
 | EX-36 | A maintainer binds an existing review record and its verified linked work record. External imports preserve the original PR and issue. Execution records the exact authorized imported delta and original provenance before assembly, without treating those bytes as steward edits or granting authority from the candidate. A scoped steward repair continues on the same writable branch using checked receipts. |
 | EX-37 | Missing maintainer authority, a wrong issue, changed contributor head, a foreign fork, an unwritable branch, or a mixed delta containing protected, ambiguous or unowned paths prevents import or renewed advancement. Prior receipts and reviewed evidence remain historical. |
+| EX-39 | A completed activity, interrupted checked edit and staging sync each produce a specific templated commit message from the retained intent and observed change. Retry reconciles existing checkpoint commits without replacing their messages. |
 
 ## Deferred
 

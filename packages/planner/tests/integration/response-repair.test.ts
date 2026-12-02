@@ -6,6 +6,7 @@ import test, { type TestContext } from 'node:test';
 import { AgentActivityHold, InvalidAgentResponse, type Agent } from '../../../agent/src/index.js';
 import type { Capture, TaskContext } from '../../../architecture/src/index.js';
 import { Coordination } from '../../../coordination/src/index.js';
+import { track, validatePlan, type Plan } from '../../../direction/src/index.js';
 import { HostTask } from '../../../execution/src/index.js';
 import { Planner } from '../../src/index.js';
 
@@ -66,6 +67,100 @@ class PlannerRepairScenario {
       new AbortController().signal,
     );
   }
+}
+
+test('the Planner uses the edited objective as the delivery title and scope', async (t) => {
+  const { task } = new PlannerRepairScenario(t, []);
+  const path = '.arc/objectives/handoff/readable.md';
+  const heading = 'Preserve readable reviewer handoffs';
+  const before = `---\nid: readable\n---\n\n# ${heading}\n\nRetain the original intent.\n`;
+  Object.assign(task.capture.source, { paths: [path], read: () => before });
+  const plan = await new Planner({} as Agent).proposeDraft(
+    task,
+    {
+      id: 'readable',
+      kind: 'objectives',
+      revision: task.capture.source.revision,
+      content: before + '\nInclude the next accountable action.\n',
+    },
+    () => {},
+    new AbortController().signal,
+  );
+  assert('focus' in plan);
+  assert.equal(plan.focus.purpose, `Update objective “${heading}”`);
+  assert(plan.milestones[0]?.criteria[0]?.description.includes(path));
+  await assertTrackedPlan(
+    task,
+    plan,
+    `Update objective “${heading}”`,
+    /human direction[\s\S]*Include the next accountable action/,
+  );
+});
+
+test('a Plan File goal edit explains why the added success measure matters on the issue', async (t) => {
+  const { task, draft } = draftFixture(t);
+  draft.content += '\n## Success measures\n\n- Record evidence from a recovery rehearsal.\n';
+  const plan = await new Planner({} as Agent).proposeDraft(
+    task,
+    draft,
+    () => {},
+    new AbortController().signal,
+  );
+  assert('focus' in plan);
+  await assertTrackedPlan(
+    task,
+    plan,
+    plan.focus.purpose,
+    /what reviewers can observe[\s\S]*recovery rehearsal[\s\S]*Planning context[\s\S]*Previous outcome[\s\S]*submitted this exact goal draft[\s\S]*\.arc\/goals\/fixture-goal\.md/,
+  );
+});
+
+async function assertTrackedPlan(
+  task: HostTask,
+  plan: Plan,
+  expectedSubject: string,
+  outcome: RegExp,
+) {
+  Object.assign(task.capture.components, {
+    planner: {
+      id: 'planner',
+      owns: ['.arc/objectives', '.arc/goals'],
+      activityFlow: { sequence: ['documentation', 'testing', 'implementation', 'review'] },
+      activities: { documentation: { profile: 'fixture' } },
+    },
+  });
+  validatePlan(task.capture, plan);
+  task.record({ plan });
+  await track(task, new AbortController().signal, () => ({
+    find: async () => undefined,
+    read: async (id) => ({ id }),
+    open: async (body, _task, _goal, subject) => {
+      assertIssueOutcome({ body, subject, expectedSubject, outcome });
+      return { id: '1' };
+    },
+  }));
+}
+
+function assertIssueOutcome({
+  body,
+  subject,
+  expectedSubject,
+  outcome,
+}: {
+  body: string;
+  subject: string;
+  expectedSubject: string;
+  outcome: RegExp;
+}) {
+  assert.equal(subject, expectedSubject);
+  const problem = body.split('## Scope and ownership')[0]!;
+  assert.match(problem, /^## Problem and outcome/);
+  assert.match(problem, outcome);
+  assert(!problem.includes(expectedSubject));
+  assert.match(
+    body,
+    /## Start or resume[\s\S]*<summary>Original instruction<\/summary>[\s\S]*Assess goals/,
+  );
 }
 
 test('Planner repairs successive native and proposal findings within the original mapping', async (t) => {
@@ -230,7 +325,7 @@ test('one approved batch reaches goal alignment with exactly the selected object
       summary: 'Recovery gaps',
       drafts: [draft('rehearse-recovery'), draft('record-recovery'), draft('audit-recovery')],
     },
-    { ...valid, changes: [recoveryGoal], links: [recoveryGoal.id] },
+    recoveryAlignment,
   ]);
   Object.assign(scenario.task.capture.source, { paths: [path], read: () => quote });
   Object.assign(scenario.task.capture.project, { documentationDirectories: ['handbook'] });
@@ -260,6 +355,14 @@ const recoveryGoal = {
     '---\npriority: 1\n---\n# Practice recovery\n\n## Success measures\nRecord evidence from a recovery rehearsal.\n',
 };
 
+const recoveryAlignment = {
+  ...valid,
+  summary: 'Make recovery rehearsals part of the standing plan.',
+  comparison: ['The handbook describes a rehearsal without a way to record the result.'],
+  changes: [recoveryGoal],
+  links: [recoveryGoal.id],
+};
+
 async function inspectRecommendationReview(scenario: PlannerRepairScenario) {
   let prompts = 0;
   scenario.task.ask = async (_question, _signal, gate) => {
@@ -276,9 +379,16 @@ async function inspectRecommendationReview(scenario: PlannerRepairScenario) {
   };
   const run = () => scenario.run('recommendation');
   await assert.rejects(run(), /Review objective recommendations/);
-  assert.ok('milestones' in (await run()));
+  const plan = await run();
+  assert.ok('milestones' in plan);
   assert.equal(prompts, 3);
   assertBatchAlignment(scenario);
+  await assertTrackedPlan(
+    scenario.task,
+    plan,
+    plan.focus.purpose,
+    /Planning context[\s\S]*without a way to record the result[\s\S]*rehearse-recovery[\s\S]*audit-recovery[\s\S]*handbook\/operations\/recovery\.adoc/,
+  );
 }
 
 function assertBatchAlignment(scenario: PlannerRepairScenario) {

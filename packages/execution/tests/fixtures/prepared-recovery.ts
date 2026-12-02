@@ -259,6 +259,7 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
       this.issues += 1;
       return '7';
     });
+    mock.method(this.provider, 'workComment', async () => {});
     mock.method(this.provider, 'verifyIssue', async (issue: string) => assert.equal(issue, '7'));
     mock.method(this.provider, 'remoteHead', async (branch: string) =>
       branch === 'staging' ? this.git('rev-parse', 'HEAD') : this.head,

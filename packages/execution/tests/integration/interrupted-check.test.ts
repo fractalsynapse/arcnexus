@@ -65,6 +65,10 @@ class CheckRemote extends GitHub {
   }
 
   /** Count issue creation so retries cannot silently allocate another issue. */
+  /** Keep progress effects in the isolated fixture. */
+  override async workComment() {}
+
+  /** Provide the fixture work record. */
   override async issue() {
     this.issues++;
     return '7';

@@ -2,9 +2,19 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { test } from 'node:test';
+import { git } from '../../src/git.js';
+import { fileChange } from '../../src/index.js';
 import { RecoveryScenario } from '../fixtures/checkpoint.js';
 
 export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
+
+test('a goal and objective sharing both a filename and heading have distinct change descriptions', () => {
+  const title = '# Preserve readable handoffs\n';
+  const goal = fileChange('.arc/goals/handoff/readable.md', 'A', title);
+  const objective = fileChange('.arc/objectives/handoff/readable.md', 'A', title);
+  assert.equal(goal.description, 'Add standing goal “Preserve readable handoffs”');
+  assert.equal(objective.description, 'Add objective “Preserve readable handoffs”');
+});
 
 test('retry confirms a lost checkpoint push, reconstructs the worktree and resumes the next steward', async (t) => {
   const scenario = new RecoveryScenario(t);
@@ -31,11 +41,27 @@ test('retry confirms a lost checkpoint push, reconstructs the worktree and resum
   scenario.checkCleanup();
 });
 
+test('a checked checkpoint explains its actual changes and preserves the message after Retry', async (t) => {
+  const scenario = new RecoveryScenario(t);
+  assert.equal((await scenario.run()).kind, 'failed');
+  const head = scenario.remote.head!;
+  const saved = git(scenario.root, 'show', '-s', '--format=%B', head);
+  assert.match(saved, /^fix\(owner\): Add first\.txt \(#7\)/);
+  assert.match(saved, /first\.txt/);
+  assert.match(saved, /#7/);
+  assert.equal((await scenario.run()).kind, 'merged');
+  assert.equal(git(scenario.root, 'show', '-s', '--format=%B', head), saved);
+});
+
 test('single-file tool checkpoints survive a refused write and interrupted push', async (t) => {
   const scenario = new RecoveryScenario(t, true);
   const interrupted = await scenario.run();
   assert.equal(interrupted.kind, 'failed');
   assert.match(interrupted.reason, /Checkpoint push reply lost/);
+  assert.match(
+    git(scenario.root, 'show', '-s', '--format=%s', scenario.remote.head!),
+    /^fix\(owner\): Add first\.txt \(#7\)/,
+  );
   assert.equal((await scenario.run()).kind, 'merged');
   assert.deepEqual(scenario.activations, ['first', 'first', 'second']);
   assert.equal(scenario.remote.pushes.length, 3);

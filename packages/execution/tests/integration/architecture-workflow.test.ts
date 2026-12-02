@@ -405,10 +405,12 @@ test('a definitively rejected Architect issue can retry under the same parent id
   t.mock.method(
     GitHub.prototype,
     'issue',
-    async (_goal: string, id: string, goalID: string, title: string) => {
+    async (body: string, id: string, goalID: string, title: string) => {
       assert.equal(id, parent.taskID);
       assert.equal(goalID, parent.goalID);
-      assert.equal(title, 'Update project architecture');
+      assert.equal(title, proposal.purpose);
+      assert.match(body, /Checkpoint the approved architecture/);
+      assert(proposal.files.every(({ path }) => body.includes(path)));
       return '10';
     },
   );
