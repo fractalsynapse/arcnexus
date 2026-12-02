@@ -1,15 +1,1 @@
-## <!-- arcnexus-slot:subject -->
-
-<!-- arcnexus-slot:summary -->
-
-### Changes and commits
-
-<!-- arcnexus-slot:changes -->
-
-### Verification
-
-<!-- arcnexus-slot:verification -->
-
-### Next action
-
-<!-- arcnexus-slot:next -->
+<!-- arcnexus-slot:subject --> <!-- arcnexus-slot:summary --> <!-- arcnexus-slot:changes --> <!-- arcnexus-slot:verification --> <!-- arcnexus-slot:next -->

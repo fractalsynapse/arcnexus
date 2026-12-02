@@ -68,6 +68,29 @@ class PlannerRepairScenario {
   }
 }
 
+test('the Planner uses the edited objective as the delivery title and scope', async (t) => {
+  const { task } = new PlannerRepairScenario(t, []);
+  const path = '.arc/objectives/handoff/readable.md';
+  const heading = 'Preserve readable reviewer handoffs';
+  const before = `---\nid: readable\n---\n\n# ${heading}\n\nRetain the original intent.\n`;
+  Object.assign(task.capture.source, { paths: [path], read: () => before });
+  const plan = await new Planner({} as Agent).proposeDraft(
+    task,
+    {
+      id: 'readable',
+      kind: 'objectives',
+      revision: task.capture.source.revision,
+      content: before + '\nInclude the next accountable action.\n',
+    },
+    () => {},
+    new AbortController().signal,
+  );
+  assert('focus' in plan);
+  assert.equal(plan.focus.purpose, `Update objective “${heading}”`);
+  assert.equal(plan.milestones[0]?.intent, plan.focus.purpose);
+  assert(plan.milestones[0]?.criteria[0]?.description.includes(path));
+});
+
 test('Planner repairs successive native and proposal findings within the original mapping', async (t) => {
   const scenario = new PlannerRepairScenario(t, [
     new InvalidAgentResponse('Malformed native JSON'),

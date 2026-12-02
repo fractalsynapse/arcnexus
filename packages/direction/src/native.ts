@@ -258,7 +258,11 @@ function directorAssignmentBase(assigned: boolean, feedback?: Feedback, request?
       kind: 'plan',
       plan: {
         ...(!request && {
-          focus: { purpose: 'string', objectives: ['string'], constraints: ['string'] },
+          focus: {
+            purpose: 'Concise outcome specific enough for a tracking issue title',
+            objectives: ['What the work will accomplish and why it matters'],
+            constraints: ['Boundaries the next steward must preserve'],
+          },
         }),
         milestones: directorMilestones(assigned, Boolean(request)),
       },

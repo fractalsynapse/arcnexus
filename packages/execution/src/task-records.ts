@@ -1,18 +1,25 @@
-import { posix } from 'node:path';
+import { basename } from 'node:path';
 import {
   CollaborationRecords,
   collaborationCommit,
   collaborationText,
-  commitWording,
   type RenderedRecord,
 } from '../../collaboration/src/index.js';
 import type { ActivityCheckpoint, TaskOutcome } from '../../workflow/src/index.js';
-import { git, gitChangedPaths } from './git.js';
 import { taskWorkTracker, taskCollaborationJournal } from './repository.js';
 import type { HostTask } from './index.js';
 
+export {
+  changeList,
+  fileChange,
+  documentedChanges,
+  documentedCommits,
+  messageSubject,
+} from './record-changes.js';
+
 const pending = 'Pending';
 const esc = collaborationText;
+const planPending = 'Direction is preparing the accepted plan.';
 type Plan = NonNullable<ReturnType<typeof taskPlan>>;
 type Checkpoint = {
   head: string;
@@ -37,8 +44,10 @@ export function taskRecords(task: HostTask) {
 
 /** Separate a work title from the full goal and captured engineering plan. */
 export function recordTitle(task: HostTask) {
-  if (task.guide) return 'Update project architecture';
-  const heading = task.goal.match(/^# (.+)$/m)?.[1];
+  const heading =
+    task.guide?.proposal.purpose ??
+    taskPlan(task)?.focus.purpose ??
+    task.goal.match(/^# (.+)$/m)?.[1];
   return (
     esc(heading ?? task.trackingTitle)
       .replace(/\s+(?:on|against|at) (?:revision |commit )?[0-9a-f]{8}\b/gi, '')
@@ -51,96 +60,90 @@ export function recordTitle(task: HostTask) {
 export function workRecord(task: HostTask, identity: string) {
   const plan = taskPlan(task);
   return taskRecords(task).render('issue', identity, {
-    summary: recordTitle(task),
-    instruction: esc(task.goal) || pending,
-    scope: plan
-      ? list(
-          plan.milestones.map(({ owner, intent }) => [owner, intent].filter(Boolean).join(' · ')),
-        )
-      : pending,
-    criteria: plan ? acceptanceRecord(plan) : pending,
-    verification: plan
-      ? 'Acceptance checks and independent review pending.'
-      : 'Awaiting the accepted assignment and its checks.',
+    summary: list(plan?.focus.objectives ?? [], recordTitle(task)),
+    instruction: publicEvidence(task, task.goal) || pending,
+    scope: workScope(task, plan),
+    criteria: plan ? acceptanceRecord(task, plan) : 'Acceptance criteria are pending Direction.',
+    verification: workNext(task, plan),
   });
+}
+
+function workScope(task: HostTask, plan?: Plan) {
+  const guide = task.guide?.proposal;
+  const scope = [
+    plan &&
+      list(
+        plan.milestones.map(({ owner, intent, dependsOn }) =>
+          [owner, intent, dependsOn?.length && 'after ' + dependsOn.join(', ')]
+            .filter(Boolean)
+            .join(' · '),
+        ),
+      ),
+    plan?.focus.constraints.length && '**Constraints**\n\n' + list(plan.focus.constraints),
+    guide?.files.length &&
+      '**Approved architecture files**\n\n' + list(guide.files.map(({ path }) => path)),
+    guide?.consequences.length && '**Consequences**\n\n' + list(guide.consequences),
+    guide?.assignments?.length &&
+      '**Prerequisite assignments**\n\n' +
+        list(
+          guide.assignments.map(({ owner, purpose, dependsOn }) =>
+            [owner, purpose, dependsOn.length && 'after ' + dependsOn.join(', ')]
+              .filter(Boolean)
+              .join(' · '),
+          ),
+        ),
+  ];
+  return scope.filter(Boolean).join('\n\n') || 'Scope is pending Direction.';
+}
+
+function workNext(task: HostTask, plan?: Plan) {
+  const { remote, revision } = task.capture.source;
+  const checks = task.capture.project.checks?.acceptance ?? [];
+  return [
+    'Captured staging ' + collaborationCommit(remote, revision) + '.',
+    !plan ? planPending : 'Start with ' + nextActivity(plan) + '.',
+    !plan &&
+      task.guide &&
+      'Checkpoint the approved architecture before starting its prerequisite assignments.',
+    checks.length &&
+      'Candidate checks include ' + checks.map((check) => esc(check)).join(', ') + '.',
+    'Independent review is pending.',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+/** Provide a stable, findable run and artifact name for authorized evidence. */
+export function publicEvidence(task: HostTask, text: string) {
+  return collaborationText(text, (path) => {
+    const artifact = /^(\d+)-\d+-(.+)$/.exec(basename(path));
+    if (!artifact || !task.journal.artifactRecorded(path)) return undefined;
+    return 'ArcNexus run #' + artifact[1] + ' · ' + artifact[2];
+  });
+}
+
+function nextActivity(
+  plan: Plan,
+  position?: { completed: number; activities: Readonly<Record<string, number>> },
+) {
+  const milestone = plan.milestones[position?.completed ?? 0];
+  if (!milestone) return 'independent review or staging verification';
+  const step = milestone.steps
+    .slice(position?.activities[milestone.id] ?? 0)
+    .find(({ inapplicable }) => !inapplicable);
+  return esc([milestone.owner, step?.activity, milestone.intent].filter(Boolean).join(' · '));
 }
 
 /** Connect the recorded criteria to their accountable owners. */
-export function acceptanceRecord(plan: Plan, passed?: ReadonlySet<string>) {
-  return list(
+export function acceptanceRecord(task: HostTask, plan: Plan, passed?: ReadonlySet<string>) {
+  return bullets(
     plan.milestones.flatMap(({ owner, criteria }) =>
       criteria.map(
         ({ id, description }) =>
-          `[${passed?.has(id) ? 'x' : ' '}] ${owner} · ${id} · ${description}`,
+          `[${passed?.has(id) ? 'x' : ' '}] ${owner} · ${id} · ${publicEvidence(task, description)}`,
       ),
     ),
   );
-}
-
-/** Render a checkpoint's subject and body from an actual tree and its scoped activity. */
-export function checkpointRecord(
-  task: HostTask,
-  root: string,
-  parent: string,
-  tree: string,
-  activity?: ActivityCheckpoint,
-  sync?: string,
-) {
-  const paths = gitChangedPaths(root, parent, tree);
-  const owner = activity?.owner;
-  const authored = activity?.outcome.kind === 'completed' ? activity.outcome : undefined;
-  const proposed = messageSubject(authored?.commitMessage, paths);
-  const selected =
-    proposed ??
-    (sync ? 'Sync staging with checked changes' : defaultCheckpointSubject(activity, paths));
-  const explanation = proposed ? esc(authored!.commitMessage!.body) : esc(authored?.summary ?? '');
-  const scope = activity
-    ? `${owner}/${activity.step} · ${activity.milestone}`
-    : sync
-      ? 'Staging sync'
-      : 'Partial checked work';
-  return taskRecords(task).render('commit', [parent, tree, sync, scope].join(':'), {
-    subject: `${commitType(activity, sync)}${owner ? '(' + owner + ')' : ''}: ${selected} (#${task.issue})`,
-    summary: checkpointIntent(task, activity),
-    changes: `${explanation || (sync ? 'Integrate the observed staging changes.' : 'Preserve the checked changes below.')}\n\n${list(paths)}`,
-    scope,
-    work: 'Part of #' + task.issue,
-  });
-}
-
-function checkpointIntent(task: HostTask, activity?: ActivityCheckpoint) {
-  const milestone = taskPlan(task)?.milestones.find(({ id }) => id === activity?.milestone);
-  return esc(milestone?.intent ?? task.trackingTitle) || recordTitle(task);
-}
-
-function commitType(activity: ActivityCheckpoint | undefined, sync: string | undefined) {
-  const step = activity?.step;
-  if (step === 'testing') return 'test';
-  if (step === 'documentation') return 'docs';
-  return sync ? 'chore' : 'fix';
-}
-
-function defaultCheckpointSubject(activity: ActivityCheckpoint | undefined, paths: string[]) {
-  const primary = paths[0] ? posix.basename(paths[0]) : 'checked work';
-  if (!activity) return 'Preserve checked edits to ' + primary;
-  if (activity.step === 'testing') return 'Update test coverage in ' + primary;
-  if (activity.step === 'documentation') return 'Document changes in ' + primary;
-  return 'Update ' + primary;
-}
-
-/** Treat suggested wording as descriptive only and require referenced project paths to be real. */
-export function messageSubject(value: unknown, paths: readonly string[]) {
-  const wording = commitWording.safeParse(value);
-  if (!wording.success || !paths.length) return;
-  const subject = esc(wording.data.subject).split('\n')[0]!.trim();
-  return subject && describedFilesMatch(subject + '\n' + wording.data.body, paths)
-    ? subject.replace(/^\w+(?:\([\w-]+\))?:\s*/, '')
-    : undefined;
-}
-
-function describedFilesMatch(text: string, paths: readonly string[]) {
-  const named = [...text.matchAll(/(?:^|[\s`])((?:[\w.-]+\/)+[\w.-]+\.[\w]+)(?=[\s`.,)]|$)/g)];
-  return named.every(([, path]) => paths.includes(path!));
 }
 
 /** Prepare useful records from confirmed checkpoint events before asking a provider to write. */
@@ -165,7 +168,8 @@ async function publishProgress(
 ) {
   const records = taskRecords(task);
   recordCheckpointUpdates(task, records);
-  recordRoutingUpdate(task, records, outcome);
+  recordRoutingUpdate(task, records);
+  recordHold(task, records, outcome);
   recordAcceptedScope(task, records);
   const pending = records.pendingComments();
   if (!pending.length) return;
@@ -190,31 +194,30 @@ function recordCheckpointUpdates(task: HostTask, records: CollaborationRecords) 
       recordProgress(task, records, checkpoint);
 }
 
-function recordProgress(task: HostTask, records: CollaborationRecords, checkpoint: Checkpoint) {
-  const record = checkpoint.record!;
-  const { activity, head } = checkpoint;
+function recordProgress(
+  task: HostTask,
+  records: CollaborationRecords,
+  { head, activity, record }: Checkpoint,
+) {
   records.render('comment', 'checkpoint:' + head, {
-    subject: activity ? `${activity.owner} · ${activity.step}` : 'Checked work saved',
-    summary: record.fields.summary!,
-    changes: `${collaborationCommit(task.capture.source.remote, head)}\n\n${record.fields.changes!}`,
+    subject:
+      record!.fields.subject!.replace(/^\w+(?:\([\w-]+\))?: /, '').replace(/ \(#\d+\)$/, '') + '.',
+    summary: '',
+    changes: 'Checkpoint ' + collaborationCommit(task.capture.source.remote, head) + '.',
     verification: activityVerification(task, activity),
-    next:
-      activity?.outcome.kind === 'completed'
-        ? 'Continue the accepted activity sequence.'
-        : 'Resume the responsible activity from this checkpoint.',
+    next: '',
   });
 }
 
 function activityVerification(task: HostTask, activity?: ActivityCheckpoint) {
-  if (activity?.outcome.kind !== 'completed')
-    return 'Partial checkpoint. Activity verification remains pending.';
+  if (activity?.outcome.kind !== 'completed') return '';
   const receipts = new Set(activity.outcome.evidence);
   const observed = task.observations<{
     check?: { id: string; log: string; status?: number | string | null };
     scope?: { expected?: string };
   }>();
-  return list(
-    observed.flatMap(({ check, scope }) =>
+  return observed
+    .flatMap(({ check, scope }) =>
       check && receipts.has(check.log)
         ? [
             check.id +
@@ -224,52 +227,61 @@ function activityVerification(task: HostTask, activity?: ActivityCheckpoint) {
                 : (check.status ?? 'Unavailable')),
           ]
         : [],
-    ),
-    'Activity completed. Candidate and staging checks follow.',
-  );
+    )
+    .join('; ');
 }
 
 function recordAcceptedScope(task: HostTask, records: CollaborationRecords) {
   const issue = records.retained('issue')[0];
   const plan = taskPlan(task);
-  if (!plan || !issue || issue.fields.scope !== pending) return;
+  if (!plan || !issue?.fields.verification?.includes(planPending)) return;
   records.render('comment', 'route:assignment:' + JSON.stringify(plan), {
-    subject: 'Assignment accepted',
-    summary: recordTitle(task),
-    changes: list(
-      plan.milestones.map(({ owner, intent }) => [owner, intent].filter(Boolean).join(' · ')),
-    ),
-    verification: acceptanceRecord(plan),
-    next: 'Continue with the accepted assignment.',
+    subject: 'Assignment accepted.',
+    summary: recordTitle(task) + '.',
+    changes: '',
+    verification: '',
+    next: 'Start with ' + nextActivity(plan) + '.',
   });
 }
 
-function recordRoutingUpdate(task: HostTask, records: CollaborationRecords, outcome?: TaskOutcome) {
+function recordRoutingUpdate(task: HostTask, records: CollaborationRecords) {
   for (const event of task.history()) {
     if ('repair' in event && event.repair) {
       const { repair } = event;
-      routingComment(records, 'repair', repair, repair.reason, repair.activity);
+      routingComment(
+        task,
+        records,
+        'Repair',
+        repair,
+        repair.reason,
+        'Return to ' + repair.activity + '.',
+      );
     }
     if (
       'feedback' in event &&
       ['supplier', 'escalation', 'rejection'].includes(event.feedback.kind)
     )
       routingComment(
+        task,
         records,
         event.feedback.kind,
         event.feedback,
         feedbackReason(event.feedback),
-        'Direction',
+        'Direction will resolve the handoff.',
       );
   }
+}
+
+function recordHold(task: HostTask, records: CollaborationRecords, outcome?: TaskOutcome) {
   const detail = outcome && 'reason' in outcome ? outcome.reason : undefined;
   if (detail)
     routingComment(
+      task,
       records,
-      'hold',
+      'Hold',
       [task.journal.run, outcome?.kind, detail],
       detail,
-      'Resume the retained workflow.',
+      resumeNote(task),
     );
 }
 
@@ -280,6 +292,7 @@ function feedbackReason(feedback: object) {
 }
 
 function routingComment(
+  task: HostTask,
   records: CollaborationRecords,
   name: string,
   key: unknown,
@@ -287,29 +300,33 @@ function routingComment(
   next: string,
 ) {
   records.render('comment', 'route:' + JSON.stringify([name, key]), {
-    subject: 'Workflow ' + name,
-    summary: esc(summary) || pending,
-    changes: 'See confirmed checkpoint updates on this work item.',
-    verification: 'See the trusted check observations retained in the run.',
+    subject: name[0]!.toUpperCase() + name.slice(1) + '.',
+    summary: shortSituation(task, summary),
+    changes: '',
+    verification: '',
     next,
   });
 }
 
-/** Read committed descriptions for the reviewed candidate using exact Git identities. */
-export const documentedPaths = gitChangedPaths;
+function shortSituation(task: HostTask, summary: string) {
+  const line = publicEvidence(task, summary).split('\n').find(Boolean) ?? '';
+  return line && !/[.!?]$/.test(line) ? line + '.' : line;
+}
 
-export function documentedCommits(task: HostTask, base: string, head: string, links = true) {
-  const root = task.worktree ?? task.capture.source.root;
-  const lines = git(root, 'log', '--reverse', '--format=%H%x09%s', base + '..' + head, '--')
-    .split('\n')
+function resumeNote(task: HostTask) {
+  const history = task.history();
+  const position = history.findLast((event) => 'position' in event)?.position;
+  const checkpoint = task
+    .observations<{ confirmed?: string }>()
+    .findLast(({ confirmed }) => confirmed)?.confirmed;
+  const plan = taskPlan(task);
+  return [
+    checkpoint &&
+      'Resume from ' + collaborationCommit(task.capture.source.remote, checkpoint) + '.',
+    plan && 'Current step · ' + nextActivity(plan, position) + '.',
+  ]
     .filter(Boolean)
-    .map((line) => {
-      const [commit, subject] = line.split('\t', 2);
-      return links
-        ? collaborationCommit(task.capture.source.remote, commit!) + ' · ' + esc(subject!)
-        : subject!;
-    });
-  return lines.map((line) => '- ' + line).join('\n') || 'None recorded.';
+    .join(' ');
 }
 
 /** Build a compact trusted continuation alongside the original agent assignment. */
@@ -357,5 +374,12 @@ function continuationEvidence(events: readonly ContinuationObservation[]) {
 }
 
 export function list(values: readonly string[], empty = 'None recorded.') {
-  return values.length ? values.map((value) => '- ' + esc(value)).join('\n') : empty;
+  return bullets(
+    values.map((value) => esc(value)),
+    empty,
+  );
+}
+
+function bullets(values: readonly string[], empty = 'None recorded.') {
+  return values.length ? values.map((value) => '- ' + value).join('\n') : empty;
 }

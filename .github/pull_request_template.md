@@ -3,9 +3,9 @@
 ## Summary
 
 <!-- arcnexus-slot:summary -->
-<!-- Lead with the original intent and the resulting behavior. -->
+<!-- Lead with what changed, why it changed, and the resulting behavior. -->
 
-## Changes by component
+## Changes
 
 <!-- arcnexus-slot:changes -->
 <!-- Explain meaningful changes, accountable components, and confirmed commits. -->
@@ -19,8 +19,6 @@
 
 <!-- arcnexus-slot:verification -->
 <!-- State the evaluated revision and observed checks. Mark outstanding evidence pending. -->
-
-## Related issue
 
 <!-- arcnexus-slot:work -->
 <!-- Use Part of #N for staging. Use closure references on human-controlled release PRs. -->

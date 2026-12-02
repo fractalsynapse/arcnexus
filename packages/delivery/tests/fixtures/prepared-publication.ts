@@ -118,9 +118,13 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
   private direction(): WorkflowServices['direction'] {
     return {
       track,
-      plan: async () => {
+      plan: async (session) => {
         this.plans += 1;
-        return { kind: 'plan', plan: recoveryPlan() };
+        const report = hostTask(session).store(
+          'recovery-report.md',
+          'Evidence for the original accepted requirement.',
+        );
+        return { kind: 'plan', plan: recoveryPlan(report) };
       },
       revise: async (_session, plan, feedback) => {
         assert(plan && feedback.kind === 'rejection');
@@ -431,7 +435,7 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
 }
 
 /** Preserve original requirements and the real ordered plan shape through every retry. */
-function recoveryPlan(): Plan {
+function recoveryPlan(report: string): Plan {
   return {
     focus: {
       purpose: goal,
@@ -442,7 +446,7 @@ function recoveryPlan(): Plan {
       {
         id: 'recover',
         owner: 'work',
-        criteria: [criterion],
+        criteria: [{ ...criterion, description: criterion.description + '. See ' + report + '.' }],
         steps: activities.map((activity) => ({
           activity,
           ...(activity === 'implementation'

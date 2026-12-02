@@ -3,6 +3,7 @@ import { activities, type Plan, type Rejection } from '../../direction/src/index
 import {
   Clarifications,
   editFingerprint,
+  fileChange,
   hostTask,
   requireActivityVerification,
   reconcileCheckpoint,
@@ -152,7 +153,7 @@ export class Planner {
         previous?.get(path) === content ? [] : [{ path, before, content }],
       ),
     );
-    return retainEdits(task, edits, report);
+    return retainEdits(task, edits, report, proposal.summary);
   }
 
   /** Apply exactly the journaled edits, skipping files already recovered from checkpoints. */
@@ -312,11 +313,11 @@ async function reviewObjective(
 }
 
 /** Keep one exact edit receipt for review, checkpointing and delivery. */
-function retainEdits(task: HostTask, edits: GoalPatch[], report: string) {
+function retainEdits(task: HostTask, edits: GoalPatch[], report: string, summary?: string) {
   if (!edits.length)
     return planned(task, 'Goal mapping completed with no inventory changes.', [report]);
   task.note({ plannerEdits: { edits: edits.map(toCheckedEdit), report } satisfies RetainedEdits });
-  return deliveryPlan(task, edits, report);
+  return deliveryPlan(task, edits, report, summary);
 }
 
 /** Derive complete Planner activity input once so dialogue resumes at the same position. */
@@ -399,12 +400,21 @@ function planned(task: TaskSession, summary: string, evidence: readonly string[]
 }
 
 /** Route the exact Planner bytes through the ordinary documented milestone and independent review. */
-function deliveryPlan(task: TaskSession, edits: readonly GoalPatch[], report: string): Plan {
+function deliveryPlan(
+  task: TaskSession,
+  edits: readonly GoalPatch[],
+  report: string,
+  summary?: string,
+): Plan {
   const id = 'exact-planner-records';
   const paths = edits.map((edit) => edit.path).join(', ');
+  const changes = guideChanges(task, edits);
+  const primary =
+    changes.find(({ path }) => path.startsWith(guideDirectory(task.capture, 'objectives') + '/')) ??
+    changes[0]!;
   const focus = {
-    purpose: 'Preserve scoped Planner records from the captured project',
-    objectives: [task.goal],
+    purpose: primary.description,
+    objectives: summary ? [summary] : changes.map(({ description }) => description),
     constraints: [
       'Review exact journaled guide bytes and retain human authorization for objectives',
     ],
@@ -416,7 +426,19 @@ function deliveryPlan(task: TaskSession, edits: readonly GoalPatch[], report: st
     },
   ];
   const steps = guideDeliverySteps(id);
-  return { focus, milestones: [{ id, owner: selection.component, criteria, steps }] };
+  const intent = changes.map(({ description }) => description).join('; ');
+  return { focus, milestones: [{ id, owner: selection.component, intent, criteria, steps }] };
+}
+
+function guideChanges(task: TaskSession, edits: readonly GoalPatch[]) {
+  return edits.map(({ path, before, content }) =>
+    fileChange(
+      path,
+      content === null ? 'D' : before === null ? 'A' : 'M',
+      content ?? before ?? undefined,
+      task.capture.project.knowledgeRoot,
+    ),
+  );
 }
 
 /** Use the ordinary checked-edit and release activities for Markdown-only delivery. */

@@ -23,24 +23,38 @@ test(
     assert.equal(fixture.issues, 1);
     assert.equal(provider.opened, 1);
     const proof = publishedRecords(fixture, provider, original.checkpoint, result.commit);
-    assert.match(proof.issue!, /## Scope and accountable components/);
-    assert.match(proof.issue!, /Preserve checked bytes and exact answers/);
-    assert.match(proof.checkpoint, /checked\.txt/);
+    assertRecordPresentation(proof);
     assert(proof.progress.some((text) => text.includes(original.checkpoint)));
     assert.equal(
       new Set(fixture.progressComments.map(({ key }) => key)).size,
       proof.progress.length,
     );
-    assert.match(proof.review!, /## Acceptance and independent review/);
-    assert.match(proof.review!, /Independent review accepted/);
-    assert.match(proof.stagingCommit, /Changes[\s\S]*checked\.txt/);
-    assert.match(proof.verification!, /## Verified on staging/);
     assert(proof.verification!.includes(result.commit));
     assert.match(proof.resume, /collaboration:[\s\S]*Preserve checked bytes and exact answers/);
     assert(proof.resume.includes('checkpoint: ' + original.checkpoint));
     t.diagnostic(JSON.stringify({ collaborationProof: proof }));
   },
 );
+
+function assertRecordPresentation(proof: ReturnType<typeof publishedRecords>) {
+  assert.match(proof.issue!, /## Scope and accountable components/);
+  assert.match(proof.issue!, /Keep the original requirement/);
+  assert.match(proof.issue!, /Retain the original issue and acceptance/);
+  assert.match(proof.issue!, /work.*implementation/i);
+  assert.match(proof.issue!, /Preserve checked bytes and exact answers/);
+  assert.match(proof.issue!, /ArcNexus run #\d+ · recovery-report\.md/);
+  assert.match(proof.checkpoint, /checked\.txt/);
+  assert(proof.progress.every((text) => !/^#+ /m.test(text)));
+  assert.match(proof.review!, /## Acceptance and independent review/);
+  assert.match(proof.review!, /Independent review accepted/);
+  assert.match(proof.review!, /checked\.txt/);
+  assert.match(proof.review!, /ArcNexus run #\d+ · recovery-report\.md/);
+  assert.match(proof.review!, /Compare the reviewed changes/);
+  assert.doesNotMatch(proof.issue! + proof.review!, /\[private path\]|\/tmp\//);
+  assert.match(proof.stagingCommit, /Changes[\s\S]*checked\.txt/);
+  assert.match(proof.verification!, /^Verified on staging/);
+  assert.doesNotMatch(proof.verification!, /^#+ /m);
+}
 
 function publishedRecords(
   fixture: PreparedRecoveryFixture,

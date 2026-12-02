@@ -45,7 +45,7 @@ test('invalid selected templates hold and public wording strips private paths an
     collaborationText(
       'Use @octocat in /home/runner/private and abcdef0123456789abcdef0123456789abcdef01',
     ),
-    'Use &#64;octocat in [private path] and abcdef01',
+    'Use &#64;octocat in the retained run evidence and abcdef01',
   );
 });
 
@@ -60,7 +60,8 @@ async function proveProviderDeduplication(record: ReturnType<CollaborationRecord
   await assert.rejects(documentWorkComment('fixture/local', '1', record, pages, command), /Lost/);
   await documentWorkComment('fixture/local', '1', record, pages, command);
   assert.equal(bodies.length, 1);
-  assert.match(bodies[0]!.body, /Next action/);
+  assert.match(bodies[0]!.body, /Continue to implementation/);
+  assert.doesNotMatch(bodies[0]!.body, /^#+ /m);
 }
 
 function fixture() {

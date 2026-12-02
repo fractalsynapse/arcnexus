@@ -1,4 +1,5 @@
-import { checkpointRecord, publishTaskProgress } from './task-records.js';
+import { publishTaskProgress } from './task-records.js';
+import { checkpointRecord } from './record-changes.js';
 import { taskRepository } from './repository.js';
 import type { ActivityCheckpoint } from '../../workflow/src/index.js';
 import { digest, editFingerprint, protectedFingerprint, type ObservedEdit } from './edits.js';
@@ -50,7 +51,7 @@ export function saveCheckpoint(
   if (!worktree || !branch || !issue || !git(worktree, 'status', '--porcelain')) return undefined;
   const parent = git(worktree, 'rev-parse', 'HEAD');
   const tree = stageCheckedTree(task);
-  const record = checkpointRecord(task, worktree, parent, tree, activity);
+  const record = checkpointRecord(task, parent, tree, activity);
   const head = git(worktree, 'commit-tree', tree, '-p', parent, '-m', record.text);
   const previous =
     task.observations<CheckpointEvent>().findLast(({ checkpoint }) => checkpoint)?.checkpoint

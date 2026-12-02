@@ -75,7 +75,7 @@
 
 ### Changed
 
-- Use shared templates for ArcNexus issues, progress comments, checkpoint and staging commits, and review records. Retain confirmed changes and next actions for agents resuming an existing run (#799).
+- Publish compact progress notes and descriptive checkpoint commits. Issues retain the accepted plan and next action, and review records explain the actual diff with readable evidence references (#799).
 
 - Resume eligible Plan, Architect, Run, and refinement receipts at their recorded checkpoint, including failures before the first plan. Route failed landed staging checks back to Direction. Expose Retry in the run header (#788).
 

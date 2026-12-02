@@ -3,9 +3,18 @@ import { existsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { test } from 'node:test';
 import { git } from '../../src/git.js';
+import { fileChange } from '../../src/index.js';
 import { RecoveryScenario } from '../fixtures/checkpoint.js';
 
 export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
+
+test('a goal and objective sharing both a filename and heading have distinct change descriptions', () => {
+  const title = '# Preserve readable handoffs\n';
+  const goal = fileChange('.arc/goals/handoff/readable.md', 'A', title);
+  const objective = fileChange('.arc/objectives/handoff/readable.md', 'A', title);
+  assert.equal(goal.description, 'Add standing goal “Preserve readable handoffs”');
+  assert.equal(objective.description, 'Add objective “Preserve readable handoffs”');
+});
 
 test('retry confirms a lost checkpoint push, reconstructs the worktree and resumes the next steward', async (t) => {
   const scenario = new RecoveryScenario(t);

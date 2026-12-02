@@ -16,7 +16,7 @@ type Kind = keyof typeof fields;
 type TemplateSet = Record<Kind, string>;
 type RecordFields<K extends Kind> = Record<(typeof fields)[K][number], string>;
 const kinds = Object.keys(fields) as Kind[];
-const slot = /<!-- arcnexus-slot:([\w-]+) -->/g;
+const slot = /<!-- arcnexus-slot:([\w-]+) -->([ \t]*)/g;
 
 export const commitWording = z.object({ subject: z.string(), body: z.string() });
 export type CommitWording = z.infer<typeof commitWording>;
@@ -76,7 +76,9 @@ export class CollaborationRecords {
     const template = bytes[kind].replace(/^---\n[\s\S]*?\n---\n+/, '');
     const text = template
       .replace(/<!--(?! arcnexus-slot:)[\s\S]*?-->/g, '')
-      .replace(slot, (_placeholder, field: string) => content[field]!)
+      .replace(slot, (_placeholder, field: string, spacing: string) =>
+        content[field] ? content[field] + spacing : '',
+      )
       .trim()
       .replace(/\n{3,}/g, '\n\n');
     const record = { key, kind, event, template: digest, fields: content, text };
@@ -150,7 +152,10 @@ function validateTemplates(bytes: TemplateSet) {
 function checkedFields<K extends Kind>(kind: K, data: RecordFields<K>) {
   const content = data as Record<string, string>;
   for (const field of fields[kind])
-    if (!content[field]?.trim())
+    if (
+      typeof content[field] !== 'string' ||
+      (!content[field]!.trim() && (kind !== 'comment' || field === 'subject'))
+    )
       throw new Error('Collaboration template hold: missing ' + kind + ' field ' + field);
   return content;
 }
@@ -165,12 +170,12 @@ export function collaborationRecordText(record: RenderedRecord) {
 }
 
 /** Keep agent wording readable without exposing private runtime paths or raw internal identifiers. */
-export function collaborationText(text: string) {
+export function collaborationText(text: string, evidence?: (path: string) => string | undefined) {
   return text
     .replace(/\bBearer\s+\S+|\b(?:gh[pousr]_|github_pat_|sk-proj-)\w+/gi, '[redacted]')
     .replace(
-      /(?:\/var\/lib\/arcnexus\/state|\/home\/|\/tmp\/|\/run\/secrets)\S*/g,
-      '[private path]',
+      /(?:\/var\/lib\/arcnexus\/state|\/home\/|\/tmp\/|\/run\/secrets)[^\s`),;]+/g,
+      (path) => evidence?.(path) ?? privateReference(path, evidence),
     )
     .replace(/\b[0-9a-f]{40,64}\b/gi, (hash) => hash.slice(0, 8))
     .replace(/<!--([\s\S]*?)-->/g, '$1')
@@ -180,12 +185,32 @@ export function collaborationText(text: string) {
     .trim();
 }
 
+function privateReference(path: string, evidence?: (path: string) => string | undefined) {
+  const punctuation = /[.!?:]+$/.exec(path)?.[0] ?? '';
+  const location = punctuation ? path.slice(0, -punctuation.length) : path;
+  return (evidence?.(location) ?? 'the retained run evidence') + punctuation;
+}
+
 /** Render canonical commit links only for exact refs obtained by the Host. */
 export function collaborationCommit(remote: string, commit: string) {
-  const github = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\.git$/.exec(remote)?.[1];
+  const github = githubRecordRoot(remote);
   if (github && /^[0-9a-f]{40}$/.test(commit))
-    return `[${commit.slice(0, 8)}](https://github.com/${github}/commit/${commit})`;
+    return `[${commit.slice(0, 8)}](${github}/commit/${commit})`;
   return commit.slice(0, 8);
+}
+
+/** Link to the exact reviewed delta without exposing the Host's private artifact path. */
+export function collaborationComparison(remote: string, base: string, head: string) {
+  const github = githubRecordRoot(remote);
+  if (github && [base, head].every((ref) => /^[0-9a-f]{40}$/.test(ref)))
+    return `[Compare the reviewed changes](${github}/compare/${base}...${head})`;
+  return `Compare ${base.slice(0, 8)} with ${head.slice(0, 8)} in Git.`;
+}
+
+function githubRecordRoot(remote: string) {
+  return /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\.git$/.test(remote)
+    ? remote.slice(0, -4)
+    : undefined;
 }
 
 export const collaborationRecordsPlugin = {

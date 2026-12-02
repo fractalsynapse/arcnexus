@@ -1,5 +1,6 @@
 import {
   collaborationCommit,
+  collaborationComparison,
   collaborationText,
   commitWording,
   type GitPublication,
@@ -8,8 +9,9 @@ import {
 } from '../../collaboration/src/index.js';
 import {
   acceptanceRecord,
+  changeList,
+  documentedChanges,
   documentedCommits,
-  documentedPaths,
   messageSubject,
   list as recordList,
   recordTitle,
@@ -34,15 +36,18 @@ export class DeliveryRecords {
   /** Render the candidate review with the current checks and accepted criteria. */
   review() {
     const { task, publication } = this;
-    const plan = taskPlan(task);
-    const verdict = this.verdict();
+    const changes = this.changes();
+    const commits = documentedCommits(task, publication.parent, publication.head);
     const record = taskRecords(task).render('review', this.identity(), {
-      summary: collaborationText(task.goal),
-      changes: documentedCommits(task, publication.parent, publication.head),
-      criteria:
-        plan && verdict
-          ? 'Independent review accepted.\n\n' + acceptanceRecord(plan, new Set(verdict.criteria))
-          : 'Applicable independent review evidence is retained in the run.',
+      summary: this.summary(changes),
+      changes: [
+        changeList(changes),
+        this.comparison(),
+        commits.length && 'Checkpoints · ' + commits.join(', '),
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
+      criteria: this.criteria(),
       verification: this.verification(),
       work:
         'Part of #' +
@@ -51,40 +56,45 @@ export class DeliveryRecords {
           ? '\n\nCorrects checks on the prior staging landing recorded in ' +
             publication.correctionReview
           : ''),
-      risks: 'See the applicable acceptance evidence. Post-landing observations are pending.',
+      risks: 'Post-landing verification is pending.',
     });
-    return { title: this.title(), record, written: taskRecords(task).isWritten(record) };
+    return { title: this.title(changes), record, written: taskRecords(task).isWritten(record) };
+  }
+
+  /** Keep the verdict and criterion coverage together for the reviewed candidate. */
+  private criteria() {
+    const plan = taskPlan(this.task);
+    const verdict = this.verdict();
+    return plan && verdict
+      ? 'Independent review accepted.\n\n' +
+          acceptanceRecord(this.task, plan, new Set(verdict.criteria))
+      : 'Applicable independent review evidence is retained in the run.';
   }
 
   /** Apply the comment template when an existing review needs updated candidate facts. */
   reviewUpdate(original: RenderedRecord<'review'>) {
-    const { fields, key } = original;
+    const { key } = original;
     return taskRecords(this.task).render('comment', 'review-update:' + key, {
-      subject: 'Reviewed candidate update',
-      summary: fields.summary!,
-      changes: fields.changes!,
-      verification: fields.criteria! + '\n\n' + fields.verification!,
-      next: 'Continue with the applicable staging checks.',
+      subject: 'Independent review accepted the updated candidate.',
+      summary: '',
+      changes: this.comparison() + '.',
+      verification: '',
+      next: 'Applicable delivery checks are pending.',
     });
   }
 
   /** Choose one stable descriptive message before Delivery prepares its immutable Git object. */
   landing() {
     const { task, publication } = this;
-    const wording = commitWording.safeParse(this.verdict()?.commitMessage);
-    const paths = committedPaths(task, publication);
-    const description =
-      wording.success && messageSubject(wording.data, paths)
-        ? collaborationText(wording.data.body)
-        : 'Land the independently accepted changes.';
+    const changes = this.changes();
     return taskRecords(task).render('commit', 'landing:' + this.identity(), {
-      subject: this.title(),
-      summary: description || 'Land the independently accepted changes.',
-      changes: documentedCommits(task, publication.parent, publication.head, false),
+      subject: this.title(changes),
+      summary: this.summary(changes),
+      changes: changeList(changes),
       scope: recordList(
         taskPlan(task)?.milestones.map(({ owner, intent }) =>
           [owner, intent].filter(Boolean).join(' · '),
-        ) ?? paths,
+        ) ?? changes.map(({ path }) => path),
       ),
       work: 'Part of #' + publication.issue,
     });
@@ -92,24 +102,21 @@ export class DeliveryRecords {
 
   /** Summarize only the landed commit that actually passed staging verification. */
   delivered(commit: string) {
-    const { task, publication } = this;
+    const { task } = this;
     const entry = task
       .observations<{ protectedStagingVerified?: { commit: string; host: { id: string }[] } }>()
       .findLast(
         ({ protectedStagingVerified }) => protectedStagingVerified?.commit === commit,
       )?.protectedStagingVerified;
     return taskRecords(task).render('comment', 'landed:' + commit, {
-      subject: 'Verified on staging',
-      summary: recordTitle(task),
-      changes:
-        'Landed ' +
-        collaborationCommit(task.capture.source.remote, commit) +
-        '\n\n' +
-        documentedCommits(task, publication.parent, publication.head),
+      subject:
+        'Verified on staging at ' + collaborationCommit(task.capture.source.remote, commit) + '.',
+      summary: '',
+      changes: '',
       verification: entry?.host.length
-        ? recordList(entry.host.map(({ id }) => id + ' passed on the landed commit'))
-        : 'Applicable staging verification passed.',
-      next: 'The staging delivery is complete.',
+        ? 'Passed · ' + entry.host.map(({ id }) => collaborationText(id)).join(', ') + '.'
+        : '',
+      next: '',
     });
   }
 
@@ -153,11 +160,13 @@ export class DeliveryRecords {
   }
 
   /** Reuse the same scoped summary for the review and staging commit. */
-  private title() {
+  private title(changes: ReturnType<DeliveryRecords['changes']>) {
     const { task, publication } = this;
     const summary =
-      messageSubject(this.verdict()?.commitMessage, committedPaths(task, publication)) ??
-      recordTitle(task);
+      messageSubject(
+        this.verdict()?.commitMessage,
+        changes.map(({ path }) => path),
+      ) ?? recordTitle(task);
     return 'fix: ' + summary + ' (#' + publication.issue + ')';
   }
 
@@ -166,11 +175,36 @@ export class DeliveryRecords {
     const { issue, head, parent, target } = this.publication;
     return [issue, head, parent, target].join(':');
   }
-}
 
-function committedPaths(task: HostTask, publication: Publication) {
-  const source = task.capture.source.root;
-  return documentedPaths(source, publication.parent, publication.head);
+  /** Describe the observed difference between the reviewed base and candidate. */
+  private changes() {
+    const { parent, head } = this.publication;
+    return documentedChanges(this.task, parent, head);
+  }
+
+  /** Point readers to the exact review range using the bound repository. */
+  private comparison() {
+    const { parent, head } = this.publication;
+    return collaborationComparison(this.task.capture.source.remote, parent, head);
+  }
+
+  /** Prefer accepted reviewer rationale and fall back to the observed file changes. */
+  private summary(changes: ReturnType<DeliveryRecords['changes']>) {
+    const wording = commitWording.safeParse(this.verdict()?.commitMessage);
+    if (
+      wording.success &&
+      messageSubject(
+        wording.data,
+        changes.map(({ path }) => path),
+      )
+    ) {
+      const body = collaborationText(wording.data.body);
+      if (body) return body;
+    }
+    return changes.length
+      ? changes.map(({ description }) => collaborationText(description) + '.').join(' ')
+      : recordTitle(this.task);
+  }
 }
 
 /** Recover the original message used for a retained prepared Git effect. */

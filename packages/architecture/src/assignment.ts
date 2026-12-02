@@ -51,7 +51,7 @@ function responseShape() {
     },
     proposal: {
       kind: 'proposal',
-      purpose: 'Intended architectural change',
+      purpose: 'Concise outcome specific enough for a tracking issue title',
       consequences: ['Effects and tradeoffs'],
       implementation: ['Prerequisite implementation outcomes, or an empty list'],
       changes: [

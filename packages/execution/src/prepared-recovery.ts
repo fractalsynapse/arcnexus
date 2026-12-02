@@ -1,4 +1,4 @@
-import { checkpointRecord } from './task-records.js';
+import { checkpointRecord } from './record-changes.js';
 import { taskRepository, taskReview } from './repository.js';
 import { AgentActivityHold } from '../../agent/src/index.js';
 import type { PublishedPull } from '../../collaboration/src/index.js';
@@ -82,7 +82,7 @@ export async function recoverPrepared(task: HostTask, signal: AbortSignal) {
     prior?.revision === revision && prior.preview?.parent === parent
       ? prior.preview.tree
       : mergeCheckpoint(task, before, parent, revision);
-  const record = checkpointRecord(task, root, parent, tree, undefined, revision);
+  const record = checkpointRecord(task, parent, tree, undefined, revision);
   const head = git(root, 'commit-tree', tree, '-p', parent, '-p', revision, '-m', record.text);
   task.note({ checkpoint: { head, parent, previous: parent, record }, baseRevision: revision });
 }

@@ -16,7 +16,8 @@ export function plannerSelection(capture: Capture): ActivitySelection {
 const citation = { path: 'exact repository-relative path', quote: 'verbatim excerpt' };
 
 const response = {
-  summary: 'concise reason for the disposition',
+  summary:
+    'Explain the actual goal changes and why they matter, or why the inventory stays unchanged',
   ratings: [
     {
       id: 'existing goal ID',
