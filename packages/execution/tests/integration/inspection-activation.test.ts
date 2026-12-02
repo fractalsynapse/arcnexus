@@ -161,7 +161,16 @@ function assertReceipt(
 ) {
   if (server) {
     server.assertParity(view);
-    t.diagnostic(JSON.stringify({ controlledAppServer: { revision: task.capture.source.revision, calls: server.calls, listings: server.listings, refusals: server.refusals } }));
+    t.diagnostic(
+      JSON.stringify({
+        controlledAppServer: {
+          revision: task.capture.source.revision,
+          calls: server.calls,
+          listings: server.listings,
+          refusals: server.refusals,
+        },
+      }),
+    );
     return;
   }
   const probe = readProbe(task);
@@ -459,7 +468,15 @@ for (const transport of ['subprocess', 'app-server']) {
     if (server) {
       server.assertParity(view, true);
       for (const path of snapshots[1]!) assert.equal(typeof task.readFile(path).text, 'string');
-      t.diagnostic(JSON.stringify({ returningAppServer: { revision: task.capture.source.revision, calls: server.calls, listings: server.listings } }));
+      t.diagnostic(
+        JSON.stringify({
+          returningAppServer: {
+            revision: task.capture.source.revision,
+            calls: server.calls,
+            listings: server.listings,
+          },
+        }),
+      );
       return;
     }
     const probe = readProbe(task, true);
