@@ -1,5 +1,56 @@
 # Inspection parity characterization
 
+## Implementation assessment after completed Testing repair
+
+Implementation resumed from Testing checkpoint
+`3ed712ad140627c1521cee9be6da7a1a7088ae81` under captured authority
+`1e5b5d72ad0a4d8c74b71c09d2070a069d3cff42`, issue 797 and branch
+`797-task`. This assessment supersedes the earlier run-270 coverage-gap
+descriptions below; those sections retain their historical observations.
+
+The complete `270-582-owner-tests.log` records 334 tests, 308 passes,
+zero failures and 26 skips. Cases 155–172 compare rendered/structured CLI
+inspection and complete received requests through both the subprocess and actual
+AppServerHarness for Director, steward and Reviewer. The recording protocol port
+queries the actual production MCP endpoint. Its complete thread/start and
+turn/start assertions compare selected context, model, effort, output schema,
+workspace, tool endpoint and independent web policy with shared-builder inspection.
+Populated, disjoint and explicitly empty activity listings compare exact tool
+identities, descriptions and schemas; unmapped calls are refused.
+Cases 178–179 compare complete returning context through both adapters.
+Repeatability/no-effects and listing-retention scenarios remain preserved.
+These observations support `inspection-request-parity`,
+`inspection-project-authority` and `inspection-effects-provider-policy`
+at the controlled adapter boundary.
+
+Testing corrected a demonstrated Execution evidence defect: the App Server
+advertised a stderr artifact that did not exist. AppServerHarness now creates
+that artifact with an explicit notice that per-activation process stderr is
+unavailable. It does not claim an observed empty remote stderr stream.
+The returning-context regression retains artifact readability and exact request
+comparisons. The earlier failure remains in `270-491-owner-tests.log`;
+the diagnosis and scope are retained in `270-447-research.md`.
+
+Applicable Testing quality logs are `270-570-owner-format.log`,
+`270-579-owner-lint.log`, `270-576-repository-types.log` and
+`270-573-repository-build.log`. The timeline retains actual commands, resolved
+parameters, environment and input identities. Implementation uses the mapped
+checks to establish applicability to this evidence-only update.
+This contributes to `inspection-current-evidence`; bulk logs remain outside
+source in the registered run-270 evidence directory.
+
+Review of the retained harness correction and independent protocol expectations
+found no further demonstrated production defect. Implementation preserves the
+completed test and executable bytes. Normal guidance discovery remains enabled
+without pasted guidance, and project MCP grants remain separate from provider
+web policy. Controlled adapter receipts do not establish provider-internal
+received context, authoritative automatic guidance discovery, live empty-tool or
+Reviewer listings, or a Codex executable version. Those unavailable observations
+remain distinct from the passing controlled matrix. Independent assembled
+acceptance, CI, delivery and live qualification remain with the host.
+
+## Historical assessments
+
 ## Implementation assessment for run 270
 
 Implementation assessed engineering base and active authority
