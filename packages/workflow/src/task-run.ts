@@ -17,6 +17,7 @@ import { TaskPublication } from './task-publication.js';
 import {
   activityCheckpoint,
   activityRepair,
+  recordPosition,
   replayableActivity,
   restorePosition,
   retainedActivityCheck,
@@ -30,13 +31,13 @@ import {
   answerTaskQuestion,
   reviewKey,
 } from './assembly.js';
-import { StagingRepairRequired, stopped, type Interrupted } from './services.js';
+import { stopped, type Interrupted, type StagingRepairRequired } from './services.js';
 import { reviewedHold, supersededReviewedHold } from './reviewed-hold.js';
 import { planCheckpoint, recoverPlanResponse } from './plan-response.js';
 import type {
   ActivityCheckpoint,
-  ActivityRepair,
   Observation,
+  StagingCorrection,
   TaskEvent,
   TaskInput,
   TaskObserver,
@@ -51,7 +52,11 @@ export class TaskRun {
   private plan?: Plan;
   private standing?: StandingGoalEvidence;
   private readonly publication: TaskPublication;
-  private correction?: { kind: 'stagingRepair' | 'candidateCheckRepair'; identity: string };
+  private correction?: {
+    kind: 'stagingRepair' | 'candidateCheckRepair';
+    identity: string;
+    stagingCorrection?: StagingCorrection;
+  };
   private completed = 0;
   private readonly activityPositions = new Map<string, number>();
   private readonly rejectedReviews = new Set<string>();
@@ -64,7 +69,13 @@ export class TaskRun {
     private readonly signal: AbortSignal,
     private readonly input: TaskInput,
   ) {
-    this.publication = new TaskPublication(services, session, signal, this.report.bind(this));
+    this.publication = new TaskPublication(
+      services,
+      session,
+      signal,
+      this.report.bind(this),
+      (finding, staging) => this.repairRevision('stagingRepair', finding, staging),
+    );
   }
 
   /** Execute accepted milestones, re-plan on feedback and publish only an accepted candidate. */
@@ -104,8 +115,7 @@ export class TaskRun {
     try {
       return await this.publication.restore();
     } catch (error) {
-      if (!(error instanceof StagingRepairRequired)) throw error;
-      return this.repairRevision('stagingRepair', error);
+      return this.publication.recover(error, this.plan!);
     }
   }
 
@@ -278,7 +288,10 @@ export class TaskRun {
     this.plan = plan;
     this.session.record({
       ...checkpoint,
-      ...(this.correction && { [this.correction.kind]: this.correction.identity }),
+      ...(this.correction && {
+        [this.correction.kind]: this.correction.identity,
+        stagingCorrection: this.correction.stagingCorrection,
+      }),
     });
   }
 
@@ -310,7 +323,7 @@ export class TaskRun {
     const repair = this.services.execution.completeAssignment?.(this.session, milestone);
     if (repair) return this.repair(repair);
     this.completed++;
-    this.recordPosition();
+    recordPosition(this.session, this.completed, this.activityPositions);
   }
 
   /** Advance completion, persist local repair, or sequence an explicit escalation. */
@@ -334,7 +347,7 @@ export class TaskRun {
     if (outcome.kind === 'supplier') return this.revise({ ...outcome, requester: milestone });
     this.report({ phase: 'activity', message: `Completed ${step}`, evidence: outcome.evidence });
     this.activityPositions.set(milestone, index + 1);
-    this.recordPosition();
+    recordPosition(this.session, this.completed, this.activityPositions);
   }
 
   /** Commit the rewind and its diagnostic together so interruption cannot replay a repair. */
@@ -349,7 +362,7 @@ export class TaskRun {
     if ('kind' in result) return result;
     this.completed = target;
     this.activityPositions.set(milestone.id, result.index);
-    this.recordPosition(result.repair);
+    recordPosition(this.session, this.completed, this.activityPositions, result.repair);
     this.report({
       phase: 'activity',
       message: `Repair ${milestone.owner}/${result.repair.activity}: ${result.repair.reason}`,
@@ -415,8 +428,7 @@ export class TaskRun {
       if (verdict.kind === 'rejected') return this.correct(candidate, verdict.findings);
       return await this.publication.publish(candidate, verdict);
     } catch (error) {
-      if (!(error instanceof StagingRepairRequired)) throw error;
-      return this.repairRevision('stagingRepair', error);
+      return this.publication.recover(error, plan);
     }
   }
 
@@ -437,10 +449,11 @@ export class TaskRun {
       evidence,
       findings,
     }: Pick<StagingRepairRequired, 'identity' | 'message' | 'evidence' | 'findings'>,
+    stagingCorrection?: StagingCorrection,
   ) {
     if (this.session.history?.().some((event) => 'plan' in event && event[kind] === identity))
       return stopped('blocked', message, evidence);
-    this.correction = { kind, identity };
+    this.correction = { kind, identity, stagingCorrection };
     try {
       if (kind === 'candidateCheckRepair' && this.input.planning)
         return await this.correctPlanner(findings);
@@ -481,16 +494,5 @@ export class TaskRun {
       this.evidence,
     );
     return 'kind' in decision ? decision : this.commitPlan(decision);
-  }
-
-  /** Preserve the plan and live cursor for later observations. */
-  private recordPosition(repair?: ActivityRepair) {
-    this.session.record({
-      position: {
-        completed: this.completed,
-        activities: Object.fromEntries(this.activityPositions),
-      },
-      ...(repair ? { repair } : {}),
-    });
   }
 }

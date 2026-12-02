@@ -1,19 +1,34 @@
 import { AgentActivityHold } from '../../agent/src/index.js';
-import { PublicationCheckFailure, StagingBaseMoved } from '../../delivery/src/index.js';
+import {
+  PublicationCheckFailure,
+  StagingBaseMoved,
+  StagingCheckFailure,
+} from '../../delivery/src/index.js';
+import type { Plan } from '../../direction/src/index.js';
 import type { Candidate, Verdict } from '../../verification/src/index.js';
 import { deliverAcceptedCandidate } from './assembly.js';
+import { directionCheckRepair } from './candidate-repair.js';
 import {
   StagingRepairRequired,
   stopped,
   type Observation,
+  type StagingCorrection,
+  type TaskOutcome,
   type TaskSession,
   type WorkflowServices,
 } from './services.js';
+
+type RepairFinding = Pick<StagingRepairRequired, 'identity' | 'message' | 'evidence' | 'findings'>;
+type RepairPublication = (
+  finding: RepairFinding,
+  staging?: StagingCorrection,
+) => Promise<TaskOutcome | undefined>;
 
 /** Keep retained provider facts and staging recovery separate from the engineering cursor. */
 export class TaskPublication {
   private failure?: PublicationCheckFailure;
   private stale?: StagingBaseMoved;
+  private landedFailure?: StagingCheckFailure;
 
   /** Bind publication to the admitted session and its existing verification services. */
   constructor(
@@ -21,6 +36,7 @@ export class TaskPublication {
     private readonly session: TaskSession,
     private readonly signal: AbortSignal,
     private readonly report: (event: Observation) => void,
+    private readonly repair: RepairPublication,
   ) {}
 
   /** Reconcile retained publication before deciding whether engineering must be restored. */
@@ -31,17 +47,54 @@ export class TaskPublication {
       this.signal.throwIfAborted();
       if (error instanceof PublicationCheckFailure) this.failure = error;
       else if (error instanceof StagingBaseMoved) this.stale = error;
+      else if (error instanceof StagingCheckFailure) this.landedFailure = error;
       else throw error;
     }
   }
 
   /** Reassemble a stale retained publication after restoring its exact issue workspace. */
   restore() {
+    if (this.landedFailure) throw this.landedFailure;
     if (this.stale) return this.refresh(this.stale);
+  }
+
+  /** Preserve the landed effect and send only verified failed checks to Direction. */
+  async recover(error: unknown, plan: Plan) {
+    if (error instanceof StagingRepairRequired) return this.repair(error);
+    if (!(error instanceof StagingCheckFailure)) throw error;
+    const { commit, diagnosis, tree, identity, checks, evidence, message } = error;
+    if (this.corrections().some((prior) => prior.tree === tree && prior.diagnosis === diagnosis))
+      return stagingHold('Staging checks repeated the same failure', evidence);
+    const prepare = this.services.execution.prepareStagingCorrection?.bind(this.services.execution);
+    if (!prepare) return stagingHold('Staging repair preparation is unavailable', evidence);
+    try {
+      await prepare(this.session, commit, this.signal);
+    } catch (error) {
+      this.signal.throwIfAborted();
+      if (error instanceof StagingRepairRequired) return this.repair(error);
+      return stagingHold(
+        `Prepare the failed staging landing for repair: ${String(error)}`,
+        evidence,
+      );
+    }
+    const finding = directionCheckRepair(plan, { reason: message, evidence, identity, checks });
+    return this.repair(finding, { failure: identity, tree, diagnosis });
+  }
+
+  /** Read the committed correction identities from the original task's retained history. */
+  private corrections() {
+    return (this.session.history?.() ?? []).flatMap((event) =>
+      'plan' in event && event.stagingCorrection ? [event.stagingCorrection] : [],
+    );
   }
 
   /** Let the same issue and PR continue only after fresh verification for the new base. */
   async publish(candidate: Candidate, verdict: Extract<Verdict, { kind: 'accepted' }>) {
+    if (candidate.unchanged && this.corrections().length)
+      return stagingHold(
+        'The staging correction has no new candidate to verify',
+        this.session.evidence,
+      );
     try {
       return await deliverAcceptedCandidate(
         this.services,
@@ -83,4 +136,8 @@ export class TaskPublication {
       return stopped('blocked', `Prepare the retained staging candidate: ${reason}`, evidence);
     }
   }
+}
+
+function stagingHold(reason: string, evidence: readonly string[] = []): TaskOutcome {
+  return { kind: 'blocked', resume: 'staging', reason, evidence };
 }

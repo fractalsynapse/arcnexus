@@ -34,6 +34,7 @@ export interface TaskInput {
   documentationDirectories?: string[];
   guideDraft?: import('../../planner/src/guide-draft.js').GuideDraft;
   architecture?: boolean;
+  productionObservation?: true;
   continuation?: import('../../coordination/src/architecture-continuation.js').ArchitectureContinuation;
   guide?: string;
   inbox?: { owner: string; question: string };
@@ -43,6 +44,12 @@ export interface Observation {
   phase: 'planning' | 'activity' | 'verification' | 'delivery' | 'question';
   message: string;
   evidence?: readonly string[];
+}
+
+export interface StagingCorrection {
+  failure: string;
+  tree: string;
+  diagnosis: string;
 }
 
 export interface TaskQuestion {
@@ -95,7 +102,13 @@ export type TaskEvent =
   | { invocation: { startedAt: string } }
   | { refinement: RefinementProgress }
   | { completedRound: CompletedRefinementRound }
-  | { plan: Plan; supplier?: SupplierLink; stagingRepair?: string; candidateCheckRepair?: string }
+  | {
+      plan: Plan;
+      supplier?: SupplierLink;
+      stagingRepair?: string;
+      candidateCheckRepair?: string;
+      stagingCorrection?: StagingCorrection;
+    }
   | {
       position: { completed: number; activities: Readonly<Record<string, number>> };
       repair?: ActivityRepair;
@@ -258,6 +271,11 @@ export interface WorkflowServices {
       session: TaskSession,
       expected: string,
       observed: string,
+      signal: AbortSignal,
+    ): Promise<void>;
+    prepareStagingCorrection?(
+      session: TaskSession,
+      landing: string,
       signal: AbortSignal,
     ): Promise<void>;
     prepareReadOnly?(session: TaskSession, signal: AbortSignal): void;

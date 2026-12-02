@@ -31,6 +31,7 @@ import { refreshArchitecture } from './architecture-edits.js';
 import {
   refreshPreparedStaging,
   restorePreparedStaging,
+  prepareLandedRepair,
   verifyPreparedStaging,
 } from './staging-preparation.js';
 
@@ -102,7 +103,12 @@ export class Execution {
   private configuration(input: TaskInput, parent?: TaskSession) {
     const capture = this.architecture.capture(input.directory);
     const fresh = Boolean(
-      parent || input.standing || input.planning || input.architecture || input.scope === 'refine',
+      parent ||
+      input.standing ||
+      input.planning ||
+      input.architecture ||
+      input.productionObservation ||
+      input.scope === 'refine',
     );
     const selected =
       fresh && (parent || !this.coordination.exclusiveReceipt)
@@ -157,6 +163,11 @@ export class Execution {
       { expected, revision: observed },
       signal,
     );
+  }
+
+  /** Continue an observed landing failure on current, descendant staging. */
+  prepareStagingCorrection(session: TaskSession, landing: string, signal: AbortSignal) {
+    return prepareLandedRepair(hostTask(session), this.architecture, landing, signal);
   }
 
   /** Read a supplier answer without establishing a delivery issue or writable issue branch. */

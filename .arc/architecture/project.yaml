@@ -30,3 +30,5 @@ checks:
   - repository-format
   - repository-lint
   - repository-tests
+  staging: [repository-tests]
+  production: [repository-tests]

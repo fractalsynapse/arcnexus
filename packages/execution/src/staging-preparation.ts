@@ -13,6 +13,28 @@ interface StagingPreparation {
   revision: string;
 }
 
+/** Prepare a repair only when the failed landing remains part of the observed staging history. */
+export async function prepareLandedRepair(
+  task: HostTask,
+  architecture: Architecture,
+  landing: string,
+  signal: AbortSignal,
+) {
+  const repository = taskRepository(task, signal);
+  const revision = await repository.remoteHead(task.config.base);
+  if (!revision) throw new Error('The current staging revision is unavailable for repair');
+  const { root } = task.config.capture.source;
+  await repository.retainRevision(root, revision);
+  if (git(root, 'merge-base', landing, revision) !== landing)
+    throw new Error('Current staging does not contain the failed landing');
+  await refreshPreparedStaging(
+    task,
+    architecture,
+    { expected: task.config.capture.source.revision, revision },
+    signal,
+  );
+}
+
 /** Reconcile the exact candidate and issue branch against the latest observed staging. */
 export async function refreshPreparedStaging(
   task: HostTask,

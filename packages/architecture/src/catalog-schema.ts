@@ -9,6 +9,7 @@ const id = text.regex(/^[a-z0-9][a-z0-9-]*$/);
 export const projectChecks = z.looseObject({
   acceptance: z.array(id),
   staging: z.array(id).optional(),
+  production: z.array(id).optional(),
 });
 const parameterValue = z.union([text, z.number(), z.boolean(), lines]);
 const parameters = z.record(text, parameterValue);

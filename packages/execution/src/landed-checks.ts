@@ -1,7 +1,12 @@
 import { taskRepository } from './repository.js';
 import { existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { Architecture, stagingOperations, type Capture } from '../../architecture/src/index.js';
+import {
+  Architecture,
+  landedOperations,
+  type Capture,
+  type LandedCheckPolicy,
+} from '../../architecture/src/index.js';
 import { git } from './git.js';
 import type { HostTask } from './index.js';
 import { runCheck, type CheckContext } from './run-check.js';
@@ -22,11 +27,21 @@ async function retainCommit(task: HostTask, commit: string, signal: AbortSignal)
 
 /** Resolve policy at the reviewed staging parent so a candidate cannot choose its own checks. */
 export async function stagingAuthority(task: HostTask, parent: string, signal: AbortSignal) {
-  const root = await retainCommit(task, parent, signal);
+  return landedCheckAuthority(task, parent, signal, 'staging');
+}
+
+/** Load the immutable policy citation selected by the trusted delivery caller. */
+export async function landedCheckAuthority(
+  task: HostTask,
+  revision: string,
+  signal: AbortSignal,
+  policy: LandedCheckPolicy,
+) {
+  const root = await retainCommit(task, revision, signal);
   const current = task.config.capture;
   const capture =
-    current.source.revision === parent ? current : new Architecture().capture(root, parent);
-  stagingOperations(capture);
+    current.source.revision === revision ? current : new Architecture().capture(root, revision);
+  landedOperations(capture, policy);
   return capture;
 }
 
@@ -36,17 +51,18 @@ export async function verifyLandedChecks(
   capture: Capture,
   commit: string,
   signal: AbortSignal,
+  policy: LandedCheckPolicy = 'staging',
 ) {
   task.journal.assertWriter();
   signal.throwIfAborted();
-  const ids = stagingOperations(capture);
+  const ids = landedOperations(capture, policy);
   if (!ids.length) return [];
   const root = await retainCommit(task, commit, signal);
-  const worktree = stagingCheckout(task);
+  const worktree = landedCheckout(task, policy);
   removeCheckout(root, worktree);
   try {
     git(root, 'worktree', 'add', '--detach', worktree, commit);
-    const context = stagingContext(task, capture, commit, worktree);
+    const context = landedContext(task, capture, commit, worktree, policy);
     const results = [];
     for (const id of ids) results.push(await runCheck(context, id, signal));
     return results;
@@ -56,11 +72,11 @@ export async function verifyLandedChecks(
 }
 
 /** Reuse one receipt-owned path so a retry can clean an interrupted detached checkout. */
-function stagingCheckout(task: HostTask) {
-  const directory = join(task.config.storage, 'staging-checkouts');
+function landedCheckout(task: HostTask, policy: LandedCheckPolicy) {
+  const directory = join(task.config.storage, policy + '-checkouts');
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   if (realpathSync(directory) !== directory)
-    throw new Error('Staging checkout storage is an alias');
+    throw new Error(policy + ' checkout storage is an alias');
   return join(directory, task.taskID);
 }
 
@@ -76,27 +92,29 @@ function removeCheckout(root: string, worktree: string) {
 }
 
 /** Preserve staged evidence separately from the already accepted engineering checks. */
-function stagingContext(
+function landedContext(
   task: HostTask,
   capture: Capture,
   commit: string,
   worktree: string,
+  policy: LandedCheckPolicy,
 ): CheckContext {
-  type Observation<T> = { stagingCheck?: { commit: string; authority: string; observation: T } };
+  const key = policy === 'staging' ? 'stagingCheck' : 'productionCheck';
+  type Observation<T> = {
+    [name in typeof key]?: { commit: string; authority: string; observation: T };
+  };
   const authority = capture.source.revision;
   return {
     capture,
     worktree,
     config: task.config,
-    artifact: (name) => task.artifact(`staging-${name}`),
-    note: (observation) => task.note({ stagingCheck: { commit, authority, observation } }),
+    artifact: (name) => task.artifact(`${policy}-${name}`),
+    note: (observation) => task.note({ [key]: { commit, authority, observation } }),
     observations: <T>() =>
       task
         .observations<Observation<T>>()
-        .flatMap(({ stagingCheck }) =>
-          stagingCheck?.commit === commit && stagingCheck.authority === authority
-            ? [stagingCheck.observation]
-            : [],
+        .flatMap(({ [key]: check }) =>
+          check?.commit === commit && check.authority === authority ? [check.observation] : [],
         ),
   };
 }

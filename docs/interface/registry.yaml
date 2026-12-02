@@ -372,14 +372,23 @@ contracts:
     file: packages/architecture/contract.md
     owner: architecture
     stage: locked
-    digest: 9c1a4b119b3ae84c92e5b7134935bdf5a7711be11636ec1ce6c05de3361c431c
+    digest: 3ac6b8a7102a7604e6ac92f96571584c8789d14ba6bac651b03c5a6f457c32cd
     dependsOn:
       - arcnexus/project
       - arcnexus/foundation
-    scenarios: 29
+    scenarios: 30
     acceptedBy: Adrian Webb (architect)
-    acceptedAt: '2026-11-19'
+    acceptedAt: '2026-12-01'
+    postMergeRecoveryApprovalRecord: 'Exact amendment 44951221 approved by Adrian Webb in
+      Codex chat on 2026-12-01 for #788. Codex is authorized to apply the reviewed patch.'
     history:
+      - stage: locked
+        digest: 9c1a4b119b3ae84c92e5b7134935bdf5a7711be11636ec1ce6c05de3361c431c
+        file: packages/architecture/contract.md
+        revision: 69c94c47d09bbb3f2027b8ed06b3f0ded01abbb1
+        acceptedBy: Adrian Webb (architect)
+        acceptedAt: '2026-11-19'
+        note: Superseded by exact amendment 44951221 approved in Codex on 2026-12-01.
       - stage: locked
         digest: 6d7ea51eb0c34cd5cad3cc831da17b1c8f939834147e92783323c0ad58ed1443
         file: packages/architecture/contract.md
@@ -969,18 +978,27 @@ contracts:
     file: packages/delivery/contract.md
     owner: delivery
     stage: locked
-    digest: 2c7528992c36a40911aabc9212e601ad3e733b9ff66ea8c9c39e4ff26cba187b
+    digest: bf2d7586c58f53ca70fc575ce0caf81dd4a001c10971a6f534e234a49ebb91f1
     dependsOn:
       - arcnexus/project
       - arcnexus/coordination
       - arcnexus/verification
       - arcnexus/collaboration-provider
-    scenarios: 19
+    scenarios: 20
     acceptedBy: Adrian Webb (architect)
     acceptedAt: '2026-12-01'
     portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
       Codex chat on 2026-12-01 for #774. Codex is authorized to apply the reviewed patch.'
+    postMergeRecoveryApprovalRecord: 'Exact amendment 44951221 approved by Adrian Webb in
+      Codex chat on 2026-12-01 for #788. Codex is authorized to apply the reviewed patch.'
     history:
+      - stage: locked
+        digest: 2c7528992c36a40911aabc9212e601ad3e733b9ff66ea8c9c39e4ff26cba187b
+        file: packages/delivery/contract.md
+        revision: 69c94c47d09bbb3f2027b8ed06b3f0ded01abbb1
+        acceptedBy: Adrian Webb (architect)
+        acceptedAt: '2026-12-01'
+        note: Superseded by exact amendment 44951221 approved in Codex on 2026-12-01.
       - stage: locked
         digest: fd05b2cd78b19efe9c421fcb212120bd26736747e84273e62910da1286a8d5d4
         file: packages/delivery/contract.md
@@ -1056,15 +1074,24 @@ contracts:
     file: packages/release/contract.md
     owner: release
     stage: locked
-    digest: 238477627d5630519b99e92eaa1e47873b8b7e6226e5d3fb8356af0047cf0f48
+    digest: e063fe35dd287b57ec74128d7b853c8596f1aba1193be491f02afaead76a37a5
     dependsOn:
       - arcnexus/project
       - arcnexus/delivery
       - arcnexus/verification
-    scenarios: 1
+    scenarios: 2
     acceptedBy: Adrian Webb (architect)
-    acceptedAt: '2026-11-15'
+    acceptedAt: '2026-12-01'
+    postMergeRecoveryApprovalRecord: 'Exact amendment 44951221 approved by Adrian Webb in
+      Codex chat on 2026-12-01 for #788. Codex is authorized to apply the reviewed patch.'
     history:
+      - stage: locked
+        digest: 238477627d5630519b99e92eaa1e47873b8b7e6226e5d3fb8356af0047cf0f48
+        file: packages/release/contract.md
+        revision: 69c94c47d09bbb3f2027b8ed06b3f0ded01abbb1
+        acceptedBy: Adrian Webb (architect)
+        acceptedAt: '2026-11-15'
+        note: Superseded by exact amendment 44951221 approved in Codex on 2026-12-01.
       - stage: locked
         digest: d51753c91937d4ee27a527d992909b94344f7d899f66cc0eb2743b0e8cef045d
         file: docs/interface/arcnexus-release.md
@@ -1162,9 +1189,16 @@ contracts:
       - arcnexus/agent
       - arcnexus/architecture-model
       - arcnexus/workflow
-    digest: f06d6137a1269cf2ee914311fc49afa6340f7a585ac1702217ce04fe318947d5
-    scenarios: 10
+    digest: 69832bc15a19cf41648a246b52118adea0e645ac00c8625d227c83518cc0bf8e
+    scenarios: 11
+    postMergeRecoveryApprovalRecord: 'Exact amendment 44951221 approved by Adrian Webb in
+      Codex chat on 2026-12-01 for #788. Codex is authorized to apply the reviewed patch.'
     history:
+      - stage: proposed
+        digest: f06d6137a1269cf2ee914311fc49afa6340f7a585ac1702217ce04fe318947d5
+        file: packages/commands/contract.md
+        revision: 69c94c47d09bbb3f2027b8ed06b3f0ded01abbb1
+        note: Superseded by exact amendment 44951221 approved in Codex on 2026-12-01.
       - stage: proposed
         digest: 10fab582e3a67d82b425dc2f805beea3bd8b8c51c1e865bd6d12545719f5107c
         file: packages/commands/contract.md
@@ -1315,13 +1349,20 @@ contracts:
       - arcnexus/coordination
       - arcnexus/verification
       - arcnexus/delivery
-    digest: fa292ff231c9d2b8e671e5a9b48877ba05b9b78b25b7156e7b35b0e4c0e3b7a6
-    scenarios: 16
+    digest: 25f4bde5441031caf83e1488cc015d14f3a07e26282fd51f45517a5ffe1f2243
+    scenarios: 17
     portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
       Codex chat on 2026-12-01 for #774. Codex is authorized to apply the reviewed patch.'
     verificationGateApprovalRecord: 'Exact amendment d779a864 approved by Adrian Webb in
       Codex chat on 2026-12-01 for #780. Codex is authorized to apply the reviewed patch.'
+    postMergeRecoveryApprovalRecord: 'Exact amendment 44951221 approved by Adrian Webb in
+      Codex chat on 2026-12-01 for #788. Codex is authorized to apply the reviewed patch.'
     history:
+      - stage: proposed
+        digest: fa292ff231c9d2b8e671e5a9b48877ba05b9b78b25b7156e7b35b0e4c0e3b7a6
+        file: packages/workflow/contract.md
+        revision: 69c94c47d09bbb3f2027b8ed06b3f0ded01abbb1
+        note: Superseded by exact amendment 44951221 approved in Codex on 2026-12-01.
       - stage: proposed
         digest: 0d66d5a0b9e016e84d3340e259740e9a9ed4062f2dfac90878539dae437ae757
         file: packages/workflow/contract.md

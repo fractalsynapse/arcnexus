@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { git } from '../../src/git.js';
 import { verifyLandedChecks } from '../../src/index.js';
+import type { LandedCheckPolicy } from '../../../architecture/src/index.js';
 import { CheckCacheFixture, fixtureOperation } from '../fixtures/check-cache.js';
 
 export const suite = {
@@ -11,7 +12,7 @@ export const suite = {
   tags: ['native', 'regression'],
 } as const;
 
-function landedFixture(fixture: CheckCacheFixture) {
+function landedFixture(fixture: CheckCacheFixture, policy: LandedCheckPolicy) {
   const { source } = fixture;
   fixture.change();
   const landed = git(fixture.task.worktree!, 'rev-parse', 'HEAD');
@@ -29,30 +30,41 @@ function landedFixture(fixture: CheckCacheFixture) {
     ...task.capture,
     project: {
       ...task.capture.project,
-      checks: { acceptance: ['unused'], staging: ['fixture-check'] },
+      checks: { acceptance: ['unused'], [policy]: ['fixture-check'] },
     },
   };
   return { task, authority, landed, issueWorkspace };
 }
 
-test(
-  'staging checks run on the exact landed tree with captured operations and preserve the issue worktree',
-  { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' },
-  async (t) => {
-    const { task, authority, landed, issueWorkspace } = landedFixture(new CheckCacheFixture(t));
-    const results = await verifyLandedChecks(task, authority, landed, new AbortController().signal);
-    assert.equal(task.worktree, issueWorkspace);
-    assert.equal(readFileSync(issueWorkspace + '/fixture.txt', 'utf8'), 'original');
-    assert.deepEqual(
-      results.map(({ id }) => id),
-      ['fixture-check'],
-    );
-    assert.equal(results[0]?.status, 0);
-    assert.equal(readFileSync(results[0]!.log, 'utf8'), 'changed');
-    assert(!existsSync(results[0]!.cwd));
-    assert.equal(
-      task.observations<{ check?: unknown }>().some(({ check }) => check),
-      false,
-    );
-  },
-);
+for (const policy of ['staging', 'production'] as const)
+  test(
+    policy + ' checks use the exact landed tree and preserve the issue worktree',
+    { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' },
+    async (t) => {
+      const { task, authority, landed, issueWorkspace } = landedFixture(
+        new CheckCacheFixture(t),
+        policy,
+      );
+      const results = await verifyLandedChecks(
+        task,
+        authority,
+        landed,
+        new AbortController().signal,
+        policy,
+      );
+      assert.equal(task.worktree, issueWorkspace);
+      assert.equal(readFileSync(issueWorkspace + '/fixture.txt', 'utf8'), 'original');
+      assert.deepEqual(
+        results.map(({ id }) => id),
+        ['fixture-check'],
+      );
+      assert.equal(results[0]?.status, 0);
+      assert.match(results[0]!.log, new RegExp(policy + '-fixture-check\\.log$'));
+      assert.equal(readFileSync(results[0]!.log, 'utf8'), 'changed');
+      assert(!existsSync(results[0]!.cwd));
+      assert.equal(
+        task.observations<{ check?: unknown }>().some(({ check }) => check),
+        false,
+      );
+    },
+  );

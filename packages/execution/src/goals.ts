@@ -146,7 +146,13 @@ export function recordAdmission(journal: Journal, config: HostConfig, input: Tas
 }
 
 function runAdmission(journal: Journal, input: TaskInput, revision: string) {
-  if (input.planning || input.architecture || input.scope === 'refine') return {};
+  if (
+    input.planning ||
+    input.architecture ||
+    input.productionObservation ||
+    input.scope === 'refine'
+  )
+    return {};
   if (input.scope === 'task:inventory' || (journal.parent && !input.goalRecord)) return {};
   return { taskExecution: { revision, ...(input.goalRecord && { goalId: input.goalRecord }) } };
 }

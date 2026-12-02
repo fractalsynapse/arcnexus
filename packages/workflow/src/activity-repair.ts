@@ -130,6 +130,19 @@ function seenRepair(events: readonly TaskEvent[], repair: ActivityRepair) {
   );
 }
 
+/** Save the exact milestone and activity cursor together with any repair finding. */
+export function recordPosition(
+  session: TaskSession,
+  completed: number,
+  activities: ReadonlyMap<string, number>,
+  repair?: ActivityRepair,
+) {
+  session.record({
+    position: { completed, activities: Object.fromEntries(activities) },
+    ...(repair && { repair }),
+  });
+}
+
 /** Recover the committed cursor and only the outcomes that can still change it. */
 export function restorePosition(events: readonly TaskEvent[], activities: Map<string, number>) {
   const committed = events.findLastIndex((event) => 'position' in event);

@@ -82,4 +82,9 @@ export {
   validateDocumentationDirectories,
 } from './documentation-proposal.js';
 export { assertOperationCategory, operationID, resolveOperation } from './operation.js';
-export { stagingOperations, validateCapture } from './validation.js';
+export {
+  landedOperations,
+  stagingOperations,
+  validateCapture,
+  type LandedCheckPolicy,
+} from './validation.js';
