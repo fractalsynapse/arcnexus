@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import type { AgentInspection } from '../../../architecture/src/index.js';
-import { AppServerHarness, type AppServerPort, type AppServerNotification } from '../../src/app-server-harness.js';
+import {
+  AppServerHarness,
+  type AppServerPort,
+  type AppServerNotification,
+} from '../../src/app-server-harness.js';
 import { codexTrustFeatures } from '../../src/codex-harness.js';
 
 /** Record the actual adapter boundary and query its production activity endpoint. */
@@ -22,7 +26,12 @@ export class InspectionServer implements AppServerPort {
     if (method === 'turn/start') {
       await this.probe(params.input[0].text);
       this.publish('item/completed', {
-        item: { id: 'answer', type: 'agentMessage', phase: 'final_answer', text: '{"kind":"completed"}' },
+        item: {
+          id: 'answer',
+          type: 'agentMessage',
+          phase: 'final_answer',
+          text: '{"kind":"completed"}',
+        },
       });
       this.publish('turn/completed', { turn: { id: 'inspection-turn', status: 'completed' } });
       return { turn: { id: 'inspection-turn' } };
@@ -33,7 +42,9 @@ export class InspectionServer implements AppServerPort {
   /** Bind notifications to the adapter's actual subscription. */
   subscribe(_thread: string, notify: (event: AppServerNotification) => void) {
     this.notify = notify;
-    return () => { this.notify = undefined; };
+    return () => {
+      this.notify = undefined;
+    };
   }
 
   /** Inspect capabilities and refuse disjoint operations through the advertised endpoint. */
@@ -41,14 +52,16 @@ export class InspectionServer implements AppServerPort {
     const listing = await this.rpc('tools/list');
     this.listings.push(listing);
     const other = listing.tools.some((tool: any) => tool.name === 'inspect-read')
-      ? 'inspect-list' : 'inspect-read';
+      ? 'inspect-list'
+      : 'inspect-read';
     const refusals = [];
     for (const name of [other, 'shell'])
       refusals.push(await this.rpc('tools/call', { name, arguments: {} }));
     this.refusals.push(refusals);
     if (input.includes('Fixture mode: clarification') && !input.includes('clarifications:'))
       await this.rpc('tools/call', {
-        name: 'inspect-question', arguments: { question: 'Which exact context survives?' },
+        name: 'inspect-question',
+        arguments: { question: 'Which exact context survives?' },
       });
   }
 
@@ -59,7 +72,7 @@ export class InspectionServer implements AppServerPort {
       headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
     });
-    const body = await response.json() as any;
+    const body = (await response.json()) as any;
     assert.equal(response.ok, true);
     assert.equal(body.error, undefined);
     return body.result;
@@ -67,7 +80,10 @@ export class InspectionServer implements AppServerPort {
 
   /** Deliver protocol events before the start reply to exercise real adapter buffering. */
   private publish(method: string, params: Record<string, unknown>) {
-    this.notify!({ method, params: { threadId: 'inspection-thread', turnId: 'inspection-turn', ...params } });
+    this.notify!({
+      method,
+      params: { threadId: 'inspection-thread', turnId: 'inspection-turn', ...params },
+    });
   }
 
   /** Compare complete received protocol input and options with shared-builder inspection. */
@@ -81,7 +97,8 @@ export class InspectionServer implements AppServerPort {
     assert.deepEqual(turns[index]!.params, {
       threadId: 'inspection-thread',
       input: [{ type: 'text', text: view.request.input, text_elements: [] }],
-      effort: options.modelReasoningEffort, outputSchema: options.outputSchema,
+      effort: options.modelReasoningEffort,
+      outputSchema: options.outputSchema,
     });
     assert.deepEqual(this.listings[index], {
       tools: options.tools.map(({ handler: _handler, ...tool }) => tool),
@@ -98,13 +115,23 @@ export class InspectionServer implements AppServerPort {
 function expectedThread(options: AgentInspection['request']['options'], url: string) {
   const cwd = options.workingDirectory;
   return {
-    cwd, environments: [{ environmentId: 'inspection-worker', cwd, runtimeWorkspaceRoots: [cwd] }],
-    model: options.model, allowProviderModelFallback: false, ephemeral: true,
-    approvalPolicy: 'never', permissions: 'arcnexus',
+    cwd,
+    environments: [{ environmentId: 'inspection-worker', cwd, runtimeWorkspaceRoots: [cwd] }],
+    model: options.model,
+    allowProviderModelFallback: false,
+    ephemeral: true,
+    approvalPolicy: 'never',
+    permissions: 'arcnexus',
     config: {
-      default_permissions: 'arcnexus', features: codexTrustFeatures,
+      default_permissions: 'arcnexus',
+      features: codexTrustFeatures,
       mcp_servers: { arcnexus: { url, required: true, default_tools_approval_mode: 'approve' } },
-      permissions: { arcnexus: { filesystem: { ':minimal': 'read', [cwd]: 'read' }, network: { enabled: false } } },
+      permissions: {
+        arcnexus: {
+          filesystem: { ':minimal': 'read', [cwd]: 'read' },
+          network: { enabled: false },
+        },
+      },
       web_search: options.webSearchMode,
     },
   };
