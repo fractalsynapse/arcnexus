@@ -7,7 +7,7 @@ import {
   ownerTestInapplicability,
   type CheckResult,
 } from './check.js';
-import { checkInput, reusableCheck } from './check-cache.js';
+import { checkInput, reusableCheck, type CheckObservation } from './check-cache.js';
 import { CheckDependencies } from './dependencies.js';
 import type { HostTask } from './index.js';
 import type { CheckScope } from './check.js';
@@ -39,8 +39,31 @@ export async function runCheck(
   const dependencies = environment?.directory;
   const input = checkInput(task, id, scope, dependencies);
   const reused = reusableCheck(task.observations(), input);
-  if (reused) return recordCheck(task, reused, scope, input, reused.log);
+  if (reused) {
+    if (alreadyRevalidated(task, scope, input, reused)) return reused;
+    return recordCheck(task, reused, scope, input, reused.log);
+  }
   return executeCheck(task, id, signal, scope, input, dependencies);
+}
+
+/** Keep the first revalidation proof in each attempt when later paths check the same inputs. */
+function alreadyRevalidated(
+  task: CheckContext,
+  scope: CheckScope | undefined,
+  input: string | undefined,
+  result: CheckResult,
+) {
+  return (
+    scope?.activityVerification?.mode === 'revalidation' &&
+    task
+      .observations<CheckObservation>('current')
+      .some(
+        ({ activityVerification, checkInput, check }) =>
+          activityVerification?.mode === 'revalidation' &&
+          checkInput === input &&
+          check?.log === result.log,
+      )
+  );
 }
 
 /** Record unavailable captured operation evidence without claiming a process ran. */

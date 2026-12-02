@@ -26,6 +26,32 @@ test('a validated observation survives unchanged setup and reconstruction at ano
   );
 });
 
+test('retained verification records exact cached evidence once per attempt', async (t) => {
+  const fixture = new CheckCacheFixture(t);
+  const result = fixture.observe();
+  const scope = {
+    ...fixture.scope,
+    activityVerification: { mode: 'revalidation', milestone: 'fixture-milestone' } as const,
+  };
+  const signal = new AbortController().signal;
+  for (const visit of [false, true]) {
+    if (visit) fixture.restart();
+    const first = await fixture.task.check('fixture-check', signal, scope);
+    const repeated = await fixture.task.check('fixture-check', signal, scope);
+    assert.deepEqual([first, repeated], [result, result]);
+    const records = fixture.task.journal.events() as Array<{
+      activityVerification?: typeof scope.activityVerification;
+      reusedFrom?: string;
+    }>;
+    assert.deepEqual(
+      records
+        .filter(({ activityVerification }) => activityVerification)
+        .map(({ reusedFrom }) => reusedFrom),
+      [result.log],
+    );
+  }
+});
+
 test('a changed actual checkpoint invalidates earlier evidence', (t) => {
   const fixture = new CheckCacheFixture(t);
   const before = fixture.input();

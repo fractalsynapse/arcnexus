@@ -220,9 +220,12 @@ export class HostTask implements TaskSession {
     return this.journal.goalID;
   }
 
-  /** Read one activity stream across previous attempts and the current writer. */
-  observations<T>(): T[] {
-    return [...(this.journal.retained?.events ?? []), ...this.journal.events()] as T[];
+  /** Read the current journal, with retained attempts available for evidence reuse. */
+  observations<T>(source: 'all' | 'current' = 'all'): T[] {
+    const current = this.journal.events();
+    return (
+      source === 'current' ? current : [...(this.journal.retained?.events ?? []), ...current]
+    ) as T[];
   }
 
   /** Provide a neutral provider directory outside the repository. */
