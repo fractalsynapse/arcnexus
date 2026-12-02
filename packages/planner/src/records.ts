@@ -1,6 +1,7 @@
 import { parse, stringify } from 'yaml';
 import type { TaskSession } from '../../workflow/src/index.js';
 import type { Capture, RevisionCitation } from '../../architecture/src/index.js';
+import { collaborationSource } from '../../collaboration/src/index.js';
 import { unifiedDiff, textDigest, type ContentPatch } from '../../foundation/src/index.js';
 import type { WorkBrief } from '../../execution/src/index.js';
 import type { ObjectiveFile, Proposal } from './proposal.js';
@@ -160,7 +161,5 @@ function renderCitation(
   { path, quote }: RevisionCitation,
   source: Capture['source'],
 ) {
-  const encoded = path.split('/').map(encodeURIComponent).join('/');
-  const link = `${source.remote?.replace(/\.git$/, '')}/blob/${source.revision}/${encoded}`;
-  return `- ${label} · [${path}](${link})\n\n${fenced(quote)}`;
+  return `- ${label} · ${collaborationSource(source.remote, source.revision, path)}\n\n${fenced(quote)}`;
 }
