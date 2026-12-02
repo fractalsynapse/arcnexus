@@ -91,11 +91,6 @@ export class HostTask implements TaskSession {
     return id ? approvedArchitecture(this, id) : undefined;
   }
 
-  /** Use the Director's accepted purpose for tracking while retaining the complete goal separately. */
-  get trackingTitle() {
-    return this.history().findLast((event) => 'plan' in event)?.plan.focus.purpose ?? this.goal;
-  }
-
   /** Read the prior attempt and its immutable worktree location. */
   retainedPublication() {
     const retained = this.journal.retained;

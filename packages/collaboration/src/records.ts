@@ -15,11 +15,12 @@ const fields = {
 type Kind = keyof typeof fields;
 type TemplateSet = Record<Kind, string>;
 type RecordFields<K extends Kind> = Record<
-  (typeof fields)[K][number] | (K extends 'issue' ? 'subject' : never),
+  (typeof fields)[K][number] | (K extends 'issue' | 'review' ? 'subject' : never),
   string
 >;
 const kinds = Object.keys(fields) as Kind[];
 const slot = /<!-- arcnexus-slot:([\w-]+) -->([ \t]*)/g;
+const sentences = new Intl.Segmenter('en', { granularity: 'sentence' });
 
 export const commitWording = z.object({ subject: z.string(), body: z.string() });
 export type CommitWording = z.infer<typeof commitWording>;
@@ -154,7 +155,8 @@ function validateTemplates(bytes: TemplateSet) {
 
 function checkedFields<K extends Kind>(kind: K, data: RecordFields<K>) {
   const content = data as Record<string, string>;
-  const required = kind === 'issue' ? ['subject', ...fields.issue] : fields[kind];
+  const required =
+    kind === 'issue' || kind === 'review' ? ['subject', ...fields[kind]] : fields[kind];
   for (const field of required)
     if (
       typeof content[field] !== 'string' ||
@@ -187,6 +189,27 @@ export function collaborationText(text: string, evidence?: (path: string) => str
     .replace(/@(?=[\w-])/g, '&#64;')
     .replace(/\0/g, '')
     .trim();
+}
+
+/** Select a standalone title without Markdown list or heading markers. */
+export function collaborationSubject(text: string) {
+  const line = collaborationText(text)
+    .split('\n')
+    .map((line) => line.trim().replace(/^(?:#+|[-+*]|\d+[.)])\s+/, ''))
+    .find(Boolean);
+  if (!line) return;
+  return sentences.segment(line)[Symbol.iterator]().next().value?.segment.trim();
+}
+
+/** Keep observed check results and intentional negative checks distinct in public records. */
+export function collaborationCheckResult(
+  status: number | string | null | undefined,
+  expected?: string,
+) {
+  if (typeof status !== 'number') return (status && collaborationText(status)) || 'Unavailable';
+  if (expected === 'fail')
+    return status === 0 ? 'Unexpected pass' : `Failed as expected (exit ${status})`;
+  return status === 0 ? 'Passed' : `Failed (exit ${status})`;
 }
 
 function privateReference(path: string, evidence?: (path: string) => string | undefined) {

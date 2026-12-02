@@ -108,8 +108,11 @@ async function assertTrackedPlan(task: HostTask, plan: Plan, expectedSubject: st
     read: async (id) => ({ id }),
     open: async (body, _task, _goal, subject) => {
       assert.equal(subject, expectedSubject);
-      assert.match(body, /## Summary\n+- Update objective/);
-      assert.match(body, /Assess goals/);
+      assert.match(body, /^## Problem and outcome\n+Update objective/);
+      assert.match(
+        body,
+        /## Start or resume[\s\S]*<summary>Original instruction<\/summary>[\s\S]*Assess goals/,
+      );
       return { id: '1' };
     },
   }));

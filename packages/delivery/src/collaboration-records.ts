@@ -1,4 +1,5 @@
 import {
+  collaborationCheckResult,
   collaborationCommit,
   collaborationComparison,
   collaborationText,
@@ -9,10 +10,14 @@ import {
 } from '../../collaboration/src/index.js';
 import {
   acceptanceRecord,
+  changeCommitType,
   changeList,
+  changeOwner,
+  commitSubject,
   documentedChanges,
   documentedCommits,
   messageSubject,
+  publicEvidence,
   list as recordList,
   recordTitle,
   taskPlan,
@@ -38,7 +43,9 @@ export class DeliveryRecords {
     const { task, publication } = this;
     const changes = this.changes();
     const commits = documentedCommits(task, publication.parent, publication.head);
-    const record = taskRecords(task).render('review', this.identity(), {
+    const records = taskRecords(task);
+    const record = records.render('review', this.identity(), {
+      subject: this.title(changes),
       summary: this.summary(changes),
       changes: [
         changeList(changes),
@@ -49,26 +56,37 @@ export class DeliveryRecords {
         .join('\n\n'),
       criteria: this.criteria(),
       verification: this.verification(),
-      work:
-        'Part of #' +
-        publication.issue +
-        (publication.correctionReview
-          ? '\n\nCorrects checks on the prior staging landing recorded in ' +
-            publication.correctionReview
-          : ''),
-      risks: 'Post-landing verification is pending.',
+      work: this.work(),
+      risks: 'Staging verification is pending.',
     });
-    return { title: this.title(changes), record, written: taskRecords(task).isWritten(record) };
+    return {
+      title: record.fields.subject ?? this.earlierReviewTitle(changes),
+      record,
+      written: records.isWritten(record),
+    };
+  }
+
+  /** Link this delivery to the tracked work and the prior landing it corrects, if applicable. */
+  private work() {
+    const { issue, correctionReview } = this.publication;
+    return [
+      'Part of #' + issue,
+      correctionReview &&
+        'Corrects checks on the prior staging landing recorded in ' + correctionReview,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
   }
 
   /** Keep the verdict and criterion coverage together for the reviewed candidate. */
   private criteria() {
     const plan = taskPlan(this.task);
     const verdict = this.verdict();
-    return plan && verdict
+    if (!verdict) return 'Independent review evidence is unavailable for this candidate.';
+    return plan
       ? 'Independent review accepted.\n\n' +
           acceptanceRecord(this.task, plan, new Set(verdict.criteria))
-      : 'Applicable independent review evidence is retained in the run.';
+      : 'Independent review accepted.';
   }
 
   /** Apply the comment template when an existing review needs updated candidate facts. */
@@ -85,7 +103,7 @@ export class DeliveryRecords {
 
   /** Choose one stable descriptive message before Delivery prepares its immutable Git object. */
   landing() {
-    const { task, publication } = this;
+    const { task } = this;
     const changes = this.changes();
     return taskRecords(task).render('commit', 'landing:' + this.identity(), {
       subject: this.title(changes),
@@ -96,7 +114,7 @@ export class DeliveryRecords {
           [owner, intent].filter(Boolean).join(' · '),
         ) ?? changes.map(({ path }) => path),
       ),
-      work: 'Part of #' + publication.issue,
+      work: this.work(),
     });
   }
 
@@ -148,26 +166,42 @@ export class DeliveryRecords {
             verification.identity.base === publication.parent,
         )?.verification?.checks ?? [];
     return [
-      'Reviewed source ' + collaborationCommit(task.capture.source.remote, publication.head),
-      recordList(
-        checks.map(
-          ({ id, status }) => id + ' · ' + (status === 0 ? 'Passed' : (status ?? 'Unavailable')),
-        ),
-        'No acceptance checks were recorded.',
-      ),
-      'Applicable provider and staging checks are pending.',
+      'Reviewed candidate ' +
+        collaborationCommit(task.capture.source.remote, publication.head) +
+        '.',
+      candidateChecks(checks),
     ].join('\n\n');
   }
 
   /** Reuse the same scoped summary for the review and staging commit. */
   private title(changes: ReturnType<DeliveryRecords['changes']>) {
-    const { task, publication } = this;
-    const summary =
-      messageSubject(
-        this.verdict()?.commitMessage,
-        changes.map(({ path }) => path),
-      ) ?? recordTitle(task);
-    return 'fix: ' + summary + ' (#' + publication.issue + ')';
+    return commitSubject({
+      type: changeCommitType(changes),
+      owner: changeOwner(this.task, changes),
+      description:
+        this.reviewerSubject(changes) ??
+        (changes.length === 1
+          ? collaborationText(changes[0]!.description)
+          : recordTitle(this.task)),
+      issue: this.publication.issue,
+    });
+  }
+
+  /** Preserve the published subject convention for records retained before subjects were stored. */
+  private earlierReviewTitle(changes: ReturnType<DeliveryRecords['changes']>) {
+    return commitSubject({
+      type: 'fix',
+      description: this.reviewerSubject(changes) ?? recordTitle(this.task),
+      issue: this.publication.issue,
+    });
+  }
+
+  /** Accept reviewer wording that agrees with the changed paths. */
+  private reviewerSubject(changes: ReturnType<DeliveryRecords['changes']>) {
+    return messageSubject(
+      this.verdict()?.commitMessage,
+      changes.map(({ path }) => path),
+    );
   }
 
   /** Keep review and commit wording bound to the retained source and target. */
@@ -198,13 +232,28 @@ export class DeliveryRecords {
         changes.map(({ path }) => path),
       )
     ) {
-      const body = collaborationText(wording.data.body);
+      const body = publicEvidence(this.task, wording.data.body);
       if (body) return body;
     }
     return changes.length
       ? changes.map(({ description }) => collaborationText(description) + '.').join(' ')
       : recordTitle(this.task);
   }
+}
+
+/** Group checks by their observed result, leaving skipped or unavailable checks visible. */
+function candidateChecks(checks: readonly CheckObservation[]) {
+  const groups = new Map<string, string[]>();
+  for (const { id, status } of checks) {
+    const result = collaborationCheckResult(status);
+    const names = groups.get(result) ?? [];
+    names.push(collaborationText(id));
+    groups.set(result, names);
+  }
+  return recordList(
+    Array.from(groups, ([result, names]) => result + ' · ' + names.join(', ')),
+    'No candidate checks were recorded.',
+  );
 }
 
 /** Recover the original message used for a retained prepared Git effect. */

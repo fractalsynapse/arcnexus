@@ -1,16 +1,23 @@
 import { basename } from 'node:path';
 import {
   CollaborationRecords,
+  collaborationCheckResult,
   collaborationCommit,
+  collaborationSubject,
   collaborationText,
   type RenderedRecord,
 } from '../../collaboration/src/index.js';
+import type { Feedback } from '../../direction/src/index.js';
 import type { ActivityCheckpoint, TaskOutcome } from '../../workflow/src/index.js';
+import { completedChange } from './record-changes.js';
 import { taskWorkTracker, taskCollaborationJournal } from './repository.js';
 import type { HostTask } from './index.js';
 
 export {
   changeList,
+  changeOwner,
+  changeCommitType,
+  commitSubject,
   fileChange,
   documentedChanges,
   documentedCommits,
@@ -47,11 +54,11 @@ export function recordTitle(task: HostTask) {
   const heading =
     task.guide?.proposal.purpose ??
     taskPlan(task)?.focus.purpose ??
-    task.goal.match(/^# (.+)$/m)?.[1];
+    task.goal.match(/^# (.+)$/m)?.[1] ??
+    task.goal;
   return (
-    esc(heading ?? task.trackingTitle)
-      .replace(/\s+(?:on|against|at) (?:revision |commit )?[0-9a-f]{8}\b/gi, '')
-      .split('\n')[0]!
+    collaborationSubject(heading)
+      ?.replace(/\s+(?:on|against|at) (?:revision |commit )?[0-9a-f]{8}\b/gi, '')
       .trim() || 'Update the project'
   );
 }
@@ -60,9 +67,10 @@ export function recordTitle(task: HostTask) {
 export function workRecord(task: HostTask, identity: string) {
   const plan = taskPlan(task);
   const subject = recordTitle(task);
+  const objectives = plan?.focus.objectives.map((text) => publicEvidence(task, text)) ?? [];
   return taskRecords(task).render('issue', identity, {
     subject,
-    summary: list(plan?.focus.objectives ?? [], subject),
+    summary: objectives.filter(Boolean).join('\n\n') || subject,
     instruction: publicEvidence(task, task.goal) || pending,
     scope: workScope(task, plan),
     criteria: plan ? acceptanceRecord(task, plan) : 'Acceptance criteria are pending Direction.',
@@ -102,11 +110,11 @@ function workNext(task: HostTask, plan?: Plan) {
   const { remote, revision } = task.capture.source;
   const checks = task.capture.project.checks?.acceptance ?? [];
   return [
-    'Captured staging ' + collaborationCommit(remote, revision) + '.',
     !plan ? planPending : 'Start with ' + nextActivity(plan) + '.',
     !plan &&
       task.guide &&
       'Checkpoint the approved architecture before starting its prerequisite assignments.',
+    'Captured staging ' + collaborationCommit(remote, revision) + '.',
     checks.length &&
       'Candidate checks include ' + checks.map((check) => esc(check)).join(', ') + '.',
     'Independent review is pending.',
@@ -117,11 +125,13 @@ function workNext(task: HostTask, plan?: Plan) {
 
 /** Provide a stable, findable run and artifact name for authorized evidence. */
 export function publicEvidence(task: HostTask, text: string) {
-  return collaborationText(text, (path) => {
-    const artifact = /^(\d+)-\d+-(.+)$/.exec(basename(path));
-    if (!artifact || !task.journal.artifactRecorded(path)) return undefined;
-    return 'ArcNexus run #' + artifact[1] + ' · ' + artifact[2];
-  });
+  return collaborationText(text, (path) => retainedArtifact(task, path));
+}
+
+function retainedArtifact(task: HostTask, path: string) {
+  const artifact = /^(\d+)-\d+-(.+)$/.exec(basename(path));
+  if (!artifact || !task.journal.artifactRecorded(path)) return undefined;
+  return 'ArcNexus run #' + artifact[1] + ' · ' + artifact[2];
 }
 
 function nextActivity(
@@ -202,10 +212,9 @@ function recordProgress(
   { head, activity, record }: Checkpoint,
 ) {
   records.render('comment', 'checkpoint:' + head, {
-    subject:
-      record!.fields.subject!.replace(/^\w+(?:\([\w-]+\))?: /, '').replace(/ \(#\d+\)$/, '') + '.',
+    subject: completedChange(record!.fields.subject!),
     summary: '',
-    changes: 'Checkpoint ' + collaborationCommit(task.capture.source.remote, head) + '.',
+    changes: 'See checkpoint ' + collaborationCommit(task.capture.source.remote, head) + '.',
     verification: activityVerification(task, activity),
     next: '',
   });
@@ -221,16 +230,10 @@ function activityVerification(task: HostTask, activity?: ActivityCheckpoint) {
   return observed
     .flatMap(({ check, scope }) =>
       check && receipts.has(check.log)
-        ? [
-            check.id +
-              ' · ' +
-              (typeof check.status === 'number'
-                ? 'Exit ' + check.status + ' · expected ' + (scope?.expected ?? 'pass')
-                : (check.status ?? 'Unavailable')),
-          ]
+        ? [collaborationCheckResult(check.status, scope?.expected) + ' · ' + esc(check.id)]
         : [],
     )
-    .join('; ');
+    .join(' · ');
 }
 
 function recordAcceptedScope(task: HostTask, records: CollaborationRecords) {
@@ -248,62 +251,82 @@ function recordAcceptedScope(task: HostTask, records: CollaborationRecords) {
 
 function recordRoutingUpdate(task: HostTask, records: CollaborationRecords) {
   for (const event of task.history()) {
-    if ('repair' in event && event.repair) {
-      const { repair } = event;
-      routingComment(
-        task,
-        records,
-        'Repair',
-        repair,
-        repair.reason,
-        'Return to ' + repair.activity + '.',
-      );
-    }
-    if (
-      'feedback' in event &&
-      ['supplier', 'escalation', 'rejection'].includes(event.feedback.kind)
-    )
-      routingComment(
-        task,
-        records,
-        event.feedback.kind,
-        event.feedback,
-        feedbackReason(event.feedback),
-        'Direction will resolve the handoff.',
-      );
+    if ('feedback' in event) recordHandoff(task, records, event.feedback);
+  }
+}
+
+function recordHandoff(task: HostTask, records: CollaborationRecords, feedback: Feedback) {
+  if (feedback.kind === 'supplier') {
+    routingComment(task, records, {
+      key: ['supplier', feedback],
+      subject: 'Dependency requested.',
+      detail: feedback.reason,
+      next: feedback.owner + ' owns the requested work.',
+    });
+  } else if (feedback.kind === 'escalation') {
+    routingComment(task, records, {
+      key: ['escalation', feedback],
+      subject: 'Decision needed.',
+      detail: feedback.question,
+      next: 'Direction will resolve the question from the recorded context.',
+    });
+  } else if (feedback.kind === 'rejection') {
+    routingComment(task, records, {
+      key: ['rejection', feedback],
+      subject: 'Independent review requested changes.',
+      detail: feedback.findings
+        .map(({ owner, reason }) => owner + ' · ' + shortSituation(task, reason))
+        .join(' '),
+      next: 'Direction will route the findings to the accountable stewards.',
+    });
   }
 }
 
 function recordHold(task: HostTask, records: CollaborationRecords, outcome?: TaskOutcome) {
-  const detail = outcome && 'reason' in outcome ? outcome.reason : undefined;
-  if (detail)
-    routingComment(
-      task,
-      records,
-      'Hold',
-      [task.journal.run, outcome?.kind, detail],
-      detail,
-      resumeNote(task),
-    );
+  if (!outcome || !('reason' in outcome) || !outcome.reason) return;
+  const detail = holdSituation(task, outcome.reason, outcome.evidence);
+  const resume = resumeNote(task);
+  if (
+    records
+      .retained('comment')
+      .some(
+        ({ event, fields }) =>
+          event.startsWith('route:["Hold",') && fields.summary === detail && fields.next === resume,
+      )
+  )
+    return;
+  routingComment(task, records, {
+    key: ['Hold', [outcome.kind, outcome.reason, resume]],
+    subject: 'Work paused.',
+    detail,
+    next: resume,
+  });
 }
 
-function feedbackReason(feedback: object) {
-  if ('reason' in feedback && typeof feedback.reason === 'string') return feedback.reason;
-  if ('question' in feedback && typeof feedback.question === 'string') return feedback.question;
-  return 'Direction is updating the accepted assignment from the recorded findings.';
+/** Refer to retained evidence when an underlying command supplied a raw diagnostic. */
+function holdSituation(task: HostTask, reason: string, evidence: readonly string[]) {
+  if (!/^Command failed\b/i.test(reason.trimStart())) return shortSituation(task, reason);
+  const artifact = evidence
+    .filter((path) => reason.includes(path))
+    .map((path) => retainedArtifact(task, path))
+    .find(Boolean);
+  return (
+    'A required operation failed. See ' +
+    (artifact ?? 'ArcNexus run #' + task.journal.run) +
+    ' for the diagnostic.'
+  );
 }
+
+type RoutingUpdate = { key: unknown; subject: string; detail: string; next: string };
 
 function routingComment(
   task: HostTask,
   records: CollaborationRecords,
-  name: string,
-  key: unknown,
-  summary: string,
-  next: string,
+  { key, subject, detail, next }: RoutingUpdate,
 ) {
-  records.render('comment', 'route:' + JSON.stringify([name, key]), {
-    subject: name[0]!.toUpperCase() + name.slice(1) + '.',
-    summary: shortSituation(task, summary),
+  records.render('comment', 'route:' + JSON.stringify(key), {
+    subject,
+    summary: shortSituation(task, detail),
     changes: '',
     verification: '',
     next,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CollaborationRecords, collaborationText } from '../../src/index.js';
+import { CollaborationRecords, collaborationSubject, collaborationText } from '../../src/index.js';
 import { documentWorkComment } from '../../src/github-delivery-record.js';
 import { recordTemplatePaths } from '../../src/record-template-paths.js';
 
@@ -13,6 +13,13 @@ const progress = {
   verification: 'The activity check passed.',
   next: 'Continue to implementation.',
 };
+
+test('a collaboration subject excludes Markdown list markers and follow-on context', () => {
+  assert.equal(
+    collaborationSubject('- Make cited handoff evidence recoverable. Preserve the existing goal.'),
+    'Make cited handoff evidence recoverable.',
+  );
+});
 
 test('a resumed comment keeps its exact rendered text and is reconciled after a lost response', async () => {
   const { journal, source } = fixture();

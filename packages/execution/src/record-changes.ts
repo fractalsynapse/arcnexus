@@ -1,16 +1,18 @@
 import {
   collaborationCommit,
-  collaborationText,
+  collaborationSubject,
   commitWording,
 } from '../../collaboration/src/index.js';
+import { team } from '../../team/src/index.js';
 import type { ActivityCheckpoint } from '../../workflow/src/index.js';
 import { git, gitSource } from './git.js';
 import type { HostTask } from './index.js';
-import { list, recordTitle, taskPlan, taskRecords } from './task-records.js';
+import { list, publicEvidence, recordTitle, taskPlan, taskRecords } from './task-records.js';
 
 const actions = { A: 'Add', D: 'Remove', M: 'Update' } as const;
 type Action = keyof typeof actions;
 type FileChange = { path: string; description: string };
+type ChangeType = 'chore' | 'docs' | 'fix' | 'test';
 
 /** Describe the effect observable in the Git tree or an admitted guide draft. */
 export function fileChange(path: string, action: Action, content?: string, knowledgeRoot?: string) {
@@ -54,7 +56,7 @@ export function checkpointRecord(
   sync?: string,
 ) {
   const changes = documentedChanges(task, parent, tree);
-  const owner = activity?.owner;
+  const owner = activity?.owner ?? changeOwner(task, changes);
   const authored = activity?.outcome.kind === 'completed' ? activity.outcome : undefined;
   const proposed = messageSubject(
     authored?.commitMessage,
@@ -63,16 +65,13 @@ export function checkpointRecord(
   const records = taskRecords(task);
   const description = proposed ?? changeSubject(changes, sync);
   const scope = checkpointScope(activity, sync);
+  const type = sync ? 'chore' : changeCommitType(changes, activity?.step);
+  const why = proposed ? authored?.commitMessage?.body : authored?.summary;
   return records.render('commit', [parent, tree, sync, scope].join(':'), {
-    subject: checkpointSubject(
-      records,
-      commitType(activity, sync, owner),
-      description,
-      task.issue!,
-    ),
-    summary: checkpointIntent(task, activity),
-    changes: changeBody(changes, proposed ? authored?.commitMessage?.body : authored?.summary),
-    scope,
+    subject: checkpointSubject(records, { type, owner, description, issue: task.issue! }),
+    summary: (why && publicEvidence(task, why)) || checkpointIntent(task, changes, activity),
+    changes: changeList(changes),
+    scope: scope === 'Checked work' ? (owner ?? scope) : scope,
     work: 'Part of #' + task.issue,
   });
 }
@@ -88,23 +87,33 @@ function checkpointScope(activity?: ActivityCheckpoint, sync?: string) {
   return sync ? 'Staging sync' : 'Checked work';
 }
 
-function checkpointSubject(
-  records: ReturnType<typeof taskRecords>,
-  prefix: string,
-  description: string,
-  issue: string,
-) {
-  const label = prefix + ': ' + collaborationText(description);
-  const suffix = ' (#' + issue + ')';
-  const preceding = records.retained('commit');
-  const identical = preceding.some(({ fields }) => fields.subject === label + suffix);
-  return label + (identical ? ` (checkpoint ${preceding.length + 1})` : '') + suffix;
+type Subject = { type: ChangeType; owner?: string; description: string; issue: string };
+
+/** Keep the conventional issue-linked format shared by checkpoints and assembled delivery. */
+export function commitSubject({ type, owner, description, issue }: Subject) {
+  return type + (owner ? '(' + owner + ')' : '') + ': ' + description + ' (#' + issue + ')';
 }
 
-function changeBody(changes: FileChange[], explanation?: string) {
-  return [explanation && collaborationText(explanation), changeList(changes)]
-    .filter(Boolean)
-    .join('\n\n');
+function checkpointSubject(records: ReturnType<typeof taskRecords>, input: Subject) {
+  const subject = commitSubject(input);
+  const preceding = records.retained('commit');
+  if (!preceding.some(({ fields }) => fields.subject === subject)) return subject;
+  return commitSubject({
+    ...input,
+    description: input.description + ` (checkpoint ${preceding.length + 1})`,
+  });
+}
+
+/** Attribute deterministic checkpoints only when every changed path resolves to one owner. */
+export function changeOwner(task: HostTask, changes: readonly FileChange[]) {
+  const components = Object.values(task.capture.components);
+  const owners = new Set(
+    changes.map(({ path }) => {
+      const found = team.ownerFor(components, path);
+      return found.kind === 'owned' ? found.owner.id : undefined;
+    }),
+  );
+  return owners.size === 1 ? owners.values().next().value : undefined;
 }
 
 /** Describe each exact file once, keeping its path when the title uses guide language. */
@@ -116,30 +125,56 @@ export function changeList(changes: readonly FileChange[]) {
   );
 }
 
-function checkpointIntent(task: HostTask, activity?: ActivityCheckpoint) {
+function checkpointIntent(
+  task: HostTask,
+  changes: readonly FileChange[],
+  activity?: ActivityCheckpoint,
+) {
   const milestone = taskPlan(task)?.milestones.find(({ id }) => id === activity?.milestone);
-  return collaborationText(milestone?.intent ?? recordTitle(task));
+  const guide =
+    changes.length === 1 && guideKind(changes[0]!.path, task.capture.project.knowledgeRoot);
+  if (guide === 'objective') return 'Record human-approved direction for independent review.';
+  if (guide === 'standing goal') return 'Align the standing goal with the accepted direction.';
+  return publicEvidence(task, milestone?.intent ?? recordTitle(task));
 }
 
-function commitType(
-  activity: ActivityCheckpoint | undefined,
-  sync: string | undefined,
-  owner?: string,
-) {
-  const step = activity?.step;
-  const type =
-    step === 'testing' ? 'test' : step === 'documentation' ? 'docs' : sync ? 'chore' : 'fix';
-  return type + (owner ? '(' + owner + ')' : '');
+export function changeCommitType(
+  changes: readonly FileChange[],
+  step?: ActivityCheckpoint['step'],
+): ChangeType {
+  if (step === 'testing') return 'test';
+  if (
+    step === 'documentation' ||
+    (changes.length && changes.every(({ path }) => /\.mdx?$/.test(path)))
+  )
+    return 'docs';
+  return 'fix';
 }
 
 /** Treat wording as descriptive and require any claimed project files to be in the change. */
 export function messageSubject(value: unknown, paths: readonly string[]) {
   const wording = commitWording.safeParse(value);
   if (!wording.success || !paths.length) return;
-  const subject = collaborationText(wording.data.subject).split('\n')[0]!.trim();
+  const subject = collaborationSubject(wording.data.subject);
   return subject && describedFilesMatch(subject + '\n' + wording.data.body, paths)
     ? subject.replace(/^\w+(?:\([\w-]+\))?:\s*/, '')
     : undefined;
+}
+
+/** Describe a confirmed checkpoint in the past tense when its verb is known. */
+export function completedChange(subject: string) {
+  const change = subject.replace(/^\w+(?:\([\w-]+\))?: /, '').replace(/ \(#\d+\)$/, '');
+  const verbs: Record<string, string> = {
+    Add: 'Added',
+    Update: 'Updated',
+    Remove: 'Removed',
+    Fix: 'Fixed',
+    Sync: 'Synced',
+    Preserve: 'Preserved',
+    Record: 'Recorded',
+  };
+  const result = change.replace(/^\w+/, (verb) => verbs[verb] ?? verb);
+  return /[.!?]$/.test(result) ? result : result + '.';
 }
 
 function describedFilesMatch(text: string, paths: readonly string[]) {

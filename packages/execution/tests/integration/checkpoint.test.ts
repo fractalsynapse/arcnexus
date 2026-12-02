@@ -46,6 +46,7 @@ test('a checked checkpoint explains its actual changes and preserves the message
   assert.equal((await scenario.run()).kind, 'failed');
   const head = scenario.remote.head!;
   const saved = git(scenario.root, 'show', '-s', '--format=%B', head);
+  assert.match(saved, /^fix\(owner\): Add first\.txt \(#7\)/);
   assert.match(saved, /first\.txt/);
   assert.match(saved, /#7/);
   assert.equal((await scenario.run()).kind, 'merged');
@@ -57,6 +58,10 @@ test('single-file tool checkpoints survive a refused write and interrupted push'
   const interrupted = await scenario.run();
   assert.equal(interrupted.kind, 'failed');
   assert.match(interrupted.reason, /Checkpoint push reply lost/);
+  assert.match(
+    git(scenario.root, 'show', '-s', '--format=%s', scenario.remote.head!),
+    /^fix\(owner\): Add first\.txt \(#7\)/,
+  );
   assert.equal((await scenario.run()).kind, 'merged');
   assert.deepEqual(scenario.activations, ['first', 'first', 'second']);
   assert.equal(scenario.remote.pushes.length, 3);

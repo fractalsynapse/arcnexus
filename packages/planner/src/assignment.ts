@@ -17,7 +17,7 @@ const citation = { path: 'exact repository-relative path', quote: 'verbatim exce
 
 const response = {
   summary:
-    'Explain the actual goal changes and why they matter, or why the inventory stays unchanged',
+    'Lead with the current gap and what the resulting guide changes accomplish. Explain why the inventory stays unchanged when no change is needed.',
   ratings: [
     {
       id: 'existing goal ID',

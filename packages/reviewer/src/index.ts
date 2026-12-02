@@ -198,7 +198,10 @@ function responseVerdicts(binding: Pick<CitedVerdict, 'candidate' | 'verificatio
       kind: 'accepted',
       ...binding,
       criteria: ['all accepted criterion IDs'],
-      commitMessage: { subject: 'specific reviewed change', body: 'what changed and why' },
+      commitMessage: {
+        subject: 'Standalone imperative naming what the reviewed diff changes',
+        body: 'Why the change matters and what reviewers should verify. Describe guide-only edits as guidance and keep pending delivery checks separate.',
+      },
       evidence: ['evidence paths'],
     },
     rejected: {

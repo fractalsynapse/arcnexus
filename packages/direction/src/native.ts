@@ -259,8 +259,8 @@ function directorAssignmentBase(assigned: boolean, feedback?: Feedback, request?
       plan: {
         ...(!request && {
           focus: {
-            purpose: 'Concise outcome specific enough for a tracking issue title',
-            objectives: ['What the work will accomplish and why it matters'],
+            purpose: 'Standalone tracking issue title naming the specific outcome or problem',
+            objectives: ['Current gap, who it affects, and what the accepted work will accomplish'],
             constraints: ['Boundaries the next steward must preserve'],
           },
         }),

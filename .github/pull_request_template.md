@@ -1,29 +1,27 @@
-<!-- Use a conventional title and target staging for development. -->
+<!-- Use a conventional title that describes the reviewed diff. Target staging for development. -->
+
+<!-- arcnexus-slot:work -->
+<!-- Use Part of #N for staging and link the work item. Use closure references on human-controlled release PRs. -->
 
 ## Summary
 
 <!-- arcnexus-slot:summary -->
-<!-- Lead with what changed, why it changed, and the resulting behavior. -->
+<!-- Lead with the main change, why it matters, and the resulting behavior. Clarify any limit readers need to understand the scope. -->
 
 ## Changes
 
 <!-- arcnexus-slot:changes -->
-<!-- Explain meaningful changes, accountable components, and confirmed commits. -->
+<!-- Group meaningful changes by behavior or component. Point the reviewer to the diff or the best starting file. -->
 
-## Acceptance and independent review
+## Review and verification
 
 <!-- arcnexus-slot:criteria -->
-<!-- Relate the independent verdict and its evidence to the accepted criteria. -->
-
-## Verification
+<!-- Describe what the reviewer should validate and connect the independent verdict to the accepted criteria. -->
 
 <!-- arcnexus-slot:verification -->
-<!-- State the evaluated revision and observed checks. Mark outstanding evidence pending. -->
+<!-- Give the evaluated revision, observed results, and evidence. Include validation steps or visual evidence when useful. -->
 
-<!-- arcnexus-slot:work -->
-<!-- Use Part of #N for staging. Use closure references on human-controlled release PRs. -->
-
-## Risks and remaining work
+## Remaining work
 
 <!-- arcnexus-slot:risks -->
-<!-- Describe known limitations and any deferred work. -->
+<!-- State a pending gate, limitation, or next action when it matters. Record later verification in a linked comment. -->

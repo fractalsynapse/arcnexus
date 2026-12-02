@@ -300,6 +300,10 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
       ...assignment.accepted,
       kind: 'accepted',
       criteria: [criterion.id],
+      commitMessage: {
+        subject: 'Preserve checked work across Retry',
+        body: 'Retain checked.txt so Retry can continue from the confirmed checkpoint.',
+      },
       evidence: task.evidence,
     };
   }
