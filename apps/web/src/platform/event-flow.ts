@@ -1,4 +1,4 @@
-import { Fragment, createElement as h, type ReactElement } from 'react';
+import { createElement as h, type ReactElement } from 'react';
 import { RunFlow } from '../../../../packages/ui/src/index.js';
 import { RunActivityList } from './run-activity-list.js';
 import { TimelineMessage } from './timeline-message.js';
@@ -20,16 +20,10 @@ export function EventFlow({
   descendsFrom: ReturnType<typeof runLineage>;
 }): ReactElement {
   const index = new Map(handoffs.map((item) => [item.id, item]));
-  const verification = activities.filter((row) => row.verification);
-  return h(
-    Fragment,
-    null,
-    h(RunFlow, {
-      handoffs,
-      detail: ({ id }) => handoffDetail(index.get(id)!, activities, descendsFrom, scope),
-    }),
-    verification.length > 0 && h(RunActivityList, { scope, activities: verification }),
-  );
+  return h(RunFlow, {
+    handoffs,
+    detail: ({ id }) => handoffDetail(index.get(id)!, activities, descendsFrom, scope),
+  });
 }
 
 function handoffDetail(
@@ -66,7 +60,6 @@ function belongs(
   activity: RunActivity,
   descendsFrom: ReturnType<typeof runLineage>,
 ) {
-  if (activity.verification) return false;
   if (handoff.activityIDs?.includes(activity.id)) return true;
   const sequence = BigInt(activity.id);
   if (sequence < BigInt(handoff.id) || (handoff.until && sequence >= BigInt(handoff.until)))

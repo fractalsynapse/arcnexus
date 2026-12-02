@@ -24,8 +24,7 @@ interface EntryProps {
 /** Keep the status message and its expandable tool calls together. */
 export function EventEntry({ entry, execution, command, binding, role }: EntryProps) {
   const { timestamp, message, finalResponse, question, operations, actor } = entry;
-  const verification = entry.verification && (!role || role === 'host');
-  const badge = verification
+  const badge = entry.verification
     ? h(RunActor, { role: 'host', label: 'Verification' })
     : role && h(RunActor, { role });
   return h(

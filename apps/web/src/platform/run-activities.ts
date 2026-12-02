@@ -13,7 +13,6 @@ export interface RunActivity extends ObservationPosition {
   role: RunRole;
   actor?: ActivityAttribution;
   parentActivity?: string;
-  verification?: true;
   milestone?: string;
   state?: RunState;
   durationMs?: number;
@@ -53,20 +52,15 @@ class RunActivities {
   readonly rows: RunActivity[] = [];
   private readonly byActivation = new Map<string, RunActivity>();
   private readonly latest = new Map<string, RunActivity>();
-  private readonly byActivity = new Map<string, RunActivity[]>();
   private readonly checkpointed = new Set<string>();
   private readonly pending = new Map<string, RunActivity>();
-  private readonly checkOrigins = new Map<string, RunActivity>();
   private readonly plans = new Map<string, NonNullable<RunObservation['plan']>>();
-  private independent?: { key: string; activity: RunActivity };
 
   /** Update the matching activation and leave independent host/human activity at its recorded position. */
   apply(frame: TimelineFrame, entry?: TimelineEntry) {
     const position = observationPosition(frame);
     const record = observation(frame);
     this.observeActivity(position, record);
-    if (entry?.verification) return this.verify(position, entry);
-    if (entry) this.independent = undefined;
     if (!entry) return;
     const native = record.nativeEvent?.activation;
     const current = this.latest.get(position.scope);
@@ -93,8 +87,6 @@ class RunActivities {
     if (nativeStarted) this.start(position, nativeStarted);
     if (nativeFinished) this.finish(nativeFinished);
     if (activation) this.checkpoint(position, activation);
-    if (plan || nativeStarted || nativeFinished || activation || record.repair || record.feedback)
-      this.independent = undefined;
   }
 
   /** A native result cannot complete an ordered activity before its Host checks. */
@@ -109,51 +101,6 @@ class RunActivities {
       this.pending.get(activityKey(row.scope, row.actor, row.milestone)) !== row
     )
       row.state = 'Finished';
-  }
-
-  /** Attribute Host checks only when the journal identifies their activity in this attempt. */
-  private verify(position: ObservationPosition, entry: TimelineEntry) {
-    const target = this.verificationTarget(position.scope, entry);
-    if (target) {
-      this.independent = undefined;
-      const proof = entry.operations[0];
-      if (proof?.check?.log && !proof.reusedFrom) this.checkOrigins.set(proof.check.log, target);
-      appendEntry(target.entries, entry);
-      return;
-    }
-    const key = verificationKey(position.scope, entry);
-    if (this.independent?.key === key) return appendEntry(this.independent.activity.entries, entry);
-    const activity: RunActivity = {
-      ...position,
-      role: 'host',
-      verification: true,
-      entries: [entry],
-    };
-    this.independent = { key, activity };
-    this.rows.push(activity);
-  }
-
-  /** A live completion can use the unchecked activity; retained revalidation needs a unique match. */
-  private verificationTarget(scope: string, { actor, operations }: TimelineEntry) {
-    if (!actor) return;
-    const { activityVerification: proof, reusedFrom } = operations[0] ?? {};
-    const matches = this.byActivity.get(activityKey(scope, actor)) ?? [];
-    const eligible = proof?.milestone
-      ? matches.filter(({ milestone }) => milestone === proof.milestone)
-      : matches;
-    const pending =
-      proof?.milestone && this.pending.get(activityKey(scope, actor, proof.milestone));
-    const active = pending || this.latest.get(scope);
-    if (
-      proof?.mode !== 'revalidation' &&
-      active &&
-      eligible.includes(active) &&
-      !this.checkpointed.has(active.id)
-    )
-      return active;
-    if (eligible.length === 1) return eligible[0];
-    const original = reusedFrom && this.checkOrigins.get(reusedFrom);
-    if (original && eligible.includes(original)) return original;
   }
 
   /** Identify independent attempts even when the same actor and activity run again. */
@@ -173,10 +120,6 @@ class RunActivities {
     this.byActivation.set(actor.activation, row);
     this.latest.set(position.scope, row);
     if (row.role === 'steward' && this.ordered(position, actor)) this.awaitCheckpoint(row, actor);
-    const key = activityKey(position.scope, actor);
-    const earlier = this.byActivity.get(key);
-    if (earlier) earlier.push(row);
-    else this.byActivity.set(key, [row]);
   }
 
   /** Match historical milestone steps when the native journal predates explicit ordering. */
@@ -239,19 +182,6 @@ function activityKey(
   milestone?: string,
 ) {
   return JSON.stringify([scope, component, activity, milestone]);
-}
-
-function verificationKey(scope: string, { actor, operations }: TimelineEntry) {
-  const verification = operations[0];
-  const proof = verification?.activityVerification;
-  return JSON.stringify([
-    scope,
-    actor?.component,
-    actor?.activity,
-    verification?.verificationStage,
-    proof?.mode,
-    proof?.milestone,
-  ]);
 }
 
 function checkpointState(kind: string): RunState | undefined {

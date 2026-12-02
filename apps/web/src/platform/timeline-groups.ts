@@ -5,11 +5,7 @@ import {
 import { architectureReviewLabel } from '../../../../packages/architecture/src/review.js';
 import type { ArchitectureReviewDecision } from '../../../../packages/architecture/src/review.js';
 import type { WorkflowReview } from '../../../../packages/coordination/src/workflow-review.js';
-import type {
-  ActivityVerification,
-  CheckResult,
-  CheckScope,
-} from '../../../../packages/execution/src/index.js';
+import type { CheckResult, CheckScope } from '../../../../packages/execution/src/index.js';
 import type { TimelineFrame } from './timeline-stream.js';
 import { AttemptWindow } from '../../../../packages/coordination/src/attempt-window.js';
 import {
@@ -18,13 +14,10 @@ import {
   recordedPullReference,
 } from '../../../../packages/coordination/src/execution-resources.js';
 
-type VerificationStage = 'staging' | 'production';
-
 interface RecordedVerification {
   check?: CheckResult;
   checkOrigin?: 'tool';
   scope?: CheckScope;
-  activityVerification?: ActivityVerification;
   reusedFrom?: string;
 }
 export type Question = {
@@ -61,8 +54,6 @@ export interface Operation {
   state?: string;
   tool?: string;
   check?: CheckResult;
-  activityVerification?: ActivityVerification;
-  verificationStage?: VerificationStage;
   reusedFrom?: string;
   actor?: ActivityAttribution;
 }
@@ -170,9 +161,9 @@ class TimelineProjection {
       this.add(frame, { actor, message: message ?? outcomeMessage(outcome, this.retainedDrafts) });
       return;
     }
-    const [verification, stage] = recordedCheck(observation);
+    const verification = recordedCheck(observation);
     if (verification.check?.id && verification.checkOrigin !== 'tool')
-      this.addVerification(frame, verification, stage);
+      this.addVerification(frame, verification);
     else this.addOperation(frame, observation, actor);
   }
 
@@ -279,10 +270,8 @@ class TimelineProjection {
   /** Keep verification results at their journal position for Audit and separate from tool calls. */
   private addVerification(
     frame: TimelineFrame,
-    verification: RecordedVerification,
-    verificationStage?: VerificationStage,
+    { check, scope, reusedFrom }: RecordedVerification,
   ) {
-    const { check, scope, activityVerification, reusedFrom } = verification;
     if (!check) return;
     const actor = observedActor({ component: scope?.owner, activity: scope?.activity });
     this.add(frame, { actor, verification: true }).operations.push({
@@ -291,8 +280,6 @@ class TimelineProjection {
       label: check.id,
       actor,
       check,
-      activityVerification,
-      verificationStage,
       reusedFrom,
     });
   }
@@ -305,11 +292,9 @@ class TimelineProjection {
   }
 }
 
-function recordedCheck(observation: Observation): [RecordedVerification, VerificationStage?] {
+function recordedCheck(observation: Observation): RecordedVerification {
   const { stagingCheck, productionCheck } = observation;
-  if (stagingCheck?.observation) return [stagingCheck.observation, 'staging'];
-  if (productionCheck?.observation) return [productionCheck.observation, 'production'];
-  return [observation];
+  return stagingCheck?.observation ?? productionCheck?.observation ?? observation;
 }
 
 function reviewReceipt(frame: TimelineFrame, path: string) {

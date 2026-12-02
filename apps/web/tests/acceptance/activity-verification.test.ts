@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Locator, Page } from 'playwright';
+import type { Page } from 'playwright';
 import { downloadAudit } from '../fixtures/audit-download.js';
 import { browserPage, project } from '../fixtures/plan-browser.js';
 import { installRuns, journalObservation } from '../fixtures/run-browser.js';
 
 export const suite = { owner: 'web-app', level: 'acceptance', tags: ['browser'] } as const;
 
-test('Run groups executed and reused verification with their activity and keeps independent evidence visible', async (t) => {
+test('Run shows Host verification only in Audit and preserves its raw records', async (t) => {
   const { application, page } = await browserPage(t);
   await installRuns(page);
   await verificationRoute(page);
@@ -17,30 +17,35 @@ test('Run groups executed and reused verification with their activity and keeps 
 
   const timeline = page.getByRole('log', { name: 'Task events' });
   const tabs = page.getByRole('tablist', { name: 'Event log' });
-  await verifyChecklist(timeline);
-  await timeline.locator('.arc-run-actor').getByText('Verification', { exact: true }).waitFor();
+  await timeline.locator('summary').getByText('Team Verification', { exact: true }).click();
+  await timeline.locator('summary').getByText('Testing', { exact: true }).click();
+  await timeline.getByText('Agent progress stays visible.', { exact: true }).waitFor();
+  assert.equal(await timeline.getByText(/verification results?/).count(), 0);
   await tabs.getByRole('tab', { name: 'Flow' }).click();
-  await verifyChecklist(page.getByRole('region', { name: 'Selected handoff' }));
+  const handoff = page.getByRole('region', { name: 'Selected handoff' });
+  await handoff.locator('summary').getByText('Team Verification', { exact: true }).click();
+  await handoff.locator('summary').getByText('Testing', { exact: true }).click();
+  await handoff.getByText('Agent progress stays visible.', { exact: true }).waitFor();
+  assert.equal(await page.getByText(/verification results?/).count(), 0);
   await tabs.getByRole('tab', { name: 'Audit' }).click();
+  assert.equal(
+    await page.locator('.arc-run-actor').getByText('Verification', { exact: true }).count(),
+    3,
+  );
+  const results = page.getByText('1 verification result', { exact: true });
+  for (const result of await results.all()) await result.click();
+  await page.getByText('Reused · Passed', { exact: true }).waitFor();
+  assert.equal(await page.getByText('owner-tests', { exact: true }).count(), 2);
   const frames = await downloadAudit<{ reusedFrom?: string }>(page);
   assert.deepEqual(
     frames.map(({ sequence }) => sequence),
     records.map((_, index) => String(index + 1)),
   );
   assert.equal(
-    frames.find(({ sequence }) => sequence === '7')?.observation.reusedFrom,
+    frames.find(({ sequence }) => sequence === '8')?.observation.reusedFrom,
     '/original.log',
   );
 });
-
-async function verifyChecklist(scope: Locator) {
-  await scope.locator('summary').getByText('Team Verification', { exact: true }).click();
-  await scope.locator('summary').getByText('Testing', { exact: true }).click();
-  await scope.getByText('2 verification results', { exact: true }).click();
-  await scope.getByText('Reused · Passed', { exact: true }).waitFor();
-  assert.equal(await scope.getByText('owner-tests', { exact: true }).count(), 2);
-  assert.equal(await scope.getByText(/^[12] operations?$/).count(), 0);
-}
 
 const milestone = 'team-verification';
 const scope = { owner: 'team', activity: 'testing' };
@@ -56,6 +61,7 @@ const records = [
       milestone,
     },
   },
+  { message: 'Agent progress stays visible.', actor: { component: 'team', activity: 'testing' } },
   { nativeFinished: { activation: 'team-testing' } },
   { check: testCheck, scope, activityVerification: { mode: 'completion', milestone } },
   { activation: { owner: 'team', step: 'testing', milestone, outcome: { kind: 'completed' } } },
