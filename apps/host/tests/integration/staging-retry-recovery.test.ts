@@ -7,7 +7,13 @@ import {
   type Journal,
   WorkflowRequests,
 } from '../../../../packages/coordination/src/index.js';
-import { commandClient, connectionString, fixture, gateway } from '../fixtures/hosted-workflow.js';
+import {
+  commandClient,
+  connectionString,
+  fixture,
+  gateway,
+  type Api,
+} from '../fixtures/hosted-workflow.js';
 
 export const suite = { owner: 'host-app', level: 'integration', tags: ['postgresql'] } as const;
 
