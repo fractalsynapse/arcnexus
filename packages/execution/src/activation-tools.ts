@@ -17,7 +17,7 @@ import { selfLinkedSupplier, type ActivityCheckpoint } from '../../workflow/src/
 import { materializeEdits } from './formatter.js';
 import type { HostTask } from './index.js';
 import { callerRevision, inboxIdentity, researchFields, researchTarget } from './research.js';
-import { decodeEdit } from './steward-response.js';
+import { decodeEdit, escalationCriterionDiagnostic } from './steward-response.js';
 import {
   capturedToolDirectory,
   capturedToolFile,
@@ -53,6 +53,7 @@ export class ActivationTools {
   activation?: string;
   private readonly scope: string;
   private readonly milestone?: string;
+  private readonly acceptance: readonly unknown[];
   private readonly capturedDocumentation: boolean;
   private readonly readOnly: boolean;
   private handoff?: Request;
@@ -71,6 +72,7 @@ export class ActivationTools {
   ) {
     this.scope = inboxIdentity(task, selection, input, callerRevision(task, selection));
     this.milestone = (input.milestone as { id?: string } | undefined)?.id;
+    this.acceptance = input.acceptance ?? [];
     this.capturedDocumentation = input.capturedDocumentation !== undefined;
     this.readOnly = Boolean(input.readOnly);
     this.handoff = this.capturedDocumentation || this.readOnly ? undefined : this.pendingRequest();
@@ -83,7 +85,7 @@ export class ActivationTools {
       ({ projectRequest }) => projectRequest?.scope === this.scope,
     );
     const request = events[index]?.projectRequest;
-    if (!request || selfLinkedSupplier(request, this.milestone) || this.supplierDiagnostic(request))
+    if (!request || selfLinkedSupplier(request, this.milestone) || this.requestDiagnostic(request))
       return;
     const handled = events
       .slice(index + 1)
@@ -241,7 +243,7 @@ export class ActivationTools {
       throw new Error(
         `Supplier milestone ${this.milestone} is your current milestone. Continue this activity or link a distinct contribution.`,
       );
-    const diagnostic = this.supplierDiagnostic(request);
+    const diagnostic = this.requestDiagnostic(request);
     if (diagnostic) throw new Error(diagnostic);
     this.handoff = request;
     this.task.note({ projectRequest: { scope: this.scope, ...this.handoff } });
@@ -258,8 +260,11 @@ export class ActivationTools {
     return fields;
   }
 
-  /** Resolve a link against the canonical accepted plan, including on acknowledged-request recovery. */
-  private supplierDiagnostic(request: Request) {
+  /** Validate the retained authority both before acknowledgement and after interruption. */
+  private requestDiagnostic(request: Request) {
+    if (request.kind === 'escalation')
+      return escalationCriterionDiagnostic(request, this.acceptance);
+    if (request.kind !== 'supplier') return;
     const plan = this.task.history().findLast((event) => 'plan' in event)?.plan;
     return supplierLinkDiagnostic(plan, { ...request, requester: this.milestone });
   }

@@ -5,7 +5,13 @@ import type { HostTask } from './index.js';
 import type { correctionFinding } from './correction.js';
 
 interface SupplierObservation {
-  projectRequest?: { scope: string; kind: string; milestone?: unknown; owner?: unknown };
+  projectRequest?: {
+    scope: string;
+    kind: string;
+    milestone?: unknown;
+    owner?: unknown;
+    criterion?: unknown;
+  };
   activation?: ActivityCheckpoint;
 }
 

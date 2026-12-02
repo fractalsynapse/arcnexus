@@ -30,7 +30,12 @@ import {
   stewardReplyInput,
   type StewardScope,
 } from './steward-check.js';
-import { decodeSteward, StewardResponseError, type StewardResult } from './steward-response.js';
+import {
+  decodeSteward,
+  escalationCriterionDiagnostic,
+  StewardResponseError,
+  type StewardResult,
+} from './steward-response.js';
 import { retainedSupplierRepair, supplierAssignment } from './supplier-context.js';
 import { stewardProgress } from './steward-progress.js';
 import { retainedTesting } from './testing-rewind.js';
@@ -114,7 +119,7 @@ async function completeSteward(
   const failed =
     (await performChecks(task, scope, result.checks, correction, signal)) ??
     (await reconcileCheck(task, scope, correction, signal)) ??
-    (await verifyActivity(task, scope, signal));
+    (await verifyAssignmentActivity(task, milestone, scope, signal));
   const evidence = task.evidence.slice(before);
   return failed
     ? stewardCheckOutcome(task, milestone, failed, correction, evidence)
@@ -136,9 +141,24 @@ export async function recheckStewardActivity(
   const before = task.evidence.length;
   const scope = { owner: milestone.owner, activity };
   const correction = task.pendingCheck(scope);
-  const failed = await verifyActivity(task, scope, signal);
+  const failed = await verifyAssignmentActivity(task, milestone, scope, signal);
   if (failed)
     return stewardCheckOutcome(task, milestone, failed, correction, task.evidence.slice(before));
+}
+
+/** Apply the required-pass contract to explicit assignments and preserve historical dispositions. */
+function verifyAssignmentActivity(
+  task: HostTask,
+  milestone: Milestone,
+  scope: StewardScope,
+  signal: AbortSignal,
+) {
+  return verifyActivity(
+    task,
+    scope,
+    signal,
+    milestone.intent === undefined ? undefined : 'required',
+  );
 }
 
 /** Run only the scoped checks of a declared Host activity. Publication is task-wide. */
@@ -169,19 +189,21 @@ function stewardCheckOutcome(
   const reason =
     failed.diagnostic ??
     `Operation ${failed.id} exited ${failed.status}; expected ${failed.expected}`;
+  const activity = repairCheckTarget(task, milestone, failed.activity);
   if (
-    correction?.id === failed.id &&
-    !checkedCorrectionProgress(task, milestone, correction.log, failed.log)
+    !activity ||
+    (correction?.id === failed.id &&
+      !checkedCorrectionProgress(task, milestone, correction.log, failed.log))
   )
     return {
       kind: 'blocked',
-      reason,
+      reason: activity ? reason : `${reason}. No earlier activity has an owned edit operation.`,
       failedCheck: failed,
-      evidence: [correction.log, ...evidence],
+      evidence: correction ? [correction.log, ...evidence] : evidence,
     };
   return {
     kind: 'repair',
-    activity: repairCheckTarget(task, milestone, failed.activity),
+    activity,
     input: `${stewardInput(task.observations())}:${checkFailureSignature(failed.log)}`,
     reason,
     failedCheck: failed,
@@ -192,7 +214,13 @@ function stewardCheckOutcome(
 /** Choose an earlier editable position when a read-only activity detects a defect. */
 function repairCheckTarget(task: HostTask, milestone: Milestone, activity: string) {
   const from = milestone.steps.findIndex((step) => step.activity === activity);
-  return localRepairTargets(task.capture, milestone, from).at(-1) ?? activity;
+  if (milestone.intent === undefined) return activity === 'review' ? 'implementation' : activity;
+  const { components, operations } = task.capture;
+  return localRepairTargets(task.capture, milestone, from).findLast((name) =>
+    components[milestone.owner]?.activities[name]?.operations.some(
+      (binding) => operations[operationID(binding)]?.tool === 'edit',
+    ),
+  );
 }
 
 /** Repair one invalid reply with the same steward before any requested effects are applied. */
@@ -453,11 +481,8 @@ function validateActivityTransition(
   if (diagnostic) throw new StewardResponseError(diagnostic);
   if (result.kind === 'completed' && milestone.intent !== undefined && !result.summary)
     throw new StewardResponseError('Summarize this activity and the evidence for its result.');
-  if (
-    result.kind === 'escalation' &&
-    result.criteria?.some((id) => !milestone.criteria.some((criterion) => criterion.id === id))
-  )
-    throw new StewardResponseError('Escalation names a criterion outside the accepted assignment');
+  const escalation = escalationCriterionDiagnostic(result, milestone.criteria);
+  if (escalation) throw new StewardResponseError(escalation);
   if (result.kind !== 'repair') return;
   const from = milestone.steps.findIndex(({ activity }) => activity === scope.activity);
   if (localRepairIndex(task.capture, milestone, from - 1, result.activity) !== undefined) return;

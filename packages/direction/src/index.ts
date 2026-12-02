@@ -66,6 +66,7 @@ export type RevisionFeedback =
       owner: string;
       reason: string;
       question?: string;
+      criterion?: string;
       evidence: readonly string[];
       failedCheck?: StewardCheckFailure;
     }
@@ -102,11 +103,9 @@ export type DirectionResult =
   | GoalAssessment
   | { kind: 'question'; question: string; evidence: readonly string[] };
 
-/** Use the recorded plan shape on revision and the accepted catalog on initial admission. */
-export function assignmentPlanning(capture: Capture, accepted?: Plan) {
-  return accepted
-    ? accepted.milestones.some(({ intent }) => intent !== undefined)
-    : Object.values(capture.components).some(({ activityFlow }) => activityFlow !== undefined);
+/** Select the captured sequence format for newly admitted assignments. */
+export function assignmentPlanning(capture: Capture) {
+  return Object.values(capture.components).some(({ activityFlow }) => activityFlow !== undefined);
 }
 
 /** Attach every activity and derive its checklist from the assignment's stable criteria. */
@@ -342,7 +341,10 @@ export function scheduledSupplier(
   return after.milestones.slice(completed, requester).find((milestone) => {
     const { id, owner, steps } = milestone;
     if (owner !== feedback.owner || (linked >= 0 && id !== feedback.milestone)) return false;
-    if (feedback.failedCheck && before.milestones.some((milestone) => milestone.id === id))
+    if (
+      (feedback.failedCheck || (linked < 0 && milestone.intent !== undefined)) &&
+      before.milestones.some((milestone) => milestone.id === id)
+    )
       return false;
     return steps.slice(positions.get(id) ?? 0).some((step) => {
       if (!engineeringStep(capture, milestone, step)) return false;
@@ -351,15 +353,30 @@ export function scheduledSupplier(
   })?.id;
 }
 
-/** Reject an existing supplier link that would change its accepted accountable owner. */
+/** Validate the recorded scope of a supplier link before it can stand in for new work. */
 export function supplierLinkDiagnostic(
   plan: Plan | undefined,
-  request: { kind: string; milestone?: unknown; owner?: unknown; requester?: string },
+  request: {
+    kind: string;
+    milestone?: unknown;
+    owner?: unknown;
+    requester?: string;
+    criterion?: unknown;
+  },
 ) {
   if (request.kind !== 'supplier' || request.milestone === request.requester) return;
   const linked = plan?.milestones.find(({ id }) => id === request.milestone);
-  if (!linked || linked.owner === request.owner) return;
-  return `Supplier milestone ${linked.id} belongs to ${linked.owner}, but the request names ${String(request.owner)}. Link accepted work owned by the requested supplier, or name a distinct new contribution. Preserve the accepted milestone's owner and criteria.`;
+  if (!linked) return;
+  if (linked.owner !== request.owner)
+    return `Supplier milestone ${linked.id} belongs to ${linked.owner}, but the request names ${String(request.owner)}. Link accepted work owned by the requested supplier, or name a distinct new contribution. Preserve the accepted milestone's owner and criteria.`;
+  const requester = plan?.milestones.find(({ id }) => id === request.requester);
+  if (
+    (linked.intent !== undefined ||
+      requester?.intent !== undefined ||
+      request.criterion !== undefined) &&
+    !linked.criteria.some(({ id }) => id === request.criterion)
+  )
+    return `Supplier milestone ${linked.id} needs an accepted criterion covering the requested public contract change. Supply its criterion ID or request a distinct assignment.`;
 }
 
 export { direct, track } from './native.js';

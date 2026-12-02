@@ -29,7 +29,7 @@ export function activityGuidance(
       delegation: {
         tool: supplier.id,
         instructions:
-          'Use for a needed change to a public contract owned by another component. Identify the owner through Team. Provide the contract reference, required observable change, affected acceptance criterion and evidence in reason. Link any known supplier milestone. The owner decides how to implement the change within its authority.',
+          'Use for a needed change to a public contract owned by another component. Identify the owner through Team. Provide the contract reference, required observable change, affected acceptance criterion and evidence in reason. To reuse existing work, provide its milestone and qualifying supplier criterion ID. The owner decides how to implement the change within its authority.',
       },
     }),
   };

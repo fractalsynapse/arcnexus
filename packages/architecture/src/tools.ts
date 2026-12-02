@@ -69,8 +69,8 @@ const definitions = {
     ['reason', 'question'],
   ),
   supplier: tool(
-    'Request an owning component contribution through Direction and end the current response. Link an existing supplier milestone when known.',
-    { owner: string, milestone: string, reason: string, question: string },
+    'Request an owning component contribution through Direction and end the current response. To reuse a known supplier milestone, supply its accepted criterion covering the requested change.',
+    { owner: string, milestone: string, criterion: string, reason: string, question: string },
     ['owner', 'milestone', 'reason'],
   ),
   check: tool(

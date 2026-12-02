@@ -79,9 +79,9 @@ export async function direct(
   const task = hostTask(session);
   const selection = task.capture.project.director;
   const revision = plan && feedback ? revisionRequest(task, plan, feedback) : undefined;
-  const assigned = assignmentPlanning(task.capture, plan);
+  const assigned = assignmentPlanning(task.capture);
   try {
-    const input = directorInput(task, assigned, feedback, standing, revision);
+    const input = directorInput(task, assigned, feedback, standing, revision, plan);
     const reply = await task.activate(agent, selection, input, signal);
     const result = directorResult(reply, task, assigned, standing, plan, revision);
     if ((result as { kind?: unknown } | null)?.kind !== 'question')
@@ -113,9 +113,25 @@ function directorInput(
   feedback?: Feedback,
   standing?: StandingGoalEvidence,
   revision?: RevisionRequest,
+  plan?: Plan,
 ) {
+  const historical =
+    plan?.milestones
+      .slice(revision?.position.completed)
+      .filter(({ intent }) => intent === undefined)
+      .map(({ id }) => id) ?? [];
   return {
-    assignment: actorAssignment(task, assigned, feedback, standing, revision),
+    assignment: {
+      ...actorAssignment(task, assigned, feedback, standing, revision),
+      ...(assigned &&
+        historical.length > 0 && {
+          historicalAssignments: {
+            ids: historical,
+            instructions:
+              'Reference each pending historical milestone by id and include its remaining recorded Steps. Preserve its existing scope and cursor. All distinct new assignments use intent and dependsOn with the complete host sequence.',
+          },
+        }),
+    },
     milestone: revision
       ? 'Pending plan revision'
       : standing
@@ -275,7 +291,7 @@ function revisionInstructions(assigned: boolean, feedback?: Feedback, bounded = 
   if (feedback.kind === 'supplier') {
     if (feedback.failedCheck)
       return `${preserve} Add a fresh correction milestone owned by feedback.owner before feedback.requester. ${assigned ? 'Use the retained exit and log to state the required correction.' : 'Activate feedback.failedCheck.activity so the steward can diagnose the retained exit and log and correct the work.'} Reference the original engineering criteria. The host reruns the original check before the paused activity resumes.`;
-    return `${preserve} Put runnable work for feedback.owner before feedback.requester so that work can finish before the paused activity resumes. Move the existing supplier if feedback.milestone links one, or reuse it if complete. Give distinct correction work its own milestone, even when the requester and supplier have the same owner.`;
+    return `${preserve} Put runnable work for feedback.owner before feedback.requester so that work can finish before the paused activity resumes. Move the existing supplier if feedback.milestone links its qualifying accepted criterion, or reuse it if complete. Give distinct correction work its own milestone, even when the requester and supplier have the same owner.`;
   }
   if (feedback.kind === 'rejection')
     return `${preserve} Append correction milestones with the original owner, criterion ID and description.`;

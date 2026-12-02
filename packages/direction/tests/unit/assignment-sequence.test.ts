@@ -4,6 +4,7 @@ import type { Capture } from '../../../architecture/src/index.js';
 import {
   decodeDirectorResponse,
   decodeRevisionResponse,
+  scheduledSupplier,
   type Plan,
   type RevisionRequest,
 } from '../../src/index.js';
@@ -194,4 +195,73 @@ test('DI-24: an escalation can request a human decision without scheduling a sup
     }),
     question,
   );
+});
+
+test('DI-5: a new supplier in a historical plan starts the current complete sequence', () => {
+  const original: Plan['milestones'][number] = {
+    id: 'consumer',
+    owner: 'consumer',
+    criteria: assignment('consumer').criteria,
+    steps: ['documentation', 'testing', 'implementation', 'review', 'release'].map((activity) => ({
+      activity,
+      checklist:
+        activity === 'documentation'
+          ? [
+              {
+                id: activity,
+                criteria: ['consumer-coverage'],
+                expected: 'Retain documented coverage',
+              },
+            ]
+          : [],
+      ...(activity !== 'documentation' && { inapplicable: 'Historical accepted disposition' }),
+    })),
+  };
+  const accepted = { focus, milestones: [original] };
+  const pending = { id: original.id, steps: original.steps.slice(1) };
+  assert.throws(
+    () => supplierRevision(accepted, { ...assignment('supplier'), steps: original.steps }, pending),
+    /not permitted/i,
+  );
+  const revised = supplierRevision(accepted, assignment('supplier'), pending);
+  assert(revised.kind === 'plan');
+  assert.deepEqual(
+    revised.plan.milestones[0]?.steps.map(({ activity }) => activity),
+    sequence,
+  );
+  assert.deepEqual(revised.plan.milestones[1], original);
+  const next = decodeRevisionResponse(
+    { kind: 'plan', plan: { milestones: [{ id: 'supplier' }, pending] } },
+    capture,
+    revised.plan,
+    {
+      acceptedPlan: '/evidence/accepted.json',
+      retainedEvidence: '/evidence/retained.json',
+      position: { completed: 0, activities: { consumer: 1 } },
+      finding: {
+        kind: 'answer',
+        question: 'Which interface?',
+        answer: 'The accepted interface.',
+        evidence: [],
+      },
+    },
+  );
+  assert.deepEqual(next, revised);
+});
+
+test('DI-5: a completed supplier must cover the linked contract criterion', () => {
+  const plan = decode(assignment('supplier'), assignment('consumer'));
+  const request = {
+    kind: 'supplier' as const,
+    requester: 'consumer',
+    owner: 'supplier',
+    milestone: 'supplier',
+    reason: 'The public contract must return the promised observation.',
+    evidence: [],
+  };
+  assert.equal(scheduledSupplier(plan, plan, request, 1, new Map(), capture), undefined);
+  const unrelated = { ...request, criterion: 'different-coverage' };
+  const qualifying = { ...request, criterion: 'supplier-coverage' };
+  assert.equal(scheduledSupplier(plan, plan, unrelated, 1, new Map(), capture), undefined);
+  assert.equal(scheduledSupplier(plan, plan, qualifying, 1, new Map(), capture), 'supplier');
 });

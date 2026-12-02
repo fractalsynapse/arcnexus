@@ -200,7 +200,7 @@ export function decodeRevisionResponse(
   const value = mapping(response, 'response');
   if (value.kind === 'question') return decodeDirectorResponse(response);
   if (value.kind !== 'plan') throw new DirectorResponseError('response.kind: expected "plan"');
-  if (assignmentPlanning(capture, accepted)) permittedFields(value, 'response', ['kind', 'plan']);
+  if (assignmentPlanning(capture)) permittedFields(value, 'response', ['kind', 'plan']);
   const proposed = pendingMilestones(value.plan, accepted, capture);
   const { completed, activities: positions } = request.position;
   const plan = reconstructPlan(accepted, proposed, completed, positions);
@@ -213,17 +213,19 @@ function pendingMilestones(value: unknown, accepted: Plan, capture: Capture): Re
   const proposedPlan = mapping(value, 'plan');
   if ('focus' in proposedPlan)
     throw new DirectorResponseError('plan.focus: revisions cannot replace Focus');
-  const assigned = assignmentPlanning(capture, accepted);
+  const assigned = assignmentPlanning(capture);
   if (assigned) permittedFields(proposedPlan, 'plan', ['milestones']);
   const proposed: RevisionMilestone[] = [];
   list(proposedPlan.milestones, 'plan.milestones', (value, path) => {
     const entry = mapping(value, path);
     string(entry.id, `${path}.id`);
     const original = accepted.milestones.find(({ id }) => id === entry.id);
-    if (assigned) {
-      proposed.push(
-        original ? reviseAssignment(entry, path, original) : bindAssignment(capture, entry, path),
-      );
+    if (original?.intent !== undefined) {
+      proposed.push(reviseAssignment(entry, path, original));
+      return;
+    }
+    if (!original && assigned) {
+      proposed.push(bindAssignment(capture, entry, path));
       return;
     }
     if (original) {
