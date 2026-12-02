@@ -73,7 +73,7 @@ export class InspectionFixture extends RoundConsumptionFixture {
       { ...input, directory: this.root },
       new AbortController().signal,
     );
-    assert(session instanceof HostTask, JSON.stringify(session));
+    if (!(session instanceof HostTask)) assert.fail(JSON.stringify(session));
     this.sessions.push(session);
     return { execution, session };
   }
