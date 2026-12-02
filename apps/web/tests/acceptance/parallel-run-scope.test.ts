@@ -53,7 +53,7 @@ test('Run keeps an active goal visible after its guide is removed', async (t) =>
   await page.getByRole('log', { name: 'Task events' }).getByText('Journal for left').waitFor();
 });
 
-test('Run exposes Retry and posts it only for the displayed resumable receipt', async (t) => {
+test('Run offers Retry at the end of the header for the displayed resumable receipt', async (t) => {
   const { application, page } = await browserPage(t);
   await installRuns(page);
   await receiptRoutes(page, {
@@ -68,8 +68,9 @@ test('Run exposes Retry and posts it only for the displayed resumable receipt', 
   await page.goto(
     new URL('/run/execution/?project=' + project.id + '&execution=left', application.url).href,
   );
-  const controls = page.getByRole('button', { name: /^Retry/ });
+  const controls = page.locator('.arc-page-context').getByRole('button', { name: /^Retry/ });
   await controls.waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Retry', exact: true }).count(), 1);
   assert.equal(await controls.textContent(), 'Retry');
   const response = page.waitForResponse('**/retry');
   await controls.click();
