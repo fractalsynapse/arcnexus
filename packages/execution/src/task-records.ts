@@ -59,8 +59,10 @@ export function recordTitle(task: HostTask) {
 /** Render the accepted baseline or identify the fields still pending at early issue creation. */
 export function workRecord(task: HostTask, identity: string) {
   const plan = taskPlan(task);
+  const subject = recordTitle(task);
   return taskRecords(task).render('issue', identity, {
-    summary: list(plan?.focus.objectives ?? [], recordTitle(task)),
+    subject,
+    summary: list(plan?.focus.objectives ?? [], subject),
     instruction: publicEvidence(task, task.goal) || pending,
     scope: workScope(task, plan),
     criteria: plan ? acceptanceRecord(task, plan) : 'Acceptance criteria are pending Direction.',

@@ -14,7 +14,10 @@ const fields = {
 
 type Kind = keyof typeof fields;
 type TemplateSet = Record<Kind, string>;
-type RecordFields<K extends Kind> = Record<(typeof fields)[K][number], string>;
+type RecordFields<K extends Kind> = Record<
+  (typeof fields)[K][number] | (K extends 'issue' ? 'subject' : never),
+  string
+>;
 const kinds = Object.keys(fields) as Kind[];
 const slot = /<!-- arcnexus-slot:([\w-]+) -->([ \t]*)/g;
 
@@ -151,7 +154,8 @@ function validateTemplates(bytes: TemplateSet) {
 
 function checkedFields<K extends Kind>(kind: K, data: RecordFields<K>) {
   const content = data as Record<string, string>;
-  for (const field of fields[kind])
+  const required = kind === 'issue' ? ['subject', ...fields.issue] : fields[kind];
+  for (const field of required)
     if (
       typeof content[field] !== 'string' ||
       (!content[field]!.trim() && (kind !== 'comment' || field === 'subject'))

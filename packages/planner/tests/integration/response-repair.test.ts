@@ -6,7 +6,7 @@ import test, { type TestContext } from 'node:test';
 import { AgentActivityHold, InvalidAgentResponse, type Agent } from '../../../agent/src/index.js';
 import type { Capture, TaskContext } from '../../../architecture/src/index.js';
 import { Coordination } from '../../../coordination/src/index.js';
-import { validatePlan } from '../../../direction/src/index.js';
+import { track, validatePlan, type Plan } from '../../../direction/src/index.js';
 import { HostTask } from '../../../execution/src/index.js';
 import { Planner } from '../../src/index.js';
 
@@ -89,6 +89,10 @@ test('the Planner uses the edited objective as the delivery title and scope', as
   assert('focus' in plan);
   assert.equal(plan.focus.purpose, `Update objective “${heading}”`);
   assert(plan.milestones[0]?.criteria[0]?.description.includes(path));
+  await assertTrackedPlan(task, plan, `Update objective “${heading}”`);
+});
+
+async function assertTrackedPlan(task: HostTask, plan: Plan, expectedSubject: string) {
   Object.assign(task.capture.components, {
     planner: {
       id: 'planner',
@@ -98,7 +102,18 @@ test('the Planner uses the edited objective as the delivery title and scope', as
     },
   });
   validatePlan(task.capture, plan);
-});
+  task.record({ plan });
+  await track(task, new AbortController().signal, () => ({
+    find: async () => undefined,
+    read: async (id) => ({ id }),
+    open: async (body, _task, _goal, subject) => {
+      assert.equal(subject, expectedSubject);
+      assert.match(body, /## Summary\n+- Update objective/);
+      assert.match(body, /Assess goals/);
+      return { id: '1' };
+    },
+  }));
+}
 
 test('Planner repairs successive native and proposal findings within the original mapping', async (t) => {
   const scenario = new PlannerRepairScenario(t, [

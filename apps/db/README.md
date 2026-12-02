@@ -40,5 +40,7 @@ Provide the exact `receipt`, `version`, `execution`, `revision`, and
 full `{ image, base }` digests and record the human decision in
 `approval: { by, statement }`. Inspect the replacement image and configure
 the trusted launcher to offer those same digests before retrying. Use a
-checkout that can read its staging ref. A changed baseline, open gate, or
+checkout that can read its staging ref. Retire any cleanly stopped worker
+container for that receipt so the launcher can provision the replacement.
+Keep its checkout and evidence mounts. A changed baseline, open gate, or
 possible external write requires separate reconciliation.

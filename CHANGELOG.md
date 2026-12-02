@@ -75,7 +75,7 @@
 
 ### Changed
 
-- Publish compact progress notes and descriptive checkpoint commits. Issues retain the accepted plan and next action, and review records explain the actual diff with readable evidence references (#799).
+- Publish compact progress notes and descriptive checkpoint commits. Issues use concise titles and retain the accepted plan and next action. Review records explain the actual diff with readable evidence references (#799).
 - Let an operator approve a replacement Host image for a failed Plan before publication, then Retry the same receipt with its approved changes and evidence (#799).
 
 - Resume eligible Plan, Architect, Run, and refinement receipts at their recorded checkpoint, including failures before the first plan. Route failed landed staging checks back to Direction. Expose Retry in the run header (#788).

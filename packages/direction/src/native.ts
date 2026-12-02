@@ -343,7 +343,7 @@ async function trackWork(
   const record = workRecord(task, taskID);
   task.note({ issueIntent: taskID });
   const created = await tracker
-    .open(record.text, taskID, goalID, record.fields.summary!)
+    .open(record.text, taskID, goalID, (record.fields.subject ?? record.fields.summary)!)
     .catch((error: unknown) => recordIssueCreationFailure(task, error));
   task.note({ issue: created.id, workRecord: created });
   taskRecords(task).written(record);
