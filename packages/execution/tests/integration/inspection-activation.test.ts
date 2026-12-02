@@ -225,7 +225,12 @@ for (const [component, activity, actor, names, web] of [
 
   for (const transport of ['subprocess', 'app-server']) {
     test(
-      'EX-6/EX-16: native inspection parity for ' + component + '/' + activity + ' via ' + transport,
+      'EX-6/EX-16: native inspection parity for ' +
+        component +
+        '/' +
+        activity +
+        ' via ' +
+        transport,
       async (t) => {
         const server = transport === 'app-server' ? new InspectionServer() : undefined;
         const fixture = new InspectionFixture(t, server?.harness);
