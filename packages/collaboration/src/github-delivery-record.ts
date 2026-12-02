@@ -34,6 +34,13 @@ interface ReviewTransport {
   app(): { id: number; actor: string };
 }
 
+interface RecordAuthor {
+  actor: string;
+  app?: number;
+}
+
+const authoredRecordFields = '{body,app:.performed_via_github_app.id,actor:.user.login}';
+
 /** Publish the admitted issue text and keep the stable recovery markers out of its title. */
 export async function documentWorkIssue(
   goal: string,
@@ -70,17 +77,25 @@ export async function documentWorkComment(
   record: RenderedRecord,
   pages: ReviewTransport['pages'],
   command: ReviewTransport['command'],
+  author: () => Promise<RecordAuthor>,
   original?: RenderedRecord<'review'>,
 ) {
   if (!/^\d+$/.test(issue)) throw new Error('Invalid GitHub work record');
+  const identity = await author();
   const endpoint = `repos/${repository}/issues/${issue}/comments`;
   const body = collaborationRecordText(record);
   if (original) {
-    const prior = await command(['api', `repos/${repository}/pulls/${issue}`, '--jq', '.body']);
-    if (prior === collaborationRecordText(original)) return;
+    const prior = await command([
+      'api',
+      `repos/${repository}/pulls/${issue}`,
+      '--jq',
+      authoredRecordFields,
+    ]);
+    if (hasAuthoredRecord([JSON.parse(prior)], collaborationRecordText(original), identity, 'pull'))
+      return;
   }
-  const observed = await pages(endpoint, '.[]|{body}', (items) =>
-    items.some((item) => (item as { body?: string }).body === body),
+  const observed = await pages(endpoint, '.[]|' + authoredRecordFields, (items) =>
+    hasAuthoredRecord(items, body, identity),
   );
   if (!observed)
     await command(['api', endpoint, '--method', 'POST', '--raw-field', 'body=' + body]);
@@ -97,8 +112,8 @@ export function githubReviewDocumentation(
   return {
     observe: io.observe,
     commented: (body) =>
-      io.pages(comments, '.[]|{body,app:.performed_via_github_app.id}', (items) =>
-        hasVerifiedReviewComment(items, body, io.app().id),
+      io.pages(comments, '.[]|' + authoredRecordFields, (items) =>
+        hasVerifiedReviewComment(items, body, io.app()),
       ),
     lastClose: () =>
       io.pages(
@@ -200,17 +215,34 @@ function changed(current: PublishedPull, review: VerifiedReview) {
   return current.head !== review.source || current.target !== review.target;
 }
 
-const commentSchema = z.object({ body: z.string().nullish(), app: z.int().nullish() });
+const commentSchema = z.object({
+  body: z.string().nullish(),
+  app: z.int().nullish(),
+  actor: z.string().nullish(),
+});
 const closeEvent = z.object({
   id: z.string().regex(/^\d+$/),
   actor: z.object({ login: z.string(), type: z.string() }).nullable(),
 });
 
 /** A matching user comment does not satisfy the App's documentation receipt. */
-export function hasVerifiedReviewComment(items: unknown[], body: string, app: number) {
+export function hasVerifiedReviewComment(
+  items: unknown[],
+  body: string,
+  app: ReturnType<ReviewTransport['app']>,
+) {
+  return hasAuthoredRecord(items, body, { app: app.id, actor: app.actor });
+}
+
+/** A pull response can omit installation metadata, but always identifies its author. */
+function hasAuthoredRecord(items: unknown[], body: string, author: RecordAuthor, source?: 'pull') {
   return items.some((item) => {
     const comment = commentSchema.parse(item);
-    return comment.app === app && comment.body === body;
+    return (
+      comment.body === body &&
+      comment.actor === author.actor &&
+      ((comment.app ?? undefined) === author.app || (source === 'pull' && comment.app == null))
+    );
   });
 }
 

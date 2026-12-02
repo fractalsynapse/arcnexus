@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import type { Context } from 'cordis';
 import { z } from 'zod';
 import type { CollaborationJournal } from './journal-records.js';
+import { publicProse, redactPrivatePaths } from './public-prose.js';
 import { recordTemplatePaths } from './record-template-paths.js';
 
 const fields = {
@@ -77,7 +78,7 @@ export class CollaborationRecords {
       ?.collaborationRecord as RenderedRecord<K> | undefined;
     if (previous) return previous;
     const content = checkedFields(kind, data);
-    const template = bytes[kind].replace(/^---\n[\s\S]*?\n---\n+/, '');
+    const template = redactPrivatePaths(bytes[kind].replace(/^---\n[\s\S]*?\n---\n+/, ''));
     const text = template
       .replace(/<!--(?! arcnexus-slot:)[\s\S]*?-->/g, '')
       .replace(slot, (_placeholder, field: string, spacing: string) =>
@@ -157,13 +158,17 @@ function checkedFields<K extends Kind>(kind: K, data: RecordFields<K>) {
   const content = data as Record<string, string>;
   const required =
     kind === 'issue' || kind === 'review' ? ['subject', ...fields[kind]] : fields[kind];
-  for (const field of required)
-    if (
-      typeof content[field] !== 'string' ||
-      (!content[field]!.trim() && (kind !== 'comment' || field === 'subject'))
-    )
-      throw new Error('Collaboration template hold: missing ' + kind + ' field ' + field);
-  return content;
+  return Object.fromEntries(
+    required.map((field) => {
+      const value = content[field];
+      if (
+        typeof value !== 'string' ||
+        (!value.trim() && (kind !== 'comment' || field === 'subject'))
+      )
+        throw new Error('Collaboration template hold: missing ' + kind + ' field ' + field);
+      return [field, redactPrivatePaths(value)];
+    }),
+  );
 }
 
 function identity(value: unknown) {
@@ -177,18 +182,7 @@ export function collaborationRecordText(record: RenderedRecord) {
 
 /** Keep agent wording readable without exposing private runtime paths or raw internal identifiers. */
 export function collaborationText(text: string, evidence?: (path: string) => string | undefined) {
-  return text
-    .replace(/\bBearer\s+\S+|\b(?:gh[pousr]_|github_pat_|sk-proj-)\w+/gi, '[redacted]')
-    .replace(
-      /(?:\/var\/lib\/arcnexus\/state|\/home\/|\/tmp\/|\/run\/secrets)[^\s`),;]+/g,
-      (path) => evidence?.(path) ?? privateReference(path, evidence),
-    )
-    .replace(/\b[0-9a-f]{40,64}\b/gi, (hash) => hash.slice(0, 8))
-    .replace(/<!--([\s\S]*?)-->/g, '$1')
-    .replace(/</g, '&lt;')
-    .replace(/@(?=[\w-])/g, '&#64;')
-    .replace(/\0/g, '')
-    .trim();
+  return publicProse(text, evidence);
 }
 
 /** Select a standalone title without Markdown list or heading markers. */
@@ -252,12 +246,6 @@ export function collaborationCheckResult(
   return status === 0 ? 'Passed' : `Failed (exit ${status})`;
 }
 
-function privateReference(path: string, evidence?: (path: string) => string | undefined) {
-  const punctuation = /[.!?:]+$/.exec(path)?.[0] ?? '';
-  const location = punctuation ? path.slice(0, -punctuation.length) : path;
-  return (evidence?.(location) ?? 'the retained run evidence') + punctuation;
-}
-
 /** Render canonical commit links only for exact refs obtained by the Host. */
 export function collaborationCommit(remote: string, commit: string) {
   const github = githubRecordRoot(remote);
@@ -270,7 +258,7 @@ export function collaborationCommit(remote: string, commit: string) {
 export function collaborationSource(remote: string, revision: string, path: string) {
   const github = githubRecordRoot(remote);
   const name = collaborationText(path).replace(/[[\]]/g, '\\$&');
-  if (!github || !/^[a-f0-9]{40}$/.test(revision)) return name;
+  if (!github || !/^[a-f0-9]{40}$/.test(revision) || redactPrivatePaths(path) !== path) return name;
   const location = path.split('/').map(encodeURIComponent).join('/');
   return `[${name}](${github}/blob/${revision}/${location})`;
 }

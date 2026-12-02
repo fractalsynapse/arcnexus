@@ -50,7 +50,8 @@ export function taskWorkTracker(
   binding?: CollaborationServices['workTracker'],
 ) {
   const { remote } = task.capture.source;
-  if (binding) return binding(remote, signal, taskCollaborationScope(task, signal));
+  const selected = binding ?? task.config.collaboration?.workTracker;
+  if (selected) return selected(remote, signal, taskCollaborationScope(task, signal));
   if (bareRepositoryPath(remote)) return journalWorkTracker(taskCollaborationJournal(task));
   return githubWorkTracker(task.provider(signal));
 }

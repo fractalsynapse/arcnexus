@@ -140,8 +140,8 @@ export class HostTask implements TaskSession {
   }
 
   /** Reconcile retained provider documentation independently of the workflow outcome. */
-  documentProgress(outcome: TaskOutcome, signal: AbortSignal) {
-    return publishTaskProgress(this, signal, outcome);
+  async documentProgress(outcome: TaskOutcome, signal: AbortSignal) {
+    await publishTaskProgress(this, signal, outcome);
   }
 
   /** Read journaled Workflow checkpoints, including previously published activities. */

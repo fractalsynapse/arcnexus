@@ -1,4 +1,11 @@
-import { collaborationRecordText, type RenderedRecord } from '../../collaboration/src/index.js';
+import {
+  collaborationRecordText,
+  GitHubCheckFailure,
+  GitHubPullReadFailure,
+  GitHubReviewRejection,
+  type GitHubPullObservation,
+  type RenderedRecord,
+} from '../../collaboration/src/index.js';
 import {
   StagingIntegrationUnavailable,
   type Journal,
@@ -36,6 +43,8 @@ type ReviewRead = Pick<ChangeReview, 'publication'> &
 
 type ReviewOperations = ReviewRead & Pick<ChangeReview, 'pull' | 'workComment'>;
 
+export type ReviewCheckResult = 'pending' | 'verified' | 'failed' | 'unavailable';
+
 interface PublicationActions {
   repository: Pick<WorkRefs, 'remoteHead' | 'push'>;
   review: ReviewOperations;
@@ -46,6 +55,12 @@ interface PublicationActions {
   worktree: string;
   describe(): { title: string; record: RenderedRecord<'review'>; written?: boolean };
   update?(record: RenderedRecord<'review'>): RenderedRecord<'comment'>;
+  retainReviewChecks?(
+    url: string,
+    observation: GitHubPullObservation,
+    result: ReviewCheckResult,
+  ): void;
+  flushReviewUpdates?(url: string): Promise<void>;
   written?(record: RenderedRecord): void;
   validateLocal(): void;
   record(event: Record<string, unknown>): void;
@@ -175,24 +190,69 @@ async function reconfirmContributor(
 }
 
 /** Retain the head-pinned provider evidence before attempting or confirming integration. */
-function verifyPublication(publication: Publication, actions: PublicationActions, pr: string) {
+async function verifyPublication(
+  publication: Publication,
+  actions: PublicationActions,
+  pr: string,
+) {
   const { head, target, branch } = publication;
-  const { checks, record } = actions;
-  return checks.verifyCandidate(
-    pr,
-    head,
-    target,
-    'OPEN',
-    branch,
-    (observation, result) =>
-      record(
-        result === 'pending'
-          ? { publicationVerificationPending: observation }
-          : { publicationVerification: observation },
-      ),
-    actions.withLease ? () => confirmWaitingBasis(publication, actions, pr) : undefined,
-    actions.externalCI,
-  );
+  try {
+    await actions.checks.verifyCandidate(
+      pr,
+      head,
+      target,
+      'OPEN',
+      branch,
+      (observation, result) => observeReviewChecks(actions, pr, observation, result),
+      actions.withLease || actions.flushReviewUpdates
+        ? () => flushAndCheckBasis(publication, actions, pr)
+        : undefined,
+      actions.externalCI,
+    );
+  } catch (error) {
+    retainUnsuccessfulReviewChecks(actions, pr, error);
+    throw error;
+  } finally {
+    await flushReviewChecks(actions, pr);
+  }
+}
+
+/** Preserve the complete pinned check snapshot and stage its human-readable update. */
+function observeReviewChecks(
+  actions: PublicationActions,
+  pr: string,
+  observation: GitHubPullObservation,
+  result: 'pending' | 'verified',
+) {
+  const key = result === 'pending' ? 'publicationVerificationPending' : 'publicationVerification';
+  actions.record({ [key]: observation });
+  actions.retainReviewChecks?.(pr, observation, result);
+}
+
+/** Preserve actual negative or unavailable provider facts without changing its failure outcome. */
+function retainUnsuccessfulReviewChecks(actions: PublicationActions, pr: string, error: unknown) {
+  if (error instanceof GitHubPullReadFailure)
+    actions.retainReviewChecks?.(pr, error.observation, 'unavailable');
+  if (
+    (error instanceof GitHubCheckFailure || error instanceof GitHubReviewRejection) &&
+    error.observation
+  )
+    actions.retainReviewChecks?.(pr, error.observation, 'failed');
+}
+
+/** Refresh changed facts while the check provider is waiting on its existing poll boundary. */
+async function flushAndCheckBasis(
+  publication: Publication,
+  actions: PublicationActions,
+  pr: string,
+) {
+  await flushReviewChecks(actions, pr);
+  await confirmWaitingBasis(publication, actions, pr);
+}
+
+/** The retained documentation can be reconciled independently of provider acceptance. */
+async function flushReviewChecks(actions: PublicationActions, pr: string) {
+  await actions.flushReviewUpdates?.(pr).catch(() => {});
 }
 
 /** Open one PR after observing the exact issue branch and checking the retained base. */

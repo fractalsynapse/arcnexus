@@ -29,7 +29,10 @@ export interface HostConfig {
   runtime?: RuntimeImage;
   github?: GitHubCredential;
   workCheckpoint?: WorkCheckpointPublisher;
-  collaboration?: Pick<CollaborationServices, 'workRepository' | 'reviewProvider'> & {
+  collaboration?: Pick<
+    CollaborationServices,
+    'workRepository' | 'workTracker' | 'reviewProvider'
+  > & {
     records?: Context['collaborationRecords'];
   };
 }

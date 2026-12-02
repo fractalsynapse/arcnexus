@@ -8,7 +8,7 @@ import {
   type RenderedRecord,
 } from '../../collaboration/src/index.js';
 import type { Feedback } from '../../direction/src/index.js';
-import type { ActivityCheckpoint, TaskOutcome } from '../../workflow/src/index.js';
+import type { ActivityCheckpoint, ActivityRepair, TaskOutcome } from '../../workflow/src/index.js';
 import { completedChange } from './record-changes.js';
 import { taskWorkTracker, taskCollaborationJournal } from './repository.js';
 import type { HostTask } from './index.js';
@@ -112,19 +112,24 @@ function workScope(task: HostTask, plan?: Plan) {
 
 function workNext(task: HostTask, plan?: Plan) {
   const { remote, revision } = task.capture.source;
-  const checks = task.capture.project.checks?.acceptance ?? [];
   return [
     !plan ? planPending : 'Start with ' + nextActivity(plan) + '.',
     !plan &&
       task.guide &&
       'Checkpoint the approved architecture before starting its prerequisite assignments.',
     'Captured staging ' + collaborationCommit(remote, revision) + '.',
-    checks.length &&
-      'Candidate checks include ' + checks.map((check) => esc(check)).join(', ') + '.',
+    plannedChecks(task),
     'Independent review is pending.',
   ]
     .filter(Boolean)
     .join(' ');
+}
+
+function plannedChecks(task: HostTask) {
+  const checks = task.capture.project.checks?.acceptance ?? [];
+  return checks.length
+    ? 'Planned candidate checks · ' + checks.map((check) => esc(check)).join(', ') + '.'
+    : '';
 }
 
 /** Provide a stable, findable run and artifact name for authorized evidence. */
@@ -167,12 +172,15 @@ export async function publishTaskProgress(
   task: HostTask,
   signal: AbortSignal,
   outcome?: TaskOutcome,
+  issue = task.issue,
 ) {
-  if (!task.issue || signal.aborted) return;
+  if (signal.aborted) return false;
+  if (!issue) return true;
   try {
-    await publishProgress(task, task.issue, signal, outcome);
+    return await publishProgress(task, issue, signal, outcome);
   } catch {
-    if (!signal.aborted) task.note({ collaborationPending: { work: task.issue } });
+    if (!signal.aborted) task.note({ collaborationPending: { work: issue } });
+    return false;
   }
 }
 
@@ -184,11 +192,11 @@ async function publishProgress(
 ) {
   const records = taskRecords(task);
   recordCheckpointUpdates(task, records);
+  recordAcceptedScope(task, records);
   recordRoutingUpdate(task, records);
   recordHold(task, records, outcome);
-  recordAcceptedScope(task, records);
   const pending = records.pendingComments();
-  if (!pending.length) return;
+  if (!pending.length) return true;
   const tracker = taskWorkTracker(task, signal);
   for (const record of pending) {
     try {
@@ -196,10 +204,11 @@ async function publishProgress(
       await tracker.comment(issue, record);
       records.written(record);
     } catch {
-      if (signal.aborted) return;
+      if (signal.aborted) return false;
       task.note({ collaborationPending: { key: record.key, work: issue } });
     }
   }
+  return records.pendingComments().length === 0;
 }
 
 function recordCheckpointUpdates(task: HostTask, records: CollaborationRecords) {
@@ -243,20 +252,48 @@ function activityVerification(task: HostTask, activity?: ActivityCheckpoint) {
 function recordAcceptedScope(task: HostTask, records: CollaborationRecords) {
   const issue = records.retained('issue')[0];
   const plan = taskPlan(task);
-  if (!plan || !issue?.fields.verification?.includes(planPending)) return;
-  records.render('comment', 'route:assignment:' + JSON.stringify(plan), {
-    subject: 'Assignment accepted.',
-    summary: recordTitle(task) + '.',
-    changes: '',
-    verification: '',
-    next: 'Start with ' + nextActivity(plan) + '.',
+  if (!plan || !issue) return;
+  const scope = workScope(task, plan);
+  const criteria = acceptanceRecord(task, plan);
+  if (issue.fields.scope === scope && issue.fields.criteria === criteria) return;
+  const intake = issue.fields.verification?.includes(planPending);
+  records.render('comment', 'route:assignment-context:' + JSON.stringify([scope, criteria]), {
+    subject: intake ? 'Assignment accepted.' : 'Accepted assignment updated.',
+    summary: '',
+    changes: '\n\n**Scope and ownership**\n\n' + scope,
+    verification: '\n\n**Acceptance criteria**\n\n' + criteria,
+    next:
+      '\n\n' +
+      ['Planned next activity · ' + nextActivity(plan) + '.', plannedChecks(task)]
+        .filter(Boolean)
+        .join(' '),
   });
 }
 
 function recordRoutingUpdate(task: HostTask, records: CollaborationRecords) {
+  let plan: Plan | undefined;
   for (const event of task.history()) {
+    if ('plan' in event) plan = event.plan;
     if ('feedback' in event) recordHandoff(task, records, event.feedback);
+    if ('repair' in event && event.repair) recordRepair(task, records, event.repair, plan);
   }
+}
+
+function recordRepair(
+  task: HostTask,
+  records: CollaborationRecords,
+  repair: ActivityRepair,
+  plan?: Plan,
+) {
+  const owner = plan?.milestones.find(({ id }) => id === repair.milestone)?.owner;
+  const evidence = repair.evidence.flatMap((path) => retainedArtifact(task, path) ?? []);
+  routingComment(task, records, {
+    key: ['repair', repair],
+    subject: 'Activity returned for repair.',
+    detail: holdSituation(task, repair.reason, repair.evidence),
+    next: 'Next · ' + esc([owner, repair.activity].filter(Boolean).join(' · ')) + '.',
+    evidence: evidence.length ? 'Evidence · ' + evidence.join(', ') + '.' : '',
+  });
 }
 
 function recordHandoff(task: HostTask, records: CollaborationRecords, feedback: Feedback) {
@@ -321,18 +358,24 @@ function holdSituation(task: HostTask, reason: string, evidence: readonly string
   );
 }
 
-type RoutingUpdate = { key: unknown; subject: string; detail: string; next: string };
+type RoutingUpdate = {
+  key: unknown;
+  subject: string;
+  detail: string;
+  next: string;
+  evidence?: string;
+};
 
 function routingComment(
   task: HostTask,
   records: CollaborationRecords,
-  { key, subject, detail, next }: RoutingUpdate,
+  { key, subject, detail, next, evidence = '' }: RoutingUpdate,
 ) {
   records.render('comment', 'route:' + JSON.stringify(key), {
     subject,
     summary: shortSituation(task, detail),
     changes: '',
-    verification: '',
+    verification: evidence,
     next,
   });
 }

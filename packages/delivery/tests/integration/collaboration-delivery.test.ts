@@ -10,9 +10,11 @@ export const suite = {
   tags: ['native', 'regression'],
 } as const;
 
+const native = { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' };
+
 test(
   'a resumed delivery publishes templated records alongside real checked and staging commits',
-  { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' },
+  native,
   async (t) => {
     const fixture = new PreparedRecoveryFixture(t);
     const provider = new PublicationProvider(fixture, t);
@@ -83,4 +85,54 @@ function publishedRecords(
     verification: provider.deliveredBody,
     resume: (JSON.parse(readFileSync(request, 'utf8')) as { input: string }).input,
   };
+}
+
+test(
+  'provider check transitions refresh one review with idempotent templated facts',
+  native,
+  async (t) => {
+    const fixture = new PreparedRecoveryFixture(t);
+    const provider = new PublicationProvider(fixture, t);
+    await prepared(fixture);
+    const reviews: { url: string; text: string }[] = [];
+    t.mock.method(
+      fixture.provider,
+      'workComment',
+      async (url: string, { text }: { text: string }) => {
+        if (url.includes('/pull/')) reviews.push({ url, text });
+      },
+    );
+    t.mock.method(fixture.provider, 'verify', checkTransitions);
+    const outcome = await fixture.run();
+    assert(outcome.kind === 'merged', JSON.stringify(outcome));
+    assert.equal(provider.opened, 1);
+    assert.deepEqual(
+      reviews.map(({ url }) => url),
+      [provider.pull?.url, provider.pull?.url],
+    );
+    assert.match(reviews[0]!.text, /Pending · repository-ci/);
+    assert.match(reviews[1]!.text, /Passed · repository-ci/);
+    assert.doesNotMatch(reviews[1]!.text, /pending/i);
+  },
+);
+
+/** Observe the same pending check twice before its verified replacement. */
+async function checkTransitions(
+  ...[pr, head, , , , observe, beforeWait]: Parameters<
+    PreparedRecoveryFixture['provider']['verify']
+  >
+) {
+  const identity = { pr, head, repository: 'example/round-consumption' };
+  const pending = { ...identity, checks: [{ name: 'repository-ci', status: 'IN_PROGRESS' }] };
+  for (const observation of [pending, pending]) {
+    observe?.(observation, 'pending');
+    await beforeWait?.();
+  }
+  observe?.(
+    {
+      ...identity,
+      confirmedChecks: [{ name: 'repository-ci', status: 'COMPLETED', conclusion: 'SUCCESS' }],
+    },
+    'verified',
+  );
 }

@@ -5,8 +5,10 @@ import {
   collaborationText,
   commitWording,
   reviewRationale,
+  type ChangeReview,
   type GitPublication,
   type GitPublicationDraft,
+  type GitHubPullObservation,
   type RenderedRecord,
 } from '../../collaboration/src/index.js';
 import {
@@ -25,11 +27,19 @@ import {
   taskRecords,
   type HostTask,
 } from '../../execution/src/index.js';
+import { textDigest } from '../../foundation/src/index.js';
 import type { Verdict } from '../../verification/src/index.js';
-import type { Publication } from './publication.js';
+import type { Publication, ReviewCheckResult } from './publication.js';
 
 type Accepted = Extract<Verdict, { kind: 'accepted' }>;
 type CheckObservation = { id: string; status?: number | string | null };
+
+const verificationSubjects: Record<ReviewCheckResult, string> = {
+  pending: 'Provider verification is pending.',
+  verified: 'Provider verification passed.',
+  failed: 'Provider verification did not pass.',
+  unavailable: 'Provider verification is unavailable.',
+};
 
 /** Render an exact publication's review and landing text from trusted Git and review observations. */
 export class DeliveryRecords {
@@ -102,6 +112,42 @@ export class DeliveryRecords {
     });
   }
 
+  /** Retain each distinct observed transition for this PR and exact reviewed head. */
+  retainReviewChecks(pr: string, observation: GitHubPullObservation, result: ReviewCheckResult) {
+    const { head, target } = this.publication;
+    if (!matchesReview(observation, pr, head, target)) return;
+    const records = taskRecords(this.task);
+    const prefix = this.reviewChecksKey(pr);
+    const previous = latestReviewChecks(records, prefix);
+    const subject = verificationSubjects[result];
+    const verification = reviewCheckSummary(this.task.capture.source.remote, observation);
+    if (previous?.fields.subject === subject && previous.fields.verification === verification)
+      return;
+    const digest = textDigest(JSON.stringify([previous?.key, subject, verification]));
+    records.render('comment', prefix + digest, {
+      subject,
+      summary: '',
+      changes: '',
+      verification,
+      next: '',
+    });
+  }
+
+  /** Reconcile only the latest head-pinned comment and leave the PR's authored prose intact. */
+  async flushReviewUpdates(pr: string, comment?: ChangeReview['workComment']) {
+    const records = taskRecords(this.task);
+    const record = latestReviewChecks(records, this.reviewChecksKey(pr));
+    if (!record || records.isWritten(record)) return;
+    if (!comment) throw new Error('Provider review documentation is unavailable: ' + pr);
+    await comment(pr, record);
+    records.written(record);
+  }
+
+  /** Separate provider observations of other PRs and candidate revisions on replay. */
+  private reviewChecksKey(pr: string) {
+    return 'review-checks:' + textDigest(JSON.stringify([pr, this.identity()])) + ':';
+  }
+
   /** Choose one stable descriptive message before Delivery prepares its immutable Git object. */
   landing() {
     const { task } = this;
@@ -167,9 +213,7 @@ export class DeliveryRecords {
             verification.identity.base === publication.parent,
         )?.verification?.checks ?? [];
     return [
-      'Reviewed candidate ' +
-        collaborationCommit(task.capture.source.remote, publication.head) +
-        '.',
+      reviewedCandidate(task.capture.source.remote, publication.head),
       candidateChecks(checks),
     ].join('\n\n');
   }
@@ -244,8 +288,76 @@ export class DeliveryRecords {
   }
 }
 
+function latestReviewChecks(records: ReturnType<typeof taskRecords>, prefix: string) {
+  return records.retained('comment').findLast(({ event }) => event.startsWith(prefix));
+}
+
+/** Refuse a provider read that observed a different candidate or PR target. */
+function matchesReview(
+  observation: GitHubPullObservation,
+  pr: string,
+  head: string,
+  target: string,
+) {
+  return (
+    observation.pr === pr &&
+    observation.head === head &&
+    [observation.pull, observation.confirmedPull].every(
+      (pull) =>
+        !pull ||
+        (pull.url === pr && pull.head === head && pull.target === target && pull.state === 'open'),
+    )
+  );
+}
+
+/** Use the provider's effective checks rather than superseded runs and raw job logs. */
+function reviewCheckSummary(remote: string, observation: GitHubPullObservation) {
+  const checkFacts = (observation.confirmedChecks ?? observation.checks ?? []).flatMap(
+    ({ name, context, status, conclusion, state }) => {
+      const id = name ?? context;
+      return id ? [{ id, status: providerStatus(conclusion ?? state ?? status) }] : [];
+    },
+  );
+  const decision = observation.reviewDecision && providerStatus(observation.reviewDecision);
+  return [
+    reviewedCandidate(remote, observation.head),
+    decision && 'Provider review · ' + decision + '.',
+    candidateChecks(checkFacts, 'No provider check entries were reported.'),
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+function reviewedCandidate(remote: string, head: string) {
+  return 'Reviewed candidate ' + collaborationCommit(remote, head) + '.';
+}
+
+function providerStatus(status?: string) {
+  switch (status?.toUpperCase()) {
+    case 'SUCCESS':
+      return 'Passed';
+    case 'ERROR':
+    case 'FAILURE':
+      return 'Failed';
+    case 'QUEUED':
+    case 'IN_PROGRESS':
+    case 'REQUESTED':
+    case 'WAITING':
+    case 'PENDING':
+      return 'Pending';
+    default:
+      return (
+        (status && status[0]!.toUpperCase() + status.slice(1).toLowerCase().replaceAll('_', ' ')) ||
+        'Unavailable'
+      );
+  }
+}
+
 /** Group checks by their observed result, leaving skipped or unavailable checks visible. */
-function candidateChecks(checks: readonly CheckObservation[]) {
+function candidateChecks(
+  checks: readonly CheckObservation[],
+  empty = 'No candidate checks were recorded.',
+) {
   const groups = new Map<string, string[]>();
   for (const { id, status } of checks) {
     const result = collaborationCheckResult(status);
@@ -254,8 +366,10 @@ function candidateChecks(checks: readonly CheckObservation[]) {
     groups.set(result, names);
   }
   return recordList(
-    Array.from(groups, ([result, names]) => result + ' · ' + names.join(', ')),
-    'No candidate checks were recorded.',
+    [...groups]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([result, names]) => result + ' · ' + [...new Set(names)].sort().join(', ')),
+    empty,
   );
 }
 

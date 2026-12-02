@@ -139,8 +139,21 @@ export class GitHub {
       record,
       this.pages.bind(this),
       this.command.bind(this),
+      this.workCommentAuthor.bind(this),
       original,
     );
+  }
+
+  /** Bind comment recovery to the configured App or the authenticated GitHub CLI actor. */
+  private async workCommentAuthor() {
+    if (isPublicationBinding(this.credential)) {
+      await this.environment();
+      const { id, actor } = publicationAppIdentity(this.credential);
+      return { actor, app: id };
+    }
+    const actor = await this.query(['api', 'user', '--jq', '.login']);
+    if (!/^[\w-]+$/.test(actor)) throw new Error('GitHub work comment requires a verified author');
+    return { actor };
   }
 
   /** Create one staging PR after the checked candidate has been pushed. */
@@ -484,5 +497,4 @@ export { githubGitEnvironment } from './git-transport.js';
 export * from './provider-services.js';
 export * from './repository-identity.js';
 export * from './work-refs.js';
-
 export * from './records.js';

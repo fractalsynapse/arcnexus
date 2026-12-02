@@ -44,7 +44,9 @@ function executionDependencies(binding?: 'app-server', bindCollaboration = false
   return [
     'architecture',
     'coordination',
-    ...(bindCollaboration ? ['workRepository', 'reviewProvider', 'collaborationRecords'] : []),
+    ...(bindCollaboration
+      ? ['workRepository', 'workTracker', 'reviewProvider', 'collaborationRecords']
+      : []),
     ...(binding ? ['codexHarness'] : []),
   ];
 }
@@ -52,6 +54,6 @@ function executionDependencies(binding?: 'app-server', bindCollaboration = false
 export const executionPlugin = executionPluginFor();
 
 function collaborationBinding(context: Context) {
-  const { workRepository, reviewProvider, collaborationRecords: records } = context;
-  return { workRepository, reviewProvider, records };
+  const { workRepository, workTracker, reviewProvider, collaborationRecords: records } = context;
+  return { workRepository, workTracker, reviewProvider, records };
 }
