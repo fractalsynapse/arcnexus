@@ -69,6 +69,8 @@
 
 ### Changed
 
+- Label recovery of a resumable Run receipt as Retry (#788).
+
 - Use an exact Git staging lease and repository-scoped GitHub App Contents access for hosted publication (#774).
 
 - Require managed Codex App Server and an exact command receipt for every hosted worker (#774).

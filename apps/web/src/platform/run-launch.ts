@@ -92,7 +92,7 @@ function TaskControls() {
   const stopped = receipt.state === 'finished';
   if (stopped && !receipt.reconcilable) return null;
   const child = execution && receipt.execution !== execution;
-  const label = stopped ? 'Retry staging reconciliation' : child ? 'Stop goal round' : 'Stop task';
+  const label = stopped ? 'Retry' : child ? 'Stop goal round' : 'Stop task';
   return h(
     'div',
     null,

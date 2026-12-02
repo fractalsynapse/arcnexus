@@ -1,0 +1,190 @@
+diff --git a/packages/delivery/contract.md b/packages/delivery/contract.md
+--- a/packages/delivery/contract.md
++++ b/packages/delivery/contract.md
+@@ -63,7 +63,29 @@
+ delivered head and target. Preserve newer or retargeted work and retain
+ observed forge state. Reconcile a closing operation that races with a
+ provider change without discarding newer work. A documentation failure
+-can be retried without another Git write. Release and simulation operations are deferred.
++can be retried without another Git write. Production observation and incident admission follow the [Release contract](../release/contract.md). Simulation is deferred.
++
++Keep a durable repository and target publication barrier from the confirmed
++landing until its required staging checks pass. Install it under the publication
++fence before releasing the short lease. Unrelated candidates may continue
++engineering and review while their staging publication waits. Preserve the
++landed commit, parent, reviewed tree and the applicable policy across retries.
++Do not roll the branch back or erase the failed observation.
++
++A confirmed failed post-merge check retains the exact check identity, landing,
++policy, diagnostic and evidence. Return that failure to Workflow for Direction
++in the originating task. Temporary or unavailable observations retain an
++explicit pending or retryable checkpoint without manufacturing a check failure.
++Retry first reconciles the prior landing and continues its verification without
++repeating the Git write. A confirmed failure owns a scoped repair lane through
++the same publication fence. Only a corrective candidate linked to that failure
++may publish through the barrier. Use current staging as the corrective base.
++Require fresh affected checks and independent review on the corrective candidate.
++Preserve the original work and review records and link a corrective review
++record when the original cannot represent the new head. A corrected landing
++must pass its own required staging checks before the barrier is released and
++the originating delivery is complete. Every continuation preserves the
++identity and observations of the earlier landing.
+
+ ## Acceptance scenarios
+
+@@ -88,6 +110,7 @@
+ | DE-21 | Every staging-capable command uses the same authoritative dispatch path. A hosted round with multiple publishing children or an approval continuation resumes its exact receipt and can reconcile a child effect without replacing the root. |
+ | DE-22 | A write for the wrong repository, ref, source authority, tree or parent is refused. A lost acknowledgment retains the prepared commit identity and never triggers a blind second publication. |
+ | DE-23 | A failed GitHub comment or close is retried independently after verified delivery. The recorded outcome retains the verified landing, real provider state and any still-pending documentation follow-up. |
++| DE-24 | A failed check on a confirmed staging landing blocks unrelated publication for that target. The same task receives the failed check and repairs it through reviewed conditional publication. After an interruption, retry reconciles the existing landing without another Git write and clears the barrier only after applicable checks pass. |
+
+ ## Deferred
+
+diff --git a/packages/workflow/contract.md b/packages/workflow/contract.md
+--- a/packages/workflow/contract.md
++++ b/packages/workflow/contract.md
+@@ -141,6 +141,23 @@
+ guidance. Production release and verification of a published MVP belong to the
+ separate [release boundary](../release/contract.md).
+
++On a confirmed failed staging check, Workflow records the landed revision and
++the Delivery evidence and invokes Direction inside the originating task.
++Direction assigns the accountable repair while preserving the original goal,
++accepted criteria and completed observations. The correction follows ordinary
++steward verification, independent review and guarded delivery. An unchanged
++failing diagnosis with unchanged relevant inputs leaves a named hold. An
++inventory Run or refinement retains its cursor while the staging delivery
++remains unresolved.
++
++A production incident admitted by Release invokes Direction through the same
++task path with production-outage priority, the original goal and the release
++and failed-check evidence. The incident can prepare and verify a staging
++correction. Completion of the engineering correction does not satisfy the
++production incident until Release observes the approved corrective publication
++and its passing production checks. New production effects still require the
++maintainer's normal authorization.
++
+ ## Acceptance scenarios
+
+ | ID | Observation |
+@@ -161,3 +178,4 @@
+ | WFL-14 | The Architect approval and committed application occur before Director activates for assignments. Each affected steward receives a separate exact human approval. Its approved file commit precedes dependent work. Decline at the initial Architect gate creates no delivery work or review record. |
+ | WFL-15 | An approved multi-owner delivery retains one work record, branch, staging review record and Architect timeline across owner approvals, retries and restart. A later declined required batch holds integration and preserves earlier checkpoints. A failed required Architect check prevents independent review. |
+ | WFL-16 | Explicit hosted task invocations can overlap and each retains its own ordered milestones, question handling, checkpoints, work record and staging review record. Inventory and refinement still preserve their sequential accepted order. |
++| WFL-17 | A failed landed staging check reaches Direction on the original invocation, and a production incident reaches Direction with release evidence. The Reviewer starts for each corrective candidate only after its required checks pass. |
+diff --git a/packages/architecture/contract.md b/packages/architecture/contract.md
+--- a/packages/architecture/contract.md
++++ b/packages/architecture/contract.md
+@@ -144,6 +144,15 @@
+ execution authority through the validated adoption boundary. Committed files
+ remain readable while their adoption is pending.
+
++The project catalog declares landed-revision checks by canonical operation
++ID in `checks.staging` and `checks.production`. Resolve both through the same
++operation validation and reject unknown, duplicate or unsupported bindings.
++Source checks use the existing confined Host check runner on the exact
++landed revision and the independently captured policy. Published artifact
++and deployment evidence use trusted Release provider bindings and the
++captured declared checks. A candidate cannot amend its own delivery policy,
++select provider credentials or grant itself network or release authority.
++
+ ## Acceptance scenarios
+
+ | ID | Observation |
+@@ -177,3 +186,4 @@
+ | ARC-27 | Requesting a revision retains the original proposal and feedback. The same execution presents a successor. The earlier approval identity grants no authority to the successor, and a stale file draft cannot be applied. |
+ | ARC-28 | The initial Architect gate covers its own guide changes and assignment intent. Each steward receives a separate exact protected-batch gate during its assignment. Foreign or forged owner evidence, registry disagreement, an unowned path or a collision blocks the affected gate. |
+ | ARC-29 | Host application validates the owning steward evidence, that batch’s human approval and its preimages against the current checkpoint. A different owner’s approval or stale draft grants no write. Matching records permit only the exact approved files and derived registry delta for that stage. |
++| ARC-30 | Staging and production operation references resolve offline through a common validator. An invalid reference names its catalog field, and a candidate-side edit cannot change the policy used for its own verification. |
+diff --git a/packages/release/contract.md b/packages/release/contract.md
+--- a/packages/release/contract.md
++++ b/packages/release/contract.md
+@@ -4,19 +4,35 @@
+
+ ## Obligations
+
+-Production release is outside the first CLI build. Staging integration closes the
+-engineering task and cannot be reported as a production release. Only the maintainer
+-authorizes and performs the protected-branch merge and tag, and controls publication
+-and deployment. Published release identities are immutable. A future release
+-implementation must identify the actual released revision and prove it with live
+-verification before making a production claim. Release commands and runnable
+-publication targets remain deferred.
++Staging integration completes engineering. The maintainer alone authorizes and
++performs the protected-branch merge and tag and controls production publication
++and deployment. Published identities are immutable.
++
++Release may observe a maintainer-authorized production change through trusted
++provider bindings. Record the exact production merge commit and the applicable
++catalog policy. When a release has a tag or published artifacts or deployments,
++record their exact identities and relationships to that commit. Run the declared
++production source checks against the exact main commit and obtain live checks
++for the applicable deliverables. Report Delivered only after the required
++publication facts and live results pass. Missing evidence retains a named hold.
++
++A confirmed failed production check tracks one incident for the retained release
++identity. Link its original goal, exact failed check and observations and the
++affected commit or artifact. Admit that incident to Direction at
++production-outage priority through the normal task service. Repeated checks and
++restarts attach to the existing incident. Hold ordinary promotion to the
++affected production target while the incident is unresolved. A corrective
++release follows the normal maintainer approval and protected effects boundary.
++Close the incident and record verified recovery only after observing the
++corrective production release and passing checks. Automated merge to main,
++tagging, publication and deployment remain outside the runtime's authority.
+
+ ## Acceptance scenarios
+
+ | ID | Observation |
+ | --- | --- |
+ | RE-20 | Staging evidence cannot satisfy a production release claim, and the runtime refuses a protected-branch merge, tag, publication or deployment. |
++| RE-21 | A failed observed production check leaves the release short of Delivered and creates one Director-led incident per retained release. Retries preserve the evidence and original publication. A correction does not resolve the incident until a separately authorized release passes the applicable production checks. |
+
+ ## Deferred
+
+diff --git a/packages/commands/contract.md b/packages/commands/contract.md
+--- a/packages/commands/contract.md
++++ b/packages/commands/contract.md
+@@ -91,6 +91,17 @@
+ rendering or exit-code policy. Application callers inspect the same complete
+ result and decide how their transport presents it.
+
++Use a single receipt-scoped Retry operation for recoverable Run, Plan,
++Architect and Release failures. The capability is derived from a durable
++checkpoint and the caller's authority. Its request identifies the receipt.
++The server resolves the applicable resume position and reconciles uncertain
++effects before issuing new ones. Preserve decisions and evidence under the
++same receipt and ignore duplicate submissions while the continuation is
++admitted. Waiting for a human decision uses the existing answer operation.
++Clients display Retry only when authorized by the receipt and subscribe to
++the same execution after resumption. They do not infer the retry phase from
++display text or start a replacement run.
++
+ ## Acceptance scenarios
+
+ | ID | Observation |
+@@ -105,3 +116,4 @@
+ | CMD-8 | Calling `checkOwnership` from a nested project directory resolves the same repository root, remote and HEAD revision as calling from its root. Candidate ownership declarations and nonignored untracked paths are audited without changing source, the Git index or active captured authority, and without task admission, durable task writes, worktree creation, provider activation or upstream effects. Invalid project input preserves Architecture's error instead of returning a fabricated clean result. |
+ | CMD-9 | CLI and hosted Architect approval use the same exact batch and durable gate. A hosted revision answer retains feedback, and a stale, foreign or invalid answer grants no approval. |
+ | CMD-10 | Observe two admitted tasks and independently reconnect, answer or cancel by execution and receipt through the shared data and command interfaces. Independent stream order and out-of-order responses do not change another task’s displayed state or controls. |
++| CMD-11 | An authorized Retry on an eligible receipt resumes the recorded activity or delivery checkpoint. Another receipt, an unresolved approval and a nonrecoverable outcome cannot be retried by a stale client. |
+diff --git a/.arc/architecture/project.yaml b/.arc/architecture/project.yaml
+--- a/.arc/architecture/project.yaml
++++ b/.arc/architecture/project.yaml
+@@ -30,3 +30,5 @@
+   - repository-format
+   - repository-lint
+   - repository-tests
++  staging: [repository-tests]
++  production: [repository-tests]
+diff --git a/.arc/architecture/operations/repository-tests.yaml b/.arc/architecture/operations/repository-tests.yaml
+--- a/.arc/architecture/operations/repository-tests.yaml
++++ b/.arc/architecture/operations/repository-tests.yaml
+@@ -2,6 +2,7 @@
+ purpose: >
+   Build the project and run all registered built test suites across component owners.
+ kind: command
++tool: check
+ category: integration-test
+ command: npm
+ args:
