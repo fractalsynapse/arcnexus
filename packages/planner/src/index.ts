@@ -7,6 +7,7 @@ import {
   hostTask,
   requireActivityVerification,
   reconcileCheckpoint,
+  recordWorkBrief,
   saveCheckpoint,
   type CheckedEdit,
   verifiedGoalRun,
@@ -17,7 +18,7 @@ import { splitMarkdown } from '../../foundation/src/markdown-document.js';
 import { readGoal } from './inventory.js';
 import { guideDirectory, guideIndex, guideRecord, withGuideID } from './guide-index.js';
 import type { GuideDraft } from './guide-draft.js';
-import { guideDraftOutcome } from './draft-outcome.js';
+import { guideDraftBrief, guideDraftOutcome } from './draft-outcome.js';
 import { ObjectiveRecommendations } from './objective-recommendation.js';
 import { generatePlannerResponse, validatePlannerResponse } from './model-response.js';
 import { objectiveChangeMessages, type ObjectiveDraft } from './objective-review.js';
@@ -26,6 +27,7 @@ import { decodeProposal, type Proposal } from './proposal.js';
 import {
   objectivePath,
   objectiveRecord,
+  planningBrief,
   reportProposal,
   showPatch,
   textDigest,
@@ -92,6 +94,7 @@ export class Planner {
     const patch = showPatch(edits);
     const report = task.store('guide-draft.diff', patch);
     if (kind === 'objectives') recordObjectiveDraft(task, draft, edit, report);
+    recordWorkBrief(task, guideDraftBrief(kind, path, before));
     progress({ phase: 'planning', message: 'Guide draft prepared for review', evidence: [report] });
     return retainEdits(task, edits, report, guideDraftOutcome(kind, draft.content, patch));
   }
@@ -148,6 +151,7 @@ export class Planner {
         previous?.get(path) === content ? [] : [{ path, before, content }],
       ),
     );
+    if (edits.length) recordWorkBrief(task, planningBrief(proposal, approved));
     return retainEdits(task, edits, report, proposal.summary);
   }
 

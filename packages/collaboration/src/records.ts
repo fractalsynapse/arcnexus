@@ -266,6 +266,15 @@ export function collaborationCommit(remote: string, commit: string) {
   return commit.slice(0, 8);
 }
 
+/** Link a repository-relative planning source to the exact captured Git revision. */
+export function collaborationSource(remote: string, revision: string, path: string) {
+  const github = githubRecordRoot(remote);
+  const name = collaborationText(path).replace(/[[\]]/g, '\\$&');
+  if (!github || !/^[a-f0-9]{40}$/.test(revision)) return name;
+  const location = path.split('/').map(encodeURIComponent).join('/');
+  return `[${name}](${github}/blob/${revision}/${location})`;
+}
+
 /** Link to the exact reviewed delta without exposing the Host's private artifact path. */
 export function collaborationComparison(remote: string, base: string, head: string) {
   const github = githubRecordRoot(remote);

@@ -8,7 +8,7 @@ about: Describe an actionable change with observable acceptance criteria
 ## Problem and outcome
 
 <!-- arcnexus-slot:summary -->
-<!-- Describe what happens today, who it affects, and what should be possible. For a defect, include a minimal reproduction and the expected and observed results. -->
+<!-- Describe what happens today, who it affects, and what should be possible. Include the captured sources and decisions that shaped the plan. For a defect, give the smallest reproduction and expected and observed results. -->
 
 ## Scope and ownership
 

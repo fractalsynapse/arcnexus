@@ -111,7 +111,7 @@ test('a Plan File goal edit explains why the added success measure matters on th
     task,
     plan,
     plan.focus.purpose,
-    /what reviewers can observe[\s\S]*recovery rehearsal/,
+    /what reviewers can observe[\s\S]*recovery rehearsal[\s\S]*Planning context[\s\S]*Previous outcome[\s\S]*submitted this exact goal draft[\s\S]*\.arc\/goals\/fixture-goal\.md/,
   );
 });
 
@@ -325,7 +325,7 @@ test('one approved batch reaches goal alignment with exactly the selected object
       summary: 'Recovery gaps',
       drafts: [draft('rehearse-recovery'), draft('record-recovery'), draft('audit-recovery')],
     },
-    { ...valid, changes: [recoveryGoal], links: [recoveryGoal.id] },
+    recoveryAlignment,
   ]);
   Object.assign(scenario.task.capture.source, { paths: [path], read: () => quote });
   Object.assign(scenario.task.capture.project, { documentationDirectories: ['handbook'] });
@@ -355,6 +355,14 @@ const recoveryGoal = {
     '---\npriority: 1\n---\n# Practice recovery\n\n## Success measures\nRecord evidence from a recovery rehearsal.\n',
 };
 
+const recoveryAlignment = {
+  ...valid,
+  summary: 'Make recovery rehearsals part of the standing plan.',
+  comparison: ['The handbook describes a rehearsal without a way to record the result.'],
+  changes: [recoveryGoal],
+  links: [recoveryGoal.id],
+};
+
 async function inspectRecommendationReview(scenario: PlannerRepairScenario) {
   let prompts = 0;
   scenario.task.ask = async (_question, _signal, gate) => {
@@ -371,9 +379,16 @@ async function inspectRecommendationReview(scenario: PlannerRepairScenario) {
   };
   const run = () => scenario.run('recommendation');
   await assert.rejects(run(), /Review objective recommendations/);
-  assert.ok('milestones' in (await run()));
+  const plan = await run();
+  assert.ok('milestones' in plan);
   assert.equal(prompts, 3);
   assertBatchAlignment(scenario);
+  await assertTrackedPlan(
+    scenario.task,
+    plan,
+    plan.focus.purpose,
+    /Planning context[\s\S]*without a way to record the result[\s\S]*rehearse-recovery[\s\S]*audit-recovery[\s\S]*handbook\/operations\/recovery\.adoc/,
+  );
 }
 
 function assertBatchAlignment(scenario: PlannerRepairScenario) {

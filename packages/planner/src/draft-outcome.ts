@@ -1,5 +1,30 @@
 import { splitMarkdown } from '../../foundation/src/markdown-document.js';
+import type { WorkBrief } from '../../execution/src/index.js';
 import type { GuideDraft } from './guide-draft.js';
+
+/** Explain the baseline and operator action behind an exact file save. */
+export function guideDraftBrief(
+  kind: NonNullable<GuideDraft['kind']>,
+  path: string,
+  before: string,
+): WorkBrief {
+  const { body } = splitMarkdown(before);
+  const opening = body
+    .trim()
+    .replace(/^#\s+[^\n]*\n/, '')
+    .trim()
+    .split(/\n\s*\n/)[0];
+  return {
+    rationale:
+      opening && !opening.startsWith('#') ? ['**Captured guide intent**\n\n' + opening] : [],
+    decisions: [
+      kind === 'goals'
+        ? 'The operator submitted this exact goal draft for independent review.'
+        : 'The operator authorized this exact objective draft at the captured revision.',
+    ],
+    sources: [path],
+  };
+}
 
 /** Describe the review purpose and cite new substantive text from the exact saved draft. */
 export function guideDraftOutcome(

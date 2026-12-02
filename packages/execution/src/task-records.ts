@@ -12,6 +12,8 @@ import type { ActivityCheckpoint, TaskOutcome } from '../../workflow/src/index.j
 import { completedChange } from './record-changes.js';
 import { taskWorkTracker, taskCollaborationJournal } from './repository.js';
 import type { HostTask } from './index.js';
+import { workBriefText } from './work-brief.js';
+export { recordWorkBrief, type WorkBrief } from './work-brief.js';
 
 export {
   changeList,
@@ -70,7 +72,9 @@ export function workRecord(task: HostTask, identity: string) {
   const objectives = plan?.focus.objectives.map((text) => publicEvidence(task, text)) ?? [];
   return taskRecords(task).render('issue', identity, {
     subject,
-    summary: objectives.filter(Boolean).join('\n\n') || subject,
+    summary: [objectives.filter(Boolean).join('\n\n') || subject, workBriefText(task)]
+      .filter(Boolean)
+      .join('\n\n'),
     instruction: publicEvidence(task, task.goal) || pending,
     scope: workScope(task, plan),
     criteria: plan ? acceptanceRecord(task, plan) : 'Acceptance criteria are pending Direction.',
