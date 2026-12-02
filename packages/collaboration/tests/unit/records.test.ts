@@ -96,6 +96,66 @@ test('public records redact managed and custom host paths while retaining reposi
   );
 });
 
+test('record field HTML keeps closing tags while path delimiters cannot bypass redaction', () => {
+  const { journal, source } = fixture();
+  const summary =
+    '<details><summary>Original instruction</summary> < /private> <file:///srv/evidence.log></details>';
+  const record = new CollaborationRecords(journal, source).render('comment', 'wrapped-paths', {
+    ...progress,
+    summary,
+  });
+  assert.match(record.text, /<details><summary>Original instruction<\/summary>.*<\/details>/);
+  assert.doesNotMatch(record.text, /\/private|file:|\/srv/);
+});
+
+test('record text conceals local HTTP evidence URLs while preserving public destinations', () => {
+  const path = '/var/lib/arcnexus/repository/private/internal.md';
+  const url = 'https://github.com/example/project/blob/' + 'a'.repeat(40) + '/docs/plan.md';
+  for (const origin of [
+    'http://localhost:4000',
+    'https://worker.localhost.',
+    'http://127.0.0.2',
+    'http://[::1]',
+    'http://[::ffff:127.0.0.1]',
+    'https://forge.internal',
+    'http://192.168.1.1',
+    'http://[fc00::1]',
+  ]) {
+    const text = `[Source](${url}) has [local evidence](${origin}/evidence?path=${path}) and <${origin}${path}>.`;
+    const { journal, source } = fixture();
+    const { text: rendered } = new CollaborationRecords(journal, source).render('comment', origin, {
+      ...progress,
+      summary: text,
+    });
+    for (const output of [rendered, collaborationText(text)]) {
+      assert.ok(output.includes(url));
+      assert.ok(!output.includes(origin));
+      assert.ok(!output.includes(path));
+    }
+  }
+});
+
+test('public URLs cannot wrap private paths in decoded query or fragment parameters', () => {
+  const host = 'https://example.com/evidence';
+  const path = '/var/lib/arcnexus/repository/private.md';
+  const relative = host + '?path=docs%2Freadme.md#section';
+  const urls = [
+    host + '?path=' + path,
+    host + '?label=report&path=' + encodeURIComponent(path),
+    host + '#path=' + encodeURIComponent(path),
+  ];
+  const summary = [relative, ...urls].join(' ');
+  const { journal, source } = fixture();
+  const record = new CollaborationRecords(journal, source).render('comment', 'link-parameters', {
+    ...progress,
+    summary,
+  });
+  for (const output of [record.fields.summary, collaborationText(summary)]) {
+    assert.ok(output?.includes(relative));
+    for (const url of urls) assert.ok(!output?.includes(url));
+  }
+});
+
 test('only the bound author can reconcile progress comments or an original review body', async (t) => {
   const { journal, source } = fixture();
   const records = new CollaborationRecords(journal, source);
