@@ -153,23 +153,27 @@ function assertSelected(
 }
 
 /** Compare the active transport receipt and retain its complete controlled observation. */
-function assertReceipt(task: HostTask, view: AgentInspection, server: InspectionServer | undefined, t: TestContext) {
-    if (server) {
-      server.assertParity(view);
-      t.diagnostic(JSON.stringify({ controlledAppServer: { revision: task.capture.source.revision, calls: server.calls, listings: server.listings, refusals: server.refusals } }));
-      return;
-    }
-    const probe = readProbe(task);
-    t.diagnostic(
-      JSON.stringify({
-        controlledNativeObservation: { revision: task.capture.source.revision, probe },
-      }),
-    );
-    assert.equal(probe.executable, task.config.executable);
-    assert.equal(probe.input, view.request.input);
-    assertTools(view, probe);
-    assertInvocation(view, probe);
-
+function assertReceipt(
+  task: HostTask,
+  view: AgentInspection,
+  server: InspectionServer | undefined,
+  t: TestContext,
+) {
+  if (server) {
+    server.assertParity(view);
+    t.diagnostic(JSON.stringify({ controlledAppServer: { revision: task.capture.source.revision, calls: server.calls, listings: server.listings, refusals: server.refusals } }));
+    return;
+  }
+  const probe = readProbe(task);
+  t.diagnostic(
+    JSON.stringify({
+      controlledNativeObservation: { revision: task.capture.source.revision, probe },
+    }),
+  );
+  assert.equal(probe.executable, task.config.executable);
+  assert.equal(probe.input, view.request.input);
+  assertTools(view, probe);
+  assertInvocation(view, probe);
 }
 
 /** Read the actual complete subprocess observation from Execution's native transcript. */
@@ -391,10 +395,6 @@ function retainedIndex(task: HostTask, before: string[]) {
   const references = JSON.parse(task.readFile(index).text).references;
   const originals = before.filter((path) => path !== index);
   assert.deepEqual(references, originals);
-  for (const path of references) {
-    const contents = task.readFile(path);
-    assert.equal(typeof contents.text, 'string');
-  }
   return index;
 }
 
@@ -458,6 +458,7 @@ for (const transport of ['subprocess', 'app-server']) {
     const view = fixture.agent.prepareRequest(task.capture, selection, expected);
     if (server) {
       server.assertParity(view, true);
+      for (const path of snapshots[1]!) assert.equal(typeof task.readFile(path).text, 'string');
       t.diagnostic(JSON.stringify({ returningAppServer: { revision: task.capture.source.revision, calls: server.calls, listings: server.listings } }));
       return;
     }
