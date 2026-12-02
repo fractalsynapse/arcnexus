@@ -23,7 +23,10 @@ export class InspectionFixture extends RoundConsumptionFixture {
   readonly agent = new Agent(this.architecture);
 
   /** Extend the generic catalog with disjoint activities and independently controlled web profiles. */
-  constructor(t: TestContext, private readonly harness?: CodexHarness) {
+  constructor(
+    t: TestContext,
+    private readonly harness?: CodexHarness,
+  ) {
     const sessions: HostTask[] = [];
     t.after(() => {
       for (const task of sessions) {
