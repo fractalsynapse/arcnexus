@@ -470,6 +470,7 @@ for (const transport of ['subprocess', 'app-server']) {
     assert.deepEqual(actual.acceptance, data.acceptance);
     assert.equal(probe.input, view.request.input);
     assertInvocation(view, probe);
+    for (const path of snapshots[1]!) assert.equal(typeof task.readFile(path).text, 'string');
     const observed = { revision: task.capture.source.revision, probe };
     t.diagnostic(JSON.stringify({ returningNativeObservation: observed }));
   });
