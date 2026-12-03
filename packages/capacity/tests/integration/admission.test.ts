@@ -31,22 +31,26 @@ async function fixture(t: TestContext) {
   return { database, service: context.capacity, operator: randomUUID() };
 }
 
-test('durable admission rejects pending, foreign and unknown identities', persistence, async (t) => {
-  const { database, service, operator } = await fixture(t);
-  const identity = await service.claim(await service.issue(operator), {
-    name: 'Pending fixture',
-    platform: 'Linux',
-  });
-  assert.equal(await admittedProvider(database, operator, identity.id), false);
-  assert.equal(await service.connect(identity.id, identity.token), undefined);
-  assert.equal((await service.authenticate(identity.id, identity.token))?.state, 'pending');
-  await assert.rejects(service.decide('foreign', identity.id, 'admitted'));
-  assert.equal(await admittedProvider(database, operator, identity.id), false);
-  await service.decide(operator, identity.id, 'admitted');
-  assert.equal(await admittedProvider(database, operator, identity.id), true);
-  assert.equal(await admittedProvider(database, 'foreign', identity.id), false);
-  assert.equal(await admittedProvider(database, operator, randomUUID()), false);
-});
+test(
+  'durable admission rejects pending, foreign and unknown identities',
+  persistence,
+  async (t) => {
+    const { database, service, operator } = await fixture(t);
+    const identity = await service.claim(await service.issue(operator), {
+      name: 'Pending fixture',
+      platform: 'Linux',
+    });
+    assert.equal(await admittedProvider(database, operator, identity.id), false);
+    assert.equal(await service.connect(identity.id, identity.token), undefined);
+    assert.equal((await service.authenticate(identity.id, identity.token))?.state, 'pending');
+    await assert.rejects(service.decide('foreign', identity.id, 'admitted'));
+    assert.equal(await admittedProvider(database, operator, identity.id), false);
+    await service.decide(operator, identity.id, 'admitted');
+    assert.equal(await admittedProvider(database, operator, identity.id), true);
+    assert.equal(await admittedProvider(database, 'foreign', identity.id), false);
+    assert.equal(await admittedProvider(database, operator, randomUUID()), false);
+  },
+);
 
 test('disconnect preserves admission and revocation refuses later use', persistence, async (t) => {
   const { database, service, operator } = await fixture(t);
@@ -72,28 +76,32 @@ test('disconnect preserves admission and revocation refuses later use', persiste
   assert.equal((await service.list(operator))[0]?.state, 'revoked');
 });
 
-test('enrollment stores digests and reuse leaves the original identity intact', persistence, async (t) => {
-  const { database, service, operator } = await fixture(t);
-  const code = await service.issue(operator);
-  const issued = await database.query(
-    'SELECT digest FROM arcnexus_capacity.registration_codes WHERE operator=$1',
-    [operator],
-  );
-  assert.deepEqual(issued.rows, [{ digest: textDigest(code) }]);
-  const identity = await service.claim(code, { name: 'Digest fixture', platform: 'Linux' });
-  await assert.rejects(service.claim(code, { name: 'Duplicate fixture', platform: 'Other' }));
-  const stored = await database.query(
-    'SELECT id, name, platform, digest, state FROM arcnexus_capacity.providers WHERE operator=$1',
-    [operator],
-  );
-  assert.deepEqual(stored.rows, [
-    {
-      id: identity.id,
-      name: 'Digest fixture',
-      platform: 'Linux',
-      digest: textDigest(identity.token),
-      state: 'pending',
-    },
-  ]);
-  assert.deepEqual(await service.list('foreign'), []);
-});
+test(
+  'enrollment stores digests and reuse leaves the original identity intact',
+  persistence,
+  async (t) => {
+    const { database, service, operator } = await fixture(t);
+    const code = await service.issue(operator);
+    const issued = await database.query(
+      'SELECT digest FROM arcnexus_capacity.registration_codes WHERE operator=$1',
+      [operator],
+    );
+    assert.deepEqual(issued.rows, [{ digest: textDigest(code) }]);
+    const identity = await service.claim(code, { name: 'Digest fixture', platform: 'Linux' });
+    await assert.rejects(service.claim(code, { name: 'Duplicate fixture', platform: 'Other' }));
+    const stored = await database.query(
+      'SELECT id, name, platform, digest, state FROM arcnexus_capacity.providers WHERE operator=$1',
+      [operator],
+    );
+    assert.deepEqual(stored.rows, [
+      {
+        id: identity.id,
+        name: 'Digest fixture',
+        platform: 'Linux',
+        digest: textDigest(identity.token),
+        state: 'pending',
+      },
+    ]);
+    assert.deepEqual(await service.list('foreign'), []);
+  },
+);
