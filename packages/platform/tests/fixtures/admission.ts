@@ -8,8 +8,9 @@ import { assignment } from '../../../../apps/launcher/tests/fixtures/host-assign
 import { fixture } from '../../../../apps/host/tests/fixtures/hosted-workflow.js';
 import { admissionService } from '../../../capacity/tests/fixtures/admission.js';
 import { WorkflowRequests } from '../../../coordination/src/index.js';
-type RuntimeImage = { image: string; base: string };
 import { openPlatform } from '../../src/index.js';
+
+type RuntimeImage = { image: string; base: string };
 
 export interface Observation {
   operator: string;
