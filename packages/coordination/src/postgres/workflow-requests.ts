@@ -324,17 +324,7 @@ export class WorkflowRequests {
       throw new Error('The stopped round requires trusted reconciliation of its aggregate result');
     }
     const { rows } = await this.database.query<{ outcome: { kind: string } }>(
-      `SELECT e.content::jsonb->'outcome' AS outcome
-       FROM arcnexus_coordination.runs r JOIN arcnexus_coordination.events e
-         ON e.project=r.project AND e.run=r.id
-       WHERE r.project=$1 AND r.task_id=$2 AND r.parent_id IS NULL AND r.active=0
-         AND e.content::jsonb ? 'outcome' AND r.lease::jsonb->>'worker'=$3
-         AND r.request_id=$5 AND r.id=(
-           SELECT MAX(latest.id) FROM arcnexus_coordination.runs latest
-           WHERE latest.project=r.project AND latest.request_id=r.request_id
-             AND latest.task_id=r.task_id AND latest.parent_id IS NULL)
-         AND ($4::bigint IS NULL OR r.id>$4)
-       ORDER BY e.id DESC FETCH FIRST ROW ONLY`,
+      latestRootOutcome,
       [
         owner.remote,
         request.execution,
@@ -417,3 +407,16 @@ async function recoverWriter(database: Client, owner: Worker, request: RetriedRe
 function imageUnavailable(runtime: RuntimeImage) {
   return new Error('The workflow requires its pinned Host image ' + runtime.image);
 }
+
+/** Read terminal evidence only from the latest receipt-bound logical root attempt. */
+const latestRootOutcome = `SELECT e.content::jsonb->'outcome' AS outcome
+       FROM arcnexus_coordination.runs r JOIN arcnexus_coordination.events e
+         ON e.project=r.project AND e.run=r.id
+       WHERE r.project=$1 AND r.task_id=$2 AND r.parent_id IS NULL AND r.active=0
+         AND e.content::jsonb ? 'outcome' AND r.lease::jsonb->>'worker'=$3
+         AND r.request_id=$5 AND r.id=(
+           SELECT MAX(latest.id) FROM arcnexus_coordination.runs latest
+           WHERE latest.project=r.project AND latest.request_id=r.request_id
+             AND latest.task_id=r.task_id AND latest.parent_id IS NULL)
+         AND ($4::bigint IS NULL OR r.id>$4)
+       ORDER BY e.id DESC FETCH FIRST ROW ONLY`;
