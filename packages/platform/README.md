@@ -90,35 +90,34 @@ admission alone proves runtime compatibility or an unoccupied worker.
 `hostAssignments(provider, signal)` routes receipt notices for assigned remotes;
 its notices cannot replace the trusted Launcher runtime assignment.
 
-### Intended missing consumer behavior
+### Discovery before assignment
 
-The assignment resolver above cannot answer discovery before a worker assignment
-exists. The remaining Platform contribution must expose compatible-capacity facts
-through its public composition using the existing bindings and Capacity pool,
-without requiring an already successful assignment observation. It must keep
-configured project/provider eligibility separate from receipt/runtime validation
-and from worker availability. It must not infer image compatibility from a provider
-name, platform label, online status or discovery position.
+The public composition returns `resolveCapacity(request, selection)`. Exported
+`CapacitySelection` names operator, project, remote and provider; exported
+`CapacityFacts` returns those verified identities, the selected Catalog revision,
+and literal `hosted: true` and `admitted: true` conditions. Each call checks
+the configured operator credential, live Catalog selection, matching remote,
+hosted binding, configured provider and Capacity admission, then captures the exact
+selected source revision. No Launcher assignment or receipt is required.
 
-The public consumer must receive the verified project/provider identity and the
-admission and binding conditions used to include it, with unavailable or revoked,
-foreign, unbound and non-hosted selections refused. Re-observation must detect
-changed conditions. Runtime compatibility must use trusted runtime facts where
-required; caller fields cannot create them. No second provider pool, priority
-projection, reservation or execution authority is introduced. The final exported
-call and return shape belong in this reference when implemented; this paragraph
-records intent, not an available API.
+Identity mismatches, missing/non-hosted bindings and pending, foreign or revoked
+providers return `undefined`. Source, configuration and database failures reject
+with their original diagnostics. Binding configuration is captured when opening
+Platform; reopen it after deployment configuration changes. Catalog and admission
+are re-read on each call. No receipt is claimed or changed.
 
-Testing should distinguish discovery without an existing worker assignment from
-the retained assignment-validation behavior. Exercise trusted configured capacity,
-foreign/pending/revoked providers, missing or changed bindings, and repeated
-observations after authority changes through the installed public entry. Preserve
-the existing [exact-identity](tests/integration/admission.test.ts),
-[historical pin and authority](tests/integration/admission-authorities.test.ts)
-and [public installation](tests/unit/admission.test.ts) coverage. Actual PostgreSQL
-cases must run unskipped for database evidence. Discovery must leave receipt state
-unchanged and provide no ordering claim. Testing and Implementation follow this
-documentation activity; the new discovery behavior is not demonstrated here.
+These facts establish configured provider eligibility only. They do not establish
+runtime image compatibility, online presence or an unoccupied worker. Use trusted
+Launcher assignment and `resolveAdmission` for receipt/runtime validation.
+Coordination retains durable eligibility and ordering; discovery order supplies
+no priority, reservation or execution authority.
+
+The [public installation regression](tests/unit/admission.test.ts) and
+[PostgreSQL discovery regression](tests/integration/capacity.test.ts) exercise this
+boundary, including discovery without assignments, identity substitutions,
+binding changes, admission changes and unchanged persisted receipt state.
+Actual PostgreSQL cases must run unskipped for database evidence; local checks,
+browser observations, independent review, CI and live execution remain separate.
 
 ## Capacity-binding reconciliation intent
 
