@@ -298,24 +298,40 @@ test(
 /** Construct the same receipt-bound public backend for initial and resumed attempts. */
 function hosted(owner: Owner) {
   return hostedProjectCoordination({
-    project: owner.remote, worker: owner.worker, request: owner.request,
-    connectionString: url!, exclusivePublication: true,
+    project: owner.remote,
+    worker: owner.worker,
+    request: owner.request,
+    connectionString: url!,
+    exclusivePublication: true,
   });
 }
 
 /** Admit focused work through the public receipt service with immutable input. */
-function focusedRequest(requests: WorkflowRequests, caller: { remote: string; principal: string }, goal: string) {
+function focusedRequest(
+  requests: WorkflowRequests,
+  caller: { remote: string; principal: string },
+  goal: string,
+) {
   return requests.submit(caller, randomUUID(), { command: 'task_run', goal }, 'revision');
 }
 
 const stagingLanding = {
-  target: 'staging', commit: 'landed', parent: 'base', tree: 'tree',
-  issue: '809', review: 'review', policy: 'required',
+  target: 'staging',
+  commit: 'landed',
+  parent: 'base',
+  tree: 'tree',
+  issue: '809',
+  review: 'review',
+  policy: 'required',
 };
 
 /** Reject recapture or mutation of the retained round's identity and complete ordered bytes. */
-function assertPinnedRound(coordination: ReturnType<typeof hosted>, owner: Owner, journal: Journal,
-  selected: RefinementYieldBoundary) {
+function assertPinnedRound(
+  coordination: ReturnType<typeof hosted>,
+  owner: Owner,
+  journal: Journal,
+  selected: RefinementYieldBoundary,
+) {
   const round = coordination.round(
     owner.remote,
     () => assert.fail('Must reuse pinned inventory'),
