@@ -66,7 +66,16 @@ test('occupied capacity attributes the exact yielding receipt instead of a provi
   await handoff.decide(identity, async (scope) => {
     assert.equal(scope.observation.state, 'occupied');
     assert.deepEqual(scope.observation.occupants, fixture.occupants);
-    await scope.commit(async () => ({ receipt: identity.receipt, boundary: 'completed-phase' }));
+    const acknowledgment = await scope.commit(async () => ({
+      receipt: identity.receipt,
+      boundary,
+      evidence: ['durable-yield-a'],
+    }));
+    assert.deepEqual(acknowledgment, {
+      receipt: identity.receipt,
+      boundary,
+      evidence: ['durable-yield-a'],
+    });
   });
   fixture.occupants[0]!.identity.receipt = 'sibling-receipt';
   await handoff.decide(identity, async (scope) => {
