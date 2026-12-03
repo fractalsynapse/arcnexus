@@ -43,7 +43,7 @@ export function boundary(platform: Awaited<ReturnType<typeof openPlatform>>): Ad
 }
 
 export async function admissionFixture(t: TestContext) {
-  const base = await fixture(t);
+  const base = await localRepositoryFixture(t);
   const deployment = await deploymentFixture(base);
   const platform = await deployment.open();
   const selected = await platform.context.catalog.add(deployment.config.operator, {
@@ -68,6 +68,21 @@ export async function admissionFixture(t: TestContext) {
   };
   deployment.assignments.set(receipt.id, trustedAssignment(identity, base.project.root));
   return { ...base, ...deployment, platform, identity, requests, caller };
+}
+
+/** Bind the committed source to a direct bare remote accepted by trusted checkout. */
+async function localRepositoryFixture(t: TestContext) {
+  const base = await fixture(t);
+  const bare = join(base.project.directory, 'origin.git');
+  const remote = pathToFileURL(bare).href;
+  const catalog = join(base.project.root, '.arc/architecture/project.yaml');
+  writeFileSync(catalog, readFileSync(catalog, 'utf8').replace(base.remote, remote));
+  base.project.git('remote', 'set-url', 'origin', remote);
+  base.project.git('add', '.arc/architecture/project.yaml');
+  base.project.git('commit', '-m', 'Bind admission fixture to local bare repository');
+  base.project.git('clone', '--bare', '--', base.project.root, bare);
+  const { revision } = base.project.architecture.capture(base.project.root).source;
+  return { ...base, remote, revision };
 }
 
 function trustedAssignment(identity: Observation, checkout: string): HostAssignment {
