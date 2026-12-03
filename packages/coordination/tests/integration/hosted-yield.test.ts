@@ -221,11 +221,7 @@ async function resumeYield(
   t.after(() => journal.close());
   assert.equal(journal.taskID, selected.invocation);
   assert.ok(journal.retained);
-  assert.ok(
-    journal.retained.events.some(
-      (event) => isDeepStrictEqual(event, { yield: accepted }),
-    ),
-  );
+  assert.ok(journal.retained.events.some((event) => isDeepStrictEqual(event, { yield: accepted })));
   assertPinnedRound(coordination, owner, journal, selected);
   assert.deepEqual(await acknowledgment(requests)(owner, selected), accepted);
 }
@@ -343,7 +339,7 @@ function assertPinnedRound(
   assert.equal(round.inventory, JSON.stringify(inventory.goals));
 }
 
-test('altered pinned inventory and cursor cannot authorize release', databaseOptions, async t => {
+test('altered pinned inventory and cursor cannot authorize release', databaseOptions, async (t) => {
   const { requests, caller, owner, journal, captured } = await running(t);
   const selected = completeChild(journal, owner.request, captured);
   await focusedRequest(requests, caller, 'Validate continuation');
