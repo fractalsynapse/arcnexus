@@ -201,6 +201,8 @@
 
 ### Fixed
 
+- Recognize committed source changes inside approved implementation directories when verifying Architect prerequisites (#814).
+
 - Return failed required checks for repair before the next activity or independent review, and hold delivery when required evidence is unavailable (#780).
 
 - Keep ordinary architecture-adoption tests inside the check sandbox and run the real namespace probe from the trusted native test environment (#784).
