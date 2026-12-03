@@ -8,9 +8,9 @@ authority:
   editorDelegation: Explicit architect approval for a named change and base,
     applied by a named editor or the trusted host.
   approvalRecord: 'Exact proposal intent
-    3b851a9fadd1419f040ca6055953cb18cf4d369d1a14b633add383b33aceb313; human
+    246e52ec0123e4848d85e64a2cbb6b03248d034ad3665cfc49058d8f41923e9c; human
     approval is required and recorded in Coordination before host application.'
-  approvedBase: 00ea3d9117dc6a3a484d82d03dbfda7798810987
+  approvedBase: e9b5a5d7ed91a06f4c0c585d415ce15002860058
 contracts:
   - id: arcnexus/project
     type: project
@@ -560,13 +560,13 @@ contracts:
     file: packages/coordination/contract.md
     owner: coordination
     stage: locked
-    digest: ee1b670b2854363fd32710c00c81f23951e08d01f3227e0da675ca6c5c07e2b6
+    digest: 06cb81fc85653bebf18e6a96c207da4122905cc0fd1d8e805bf424676622e1c3
     dependsOn:
       - arcnexus/project
       - arcnexus/architecture-model
     scenarios: 26
     acceptedBy: Adrian Webb (architect)
-    acceptedAt: '2026-11-30'
+    acceptedAt: '2026-12-03'
     history:
       - stage: locked
         digest: d7f8f7f0f543629e676344996410148ecefb1d4900bf7bc04a9a50b198e7b7e0
@@ -664,11 +664,35 @@ contracts:
         revision: 75ef3e840264ded9689046a41cce37d2facc0712
         note: Replaced by human-reviewed proposal intent
           ce91e66ea7705dfb1b3dece887e87e758c501ab2ed939d4ed48ee4de1719f543.
+      - id: arcnexus/coordination
+        type: library
+        file: packages/coordination/contract.md
+        owner: coordination
+        stage: locked
+        digest: ee1b670b2854363fd32710c00c81f23951e08d01f3227e0da675ca6c5c07e2b6
+        dependsOn:
+          - arcnexus/project
+          - arcnexus/architecture-model
+        scenarios: 26
+        acceptedBy: Adrian Webb (architect)
+        acceptedAt: 2026-11-30
+        amendmentRecord: "Architect approved the exact self-healing refinement amendment
+          in Codex chat for issue #615. Base:
+          fc6df1e8755764adfc133fbc2776257a9c6e1bbb."
+        approvalRecord: Exact proposal intent
+          ce91e66ea7705dfb1b3dece887e87e758c501ab2ed939d4ed48ee4de1719f543;
+          foreground human approval recorded in Coordination.
+        efficiencyAmendmentRecord: Conditional on exact human approval in Codex chat for
+          issue 615; approved host/editor delegation must be recorded before
+          this proposal is applied.
+        revision: e9b5a5d7ed91a06f4c0c585d415ce15002860058
+        note: Replaced by human-reviewed proposal intent
+          246e52ec0123e4848d85e64a2cbb6b03248d034ad3665cfc49058d8f41923e9c.
     amendmentRecord: 'Architect approved the exact self-healing refinement amendment
       in Codex chat for issue #615. Base:
       fc6df1e8755764adfc133fbc2776257a9c6e1bbb.'
     approvalRecord: "Exact proposal intent
-      ce91e66ea7705dfb1b3dece887e87e758c501ab2ed939d4ed48ee4de1719f543;
+      246e52ec0123e4848d85e64a2cbb6b03248d034ad3665cfc49058d8f41923e9c;
       foreground human approval recorded in Coordination."
     efficiencyAmendmentRecord: >-
       Conditional on exact human approval in Codex chat for issue 615; approved
