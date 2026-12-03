@@ -5,6 +5,40 @@ Execution, Verification, Delivery and Coordination boundaries. Commands adapts
 that lifecycle to callers. See the [contract](contract.md) for accepted target
 behavior and its current proposed stage.
 
+## Nonterminal yield declaration boundary
+
+The `809-workflow-yield-boundary` contribution supplies declarations for
+Coordination's independent persistence fixtures. Reconcile retained declarations
+and acknowledged edits before completing the public types in
+[src/services.ts](src/services.ts) and exporting them through
+[src/index.ts](src/index.ts). These are the producer-consumer boundary; consumers
+must not import private Workflow helpers or copy a competing event definition.
+
+A nonterminal yield describes a completed phase or goal boundary after effects
+have been reconciled. Its acknowledgment is distinct from a terminal task
+outcome: it must preserve the same invocation, pinned inventory, durable position
+and acknowledged effects for continuation. Coordination owns persistence in the
+existing journal and store. A declaration or fixture does not establish installed
+persistence, a released worker or production cooperative yield.
+
+At captured staging `00ea3d9117dc6a3a484d82d03dbfda7798810987`, the inspected
+`TaskOutcome`, `TaskEvent` and `TaskSession` declarations have no explicit
+nonterminal yield and acknowledgment boundary, and the public entry exports no
+such types. Retained contributions must be reconciled before adding declarations;
+this observation does not discard their provenance or authorize protected edits.
+This supplier changes no contract or registry bytes and adds no orchestration.
+The separate `809-workflow` assignment owns production lifecycle behavior and its
+exact contract approval. Coordination can exercise contract-shaped persistence
+fixtures before that orchestration exists; assembled verification later proves
+actual production and consumption together.
+
+Declaration validation must establish that the public exports and the consumer
+fixture use the same types without requiring production yield. Testing records
+meaningful missing-boundary evidence before Implementation where applicable;
+existing valid evidence remains retained. Public declaration availability,
+durable persistence, production yield and staging delivery are separate claims.
+The host performs assembled verification and delivery.
+
 ## Recover at the accountable activity
 
 Ordinary operation failures return to the caller. Failed steward checks return
