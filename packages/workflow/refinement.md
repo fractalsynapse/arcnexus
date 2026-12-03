@@ -128,10 +128,21 @@ remaining host responsibilities.
 This section records intended behavior for #809, CO-21 and
 809-workflow-yield-boundary. It serves Coordination implementers preparing
 contract-shaped fixtures and Workflow implementers assembling continuation.
-The public services currently expose neither a boundary acknowledgment nor a
-nonterminal yield result. The declarations below are proposed semantics for
-subsequent Testing and Implementation, not available exports or demonstrated
-hosted behavior.
+The [public entry](src/index.ts) exports `RefinementYieldBoundary`,
+`RefinementYieldAcknowledgment`, `RefinementYieldResult` and `RefinementResult`
+from [services](src/services.ts), alongside `TaskSession`. These canonical
+declarations are available for source-compatible consumers. The optional
+`TaskSession.acknowledgeYield(boundary)` returns
+`Promise<RefinementYieldAcknowledgment | undefined>`. An absent method, undefined
+response or thrown failure grants no acknowledgment or worker release.
+`RefinementResult` is `TaskOutcome | RefinementYieldResult`; `TaskOutcome` itself
+remains terminal-only. No production caller invokes `acknowledgeYield`, and
+`Workflow.refine` still returns `Promise<TaskOutcome>`. Installed persistence,
+worker release and production Workflow yield remain assembly obligations.
+
+The [contract-shaped unit fixture](tests/unit/cooperative-yield.test.ts) consumes
+these exports; its [coverage explanation](tests/fixtures/cooperative-yield.md)
+distinguishes declaration compatibility from durable service evidence.
 
 Workflow selects a boundary only after a phase or captured goal has completed
 successfully, its child terminal outcome has been observed, and all outstanding
@@ -141,9 +152,9 @@ or approval-pending child cannot supply this acknowledgment. An empty Run
 inventory still requires round/report reconciliation before advancing. A fully
 completed invocation uses its ordinary terminal result rather than yielding.
 
-The canonical declaration belongs in [services](src/services.ts), exported through
-the [public entry](src/index.ts), and must be reused by full 809-workflow assembly.
-It must distinguish a completed phase from a completed goal and carry:
+The canonical `RefinementYieldBoundary` declaration must be reused by full
+809-workflow assembly. It distinguishes a completed phase from a completed goal
+and carries:
 
 - The existing invocation identity and its admitted receipt association.
 - The completed child's stable identity and retained successful outcome evidence.
@@ -155,8 +166,16 @@ It must distinguish a completed phase from a completed goal and carry:
 - References establishing reconciliation of outstanding effects and the durable
   acknowledgment.
 
-The acknowledgment is a public session boundary operation, separate from
-`TaskSession.finish`. Workflow supplies the completed/reconciled position;
+The optional acknowledgment declaration is separate from `TaskSession.finish`.
+`admission` identifies the existing foreground admission; acknowledgment `receipt`
+identifies the durable yield acknowledgment. `invocation` and `child.identity`
+retain their original logical identities. `completed` names the successful
+position; `continuation` carries exact `total` and `round`, the first unfinished
+`position`, and either `{ kind: 'uncaptured' }` or a captured inventory's `identity`
+and ordered `goals`. `reconciliation` carries effect evidence references. The
+acknowledgment returns that exact `boundary`, its `receipt` and `evidence`;
+static declarations cannot prove that the returned identity matches the request.
+Workflow supplies the completed/reconciled position;
 Coordination decides eligibility and durably persists continuation before
 releasing the worker through the existing lifecycle. Workflow does not select
 priority, claim capacity or persist a competing cursor. The returned
@@ -166,7 +185,7 @@ failure is not permission to release capacity or announce a yield.
 Expose an explicit `kind: 'yielded'` result distinct from terminal
 `TaskOutcome` variants. It carries the acknowledged continuation and evidence
 and returns control to Host while the logical invocation remains unfinished.
-The terminal cleanup path in the current public entry must not call
+Full assembly must adapt the current public entry's terminal cleanup path so it does not call
 `finish`, record invocation completion, or discard retained state for this
 result. Worker release follows Coordination's committed acknowledgment.
 Host must recognize this result through the existing service composition;
@@ -190,10 +209,24 @@ selection to Workflow and persistence to Coordination. Its CO-21 obligations
 prohibit yielding an unfinished phase or goal. Workflow's
 [contract](contract.md) currently requires retaining the exclusive reservation
 across sequential refinement children; the hosted cooperative-release exception
-must be stated explicitly in the affected declaration. Prepare the exact
-protected diff, obtain separate human approval and retain the Host's committed
-application before using changed protected bytes. Documentation here grants no
-authority to apply that diff. Preserve the narrow Project hosted-admission
+remains pending for canonical `809-workflow`. Under the complete retained
+`290-4-clarification.json` decision, this supplier changes zero protected bytes
+and introduces no production yield effect. There are no protected bytes to apply
+here. Coordination may implement its generic durable acknowledgment, eligibility
+and persistence under the already applied CO-21 amendment using the supplied
+fixture, before full Workflow assembly.
+
+Retain the exact quoted amendment and literal approval in
+`288-4-clarification.json` as pending input for canonical `809-workflow`, against
+original contract digest
+`2b05caad221307c5feaa3a63d1e22f258a85e958c6fad53abf736ab2ae95ebde`
+and checkpoint `9f549ff3acb024433881c20fd3baffba2c87a13a`.
+After Coordination, Execution and Direction, canonical Workflow must use the
+actual `approveStewardBatch` gate for exact contract/registry approval and
+committed Host application before any production-yield effect. This supplier
+neither applies nor claims application of that amendment, gains protected-path
+authority, adds early dispatch, alters the captured writer, nor requests the same
+literal approval again. Documentation here grants no authority to apply it. Preserve the narrow Project hosted-admission
 amendment and independently accepted #811 objective and standing goal.
 No scheduler, authority, quantitative limit or separate state store is introduced.
 
@@ -211,8 +244,8 @@ does not establish transactional release, real restart safety or full assembly.
 The complete supplier answer must identify actual exports and signatures,
 fixture paths, acknowledgment/replay conditions, receipt/cursor/inventory
 semantics, approval and Host-commit evidence where required, and actual scoped
-observations. Until those later activities establish them, Coordination must not
-treat this intent note as an implemented API. Full 809-workflow must reuse this
+observations. The available declarations and fixture support Coordination's implementation;
+they do not establish a durable handler, worker release or production Workflow yield. Full 809-workflow must reuse this
 canonical seam and prove real child/parent recovery, worker release and
 continuation through existing services. Candidate verification and independent
 acceptance precede staging integration. The explicit managed-provider
