@@ -9,8 +9,10 @@ import { admissionService, type AdmissionService } from '../fixtures/admission.j
 
 export const suite = { owner: 'capacity', level: 'integration', tags: ['postgresql'] } as const;
 
-test('persisted admission survives disconnect and reopen but revocation invalidates facts',
-  { skip: !url }, async (t) => {
+test(
+  'persisted admission survives disconnect and reopen but revocation invalidates facts',
+  { skip: !url },
+  async (t) => {
     const database = await connect();
     t.after(() => database.end());
     const setup = new Context();
@@ -19,9 +21,9 @@ test('persisted admission survives disconnect and reopen but revocation invalida
     const service = await admissionService(database);
     const operator = randomUUID();
     const foreign = randomUUID();
-    t.after(() => database.query(
-      'DELETE FROM arcnexus_capacity.providers WHERE operator = $1', [operator],
-    ));
+    t.after(() =>
+      database.query('DELETE FROM arcnexus_capacity.providers WHERE operator = $1', [operator]),
+    );
     const identity = await enroll(service, database, operator);
     await pending(service, operator, foreign, identity);
     await service.decide(operator, identity.id, 'admitted');
@@ -30,7 +32,8 @@ test('persisted admission survives disconnect and reopen but revocation invalida
     t.after(() => peer.end());
     const reopened = await admissionService(peer);
     await invalidated(service, reopened, operator, identity);
-  });
+  },
+);
 
 async function enroll(
   service: AdmissionService,
@@ -39,17 +42,21 @@ async function enroll(
 ) {
   const code = await service.issue(operator);
   const stored = await database.query(
-    'SELECT digest FROM arcnexus_capacity.registration_codes WHERE operator = $1', [operator],
+    'SELECT digest FROM arcnexus_capacity.registration_codes WHERE operator = $1',
+    [operator],
   );
   assert.deepEqual(stored.rows, [{ digest: textDigest(code) }]);
   const info = { name: 'Provider A', platform: 'runtime A' };
   const claims = await Promise.allSettled([service.claim(code, info), service.claim(code, info)]);
-  const successes = claims.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
+  const successes = claims.flatMap((result) =>
+    result.status === 'fulfilled' ? [result.value] : [],
+  );
   assert.equal(successes.length, 1);
   assert.equal(claims.filter((result) => result.status === 'rejected').length, 1);
   const identity = successes[0]!;
   const providers = await database.query(
-    'SELECT id, digest, state FROM arcnexus_capacity.providers WHERE operator = $1', [operator],
+    'SELECT id, digest, state FROM arcnexus_capacity.providers WHERE operator = $1',
+    [operator],
   );
   assert.deepEqual(providers.rows, [
     { id: identity.id, digest: textDigest(identity.token), state: 'pending' },
@@ -65,16 +72,25 @@ async function pending(
   identity: { id: string; token: string },
 ) {
   assert.deepEqual(await service.authenticate(identity.id, identity.token), {
-    id: identity.id, name: 'Provider A', platform: 'runtime A', state: 'pending',
+    id: identity.id,
+    name: 'Provider A',
+    platform: 'runtime A',
+    state: 'pending',
   });
   assert.equal(await service.connect(identity.id, identity.token), undefined);
   assert.equal(await service.resolveAdmission(operator, identity.id), undefined);
   assert.equal(await service.validateAdmission({ operator, provider: identity.id }), false);
   await assert.rejects(service.decide(foreign, identity.id, 'admitted'), /unavailable/);
   assert.deepEqual(await service.list(foreign), []);
-  assert.deepEqual(await service.list(operator), [{
-    id: identity.id, name: 'Provider A', platform: 'runtime A', state: 'pending', online: false,
-  }]);
+  assert.deepEqual(await service.list(operator), [
+    {
+      id: identity.id,
+      name: 'Provider A',
+      platform: 'runtime A',
+      state: 'pending',
+      online: false,
+    },
+  ]);
 }
 
 async function admitted(
@@ -119,7 +135,13 @@ async function invalidated(
   assert.equal(await reopened.authenticate(identity.id, identity.token), undefined);
   assert.equal(await reopened.connect(identity.id, identity.token), undefined);
   await assert.rejects(reopened.decide(operator, identity.id, 'admitted'), /unavailable/);
-  assert.deepEqual(await reopened.list(operator), [{
-    id: identity.id, name: 'Provider A', platform: 'runtime A', state: 'revoked', online: false,
-  }]);
+  assert.deepEqual(await reopened.list(operator), [
+    {
+      id: identity.id,
+      name: 'Provider A',
+      platform: 'runtime A',
+      state: 'revoked',
+      online: false,
+    },
+  ]);
 }
