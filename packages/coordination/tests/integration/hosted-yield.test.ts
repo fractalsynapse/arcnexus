@@ -255,3 +255,49 @@ async function resumeYield(
   assert.equal(round.inventory, JSON.stringify(inventory.goals));
   assert.deepEqual(await acknowledgment(requests)(owner, selected), accepted);
 }
+
+test('nested successful child from an earlier parent attempt remains eligible', databaseOptions, async t => {
+  const { requests, caller, owner, journal, captured, coordination } = await running(t);
+  const run = journal.child('Run retained inventory', 'refine:round:2:Run');
+  assert.ok(run instanceof Journal);
+  const selected = completeChild(run, owner.request, captured);
+  selected.invocation = journal.taskID;
+  run.finish({ kind: 'cancelled', reason: 'Interrupted after successful goal', evidence: [] });
+  journal.close();
+  assert.ok(await requests.recover(owner, worker => worker === owner.worker));
+  assert.ok(await requests.claim({ ...owner, revision: 'revision' }));
+  const resumed = coordination.admit(owner.remote, 'Continuous refinement', true, 'refine', true);
+  assert.ok(resumed instanceof Journal);
+  t.after(() => resumed.close());
+  assert.equal(resumed.taskID, selected.invocation);
+  assert.ok(resumed.childTimeline('Run retained inventory', 'refine:round:2:Run')
+    .some(event => event.taskID === selected.child.identity &&
+      JSON.stringify(event.observation) === JSON.stringify({ outcome: selected.child.outcome })));
+  await requests.submit(caller, randomUUID(), { command: 'task_run', goal: 'Focused repair' }, 'revision');
+  const accepted = await acknowledgment(requests)(owner, selected);
+  assert.ok(accepted, 'Retained nested success must survive a parent attempt boundary');
+  assert.deepEqual(accepted.boundary, selected);
+});
+
+test('pending and landed staging effects prevent cooperative release', databaseOptions, async t => {
+  const { requests, caller, owner, journal, captured } = await running(t);
+  const selected = completeChild(journal, owner.request, captured);
+  await requests.submit(caller, randomUUID(), { command: 'task_run', goal: 'Focused repair' }, 'revision');
+  await journal.withStagingIntegration(async lease => {
+    await lease.begin();
+    assert.equal(await acknowledgment(requests)(owner, selected), undefined);
+    const landing = { target: 'staging', commit: 'landed', parent: 'base', tree: 'tree',
+      issue: '809', review: 'review', policy: 'required' };
+    journal.record({ gitLandingConfirmed: landing.commit });
+    await lease.confirmed(landing);
+    assert.equal(await acknowledgment(requests)(owner, selected), undefined,
+      'Confirmed but unverified staging must retain the writer');
+    const failure = 'required-check-failed';
+    journal.record({ stagingCheckFailure: { landing, identity: failure } });
+    await lease.failed(landing, failure);
+    assert.equal(await acknowledgment(requests)(owner, selected), undefined,
+      'A failed landing is still unresolved');
+    assert.equal((await lease.barrier('staging'))?.failure, failure);
+  });
+  journal.record({ retained: 'staging barriers preserve ownership' });
+});
