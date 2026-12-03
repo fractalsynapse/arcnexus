@@ -52,7 +52,8 @@ export class AdmissionBinding {
     const capacity = await this.resolveCapacity(request, selection);
     if (!capacity) return;
     if (!(await this.matchesAssignment(selection))) return;
-    const { source } = (await this.configuration.capture(capacity.remote, selection.revision)) ?? {};
+    const { source } =
+      (await this.configuration.capture(capacity.remote, selection.revision)) ?? {};
     if (source?.revision !== selection.revision) return;
     return {
       operator: selection.operator,
@@ -66,7 +67,10 @@ export class AdmissionBinding {
   }
 
   /** Observe configured admitted capacity without claiming work or inferring runtime availability. */
-  async resolveCapacity(request: Request, selection: CapacitySelection): Promise<CapacityFacts | undefined> {
+  async resolveCapacity(
+    request: Request,
+    selection: CapacitySelection,
+  ): Promise<CapacityFacts | undefined> {
     if (!this.accepts(request) || selection.operator !== this.configuration.operator) return;
     const project = await this.catalog.resolve(selection.operator, selection.project);
     if (!project || project.remote !== selection.remote) return;
