@@ -24,7 +24,10 @@ test(
     t.after(() =>
       database.query('DELETE FROM arcnexus_capacity.providers WHERE operator = $1', [operator]),
     );
-    const identity = await enroll(service, database, operator);
+    const peer = await connect();
+    t.after(() => peer.end());
+    const reopened = await admissionService(peer);
+    const identity = await enroll(service, database, operator, reopened);
     await pending(service, operator, foreign, identity);
     await service.decide(operator, identity.id, 'admitted');
     await admitted(service, operator, foreign, identity);
