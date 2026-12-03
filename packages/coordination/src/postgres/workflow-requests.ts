@@ -33,6 +33,11 @@ export class WorkflowRequests {
     private readonly notifications = database,
   ) {}
 
+  /** Persist a Workflow-selected nonterminal boundary before releasing its worker. */
+  acknowledgeYield(owner: Worker, boundary: RefinementYieldBoundary) {
+    return new WorkflowYield(this.database).acknowledge(owner, boundary);
+  }
+
   /** Subscribe to changes for one trusted project assignment. */
   watch(remote: string | readonly string[], signal: AbortSignal) {
     return subscribeWorkflowRequests(this.notifications, remote, signal);
