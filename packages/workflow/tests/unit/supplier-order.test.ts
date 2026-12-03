@@ -9,6 +9,7 @@ import {
   type PlanActivity,
 } from '../../../direction/src/index.js';
 import { Workflow, type ActivityOutcome, type WorkflowServices } from '../../src/index.js';
+import { ExternalEscalation } from '../fixtures/external-escalation.js';
 
 export const suite = { owner: 'workflow', level: 'unit', tags: ['regression'] } as const;
 
@@ -214,6 +215,29 @@ test('WFL-18: two owners use their full sequence and a Host gate rewinds before 
     'owner/testing',
     'direction/escalation',
     'direction/answer',
+    'owner/testing',
+    'supplier/scope',
+    'supplier/build',
+  ]);
+});
+
+test('WFL-6: a scoped external result resumes the original activity', async () => {
+  const task = new SupplierTask('already-complete');
+  const captured = sequenceCapture();
+  const scenario = new ExternalEscalation(sequenceServices(task, captured), task.calls, () => {
+    const response = sequencePlan(captured);
+    response.plan.milestones[0]!.intent = 'Review the externally observed result when it arrives';
+    return response;
+  });
+  const held = await scenario.run();
+  assert.equal(held.kind, 'blocked', 'reason' in held ? held.reason : undefined);
+  assert.equal('reason' in held && held.reason, scenario.question);
+  assert.ok(held.evidence.includes('postgres-skipped.log'));
+  assert.equal(task.calls.at(-1), 'direction/escalation');
+
+  assert.equal((await scenario.run(scenario.answer)).kind, 'merged');
+  assert.deepEqual(task.calls.slice(task.calls.indexOf('direction/escalation')), [
+    'direction/escalation',
     'owner/testing',
     'supplier/scope',
     'supplier/build',

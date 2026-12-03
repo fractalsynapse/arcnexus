@@ -18,7 +18,6 @@ import {
   activityCheckpoint,
   activityRepair,
   recordPosition,
-  replayableActivity,
   restorePosition,
   retainedActivityCheck,
   supplierRequestRepair,
@@ -31,8 +30,15 @@ import {
   answerTaskQuestion,
   reviewKey,
 } from './assembly.js';
-import { reviewedHold, supersededReviewedHold } from './reviewed-hold.js';
+import { reviewedHold } from './reviewed-hold.js';
+import { replayOutcomes } from './activity-replay.js';
 import { planCheckpoint, recoverPlanResponse } from './plan-response.js';
+import {
+  answerEscalation,
+  openEscalation,
+  retainedEscalation,
+  type PendingEscalation,
+} from './plan-escalation.js';
 import { adoptedActivityPlan, startAssignmentActivity } from './adopted-activity-plan.js';
 import {
   stopped,
@@ -41,10 +47,10 @@ import {
   type Observation,
   type StagingCorrection,
   type StagingRepairRequired,
-  type TaskEvent,
   type TaskInput,
   type TaskObserver,
   type TaskOutcome,
+  type TaskQuestion,
   type TaskSession,
   type WorkflowServices,
 } from './services.js';
@@ -181,28 +187,14 @@ export class TaskRun {
     for (const event of events)
       if ('verdict' in event && event.verdict.kind === 'rejected')
         this.rejectedReviews.add(reviewKey(event.candidate));
-    return this.replayOutcomes(restored.pending);
-  }
-
-  /** Recover the latest blocked step once and keep ordinary user retries available. */
-  private async replayOutcomes(events: readonly TaskEvent[]) {
-    for (const event of events) {
-      if ('verdict' in event && event.verdict.kind === 'rejected')
-        return this.correct(event.candidate, event.verdict.findings);
-      if ('candidateCheckFailure' in event) return this.repairChecks(event.candidateCheckFailure);
-      if (!('activation' in event)) continue;
-      if (
-        !replayableActivity(
-          this.session.capture,
-          this.plan!.milestones[this.completed],
-          event.activation,
-        )
-      )
-        continue;
-      if (await supersededReviewedHold(this.session, event.activation, this.signal)) continue;
-      const interrupted = await this.applyActivity(event.activation);
-      if (interrupted) return interrupted;
-    }
+    const pending = retainedEscalation(restored.pending);
+    if (pending) return this.resumeEscalation(pending);
+    return replayOutcomes(this.session, restored.pending, this.signal, {
+      milestone: () => this.plan!.milestones[this.completed],
+      correct: this.correct.bind(this),
+      repair: this.repairChecks.bind(this),
+      activity: this.applyActivity.bind(this),
+    });
   }
 
   /** Persist a checkpoint before exposing it to the observer. */
@@ -219,6 +211,11 @@ export class TaskRun {
     reason?: RevisionFeedback,
   ): Promise<TaskOutcome | undefined> {
     let result = await this.planResponse(propose, reason);
+    const pending =
+      result.kind === 'plan' &&
+      this.plan &&
+      openEscalation(this.session, this.plan, result.plan, this.completed, reason);
+    if (pending) return this.resumeEscalation(pending);
     while (result.kind === 'question') {
       const feedback = await this.ask(result);
       if ('reason' in feedback) return feedback;
@@ -320,8 +317,14 @@ export class TaskRun {
   }
 
   /** Ask through the foreground observer and retain unanswered questions. */
-  private ask(question: Extract<DirectionResult, { kind: 'question' }>) {
-    return answerTaskQuestion(question, this.observer, this.signal, this.report.bind(this));
+  private ask(question: Extract<DirectionResult, { kind: 'question' }>, gate?: TaskQuestion) {
+    return answerTaskQuestion(question, this.observer, this.signal, this.report.bind(this), gate);
+  }
+
+  /** Return the exact external observation to the activity without reopening Direction. */
+  private async resumeEscalation(pending: PendingEscalation) {
+    const blocked = await answerEscalation(this.session, pending, this.ask.bind(this));
+    return blocked ?? this.commitPlan(pending.question.plan);
   }
 
   /** Preserve progress recorded before a supplier request or other interruption. */

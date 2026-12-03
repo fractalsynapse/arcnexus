@@ -60,6 +60,12 @@ export interface TaskQuestion {
   review?: import('../../coordination/src/workflow-review.js').WorkflowReview;
 }
 
+export interface EscalationQuestion {
+  gate: TaskQuestion;
+  evidence: readonly string[];
+  plan: Plan;
+}
+
 export interface TaskObserver {
   progress(observation: Observation): void;
   completeRound?(outcome: RoundOutcome): Promise<void>;
@@ -118,6 +124,7 @@ export type TaskEvent =
   | { candidate: Candidate; verdict: Verdict }
   | { candidate: Candidate; candidateCheckFailure: CandidateCheckFailure }
   | { feedback: Feedback }
+  | { escalationQuestion: EscalationQuestion }
   | { activation: ActivityCheckpoint }
   | { reviewedHold: HoldContext }
   | { assessment: Extract<TaskOutcome, { kind: 'satisfied' | 'planned' }> };
