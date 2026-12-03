@@ -89,6 +89,44 @@ export interface RefinementProgress {
   outcome?: TaskOutcome;
 }
 
+/** Workflow-selected successful child and reconciled first-unfinished position. */
+export interface RefinementYieldBoundary {
+  invocation: string;
+  admission: string;
+  completed:
+    | { kind: 'phase'; round: RoundCount; phase: 'Plan' | 'Architect' | 'Run' }
+    | { kind: 'goal'; round: RoundCount; goal: number };
+  child: {
+    identity: string;
+    outcome: Extract<TaskOutcome, { kind: 'planned' | 'merged' | 'satisfied' }>;
+  };
+  continuation: {
+    total: RoundCount;
+    round: RoundCount;
+    position: { phase: 'Plan' | 'Architect' } | { phase: 'Run'; goal: number };
+    inventory:
+      | { kind: 'uncaptured' }
+      | { kind: 'captured'; identity: string; goals: readonly StandingGoal[] };
+  };
+  reconciliation: readonly string[];
+}
+
+/** Coordination's durable acknowledgment of exactly the supplied boundary. */
+export interface RefinementYieldAcknowledgment {
+  receipt: string;
+  boundary: RefinementYieldBoundary;
+  evidence: readonly string[];
+}
+
+/** Returns control to Host without recording terminal invocation completion. */
+export interface RefinementYieldResult {
+  kind: 'yielded';
+  acknowledgment: RefinementYieldAcknowledgment;
+  evidence: readonly string[];
+}
+
+export type RefinementResult = TaskOutcome | RefinementYieldResult;
+
 export interface CompletedRefinementRound {
   invocation: string;
   round: RoundCount;
