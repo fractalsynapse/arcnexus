@@ -39,6 +39,10 @@ test(
   },
 );
 
+function initialize(sqlite: Parameters<typeof seedProject>[0], project: string) {
+  seedProject(sqlite, project);
+}
+
 async function verifyRetained(
   caller: Parameters<WorkflowRequests['submit']>[0],
   background: string,
