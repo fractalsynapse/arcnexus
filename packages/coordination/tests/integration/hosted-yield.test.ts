@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
+import { isDeepStrictEqual } from 'node:util';
 import { Client } from 'pg';
 import { connect, fixture, url } from '../../../../apps/db/tests/fixtures/hosted-coordination.js';
 import type {
@@ -222,7 +223,7 @@ async function resumeYield(
   assert.ok(journal.retained);
   assert.ok(
     journal.retained.events.some(
-      (event) => JSON.stringify(event) === JSON.stringify({ yield: accepted }),
+      (event) => isDeepStrictEqual(event, { yield: accepted }),
     ),
   );
   assertPinnedRound(coordination, owner, journal, selected);
@@ -252,8 +253,7 @@ test(
         .some(
           (event) =>
             event.taskID === selected.child.identity &&
-            JSON.stringify(event.observation) ===
-              JSON.stringify({ outcome: selected.child.outcome }),
+            isDeepStrictEqual(event.observation, { outcome: selected.child.outcome }),
         ),
     );
     await focusedRequest(requests, caller, 'Focused repair');
