@@ -103,13 +103,18 @@ export class CapacityFixture {
         this.events.push('leave');
       }
     });
-    this.serial = result.then(() => {}, () => {});
+    this.serial = result.then(
+      () => {},
+      () => {},
+    );
     return result;
   }
 }
 
 export function completion() {
   let resolve!: () => void;
-  const promise = new Promise<void>((done) => { resolve = done; });
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
   return { promise, resolve };
 }
