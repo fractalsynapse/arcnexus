@@ -18,4 +18,5 @@ test('installed public Platform exposes admission observation and revalidation',
   // Registration has no database I/O. Behavioral persistence is covered separately.
   const platform = await openPlatform({ database: new Client(), file, token: randomUUID() });
   boundary(platform);
+  capacityBoundary(platform);
 });
