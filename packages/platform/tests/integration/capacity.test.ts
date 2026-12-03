@@ -76,7 +76,6 @@ async function bindingChanges(f: Fixture, selection: CapacitySelection) {
 }
 
 async function providerChanges(f: Fixture, selection: CapacitySelection) {
-  const api = capacityBoundary(f.platform);
   const pending = await f.capacity.claim(await f.capacity.issue(selection.operator), {
     name: 'Earlier alphabetical provider',
     platform: 'fixture',
