@@ -123,6 +123,101 @@ handoff; runtime availability and that exercised answer belong to subsequent
 Testing and Implementation, with assembled verification and staging delivery
 remaining host responsibilities.
 
+## Cooperative yield boundary for hosted Refine
+
+This section records intended behavior for #809, CO-21 and
+809-workflow-yield-boundary. It serves Coordination implementers preparing
+contract-shaped fixtures and Workflow implementers assembling continuation.
+The public services currently expose neither a boundary acknowledgment nor a
+nonterminal yield result. The declarations below are proposed semantics for
+subsequent Testing and Implementation, not available exports or demonstrated
+hosted behavior.
+
+Workflow selects a boundary only after a phase or captured goal has completed
+successfully, its child terminal outcome has been observed, and all outstanding
+effects have been reconciled. It acknowledges that completed position together
+with the first unfinished continuation position. An active, interrupted, failed
+or approval-pending child cannot supply this acknowledgment. An empty Run
+inventory still requires round/report reconciliation before advancing. A fully
+completed invocation uses its ordinary terminal result rather than yielding.
+
+The canonical declaration belongs in [services](src/services.ts), exported through
+the [public entry](src/index.ts), and must be reused by full 809-workflow assembly.
+It must distinguish a completed phase from a completed goal and carry:
+
+- The existing invocation identity and its admitted receipt association.
+- The completed child's stable identity and retained successful outcome evidence.
+- The retained requested total, exact round text and first unfinished phase or
+  goal cursor, using the existing refinement position vocabulary.
+- The pinned inventory identity and its existing ordered entries when Run has
+  captured them. Before capture, explicitly represent that no inventory exists;
+  do not synthesize an empty captured inventory.
+- References establishing reconciliation of outstanding effects and the durable
+  acknowledgment.
+
+The acknowledgment is a public session boundary operation, separate from
+`TaskSession.finish`. Workflow supplies the completed/reconciled position;
+Coordination decides eligibility and durably persists continuation before
+releasing the worker through the existing lifecycle. Workflow does not select
+priority, claim capacity or persist a competing cursor. The returned
+acknowledgment identifies the same receipt, cursor and inventory; a refusal or
+failure is not permission to release capacity or announce a yield.
+
+Expose an explicit `kind: 'yielded'` result distinct from terminal
+`TaskOutcome` variants. It carries the acknowledged continuation and evidence
+and returns control to Host while the logical invocation remains unfinished.
+The terminal cleanup path in the current public entry must not call
+`finish`, record invocation completion, or discard retained state for this
+result. Worker release follows Coordination's committed acknowledgment.
+Host must recognize this result through the existing service composition;
+it must not translate it to satisfied, planned, cancelled or failed completion.
+
+Replay of the same acknowledgment must recover the original durable receipt
+and position, not append a second logical completion or advance twice.
+After a child succeeds but before parent acknowledgment, recover the child's
+retained outcome and reconcile effects before acknowledging the boundary.
+After acknowledgment but before Host observes the result, recover the committed
+yield and release state without repeating assessment or publication.
+Resume the same invocation and first unfinished cursor with its pinned inventory.
+If staging moved, revalidate affected pending work and evidence while retaining
+completed observations and exact approvals that still apply. A new request or
+fresh inventory is not recovery.
+
+### Authority and evidence sequence
+
+The locked [Coordination contract](../coordination/contract.md) assigns boundary
+selection to Workflow and persistence to Coordination. Its CO-21 obligations
+prohibit yielding an unfinished phase or goal. Workflow's
+[contract](contract.md) currently requires retaining the exclusive reservation
+across sequential refinement children; the hosted cooperative-release exception
+must be stated explicitly in the affected declaration. Prepare the exact
+protected diff, obtain separate human approval and retain the Host's committed
+application before using changed protected bytes. Documentation here grants no
+authority to apply that diff. Preserve the narrow Project hosted-admission
+amendment and independently accepted #811 objective and standing goal.
+No scheduler, authority, quantitative limit or separate state store is introduced.
+
+Testing can establish this seam without Coordination persistence or full
+refinement orchestration: consume the canonical public declarations in an
+explicit session fixture, acknowledge a completed/reconciled phase and goal,
+and inspect the nonterminal result and retained identity. Include absence of
+inventory before capture, pinned ordered inventory during Run, first unfinished
+cursor, replay identity, and rejection of an active/interrupted child or terminal
+completion as a yield boundary. Declaration-only work needs type/contract
+evidence; behavioral work first retains a meaningful failing public regression,
+then Implementation demonstrates the same assertions passing. Fixture evidence
+does not establish transactional release, real restart safety or full assembly.
+
+The complete supplier answer must identify actual exports and signatures,
+fixture paths, acknowledgment/replay conditions, receipt/cursor/inventory
+semantics, approval and Host-commit evidence where required, and actual scoped
+observations. Until those later activities establish them, Coordination must not
+treat this intent note as an implemented API. Full 809-workflow must reuse this
+canonical seam and prove real child/parent recovery, worker release and
+continuation through existing services. Candidate verification and independent
+acceptance precede staging integration. The explicit managed-provider
+demonstration occurs after landing; #810 remains the later live consumer.
+
 ## Durable cursor and recovery
 
 Persist requested total, phase, round and goal position in the existing journal
