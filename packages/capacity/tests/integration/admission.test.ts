@@ -31,9 +31,6 @@ test(
     await pending(service, operator, foreign, identity);
     await service.decide(operator, identity.id, 'admitted');
     await admitted(service, operator, foreign, identity);
-    const peer = await connect();
-    t.after(() => peer.end());
-    const reopened = await admissionService(peer);
     await invalidated(service, reopened, operator, identity);
   },
 );
@@ -42,6 +39,7 @@ async function enroll(
   service: AdmissionService,
   database: Awaited<ReturnType<typeof connect>>,
   operator: string,
+  peer: AdmissionService,
 ) {
   const code = await service.issue(operator);
   const stored = await database.query(
@@ -50,7 +48,7 @@ async function enroll(
   );
   assert.deepEqual(stored.rows, [{ digest: textDigest(code) }]);
   const info = { name: 'Provider A', platform: 'runtime A' };
-  const claims = await Promise.allSettled([service.claim(code, info), service.claim(code, info)]);
+  const claims = await Promise.allSettled([service.claim(code, info), peer.claim(code, info)]);
   const successes = claims.flatMap((result) =>
     result.status === 'fulfilled' ? [result.value] : [],
   );
