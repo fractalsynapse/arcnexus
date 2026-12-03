@@ -28,7 +28,7 @@ const phase: RefinementYieldBoundary = {
   reconciliation: ['effects:plan:reconciled'],
 };
 
-test('the public declaration carries phase acknowledgment without terminal completion', async () => {
+test('phase acknowledgment remains nonterminal', async () => {
   const acknowledgment: RefinementYieldAcknowledgment = {
     receipt: 'yield:plan:1',
     boundary: phase,
@@ -51,7 +51,7 @@ const boundary: RefinementYieldBoundary = {
   completed: { kind: 'goal', round: '2', goal: 0 },
   child: {
     identity: 'child:goal:first',
-    outcome: { kind: 'satisfied', commit: 'revision:goal', summary: 'Measured', evidence: ['goal'] },
+    outcome: { kind: 'satisfied', commit: 'goal:rev', summary: 'Measured', evidence: ['goal'] },
   },
   continuation: {
     total: '3',
@@ -97,8 +97,8 @@ function rejectInvalidDeclarations(result: RefinementYieldResult) {
   // @ts-expect-error The first unfinished position cannot be terminal completion.
   const completed: RefinementYieldBoundary['continuation']['position'] = { phase: 'complete' };
   // @ts-expect-error An active child is not a completed phase or goal.
-  const active: RefinementYieldBoundary['completed'] = { kind: 'active', round: '1', phase: 'Plan' };
-  return { terminal, interrupted, completed, active };
+  const bad: RefinementYieldBoundary['completed'] = { kind: 'active', round: '1', phase: 'Plan' };
+  return { terminal, interrupted, completed, bad };
 }
 
 void rejectInvalidDeclarations;
