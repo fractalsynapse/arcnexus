@@ -1,24 +1,122 @@
 # Coordination sessions
 
-The [contract](contract.md) defines the accepted persistence boundary. The
-following intent supports #615 before behavior changes; it does not establish
-implementation or live qualification. Workflow owns sequencing through its
-[refinement lifecycle](../workflow/contract.md).
+The [contract](contract.md) defines the accepted persistence boundary.
+This reference records hosted admission intent for #809 before implementation,
+for Coordination implementers and Workflow, Host and db-app consumers.
+It does not establish implementation, staging delivery or live qualification.
+Workflow owns sequencing through its [lifecycle](../workflow/contract.md);
+[Execution](../execution/contract.md) owns filesystem and checkpoint effects.
 
-## Writer and child sessions — CO-21
+## Writer and child sessions — CO-2, CO-21
 
-Use the existing SQLite runs, events and rounds for one verified project.
-Foreground refinement retains the project writer across sequential Plan,
-Architect and goal sessions, including phase transitions and active approval
-handling. Admit sessions through `Journal.child` on that writer. Each child has
-its own logical task identity and journal; completing or closing it leaves the
-parent writer and shared connection intact. Independent roots cannot borrow the
-writer. Standalone commands retain their normal admission path.
+Standalone SQLite retains one sequential project writer. Foreground refinement
+shares that writer and connection across sequential Plan, Architect and goal
+sessions through `Journal.child`. Completing or closing a child leaves the
+parent writer intact; siblings cannot overlap. Departed-writer reconciliation
+preserves interrupted ancestors and descendants before continuation.
 
-Recovery uses the existing departed-writer reconciliation before a replacement
-continues the retained invocation. It preserves observations from interrupted
-ancestors and descendants. No additional scheduler, writer store or state
-database participates.
+Hosted PostgreSQL instead admits independent Plan, Architect, explicit Run,
+inventory Run and Refine receipts while another invocation remains unfinished.
+Each execution retains one fenced writer and one activation at a time, with
+sequential children sharing that execution's writer. Neither admission nor
+priority authorizes staging publication; integration remains serialized per
+repository through `Journal.withStagingIntegration`.
+
+### Authoritative records and existing operations
+
+The [public entry](src/index.ts) exports `WorkflowRequests` and
+`hostedProjectCoordination`. The trusted application binds verified project,
+worker and receipt to the hosted backend. The existing
+[receipt service](src/postgres/workflow-requests.ts) persists operator admission
+through `submit` and exact replay through `replay`; authorized readers use
+`read`, `list`, `watchReceipts` and `loadAssignments`.
+Host claims through `claim`, binds its execution through `bind`, and records a
+gate or terminal receipt through `settle`. `answer` records the complete answer
+against the exact open gate before requeueing. `recover` requires confirmed
+worker departure and reconciles only the affected receipt.
+
+These operations use `arcnexus_coordination.workflow_requests`: `id` is the
+receipt, `project` and `principal` bind its scope, `request` and `revision`
+retain admitted input, `logical_task` identifies active work, `execution`
+binds its journal, and `worker`, `scoped_claim` and `version` identify current
+ownership. `ordinal` supplies durable submission order. `gate`, `reply`,
+`answers`, `continuation` and `outcome` retain decisions and progress.
+The existing states are `queued`, `running`, `waiting` and `finished`.
+A new receipt must not duplicate an active logical task; exact replay must not
+create another request or replace immutable admitted identities.
+
+Host journal writes use `Journal.record` and `finish`. The existing `runs`
+records distinguish attempt `id`, logical `task_id`, content `goal_id`,
+`parent_id`, `request_id` and writer `lease`; `events` retains ordered
+observations. Existing `rounds` retain inventory and namespace. Workflow owns
+phase, goal and round advancement; Coordination stores those facts, not a second
+scheduler. Receipt views, timeline projections and reports derive from these
+records and cannot become independent approval or task authority.
+
+### Durable eligibility and cooperative continuation intent
+
+Extend this PostgreSQL lifecycle so trusted production-outage work precedes
+eligible focused work and its required suppliers, which precede background work.
+An operator's scoped Plan objective, Architect feedback or draft, and explicit
+Run goal are focused work. Refine and whole-inventory assessments are background.
+Equally eligible work is FIFO using retained admission order. Model labels cannot
+grant priority or authority. Canonical priority and wait observations must come
+from the retained eligibility, exact gate and claim state across restart.
+
+Exact approval and prerequisite conditions prevent claims until satisfied.
+An admitted receipt waiting for compatible capacity remains durable with its
+reason and no idle worker. Pending approval independently releases its worker
+while retaining the exact proposal, baseline and cursor.
+
+Workflow decides a cooperative boundary: when eligible focused work is ready and
+compatible capacity is occupied, Refine yields at its next completed phase or
+goal boundary after outstanding effects are reconciled. Coordination persists
+that cursor and eligibility and releases the worker. An unfinished phase or goal
+does not permit another yield. Continue the same receipt, logical task and pinned
+inventory. If staging moved, revalidate affected pending work and evidence while
+preserving completed observations and exact approvals that still apply.
+
+The current receipt service and
+[admission triggers](src/postgres/parallel-schema.ts) still contain
+project-exclusive guide admission and ordinal-only claim selection. The behavior
+above is implementation intent, not a claim that those paths already provide
+durable priority, exact prerequisite eligibility or cooperative yield.
+
+### Crash boundaries and migration validation
+
+Retain a proposal before exposing its question and a complete answer before
+resumption. Execution acknowledges an edit only after its checkpoint is secured.
+Store child completion before parent advancement; a resumed parent reads that
+outcome instead of repeating the child. Observe uncertain issue, push, PR or
+staging effects through the responsible provider before replay. Preserve issue,
+branch, PR, answer, receipt and activity identities across attempts. Historical
+held, failed and interrupted outcomes remain unchanged after recovery succeeds.
+
+Any admission schema, trigger or index change requires a successor migration
+exported through the public entry. Preserve all earlier migration IDs and SQL
+digests, including `coordination/hosted-independent-tasks` and
+`coordination/workflow-receipts`. Give db-app the new public identity,
+dependency order, complete composition and upgrade requirements. Drain and
+reconcile hosted writers and retain existing receipts and journals; activate the
+policy only after participating Hosts enforce it. No new migration identity is
+declared by this documentation step.
+
+Before correction, a public regression must reach focused-work refusal under
+unfinished Refine with valid executable prerequisites. Keep the earlier failed
+executable observation as historical evidence, not behavioral red. Then use real
+PostgreSQL competing claims and reopen through public services to establish
+independent admission, immutable identity, replay, duplicate refusal, one writer,
+stale-writer refusal and sibling isolation. Exercise priority, FIFO, exact gates,
+worker release, continuation and migration upgrade/reopen without circularly
+waiting for Workflow assembly. A schema declaration alone proves none of these.
+
+Candidate verification precedes staging integration. The explicit managed-provider
+demonstration follows landing and remains distinct from deterministic persistence
+evidence, independent review and CI. Browser receipt acceptance and database
+migration composition belong in assembled delivery through their owners. #810
+remains the later live consumer; this contribution does not redefine the
+independently accepted #811 objective or standing goal. Databases, transcripts
+and generated reports remain outside maintained source.
 
 ## Invocation, round and inventory identity — CO-22
 
