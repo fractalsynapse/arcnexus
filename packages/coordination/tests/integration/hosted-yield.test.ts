@@ -40,7 +40,7 @@ const databaseOptions = {
 
 const inventory: RefinementYieldBoundary['continuation']['inventory'] = {
   kind: 'captured',
-  identity: 'inventory:retained:2',
+  identity: '',
   goals: [
     { id: 'first', priority: 1, body: 'First approved goal' },
     {
@@ -100,14 +100,18 @@ async function running(t: Parameters<typeof fixture>[0]) {
   const journal = coordination.admit(state.project, 'Continuous refinement', true, 'refine', true);
   assert.ok(journal instanceof Journal);
   t.after(() => journal.close());
-  return { ...state, requests, caller, owner, journal };
+  const round = coordination.round(state.project, () => JSON.stringify(inventory.goals),
+    `refine:${journal.taskID}:2`);
+  const captured = { ...inventory, identity: String(round.id) };
+  return { ...state, requests, caller, owner, journal, coordination, captured, round };
 }
 
 /** Retain the successful child before parent acknowledgment, without finishing the parent. */
-function completeChild(journal: Journal, admission: string) {
+function completeChild(journal: Journal, admission: string, captured: typeof inventory) {
   const child = journal.child('First approved goal', 'refine:round:2:goal:first');
   assert.ok(child instanceof Journal);
   const selected = boundary(journal.taskID, admission, child.taskID);
+  selected.continuation.inventory = captured;
   child.finish(selected.child.outcome);
   child.close();
   return selected;
@@ -117,8 +121,8 @@ test(
   'committed yield replays after reopen and fences the released writer',
   databaseOptions,
   async (t) => {
-    const { requests, caller, owner, journal } = await running(t);
-    const selected = completeChild(journal, owner.request);
+    const { requests, caller, owner, journal, captured } = await running(t);
+    const selected = completeChild(journal, owner.request, captured);
     const focused = await requests.submit(
       caller,
       randomUUID(),
@@ -151,8 +155,8 @@ test(
   'ineligible boundaries retain the original claim and journal writer',
   databaseOptions,
   async (t) => {
-    const { requests, caller, owner, journal } = await running(t);
-    const selected = completeChild(journal, owner.request);
+    const { requests, caller, owner, journal, captured } = await running(t);
+    const selected = completeChild(journal, owner.request, captured);
     assert.equal(
       await acknowledgment(requests)(owner, selected),
       undefined,
@@ -180,8 +184,8 @@ test(
 );
 
 test('foreign or unreconciled boundaries do not release a writer', databaseOptions, async (t) => {
-  const { requests, caller, owner, journal } = await running(t);
-  const selected = completeChild(journal, owner.request);
+  const { requests, caller, owner, journal, captured } = await running(t);
+  const selected = completeChild(journal, owner.request, captured);
   await requests.submit(
     caller,
     randomUUID(),
