@@ -38,6 +38,19 @@ const databaseOptions = {
   skip: !url && 'ARC_TEST_DATABASE_URL is unavailable; no PostgreSQL criterion is established',
 };
 
+const inventory: RefinementYieldBoundary['continuation']['inventory'] = {
+  kind: 'captured',
+  identity: 'inventory:retained:2',
+  goals: [
+    { id: 'first', priority: 1, body: 'First approved goal' },
+    {
+      id: 'second',
+      priority: 2,
+      body: 'Second approved goal\nPreserve this qualification.',
+    },
+  ],
+};
+
 /** Build the canonical completed-goal shape with a distinguishable pinned inventory. */
 function boundary(invocation: string, admission: string, child: string): RefinementYieldBoundary {
   return {
@@ -57,18 +70,7 @@ function boundary(invocation: string, admission: string, child: string): Refinem
       total: '3',
       round: '2',
       position: { phase: 'Run', goal: 1 },
-      inventory: {
-        kind: 'captured',
-        identity: 'inventory:retained:2',
-        goals: [
-          { id: 'first', priority: 1, body: 'First approved goal' },
-          {
-            id: 'second',
-            priority: 2,
-            body: 'Second approved goal\nPreserve this qualification.',
-          },
-        ],
-      },
+      inventory,
     },
     reconciliation: ['effects:goal:reconciled'],
   };
@@ -172,19 +174,32 @@ test(
     active.record({ progress: 'still owns writer' });
     active.finish({ kind: 'cancelled', reason: 'Fixture cleanup', evidence: [] });
     active.close();
-    assert.equal(
-      await acknowledgment(requests)(owner, { ...selected, admission: randomUUID() }),
-      undefined,
-    );
-    assert.equal(
-      await acknowledgment(requests)(owner, { ...selected, invocation: 'foreign' }),
-      undefined,
-    );
-    assert.equal(
-      await acknowledgment(requests)(owner, { ...selected, reconciliation: [] }),
-      undefined,
-    );
     journal.record({ progress: 'refused yields retain writer' });
     assert.equal((await requests.read(caller, owner.request)).state, 'running');
   },
 );
+
+test('foreign or unreconciled boundaries do not release a writer', databaseOptions, async (t) => {
+  const { requests, caller, owner, journal } = await running(t);
+  const selected = completeChild(journal, owner.request);
+  await requests.submit(
+    caller,
+    randomUUID(),
+    { command: 'task_run', goal: 'Identity validation repair' },
+    'revision',
+  );
+  assert.equal(
+    await acknowledgment(requests)(owner, { ...selected, admission: randomUUID() }),
+    undefined,
+  );
+  assert.equal(
+    await acknowledgment(requests)(owner, { ...selected, invocation: 'foreign' }),
+    undefined,
+  );
+  assert.equal(
+    await acknowledgment(requests)(owner, { ...selected, reconciliation: [] }),
+    undefined,
+  );
+  journal.record({ progress: 'invalid boundaries retain writer' });
+  assert.equal((await requests.read(caller, owner.request)).state, 'running');
+});
