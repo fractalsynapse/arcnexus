@@ -46,25 +46,27 @@ test('the public declaration carries phase acknowledgment without terminal compl
   assert.equal(result.acknowledgment.boundary.continuation.inventory.kind, 'uncaptured');
 });
 
+const boundary: RefinementYieldBoundary = {
+  ...phase,
+  completed: { kind: 'goal', round: '2', goal: 0 },
+  child: {
+    identity: 'child:goal:first',
+    outcome: { kind: 'satisfied', commit: 'revision:goal', summary: 'Measured', evidence: ['goal'] },
+  },
+  continuation: {
+    total: '3',
+    round: '2',
+    position: { phase: 'Run', goal: 1 },
+    inventory: { kind: 'captured', identity: 'inventory:2',
+      goals: [
+      { id: 'first', priority: 1, body: 'First approved goal' },
+      { id: 'second', priority: 2, body: 'Second approved goal' },
+    ] },
+  },
+  reconciliation: ['effects:goal:reconciled'],
+};
+
 test('the goal fixture preserves pinned ordered inventory and its first unfinished cursor', () => {
-  const boundary: RefinementYieldBoundary = {
-    ...phase,
-    completed: { kind: 'goal', round: '2', goal: 0 },
-    child: {
-      identity: 'child:goal:first',
-      outcome: { kind: 'satisfied', commit: 'revision:goal', summary: 'Measured', evidence: ['goal'] },
-    },
-    continuation: {
-      total: '3',
-      round: '2',
-      position: { phase: 'Run', goal: 1 },
-      inventory: { kind: 'captured', identity: 'inventory:2', goals: [
-        { id: 'first', priority: 1, body: 'First approved goal' },
-        { id: 'second', priority: 2, body: 'Second approved goal' },
-      ] },
-    },
-    reconciliation: ['effects:goal:reconciled'],
-  };
   const result: RefinementYieldResult = {
     kind: 'yielded',
     acknowledgment: { receipt: 'yield:goal:0', boundary, evidence: ['journal:ack:goal'] },
@@ -73,7 +75,8 @@ test('the goal fixture preserves pinned ordered inventory and its first unfinish
   assert.deepEqual(result.acknowledgment.boundary, boundary);
   assert.deepEqual(boundary.continuation.position, { phase: 'Run', goal: 1 });
   assert.deepEqual(boundary.continuation.inventory, {
-    kind: 'captured', identity: 'inventory:2', goals: [
+    kind: 'captured', identity: 'inventory:2',
+      goals: [
       { id: 'first', priority: 1, body: 'First approved goal' },
       { id: 'second', priority: 2, body: 'Second approved goal' },
     ],
