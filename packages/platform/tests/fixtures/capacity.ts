@@ -1,18 +1,7 @@
 import assert from 'node:assert/strict';
-import type { openPlatform } from '../../src/index.js';
+import type { openPlatform, CapacitySelection, CapacityFacts } from '../../src/index.js';
 
-export interface CapacitySelection {
-  operator: string;
-  project: string;
-  remote: string;
-  provider: string;
-}
-
-export interface CapacityFacts extends CapacitySelection {
-  revision: string;
-  hosted: true;
-  admitted: true;
-}
+export type { CapacitySelection } from '../../src/index.js';
 
 interface CapacityBoundary {
   resolveCapacity(
