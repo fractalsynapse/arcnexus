@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CapacityFixture, completion, identity, type Decision } from '../fixtures/capacity-handoff.js';
+import {
+  CapacityFixture,
+  completion,
+  identity,
+  type Decision,
+} from '../fixtures/capacity-handoff.js';
 
 export const suite = { owner: 'launcher-app', level: 'unit', tags: ['host'] } as const;
 
@@ -33,16 +38,21 @@ test('substituted admission identities never reach a durable consumer', async ()
   const fixture = new CapacityFixture();
   const handoff = await fixture.open();
   const substitutions = [
-    { operator: 'operator-b' }, { provider: 'provider-b' }, { project: 'project-b' },
-    { remote: 'https://github.com/example/other.git' }, { receipt: 'receipt-b' },
+    { operator: 'operator-b' },
+    { provider: 'provider-b' },
+    { project: 'project-b' },
+    { remote: 'https://github.com/example/other.git' },
+    { receipt: 'receipt-b' },
     { revision: 'd'.repeat(40) },
     { runtime: { ...identity.runtime, image: 'sha256:' + 'e'.repeat(64) } },
     { runtime: { ...identity.runtime, base: 'sha256:' + 'f'.repeat(64) } },
   ];
   for (const substitution of substitutions) {
-    await assert.rejects(handoff.decide({ ...identity, ...substitution }, async () => {
-      assert.fail('substituted identity reached consumer');
-    }));
+    await assert.rejects(
+      handoff.decide({ ...identity, ...substitution }, async () => {
+        assert.fail('substituted identity reached consumer');
+      }),
+    );
   }
   handoff.close();
 });
@@ -73,7 +83,9 @@ test('competing claims re-observe occupancy under the same provider serializatio
   const first = handoff.decide(identity, async (scope) => {
     entered.resolve();
     await proceed.promise;
-    await scope.commit(async () => { fixture.available = false; });
+    await scope.commit(async () => {
+      fixture.available = false;
+    });
   });
   await entered.promise;
   const second = handoff.decide(identity, async (scope) => {
@@ -102,16 +114,26 @@ test('pending decisions revalidate disconnect, revocation, assignment and runtim
 
 const invalidations = [
   (fixture: CapacityFixture) => fixture.connection.abort(),
-  (fixture: CapacityFixture) => { fixture.admitted = false; },
-  (fixture: CapacityFixture) => { fixture.configured.revision = 'b'.repeat(40); },
-  (fixture: CapacityFixture) => { fixture.configured.image.approvedImage = 'sha256:' + 'd'.repeat(64); },
-  (fixture: CapacityFixture) => { fixture.compatible = false; },
+  (fixture: CapacityFixture) => {
+    fixture.admitted = false;
+  },
+  (fixture: CapacityFixture) => {
+    fixture.configured.revision = 'b'.repeat(40);
+  },
+  (fixture: CapacityFixture) => {
+    fixture.configured.image.approvedImage = 'sha256:' + 'd'.repeat(64);
+  },
+  (fixture: CapacityFixture) => {
+    fixture.compatible = false;
+  },
 ];
 
 test('expired decision capabilities and copied observations cannot authorize replay', async () => {
   const handoff = await new CapacityFixture().open();
   let retained!: Decision;
-  await handoff.decide(identity, async (scope) => { retained = scope; });
+  await handoff.decide(identity, async (scope) => {
+    retained = scope;
+  });
   await assert.rejects(retained.commit(async () => assert.fail('expired capability committed')));
   handoff.close();
   await assert.rejects(handoff.decide(identity, async () => assert.fail('closed handoff reused')));
@@ -120,11 +142,16 @@ test('expired decision capabilities and copied observations cannot authorize rep
 test('failed launch or uncertain commit requires reconciliation before another allocation', async () => {
   const fixture = new CapacityFixture();
   const handoff = await fixture.open();
-  await assert.rejects(handoff.decide(identity, async (scope) => scope.commit(async () => {
-    fixture.available = false;
-    fixture.compatible = false;
-    throw new Error('launch outcome uncertain');
-  })), /launch outcome uncertain/);
+  await assert.rejects(
+    handoff.decide(identity, async (scope) =>
+      scope.commit(async () => {
+        fixture.available = false;
+        fixture.compatible = false;
+        throw new Error('launch outcome uncertain');
+      }),
+    ),
+    /launch outcome uncertain/,
+  );
   await handoff.decide(identity, async (scope) => {
     assert.equal(scope.observation.state, 'unavailable');
     await assert.rejects(scope.commit(async () => assert.fail('uncertain slot reused')));
