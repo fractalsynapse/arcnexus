@@ -27,6 +27,8 @@ test(
     await substitutions(f, selection);
     await bindingChanges(f, selection);
     await providerChanges(f, selection);
+    await f.capacity.decide(operator, provider, 'revoked');
+    assert.equal(await api.resolveCapacity(f.request(), selection), undefined);
     assert.deepEqual(await f.requests.read(f.caller, f.identity.receipt), before);
   },
 );
