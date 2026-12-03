@@ -6,10 +6,12 @@ Stage: **locked**. See the [registry](registry.yaml) for authority and history.
 
 A project is one Git repository, one knowledge root, one component and check catalog,
 and one authoritative store. Resolve the project from a working directory and verify the
-canonical Git remote. Standalone development uses one sequential lane. Hosted independent
-task invocations may execute concurrently in isolated lanes with one owner per logical
-task. Plan, Architect, inventory Run and refinement hold the project-exclusive lane.
-Staging integration always serializes per repository. The project definition supplies its identity,
+canonical Git remote. Standalone development uses one sequential lane. Independent hosted
+Plan, Architect, explicit Run, inventory Run and refinement invocations may execute
+concurrently in isolated lanes. Each retains its own receipt, immutable admitted input
+identities, workspace, evidence and fenced writer, with one activation at a time per
+execution. Children within each invocation remain sequential. Staging integration always
+serializes per repository. The project definition supplies its identity,
 bindings, shared references and delivery policy. Credentials remain outside source.
 The component types are project, app and plugin. Each declares its purpose,
 measurable objectives and constraints, owned roots, and its activity map. An app
@@ -30,7 +32,8 @@ authored rules and commands are reused by reference. Use the least code that mee
 accepted contract. Add a service seam for an actual consumer or a responsibility that
 must be independently replaceable.
 
-Plan uses the exclusive project lane. Admission resolves the approved catalog,
+Standalone Plan uses the exclusive project lane; hosted Plan uses its isolated
+invocation lane. Admission resolves the approved catalog,
 write authority, checks, revision, bindings identity and trusted plugin
 composition. A project that needs setup exposes the missing prerequisite
 before Plan starts. The same Plan flow is available once it is resolved.
@@ -71,4 +74,4 @@ holds on current staging. Keep one configuration version. Main integration, tags
 | PRJ-14 | A target repository plugin declaration cannot execute privileged host code or replace the application composition. |
 | PRJ-15 | The CLI app owns `apps/cli`, the Commands plugin owns `packages/commands`, and the project owner owns neither path. Both the app and plugin expose their own complete component specifications. |
 | PRJ-16 | A repository awaiting catalog or write setup reports the missing prerequisite. Once set up, its verified repository identity enters the same Plan flow as an existing project. Documentation directories are captured with project settings and grant no authority. |
-| PRJ-17 | Independent hosted tasks for one repository can use separate lanes and immutable admitted bases. Project-exclusive work refuses a conflicting admission. Per-task authority, staging verification and production authority remain in force. |
+| PRJ-17 | Independent hosted Plan, Architect, explicit Run, inventory Run and refinement invocations for one repository can overlap with distinct receipts, immutable admitted input identities, workspaces, evidence and fenced writers. Each execution permits one activation at a time and retains sequential children. Standalone SQLite work remains sequential. Per-execution authority, staging verification and production authority remain in force. |
