@@ -19,7 +19,10 @@ test(
     const caller = { remote: project, principal: 'operator' };
     const requests = new WorkflowRequests(database);
     const background = await requests.submit(
-      caller, randomUUID(), { command: 'refine', rounds: '3' }, 'pinned-revision',
+      caller,
+      randomUUID(),
+      { command: 'refine', rounds: '3' },
+      'pinned-revision',
     );
     const id = randomUUID();
     const input = { command: 'task_plan', objective: 'Repair the focused admission defect' };
