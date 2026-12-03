@@ -11,10 +11,7 @@ test(
   { skip: !url },
   async (t) => {
     const { directory, database, project, setup, sqlite } = await fixture(t);
-    const seed = sqlite.admit(project, 'Initialize admission regression');
-    assert(seed instanceof Journal);
-    seed.finish({ kind: 'satisfied' });
-    seed.close();
+    initialize(sqlite, project);
     await setup.cutover(directory, project);
     const caller = { remote: project, principal: 'operator' };
     const background = randomUUID();
