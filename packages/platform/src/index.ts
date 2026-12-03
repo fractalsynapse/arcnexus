@@ -230,13 +230,6 @@ export async function openPlatform(options: PlatformOptions) {
   await context.use(platformPlugin(options, configuration));
   const notifications = options.live?.notifications ?? options.database;
   const requests = new WorkflowRequests(options.live?.control ?? options.database, notifications);
-  const journalProject = async (scope: DataScope) =>
-    (await context.catalog.resolve(scope.principal, scope.project))?.remote;
-  const followCommands: TimelineChanges = async (scope, signal, selection) => {
-    const remote = await journalProject(scope);
-    if (!remote) throw new Error('Project unavailable');
-    return requests.watchReceipts(remote, signal, selection?.receipt);
-  };
   const admission = new AdmissionBinding(
     context.catalog,
     requests,
@@ -250,8 +243,7 @@ export async function openPlatform(options: PlatformOptions) {
     resolveAdmission: admission.resolve.bind(admission),
     validateAdmission: admission.validate.bind(admission),
     hostAssignments: hostAssignments(context.catalog, requests, configuration),
-    followTimeline: postgresTimelineChanges(notifications, journalProject),
-    followCommands,
+    ...platformSubscriptions(context, requests, notifications),
     async authenticate(request: Request, project: string) {
       if (!accepts(request)) return undefined;
       const principal = configuration.operator;
@@ -262,6 +254,19 @@ export async function openPlatform(options: PlatformOptions) {
         return { principal, project };
     },
   };
+}
+
+
+/** Bind receipt and journal subscriptions to the same verified Catalog project. */
+function platformSubscriptions(context: Context, requests: WorkflowRequests, database: Client) {
+  const journalProject = async (scope: DataScope) =>
+    (await context.catalog.resolve(scope.principal, scope.project))?.remote;
+  const followCommands: TimelineChanges = async (scope, signal, selection) => {
+    const remote = await journalProject(scope);
+    if (!remote) throw new Error('Project unavailable');
+    return requests.watchReceipts(remote, signal, selection?.receipt);
+  };
+  return { followCommands, followTimeline: postgresTimelineChanges(database, journalProject) };
 }
 
 function isProjectID(project: string) {
