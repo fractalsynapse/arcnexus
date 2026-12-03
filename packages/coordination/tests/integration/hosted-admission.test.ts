@@ -39,8 +39,11 @@ test(
   },
 );
 
-function initialize(sqlite: Parameters<typeof seedProject>[0], project: string) {
-  seedProject(sqlite, project);
+function initialize(sqlite: Awaited<ReturnType<typeof fixture>>['sqlite'], project: string) {
+  const seed = sqlite.admit(project, 'Initialize admission regression');
+  assert(seed instanceof Journal);
+  seed.finish({ kind: 'satisfied' });
+  seed.close();
 }
 
 async function verifyRetained(
