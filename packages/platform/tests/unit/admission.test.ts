@@ -6,6 +6,7 @@ import test from 'node:test';
 import { Client } from 'pg';
 import { openPlatform } from '../../src/index.js';
 import { boundary } from '../fixtures/admission.js';
+import { capacityBoundary } from '../fixtures/capacity.js';
 
 export const suite = { owner: 'platform', level: 'unit', tags: [] } as const;
 
