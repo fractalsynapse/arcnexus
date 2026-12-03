@@ -1,3 +1,5 @@
+import { WorkflowYield } from './workflow-yield.js';
+import type { RefinementYieldBoundary } from '../../../workflow/src/index.js';
 import { finishRetainedRound } from './retained-round.js';
 import { reconcileHosted } from './reconcile.js';
 import { workflowReceiptChannel } from './workflow-receipts-schema.js';
