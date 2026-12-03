@@ -1,0 +1,135 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import test from 'node:test';
+import { Client } from 'pg';
+import { connect, fixture, url } from '../../../../apps/db/tests/fixtures/hosted-coordination.js';
+import type { RefinementYieldBoundary, RefinementYieldAcknowledgment } from '../../../workflow/src/index.js';
+import { Journal, WorkflowRequests, hostedProjectCoordination } from '../../src/index.js';
+
+export const suite = { owner: 'coordination', level: 'integration', tags: ['postgresql'] } as const;
+
+type Owner = { remote: string; worker: string; request: string };
+type YieldRequests = WorkflowRequests & {
+  acknowledgeYield?: (
+    owner: Owner,
+    boundary: RefinementYieldBoundary,
+  ) => Promise<RefinementYieldAcknowledgment | undefined>;
+};
+
+/** Demand the accepted capability on the real service, without substituting a fake handler. */
+function acknowledgment(requests: WorkflowRequests) {
+  const service: YieldRequests = requests;
+  assert.equal(typeof service.acknowledgeYield, 'function',
+    'Coordination must expose durable yield acknowledgment through WorkflowRequests');
+  return service.acknowledgeYield!.bind(service);
+}
+
+test('the existing receipt service provides the cooperative acknowledgment operation', () => {
+  acknowledgment(new WorkflowRequests(new Client()));
+});
+
+const databaseOptions = {
+  skip: !url && 'ARC_TEST_DATABASE_URL is unavailable; no PostgreSQL criterion is established',
+};
+
+/** Build the canonical completed-goal shape with a distinguishable pinned inventory. */
+function boundary(invocation: string, admission: string, child: string): RefinementYieldBoundary {
+  return {
+    invocation, admission,
+    completed: { kind: 'goal', round: '2', goal: 0 },
+    child: {
+      identity: child,
+      outcome: { kind: 'satisfied', commit: 'goal:revision', summary: 'Measured first goal', evidence: ['goal:complete'] },
+    },
+    continuation: {
+      total: '3', round: '2', position: { phase: 'Run', goal: 1 },
+      inventory: {
+        kind: 'captured', identity: 'inventory:retained:2',
+        goals: [
+          { id: 'first', priority: 1, body: 'First approved goal' },
+          { id: 'second', priority: 2, body: 'Second approved goal\nPreserve this qualification.' },
+        ],
+      },
+    },
+    reconciliation: ['effects:goal:reconciled'],
+  };
+}
+
+/** Initialize a real cutover, claimed foreground receipt and retained successful child. */
+async function running(t: Parameters<typeof fixture>[0]) {
+  const state = await fixture(t);
+  const initial = state.sqlite.admit(state.project, 'Initialize cooperative yield');
+  assert.ok(initial instanceof Journal);
+  initial.finish({ kind: 'satisfied' });
+  initial.close();
+  await state.setup.cutover(state.directory, state.project);
+  const requests = new WorkflowRequests(state.database);
+  const caller = { remote: state.project, principal: 'operator' };
+  const id = randomUUID();
+  await requests.submit(caller, id, { command: 'refine', rounds: '3' }, 'revision');
+  const owner = { remote: state.project, worker: randomUUID(), request: id };
+  assert.ok(await requests.claim({ ...owner, revision: 'revision' }));
+  const coordination = hostedProjectCoordination({
+    project: state.project, worker: owner.worker, request: id, connectionString: url!,
+    exclusivePublication: true,
+  });
+  const journal = coordination.admit(state.project, 'Continuous refinement', true, 'refine', true);
+  assert.ok(journal instanceof Journal);
+  t.after(() => journal.close());
+  return { ...state, requests, caller, owner, journal };
+}
+
+/** Retain the successful child before parent acknowledgment, without finishing the parent. */
+function completeChild(journal: Journal, admission: string) {
+  const child = journal.child('First approved goal', 'refine:round:2:goal:first');
+  assert.ok(child instanceof Journal);
+  const selected = boundary(journal.taskID, admission, child.taskID);
+  child.finish(selected.child.outcome);
+  child.close();
+  return selected;
+}
+
+test('committed yield replays after reopen and fences the released writer', databaseOptions, async (t) => {
+  const { requests, caller, owner, journal } = await running(t);
+  const selected = completeChild(journal, owner.request);
+  const focused = await requests.submit(caller, randomUUID(),
+    { command: 'task_run', goal: 'Repair browser receipt acceptance' }, 'revision');
+  const accepted = await acknowledgment(requests)(owner, selected);
+  assert.ok(accepted, 'Ready focused work must permit a reconciled completed-goal yield');
+  assert.deepEqual(accepted.boundary, selected);
+  assert.ok(accepted.receipt);
+  assert.ok(accepted.evidence.length);
+  assert.throws(() => journal.record({ stale: 'after committed yield' }));
+  journal.close();
+  const peer = await connect();
+  t.after(() => peer.end());
+  const reopened = new WorkflowRequests(peer);
+  assert.deepEqual(await acknowledgment(reopened)(owner, selected), accepted);
+  const retained = await reopened.read(caller, owner.request);
+  assert.equal(retained.id, owner.request);
+  assert.notEqual(retained.state, 'finished', 'Yield must not settle the logical invocation');
+  assert.equal(retained.outcome, null, 'Yield must not manufacture a terminal outcome');
+  assert.ok(await reopened.claim({ ...owner, request: focused.id, revision: 'revision' }),
+    'The released worker must be available to eligible focused work');
+});
+
+test('ineligible boundaries retain the original claim and journal writer', databaseOptions, async (t) => {
+  const { requests, caller, owner, journal } = await running(t);
+  const selected = completeChild(journal, owner.request);
+  assert.equal(await acknowledgment(requests)(owner, selected), undefined,
+    'No ready focused work means no cooperative release');
+  await requests.submit(caller, randomUUID(),
+    { command: 'task_run', goal: 'Required focused repair' }, 'revision');
+  const active = journal.child('Unfinished child', 'active-child');
+  assert.ok(active instanceof Journal);
+  assert.equal(await acknowledgment(requests)(owner, selected), undefined,
+    'An active child prevents release even when another boundary reports success');
+  active.record({ progress: 'still owns writer' });
+  active.finish({ kind: 'cancelled', reason: 'Fixture cleanup', evidence: [] });
+  active.close();
+  assert.equal(await acknowledgment(requests)(owner, { ...selected, admission: randomUUID() }), undefined);
+  assert.equal(await acknowledgment(requests)(owner, { ...selected, invocation: 'foreign' }), undefined);
+  assert.equal(await acknowledgment(requests)(owner, { ...selected, reconciliation: [] }), undefined);
+  journal.record({ progress: 'refused yields retain writer' });
+  assert.equal((await requests.read(caller, owner.request)).state, 'running');
+});
