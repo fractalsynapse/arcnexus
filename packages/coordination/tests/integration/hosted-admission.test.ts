@@ -104,30 +104,35 @@ test(
   },
 );
 
-test('pending exact gates release workers and preserve sibling answers after reconnect', { skip: !url }, async (t) => {
-  const { directory, database, project, setup, sqlite } = await fixture(t);
-  initialize(sqlite, project);
-  await setup.cutover(directory, project);
-  const requests = new WorkflowRequests(database);
-  const caller = { remote: project, principal: 'operator' };
-  const first = await hold(requests, caller, 'First exact proposal');
-  const second = await hold(requests, caller, 'Second exact proposal');
-  const peer = await connect();
-  t.after(() => peer.end());
-  const reopened = new WorkflowRequests(peer);
-  const sibling = await reopened.read(caller, second.request);
-  await assert.rejects(reopened.answer(caller, first.request, second.request, 'wrong proposal'));
-  assert.deepEqual(await reopened.read(caller, second.request), sibling);
-  const answer = 'Approve first baseline only.\n\nRetain the second proposal for separate review.';
-  await reopened.answer(caller, first.request, first.request, answer);
-  const replacement = { ...first, worker: randomUUID() };
-  const claimed = await reopened.claim(replacement);
-  assert.ok(claimed);
-  assert.equal(claimed.reply, answer);
-  assert.equal(claimed.gate?.question, 'First exact proposal');
-  assert.deepEqual(await reopened.read(caller, second.request), sibling);
-  assert.equal(await reopened.claim({ ...second, worker: first.worker }), undefined);
-});
+test(
+  'pending exact gates release workers and preserve sibling answers after reconnect',
+  { skip: !url },
+  async (t) => {
+    const { directory, database, project, setup, sqlite } = await fixture(t);
+    initialize(sqlite, project);
+    await setup.cutover(directory, project);
+    const requests = new WorkflowRequests(database);
+    const caller = { remote: project, principal: 'operator' };
+    const first = await hold(requests, caller, 'First exact proposal');
+    const second = await hold(requests, caller, 'Second exact proposal');
+    const peer = await connect();
+    t.after(() => peer.end());
+    const reopened = new WorkflowRequests(peer);
+    const sibling = await reopened.read(caller, second.request);
+    await assert.rejects(reopened.answer(caller, first.request, second.request, 'wrong proposal'));
+    assert.deepEqual(await reopened.read(caller, second.request), sibling);
+    const answer =
+      'Approve first baseline only.\n\nRetain the second proposal for separate review.';
+    await reopened.answer(caller, first.request, first.request, answer);
+    const replacement = { ...first, worker: randomUUID() };
+    const claimed = await reopened.claim(replacement);
+    assert.ok(claimed);
+    assert.equal(claimed.reply, answer);
+    assert.equal(claimed.gate?.question, 'First exact proposal');
+    assert.deepEqual(await reopened.read(caller, second.request), sibling);
+    assert.equal(await reopened.claim({ ...second, worker: first.worker }), undefined);
+  },
+);
 
 async function hold(
   requests: WorkflowRequests,
