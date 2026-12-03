@@ -57,6 +57,67 @@ idempotent exact receipt replay and refusal of a different request for the same
 active logical task. Existing explicit Run identity remains the full-goal digest;
 do not mistake an attempt ID or filesystem path for an admission identity.
 
+#### Duplicate admission decision
+
+For `809-coordination-authority`, `809-coordination-ordering` and
+`809-coordination-recovery`, the architect's complete recorded decision in
+`333-4-clarification.json` (SHA-256
+`e130f32d46b12bce4f6d65496a7813108face295d7d2c43271330941c448bc2b`)
+resolves the uncertainty identified by the retained
+[admission research](../../.arc/research/coordination/e1e4f5a4f5fcef6fe1e451e1f9579830a8d7eeec63feb9e03dcd24006681ab09.md)
+(SHA-256 `ba2910d27bf16f999d9499ca7712dacebd95de0447331b0fbcddfc3adfcff16c`).
+This is accepted implementation intent, not evidence of implemented admission.
+The host retains the complete decision with the receipt and criterion evidence.
+It does not approve new protected bytes or supersede historical approvals;
+any required contract wording uses the existing exact Coordination owner gate.
+
+Duplicate identity is scoped to the verified project and individual command
+variant. Keep variants distinct and use these equivalences while work is unfinished:
+
+| Command variant | Duplicate identity |
+| --- | --- |
+| Plan draft, Architect draft or documentation-settings draft | The full validated payload within that variant. Distinct complete drafts may have separate receipts for the same target; identical complete drafts conflict. An explicit target revision inside a validated draft participates in its identity. |
+| Scoped Plan objective | The exact validated objective within its variant. |
+| Whole-project Plan exploration | One unfinished namespace across captured revisions and documentation selections. |
+| Plan recommendation | The same exact optional focus conflicts across captured revisions and documentation selections; different exact focuses can be distinct within the variant. |
+| Explicit Architect feedback | The exact validated feedback within its variant; retain the distinct omitted-feedback assessment form. |
+| Explicit Run | The existing full-goal digest. |
+| Refine | One unfinished family across requested totals. A changed total cannot bypass the retained invocation's total validation. |
+| Inventory Run | One unfinished namespace across captured revisions, retaining its pinned inventory. |
+
+A captured deployment or staging revision change alone cannot give an otherwise
+identical validated request a new duplicate identity. Captured documentation
+selection remains an immutable receipt input even where it does not distinguish
+duplicates. Independent drafts for a shared target still require exact preimages,
+applicable protected approvals and serialized, revalidated staging publication.
+
+Keep this logical duplicate key separate from the receipt's immutable execution
+fence. `WorkflowRequests.submit` must replay an exact receipt idempotently and
+report the active conflicting identity for another unfinished duplicate, creating
+no duplicate row. Admission must validate the command's actual root goal and
+scope before binding `workflow_requests.execution` to `runs.task_id`; accepting
+an arbitrary first root or comparing every duplicate key directly to
+`runs.goal_id` is insufficient. Preserve exact claims, current worker ownership,
+sequential children and stale-writer refusal.
+
+The successor must keep round visibility scoped to the addressed receipt and
+invocation rather than hiding every round with a non-null logical key or exposing
+a sibling's inventory. Preserve continuation `execution`, `proposal`,
+`baseline`, `afterRun`, `source` and `scopeReceipt`, including legacy null
+scope receipts, through the existing retry and recovery readers. Reclaim resumes
+the same receipt, pending position and pinned inventory; it does not replace
+original acceptance, historical authority or completed observations.
+
+Public regressions must distinguish distinct same-target drafts from identical
+drafts, explicit draft target revisions from captured revisions, exact objectives
+and feedback from exploration and recommendation equivalences, and changed Refine
+totals and inventory revisions from fresh work after completion. Pair admission
+observations with mismatched-root refusal, exact replay, informative conflict
+identity and reopen/reclaim observations through the existing store. Preserve
+earlier migration identities and digests, historical red, pending and landed
+staging barriers and standalone SQLite sequencing. Actual PostgreSQL recovery
+evidence remains required; full orchestration remains assembled verification.
+
 Persist eligibility and attributable priority with the receipt in the existing
 store. Trusted outage work precedes focused work; scoped Plan objectives,
 Architect feedback or drafts, explicit goals and their validated required
