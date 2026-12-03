@@ -33,7 +33,7 @@ import { bindings } from './bindings.js';
 import { connectDatabase, readSecret, type LiveDatabases } from './database.js';
 
 import { AdmissionBinding, type ResolveAssignment } from './admission.js';
-export type { AssignmentAdmission, ResolveAssignment } from './admission.js';
+export type { CapacitySelection, CapacityFacts, AssignmentAdmission, ResolveAssignment } from './admission.js';
 
 export { connectDatabase, readSecret } from './database.js';
 
@@ -240,6 +240,7 @@ export async function openPlatform(options: PlatformOptions) {
   );
   return {
     context,
+    resolveCapacity: admission.resolveCapacity.bind(admission),
     resolveAdmission: admission.resolve.bind(admission),
     validateAdmission: admission.validate.bind(admission),
     hostAssignments: hostAssignments(context.catalog, requests, configuration),
