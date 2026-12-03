@@ -172,9 +172,18 @@ test(
     active.record({ progress: 'still owns writer' });
     active.finish({ kind: 'cancelled', reason: 'Fixture cleanup', evidence: [] });
     active.close();
-    assert.equal(await acknowledgment(requests)(owner, { ...selected, admission: randomUUID() }), undefined);
-    assert.equal(await acknowledgment(requests)(owner, { ...selected, invocation: 'foreign' }), undefined);
-    assert.equal(await acknowledgment(requests)(owner, { ...selected, reconciliation: [] }), undefined);
+    assert.equal(
+      await acknowledgment(requests)(owner, { ...selected, admission: randomUUID() }),
+      undefined,
+    );
+    assert.equal(
+      await acknowledgment(requests)(owner, { ...selected, invocation: 'foreign' }),
+      undefined,
+    );
+    assert.equal(
+      await acknowledgment(requests)(owner, { ...selected, reconciliation: [] }),
+      undefined,
+    );
     journal.record({ progress: 'refused yields retain writer' });
     assert.equal((await requests.read(caller, owner.request)).state, 'running');
   },
