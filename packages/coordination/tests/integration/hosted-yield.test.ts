@@ -3,7 +3,10 @@ import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { Client } from 'pg';
 import { connect, fixture, url } from '../../../../apps/db/tests/fixtures/hosted-coordination.js';
-import type { RefinementYieldBoundary, RefinementYieldAcknowledgment } from '../../../workflow/src/index.js';
+import type {
+  RefinementYieldBoundary,
+  RefinementYieldAcknowledgment,
+} from '../../../workflow/src/index.js';
 import { Journal, WorkflowRequests, hostedProjectCoordination } from '../../src/index.js';
 
 export const suite = { owner: 'coordination', level: 'integration', tags: ['postgresql'] } as const;
@@ -19,8 +22,11 @@ type YieldRequests = WorkflowRequests & {
 /** Demand the accepted capability on the real service, without substituting a fake handler. */
 function acknowledgment(requests: WorkflowRequests) {
   const service: YieldRequests = requests;
-  assert.equal(typeof service.acknowledgeYield, 'function',
-    'Coordination must expose durable yield acknowledgment through WorkflowRequests');
+  assert.equal(
+    typeof service.acknowledgeYield,
+    'function',
+    'Coordination must expose durable yield acknowledgment through WorkflowRequests',
+  );
   return service.acknowledgeYield!.bind(service);
 }
 
@@ -35,19 +41,32 @@ const databaseOptions = {
 /** Build the canonical completed-goal shape with a distinguishable pinned inventory. */
 function boundary(invocation: string, admission: string, child: string): RefinementYieldBoundary {
   return {
-    invocation, admission,
+    invocation,
+    admission,
     completed: { kind: 'goal', round: '2', goal: 0 },
     child: {
       identity: child,
-      outcome: { kind: 'satisfied', commit: 'goal:revision', summary: 'Measured first goal', evidence: ['goal:complete'] },
+      outcome: {
+        kind: 'satisfied',
+        commit: 'goal:revision',
+        summary: 'Measured first goal',
+        evidence: ['goal:complete'],
+      },
     },
     continuation: {
-      total: '3', round: '2', position: { phase: 'Run', goal: 1 },
+      total: '3',
+      round: '2',
+      position: { phase: 'Run', goal: 1 },
       inventory: {
-        kind: 'captured', identity: 'inventory:retained:2',
+        kind: 'captured',
+        identity: 'inventory:retained:2',
         goals: [
           { id: 'first', priority: 1, body: 'First approved goal' },
-          { id: 'second', priority: 2, body: 'Second approved goal\nPreserve this qualification.' },
+          {
+            id: 'second',
+            priority: 2,
+            body: 'Second approved goal\nPreserve this qualification.',
+          },
         ],
       },
     },
@@ -70,7 +89,10 @@ async function running(t: Parameters<typeof fixture>[0]) {
   const owner = { remote: state.project, worker: randomUUID(), request: id };
   assert.ok(await requests.claim({ ...owner, revision: 'revision' }));
   const coordination = hostedProjectCoordination({
-    project: state.project, worker: owner.worker, request: id, connectionString: url!,
+    project: state.project,
+    worker: owner.worker,
+    request: id,
+    connectionString: url!,
     exclusivePublication: true,
   });
   const journal = coordination.admit(state.project, 'Continuous refinement', true, 'refine', true);
@@ -92,8 +114,12 @@ function completeChild(journal: Journal, admission: string) {
 test('committed yield replays after reopen and fences the released writer', databaseOptions, async (t) => {
   const { requests, caller, owner, journal } = await running(t);
   const selected = completeChild(journal, owner.request);
-  const focused = await requests.submit(caller, randomUUID(),
-    { command: 'task_run', goal: 'Repair browser receipt acceptance' }, 'revision');
+  const focused = await requests.submit(
+    caller,
+    randomUUID(),
+    { command: 'task_run', goal: 'Repair browser receipt acceptance' },
+    'revision',
+  );
   const accepted = await acknowledgment(requests)(owner, selected);
   assert.ok(accepted, 'Ready focused work must permit a reconciled completed-goal yield');
   assert.deepEqual(accepted.boundary, selected);
@@ -109,21 +135,33 @@ test('committed yield replays after reopen and fences the released writer', data
   assert.equal(retained.id, owner.request);
   assert.notEqual(retained.state, 'finished', 'Yield must not settle the logical invocation');
   assert.equal(retained.outcome, null, 'Yield must not manufacture a terminal outcome');
-  assert.ok(await reopened.claim({ ...owner, request: focused.id, revision: 'revision' }),
-    'The released worker must be available to eligible focused work');
+  assert.ok(
+    await reopened.claim({ ...owner, request: focused.id, revision: 'revision' }),
+    'The released worker must be available to eligible focused work',
+  );
 });
 
 test('ineligible boundaries retain the original claim and journal writer', databaseOptions, async (t) => {
   const { requests, caller, owner, journal } = await running(t);
   const selected = completeChild(journal, owner.request);
-  assert.equal(await acknowledgment(requests)(owner, selected), undefined,
-    'No ready focused work means no cooperative release');
-  await requests.submit(caller, randomUUID(),
-    { command: 'task_run', goal: 'Required focused repair' }, 'revision');
+  assert.equal(
+    await acknowledgment(requests)(owner, selected),
+    undefined,
+    'No ready focused work means no cooperative release',
+  );
+  await requests.submit(
+    caller,
+    randomUUID(),
+    { command: 'task_run', goal: 'Required focused repair' },
+    'revision',
+  );
   const active = journal.child('Unfinished child', 'active-child');
   assert.ok(active instanceof Journal);
-  assert.equal(await acknowledgment(requests)(owner, selected), undefined,
-    'An active child prevents release even when another boundary reports success');
+  assert.equal(
+    await acknowledgment(requests)(owner, selected),
+    undefined,
+    'An active child prevents release even when another boundary reports success',
+  );
   active.record({ progress: 'still owns writer' });
   active.finish({ kind: 'cancelled', reason: 'Fixture cleanup', evidence: [] });
   active.close();
