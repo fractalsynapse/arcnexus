@@ -21,10 +21,20 @@ test(
     const focused = randomUUID();
     const request = { command: 'task_plan', objective: 'Assess the scoped objective' };
     const requests = new WorkflowRequests(database);
-    const refine = await requests.submit(caller, background, { command: 'refine', rounds: '1' }, 'refine-revision');
+    const refine = await requests.submit(
+      caller,
+      background,
+      { command: 'refine', rounds: '1' },
+      'refine-revision',
+    );
     const peer = await connect();
     t.after(() => peer.end());
-    const admitted = await new WorkflowRequests(peer).submit(caller, focused, request, 'plan-revision');
+    const admitted = await new WorkflowRequests(peer).submit(
+      caller,
+      focused,
+      request,
+      'plan-revision',
+    );
     assert.equal(admitted.id, focused);
     assert.equal(admitted.state, 'queued');
     assert.notEqual(admitted.id, refine.id);
@@ -48,7 +58,10 @@ async function verifyRetained(
     assert.equal(plan.revision, 'plan-revision');
     assert.equal(plan.state, 'queued');
     assert.deepEqual(await requests.submit(caller, focused, request, 'plan-revision'), plan);
-    assert.deepEqual((await requests.list(caller)).map(({ id }) => id), [focused, background]);
+    assert.deepEqual(
+      (await requests.list(caller)).map(({ id }) => id),
+      [focused, background],
+    );
   } finally {
     await reopened.end();
   }
