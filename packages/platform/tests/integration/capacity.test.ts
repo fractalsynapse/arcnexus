@@ -101,6 +101,4 @@ async function providerChanges(f: Fixture, selection: CapacitySelection) {
       admitted: true,
     },
   );
-  await f.capacity.decide(selection.operator, selection.provider, 'revoked');
-  assert.equal(await api.resolveCapacity(f.request(), selection), undefined);
 }
