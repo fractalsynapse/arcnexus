@@ -167,6 +167,10 @@ export interface TaskSession {
   readonly evidence?: readonly string[];
   record(event: TaskEvent): void;
   finish(outcome: TaskOutcome): void;
+  /** Persist an eligible boundary before release; absence or refusal never authorizes yield. */
+  acknowledgeYield?(
+    boundary: RefinementYieldBoundary,
+  ): Promise<RefinementYieldAcknowledgment | undefined>;
   documentProgress?(outcome: TaskOutcome, signal: AbortSignal): Promise<void>;
   close(): void;
   cleanup?(): void;
