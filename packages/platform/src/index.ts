@@ -32,6 +32,9 @@ import { projectSettingsPlugin } from './project-settings.js';
 import { bindings } from './bindings.js';
 import { connectDatabase, readSecret, type LiveDatabases } from './database.js';
 
+import { AdmissionBinding, type ResolveAssignment } from './admission.js';
+export type { AssignmentAdmission, ResolveAssignment } from './admission.js';
+
 export { connectDatabase, readSecret } from './database.js';
 
 interface PlatformOptions {
@@ -39,6 +42,7 @@ interface PlatformOptions {
   live?: LiveDatabases;
   file: string;
   token: string;
+  assignment?: ResolveAssignment;
 }
 
 function authenticateToken(token: string) {
@@ -226,6 +230,26 @@ export async function openPlatform(options: PlatformOptions) {
   await context.use(platformPlugin(options, configuration));
   const notifications = options.live?.notifications ?? options.database;
   const requests = new WorkflowRequests(options.live?.control ?? options.database, notifications);
+  const admission = new AdmissionBinding(
+    context.catalog,
+    requests,
+    options.live?.control ?? options.database,
+    configuration,
+    accepts,
+    options.assignment,
+  );
+  return {
+    context,
+    resolveAdmission: admission.resolve.bind(admission),
+    validateAdmission: admission.validate.bind(admission),
+    hostAssignments: hostAssignments(context.catalog, requests, configuration),
+    ...platformSubscriptions(context, requests, notifications),
+    authenticate: platformAuthentication(context, configuration.operator, accepts),
+  };
+}
+
+/** Bind receipt and journal subscriptions to the same verified Catalog project. */
+function platformSubscriptions(context: Context, requests: WorkflowRequests, database: Client) {
   const journalProject = async (scope: DataScope) =>
     (await context.catalog.resolve(scope.principal, scope.project))?.remote;
   const followCommands: TimelineChanges = async (scope, signal, selection) => {
@@ -233,20 +257,21 @@ export async function openPlatform(options: PlatformOptions) {
     if (!remote) throw new Error('Project unavailable');
     return requests.watchReceipts(remote, signal, selection?.receipt);
   };
-  return {
-    context,
-    hostAssignments: hostAssignments(context.catalog, requests, configuration),
-    followTimeline: postgresTimelineChanges(notifications, journalProject),
-    followCommands,
-    async authenticate(request: Request, project: string) {
-      if (!accepts(request)) return undefined;
-      const principal = configuration.operator;
-      if (
-        project === 'platform' ||
-        (isProjectID(project) && (await context.catalog.resolve(principal, project)))
-      )
-        return { principal, project };
-    },
+  return { followCommands, followTimeline: postgresTimelineChanges(database, journalProject) };
+}
+
+function platformAuthentication(
+  context: Context,
+  principal: string,
+  accepts: (request: Request) => boolean,
+) {
+  return async (request: Request, project: string) => {
+    if (!accepts(request)) return undefined;
+    if (
+      project === 'platform' ||
+      (isProjectID(project) && (await context.catalog.resolve(principal, project)))
+    )
+      return { principal, project };
   };
 }
 
