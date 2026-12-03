@@ -14,7 +14,13 @@ async function fixture(t: TestContext) {
   assert.ok(connectionString, 'An isolated ARC_TEST_DATABASE_URL is required');
   const database = new Client({ connectionString });
   await database.connect();
-  t.after(() => database.end());
+  t.after(async () => {
+    try {
+      await database.query('ROLLBACK');
+    } finally {
+      await database.end();
+    }
+  });
   const context = new Context();
   await context.use(databaseSetupPlugin(database));
   await context.databaseSetup.migrate();
