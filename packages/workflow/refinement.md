@@ -185,8 +185,8 @@ failure is not permission to release capacity or announce a yield.
 Expose an explicit `kind: 'yielded'` result distinct from terminal
 `TaskOutcome` variants. It carries the acknowledged continuation and evidence
 and returns control to Host while the logical invocation remains unfinished.
-Full assembly must adapt the current public entry's terminal cleanup path so it does not call
-`finish`, record invocation completion, or discard retained state for this
+Full assembly must adapt the current public entry's terminal cleanup path so it
+does not call `finish`, record invocation completion, or discard retained state for this
 result. Worker release follows Coordination's committed acknowledgment.
 Host must recognize this result through the existing service composition;
 it must not translate it to satisfied, planned, cancelled or failed completion.
@@ -226,8 +226,8 @@ actual `approveStewardBatch` gate for exact contract/registry approval and
 committed Host application before any production-yield effect. This supplier
 neither applies nor claims application of that amendment, gains protected-path
 authority, adds early dispatch, alters the captured writer, nor requests the same
-literal approval again. Documentation here grants no authority to apply it. Preserve the narrow Project hosted-admission
-amendment and independently accepted #811 objective and standing goal.
+literal approval again. Documentation here grants no authority to apply it.
+Preserve the narrow Project hosted-admission amendment and independently accepted #811 objective and standing goal.
 No scheduler, authority, quantitative limit or separate state store is introduced.
 
 Testing can establish this seam without Coordination persistence or full
@@ -244,9 +244,9 @@ does not establish transactional release, real restart safety or full assembly.
 The complete supplier answer must identify actual exports and signatures,
 fixture paths, acknowledgment/replay conditions, receipt/cursor/inventory
 semantics, approval and Host-commit evidence where required, and actual scoped
-observations. The available declarations and fixture support Coordination's implementation;
-they do not establish a durable handler, worker release or production Workflow yield. Full 809-workflow must reuse this
-canonical seam and prove real child/parent recovery, worker release and
+observations. The available declarations and fixture support Coordination's
+implementation; they do not establish a durable handler, worker release or
+production Workflow yield. Full 809-workflow must reuse this canonical seam and prove real child/parent recovery, worker release and
 continuation through existing services. Candidate verification and independent
 acceptance precede staging integration. The explicit managed-provider
 demonstration occurs after landing; #810 remains the later live consumer.
