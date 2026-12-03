@@ -147,4 +147,5 @@ function advance(f: Fixture) {
     ],
     { cwd: f.project.root },
   );
+  f.project.git('push', 'origin', 'staging');
 }
