@@ -86,6 +86,25 @@ export class AdoptionFixture {
     );
   }
 
+  /** Link the approved guide change to an exact implementation target. */
+  implementationProposal(path: string) {
+    return prepareArchitectureProposal(this.task.capture, {
+      ...this.proposal,
+      changes: this.proposal.files,
+      implementation: ['Implement the service prerequisite'],
+      assignments: [
+        {
+          id: 'implementation',
+          owner: 'service',
+          purpose: 'Implement the service prerequisite',
+          protectedPaths: [],
+          implementationPaths: [path],
+          dependsOn: [],
+        },
+      ],
+    });
+  }
+
   /** Add an ordinary committed candidate edit for unauthorized-authority and ownership scenarios. */
   commit(path: string, text: string) {
     this.write(path, text);
