@@ -238,8 +238,12 @@ export async function openPlatform(options: PlatformOptions) {
     return requests.watchReceipts(remote, signal, selection?.receipt);
   };
   const admission = new AdmissionBinding(
-    context.catalog, requests, new Capacity(options.live?.control ?? options.database),
-    configuration, accepts, options.assignment,
+    context.catalog,
+    requests,
+    new Capacity(options.live?.control ?? options.database),
+    configuration,
+    accepts,
+    options.assignment,
   );
   return {
     context,
