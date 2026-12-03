@@ -19,6 +19,10 @@ two shell commands. The same setup describes database and image configuration.
 
 ## Provider worker capacity
 
+The [hosted capacity observation intent](capacity-observations.md) defines the
+planned public compatibility and occupancy contribution for Platform, its
+freshness and reconciliation rules, and the evidence still required.
+
 Pass a concurrency value to `configure <api-url> <mcp-url> [concurrency]`
 to set the worker capacity across the provider's assigned projects. The
 connected launcher uses that value. The default is three. A free worker slot takes the next ready receipt. The
