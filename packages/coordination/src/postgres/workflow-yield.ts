@@ -5,6 +5,7 @@ import type {
   RefinementYieldBoundary,
 } from '../../../workflow/src/index.js';
 import { lockHostedProject } from './session-schema.js';
+import { retainedStagingEffect } from './workflow-receipt-query.js';
 
 type Owner = { remote: string; worker: string; request?: string };
 
