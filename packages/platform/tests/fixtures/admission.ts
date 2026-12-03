@@ -10,7 +10,7 @@ import { admissionService } from '../../../capacity/tests/fixtures/admission.js'
 import { WorkflowRequests } from '../../../coordination/src/index.js';
 import { openPlatform } from '../../src/index.js';
 
-type RuntimeImage = { image: string; base: string };
+type RuntimeImage = NonNullable<Parameters<WorkflowRequests['claim']>[0]['runtime']>;
 
 export interface Observation {
   operator: string;
