@@ -64,25 +64,7 @@ export class WorkflowYield {
   /** Require the exact successful child and no unfinished child or uncertain publication. */
   private async eligible(owner: Owner, boundary: RefinementYieldBoundary) {
     const { rows } = await this.database.query<{ id: string }>(
-      `SELECT r.id FROM arcnexus_coordination.runs r
-       JOIN arcnexus_coordination.workflow_requests w ON w.id=r.request_id
-       WHERE r.project=$1 AND w.id=$2 AND w.worker=$3 AND w.state='running'
-         AND w.scoped_claim=w.id AND NOT w.cancellation AND w.gate IS NULL
-         AND w.request->>'command'='refine' AND w.request->>'rounds'=$5
-         AND r.task_id=$4 AND r.parent_id IS NULL AND r.active=1
-         AND r.lease::jsonb->>'worker'=$3
-         AND NOT EXISTS (SELECT 1 FROM arcnexus_coordination.runs c
-           WHERE c.project=r.project AND c.request_id=w.id AND c.parent_id IS NOT NULL AND c.active=1)
-         AND EXISTS (SELECT 1 FROM arcnexus_coordination.runs c
-           JOIN arcnexus_coordination.events e ON e.project=c.project AND e.run=c.id
-           WHERE c.project=r.project AND c.parent_id=r.id AND c.task_id=$6 AND c.active=0
-             AND e.content::jsonb->'outcome'=$7::jsonb)
-         AND NOT EXISTS (SELECT 1 FROM arcnexus_coordination.pending_staging p
-           WHERE p.project=r.project AND p.request_id=w.id)
-         AND EXISTS (SELECT 1 FROM arcnexus_coordination.workflow_requests ready
-           WHERE ready.project=r.project AND ready.state='queued' AND NOT ready.cancellation
-             AND ready.gate IS NULL AND ready.request->>'command'='task_run'
-             AND jsonb_typeof(ready.request->'goal')='string')`,
+      eligibleBoundary,
       [
         owner.remote,
         owner.request,
@@ -109,3 +91,24 @@ export class WorkflowYield {
     );
   }
 }
+
+/** Match admission and retained child success under the project lock. */
+const eligibleBoundary = `SELECT r.id FROM arcnexus_coordination.runs r
+       JOIN arcnexus_coordination.workflow_requests w ON w.id=r.request_id
+       WHERE r.project=$1 AND w.id=$2 AND w.worker=$3 AND w.state='running'
+         AND w.scoped_claim=w.id AND NOT w.cancellation AND w.gate IS NULL
+         AND w.request->>'command'='refine' AND w.request->>'rounds'=$5
+         AND r.task_id=$4 AND r.parent_id IS NULL AND r.active=1
+         AND r.lease::jsonb->>'worker'=$3
+         AND NOT EXISTS (SELECT 1 FROM arcnexus_coordination.runs c
+           WHERE c.project=r.project AND c.request_id=w.id AND c.parent_id IS NOT NULL AND c.active=1)
+         AND EXISTS (SELECT 1 FROM arcnexus_coordination.runs c
+           JOIN arcnexus_coordination.events e ON e.project=c.project AND e.run=c.id
+           WHERE c.project=r.project AND c.parent_id=r.id AND c.task_id=$6 AND c.active=0
+             AND e.content::jsonb->'outcome'=$7::jsonb)
+         AND NOT EXISTS (SELECT 1 FROM arcnexus_coordination.pending_staging p
+           WHERE p.project=r.project AND p.request_id=w.id)
+         AND EXISTS (SELECT 1 FROM arcnexus_coordination.workflow_requests ready
+           WHERE ready.project=r.project AND ready.state='queued' AND NOT ready.cancellation
+             AND ready.gate IS NULL AND ready.request->>'command'='task_run'
+             AND jsonb_typeof(ready.request->'goal')='string')`;
