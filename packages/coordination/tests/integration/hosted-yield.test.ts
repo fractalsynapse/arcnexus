@@ -38,7 +38,7 @@ const databaseOptions = {
   skip: !url && 'ARC_TEST_DATABASE_URL is unavailable; no PostgreSQL criterion is established',
 };
 
-const inventory: RefinementYieldBoundary['continuation']['inventory'] = {
+const inventory: Extract<RefinementYieldBoundary['continuation']['inventory'], { kind: 'captured' }> = {
   kind: 'captured',
   identity: '',
   goals: [
@@ -249,6 +249,8 @@ async function resumeYield(
     () => assert.fail('Must reuse pinned inventory'),
     `refine:${journal.taskID}:2`,
   );
+  assert.equal(selected.continuation.inventory.kind, 'captured');
+  assert.ok(selected.continuation.inventory.kind === 'captured');
   assert.equal(String(round.id), selected.continuation.inventory.identity);
   assert.equal(round.inventory, JSON.stringify(inventory.goals));
   assert.deepEqual(await acknowledgment(requests)(owner, selected), accepted);
