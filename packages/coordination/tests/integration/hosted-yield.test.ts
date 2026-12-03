@@ -93,13 +93,7 @@ async function running(t: Parameters<typeof fixture>[0]) {
   await requests.submit(caller, id, { command: 'refine', rounds: '3' }, 'revision');
   const owner = { remote: state.project, worker: randomUUID(), request: id };
   assert.ok(await requests.claim({ ...owner, revision: 'revision' }));
-  const coordination = hostedProjectCoordination({
-    project: state.project,
-    worker: owner.worker,
-    request: id,
-    connectionString: url!,
-    exclusivePublication: true,
-  });
+  const coordination = hosted(owner);
   const journal = coordination.admit(state.project, 'Continuous refinement', true, 'refine', true);
   assert.ok(journal instanceof Journal);
   await requests.bind(owner, id, journal.taskID);
@@ -130,12 +124,7 @@ test(
   async (t) => {
     const { requests, caller, owner, journal, captured } = await running(t);
     const selected = completeChild(journal, owner.request, captured);
-    const focused = await requests.submit(
-      caller,
-      randomUUID(),
-      { command: 'task_run', goal: 'Repair browser receipt acceptance' },
-      'revision',
-    );
+    const focused = await focusedRequest(requests, caller, 'Repair browser receipt acceptance');
     const accepted = await acknowledgment(requests)(owner, selected);
     assert.ok(accepted, 'Ready focused work must permit a reconciled completed-goal yield');
     assert.deepEqual(accepted.boundary, selected);
@@ -171,12 +160,7 @@ test(
       undefined,
       'No ready focused work means no cooperative release',
     );
-    await requests.submit(
-      caller,
-      randomUUID(),
-      { command: 'task_run', goal: 'Required focused repair' },
-      'revision',
-    );
+    await focusedRequest(requests, caller, 'Required focused repair');
     const active = journal.child('Unfinished child', 'active-child');
     assert.ok(active instanceof Journal);
     assert.equal(
@@ -230,13 +214,7 @@ async function resumeYield(
   assert.ok(claim);
   assert.equal(claim.execution, selected.invocation);
   assert.deepEqual(claim.request, { command: 'refine', rounds: '3' });
-  const coordination = hostedProjectCoordination({
-    project: owner.remote,
-    worker: next.worker,
-    request: owner.request,
-    connectionString: url!,
-    exclusivePublication: true,
-  });
+  const coordination = hosted(next);
   const journal = coordination.admit(owner.remote, 'Continuous refinement', true, 'refine', true);
   assert.ok(journal instanceof Journal);
   t.after(() => journal.close());
@@ -247,15 +225,7 @@ async function resumeYield(
       (event) => JSON.stringify(event) === JSON.stringify({ yield: accepted }),
     ),
   );
-  const round = coordination.round(
-    owner.remote,
-    () => assert.fail('Must reuse pinned inventory'),
-    `refine:${journal.taskID}:2`,
-  );
-  assert.equal(selected.continuation.inventory.kind, 'captured');
-  assert.ok(selected.continuation.inventory.kind === 'captured');
-  assert.equal(String(round.id), selected.continuation.inventory.identity);
-  assert.equal(round.inventory, JSON.stringify(inventory.goals));
+  assertPinnedRound(coordination, owner, journal, selected);
   assert.deepEqual(await acknowledgment(requests)(owner, selected), accepted);
 }
 
@@ -286,12 +256,7 @@ test(
               JSON.stringify({ outcome: selected.child.outcome }),
         ),
     );
-    await requests.submit(
-      caller,
-      randomUUID(),
-      { command: 'task_run', goal: 'Focused repair' },
-      'revision',
-    );
+    await focusedRequest(requests, caller, 'Focused repair');
     const accepted = await acknowledgment(requests)(owner, selected);
     assert.ok(accepted, 'Retained nested success must survive a parent attempt boundary');
     assert.deepEqual(accepted.boundary, selected);
@@ -304,24 +269,11 @@ test(
   async (t) => {
     const { requests, caller, owner, journal, captured } = await running(t);
     const selected = completeChild(journal, owner.request, captured);
-    await requests.submit(
-      caller,
-      randomUUID(),
-      { command: 'task_run', goal: 'Focused repair' },
-      'revision',
-    );
+    await focusedRequest(requests, caller, 'Focused repair');
     await journal.withStagingIntegration(async (lease) => {
       await lease.begin();
       assert.equal(await acknowledgment(requests)(owner, selected), undefined);
-      const landing = {
-        target: 'staging',
-        commit: 'landed',
-        parent: 'base',
-        tree: 'tree',
-        issue: '809',
-        review: 'review',
-        policy: 'required',
-      };
+      const landing = stagingLanding;
       journal.record({ gitLandingConfirmed: landing.commit });
       await lease.confirmed(landing);
       assert.equal(
@@ -342,3 +294,35 @@ test(
     journal.record({ retained: 'staging barriers preserve ownership' });
   },
 );
+
+/** Construct the same receipt-bound public backend for initial and resumed attempts. */
+function hosted(owner: Owner) {
+  return hostedProjectCoordination({
+    project: owner.remote, worker: owner.worker, request: owner.request,
+    connectionString: url!, exclusivePublication: true,
+  });
+}
+
+/** Admit focused work through the public receipt service with immutable input. */
+function focusedRequest(requests: WorkflowRequests, caller: { remote: string; principal: string }, goal: string) {
+  return requests.submit(caller, randomUUID(), { command: 'task_run', goal }, 'revision');
+}
+
+const stagingLanding = {
+  target: 'staging', commit: 'landed', parent: 'base', tree: 'tree',
+  issue: '809', review: 'review', policy: 'required',
+};
+
+/** Reject recapture or mutation of the retained round's identity and complete ordered bytes. */
+function assertPinnedRound(coordination: ReturnType<typeof hosted>, owner: Owner, journal: Journal,
+  selected: RefinementYieldBoundary) {
+  const round = coordination.round(
+    owner.remote,
+    () => assert.fail('Must reuse pinned inventory'),
+    `refine:${journal.taskID}:2`,
+  );
+  assert.equal(selected.continuation.inventory.kind, 'captured');
+  assert.ok(selected.continuation.inventory.kind === 'captured');
+  assert.equal(String(round.id), selected.continuation.inventory.identity);
+  assert.equal(round.inventory, JSON.stringify(inventory.goals));
+}
