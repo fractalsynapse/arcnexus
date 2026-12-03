@@ -26,23 +26,8 @@ test(
     f.assignments.set(second.id, { ...original, request: second.id });
     assert.deepEqual(await api.resolveAdmission(f.request(), next), next);
     assert.equal(await api.validateAdmission(f.request(), f.identity), false);
-    const owner = {
-      remote: f.remote,
-      revision: f.revision,
-      request: second.id,
-      worker: 'fixture-owner',
-      runtime: next.runtime,
-    };
-    assert.ok(await f.requests.claim(owner));
-    assert.deepEqual(await api.resolveAdmission(f.request(), next), next);
-    f.assignments.set(second.id, {
-      ...original,
-      request: second.id,
-      image: { ...original.image, base: 'sha256:' + 'd'.repeat(64) },
-    });
-    const forged = { ...next, runtime: { ...next.runtime, base: 'sha256:' + 'd'.repeat(64) } };
-    assert.equal(await api.resolveAdmission(f.request(), forged), undefined);
-    assert.equal(await api.validateAdmission(f.request(), forged), false);
+    await persistedRuntime(f, api, next);
+
   },
 );
 
@@ -62,23 +47,7 @@ test(
       }),
       undefined,
     );
-    const pending = await f.capacity.claim(await f.capacity.issue(f.identity.operator), {
-      name: 'Pending',
-      platform: 'different-runtime',
-    });
-    f.config.projects[0]!.provider = pending.id;
-    assert.equal(
-      await boundary(await f.open()).resolveAdmission(f.request(), {
-        ...f.identity,
-        provider: pending.id,
-      }),
-      undefined,
-    );
-    await f.capacity.decide(f.identity.operator, pending.id, 'admitted');
-    assert.equal(
-      await api.resolveAdmission(f.request(), { ...f.identity, provider: pending.id }),
-      undefined,
-    );
+    await pendingProvider(f, api);
     const other = await f.capacity.claim(await f.capacity.issue(foreign), {
       name: 'Foreign',
       platform: 'foreign-runtime',
@@ -104,20 +73,7 @@ test(
     const f = await admissionFixture(t);
     const api = boundary(f.platform);
     assert.deepEqual(await api.resolveAdmission(f.request(), f.identity), f.identity);
-    execFileSync(
-      'git',
-      [
-        '-c',
-        'user.name=Fixture',
-        '-c',
-        'user.email=fixture@example.invalid',
-        'commit',
-        '--allow-empty',
-        '-m',
-        'Advance selected revision',
-      ],
-      { cwd: f.project.root },
-    );
+    advance(f);
     const selected = await f.platform.context.catalog.refresh(
       f.identity.operator,
       f.identity.project,
@@ -132,3 +88,64 @@ test(
     );
   },
 );
+
+type Fixture = Awaited<ReturnType<typeof admissionFixture>>;
+type Boundary = ReturnType<typeof boundary>;
+
+async function persistedRuntime(f: Fixture, api: Boundary, next: Fixture['identity']) {
+  const original = f.assignments.get(next.receipt)!;
+    const owner = {
+      remote: f.remote,
+      revision: f.revision,
+      request: next.receipt,
+      worker: 'fixture-owner',
+      runtime: next.runtime,
+    };
+    assert.ok(await f.requests.claim(owner));
+    assert.deepEqual(await api.resolveAdmission(f.request(), next), next);
+    f.assignments.set(next.receipt, {
+      ...original,
+      request: next.receipt,
+      image: { ...original.image, base: 'sha256:' + 'd'.repeat(64) },
+    });
+    const forged = { ...next, runtime: { ...next.runtime, base: 'sha256:' + 'd'.repeat(64) } };
+    assert.equal(await api.resolveAdmission(f.request(), forged), undefined);
+    assert.equal(await api.validateAdmission(f.request(), forged), false);
+}
+
+async function pendingProvider(f: Fixture, api: Boundary) {
+    const pending = await f.capacity.claim(await f.capacity.issue(f.identity.operator), {
+      name: 'Pending',
+      platform: 'different-runtime',
+    });
+    f.config.projects[0]!.provider = pending.id;
+    assert.equal(
+      await boundary(await f.open()).resolveAdmission(f.request(), {
+        ...f.identity,
+        provider: pending.id,
+      }),
+      undefined,
+    );
+    await f.capacity.decide(f.identity.operator, pending.id, 'admitted');
+    assert.equal(
+      await api.resolveAdmission(f.request(), { ...f.identity, provider: pending.id }),
+      undefined,
+    );
+}
+
+function advance(f: Fixture) {
+    execFileSync(
+      'git',
+      [
+        '-c',
+        'user.name=Fixture',
+        '-c',
+        'user.email=fixture@example.invalid',
+        'commit',
+        '--allow-empty',
+        '-m',
+        'Advance selected revision',
+      ],
+      { cwd: f.project.root },
+    );
+}
