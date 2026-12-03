@@ -16,7 +16,9 @@ test('the public yield declarations accept retained consumers and reject termina
   const host = ts.createCompilerHost(options);
   const read = host.getSourceFile.bind(host);
   host.getSourceFile = (file, language, onError, fresh) =>
-    file === path ? ts.createSourceFile(file, consumer, language, true) : read(file, language, onError, fresh);
+    file === path
+      ? ts.createSourceFile(file, consumer, language, true)
+      : read(file, language, onError, fresh);
   const program = ts.createProgram([path], options, host);
   const diagnostics = ts.getPreEmitDiagnostics(program);
   assert.deepEqual(
