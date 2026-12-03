@@ -57,11 +57,14 @@ const boundary: RefinementYieldBoundary = {
     total: '3',
     round: '2',
     position: { phase: 'Run', goal: 1 },
-    inventory: { kind: 'captured', identity: 'inventory:2',
+    inventory: {
+      kind: 'captured',
+      identity: 'inventory:2',
       goals: [
-      { id: 'first', priority: 1, body: 'First approved goal' },
-      { id: 'second', priority: 2, body: 'Second approved goal' },
-    ] },
+        { id: 'first', priority: 1, body: 'First approved goal' },
+        { id: 'second', priority: 2, body: 'Second approved goal' },
+      ],
+    },
   },
   reconciliation: ['effects:goal:reconciled'],
 };
@@ -75,8 +78,9 @@ test('the goal fixture preserves pinned ordered inventory and its first unfinish
   assert.deepEqual(result.acknowledgment.boundary, boundary);
   assert.deepEqual(boundary.continuation.position, { phase: 'Run', goal: 1 });
   assert.deepEqual(boundary.continuation.inventory, {
-    kind: 'captured', identity: 'inventory:2',
-      goals: [
+    kind: 'captured',
+    identity: 'inventory:2',
+    goals: [
       { id: 'first', priority: 1, body: 'First approved goal' },
       { id: 'second', priority: 2, body: 'Second approved goal' },
     ],
@@ -87,8 +91,9 @@ test('the goal fixture preserves pinned ordered inventory and its first unfinish
 function rejectInvalidDeclarations(result: RefinementYieldResult) {
   // @ts-expect-error A yield cannot be passed to terminal finish.
   const terminal: TaskOutcome = result;
+  const cancelled = { kind: 'cancelled', reason: 'Stop', evidence: [] } as const;
   // @ts-expect-error An interrupted child cannot acknowledge successful completion.
-  const interrupted: RefinementYieldBoundary['child']['outcome'] = { kind: 'cancelled', reason: 'Stop', evidence: [] };
+  const interrupted: RefinementYieldBoundary['child']['outcome'] = cancelled;
   // @ts-expect-error The first unfinished position cannot be terminal completion.
   const completed: RefinementYieldBoundary['continuation']['position'] = { phase: 'complete' };
   // @ts-expect-error An active child is not a completed phase or goal.
