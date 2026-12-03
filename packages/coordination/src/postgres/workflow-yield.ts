@@ -63,18 +63,15 @@ export class WorkflowYield {
 
   /** Require the exact successful child and no unfinished child or uncertain publication. */
   private async eligible(owner: Owner, boundary: RefinementYieldBoundary) {
-    const { rows } = await this.database.query<{ id: string }>(
-      eligibleBoundary,
-      [
-        owner.remote,
-        owner.request,
-        owner.worker,
-        boundary.invocation,
-        boundary.continuation.total,
-        boundary.child.identity,
-        JSON.stringify(boundary.child.outcome),
-      ],
-    );
+    const { rows } = await this.database.query<{ id: string }>(eligibleBoundary, [
+      owner.remote,
+      owner.request,
+      owner.worker,
+      boundary.invocation,
+      boundary.continuation.total,
+      boundary.child.identity,
+      JSON.stringify(boundary.child.outcome),
+    ]);
     return rows[0]?.id;
   }
 
