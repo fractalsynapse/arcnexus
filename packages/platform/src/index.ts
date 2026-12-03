@@ -33,7 +33,12 @@ import { bindings } from './bindings.js';
 import { connectDatabase, readSecret, type LiveDatabases } from './database.js';
 
 import { AdmissionBinding, type ResolveAssignment } from './admission.js';
-export type { CapacitySelection, CapacityFacts, AssignmentAdmission, ResolveAssignment } from './admission.js';
+export type {
+  CapacitySelection,
+  CapacityFacts,
+  AssignmentAdmission,
+  ResolveAssignment,
+} from './admission.js';
 
 export { connectDatabase, readSecret } from './database.js';
 
