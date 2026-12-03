@@ -7,29 +7,62 @@ Stage: **locked**. See the [registry](../../docs/interface/registry.yaml) for au
 Own one authoritative store per verified repository. Standalone SQLite retains
 one sequential active task and project writer. A project assigned to the hosted
 platform uses PostgreSQL after an explicitly verified cutover. In that store,
-atomically classify and admit a request as either a standalone hosted task or a
-project-exclusive invocation. A hosted task has a unique active logical task
-identity within the project and an exclusive fenced writing lease for its own
-execution. Replaying a receipt is idempotent. A different request for the same
-active logical task or for an incompatible lane is refused without creating a
-request. Plan, Architect, inventory Run and refinement reserve the exclusive
-lane from admission through completion, including approval waits and sequential
-children. Completing a child cannot release the parent reservation. A waiting
-task retains its admission and gate while a Host claim can be released.
+atomically admit independent hosted Plan, Architect, explicit Run, inventory Run
+and refinement invocations with distinct receipts and immutable admitted input
+identities. Each hosted task has a unique active logical task identity within
+the project and an exclusive fenced writing lease for its own execution.
+Replaying a receipt is idempotent. A different request for the same active logical
+task is refused with the active identity without creating a duplicate request.
+An unfinished hosted invocation does not reserve the whole project against
+independent admission. Each execution permits one activation at a time; its
+children remain sequential. Completing a child cannot release a live parent's
+writer or complete its invocation.
+
+Persist hosted eligibility, trusted priority, FIFO ordering among equally eligible
+work, exact pending gates and cooperative-yield state in the existing PostgreSQL
+lifecycle. Trusted production-outage work takes precedence. An operator's scoped
+Plan objective, Architect feedback or draft, or explicit Run goal and their
+required suppliers are focused work. Refine and whole-inventory assessments are
+background work. Eligible focused work and its required suppliers precede
+background work; equally eligible work is FIFO. Approval and prerequisite
+gates make work ineligible until their exact conditions are satisfied. Model labels
+cannot grant priority or authority. Claim eligible work transactionally against
+compatible capacity; lack of a worker retains the admitted receipt and wait reason
+rather than losing the request or retaining an idle worker. Pending approval
+preserves its exact proposal, baseline and cursor and independently releases its
+worker. Expose canonical priority and wait observations from the same retained
+records across restart, without another scheduler or competing state store.
+
+If eligible focused work is ready and compatible capacity is occupied, Refine
+persists and yields at its next completed phase or goal boundary only once
+outstanding effects have been reconciled. Workflow decides that boundary;
+Coordination persists eligibility and the continuation cursor and releases the
+worker. An unfinished phase or goal is not a cooperative-yield boundary.
+Continuation retains the same receipt and pinned inventory. If staging moved,
+revalidate affected pending work and evidence before continuing, preserving
+completed observations and exact approvals that still apply. Yielding neither
+completes the invocation nor creates a new logical task.
 
 Allocate and fence admission, task claims and the staging integration lease in the
 same PostgreSQL authority. Claims and fences are valid across processes and
 containers. Cancellation, recovery, questions, evidence and terminal outcomes name
 the exact execution and receipt. Loss of a fence prevents further effects and the
 replacement first reconciles uncertain upstream effects. Restart recovers only
-the affected execution. Keep the authoritative journal append-only and use
-project and execution scoped cursors for authorized observations. During rollout,
-drain existing hosted writers, preserve their receipts and journals, and activate
-the new admission policy only after all participating Hosts can enforce it.
+the affected execution. Staging integration remains serialized per repository;
+admission and priority confer no publication or production authority. Keep the
+authoritative journal append-only and use project and execution scoped cursors
+for authorized observations. During rollout, drain existing hosted writers,
+preserve their receipts and journals, and activate the new admission policy only
+after all participating Hosts can enforce it.
 
 Hosted cutover requires quiescing the SQLite writer, preserving the source
 store, and verifying the imported project identity, event sequences, approvals,
 artifacts and unfinished positions before enabling PostgreSQL writes.
+Any required admission schema, trigger or index change uses a successor migration
+with a public identity and explicit composition and upgrade requirements for
+db-app. Preserve earlier migration identities and digests. Verify upgrade and
+reopen behavior through the public lifecycle; a schema declaration alone does
+not establish restart safety.
 Read-only journal access creates no store or execution row.
 Persist the plan, position, gate answers, requests, escalation, attribution,
 outcomes and evidence references. A goal id is the digest of its full text.
@@ -71,7 +104,7 @@ records the validated runtime identity and preserves original task evidence.
 | ID | Observation |
 | --- | --- |
 | CO-1 | A fresh project initializes one authoritative backend. Every admitted execution and lease uses the same authoritative store. |
-| CO-2 | A conflicting standalone, project-exclusive or duplicate logical task writer is refused with the active identity. No duplicate or incompatible request is created. |
+| CO-2 | Standalone SQLite refuses a competing project writer with the active identity. PostgreSQL independently admits hosted Plan, Architect, explicit Run, inventory Run and refinement with distinct receipts and immutable admitted input identities, including while Refine is unfinished. Receipt replay is idempotent; a different request for an active logical task is refused without creating a duplicate. Real competing-claim and reopen observations establish one current writer per execution, stale-writer refusal and recovery without sibling interference. |
 | CO-3 | `put` with a stale `expectedVersion` fails and leaves the entity unchanged. |
 | CO-4 | Re-`put` of identical content for the same id is idempotent: one row, one event. |
 | CO-5 | Every status literal in the store's vocabulary is reachable by at least one transition and consumed by at least one reader; an unused literal fails this scenario. |
@@ -88,7 +121,7 @@ records the validated runtime identity and preserves original task evidence.
 | CO-17 | The same goal text always resolves to the same goal id, and a single-character change produces a different id; a 4,000-character goal still resolves to one digest and one plan file. |
 | CO-18 | A hand-edited committed plan is reproduced away by the next render, and a render that disagrees with store state is reported rather than trusted. |
 | CO-20 | An escalation is stored as an `escalation` entity carrying its reason, goal identity, plan revision, open steps and evidence references; it reads as one owner waiting on another, is replayable as a directive input, and resolving it closes the entity without rewriting the goal or its acceptance. |
-| CO-21 | Refinement, phase and task sessions retain the project-exclusive reservation through phase transitions and approval waits. A competing invocation is refused while the reservation exists and a finished child cannot release it. |
+| CO-21 | Hosted eligibility and ordering survive reopen: trusted production-outage work takes precedence. An operator's scoped Plan objective, Architect feedback or draft, or explicit Run goal and their required suppliers are focused work; Refine and whole-inventory assessments are background work. Eligible focused work and its required suppliers precede background work, and equally eligible work is FIFO. Exact approval and prerequisite gates prevent claims and retain canonical wait reasons without retaining workers; model labels grant neither priority nor authority. If eligible focused work is ready and compatible capacity is occupied, Refine persists and yields at its next completed phase or goal boundary only once outstanding effects have been reconciled. Workflow decides the boundary; Coordination persists eligibility and the cursor and releases the worker. An unfinished phase or goal does not permit an extra cooperative yield. Pending approval independently releases its worker while preserving its exact gate. Continuation retains the same receipt and pinned inventory; when staging moved, affected pending work and evidence are revalidated while completed observations and exact approvals that still apply are preserved. Sequential children, one activation per execution and all execution and staging fences remain enforced. |
 | CO-22 | Restart during a phase, approval pause or goal restores its exact logical identity, proposal and first unfinished position. Completed phases and goals are not repeated, and the next fresh round captures the new inventory. |
 | CO-23 | Approval names the exact baseline and content. Missing, unknown or mismatched approval cannot advance the cursor. A safe runtime change records its identity and reconciles uncertain effects before continuation. |
 | CO-24 | A subscriber receives persisted observations in order while work is running. Restart preserves the observed prefix, model transition, correlations and complete artifact references without a competing log store. |
