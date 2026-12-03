@@ -6,6 +6,20 @@ import { admittedProvider } from '../../capacity/src/index.js';
 import type { WorkflowRequests } from '../../coordination/src/index.js';
 import type { bindings } from './bindings.js';
 
+/** Trusted project/provider selection for discovery before worker assignment. */
+export interface CapacitySelection {
+  operator: string;
+  provider: string;
+  project: string;
+  remote: string;
+}
+
+export interface CapacityFacts extends CapacitySelection {
+  revision: string;
+  hosted: true;
+  admitted: true;
+}
+
 /** Attributable observation only; this identity grants no execution authority. */
 export interface AssignmentAdmission {
   operator: string;
@@ -35,6 +49,24 @@ export class AdmissionBinding {
 
   /** Return only public identity after checking the exact live assignment and receipt pin. */
   async resolve(request: Request, selection: AssignmentAdmission) {
+    const capacity = await this.resolveCapacity(request, selection);
+    if (!capacity) return;
+    if (!(await this.matchesAssignment(selection))) return;
+    const { source } = (await this.configuration.capture(capacity.remote, selection.revision)) ?? {};
+    if (source?.revision !== selection.revision) return;
+    return {
+      operator: selection.operator,
+      provider: capacity.provider,
+      project: capacity.project,
+      remote: capacity.remote,
+      receipt: selection.receipt,
+      revision: source.revision,
+      runtime: { image: selection.runtime.image, base: selection.runtime.base },
+    };
+  }
+
+  /** Observe configured admitted capacity without claiming work or inferring runtime availability. */
+  async resolveCapacity(request: Request, selection: CapacitySelection): Promise<CapacityFacts | undefined> {
     if (!this.accepts(request) || selection.operator !== this.configuration.operator) return;
     const project = await this.catalog.resolve(selection.operator, selection.project);
     if (!project || project.remote !== selection.remote) return;
@@ -42,17 +74,16 @@ export class AdmissionBinding {
     const provider = this.configuration.provider(project.remote);
     if (provider !== selection.provider) return;
     if (!(await admittedProvider(this.database, selection.operator, provider))) return;
-    if (!(await this.matchesAssignment(selection))) return;
-    const { source } = (await this.configuration.capture(project.remote, selection.revision)) ?? {};
-    if (source?.revision !== selection.revision) return;
+    const capture = await this.configuration.capture(project.remote, project.revision);
+    if (capture?.source.revision !== project.revision) return;
     return {
       operator: selection.operator,
       provider,
       project: project.id,
       remote: project.remote,
-      receipt: selection.receipt,
-      revision: source.revision,
-      runtime: { image: selection.runtime.image, base: selection.runtime.base },
+      revision: project.revision,
+      hosted: true,
+      admitted: true,
     };
   }
 
