@@ -6,7 +6,9 @@ import { admissionFixture, boundary, type Observation } from '../fixtures/admiss
 
 export const suite = { owner: 'platform', level: 'integration', tags: ['postgresql'] } as const;
 
-test('trusted exact admission rejects substituted and stale authority', { skip: !connectionString },
+test(
+  'trusted exact admission rejects substituted and stale authority',
+  { skip: !connectionString },
   async (t) => {
     const f = await admissionFixture(t);
     const api = boundary(f.platform);
@@ -25,7 +27,8 @@ test('trusted exact admission rejects substituted and stale authority', { skip: 
     assert.equal(await api.validateAdmission(f.request(), f.identity), false);
     assert.equal(await api.resolveAdmission(f.request(), f.identity), undefined);
     assert.deepEqual(await f.requests.read(f.caller, f.identity.receipt), before);
-  });
+  },
+);
 
 type Fixture = Awaited<ReturnType<typeof admissionFixture>>;
 type Boundary = ReturnType<typeof boundary>;
@@ -33,8 +36,10 @@ type Boundary = ReturnType<typeof boundary>;
 async function substitutions(f: Fixture, api: Boundary) {
   const original = f.identity;
   const variants: Observation[] = [
-    { ...original, operator: randomUUID() }, { ...original, project: randomUUID() },
-    { ...original, provider: randomUUID() }, { ...original, receipt: randomUUID() },
+    { ...original, operator: randomUUID() },
+    { ...original, project: randomUUID() },
+    { ...original, provider: randomUUID() },
+    { ...original, receipt: randomUUID() },
     { ...original, remote: 'https://github.com/example/unbound.git' },
     { ...original, revision: 'f'.repeat(40) },
     { ...original, runtime: { ...original.runtime, image: 'sha256:' + 'c'.repeat(64) } },
