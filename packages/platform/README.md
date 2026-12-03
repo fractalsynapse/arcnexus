@@ -39,8 +39,10 @@ read nor assignment discovery grants execution ownership.
 
 The `809-platform-capacity-binding-public` contribution must expose a public
 binding for Launcher's compatibility and occupancy producer before the later
-Platform dispatcher contribution. This is implementation intent: the current
-public entry does not yet expose this binding. It must compose
+Platform dispatcher contribution. The public entry now exposes `resolveAdmission(request, selection)` and
+`validateAdmission(request, observation)`. Supply the trusted, re-readable
+`assignment` resolver to `openPlatform`; without it admission is unavailable.
+The binding composes
 [Capacity's admission declaration](../capacity/README.md#reusable-admission-declaration)
 with the existing operator, verified project and assigned provider, reusing the
 existing provider pool and repository bindings. It must be usable without
