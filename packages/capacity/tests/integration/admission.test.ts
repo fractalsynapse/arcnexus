@@ -25,7 +25,6 @@ async function fixture(t: TestContext) {
   await context.use(databaseSetupPlugin(database));
   await context.databaseSetup.migrate();
   await database.query('BEGIN');
-  t.after(() => database.query('ROLLBACK'));
   await context.use(capacityPlugin(database));
   return { database, service: context.capacity, operator: randomUUID() };
 }
