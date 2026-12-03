@@ -101,8 +101,11 @@ async function running(t: Parameters<typeof fixture>[0]) {
   assert.ok(journal instanceof Journal);
   await requests.bind(owner, id, journal.taskID);
   t.after(() => journal.close());
-  const round = coordination.round(state.project, () => JSON.stringify(inventory.goals),
-    `refine:${journal.taskID}:2`);
+  const round = coordination.round(
+    state.project,
+    () => JSON.stringify(inventory.goals),
+    `refine:${journal.taskID}:2`,
+  );
   const captured = { ...inventory, identity: String(round.id) };
   return { ...state, requests, caller, owner, journal, coordination, captured, round };
 }
@@ -213,8 +216,11 @@ test('foreign or unreconciled boundaries do not release a writer', databaseOptio
 
 /** Reclaim the same receipt and inspect canonical history and inventory on the new attempt. */
 async function resumeYield(
-  t: Parameters<typeof fixture>[0], requests: WorkflowRequests, owner: Owner,
-  selected: RefinementYieldBoundary, accepted: RefinementYieldAcknowledgment,
+  t: Parameters<typeof fixture>[0],
+  requests: WorkflowRequests,
+  owner: Owner,
+  selected: RefinementYieldBoundary,
+  accepted: RefinementYieldAcknowledgment,
 ) {
   const next = { ...owner, worker: randomUUID() };
   const claim = await requests.claim({ ...next, revision: 'revision' });
@@ -222,18 +228,27 @@ async function resumeYield(
   assert.equal(claim.execution, selected.invocation);
   assert.deepEqual(claim.request, { command: 'refine', rounds: '3' });
   const coordination = hostedProjectCoordination({
-    project: owner.remote, worker: next.worker, request: owner.request,
-    connectionString: url!, exclusivePublication: true,
+    project: owner.remote,
+    worker: next.worker,
+    request: owner.request,
+    connectionString: url!,
+    exclusivePublication: true,
   });
   const journal = coordination.admit(owner.remote, 'Continuous refinement', true, 'refine', true);
   assert.ok(journal instanceof Journal);
   t.after(() => journal.close());
   assert.equal(journal.taskID, selected.invocation);
   assert.ok(journal.retained);
-  assert.ok(journal.retained.events.some(event =>
-    JSON.stringify(event) === JSON.stringify({ yield: accepted })));
-  const round = coordination.round(owner.remote, () => assert.fail('Must reuse pinned inventory'),
-    `refine:${journal.taskID}:2`);
+  assert.ok(
+    journal.retained.events.some(
+      (event) => JSON.stringify(event) === JSON.stringify({ yield: accepted }),
+    ),
+  );
+  const round = coordination.round(
+    owner.remote,
+    () => assert.fail('Must reuse pinned inventory'),
+    `refine:${journal.taskID}:2`,
+  );
   assert.equal(String(round.id), selected.continuation.inventory.identity);
   assert.equal(round.inventory, JSON.stringify(inventory.goals));
   assert.deepEqual(await acknowledgment(requests)(owner, selected), accepted);
