@@ -201,6 +201,8 @@
 
 ### Fixed
 
+- Keep unresolved hosted activity escalations on an answerable question at the current work position (#818).
+
 - Recognize committed source changes inside approved implementation directories when verifying Architect prerequisites (#814).
 
 - Return failed required checks for repair before the next activity or independent review, and hold delivery when required evidence is unavailable (#780).
