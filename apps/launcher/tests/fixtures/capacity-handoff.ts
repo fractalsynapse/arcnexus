@@ -14,6 +14,29 @@ export const identity: AssignmentAdmission = {
   runtime: { image: assignment.image.approvedImage, base: assignment.image.base },
 };
 
+export const boundary: import('../../../../packages/workflow/src/index.js').RefinementYieldBoundary =
+  {
+    invocation: 'refine-invocation-a',
+    admission: 'admission-a',
+    completed: { kind: 'phase', round: '1', phase: 'Plan' },
+    child: {
+      identity: 'completed-plan-child',
+      outcome: {
+        kind: 'planned',
+        commit: assignment.revision,
+        summary: 'Plan retained',
+        evidence: ['plan-report'],
+      },
+    },
+    continuation: {
+      total: '2',
+      round: '1',
+      position: { phase: 'Architect' },
+      inventory: { kind: 'captured', identity: 'inventory-a', goals: [] },
+    },
+    reconciliation: ['child-effects-reconciled'],
+  };
+
 export interface Occupant {
   id: string;
   identity: AssignmentAdmission;
