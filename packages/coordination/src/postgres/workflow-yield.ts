@@ -83,8 +83,15 @@ export class WorkflowYield {
            WHERE ready.project=r.project AND ready.state='queued' AND NOT ready.cancellation
              AND ready.gate IS NULL AND ready.request->>'command'='task_run'
              AND jsonb_typeof(ready.request->'goal')='string')`,
-      [owner.remote, owner.request, owner.worker, boundary.invocation,
-        boundary.continuation.total, boundary.child.identity, JSON.stringify(boundary.child.outcome)],
+      [
+        owner.remote,
+        owner.request,
+        owner.worker,
+        boundary.invocation,
+        boundary.continuation.total,
+        boundary.child.identity,
+        JSON.stringify(boundary.child.outcome),
+      ],
     );
     return rows[0]?.id;
   }
