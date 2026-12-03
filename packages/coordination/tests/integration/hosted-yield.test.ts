@@ -342,3 +342,20 @@ function assertPinnedRound(
   assert.equal(String(round.id), selected.continuation.inventory.identity);
   assert.equal(round.inventory, JSON.stringify(inventory.goals));
 }
+
+test('altered pinned inventory and cursor cannot authorize release', databaseOptions, async t => {
+  const { requests, caller, owner, journal, captured } = await running(t);
+  const selected = completeChild(journal, owner.request, captured);
+  await focusedRequest(requests, caller, 'Validate continuation');
+  const original = selected.continuation;
+  const invalid = [
+    { ...original, position: { phase: 'Run' as const, goal: 0 } },
+    { ...original, inventory: { ...captured, identity: 'foreign-round' } },
+    { ...original, inventory: { ...captured, goals: [...captured.goals].reverse() } },
+  ];
+  for (const continuation of invalid) {
+    assert.equal(await acknowledgment(requests)(owner, { ...selected, continuation }), undefined);
+    journal.record({ refused: continuation });
+  }
+  assert.equal((await requests.read(caller, owner.request)).state, 'running');
+});
