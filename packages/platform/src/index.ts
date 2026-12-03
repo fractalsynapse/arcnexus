@@ -12,7 +12,7 @@ import { workflowPlugin } from '../../workflow/src/index.js';
 import { timingSafeEqual } from 'node:crypto';
 import { Context } from 'cordis';
 import type { Client } from 'pg';
-import { admittedProvider } from '../../capacity/src/index.js';
+import { Capacity, admittedProvider } from '../../capacity/src/index.js';
 import { catalogDataPlugin, catalogPlugin } from '../../catalog/src/index.js';
 import {
   WorkflowRequests,
@@ -32,6 +32,9 @@ import { projectSettingsPlugin } from './project-settings.js';
 import { bindings } from './bindings.js';
 import { connectDatabase, readSecret, type LiveDatabases } from './database.js';
 
+import { AdmissionBinding, type ResolveAssignment } from './admission.js';
+export type { AssignmentAdmission, ResolveAssignment } from './admission.js';
+
 export { connectDatabase, readSecret } from './database.js';
 
 interface PlatformOptions {
@@ -39,6 +42,7 @@ interface PlatformOptions {
   live?: LiveDatabases;
   file: string;
   token: string;
+  assignment?: ResolveAssignment;
 }
 
 function authenticateToken(token: string) {
@@ -233,8 +237,14 @@ export async function openPlatform(options: PlatformOptions) {
     if (!remote) throw new Error('Project unavailable');
     return requests.watchReceipts(remote, signal, selection?.receipt);
   };
+  const admission = new AdmissionBinding(
+    context.catalog, requests, new Capacity(options.live?.control ?? options.database),
+    configuration, accepts, options.assignment,
+  );
   return {
     context,
+    resolveAdmission: admission.resolve.bind(admission),
+    validateAdmission: admission.validate.bind(admission),
     hostAssignments: hostAssignments(context.catalog, requests, configuration),
     followTimeline: postgresTimelineChanges(notifications, journalProject),
     followCommands,
