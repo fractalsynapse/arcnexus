@@ -70,3 +70,32 @@ async function verifyRetained(
     await reopened.end();
   }
 }
+
+test('focused receipts precede background work and retain FIFO after reconnect', { skip: !url }, async (t) => {
+  const { directory, database, project, setup, sqlite } = await fixture(t);
+  initialize(sqlite, project);
+  await setup.cutover(directory, project);
+  const caller = { remote: project, principal: 'operator' };
+  const requests = new WorkflowRequests(database);
+  const inputs = [
+    { command: 'refine', rounds: '2' },
+    { command: 'task_run' },
+    { command: 'task_plan', objective: 'First focused objective' },
+    { command: 'task_run', goal: 'Second focused objective' },
+  ];
+  const receipts = [];
+  for (const input of inputs) {
+    receipts.push(await requests.submit(caller, randomUUID(), input, 'revision'));
+  }
+  const peer = await connect();
+  t.after(() => peer.end());
+  const reopened = new WorkflowRequests(peer);
+  assert.deepEqual(
+    (await reopened.loadAssignments(project)).map(({ id }) => id),
+    [receipts[2]!.id, receipts[3]!.id, receipts[0]!.id, receipts[1]!.id],
+    'Canonical launch order must prioritize focused inputs, then FIFO within each class',
+  );
+  for (const [index, receipt] of receipts.entries()) {
+    assert.deepEqual((await reopened.read(caller, receipt.id)).request, inputs[index]);
+  }
+});
