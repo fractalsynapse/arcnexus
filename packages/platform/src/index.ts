@@ -244,15 +244,7 @@ export async function openPlatform(options: PlatformOptions) {
     validateAdmission: admission.validate.bind(admission),
     hostAssignments: hostAssignments(context.catalog, requests, configuration),
     ...platformSubscriptions(context, requests, notifications),
-    async authenticate(request: Request, project: string) {
-      if (!accepts(request)) return undefined;
-      const principal = configuration.operator;
-      if (
-        project === 'platform' ||
-        (isProjectID(project) && (await context.catalog.resolve(principal, project)))
-      )
-        return { principal, project };
-    },
+    authenticate: platformAuthentication(context, configuration.operator, accepts),
   };
 }
 
@@ -266,6 +258,19 @@ function platformSubscriptions(context: Context, requests: WorkflowRequests, dat
     return requests.watchReceipts(remote, signal, selection?.receipt);
   };
   return { followCommands, followTimeline: postgresTimelineChanges(database, journalProject) };
+}
+
+function platformAuthentication(
+  context: Context,
+  principal: string,
+  accepts: (request: Request) => boolean,
+) {
+  return async (request: Request, project: string) => {
+    if (!accepts(request)) return undefined;
+    if (project === 'platform' ||
+      (isProjectID(project) && await context.catalog.resolve(principal, project)))
+      return { principal, project };
+  };
 }
 
 function isProjectID(project: string) {
