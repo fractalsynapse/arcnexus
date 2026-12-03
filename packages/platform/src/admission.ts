@@ -60,16 +60,24 @@ export class AdmissionBinding {
   /** Compare trusted runtime configuration and persisted state without claiming the receipt. */
   private async matchesAssignment(selection: AssignmentAdmission) {
     const assignment = await this.assignment?.(selection);
-    if (!assignment || assignment.project !== selection.project ||
-      assignment.remote !== selection.remote || assignment.request !== selection.receipt ||
-      assignment.revision !== selection.revision) return false;
+    if (
+      !assignment ||
+      assignment.project !== selection.project ||
+      assignment.remote !== selection.remote ||
+      assignment.request !== selection.receipt ||
+      assignment.revision !== selection.revision
+    )
+      return false;
     const runtime = { image: assignment.image.approvedImage, base: assignment.image.base };
     if (!sameRuntime(runtime, selection.runtime)) return false;
     const caller = { remote: selection.remote, principal: selection.operator };
     const receipt = (await this.requests.list(caller)).find(({ id }) => id === selection.receipt);
-    return Boolean(receipt && ['queued', 'running'].includes(receipt.state) &&
+    return Boolean(
+      receipt &&
+      ['queued', 'running'].includes(receipt.state) &&
       receipt.revision === selection.revision &&
-      (!receipt.runtime || sameRuntime(receipt.runtime, runtime)));
+      (!receipt.runtime || sameRuntime(receipt.runtime, runtime)),
+    );
   }
 }
 
