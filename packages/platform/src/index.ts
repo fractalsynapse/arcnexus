@@ -256,7 +256,6 @@ export async function openPlatform(options: PlatformOptions) {
   };
 }
 
-
 /** Bind receipt and journal subscriptions to the same verified Catalog project. */
 function platformSubscriptions(context: Context, requests: WorkflowRequests, database: Client) {
   const journalProject = async (scope: DataScope) =>
