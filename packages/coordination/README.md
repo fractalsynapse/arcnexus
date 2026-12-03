@@ -5,7 +5,134 @@ following intent supports #615 before behavior changes; it does not establish
 implementation or live qualification. Workflow owns sequencing through its
 [refinement lifecycle](../workflow/contract.md).
 
-## Writer and child sessions — CO-21
+## Hosted admission and recovery intent — #809
+
+This section guides Coordination implementers and consumers of the hosted store.
+It records the accepted CO-2/CO-21 target before implementation; it does not
+claim current PostgreSQL, assembled Workflow or live delivery evidence.
+The SQLite descriptions below continue to describe the standalone lane.
+
+### Authority and current boundary
+
+The [locked contract](contract.md) is canonical. The current documentation
+activation follows exact proposal
+`cf2b2b96be3be859202b821b2937398def31bbc2635038a587d1e6887c549901`,
+approved against `3e1175cac820a038381525fac6dc130135951145`. Its protected
+contract SHA-256 is
+`06cb81fc85653bebf18e6a96c207da4122905cc0fd1d8e805bf424676622e1c3`.
+That decision restores the reviewed #817 intent under the current receipt;
+historical proposals, red observations and approvals retain their original
+candidate and authority. A matching contract is not implementation evidence.
+
+The [current admission migration](src/postgres/parallel-schema.ts) distinguishes
+explicit goals through `logical_task`, using their full-goal digest, but still
+reserves guide workflows project-wide. Its `reserve_workflow_lane` trigger can
+therefore reject a scoped Plan while Refine is unfinished.
+[WorkflowRequests](src/postgres/workflow-requests.ts) currently orders claims by
+`ordinal`; this alone does not establish trusted eligibility or priority.
+Testing must retain the meaningful historical admission red and repair invalid
+fixtures without changing the required behavior.
+
+### Canonical records and responsible callers
+
+| Record | Writer and meaning |
+| --- | --- |
+| `workflow_requests` | Commands' authorized submission calls `WorkflowRequests.submit`. The receipt retains project, principal, request, revision, runtime pin, execution, ordinal, version and exact gate/answer state. Admission must retain independent valid requests even without an available worker. |
+| `runs` | Host-backed `Coordination.admit` and `Journal.child` retain logical `task_id`, goal digest, attempt ID, parent, receipt and writer lease. One execution has one active root writer; its children remain sequential on the shared connection. |
+| `events` | Host consumers call `Journal.record` and `finish` for append-only observations and singular terminal outcomes. Workflow owns phase and goal advancement; a receipt projection cannot replace those observations. |
+| `rounds` | `Coordination.round` pins inventory in its namespace; `completeRound` closes it after successful goal work. Resume consumes that exact inventory rather than recapturing current goal files. |
+| `pending_staging` and staging integration records | The existing fenced publication boundary retains uncertain effects and landed-staging barriers. Independent admission does not remove publication protection. |
+
+The [public entry](src/index.ts) owns the operation names.
+`WorkflowRequests.claim`, `bind`, `settle`, `answer` and `recover` connect
+the hosted worker lifecycle to retained execution. Reads through `read`,
+`list`, `readExecution` and journal timelines must expose canonical state
+without creating another scheduler or mutable priority projection.
+
+### Intended admission, ordering and waits
+
+Extend the existing receipt lifecycle to independent hosted Plan, Architect,
+explicit Run, inventory Run and Refine. Preserve immutable admitted inputs,
+idempotent exact receipt replay and refusal of a different request for the same
+active logical task. Existing explicit Run identity remains the full-goal digest;
+do not mistake an attempt ID or filesystem path for an admission identity.
+
+Persist eligibility and attributable priority with the receipt in the existing
+store. Trusted outage work precedes focused work; scoped Plan objectives,
+Architect feedback or drafts, explicit goals and their validated required
+suppliers precede Refine and inventory assessments. Equally eligible work is
+FIFO. Model labels cannot establish priority. Approval and prerequisite gates
+prevent claims until their exact conditions hold. Capacity unavailability retains
+the same receipt with an observable wait reason.
+
+Consume supplied provider facts through the existing public boundaries.
+[Platform's public admission](../platform/src/index.ts) exposes
+`resolveCapacity` and assignment validation; configured admitted capacity alone
+does not assert a free compatible worker or runtime availability.
+Use the existing launcher pool's compatible occupancy observations rather than
+inventing another pool or inferring priority from discovery order. Revalidate
+facts for transactional claim and yield decisions; an earlier successful
+observation grants no execution authority.
+
+### Durable yield and crash boundaries
+
+Workflow supplies the successful completed phase or goal and reconciled next
+position through its public `RefinementYieldBoundary` and
+`TaskSession.acknowledgeYield`
+[declarations](../workflow/src/index.ts). Coordination's intended persistence
+must validate that boundary against retained children, rounds and pinned inventory,
+then durably acknowledge it, deactivate the writer attempt and requeue the same
+receipt atomically. Return `RefinementYieldAcknowledgment` only after commit.
+Do not record invocation terminal completion. Refuse unfinished children,
+unreconciled effects and unresolved staging barriers. Focused work must actually
+be eligible and compatible capacity occupied for cooperative yield; an approval
+wait releases its worker independently of that condition.
+
+Retain the exact proposal before asking, and the complete answer before resuming.
+`settle` already retains a gate while clearing the worker; `answer` addresses
+the exact caller, receipt and gate. Neither process exit nor elapsed time approves
+a proposal. A new worker restores that same gate and cursor without touching a
+sibling receipt.
+
+A checked edit is acknowledged only after Execution secures its checkpoint.
+Child success committed before parent advancement is discovered through
+`childEvents` or `childTimeline`, including prior attempts and nested goals.
+After yield or worker loss, reclaim only the addressed receipt with a fresh fence;
+stale writers must fail before further effects. Use `recover` and
+`reconcileHosted` with actual stopped-worker confirmation, not lease age.
+[Execution](../execution/contract.md) reconciles workspaces and uncertain remote
+effects before replay. Preserve issue, branch, PR, complete answers, checkpoint
+and original activity identities; old failed or held attempts remain historical.
+
+Resume inspects the retained invocation and inventory before advancing. When
+staging has moved, Workflow and Execution revalidate affected pending work and
+evidence under the current accepted model, preserving original acceptance,
+historical authority and still-applicable exact approvals. Priority grants no
+staging publication or production authority.
+
+### Migration and evidence obligations
+
+Any changed trigger, index or admission schema requires an exported successor
+migration and a db-app composition/upgrade handoff. Preserve existing migration
+IDs and digests. Drain and reconcile hosted writers before policy activation;
+all participating Hosts must enforce the new fences. Cutover preserves SQLite
+and verifies imported identities, event order, approvals, artifacts and unfinished
+positions before PostgreSQL writes. Fresh-schema declarations do not prove upgrade
+or reopen safety.
+
+The Coordination regression must first distinguish the defect by admitting a
+distinct queued scoped Plan receipt while Refine remains unfinished. Subsequent
+real PostgreSQL observations must cover durable ordering and waits across reopen,
+competing exact claims, stale writers, worker loss, isolated answers and
+cancellation, real retained rounds and pinned inventories, acknowledgment/reclaim
+and resumed invocation inspection, nested child recovery and staging barriers.
+Standalone SQLite regressions preserve project writer exclusion and sequential
+children. Contract-shaped Workflow fixtures establish this owned persistence
+seam; active production Refine, browser behavior, migration composition,
+independent review, CI, deployment and live MCP observations remain separate
+assembled evidence. Skipped database assertions establish none of those claims.
+
+## Standalone writer and child sessions — CO-21
 
 Use the existing SQLite runs, events and rounds for one verified project.
 Foreground refinement retains the project writer across sequential Plan,
