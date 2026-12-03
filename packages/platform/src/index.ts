@@ -267,8 +267,10 @@ function platformAuthentication(
 ) {
   return async (request: Request, project: string) => {
     if (!accepts(request)) return undefined;
-    if (project === 'platform' ||
-      (isProjectID(project) && await context.catalog.resolve(principal, project)))
+    if (
+      project === 'platform' ||
+      (isProjectID(project) && (await context.catalog.resolve(principal, project)))
+    )
       return { principal, project };
   };
 }
