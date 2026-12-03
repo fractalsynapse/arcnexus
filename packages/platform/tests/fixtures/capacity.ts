@@ -15,7 +15,10 @@ export interface CapacityFacts extends CapacitySelection {
 }
 
 interface CapacityBoundary {
-  resolveCapacity(request: Request, selection: CapacitySelection): Promise<CapacityFacts | undefined>;
+  resolveCapacity(
+    request: Request,
+    selection: CapacitySelection,
+  ): Promise<CapacityFacts | undefined>;
 }
 
 /** Assert public installation before exercising the future discovery operation. */
