@@ -14,6 +14,12 @@ export interface CapacityProvider {
   state: CapacityState;
 }
 
+/** Durable admission identity; presence and execution authority are separate. */
+export interface ProviderAdmission {
+  operator: string;
+  provider: string;
+}
+
 export interface ProviderInfo {
   name: string;
   platform: string;
@@ -92,6 +98,18 @@ export class Capacity {
       [id, textDigest(token)],
     );
     return rows[0];
+  }
+
+  /** Resolve attributable admission from persisted state without exposing credentials. */
+  async resolveAdmission(operator: string, provider: string): Promise<ProviderAdmission | undefined> {
+    return (await admittedProvider(this.database, operator, provider))
+      ? { operator, provider }
+      : undefined;
+  }
+
+  /** Recheck retained identity; revocation invalidates facts while disconnect does not. */
+  async validateAdmission(admission: ProviderAdmission): Promise<boolean> {
+    return admittedProvider(this.database, admission.operator, admission.provider);
   }
 
   /** Maintain one active connection for an admitted credential. */
