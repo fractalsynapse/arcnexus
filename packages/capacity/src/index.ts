@@ -101,7 +101,10 @@ export class Capacity {
   }
 
   /** Resolve attributable admission from persisted state without exposing credentials. */
-  async resolveAdmission(operator: string, provider: string): Promise<ProviderAdmission | undefined> {
+  async resolveAdmission(
+    operator: string,
+    provider: string,
+  ): Promise<ProviderAdmission | undefined> {
     return (await admittedProvider(this.database, operator, provider))
       ? { operator, provider }
       : undefined;
