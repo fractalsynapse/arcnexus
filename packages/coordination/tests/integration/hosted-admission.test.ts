@@ -24,8 +24,11 @@ test('focused hosted work is admitted while Refine remains unfinished across reo
   t.after(() => peer.end());
   const reopened = new WorkflowRequests(peer);
   assert.deepEqual((await reopened.read(caller, id)).request, input);
-  assert.equal(await reopened.acceptsIndependentTask(caller), true,
-    'Unfinished hosted Refine must not reserve the project against focused work');
+  assert.equal(
+    await reopened.acceptsIndependentTask(caller),
+    true,
+    'Unfinished hosted Refine must not reserve the project against focused work',
+  );
   const focused = randomUUID();
   const goal = { command: 'task_run', goal: 'Repair the scoped browser receipt defect' };
   assert.equal((await reopened.submit(caller, focused, goal, 'revision')).id, focused);
