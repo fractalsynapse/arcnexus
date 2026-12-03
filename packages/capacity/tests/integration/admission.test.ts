@@ -9,6 +9,8 @@ import { textDigest } from '../../../foundation/src/index.js';
 
 export const suite = { owner: 'capacity', level: 'integration', tags: ['postgresql'] } as const;
 
+const persistence = { skip: !process.env.ARC_TEST_DATABASE_URL };
+
 async function fixture(t: TestContext) {
   const connectionString = process.env.ARC_TEST_DATABASE_URL;
   assert.ok(connectionString, 'An isolated ARC_TEST_DATABASE_URL is required');
@@ -29,7 +31,7 @@ async function fixture(t: TestContext) {
   return { database, service: context.capacity, operator: randomUUID() };
 }
 
-test('durable admission rejects pending, foreign and unknown identities', async (t) => {
+test('durable admission rejects pending, foreign and unknown identities', persistence, async (t) => {
   const { database, service, operator } = await fixture(t);
   const identity = await service.claim(await service.issue(operator), {
     name: 'Pending fixture',
@@ -46,7 +48,7 @@ test('durable admission rejects pending, foreign and unknown identities', async 
   assert.equal(await admittedProvider(database, operator, randomUUID()), false);
 });
 
-test('disconnect preserves admission and revocation refuses later use', async (t) => {
+test('disconnect preserves admission and revocation refuses later use', persistence, async (t) => {
   const { database, service, operator } = await fixture(t);
   const identity = await service.claim(await service.issue(operator), {
     name: 'Presence fixture',
@@ -70,7 +72,7 @@ test('disconnect preserves admission and revocation refuses later use', async (t
   assert.equal((await service.list(operator))[0]?.state, 'revoked');
 });
 
-test('enrollment stores digests and reuse leaves the original identity intact', async (t) => {
+test('enrollment stores digests and reuse leaves the original identity intact', persistence, async (t) => {
   const { database, service, operator } = await fixture(t);
   const code = await service.issue(operator);
   const issued = await database.query(
