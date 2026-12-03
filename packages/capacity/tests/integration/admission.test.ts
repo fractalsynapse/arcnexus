@@ -5,7 +5,8 @@ import { Context } from 'cordis';
 import { databaseSetupPlugin } from '../../../../apps/db/src/index.js';
 import { connect, url } from '../../../../apps/db/tests/fixtures/hosted-coordination.js';
 import { textDigest } from '../../../foundation/src/index.js';
-import { admissionService, type AdmissionService } from '../fixtures/admission.js';
+import type { Capacity } from '../../src/index.js';
+import { admissionService } from '../fixtures/admission.js';
 
 export const suite = { owner: 'capacity', level: 'integration', tags: ['postgresql'] } as const;
 
@@ -36,10 +37,10 @@ test(
 );
 
 async function enroll(
-  service: AdmissionService,
+  service: Capacity,
   database: Awaited<ReturnType<typeof connect>>,
   operator: string,
-  peer: AdmissionService,
+  peer: Capacity,
 ) {
   const code = await service.issue(operator);
   const stored = await database.query(
@@ -67,7 +68,7 @@ async function enroll(
 }
 
 async function pending(
-  service: AdmissionService,
+  service: Capacity,
   operator: string,
   foreign: string,
   identity: { id: string; token: string },
@@ -95,7 +96,7 @@ async function pending(
 }
 
 async function admitted(
-  service: AdmissionService,
+  service: Capacity,
   operator: string,
   foreign: string,
   identity: { id: string; token: string },
@@ -119,8 +120,8 @@ async function admitted(
 }
 
 async function invalidated(
-  original: AdmissionService,
-  reopened: AdmissionService,
+  original: Capacity,
+  reopened: Capacity,
   operator: string,
   identity: { id: string; token: string },
 ) {
