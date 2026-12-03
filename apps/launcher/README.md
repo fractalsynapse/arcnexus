@@ -34,6 +34,125 @@ assignment field `"stagingPublisher":{"url":"http://api/internal/staging-publish
 The private transport token is mounted read-only. The staging publisher retains
 its GitHub credentials on its own side of that connection.
 
+### Trusted compatible-capacity handoff
+
+**Implementation intent for #809; the public handoff is not yet available.**
+This reference is for Coordination's claim and safe-boundary yield consumers
+and the trusted Launcher, Platform and Host compositions that connect them.
+It records the intended producer boundary before testing and implementation.
+The [retained research](../../.arc/research/coordination/bd36c72075e799182194f93efe9201a5a3b7a031bb59211bff355e8fb184c7b4.md)
+identifies the missing runtime observation separately from the completed
+configuration-admission and Workflow declaration suppliers. Reuse those
+suppliers unchanged.
+
+Today, the [public Launcher entry](src/index.ts) exports `startHost` and
+`HostAssignment`, but no live compatibility/occupancy handoff.
+[Platform admission](../../packages/platform/src/admission.ts) binds the
+operator, provider, project, canonical remote, receipt, admitted revision and
+runtime `{ image, base }`. Its validation does not reserve a worker or inspect
+Docker. Its current Catalog revision must not replace a receipt's immutable
+admitted revision. [ReceiptHosts](src/receipt-hosts.ts) schedules the existing
+provider pool under [provider dispatch](src/provider-dispatch.ts).
+The [runtime adapter](src/host-runtime.ts) observes running and unsettled
+containers; project-matching availability alone does not verify the image.
+Launch subsequently verifies the approved image, confinement policy and retained
+assignment identity. Neither enrollment nor an admitted provider nor a merely
+running container establishes compatible capacity.
+
+#### Public consumer and provenance
+
+Expose the handoff through Launcher's Cordis service and public entry.
+Consumers must not import the internal pool, dispatch or Docker helpers.
+Trusted composition supplies authenticated connection identity, Platform
+admission revalidation and the existing runtime adapter. A command's copied
+facts object, trust label or claimed occupancy cannot establish provenance.
+Do not expose credentials, local account state or credential paths in the
+observation.
+
+Each usable observation identifies the authenticated operator and provider,
+verified project and canonical remote, exact target receipt, immutable admitted
+revision, approved runtime image/base and the current connection/assignment
+identity. Runtime evidence must correspond to that assignment and actual
+approved runtime. Reject substituted provider, project, remote, receipt,
+revision, image or base before invoking a decision consumer.
+
+The public result distinguishes these observable states:
+
+| State | Meaning for a consumer |
+| --- | --- |
+| Unavailable | Admission, connection, assignment or runtime cannot be established, or the existing pool cannot serve this exact receipt. Retain an explicit reason; do not allocate or authorize yield from it. |
+| Available compatible capacity | Current verified runtime can serve the exact receipt through the existing pool, including reconciled reuse of its own retained worker where applicable. This is usable only inside the validated decision lifecycle. |
+| Attributable occupied compatible capacity | Identify the occupying container/worker and its exact receipt, project, revision and runtime. Establish which compatible capacity the proposed yielding receipt actually occupies; a provider-wide count cannot establish that relationship. |
+
+Unrelated or incompatible occupancy can consume a provider slot without
+authorizing Refine yield. An unsettled worker remains occupied until existing
+reconciliation establishes release. An observation supplies capacity evidence,
+not priority, task eligibility, a writing fence or publication authority.
+
+#### Revalidation across a durable decision
+
+The public lifecycle must scope observation and consumer decision to the
+existing provider serialization. It must keep the observation valid across the
+durable decision or explicitly invalidate it before that decision authorizes
+effects. Returning a snapshot followed by an unrelated transaction, or calling
+Platform validation only before entering the decision, is insufficient.
+Do not add another pool, scheduler, capacity setting or quantitative policy.
+
+The consumer uses a trusted decision capability scoped to the exact observation.
+On entry, revalidate admission and assignment and reconcile actual runtime and
+occupancy under provider dispatch. Competing observations cannot both spend
+the same available slot. Disconnect, admission revocation, assignment or runtime
+replacement, and failed launch invalidate affected observations. Reconnecting
+or retrying must obtain current evidence; retained snapshots cannot regain
+validity by being replayed.
+
+The implementation must define the validity boundary with the durable consumer:
+if invalidation occurs while a decision is pending, refuse or abort that decision
+before authorization; if the durable decision already committed, retain that
+fact and reconcile its effects before release or retry. An uncertain commit is
+not a free slot. PostgreSQL row locks do not lock Docker or prevent external
+runtime changes. Detecting replacement or loss requires explicit invalidation
+and reconciliation, without undoing committed history or affecting sibling
+receipts. Expired scope and substituted or invalidated observations must refuse
+further use. A failure must not silently fall back to admission-only evidence.
+
+For an ordered claim, Coordination independently checks current eligibility,
+exact gates, canonical ordering and its execution fence transactionally while
+using the validated available-capacity handoff. Failed startup invalidates
+launch readiness and follows existing receipt-specific recovery; it cannot
+remain successful allocation evidence.
+
+For yield, the consumer checks eligible focused demand and attributes occupied
+compatible capacity to the yielding Refine. Workflow supplies its completed,
+effects-reconciled phase or goal boundary through its
+[public declarations](../../packages/workflow/src/services.ts).
+Coordination validates and durably retains the acknowledgment, pinned inventory
+and continuation under its current fence before worker release. An unfinished
+boundary or occupancy belonging only to a sibling cannot authorize yield.
+Launcher reconciles the acknowledged release before crediting capacity.
+The same receipt resumes; exact acknowledgment replay and recovery belong to
+the [Coordination contract](../../packages/coordination/contract.md), CO-2/CO-21.
+
+#### Required distinguishing evidence
+
+Public regressions must use only the exported boundary with contract-shaped
+claim and safe-boundary yield consumers. Exercise all result states, substituted
+identities, configuration admission without compatible runtime, attributable
+versus unrelated occupancy, competing observations and invalidation during a
+pending decision. Cover disconnect, revocation, assignment/runtime replacement,
+failed launch, uncertain decision recovery and reconciliation before slot reuse.
+
+Controlled runtime observations prove the consumer protocol and refusal behavior.
+They do not prove native Docker enforcement, durable PostgreSQL integration or
+production orchestration. Native enforcement remains separately evidenced through
+the [runtime policy](policy/README.md) and [Host setup](../host/README.md).
+Canonical #809 Platform, Host, Launcher, Coordination and Workflow assignments
+retain production composition and assembled proof. The later supplier answer
+must name the actual exported types/service methods, trusted collaborators,
+validity and refusal lifecycle, candidate identity and applicable check receipts.
+This documentation records intent only; it claims no behavioral pass, deployment
+or completed production yield.
+
 ### Managed App Server workers
 
 The launcher uses the shared App Server for every exact workflow receipt. Set
