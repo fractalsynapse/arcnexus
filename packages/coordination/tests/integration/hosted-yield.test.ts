@@ -111,63 +111,71 @@ function completeChild(journal: Journal, admission: string) {
   return selected;
 }
 
-test('committed yield replays after reopen and fences the released writer', databaseOptions, async (t) => {
-  const { requests, caller, owner, journal } = await running(t);
-  const selected = completeChild(journal, owner.request);
-  const focused = await requests.submit(
-    caller,
-    randomUUID(),
-    { command: 'task_run', goal: 'Repair browser receipt acceptance' },
-    'revision',
-  );
-  const accepted = await acknowledgment(requests)(owner, selected);
-  assert.ok(accepted, 'Ready focused work must permit a reconciled completed-goal yield');
-  assert.deepEqual(accepted.boundary, selected);
-  assert.ok(accepted.receipt);
-  assert.ok(accepted.evidence.length);
-  assert.throws(() => journal.record({ stale: 'after committed yield' }));
-  journal.close();
-  const peer = await connect();
-  t.after(() => peer.end());
-  const reopened = new WorkflowRequests(peer);
-  assert.deepEqual(await acknowledgment(reopened)(owner, selected), accepted);
-  const retained = await reopened.read(caller, owner.request);
-  assert.equal(retained.id, owner.request);
-  assert.notEqual(retained.state, 'finished', 'Yield must not settle the logical invocation');
-  assert.equal(retained.outcome, null, 'Yield must not manufacture a terminal outcome');
-  assert.ok(
-    await reopened.claim({ ...owner, request: focused.id, revision: 'revision' }),
-    'The released worker must be available to eligible focused work',
-  );
-});
+test(
+  'committed yield replays after reopen and fences the released writer',
+  databaseOptions,
+  async (t) => {
+    const { requests, caller, owner, journal } = await running(t);
+    const selected = completeChild(journal, owner.request);
+    const focused = await requests.submit(
+      caller,
+      randomUUID(),
+      { command: 'task_run', goal: 'Repair browser receipt acceptance' },
+      'revision',
+    );
+    const accepted = await acknowledgment(requests)(owner, selected);
+    assert.ok(accepted, 'Ready focused work must permit a reconciled completed-goal yield');
+    assert.deepEqual(accepted.boundary, selected);
+    assert.ok(accepted.receipt);
+    assert.ok(accepted.evidence.length);
+    assert.throws(() => journal.record({ stale: 'after committed yield' }));
+    journal.close();
+    const peer = await connect();
+    t.after(() => peer.end());
+    const reopened = new WorkflowRequests(peer);
+    assert.deepEqual(await acknowledgment(reopened)(owner, selected), accepted);
+    const retained = await reopened.read(caller, owner.request);
+    assert.equal(retained.id, owner.request);
+    assert.notEqual(retained.state, 'finished', 'Yield must not settle the logical invocation');
+    assert.equal(retained.outcome, null, 'Yield must not manufacture a terminal outcome');
+    assert.ok(
+      await reopened.claim({ ...owner, request: focused.id, revision: 'revision' }),
+      'The released worker must be available to eligible focused work',
+    );
+  },
+);
 
-test('ineligible boundaries retain the original claim and journal writer', databaseOptions, async (t) => {
-  const { requests, caller, owner, journal } = await running(t);
-  const selected = completeChild(journal, owner.request);
-  assert.equal(
-    await acknowledgment(requests)(owner, selected),
-    undefined,
-    'No ready focused work means no cooperative release',
-  );
-  await requests.submit(
-    caller,
-    randomUUID(),
-    { command: 'task_run', goal: 'Required focused repair' },
-    'revision',
-  );
-  const active = journal.child('Unfinished child', 'active-child');
-  assert.ok(active instanceof Journal);
-  assert.equal(
-    await acknowledgment(requests)(owner, selected),
-    undefined,
-    'An active child prevents release even when another boundary reports success',
-  );
-  active.record({ progress: 'still owns writer' });
-  active.finish({ kind: 'cancelled', reason: 'Fixture cleanup', evidence: [] });
-  active.close();
-  assert.equal(await acknowledgment(requests)(owner, { ...selected, admission: randomUUID() }), undefined);
-  assert.equal(await acknowledgment(requests)(owner, { ...selected, invocation: 'foreign' }), undefined);
-  assert.equal(await acknowledgment(requests)(owner, { ...selected, reconciliation: [] }), undefined);
-  journal.record({ progress: 'refused yields retain writer' });
-  assert.equal((await requests.read(caller, owner.request)).state, 'running');
-});
+test(
+  'ineligible boundaries retain the original claim and journal writer',
+  databaseOptions,
+  async (t) => {
+    const { requests, caller, owner, journal } = await running(t);
+    const selected = completeChild(journal, owner.request);
+    assert.equal(
+      await acknowledgment(requests)(owner, selected),
+      undefined,
+      'No ready focused work means no cooperative release',
+    );
+    await requests.submit(
+      caller,
+      randomUUID(),
+      { command: 'task_run', goal: 'Required focused repair' },
+      'revision',
+    );
+    const active = journal.child('Unfinished child', 'active-child');
+    assert.ok(active instanceof Journal);
+    assert.equal(
+      await acknowledgment(requests)(owner, selected),
+      undefined,
+      'An active child prevents release even when another boundary reports success',
+    );
+    active.record({ progress: 'still owns writer' });
+    active.finish({ kind: 'cancelled', reason: 'Fixture cleanup', evidence: [] });
+    active.close();
+    assert.equal(await acknowledgment(requests)(owner, { ...selected, admission: randomUUID() }), undefined);
+    assert.equal(await acknowledgment(requests)(owner, { ...selected, invocation: 'foreign' }), undefined);
+    assert.equal(await acknowledgment(requests)(owner, { ...selected, reconciliation: [] }), undefined);
+    journal.record({ progress: 'refused yields retain writer' });
+    assert.equal((await requests.read(caller, owner.request)).state, 'running');
+  },
+);
