@@ -335,7 +335,13 @@ export class WorkflowRequests {
              AND latest.task_id=r.task_id AND latest.parent_id IS NULL)
          AND ($4::bigint IS NULL OR r.id>$4)
        ORDER BY e.id DESC FETCH FIRST ROW ONLY`,
-      [owner.remote, request.execution, owner.worker, request.continuation?.afterRun ?? null],
+      [
+        owner.remote,
+        request.execution,
+        owner.worker,
+        request.continuation?.afterRun ?? null,
+        request.id,
+      ],
     );
     const outcome = rows[0]?.outcome;
     if (!outcome || ['blocked', 'cancelled'].includes(outcome.kind)) return;
