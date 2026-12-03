@@ -91,7 +91,16 @@ export class WorkflowYield {
 }
 
 /** Match admission and retained child success under the project lock. */
-const eligibleBoundary = `SELECT r.id FROM arcnexus_coordination.runs r
+const eligibleBoundary = `WITH RECURSIVE descendants(task_id) AS (
+  SELECT task_id FROM arcnexus_coordination.runs
+  WHERE project=$1 AND request_id=$2 AND task_id=$4 AND parent_id IS NULL
+  UNION
+  SELECT child.task_id FROM arcnexus_coordination.runs child
+  JOIN arcnexus_coordination.runs parent ON parent.project=child.project AND parent.id=child.parent_id
+  JOIN descendants ON descendants.task_id=parent.task_id
+  WHERE child.project=$1 AND child.request_id=$2 AND parent.request_id=$2
+)
+SELECT r.id FROM arcnexus_coordination.runs r
        JOIN arcnexus_coordination.workflow_requests w ON w.id=r.request_id
        WHERE r.project=$1 AND w.id=$2 AND w.worker=$3 AND w.state='running'
          AND w.scoped_claim=w.id AND NOT w.cancellation AND w.gate IS NULL
@@ -102,10 +111,14 @@ const eligibleBoundary = `SELECT r.id FROM arcnexus_coordination.runs r
            WHERE c.project=r.project AND c.request_id=w.id AND c.parent_id IS NOT NULL AND c.active=1)
          AND EXISTS (SELECT 1 FROM arcnexus_coordination.runs c
            JOIN arcnexus_coordination.events e ON e.project=c.project AND e.run=c.id
-           WHERE c.project=r.project AND c.parent_id=r.id AND c.task_id=$6 AND c.active=0
+           WHERE c.project=r.project AND c.request_id=w.id AND c.task_id=$6 AND c.active=0
+             AND c.task_id IN (SELECT task_id FROM descendants)
+             AND NOT EXISTS (SELECT 1 FROM arcnexus_coordination.runs newer
+               WHERE newer.project=c.project AND newer.request_id=c.request_id
+                 AND newer.task_id=c.task_id AND newer.id>c.id)
              AND e.content::jsonb->'outcome'=$7::jsonb)
-         AND NOT EXISTS (SELECT 1 FROM arcnexus_coordination.pending_staging p
-           WHERE p.project=r.project AND p.request_id=w.id)
+         AND NOT EXISTS (SELECT 1 FROM arcnexus_coordination.workflow_requests
+           WHERE project=r.project AND id=w.id AND (${retainedStagingEffect}))
          AND EXISTS (SELECT 1 FROM arcnexus_coordination.workflow_requests ready
            WHERE ready.project=r.project AND ready.state='queued' AND NOT ready.cancellation
              AND ready.gate IS NULL AND ready.request->>'command'='task_run'
