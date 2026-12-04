@@ -9,6 +9,9 @@ import {
   githubGitEnvironment,
   gitRepositoryPlugin,
   gitStagingDispatch,
+  gitPublisherProbe,
+  gitPublisherSchema,
+  type GitPublication,
   type GitRepositoryBinding,
   type GitStagingDispatch,
   type GitPublicationResult,
@@ -42,10 +45,19 @@ export type GitPublisher = (
 ) => Promise<GitPublicationResult>;
 
 /** Only an authenticated transport with the exact one-shot receipt claim can dispatch Git. */
-export function gitStagingPublisherApi(secret: string, publish: GitPublisher) {
+export function gitStagingPublisherApi(
+  secret: string,
+  publish: GitPublisher,
+  binding?: Pick<GitPublication, 'remote' | 'target'>,
+) {
   return authenticatedPublisher(
     secret,
-    async (body, signal): Promise<GitPublicationResult> => {
+    async (body, signal) => {
+      const probe = gitPublisherProbe.safeParse(body);
+      if (probe.success && binding) {
+        const { remote, target } = binding;
+        return { ...probe.data, remote, target, schema: gitPublisherSchema() };
+      }
       const dispatch = gitStagingDispatch.safeParse(body);
       if (!dispatch.success)
         return { kind: 'refused', reason: 'Invalid protected Git dispatch envelope' };
@@ -94,7 +106,7 @@ function mountPublisher(scope: Context, settings: z.output<typeof config>, datab
   if (settings.kind === 'bare') mountWorkPublisher(scope, settings, database);
   scope.provide(
     'gitStagingPublisherApi',
-    gitStagingPublisherApi(readSecret(settings.workerTokenFile), publish),
+    gitStagingPublisherApi(readSecret(settings.workerTokenFile), publish, settings),
   );
 }
 

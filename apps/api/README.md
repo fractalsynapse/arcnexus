@@ -196,6 +196,12 @@ bare ref store. Repository permissions still govern whether a ref may advance.
 
 Bind the launcher to the private API endpoint `/internal/staging-publisher`
 with the matching worker transport credential. Use HTTPS across hosts.
+Before becoming ready, each publisher-bound Host probes the same authenticated
+endpoint. The API returns its repository, staging target and schema identity
+without claiming a receipt or contacting Git. A missing or incompatible
+response prevents that Host from taking work. Deploy compatible API and Host
+images together when changing the publication protocol.
+
 The endpoint claims the exact journaled receipt and Git intent before
 updating the explicit staging ref. Git compares the reviewed staging
 head atomically. Only the trusted bare adapter supports a same-transaction

@@ -5,7 +5,10 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { Context } from 'cordis';
 import { Client } from 'pg';
-import { type GitStagingDispatch } from '../../../../packages/collaboration/src/index.js';
+import {
+  gitPublisherSchema,
+  type GitStagingDispatch,
+} from '../../../../packages/collaboration/src/index.js';
 import {
   gitStagingPublisherApi,
   gitStagingPublisherPlugin,
@@ -58,6 +61,23 @@ test('Git dispatch requires the Host credential and sends only the exact retaine
     commit: retained.publication.landing,
   });
   assert.deepEqual(dispatched, [retained]);
+});
+
+test('the authenticated compatibility probe reports the bound codecs without dispatching', async () => {
+  const api = gitStagingPublisherApi(
+    token,
+    () => assert.fail('Probe dispatched a write'),
+    retained.publication,
+  );
+  const probe = { kind: 'publisher-compatibility' };
+  assert.equal((await api(request(probe, 'wrong credential'))).status, 401);
+  const accepted = await api(request(probe));
+  assert.deepEqual(await accepted.json(), {
+    ...probe,
+    remote: retained.publication.remote,
+    target: retained.publication.target,
+    schema: gitPublisherSchema(),
+  });
 });
 
 test('GitHub publisher mounts without administration or ruleset settings and refuses another ref', async (t) => {

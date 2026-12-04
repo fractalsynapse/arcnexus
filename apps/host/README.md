@@ -54,8 +54,10 @@ Use `arcnexus-launcher doctor` to verify the configured API and MCP
 endpoints. When `source` names an existing verified local checkout, the launcher
 copies its committed Git objects into an absent `checkout` and checks out the
 pinned revision. The Host installs its Codex binding if the checkout has none.
-Launch returns after the container passes its sandbox and database startup
-checks.
+A publisher-bound Host verifies the private API's repository, target and wire
+schemas before initializing the sandbox or connecting to App Server. A mismatch
+stops startup before the Host claims a receipt. Launch returns after the
+container passes its startup checks.
 
 ## Project Compose test stacks
 
