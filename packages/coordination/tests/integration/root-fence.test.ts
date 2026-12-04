@@ -42,7 +42,7 @@ test(
   async (t) => {
     const state = await claimed(t, { command: 'task_plan', objective: 'Exact\nobjective' });
     for (const scope of ['plan:objective', JSON.stringify([randomUUID(), 'plan:objective'])]) {
-      assert.throws(() => state.coordination.admit(state.project, 'Exact\nobjective', true, scope));
+      assertRefused(() => state.coordination.admit(state.project, 'Exact\nobjective', true, scope));
       assert.equal((await state.requests.read(state.caller, state.id)).execution, null);
     }
     const root = state.coordination.admit(
@@ -76,7 +76,7 @@ test(
     const forged = { ...saved.draft, content: draft.content + '\nchanged' };
     const scope = (value: unknown) =>
       JSON.stringify([state.id, 'plan:goal-edit:' + digest(JSON.stringify(value))]);
-    assert.throws(() =>
+    assertRefused(() =>
       state.coordination.admit(state.project, 'Edit goal sample', true, scope(forged)),
     );
     assert.equal((await state.requests.read(state.caller, state.id)).execution, null);
@@ -132,4 +132,14 @@ function assertInventoryHistory(journal: Journal, inventory: string) {
       (event) => JSON.stringify(event) === JSON.stringify({ inventory }),
     ),
   );
+}
+
+/** Close an unexpected writer while preserving the refusal assertion on the old base. */
+function assertRefused(admit: () => ReturnType<ReturnType<typeof hostedProjectCoordination>['admit']>) {
+  let admitted: ReturnType<ReturnType<typeof hostedProjectCoordination>['admit']>;
+  try {
+    assert.throws(() => { admitted = admit(); });
+  } finally {
+    if (admitted instanceof Journal) admitted.close();
+  }
 }
