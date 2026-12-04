@@ -29,6 +29,7 @@ import {
   documentationDiscoveryMigration,
   retireDocumentationDiscoveryMigration,
   journalNotificationMigration,
+  requiredCheckMigration,
 } from '../../../packages/coordination/src/index.js';
 import { migrate, verifyMigrations } from './migrations.js';
 
