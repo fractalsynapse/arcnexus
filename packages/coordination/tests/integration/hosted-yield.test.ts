@@ -3,9 +3,18 @@ import test from 'node:test';
 import { WorkflowRequests } from '../../src/index.js';
 import { connect, url } from '../../../../apps/db/tests/fixtures/hosted-coordination.js';
 import {
-  admittedRefinement, retainedBoundary, assertReconciliation, goalScope, goals,
-  assertAcknowledgment, yieldCapacity, submitFocus, reclaimYield,
-  assertConflictingReplay, cancelDuringReentry, assertCancelledState,
+  admittedRefinement,
+  retainedBoundary,
+  assertReconciliation,
+  goalScope,
+  goals,
+  assertAcknowledgment,
+  yieldCapacity,
+  submitFocus,
+  reclaimYield,
+  assertConflictingReplay,
+  cancelDuringReentry,
+  assertCancelledState,
 } from '../fixtures/hosted-yield.js';
 
 export const suite = { owner: 'coordination', level: 'integration', tags: ['postgresql'] } as const;
