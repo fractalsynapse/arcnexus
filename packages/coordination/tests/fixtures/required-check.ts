@@ -19,7 +19,6 @@ export type {
 } from '../../src/index.js';
 import type { RequiredCheckAssignment as CheckAssignment } from '../../src/index.js';
 
-type Caller = { remote: string; principal: string };
 type Owner = { remote: string; worker: string; request: string };
 
 /** Discover actual public methods after real admission, without manufacturing persistence. */
@@ -36,7 +35,7 @@ export function requiredChecks(requests: WorkflowRequests): WorkflowRequests {
     'assignRequiredCheck' in requests && typeof requests.assignRequiredCheck === 'function',
     'CO-29: required-check assignment requires a public ownership fence',
   );
-  return requests as WorkflowRequests & RequiredChecks;
+  return requests;
 }
 
 /** Own isolated setup and real hosted sessions; never mutate retained application storage. */
