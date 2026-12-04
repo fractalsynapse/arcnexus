@@ -80,7 +80,9 @@ async function preparedFormatter(task: HostTask, signal: AbortSignal) {
   const dependencies = new CheckDependencies(task);
   const failure = await dependencies.prepare(signal);
   if (failure)
-    throw new Error(`Formatter dependency preparation exited ${failure.status}; evidence: ${failure.log}`);
+    throw new Error(
+      `Formatter dependency preparation exited ${failure.status}; evidence: ${failure.log}`,
+    );
   const root = dirname(dependencies.directory);
   if (!formatterPreview(root)) throw new Error('Installed project formatter unavailable');
   return root;
