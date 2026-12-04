@@ -4,7 +4,12 @@ import { capacity } from '../../../../apps/launcher/src/index.js';
 import type { HostAssignment } from '../../../../apps/launcher/src/index.js';
 import { randomUUID } from 'node:crypto';
 import test, { type TestContext } from 'node:test';
-import { Journal, WorkflowRequests, hostedProjectCoordination, readImportedTimeline } from '../../src/index.js';
+import {
+  Journal,
+  WorkflowRequests,
+  hostedProjectCoordination,
+  readImportedTimeline,
+} from '../../src/index.js';
 import type {
   RefinementYieldBoundary,
   RefinementYieldAcknowledgment,
@@ -326,12 +331,16 @@ async function assertCancelledState(
     assert.equal((await reader.read(state.caller, state.id)).state, 'running');
     const timeline = await readImportedTimeline(peer, state.project, state.root.taskID);
     assert.deepEqual(
-      timeline.events.filter((event) => event.taskID === boundary.child.identity)
+      timeline.events
+        .filter((event) => event.taskID === boundary.child.identity)
         .map((event) => event.observation),
       [{ outcome: boundary.child.outcome }],
     );
-    assert(!timeline.events.some((event) =>
-      JSON.stringify(event.observation).includes('forbiddenReentry')));
+    assert(
+      !timeline.events.some((event) =>
+        JSON.stringify(event.observation).includes('forbiddenReentry'),
+      ),
+    );
     const round = state.coordination.round(
       state.project,
       () => assert.fail('Cancellation must retain the captured inventory'),
