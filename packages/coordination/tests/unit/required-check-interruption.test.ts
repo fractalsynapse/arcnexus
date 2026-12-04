@@ -217,7 +217,10 @@ async function releasedCompletion(
         assignment: { ...result.assignment, attempt: randomUUID() },
       }),
     );
-    assert.deepEqual(await requiredChecks(requests).requiredChecks(fixture.caller, owner.request), []);
+    assert.deepEqual(
+      await requiredChecks(requests).requiredChecks(fixture.caller, owner.request),
+      [],
+    );
     await assert.doesNotReject(
       () => requiredChecks(requests).completeRequiredCheck(owner, result),
       'CO-31: retained check attempt must complete after Host claim release',
