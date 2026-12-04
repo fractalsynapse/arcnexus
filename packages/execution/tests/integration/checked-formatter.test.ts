@@ -10,7 +10,7 @@ export const suite = {
   tags: ['native', 'regression'],
 } as const;
 
-test('checked formatting uses prepared candidate Prettier without a source installation', async (t) => {
+test('checked formatting uses prepared candidate Prettier without a source installation', { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' }, async (t) => {
   const fixture = new CheckedFormatterFixture(t);
   await fixture.prepare();
   const receipt = await fixture.format();
