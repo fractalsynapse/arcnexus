@@ -67,14 +67,7 @@ export class PostgresqlCheckFixture {
     this.command();
     this.production.requirePostgresql();
     await this.database.connect();
-    const context = new Context();
-    await context.use(databaseSetupPlugin(this.database));
-    await context.databaseSetup.migrate();
-    const seed = new Coordination(this.production.storage).admit(this.owner.remote, 'Seed check');
-    assert(seed instanceof Journal);
-    seed.finish({ kind: 'satisfied' });
-    seed.close();
-    await context.databaseSetup.cutover(this.production.storage, this.owner.remote);
+    await this.migrate();
     await this.claim();
     const coordination = hostedProjectCoordination({
       project: this.owner.remote,
@@ -92,6 +85,18 @@ export class PostgresqlCheckFixture {
     await this.requests.bind(this.owner, this.owner.request, this.task.journal.taskID);
     this.assignment = await this.assign(this.task);
     return this.task;
+  }
+
+  /** Establish the independent durable control plane before claiming a receipt. */
+  private async migrate() {
+    const context = new Context();
+    await context.use(databaseSetupPlugin(this.database));
+    await context.databaseSetup.migrate();
+    const seed = new Coordination(this.production.storage).admit(this.owner.remote, 'Seed check');
+    assert(seed instanceof Journal);
+    seed.finish({ kind: 'satisfied' });
+    seed.close();
+    await context.databaseSetup.cutover(this.production.storage, this.owner.remote);
   }
 
   /** Install the emitted probe and canonical locked dependency inputs before capture. */
