@@ -364,16 +364,11 @@ function assertUnchangedHistory(
   events: Awaited<ReturnType<typeof readImportedTimeline>>['events'],
   boundary: RefinementYieldBoundary,
 ) {
-    assert.deepEqual(
-      events
-        .filter((event) => event.taskID === boundary.child.identity)
-        .map((event) => event.observation),
-      [{ outcome: boundary.child.outcome }],
-    );
-    assert(
-      !events.some((event) =>
-        JSON.stringify(event.observation).includes('forbiddenReentry'),
-      ),
-    );
-
+  assert.deepEqual(
+    events
+      .filter((event) => event.taskID === boundary.child.identity)
+      .map((event) => event.observation),
+    [{ outcome: boundary.child.outcome }],
+  );
+  assert(!events.some((event) => JSON.stringify(event.observation).includes('forbiddenReentry')));
 }
