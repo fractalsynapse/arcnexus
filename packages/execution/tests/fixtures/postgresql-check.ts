@@ -7,7 +7,10 @@ import { Context } from 'cordis';
 import { Client } from 'pg';
 import { databaseSetupPlugin } from '../../../../apps/db/src/index.js';
 import {
-  Coordination, Journal, WorkflowRequests, hostedProjectCoordination,
+  Coordination,
+  Journal,
+  WorkflowRequests,
+  hostedProjectCoordination,
   type RequiredCheckAssignment,
 } from '../../../coordination/src/index.js';
 import { HostTask } from '../../src/index.js';
@@ -19,11 +22,14 @@ export interface PreparedCheck {
   assignment: RequiredCheckAssignment;
   owner: { remote: string; worker: string; request: string };
   contributions: Pick<WorkflowRequests, 'completeRequiredCheck'>;
-  prepare(context: {
-    project: string;
-    assignment: RequiredCheckAssignment;
-    operation: unknown;
-  }, signal: AbortSignal): Promise<{
+  prepare(
+    context: {
+      project: string;
+      assignment: RequiredCheckAssignment;
+      operation: unknown;
+    },
+    signal: AbortSignal,
+  ): Promise<{
     fixture: string;
     socketDirectory: string;
     evidence: string[];
@@ -49,7 +55,9 @@ export class PostgresqlCheckFixture {
     const remote = this.production.git('remote', 'get-url', 'origin');
     this.owner = { remote, worker: randomUUID(), request: randomUUID() };
     this.caller = { remote, principal: 'execution-native-operator' };
-    t.after(async () => { await this.database.end(); });
+    t.after(async () => {
+      await this.database.end();
+    });
   }
 
   /** Migrate, cut over and admit through the same public services used by production. */
@@ -67,12 +75,18 @@ export class PostgresqlCheckFixture {
     await context.databaseSetup.cutover(this.production.storage, this.owner.remote);
     await this.claim();
     const coordination = hostedProjectCoordination({
-      project: this.owner.remote, worker: this.owner.worker,
-      request: this.owner.request, connectionString: this.provider.url,
+      project: this.owner.remote,
+      worker: this.owner.worker,
+      request: this.owner.request,
+      connectionString: this.provider.url,
     });
     const storage = join(this.provider.storage, this.owner.request);
     mkdirSync(storage, { recursive: true });
-    this.task = await this.production.open({ coordination, storage, runtime: this.provider.runtime });
+    this.task = await this.production.open({
+      coordination,
+      storage,
+      runtime: this.provider.runtime,
+    });
     await this.requests.bind(this.owner, this.owner.request, this.task.journal.taskID);
     this.assignment = await this.assign(this.task);
     return this.task;
@@ -81,20 +95,31 @@ export class PostgresqlCheckFixture {
   /** Capture the actual receipt, source, authority, resolved check and admitted image. */
   private async assign(task: HostTask) {
     return this.requests.assignRequiredCheck(this.owner, {
-      id: randomUUID(), receipt: this.owner.request, execution: task.journal.taskID,
-      run: task.journal.run, candidate: this.production.git('rev-parse', 'HEAD^{tree}'),
-      authority: task.capture.source.revision, owner: 'work', activity: 'testing',
+      id: randomUUID(),
+      receipt: this.owner.request,
+      execution: task.journal.taskID,
+      run: task.journal.run,
+      candidate: this.production.git('rev-parse', 'HEAD^{tree}'),
+      authority: task.capture.source.revision,
+      owner: 'work',
+      activity: 'testing',
       check: { operation: 'fixture-check', parameters: { 'disposable-postgresql': true } },
-      provider: 'admitted-linux-provider', runtime: this.provider.runtime.image,
-      fixture: this.provider.ready.fixture, attempt: randomUUID(),
+      provider: 'admitted-linux-provider',
+      runtime: this.provider.runtime.image,
+      fixture: this.provider.ready.fixture,
+      attempt: randomUUID(),
     });
   }
 
   /** Admit the original receipt with its current claim before binding the Host journal. */
   private async claim() {
     const revision = this.production.git('rev-parse', 'HEAD');
-    await this.requests.submit(this.caller, this.owner.request,
-      { command: 'task_run', goal: 'Diagnose native checks' }, revision);
+    await this.requests.submit(
+      this.caller,
+      this.owner.request,
+      { command: 'task_run', goal: 'Diagnose native checks' },
+      revision,
+    );
     const claimed = await this.requests.claim({ ...this.owner, revision });
     assert.equal(claimed?.id, this.owner.request);
   }
@@ -103,14 +128,18 @@ export class PostgresqlCheckFixture {
   prepared(task: HostTask): PreparedCheck {
     assert(this.assignment);
     return {
-      assignment: this.assignment, owner: this.owner, contributions: this.requests,
+      assignment: this.assignment,
+      owner: this.owner,
+      contributions: this.requests,
       prepare: async (context, signal) => {
         signal.throwIfAborted();
         this.preparation = context;
         const evidence = task.store('postgresql-preparation.json', JSON.stringify(context));
         return {
-          fixture: this.provider.ready.fixture, socketDirectory: this.provider.socket,
-          evidence: [evidence], dispose: async () => {
+          fixture: this.provider.ready.fixture,
+          socketDirectory: this.provider.socket,
+          evidence: [evidence],
+          dispose: async () => {
             const refusal = await this.provider.dispose(this.provider.ready.neighbor);
             assert.equal(refusal.outcome, 'owner-mismatch');
             const result = await this.provider.dispose(this.provider.ready.fixture);
