@@ -178,7 +178,7 @@ async function releaseParent(
 ) {
   const gate = { id: randomUUID(), question: 'Await the retained required check' };
   const outcome = { kind: 'blocked', reason: 'Required check pending' };
-  await fixture.requests.settle(owner, owner.request, outcome, gate);
+  await fixture.requests.releaseRequiredCheck(owner, input, gate);
   journal.close();
   const waiting = await fixture.requests.read(fixture.caller, owner.request);
   assert.equal(waiting.state, 'waiting');
