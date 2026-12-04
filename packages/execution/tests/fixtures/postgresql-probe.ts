@@ -43,6 +43,11 @@ try {
     }),
   );
   console.log(JSON.stringify({ database: result.rows, baseline, confined: true }));
+  if (process.argv.includes('interrupt')) {
+    await new Promise<void>(() => {
+      setInterval(() => console.log('PostgreSQL check still running'), 1000);
+    });
+  }
 } finally {
   await client.end();
 }
