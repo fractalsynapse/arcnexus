@@ -180,13 +180,17 @@ the owned API decisions identified in retained report `339-733-research.md`
 Reuse Workflow's exported boundary and acknowledgment types; do not define
 another cursor or copy its schemas.
 
-- `Journal.acknowledgeYield(boundary: RefinementYieldBoundary, decision: CapacityDecision):
+- `Journal.acknowledgeYield(boundary: RefinementYieldBoundary, acquisition:
+  { capacity: Pick<CapacityHandoff, "decide">; focused: AssignmentAdmission;
+  yielding: AssignmentAdmission; signal: AbortSignal }):
   Promise<RefinementYieldAcknowledgment | undefined>` is the hosted root-writer
-  operation. An ineligible or unavailable boundary returns no acknowledgment;
-  stale authority, conflicting content, cancellation and operational failures
-  reject. SQLite and child journals refuse hosted yield. The intended host
-  adapter for Workflow's declared `TaskSession.acknowledgeYield` supplies the
-  trusted decision; Workflow retains boundary selection.
+  acquisition operation. An ineligible or unavailable boundary returns no
+  acknowledgment; stale authority, conflicting content, cancellation and
+  operational failures reject. SQLite and child journals refuse hosted yield.
+  The intended host adapter for Workflow's declared
+  `TaskSession.acknowledgeYield` supplies these trusted collaborators; Workflow
+  retains boundary selection. The caller does not acquire dispatch first or
+  supply an already-acquired `CapacityDecision`.
 - `WorkflowRequests.reconcileYield(principal: string, receipt: string,
   boundary: RefinementYieldBoundary): Promise<RefinementYieldAcknowledgment | undefined>`
   is the intended authorized recovery reader, independent of the original
@@ -227,6 +231,92 @@ outcome is written. Exact replay returns the original acknowledgment and evidenc
 without a second event, requeue or retirement, including after reclaim by the same
 worker name with a replacement lease. Positive replay must not require or restore
 the old lease and must leave the replacement attempt untouched.
+
+#### Intended acquisition entry and lock order
+
+These signatures extend the preceding implementation intent for consumers and
+regression authors. They are not implemented acquisition methods. They resolve
+the enclosing-entry gap in retained
+[lock-order research](../../.arc/research/coordination/2e95f958375c080d66f78813cad2813cdebe38dbe8a45f5952e27f26ef6efd73.md)
+(report `351-211-research.md`, SHA-256
+`031d1b336d0a9ae234289e24b851525c0e0c59b6955d6c4fe41566adbdfe1485`).
+
+Extend `WorkflowRequests.claim(owner, acquisition: {
+capacity: Pick<CapacityHandoff, "decide">; target: AssignmentAdmission;
+signal: AbortSignal }): Promise<ClaimedReceipt | undefined>`, retaining the
+existing owner fields `remote`, `worker`, `revision`, optional `runtime`
+and exact `request`. This is the ordered hosted claim acquisition entry.
+The target must match the addressed receipt, verified project/remote,
+admitted revision and runtime; it cannot redirect the owner's request.
+Trusted composition supplies authenticated Platform `AssignmentAdmission`
+identities and Launcher's public `CapacityHandoff`, using their existing
+public entries. Submitted command fields cannot supply trusted collaborators.
+A claim requires available compatible capacity; occupied or unavailable capacity
+returns no claim and retains the receipt's canonical wait observation.
+There is no claim from a copied observation or a nested `decide`.
+
+Both acquisition entries check an already-aborted caller signal and local mode,
+then synchronously reserve their local connection for the complete asynchronous
+operation before the first await. Yield reserves the Journal's existing shared
+SessionPeer ownership; ordered claim reserves its existing WorkflowRequests
+database Client. All operations on that reserved connection refuse reentry
+before database or FIFO I/O; separate connections remain ordinary competitors.
+Do not begin a transaction or hold project, receipt or run locks during queued
+provider acquisition. Any preliminary database read is only a selection hint:
+finish its transaction and release every conflicting lock before calling
+`decide`. Drain outstanding cross-connection bind work before taking locks
+that would prevent that work from settling.
+
+Yield calls `capacity.decide(focused, consumer, yielding)`; claim calls
+`capacity.decide(target, consumer)`. Await the complete decision consumer.
+Inside the single-use `decision.commit(effect)`, acquire the existing project
+transaction advisory lock, then the required receipt/run locks on the operation's
+same connection. Provider dispatch stays held through transaction settlement.
+The Journal yield transaction remains on its SessionPeer, never on
+WorkflowRequests' separate Client. Preliminary selection confers no durable
+eligibility. After all waits, reread cancellation, exact gates/prerequisites,
+priority and FIFO eligibility, immutable identity, current claim/fence and
+applicable staging state. Yield also revalidates the complete retained boundary,
+children and inventory described above. If the selected focused receipt became
+ineligible or lost its ordering position while acquisition waited, refuse the
+mutation; do not substitute another receipt under the old capability.
+
+Respect the existing staging-to-project order. Establish safe-boundary exclusion
+of concurrent publication through the existing writer/staging lifecycle before
+project/receipt locks; never wait for staging integration while holding them.
+Reading barrier rows alone does not establish that exclusion. Avoid locking
+unrelated historical receipts during eligibility selection. Where a finished
+retry candidate overlaps the lock set, `queueRetry` must acquire the project
+lock before its receipt UPDATE, preserving the existing public retry operation
+and trigger behavior. Provider-first acquisition does not itself fix a reverse
+receipt-to-project edge.
+
+Observe caller cancellation, `decision.signal` and connection lifetime before
+authorization and throughout the durable effect. Cancellation while dispatch is
+queued latches refusal: once the existing dispatch callback is entered it must
+perform no database mutation or COMMIT. The current public dispatch does not
+promise removal of a queued callback; await its eventual settlement and release
+local ownership in all outcomes. Already-aborted entry leaves a healthy connection
+usable. Database-wait cancellation and uncertain COMMIT retain the teardown and
+reconciliation rules below. Normal ineligibility rolls back any begun transaction
+and returns no acknowledgment/claim; operational and cleanup failures reject
+with retained evidence. Always release dispatch and local reservation after
+settlement, without touching sibling leases or replacing committed history.
+
+Public PostgreSQL regressions must call these enclosing acquisition entries,
+including their prechecks. A controlled public dispatch collaborator must expose
+ownership and queued acquisition. While an operation is queued behind startup
+recovery, observe that it holds no conflicting database locks, then allow real
+`WorkflowRequests.recover` to finish and transfer dispatch. Correlate exact
+backend identities and database blockers if exercising the cycle. Include an
+ordinary one-way database serialization control and cancel the selected focused
+receipt while dispatch is queued to prove transactional eligibility revalidation.
+Exercise ordered claim as well as yield, early synchronous reentry refusal,
+competing claims, and reopen inspection of unchanged refusal state or one durable
+acknowledgment. Calling only an acknowledgment inside caller-acquired dispatch
+cannot prove the enclosing order. These discriminating tests require actual
+PostgreSQL observations without timeout-based verdicts; production wiring remains
+assembled verification.
 
 #### Signal ownership and commitment boundary
 
