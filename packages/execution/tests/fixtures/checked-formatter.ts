@@ -21,12 +21,23 @@ export class CheckedFormatterFixture extends CheckCacheFixture {
     this.packageFormatter();
     writeFileSync(join(this.task.worktree!, 'fixture.txt'), this.original);
     git(this.task.worktree!, 'add', '-A');
-    git(this.task.worktree!, '-c', 'user.name=Fixture', '-c',
-      'user.email=fixture@example.com', 'commit', '-qm', 'Formatter candidate');
+    git(
+      this.task.worktree!,
+      '-c',
+      'user.name=Fixture',
+      '-c',
+      'user.email=fixture@example.com',
+      'commit',
+      '-qm',
+      'Formatter candidate',
+    );
     this.task.branch = 'formatter-fixture';
-    this.tools = new ActivationTools(this.task,
+    this.tools = new ActivationTools(
+      this.task,
       { component: 'owner', activity: 'implementation' },
-      { goal: 'Format checked source', assignment: {}, acceptance: [] }, this.signal);
+      { goal: 'Format checked source', assignment: {}, acceptance: [] },
+      this.signal,
+    );
   }
 
   /** Package the installed real formatter into a locked local candidate dependency. */
@@ -35,16 +46,34 @@ export class CheckedFormatterFixture extends CheckCacheFixture {
     const installed = realpathSync(join(process.cwd(), 'node_modules/prettier'));
     const data = JSON.parse(readFileSync(join(installed, 'package.json'), 'utf8'));
     execFileSync('tar', ['-czf', join(root, 'prettier.tgz'), '-C', installed, '.']);
-    const manifest = { name: 'formatter-candidate', version: '1.0.0',
-      dependencies: { prettier: 'file:prettier.tgz' } };
-    const integrity = 'sha512-' + createHash('sha512')
-      .update(readFileSync(join(root, 'prettier.tgz'))).digest('base64');
+    const manifest = {
+      name: 'formatter-candidate',
+      version: '1.0.0',
+      dependencies: { prettier: 'file:prettier.tgz' },
+    };
+    const integrity =
+      'sha512-' +
+      createHash('sha512')
+        .update(readFileSync(join(root, 'prettier.tgz')))
+        .digest('base64');
     writeFileSync(join(root, 'package.json'), JSON.stringify(manifest));
-    writeFileSync(join(root, 'package-lock.json'), JSON.stringify({
-      name: manifest.name, lockfileVersion: 3, packages: { '': manifest,
-        'node_modules/prettier': { version: data.version, resolved: 'file:prettier.tgz',
-          integrity, bin: data.bin, engines: data.engines } },
-    }));
+    writeFileSync(
+      join(root, 'package-lock.json'),
+      JSON.stringify({
+        name: manifest.name,
+        lockfileVersion: 3,
+        packages: {
+          '': manifest,
+          'node_modules/prettier': {
+            version: data.version,
+            resolved: 'file:prettier.tgz',
+            integrity,
+            bin: data.bin,
+            engines: data.engines,
+          },
+        },
+      }),
+    );
   }
 
   /** Establish a real successful installation before asking the public checked-edit dispatcher. */
@@ -59,8 +88,10 @@ export class CheckedFormatterFixture extends CheckCacheFixture {
 
   /** Invoke the same public mapped handler used by local MCP, without a model provider. */
   format(path = 'fixture.txt', expected = this.digest()) {
-    return this.tools.invoke({ name: 'checked-edit', handler: 'edit' },
-      { path, expected, transform: { format: true } });
+    return this.tools.invoke(
+      { name: 'checked-edit', handler: 'edit' },
+      { path, expected, transform: { format: true } },
+    );
   }
 
   /** Identify the original bytes independently from the checked writer. */
