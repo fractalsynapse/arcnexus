@@ -13,16 +13,20 @@ export const suite = {
 
 // Run in a fresh outer harness: exact-owner cleanup consumes its disposable fixture.
 // Cancellation is triggered only by SQL/confinement output from the actual running check.
-test('interrupted PostgreSQL check retains fenced evidence after Host closure', {
-  skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1',
-}, async (t) => {
-  const fixture = new PostgresqlCheckFixture(t, true);
-  const admitted = await fixture.open();
-  const config = { ...admitted.config, requiredCheck: fixture.prepared(admitted) };
-  const task = new HostTask(config, admitted.goal, admitted.journal);
-  task.worktree = admitted.worktree;
-  await interrupted(fixture, task);
-});
+test(
+  'interrupted PostgreSQL check retains fenced evidence after Host closure',
+  {
+    skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1',
+  },
+  async (t) => {
+    const fixture = new PostgresqlCheckFixture(t, true);
+    const admitted = await fixture.open();
+    const config = { ...admitted.config, requiredCheck: fixture.prepared(admitted) };
+    const task = new HostTask(config, admitted.goal, admitted.journal);
+    task.worktree = admitted.worktree;
+    await interrupted(fixture, task);
+  },
+);
 
 /** Observe real progress before signalling the managed process and querying durable results. */
 async function interrupted(fixture: PostgresqlCheckFixture, task: HostTask) {
@@ -39,9 +43,13 @@ async function interrupted(fixture: PostgresqlCheckFixture, task: HostTask) {
     controller.abort(reason);
   });
   try {
-    await task.check('fixture-check', controller.signal, {
-      owner: 'work', activity: 'testing', expected: 'pass',
-    }).catch((error: unknown) => assert.equal(error, reason));
+    await task
+      .check('fixture-check', controller.signal, {
+        owner: 'work',
+        activity: 'testing',
+        expected: 'pass',
+      })
+      .catch((error: unknown) => assert.equal(error, reason));
   } finally {
     watcher.close();
   }
@@ -65,7 +73,8 @@ async function afterClosure(fixture: PostgresqlCheckFixture, task: HostTask) {
   assert([...artifacts.keys()].some((path) => path.endsWith('postgresql-cleanup.json')));
   task.close();
   assert.deepEqual(
-    await fixture.requests.requiredChecks(fixture.caller, fixture.owner.request), before,
+    await fixture.requests.requiredChecks(fixture.caller, fixture.owner.request),
+    before,
   );
   for (const [path, text] of artifacts) assert.equal(readFileSync(path, 'utf8'), text);
   await assert.rejects(fixture.requests.completeRequiredCheck(fixture.owner, result));
