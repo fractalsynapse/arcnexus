@@ -194,6 +194,69 @@ real Cordis plugin. Its claim and Workflow-shaped yield consumers are controlled
 protocol evidence. Native enforcement, real PostgreSQL transactions and the
 canonical production compositions remain separate assembled obligations.
 
+#### Cross-receipt yield decision intent
+
+**Accepted extension; not implemented or demonstrated by the single-target API above.**
+Milestone `809-launcher-cross-receipt-capacity` extends the canonical handoff
+from `809-launcher-compatible-capacity-handoff`. Preserve that supplier's
+completed identity, revalidation and consumer outcomes and evidence; they
+establish single-target behavior, not the conjunction below.
+
+Coordination needs one decision for distinct focused receipt F and yielding
+Refine receipt R. F and R each retain their complete `AssignmentAdmission`,
+including their independently pinned revision and runtime image/base. Under the
+existing provider dispatch, the extended public handoff must establish both
+that F can use the capacity occupied by R and that the actual occupant belongs
+to R's exact identity. Compatibility for R alone does not establish compatibility
+for F. A provider-wide occupied count or an unrelated occupant cannot authorize
+yield. Do not replace either admitted identity with the current staging revision.
+
+Extend the existing exported handoff and its implementation; do not compose
+nested `decide` calls or retain observations from separate scopes. The supported
+public decision must accept both identities and expose their relationship in
+one consumer scope. Exact exported signatures and a working consumer example
+must accompany Implementation's supplier answer. No cross-receipt method is
+currently exported by [the public entry](src/index.ts).
+
+Trusted composition must resolve and revalidate both admissions and local
+assignments, independently assess both pinned runtimes, and reconcile R's actual
+occupancy through the existing pool. The same dispatch must cover initial
+observation, revalidation and the awaited durable consumer. The existing
+single-use commit, private baseline, scope expiration and signal-aware durable
+transaction obligations apply to the whole conjunction. Changes to either
+admission, assignment or runtime, connection invalidation, or occupancy
+replacement must refuse authorization. External changes during the transaction
+must invalidate its signal and be fenced or rolled back before authorization.
+A committed or uncertain outcome remains retained for reconciliation; invalidation
+does not erase history or credit a released slot.
+
+For example, F may be pinned to revision A/runtime X while R occupies a worker
+at revision B/runtime Y. The consumer may persist R's yield only when the
+handoff establishes that this occupied capacity can serve A/X and attributes it
+to B/Y's exact R. If it can serve Y but cannot serve X, the consumer retains F's
+capacity wait and cannot authorize R's yield. Coordination still checks F's
+eligibility and ordering and R's current fence, and consumes Workflow's completed,
+effects-reconciled boundary. It persists R's acknowledgment and continuation
+before Launcher reconciles release. This extension supplies evidence for that
+decision; it does not replace Coordination persistence.
+
+Testing must first retain a meaningful missing-behavior red through the public
+entry with distinct F and R, then distinguish incompatible F, substituted
+identities and unrelated occupancy. Regressions must invalidate each identity's
+admission, assignment and runtime independently and cover connection and
+occupancy changes, scope expiration, single-use commit and reconciliation.
+These observations address `809-launcher-cross-receipt-conjunction` and
+`809-launcher-cross-receipt-revalidation`; the original same-target occupied
+regression remains valid retained evidence for its original scope.
+
+The `809-launcher-cross-receipt-answer` handoff to paused Coordination
+Implementation must identify the complete exported API, trusted composition,
+both identities' validation lifetime and invalidation semantics, with current
+source and applicable check identities linked to the original supplier criteria.
+Controlled public consumer evidence remains distinct from real PostgreSQL,
+native runtime and assembled orchestration proof. Production wiring and
+assembled proof remain with their canonical #809 assignments.
+
 ### Managed App Server workers
 
 The launcher uses the shared App Server for every exact workflow receipt. Set
