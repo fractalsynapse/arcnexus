@@ -24,14 +24,7 @@ test(
     const history = await readImportedTimeline(state.database, state.project, seed.taskID);
     const requests = new WorkflowRequests(state.database);
     const caller = { remote: state.project, principal: 'db-regression' };
-    const first = await requests.submit(
-      caller, randomUUID(), { command: 'task_run', goal: 'First retained request' },
-      'original-revision',
-    );
-    const second = await requests.submit(
-      caller, randomUUID(), { command: 'task_run', goal: 'Distinct pending request' },
-      'second-revision',
-    );
+    const [first, second] = await retainedRequests(requests, caller);
     const owner = { remote: state.project, worker: randomUUID(), request: first.id };
     await requests.claim({ ...owner, revision: first.revision });
     const journal = admitted(state.project, owner);
@@ -40,10 +33,30 @@ test(
     await assertRuntimeAssignment(requests, owner, journal);
     await assertRepeat(state, requests, caller, [first.id, second.id]);
     assert.deepEqual(
-      await readImportedTimeline(state.database, state.project, seed.taskID), history,
+      await readImportedTimeline(state.database, state.project, seed.taskID),
+      history,
     );
   },
 );
+
+async function retainedRequests(
+  requests: WorkflowRequests,
+  caller: { remote: string; principal: string },
+) {
+  const first = await requests.submit(
+    caller,
+    randomUUID(),
+    { command: 'task_run', goal: 'First retained request' },
+    'original-revision',
+  );
+  const second = await requests.submit(
+    caller,
+    randomUUID(),
+    { command: 'task_run', goal: 'Distinct pending request' },
+    'second-revision',
+  );
+  return [first, second] as const;
+}
 
 async function retainedApproval(state: Awaited<ReturnType<typeof fixture>>) {
   const seed = state.sqlite.admit(state.project, 'Retained approval');
