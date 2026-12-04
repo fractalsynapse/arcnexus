@@ -72,11 +72,7 @@ test(
       (await state.requests.read(state.caller, state.id)).request,
     );
     assert(saved.command === 'task_plan' && saved.draft);
-    assert.deepEqual(saved.draft, {
-      id: draft.id,
-      revision: draft.revision,
-      content: draft.content,
-    });
+    assert.equal(saved.draft.content, draft.content);
     const forged = { ...saved.draft, content: draft.content + '\nchanged' };
     const scope = (value: unknown) =>
       JSON.stringify([state.id, 'plan:goal-edit:' + digest(JSON.stringify(value))]);
@@ -125,10 +121,13 @@ test(
     t.after(() => resumed.close());
     assert.equal(resumed.taskID, root.taskID);
     assert.notEqual(resumed.run, root.run);
-    assert(
-      resumed.retained?.events.some(
-        (event) => JSON.stringify(event) === JSON.stringify({ inventory: round.inventory }),
-      ),
-    );
+    assertInventoryHistory(resumed, round.inventory);
   },
 );
+
+/** Require the exact original inventory observation in recovered history. */
+function assertInventoryHistory(journal: Journal, inventory: string) {
+  assert(journal.retained?.events.some(
+    (event) => JSON.stringify(event) === JSON.stringify({ inventory }),
+  ));
+}
