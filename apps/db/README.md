@@ -36,9 +36,14 @@ DB setup and `verifyPlatformDatabase` must use the same migration series.
 Preserve historical migration SQL, applied digests, receipts and journal records;
 missing historical check outcomes must not become successful contributions.
 
-Registration and its isolated integration verification are pending. The regression
-must exercise setup and runtime-schema verification against a dedicated database,
-including repeat setup and preservation of historical schema and receipts. A
+The composition and its ledger regression were recovered from checkpoint
+`7e42a190026b2abcf50acdb5563c50213b164596`; the retained owner-scoped handoff
+identifies source blob `7cdb61c8f893d7ef71a1e39253ba807bc6d816fd` and regression
+blob `ec258cd372274dc9044c364282d1e6361b1c2d9f`. The regression exercises the
+public Cordis setup and readiness paths with a simulated migration ledger,
+including repeat recognition and missing or altered identity refusal. It does
+not execute PostgreSQL SQL. Dedicated-database verification of runtime schema,
+historical schema and receipt preservation remains pending. A
 missing or changed migration identity must remain a diagnostic; preserve the
 source and retain the diagnostic while keeping runtime services stopped until
 readiness is established. Do not repair migration history by rewriting its ledger.
