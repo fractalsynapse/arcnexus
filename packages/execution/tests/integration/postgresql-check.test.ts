@@ -73,12 +73,12 @@ test(
 
 /** Reject missing artifact bytes, altered assignment and replay through public persistence. */
 async function retainedResult(fixture: PostgresqlCheckFixture, task: HostTask, log: string) {
-    const retained = await fixture.requests.requiredChecks(fixture.caller, fixture.owner.request);
-    assert.equal(retained.length, 1);
-    assert.deepEqual(retained[0]!.assignment, fixture.assignment);
-    assert(retained[0]!.artifacts.includes(log));
-    for (const artifact of retained[0]!.artifacts) {
-      assert.equal(task.readFile(artifact).text, readFileSync(artifact, 'utf8'));
-    }
-    await assert.rejects(fixture.requests.completeRequiredCheck(fixture.owner, retained[0]!));
- }
+  const retained = await fixture.requests.requiredChecks(fixture.caller, fixture.owner.request);
+  assert.equal(retained.length, 1);
+  assert.deepEqual(retained[0]!.assignment, fixture.assignment);
+  assert(retained[0]!.artifacts.includes(log));
+  for (const artifact of retained[0]!.artifacts) {
+    assert.equal(task.readFile(artifact).text, readFileSync(artifact, 'utf8'));
+  }
+  await assert.rejects(fixture.requests.completeRequiredCheck(fixture.owner, retained[0]!));
+}
