@@ -161,7 +161,7 @@ async function reconcileUncertain(
       assert(acknowledgment, 'A lost response must not erase a committed acknowledgment');
       assert.equal(acknowledgment.receipt, state.id);
       assert.deepEqual(acknowledgment.boundary, boundary);
-      await verifyCommitted(state, boundary, reader, acknowledgment);
+      await verifyCommitted(state, boundary, reader, acknowledgment, peer);
     }
   } finally {
     await peer.end();
@@ -173,14 +173,17 @@ async function verifyCommitted(
   boundary: ReturnType<typeof retainedBoundary>,
   reader: WorkflowRequests,
   acknowledgment: unknown,
+  peer: Awaited<ReturnType<typeof connect>>,
 ) {
   assertReconciliation(reader);
   assert.equal((await reader.read(state.caller, state.id)).state, 'queued');
   const resumed = await reclaimYield(state, boundary);
   try {
     const replacement = await reader.read(state.caller, state.id);
+    const before = await readImportedTimeline(peer, state.project, state.root.taskID);
     assert.deepEqual(await reader.reconcileYield('operator', state.id, boundary), acknowledgment);
     assert.deepEqual(await reader.read(state.caller, state.id), replacement);
+    assert.deepEqual(await readImportedTimeline(peer, state.project, state.root.taskID), before);
     await assertNonterminalHistory(state);
   } finally {
     resumed.close();
