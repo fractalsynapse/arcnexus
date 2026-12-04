@@ -57,22 +57,7 @@ async function fence(
   result: CheckResult,
 ) {
   const api = requiredChecks(fixture.requests);
-  const changes = [
-    { attempt: randomUUID() },
-    { candidate: 'changed-tree' },
-    { authority: 'changed-authority' },
-    { fixture: randomUUID() },
-    { runtime: 'different-runtime' },
-    { provider: 'different-provider' },
-    { execution: 'foreign-execution' },
-    { receipt: randomUUID() },
-    {
-      check: {
-        ...result.assignment.check,
-        parameters: { selectors: ['foreign'], 'disposable-postgresql': false },
-      },
-    },
-  ];
+  const changes = mismatches(result);
   for (const change of changes) {
     await assert.rejects(
       () =>
@@ -121,19 +106,9 @@ async function recovery(
   await requiredChecks(fixture.requests).assignRequiredCheck(active.owner, pending);
   active.journal.close();
   await reopen(fixture, active, result);
-  const replacement = { ...active.owner, worker: randomUUID() };
-  assert.equal(
-    (
-      await fixture.requests.claim({
-        ...replacement,
-        revision: active.receipt.revision,
-      })
-    )?.id,
-    active.receipt.id,
-  );
-  const journal = fixture.journal(replacement, active.journal.goal);
-  assert.equal(journal.taskID, active.journal.taskID);
-  assert.equal(journal.retained?.run, active.journal.run);
+  await fixture.reclaim(active.owner, {
+    execution: active.journal.taskID, run: active.journal.run, goal: active.journal.goal,
+  });
   await assert.rejects(
     () => requiredChecks(fixture.requests).completeRequiredCheck(active.owner, completed(pending)),
     'CO-31: departed ownership cannot complete an uncertain check',
@@ -173,4 +148,24 @@ async function reopen(
   } finally {
     await connection.end();
   }
+}
+
+/** Enumerate independent context changes that must never inherit the captured check authority. */
+function mismatches(result: CheckResult) {
+  return [
+    { attempt: randomUUID() },
+    { candidate: 'changed-tree' },
+    { authority: 'changed-authority' },
+    { fixture: randomUUID() },
+    { runtime: 'different-runtime' },
+    { provider: 'different-provider' },
+    { execution: 'foreign-execution' },
+    { receipt: randomUUID() },
+    {
+      check: {
+        ...result.assignment.check,
+        parameters: { selectors: ['foreign'], 'disposable-postgresql': false },
+      },
+    },
+  ];
 }
