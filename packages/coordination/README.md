@@ -52,10 +52,22 @@ or Host claim must not remove that reservation or admit a competing root.
 
 ### Contribution input, acknowledgement and retained read
 
-Extend the existing public fenced boundary with typed contribution inputs and
-retained-result reads. The implementation must publish the actual operation
-names and TypeScript shapes before consumer work; this intent does not invent
-an executable method signature. Inputs must identify the original receipt and
+The public `WorkflowRequests.assignRequiredCheck(owner, assignment)` retains an
+assignment; `completeRequiredCheck(owner, result)` atomically fences completion;
+`requiredChecks(caller, receipt)` returns committed results for the initiating
+principal. The exported `RequiredCheckAssignment` and `RequiredCheckResult` types
+and their schemas in [required-check.ts](src/required-check.ts) define the inputs.
+`owner` contains the verified `remote`, current `worker` and original `request`;
+`caller` contains `remote` and initiating `principal`. A result contains its exact
+`assignment`, observed `outcome` and complete `artifacts` references.
+
+Normal `databaseSetupPlugin.migrate` and `verifyPlatformDatabase` now include the
+owner-exported `requiredCheckMigration` through the registered migration sequence.
+The public regression fixture uses that setup followed by verified cutover,
+receipt submission, claim, hosted journal admission and binding. No direct row
+writes substitute for those transitions. The contribution methods are present;
+exact-candidate controlled PostgreSQL green remains required before callable
+supplier readiness can be claimed. Inputs must identify the original receipt and
 logical execution, exact candidate, captured authority, owner/activity, resolved
 check and parameters, admitted provider/runtime, opaque fixture provenance and
 attempt ownership fence. Completion retains the actual outcome and complete
