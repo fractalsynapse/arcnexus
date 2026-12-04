@@ -110,4 +110,3 @@ function assertInventoryHistory(journal: Journal, inventory: string) {
     ),
   );
 }
-
