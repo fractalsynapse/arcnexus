@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Context } from 'cordis';
 import { Client } from 'pg';
-import type { RequiredCheckContributions } from '../../src/postgres/required-checks.js';
 import { databaseSetupPlugin } from '../../../../apps/db/src/index.js';
 import {
   Coordination,
@@ -23,9 +22,7 @@ import type { RequiredCheckAssignment as CheckAssignment } from '../../src/index
 type Owner = { remote: string; worker: string; request: string };
 
 /** Discover actual public methods after real admission, without manufacturing persistence. */
-export function requiredChecks(
-  requests: WorkflowRequests,
-): WorkflowRequests & RequiredCheckContributions {
+export function requiredChecks(requests: WorkflowRequests): WorkflowRequests {
   assert(
     'completeRequiredCheck' in requests && typeof requests.completeRequiredCheck === 'function',
     'CO-29: real admitted receipt requires public fenced required-check completion',
@@ -38,7 +35,7 @@ export function requiredChecks(
     'assignRequiredCheck' in requests && typeof requests.assignRequiredCheck === 'function',
     'CO-29: required-check assignment requires a public ownership fence',
   );
-  return requests as WorkflowRequests & RequiredCheckContributions;
+  return requests;
 }
 
 /** Own isolated setup and real hosted sessions; never mutate retained application storage. */
