@@ -188,6 +188,7 @@ export function yieldCapacity(
   receipt: string,
   focusedReceipt: string,
   revision: string,
+  available = false,
 ) {
   const project = randomUUID();
   const image = 'sha256:' + 'a'.repeat(64);
