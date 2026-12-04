@@ -59,44 +59,52 @@ test(
 );
 
 for (const kind of [undefined, 'goals', 'objectives'] as const) {
-for (const revision of ['a'.repeat(40), 'b'.repeat(64)]) {
-test(
-  'draft kind=' + kind + ' revision=' + revision.length + ': JSONB round-trip retains parsed serialization and rejects a same-target forgery',
-  { skip: !url },
-  async (t) => {
-    const draft = {
-      content: '  quoted "value"\nbackslash \\ café\t',
-      revision,
-      ...(kind ? { kind } : {}),
-      id: 'sample',
-    };
-    const state = await claimed(t, { command: 'task_plan', draft });
-    const saved = workflowRequest.parse(
-      (await state.requests.read(state.caller, state.id)).request,
+  for (const revision of ['a'.repeat(40), 'b'.repeat(64)]) {
+    test(
+      'draft kind=' +
+        kind +
+        ' revision=' +
+        revision.length +
+        ': JSONB round-trip retains parsed serialization and rejects a same-target forgery',
+      { skip: !url },
+      async (t) => {
+        const draft = {
+          content: '  quoted "value"\nbackslash \\ café\t',
+          revision,
+          ...(kind ? { kind } : {}),
+          id: 'sample',
+        };
+        const state = await claimed(t, { command: 'task_plan', draft });
+        const saved = workflowRequest.parse(
+          (await state.requests.read(state.caller, state.id)).request,
+        );
+        assert(saved.command === 'task_plan' && saved.draft);
+        assert.equal(saved.draft.content, draft.content);
+        const forged = { ...saved.draft, content: draft.content + '\nchanged' };
+        const target = kind === 'objectives' ? 'objective' : 'goal';
+        const scope = (value: unknown) =>
+          JSON.stringify([state.id, 'plan:' + target + '-edit:' + digest(JSON.stringify(value))]);
+        assertRefused(() =>
+          state.coordination.admit(
+            state.project,
+            'Edit ' + target + ' sample',
+            true,
+            scope(forged),
+          ),
+        );
+        assert.equal((await state.requests.read(state.caller, state.id)).execution, null);
+        const root = state.coordination.admit(
+          state.project,
+          'Edit ' + target + ' sample',
+          true,
+          scope(saved.draft),
+        );
+        assert(root instanceof Journal);
+        t.after(() => root.close());
+        assert.equal((await state.requests.read(state.caller, state.id)).execution, root.taskID);
+      },
     );
-    assert(saved.command === 'task_plan' && saved.draft);
-    assert.equal(saved.draft.content, draft.content);
-    const forged = { ...saved.draft, content: draft.content + '\nchanged' };
-    const target = kind === 'objectives' ? 'objective' : 'goal';
-    const scope = (value: unknown) =>
-      JSON.stringify([state.id, 'plan:' + target + '-edit:' + digest(JSON.stringify(value))]);
-    assertRefused(() =>
-      state.coordination.admit(state.project, 'Edit ' + target + ' sample', true, scope(forged)),
-    );
-    assert.equal((await state.requests.read(state.caller, state.id)).execution, null);
-    const root = state.coordination.admit(
-      state.project,
-      'Edit ' + target + ' sample',
-      true,
-      scope(saved.draft),
-    );
-    assert(root instanceof Journal);
-    t.after(() => root.close());
-    assert.equal((await state.requests.read(state.caller, state.id)).execution, root.taskID);
-  },
-);
-
-}
+  }
 }
 
 test(
