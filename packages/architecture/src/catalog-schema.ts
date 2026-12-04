@@ -134,6 +134,12 @@ export const definitionSchemas = {
     cwd: text.optional(),
     network: z.boolean().optional(),
     applicability: z.enum(operationApplicability).optional(),
+    testStack: z
+      .union([
+        z.strictObject({ action: z.enum(['up', 'status', 'logs', 'down']) }),
+        z.strictObject({ action: z.enum(['exec', 'restart']), serviceParameter: id }),
+      ])
+      .optional(),
   }),
   standards: definition.extend({ document: text }),
   'execution-profiles': definition

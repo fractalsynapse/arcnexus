@@ -321,7 +321,7 @@ test(
 async function assertNativeStartup(fixture: AdoptionFixture) {
   const task = fixture.task;
   const result = await validateCheckExecutable(
-    { executable: '/usr/bin/true', args: [], cwd: fixture.workspace, parameters: {} },
+    { executable: '/usr/bin/true', cwd: fixture.workspace },
     fixture.workspace,
     task.config.common,
     join(fixture.workspace, 'node_modules'),

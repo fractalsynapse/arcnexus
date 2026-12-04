@@ -1,0 +1,36 @@
+import { z } from 'zod';
+
+const snapshot = z.strictObject({
+  directory: z.string().regex(/^stack-source-[a-zA-Z0-9]+$/),
+  digest: z.string().regex(/^[a-f0-9]{64}$/),
+});
+
+export const stackServiceName = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/);
+
+export const stackRequest = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('up'), source: snapshot }),
+  z.strictObject({ action: z.literal('restart'), source: snapshot, service: stackServiceName }),
+  z.strictObject({
+    action: z.literal('exec'),
+    source: snapshot,
+    service: stackServiceName,
+    executable: z
+      .string()
+      .min(1)
+      .refine((value) => !value.startsWith('-')),
+    args: z.array(z.string()),
+    cwd: z.string(),
+  }),
+  z.strictObject({ action: z.enum(['status', 'logs', 'down']) }),
+]);
+export type StackRequest = z.infer<typeof stackRequest>;
+
+export const stackObservation = z.strictObject({
+  status: z.int().nullable(),
+  output: z.string(),
+  diagnostic: z.string().optional(),
+  source: z.string().optional(),
+  images: z.record(z.string(), z.string()).optional(),
+});
+export type StackObservation = z.infer<typeof stackObservation>;
+export const testStackSocketName = 'test-stack.sock';

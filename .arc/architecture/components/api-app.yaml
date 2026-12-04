@@ -60,6 +60,11 @@ constraints:
   - failure: The gateway creates a task lane, reinterprets approvals, or queries another project's journal.
 owns:
   - apps/api
+operationParameters:
+  owner-tests:
+    test-service: tests
+  test-stack-restart:
+    test-service: tests
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   requested: [research]
@@ -135,7 +140,7 @@ activities:
       passing quality checks and let Implementation supply green. Coordinate
       genuine owner-service gaps through a concrete supplier contribution;
       this activity does not need a completed live Host to prove HTTP translation.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, escalate]
+    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, test-stack-up, test-stack-status, test-stack-logs, test-stack-restart, test-stack-down, escalate]
     standards: [readable-typescript, agent-operating-protocol]
     verification: [owner-format, owner-lint, repository-types, repository-build]
   implementation:
@@ -161,7 +166,7 @@ activities:
       Commands becomes a named supplier outcome. Report what the adapter now
       demonstrates and any remaining integration gap without claiming live
       workflow qualification or staging delivery from local HTTP evidence.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, escalate]
+    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, test-stack-up, test-stack-status, test-stack-logs, test-stack-restart, test-stack-down, escalate]
     standards: [readable-typescript, agent-operating-protocol]
     verification: [owner-format, owner-lint, repository-types, repository-build, owner-tests]
   review:

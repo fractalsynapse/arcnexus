@@ -13,6 +13,8 @@ import { provisionHostCheckout, regularPath } from './host-workspace.js';
 import { retainManagedFailure, waitForHost } from './host-readiness.js';
 import { managedCodexWorker as endpoint } from '../../../packages/execution/src/app-server.js';
 import type { ManagedWorkers } from './managed-workers.js';
+import { TestStackRuntime } from './test-stack-runtime.js';
+import { testStackSocketName } from '../../../packages/execution/src/test-stack-protocol.js';
 
 const checkout = '/var/lib/arcnexus/repository';
 const storage = '/var/lib/arcnexus/state';
@@ -309,11 +311,11 @@ async function bootManagedHost(
   provider: string,
   workers: ManagedWorkers,
 ) {
-  const lease = await workers.allocate(name, checkout, mountedStorage(config));
-  const args = [
-    ...containerArguments(config, file, name, binding, provider),
-    ...managedContainerArguments(lease),
-  ];
+  const stack =
+    config.testStack && new TestStackRuntime(config.storage, name + '-test', config.testStack);
+  const lease = await workers.allocate(name, checkout, mountedStorage(config), stack);
+  const args = containerArguments(config, file, name, binding, provider);
+  args.push(...managedContainerArguments(lease));
   let id: string | undefined;
   try {
     id = await withHostPolicy(async (policy) =>
@@ -339,6 +341,11 @@ function managedContainerArguments(lease: Awaited<ReturnType<ManagedWorkers['all
       JSON.stringify({ environment: lease.environment, digest: lease.digest }),
     ...mount(lease.control, endpoint.control, true),
     ...mount(lease.tools, endpoint.tools),
+    ...((lease.testStack && [
+      '--env',
+      'ARC_HOST_TEST_STACK_SOCKET=' + join(endpoint.control, testStackSocketName),
+    ]) ||
+      []),
   ];
 }
 

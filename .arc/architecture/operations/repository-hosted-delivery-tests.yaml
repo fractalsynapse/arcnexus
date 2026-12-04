@@ -1,0 +1,25 @@
+id: repository-hosted-delivery-tests
+purpose: Exercise the hosted delivery database, API and worker scenarios with each assertion required to run.
+kind: command
+tool: check
+category: integration-test
+command: npm
+args:
+  - run
+  - test:hosted-delivery
+  - --
+  - parameter: selectors
+cwd: .
+network: false
+testStack:
+  action: exec
+  serviceParameter: test-service
+parameters:
+  test-service:
+    type: string
+    default: tests
+  selectors:
+    type: array
+    items:
+      type: string
+    default: []

@@ -74,7 +74,7 @@ class GitDelivery {
   ) {
     return journal.withStagingIntegration(async (lease) => {
       const landed = await this.recover(journal, lease, worktree, { draft, proof, signal });
-      if (lease.pending && !landed) throw unresolved();
+      if (!landed) await this.requireClearEffect(lease);
       return landed;
     }, signal);
   }
@@ -90,7 +90,7 @@ class GitDelivery {
     const { draft, proof, signal } = effect;
     const landed = await this.recover(journal, lease, worktree, effect);
     if (landed) return landed;
-    if (lease.pending) throw unresolved();
+    await this.requireClearEffect(lease);
     await lease.authorize({ target: draft.target, parent: draft.expectedTarget, ...proof });
     const prepared = await this.prepare(
       journal,
@@ -102,6 +102,11 @@ class GitDelivery {
     signal.throwIfAborted();
     const landing = await this.dispatch(lease, worktree, prepared, signal, publish);
     return confirm(journal, lease, { ...prepared, landing }, proof, true, false);
+  }
+
+  /** Permit a fresh guarded attempt only when the database proves no publisher claimed the effect. */
+  private async requireClearEffect(lease: StagingIntegration) {
+    if (lease.pending && !(await lease.releaseUnclaimed?.())) throw unresolved();
   }
 
   /** Match a retained dispatch with exact Git evidence before releasing its marker. */
@@ -159,7 +164,7 @@ class GitDelivery {
     if (result.kind === 'published' && result.commit !== publication.landing)
       throw unresolved(new Error('Git acknowledged a different landing commit'));
     if (!(await this.observe(worktree, publication, signal)))
-      throw unresolved(result.kind === 'uncertain' ? new Error(result.reason) : undefined);
+      throw unresolved(undefined, result.kind === 'uncertain' ? result.reason : undefined);
     return publication.landing;
   }
 
@@ -217,9 +222,9 @@ function rejected(
   );
 }
 
-function unresolved(cause?: unknown) {
+function unresolved(cause?: unknown, reason?: string) {
   return new StagingProviderUnavailable(
-    'Reconcile the exact Git landing on staging before retrying',
+    'Reconcile the exact Git landing on staging before retrying' + (reason ? ': ' + reason : ''),
     { cause },
   );
 }

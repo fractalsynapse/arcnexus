@@ -68,6 +68,7 @@ export class Execution {
     private readonly harness?: CodexHarness,
     private readonly workCheckpoint?: WorkCheckpointPublisher,
     private readonly collaboration?: HostConfig['collaboration'],
+    private readonly testStackSocket?: string,
   ) {}
 
   /** Resolve the binding and capture the repository before claiming the project lane. */
@@ -161,6 +162,7 @@ export class Execution {
       harness: this.harness,
       workCheckpoint: this.workCheckpoint,
       collaboration: this.collaboration,
+      testStackSocket: this.testStackSocket,
     };
   }
 

@@ -88,12 +88,25 @@ function publicationMarker(
       );
       guard();
     },
+    releaseUnclaimed: () => releaseMarker(client, values, guard, true),
     async resolved() {
-      guard();
-      await client.query(
-        `DELETE FROM ${pending} WHERE project=$1 AND request_id=$2 AND publication_task=$3`,
-        values,
-      );
+      await releaseMarker(client, values, guard, false);
     },
   });
+}
+
+/** Delete only this task's marker and compete atomically with an incoming publisher claim. */
+async function releaseMarker(
+  client: Client,
+  values: [string, string, string],
+  guard: () => void,
+  unclaimed: boolean,
+) {
+  guard();
+  const condition = unclaimed ? ' AND NOT publisher_dispatched' : '';
+  const { rowCount } = await client.query(
+    `DELETE FROM ${pending} WHERE project=$1 AND request_id=$2 AND publication_task=$3` + condition,
+    values,
+  );
+  return rowCount === 1;
 }

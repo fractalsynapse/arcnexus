@@ -12,6 +12,7 @@ import { InspectionServer } from '../fixtures/inspection-server.js';
 import { InspectionFixture } from '../fixtures/inspection.js';
 import { StewardFixture } from '../fixtures/steward.js';
 import { indexReferences } from '../fixtures/context-evidence.js';
+import { compactedActivityContext } from '../../src/context-evidence.js';
 
 export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
 
@@ -101,6 +102,36 @@ test('evidence indexes are immutable, reused unchanged and never recursively ind
     ...scenario.originals,
     recent,
   ]);
+});
+
+test('current decisions stay inline while complete earlier replies remain readable in scope', async (t) => {
+  const task = await new InspectionFixture(t).open(t);
+  const first = { question: 'Earlier decision?', answer: 'Prior decision with exact evidence.' };
+  const current = { question: 'Current decision?', answer: 'Keep this complete verbatim.' };
+  const supplier = [
+    { supplier: 'database-owner', replies: [{ answer: 'Verified runtime result.' }] },
+  ];
+  const finding = { reason: 'Original repair evidence', evidence: ['prior diagnostic'] };
+  const input = {
+    clarifications: [first, current],
+    supplierAnswers: supplier,
+    localRepair: { reason: 'Current finding', originatingFinding: finding },
+  };
+  const compact = compactedActivityContext(task, input) as {
+    clarifications: unknown[];
+    earlierClarifications: { evidence: string };
+    supplierAnswers: { evidence: string };
+    localRepair: { reason: string; originatingFinding: { evidence: string } };
+  };
+  assert.deepEqual(compact.clarifications, [current]);
+  assert.deepEqual(JSON.parse(task.readFile(compact.earlierClarifications.evidence).text), [first]);
+  assert.deepEqual(JSON.parse(task.readFile(compact.supplierAnswers.evidence).text), supplier);
+  assert.equal(compact.localRepair.reason, input.localRepair.reason);
+  assert.deepEqual(
+    JSON.parse(task.readFile(compact.localRepair.originatingFinding.evidence).text),
+    finding,
+  );
+  assert.deepEqual(compactedActivityContext(task, input), compact);
 });
 
 test('hosted activations reference complete retained collaboration decisions once', async (t) => {

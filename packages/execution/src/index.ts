@@ -35,7 +35,7 @@ import {
   type ReviewOptions,
 } from './clarifications.js';
 import { readToolFile } from './tool-files.js';
-import { approvedArchitecture, recoverArchitectureWrites } from './architecture-edits.js';
+import { approvedGuide, recoverArchitectureWrites } from './architecture-edits.js';
 import { boundContributor, prepareContributor } from './contributor-import.js';
 
 export { Execution, boundContributor, prepareContributor };
@@ -85,10 +85,7 @@ export class HostTask implements TaskSession {
 
   /** Resolve the exact approved guide from this child's actual architecture-phase ancestor. */
   get guide() {
-    const id = this.parent
-      ?.observations<{ architectureDelivery?: string }>()
-      .findLast(({ architectureDelivery }) => architectureDelivery)?.architectureDelivery;
-    return id ? approvedArchitecture(this, id) : undefined;
+    return approvedGuide(this);
   }
 
   /** Read the prior attempt and its immutable worktree location. */

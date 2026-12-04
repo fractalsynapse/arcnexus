@@ -9,6 +9,8 @@ import {
 } from '../../../packages/execution/src/app-server.js';
 import { docker } from './docker-host-image.js';
 import { ManagedWorkerSession } from './managed-worker-session.js';
+import { TestStackBroker } from './test-stack-broker.js';
+import type { TestStackRuntime } from './test-stack-runtime.js';
 
 /** Distribute one authenticated App Server to isolated receipt-bound workers. */
 export class ManagedWorkers {
@@ -29,13 +31,13 @@ export class ManagedWorkers {
   }
 
   /** Start a private socket and a fresh executor capability for one container. */
-  async allocate(name: string, root: string, storage: string) {
+  async allocate(name: string, root: string, storage: string, stack?: TestStackRuntime) {
     this.lifetime.signal.throwIfAborted();
     const previous = this.leases.get(name);
     if (previous) await this.release(name, previous);
     const environment = this.freeEnvironments.values().next().value ?? randomUUID();
     this.freeEnvironments.delete(environment);
-    const worker = new ManagedWorker(this.account, root, storage, environment);
+    const worker = new ManagedWorker(this.account, root, storage, environment, stack);
     await worker.listen();
     if (this.lifetime.signal.aborted) {
       await worker.close();
@@ -104,6 +106,7 @@ class ManagedWorker {
   private admit!: () => void;
   private reject!: (error: unknown) => void;
   private closed?: Promise<void>;
+  readonly testStack?: TestStackBroker;
   private readonly ready = new Promise<void>((resolve, reject) => {
     this.admit = resolve;
     this.reject = reject;
@@ -115,7 +118,9 @@ class ManagedWorker {
     private readonly checkout: string,
     private readonly storage: string,
     readonly environment: string,
+    stack?: TestStackRuntime,
   ) {
+    this.testStack = stack && new TestStackBroker(stack);
     void this.ready.catch(() => {});
   }
 
@@ -124,6 +129,7 @@ class ManagedWorker {
     try {
       mkdirSync(this.control, { mode: 0o700 });
       mkdirSync(this.tools, { mode: 0o700 });
+      await this.testStack?.listen(this.control);
       const listener = createServer((socket) => this.connect(socket));
       this.listener = listener;
       await new Promise<void>((resolve, reject) => {
@@ -177,7 +183,11 @@ class ManagedWorker {
   private async dispose() {
     this.reject(new Error('The managed launcher released this worker'));
     this.listener?.close();
-    await this.session?.close();
-    rmSync(this.root, { recursive: true, force: true });
+    try {
+      await this.session?.close();
+    } finally {
+      await this.testStack?.close();
+      rmSync(this.root, { recursive: true, force: true });
+    }
   }
 }

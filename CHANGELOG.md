@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Workflow reliability
+
+- Check the configured API publisher's binding and wire schemas before a hosted worker takes a receipt (#809).
+
+- Recover unclaimed staging dispatches, preserve approved Architect delivery after a worker exits, and finish issue progress from an already verified landing. Require hosted delivery tests to exercise their PostgreSQL cases and validate Architect assignments before approval (#809).
+
+- Run declared activity commands against a private, provider-managed Compose test stack with isolated image rebuilds, approved lockfile-based npm fetching, and service-specific restart. Use prepared candidate dependencies for checked formatting (#809).
+- Check Architect runtime availability before model activation, carry historical replies by reference, and preserve exact handoff and publication recovery (#809).
+
 ### Added
 
 - Run complete component-owned activity sequences for new assignments, show available ad hoc work in steward context, and return research reports to the requesting activity. Edit each activity instruction as one Markdown document (#793).

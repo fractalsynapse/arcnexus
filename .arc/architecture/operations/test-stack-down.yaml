@@ -1,0 +1,9 @@
+id: test-stack-down
+purpose: Stop this task Compose stack and remove its test data.
+kind: command
+tool: check
+category: integration-test
+command: arc-test-stack
+network: false
+testStack:
+  action: down

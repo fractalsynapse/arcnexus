@@ -8,7 +8,11 @@ import {
 } from '../../../../packages/coordination/src/index.js';
 import { fixture, url, connect } from '../fixtures/hosted-coordination.js';
 
-export const suite = { owner: 'db-app', level: 'integration', tags: ['postgresql'] } as const;
+export const suite = {
+  owner: 'db-app',
+  level: 'integration',
+  tags: ['postgresql', 'hosted-delivery'],
+} as const;
 
 const initial = {
   target: 'staging',

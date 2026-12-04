@@ -1,0 +1,9 @@
+id: test-stack-logs
+purpose: Read the full logs of this task Compose services.
+kind: command
+tool: check
+category: integration-test
+command: arc-test-stack
+network: false
+testStack:
+  action: logs
