@@ -1,3 +1,4 @@
+import type { YieldTransport } from './yield-transport.js';
 import assert from 'node:assert/strict';
 import type { CapacityDecision } from '../../../../apps/launcher/src/index.js';
 import { capacity } from '../../../../apps/launcher/src/index.js';
@@ -67,7 +68,7 @@ export function assertReconciliation(value: object): asserts value is WorkflowRe
   );
 }
 
-export async function admittedRefinement(t: TestContext) {
+export async function admittedRefinement(t: TestContext, transport?: (peer: YieldTransport) => YieldTransport) {
   const { directory, database, project, setup, sqlite } = await fixture(t);
   await cutover({ directory, database, project, setup, sqlite });
   const requests = new WorkflowRequests(database);
@@ -86,6 +87,7 @@ export async function admittedRefinement(t: TestContext) {
     worker: owner.worker,
     request: id,
     connectionString: url!,
+    ...(transport ? { transport } : {}),
   });
   const root = coordination.admit(project, 'Continuous refinement', true, 'refine', true);
   assert(root instanceof Journal, 'Refine must admit an isolated receipt-scoped root');
