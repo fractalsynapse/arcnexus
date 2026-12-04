@@ -1,8 +1,8 @@
 id: owner-tests
 purpose: >
   Run built test suites owned by the current component, optionally narrowed by
-  declared tags, levels and literal source or built paths. Use the configured
-  disposable PostgreSQL fixture for database evidence when admitted.
+  declared tags, levels and literal source or built paths. A named test service
+  runs the command against the current task Compose stack.
 kind: command
 tool: check
 category: integration-test
@@ -15,10 +15,13 @@ args:
 cwd: .
 network: false
 applicability: owner-test-suites
+testStack:
+  action: exec
+  serviceParameter: test-service
 parameters:
-  disposable-postgresql:
-    type: boolean
-    default: false
+  test-service:
+    type: string
+    default: ''
   selectors:
     type: array
     items:

@@ -18,6 +18,7 @@ export function executionPluginFor(
   binding?: 'app-server',
   workCheckpoint?: WorkCheckpointPublisher,
   bindCollaboration = false,
+  testStackSocket?: string,
 ) {
   return {
     inject: executionDependencies(binding, bindCollaboration),
@@ -34,6 +35,7 @@ export function executionPluginFor(
           binding ? context.codexHarness : undefined,
           workCheckpoint,
           bindCollaboration ? collaborationBinding(context) : undefined,
+          testStackSocket,
         ),
       );
     },

@@ -1,5 +1,4 @@
 import { writeFileSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
 import { isAbsolute, join, resolve, sep } from 'node:path';
 import { team } from '../../team/src/index.js';
 import {
@@ -19,8 +18,6 @@ export { checkEnvironment } from './check-sandbox.js';
 export { checkMatches } from '../../foundation/src/index.js';
 
 export const confinedExitPolicy = '--json-status-fd';
-export const postgresCheckRuntime =
-  '/usr/local/lib/arcnexus/dist/packages/execution/src/check-postgres.js';
 
 export interface CheckScope<Activity extends string = string> {
   owner: string;
@@ -35,6 +32,8 @@ export interface CheckResult {
   diagnostic?: string;
   selection?: QualityScope;
   prerequisite?: 'dependencies';
+  source?: string;
+  images?: Record<string, string>;
   command: string;
   args: string[];
   cwd: string;
@@ -55,20 +54,15 @@ export async function check(
   activity?: string,
 ): Promise<CheckResult> {
   signal.throwIfAborted();
-  const {
-    executable,
-    args,
-    cwd,
-    parameters: configured,
-  } = checkCommand(capture, worktree, id, owner, activity);
+  const { executable, args, cwd, stack } = checkCommand(capture, worktree, id, owner, activity);
   const parameters = { id, command: executable, args, cwd, log };
   const reason = ownerTestInapplicability(capture, worktree, id, owner);
   if (reason) {
     writeFileSync(log, `Not applicable: ${reason}\n`, { mode: 0o600, flag: 'wx' });
     return { ...parameters, status: 'not-applicable', reason, durationMs: 0 };
   }
-  const postgres = id === 'owner-tests' && configured['disposable-postgresql'] === true;
-  const input = { worktree, common, dependencies, executable, args, cwd, log, signal, postgres };
+  if (stack) throw new Error('Compose checks require a task-bound provider');
+  const input = { worktree, common, dependencies, executable, args, cwd, log, signal };
   const { stdout, ...observed } = await runConfinedCheck(input);
   const result = { ...parameters, ...observed };
   return result.diagnostic ? result : qualityObservation(capture, worktree, owner, result, stdout);
@@ -83,15 +77,23 @@ type ConfinedCheck = {
   cwd: string;
   log: string;
   signal: AbortSignal;
-  postgres: boolean;
 };
 
 /** Require an exit from the executed check rather than Bubblewrap's launcher. */
 async function runConfinedCheck(input: ConfinedCheck) {
-  const { worktree, log, signal, postgres } = input;
+  const { worktree, common, dependencies, executable, args, cwd, log, signal } = input;
   const start = performance.now();
-  const marker = postgres && 'ArcNexus PostgreSQL check exit ' + randomUUID();
-  const invocation = confinedInvocation(input, marker);
+  const mounts = checkMounts(worktree, common, dependencies);
+  const invocation = [
+    confinedExitPolicy,
+    '3',
+    ...mounts,
+    '--chdir',
+    cwd,
+    '--',
+    executable,
+    ...args,
+  ];
   const { status, stdout, statusPipe } = await execute('/usr/bin/bwrap', invocation, {
     cwd: worktree,
     log,
@@ -99,13 +101,6 @@ async function runConfinedCheck(input: ConfinedCheck) {
     captureStatusPipe: true,
   });
   const durationMs = Math.round(performance.now() - start);
-  if (marker && !stdout.split('\n').includes(marker + ' ' + status))
-    return {
-      status: null,
-      durationMs,
-      stdout,
-      diagnostic: 'Disposable PostgreSQL did not return a confirmed check exit.',
-    };
   return confirmedCheckExit(status, statusPipe)
     ? { status, durationMs, stdout }
     : {
@@ -114,17 +109,6 @@ async function runConfinedCheck(input: ConfinedCheck) {
         stdout,
         diagnostic: 'Check sandbox ended without a confirmed check exit.',
       };
-}
-
-/** Wrap only captured PostgreSQL checks inside the existing check sandbox. */
-function confinedInvocation(input: ConfinedCheck, marker: string | false) {
-  const { worktree, common, dependencies, executable, args, cwd } = input;
-  const sandbox = checkMounts(worktree, common, dependencies);
-  const command = marker
-    ? ['/usr/bin/node', postgresCheckRuntime, marker, executable, ...args]
-    : [executable, ...args];
-  if (marker) sandbox.push('--ro-bind', '/etc/passwd', '/etc/passwd');
-  return [confinedExitPolicy, '3', ...sandbox, '--chdir', cwd, '--', ...command];
 }
 
 /** Bubblewrap omits the terminal exit record when sandbox setup or executable launch fails. */
@@ -147,7 +131,7 @@ function confirmedCheckExit(status: number | null, records = '') {
 
 /** Probe the resolved executable inside the same filesystem and PATH used by operation checks. */
 export async function validateCheckExecutable(
-  command: ReturnType<typeof checkCommand>,
+  command: Pick<ReturnType<typeof checkCommand>, 'executable' | 'cwd'>,
   worktree: string,
   common: string,
   dependencies: string,
@@ -235,7 +219,25 @@ export function checkCommand(
   const cwd = resolve(worktree, operation.cwd ?? '.');
   if (isAbsolute(operation.cwd ?? '.') || (cwd !== worktree && !cwd.startsWith(worktree + sep)))
     throw new Error(`Operation working directory escapes the worktree: ${id}`);
-  return { executable: operation.command, args, cwd, parameters: operation.parameterValues };
+  return {
+    executable: operation.command,
+    args,
+    cwd,
+    parameters: operation.parameterValues,
+    stack: resolveStack(operation),
+  };
+}
+
+/** Resolve service selection only from the captured parameter, never from invocation arguments. */
+function resolveStack(operation: ReturnType<typeof resolveOperation>) {
+  const stack = operation.testStack;
+  if (stack?.action !== 'exec') return stack;
+  const service = operation.parameterValues[stack.serviceParameter];
+  if (typeof service !== 'string')
+    throw new CheckCommandUnavailable(
+      `Missing Compose service parameter: ${stack.serviceParameter}`,
+    );
+  return service ? { action: stack.action, service } : undefined;
 }
 
 /** Enforce the bound assessment capability before automatic or model-requested execution. */

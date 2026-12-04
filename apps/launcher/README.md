@@ -80,3 +80,41 @@ node --test dist/apps/launcher/tests/integration/app-server-account.test.js
 This test qualifies the App Server account and executor boundary. The hosted rollout
 also needs an isolated PostgreSQL exercise of receipt scheduling, approval resume,
 and launcher restart.
+
+### Compose test stacks
+
+Set `testStack` in the provider's trusted project assignment. `compose` is
+the repository-relative test Compose path. `images` maps names used in that
+manifest to immutable local Docker image IDs. Provision the images before
+admission with the repository's ordinary build or trusted image pull, then
+read their IDs with `docker image inspect --format '{{.Id}}' <image>`.
+
+```json
+{
+  "testStack": {
+    "compose": "apps/host/compose.test.yaml",
+    "images": {
+      "postgres:18.7-bookworm": "<local PostgreSQL image ID>",
+      "arcnexus-test-runner": "<local test runner image ID>"
+    }
+  }
+}
+```
+
+A test manifest defines the services, image names, container commands,
+working directories, environment values, dependencies, health checks and
+private networks or volumes. Long-form bind mounts may refer to snapshot
+paths relative to the manifest and must be read-only. Use a source-backed
+application service to pick up current candidate changes. The provider
+recreates affected services after a snapshot changes and keeps other
+services and their task-local data running. A service with an explicit
+working directory can run an activity's declared command.
+
+Use a project test manifest with fixture credentials and its own test
+environment. Image builds and pulls happen during provider preparation.
+The running test stack uses only approved local images, internal networks,
+project-local data, and the exported candidate. Compose keys that introduce
+host access or a separate authority source, including published ports,
+external volumes, host mounts, privileged settings, and imported environment
+files, are refused. The provider collects the stack when its worker exits and
+reconciles any retained resources before replacing that worker.

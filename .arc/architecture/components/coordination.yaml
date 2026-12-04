@@ -377,7 +377,7 @@ owns:
   - .arc/research/coordination
 operationParameters:
   owner-tests:
-    disposable-postgresql: true
+    test-service: tests
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   requested: [research]
@@ -437,6 +437,10 @@ activities:
       - repository-types
       - repository-build
       - owner-tests
+      - test-stack-up
+      - test-stack-status
+      - test-stack-logs
+      - test-stack-down
       - escalate
     standards:
       - readable-typescript
@@ -468,6 +472,10 @@ activities:
       - repository-types
       - repository-build
       - owner-tests
+      - test-stack-up
+      - test-stack-status
+      - test-stack-logs
+      - test-stack-down
       - escalate
     standards:
       - readable-typescript

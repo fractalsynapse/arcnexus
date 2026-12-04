@@ -1,0 +1,9 @@
+id: test-stack-up
+purpose: Start or refresh the private Compose stack using the current checked candidate.
+kind: command
+tool: check
+category: integration-test
+command: arc-test-stack
+network: false
+testStack:
+  action: up

@@ -2,13 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { release } from 'node:os';
-import {
-  checkCommand,
-  checkEnvironment,
-  confinedExitPolicy,
-  postgresCheckRuntime,
-  type CheckResult,
-} from './check.js';
+import { checkCommand, checkEnvironment, confinedExitPolicy, type CheckResult } from './check.js';
 import { git } from './git.js';
 import type { CheckContext } from './run-check.js';
 import type { CheckScope } from './check.js';
@@ -28,6 +22,7 @@ export function checkInput(
 ) {
   const worktree = task.worktree!;
   const command = checkCommand(task.capture, worktree, id, scope?.owner, scope?.activity);
+  if (command.stack) return;
   const revision = cleanRevision(worktree);
   if (!revision) return;
   const input = {
@@ -39,12 +34,6 @@ export function checkInput(
     parameters: command.parameters,
     cwd: relative(worktree, command.cwd),
     scope: [scope?.owner, scope?.activity, scope?.expected ?? 'pass'],
-    ...(command.parameters['disposable-postgresql'] === true && {
-      fixture: [
-        fileIdentity(postgresCheckRuntime),
-        fileIdentity('/usr/lib/postgresql/18/bin/postgres'),
-      ],
-    }),
     environment: environmentIdentity(task, command.executable, command.cwd, dependencies),
   };
   return createHash('sha256').update(JSON.stringify(input)).digest('hex');

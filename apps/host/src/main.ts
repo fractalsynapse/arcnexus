@@ -104,6 +104,7 @@ async function hostContext(
       github: configureHostGit(assignment.directory, remote, Boolean(assignment.githubAppId)),
       stagingPublisher: assignment.parallel || exclusivePublication ? publisher?.stage : undefined,
       workCheckpoint: publisher?.work,
+      testStackSocket: process.env.ARC_HOST_TEST_STACK_SOCKET,
     }),
   );
   await context.use(commandsPlugin);

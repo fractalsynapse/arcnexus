@@ -101,7 +101,15 @@ export function isReadOnlyOperation(operation: {
   tool?: string;
   command?: string;
   network?: boolean;
+  testStack?: { action: string; serviceParameter?: string };
+  parameterValues?: Record<string, unknown>;
 }) {
+  const stack = operation.testStack;
+  if (
+    stack &&
+    (stack.action !== 'exec' || operation.parameterValues?.[stack.serviceParameter ?? ''] !== '')
+  )
+    return false;
   if (operation.tool === 'check') return Boolean(operation.command && operation.network === false);
   return !operation.command && (operation.tool === 'read' || operation.tool === 'list');
 }

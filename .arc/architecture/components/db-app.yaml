@@ -59,7 +59,7 @@ owns:
   - apps/db
 operationParameters:
   owner-tests:
-    disposable-postgresql: true
+    test-service: tests
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   requested: [research]
@@ -133,7 +133,7 @@ activities:
       successful workflow resumption as distinct claims. A missing model schema
       or verifier is concrete supplier work; do not repair it by inventing domain
       rows or weakening verification in the DB fixture.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, escalate]
+    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, test-stack-up, test-stack-status, test-stack-logs, test-stack-down, escalate]
     standards: [readable-typescript, agent-operating-protocol]
     verification: [owner-format, owner-lint, repository-types, repository-build]
   implementation:
@@ -159,7 +159,7 @@ activities:
       real scope, including any unavailable native prerequisite. A successful
       isolated restore does not itself establish resumed execution, independent
       acceptance or production readiness.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, escalate]
+    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, test-stack-up, test-stack-status, test-stack-logs, test-stack-down, escalate]
     standards: [readable-typescript, agent-operating-protocol]
     verification: [owner-format, owner-lint, repository-types, repository-build, owner-tests]
   review:

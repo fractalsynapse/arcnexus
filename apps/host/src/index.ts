@@ -56,6 +56,7 @@ export function hostedHostPlugin(
     stagingPublisher?: HostedStagingPublisher;
     collaboration?: CollaborationServices;
     workCheckpoint?: WorkCheckpointPublisher;
+    testStackSocket?: string;
   },
 ) {
   return mountHost(
@@ -70,6 +71,7 @@ export function hostedHostPlugin(
     assignment.harness,
     assignment.collaboration,
     assignment.workCheckpoint,
+    assignment.testStackSocket,
   );
 }
 
@@ -82,11 +84,14 @@ function mountHost(
   harness?: 'app-server',
   collaboration = projectCollaborationServices(github),
   workCheckpoint?: WorkCheckpointPublisher,
+  testStackSocket?: string,
 ) {
   return async (context: Context) => {
     await context.use(coordination);
     await context.use(collaborationServicesPlugin(collaboration));
-    await context.use(executionPluginFor(storage, runtime, github, harness, workCheckpoint, true));
+    await context.use(
+      executionPluginFor(storage, runtime, github, harness, workCheckpoint, true, testStackSocket),
+    );
     await context.use(plannerPlugin);
     if (publisher) await installGitDelivery(context, publisher.remote, github);
     await context.use(nativeWorkflow(publisher?.dispatch));

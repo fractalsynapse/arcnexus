@@ -11,6 +11,7 @@ import { checkInput, reusableCheck } from './check-cache.js';
 import { CheckDependencies } from './dependencies.js';
 import type { HostTask } from './index.js';
 import type { CheckScope } from './check.js';
+import { runStackCheck } from './test-stack.js';
 
 export type CheckContext = Pick<
   HostTask,
@@ -30,8 +31,25 @@ export async function runCheck(
   const unavailable = unavailableCommand(task, id, worktree, scope);
   if (unavailable) return unavailableOperation(task, id, worktree, unavailable, scope);
   const applicable = !ownerTestInapplicability(task.capture, worktree, id, scope?.owner);
+  const command = checkCommand(task.capture, worktree, id, scope?.owner, scope?.activity);
+  if (command.stack && applicable) {
+    const result = await runStackCheck(task, id, command, task.artifact(`${id}.log`), signal);
+    task.note({ check: result, scope });
+    return result;
+  }
+  return localCheck(task, id, applicable, signal, scope);
+}
+
+/** Prepare and reuse only checks whose results come from the ordinary Host overlay. */
+async function localCheck(
+  task: CheckContext,
+  id: string,
+  applicable: boolean,
+  signal: AbortSignal,
+  scope?: CheckScope,
+) {
   const environment =
-    applicable && existsSync(join(worktree, 'package.json'))
+    applicable && existsSync(join(task.worktree!, 'package.json'))
       ? new CheckDependencies(task)
       : undefined;
   const failure = await environment?.prepare(signal);
