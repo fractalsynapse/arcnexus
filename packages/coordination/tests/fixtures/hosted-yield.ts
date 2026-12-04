@@ -208,12 +208,7 @@ export function yieldCapacity(
     signal: new AbortController().signal,
     admission: async () => true,
     assignment: async (target) => capacityAssignment(target),
-    runtime: {
-      ...occupiedRuntime(yielding),
-      ...(available
-        ? { inspect: async () => ({ compatible: true, available: true, occupants: [] }) }
-        : {}),
-    },
+    runtime: occupiedRuntime(yielding, available),
   });
   return { pool, focused, yielding };
 }
@@ -327,13 +322,14 @@ function rootCoordination(
 
 function occupiedRuntime(
   yielding: Parameters<typeof capacityAssignment>[0] & { operator: string; provider: string },
+  available = false,
 ) {
   return {
     dispatch: async <T>(effect: () => Promise<T>) => effect(),
     inspect: async () => ({
       compatible: true,
-      available: false,
-      occupants: [{ id: 'owned-refine-host', identity: yielding }],
+      available,
+      occupants: available ? [] : [{ id: 'owned-refine-host', identity: yielding }],
     }),
   };
 }
