@@ -48,7 +48,6 @@ export class CheckedFormatterFixture extends CheckCacheFixture {
     execFileSync('tar', ['-czf', join(root, 'prettier.tgz'), '-C', installed, '.']);
     const manifest = {
       name: 'formatter-candidate',
-      version: '1.0.0',
       dependencies: { prettier: 'file:prettier.tgz' },
     };
     const integrity =
@@ -60,7 +59,6 @@ export class CheckedFormatterFixture extends CheckCacheFixture {
     writeFileSync(
       join(root, 'package-lock.json'),
       JSON.stringify({
-        name: manifest.name,
         lockfileVersion: 3,
         packages: {
           '': manifest,
@@ -68,8 +66,6 @@ export class CheckedFormatterFixture extends CheckCacheFixture {
             version: data.version,
             resolved: 'file:prettier.tgz',
             integrity,
-            bin: data.bin,
-            engines: data.engines,
           },
         },
       }),
