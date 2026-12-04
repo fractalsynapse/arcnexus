@@ -11,9 +11,15 @@ async function run() {
   const database = new Client({ connectionString: url });
   await database.connect();
   const requests = new WorkflowRequests(database);
-  assert.equal((await requests.claim({ ...owner, revision: 'required-check-test-candidate' }))?.id, request);
+  assert.equal(
+    (await requests.claim({ ...owner, revision: 'required-check-test-candidate' }))?.id,
+    request,
+  );
   const journal = hostedProjectCoordination({
-    project: remote, worker, request, connectionString: url,
+    project: remote,
+    worker,
+    request,
+    connectionString: url,
   }).admit(remote, 'Exclusive required-check parent');
   assert(journal instanceof Journal);
   await requests.bind(owner, request, journal.taskID);
@@ -31,13 +37,19 @@ async function contribute(
   const input = assignment(owner.request, journal);
   const api = requiredChecks(requests);
   await api.assignRequiredCheck(owner, input);
-  const result = { assignment: input, outcome: { kind: 'passed', exit: 0 }, artifacts: ['evidence/worker-output.log'] };
+  const result = {
+    assignment: input,
+    outcome: { kind: 'passed', exit: 0 },
+    artifacts: ['evidence/worker-output.log'],
+  };
   await api.completeRequiredCheck(owner, result);
   child.finish({ kind: 'satisfied' });
   child.close();
   const pending = assignment(owner.request, journal);
   await api.assignRequiredCheck(owner, pending);
-  process.on('message', () => { throw new Error('Unexpected worker input'); });
+  process.on('message', () => {
+    throw new Error('Unexpected worker input');
+  });
   process.send?.({ result, pending, run: journal.run, execution: journal.taskID });
 }
 
