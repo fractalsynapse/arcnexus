@@ -193,12 +193,16 @@ test('signal-aware durable consumer rolls back on disconnect before authorizatio
   const fixture = new CapacityFixture();
   const handoff = await fixture.open();
   let committed = false;
-  await assert.rejects(handoff.decide(identity, async (scope) => scope.commit(async () => {
-    await Promise.resolve();
-    fixture.connection.abort();
-    scope.signal.throwIfAborted();
-    committed = true;
-  })));
+  await assert.rejects(
+    handoff.decide(identity, async (scope) =>
+      scope.commit(async () => {
+        await Promise.resolve();
+        fixture.connection.abort();
+        scope.signal.throwIfAborted();
+        committed = true;
+      }),
+    ),
+  );
   assert.equal(committed, false);
   handoff.close();
 });
