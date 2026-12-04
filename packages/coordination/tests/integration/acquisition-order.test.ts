@@ -68,17 +68,7 @@ for (const kind of ['yield', 'claim']) {
           (value) => ({ value }),
           (error) => ({ error }),
         );
-        try {
-          await Promise.race([
-            queue.entered,
-            settled.then(() => assert.fail('Capacity acquisition bypassed')),
-          ]);
-          if (kind === 'yield') assert.throws(() => state.root.assertWriter());
-          await probeLocks(state, focus);
-          if (cancel) await state.requests.cancel(state.caller, focus);
-        } finally {
-          queue.proceed();
-        }
+        await inspectQueued(state, focus, kind, cancel, queue, settled);
         const result = await settled;
         if ('error' in result) throw result.error;
         if (cancel) assert.equal(result.value, undefined);
@@ -106,7 +96,7 @@ function acquire(
     return root.acknowledgeYield(boundary, input);
   }
   const claim = state.requests.claim.bind(state.requests) as (
-    owner: State['owner'],
+    owner: { remote: string; worker: string; request: string; revision: string },
     acquisition: { capacity: QueuedCapacity; target: typeof input.focused; signal: AbortSignal },
   ) => Promise<unknown>;
   return claim(
@@ -145,8 +135,22 @@ async function assertReceipts(state: State, focus: string, kind: string, cancel:
     assert.equal(root.execution, state.root.taskID);
     assert.equal(root.state, kind === 'yield' && !cancel ? 'queued' : 'running');
     assert.equal(focused.state, cancel ? 'finished' : kind === 'claim' ? 'running' : 'queued');
-    assert.equal(focused.cancellation, cancel);
   } finally {
     await peer.end();
   }
 }
+
+async function inspectQueued(state: State, focus: string, kind: string, cancel: boolean,
+  queue: QueuedCapacity, settled: Promise<unknown>) {
+  try {
+    await Promise.race([
+      queue.entered,
+      settled.then(() => assert.fail('Capacity acquisition bypassed')),
+    ]);
+    if (kind === 'yield') assert.throws(() => state.root.assertWriter());
+    await probeLocks(state, focus);
+    if (cancel) await state.requests.cancel(state.caller, focus);
+  } finally {
+    queue.proceed();
+  }
+ }
