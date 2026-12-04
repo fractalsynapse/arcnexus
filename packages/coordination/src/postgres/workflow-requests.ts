@@ -1,3 +1,4 @@
+import { RequiredCheckContributions } from './required-checks.js';
 import { finishRetainedRound } from './retained-round.js';
 import { reconcileHosted } from './reconcile.js';
 import { workflowReceiptChannel } from './workflow-receipts-schema.js';
@@ -24,12 +25,14 @@ type Worker = {
 type RetriedReceipt = WorkflowReceipt & { continuation: ArchitectureContinuation | null };
 
 /** Persist one authorized command position and its operator answer per project. */
-export class WorkflowRequests {
+export class WorkflowRequests extends RequiredCheckContributions {
   /** Use the same Coordination database as the project writer. */
   constructor(
     private readonly database: Client,
     private readonly notifications = database,
-  ) {}
+  ) {
+    super(database);
+  }
 
   /** Subscribe to changes for one trusted project assignment. */
   watch(remote: string | readonly string[], signal: AbortSignal) {
