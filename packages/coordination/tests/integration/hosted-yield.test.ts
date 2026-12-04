@@ -199,19 +199,19 @@ async function reclaimYield(
   const resumed = coordination.admit(project, 'Continuous refinement', true, 'refine', true);
   assert(resumed instanceof Journal);
   assert.equal(resumed.taskID, root.taskID);
-    assert.notEqual(resumed.run, root.run);
-    assert.deepEqual(resumed.childEvents(goals[0]!.body, goalScope(resumed)), [
-      { outcome: boundary.child.outcome },
-    ]);
-    const round = coordination.round(
-      project,
-      () => assert.fail('Retained inventory must not be recaptured'),
-      'refine:' + resumed.taskID + ':1',
-    );
-    assert.equal(boundary.continuation.inventory.kind, 'captured');
-    assert(boundary.continuation.inventory.kind === 'captured');
-    assert.equal(String(round.id), boundary.continuation.inventory.identity);
-    assert.deepEqual(JSON.parse(round.inventory), goals);
+  assert.notEqual(resumed.run, root.run);
+  assert.deepEqual(resumed.childEvents(goals[0]!.body, goalScope(resumed)), [
+    { outcome: boundary.child.outcome },
+  ]);
+  const round = coordination.round(
+    project,
+    () => assert.fail('Retained inventory must not be recaptured'),
+    'refine:' + resumed.taskID + ':1',
+  );
+  assert.equal(boundary.continuation.inventory.kind, 'captured');
+  assert(boundary.continuation.inventory.kind === 'captured');
+  assert.equal(String(round.id), boundary.continuation.inventory.identity);
+  assert.deepEqual(JSON.parse(round.inventory), goals);
   return resumed;
 }
 
