@@ -72,8 +72,9 @@ export class CapacityFixture {
     return {
       identity: { operator: identity.operator, provider: identity.provider },
       signal: this.connection.signal,
-      admission: async () => this.admitted,
-      assignment: async () => this.configured,
+      admission: async (target) => this.receipts.get(target.receipt)?.admitted ?? this.admitted,
+      assignment: async (target) =>
+        this.receipts.get(target.receipt)?.configured ?? this.configured,
       runtime: {
         dispatch: (effect) => this.dispatch(effect),
         inspect: async () => ({
