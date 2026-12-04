@@ -8,6 +8,7 @@ const client = new Client({
   user: 'postgres',
   database: 'arc_execution_fixture',
 });
+console.log('PostgreSQL probe loaded with pg; entering authorized connection');
 await client.connect();
 try {
   const result = await client.query(
