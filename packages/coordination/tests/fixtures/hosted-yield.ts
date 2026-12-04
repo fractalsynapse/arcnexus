@@ -17,7 +17,6 @@ import type {
 } from '../../../workflow/src/index.js';
 import { connect, fixture, url } from '../../../../apps/db/tests/fixtures/hosted-coordination.js';
 
-
 export const goals = [
   { id: 'first', priority: 1, body: 'First approved goal' },
   { id: 'second', priority: 2, body: 'Second approved goal' },
@@ -68,7 +67,10 @@ export function assertReconciliation(value: object): asserts value is WorkflowRe
   );
 }
 
-export async function admittedRefinement(t: TestContext, transport?: (peer: YieldTransport) => YieldTransport) {
+export async function admittedRefinement(
+  t: TestContext,
+  transport?: (peer: YieldTransport) => YieldTransport,
+) {
   const { directory, database, project, setup, sqlite } = await fixture(t);
   await cutover({ directory, database, project, setup, sqlite });
   const requests = new WorkflowRequests(database);
@@ -189,7 +191,12 @@ export async function assertConflictingReplay(
   await assert.rejects(reader.reconcileYield('another-operator', id, boundary));
 }
 
-export function yieldCapacity(remote: string, receipt: string, focusedReceipt: string, revision: string) {
+export function yieldCapacity(
+  remote: string,
+  receipt: string,
+  focusedReceipt: string,
+  revision: string,
+) {
   const project = randomUUID();
   const image = 'sha256:' + 'a'.repeat(64);
   const identity = (receipt: string) => ({
