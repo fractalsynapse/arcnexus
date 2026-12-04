@@ -105,7 +105,10 @@ test(
     assert(fixture.task.evidence.includes(failure!.log));
     const diagnostic = readFileSync(failure!.log, 'utf8');
     assert.match(diagnostic, /npm (?:error|ERR!) code EUSAGE/);
-    assert.match(diagnostic, /npm ci can only install/);
+    assert.match(
+      diagnostic,
+      /(?:`npm ci` command|npm ci) can only install with an existing package-lock\.json/,
+    );
     assert(
       !fixture.task.observations<{ editReceipt?: unknown }>().some((event) => event.editReceipt),
     );
