@@ -20,3 +20,6 @@ parameters:
     items:
       type: string
     default: []
+  disposable-postgresql:
+    type: boolean
+    default: false

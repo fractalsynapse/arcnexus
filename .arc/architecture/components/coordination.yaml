@@ -433,7 +433,9 @@ activities:
       - owner-lint
       - repository-types
       - repository-build
-      - owner-tests
+      - operation: owner-tests
+        parameters:
+          disposable-postgresql: true
       - escalate
     standards:
       - readable-typescript
@@ -464,7 +466,9 @@ activities:
       - owner-lint
       - repository-types
       - repository-build
-      - owner-tests
+      - operation: owner-tests
+        parameters:
+          disposable-postgresql: true
       - escalate
     standards:
       - readable-typescript

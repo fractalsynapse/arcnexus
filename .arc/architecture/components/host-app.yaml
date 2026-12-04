@@ -130,7 +130,7 @@ activities:
       evidence separate from controlled service wiring and live inference.
       Establish the intended red and current quality checks without requiring
       future high-level orchestration to pass its own new regression first.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, escalate]
+    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, {operation: owner-tests, parameters: {disposable-postgresql: true}}, escalate]
     standards: [readable-typescript, agent-operating-protocol]
     verification: [owner-format, owner-lint, repository-types, repository-build]
   implementation:
@@ -155,7 +155,7 @@ activities:
       real confinement and live workflow observations separately. Do not enable
       unqualified project operation or claim staging delivery merely because
       the Host builds and its injected dependencies resolve.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, escalate]
+    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, {operation: owner-tests, parameters: {disposable-postgresql: true}}, escalate]
     standards: [readable-typescript, agent-operating-protocol]
     verification: [owner-format, owner-lint, repository-types, repository-build, owner-tests]
   review:
