@@ -19,7 +19,9 @@ async function legacy(t: TestContext, renewed: boolean) {
   }
   const root = state.sqlite.admit(state.project, goal, true, 'architecture:update', true);
   assert(root instanceof Journal);
-  const decision = { architectureDecision: { id: 'exact-proposal', action: 'approve', baseline: 'captured' } };
+  const decision = {
+    architectureDecision: { id: 'exact-proposal', action: 'approve', baseline: 'captured' },
+  };
   root.record(decision);
   root.record({ architectureDelivery: 'exact-proposal' });
   root.finish({ kind: 'failed', reason: 'Interrupted approved delivery' });
@@ -57,28 +59,42 @@ async function retry(state: Awaited<ReturnType<typeof legacy>>) {
 }
 
 for (const renewed of [false, true]) {
-  test('legacy-null approved continuation preserves renewed cycle=' + renewed, { skip: !url }, async (t) => {
-    const state = await legacy(t, renewed);
-    await retry(state);
-    const coordination = hostedProjectCoordination({
-      project: state.project,
-      worker: state.owner.worker,
-      request: state.id,
-      exclusivePublication: true,
-      connectionString: url!,
-    });
-    const resumed = coordination.admit(state.project, goal, true, 'architecture:update', true);
-    assert(resumed instanceof Journal);
-    t.after(() => resumed.close());
-    assert.equal(resumed.taskID, state.root.taskID);
-    assert.notEqual(resumed.run, state.root.run);
-    assert(resumed.retained?.events.some((event) => JSON.stringify(event) === JSON.stringify(state.decision)));
-    assert.equal((await state.requests.read(state.caller, state.id)).execution, state.root.taskID);
-    resumed.close();
-    assert.equal(await state.requests.recover({ ...state.owner, request: state.id }, () => true), true);
-    const reclaimed = await state.requests.claim({ ...state.owner, request: state.id });
-    assert.equal(reclaimed?.continuation?.scopeReceipt, null);
-    assert.equal(reclaimed?.continuation?.afterRun, state.root.run);
-    assert.equal(reclaimed?.continuation?.execution, state.root.taskID);
-  });
+  test(
+    'legacy-null approved continuation preserves renewed cycle=' + renewed,
+    { skip: !url },
+    async (t) => {
+      const state = await legacy(t, renewed);
+      await retry(state);
+      const coordination = hostedProjectCoordination({
+        project: state.project,
+        worker: state.owner.worker,
+        request: state.id,
+        exclusivePublication: true,
+        connectionString: url!,
+      });
+      const resumed = coordination.admit(state.project, goal, true, 'architecture:update', true);
+      assert(resumed instanceof Journal);
+      t.after(() => resumed.close());
+      assert.equal(resumed.taskID, state.root.taskID);
+      assert.notEqual(resumed.run, state.root.run);
+      assert(
+        resumed.retained?.events.some(
+          (event) => JSON.stringify(event) === JSON.stringify(state.decision),
+        ),
+      );
+      assert.equal(
+        (await state.requests.read(state.caller, state.id)).execution,
+        state.root.taskID,
+      );
+      resumed.close();
+      assert.equal(
+        await state.requests.recover({ ...state.owner, request: state.id }, () => true),
+        true,
+      );
+      const reclaimed = await state.requests.claim({ ...state.owner, request: state.id });
+      assert.equal(reclaimed?.continuation?.scopeReceipt, null);
+      assert.equal(reclaimed?.continuation?.afterRun, state.root.run);
+      assert.equal(reclaimed?.continuation?.execution, state.root.taskID);
+    },
+  );
 }
