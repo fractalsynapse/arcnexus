@@ -66,7 +66,9 @@ test('formatter errors preserve original bytes and retain the actual confined di
   assert.equal(fixture.sourceText(), fixture.original);
   const log = fixture.task.evidence.findLast((path) => path.endsWith('-format.log'));
   assert(log);
-  assert.match(readFileSync(log, 'utf8'), /SyntaxError/);
+  const diagnostic = readFileSync(log, 'utf8');
+  t.diagnostic(JSON.stringify({ formatterLog: diagnostic }));
+  assert.match(diagnostic, /SyntaxError/);
   assert(
     !fixture.task.observations<{ editReceipt?: unknown }>().some((event) => event.editReceipt),
   );
