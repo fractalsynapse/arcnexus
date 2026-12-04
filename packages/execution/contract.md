@@ -99,6 +99,71 @@ revalidate retained work before activation. Preserve original goal
 acceptance, earlier checkpoints and failed observations. A candidate cannot
 authorize that transition.
 
+## Confined PostgreSQL required checks
+
+These obligations state intended behavior for #821. Their declaration does not
+establish implementation or demonstrated confinement, enable fixture bindings,
+or authorize architecture adoption. The `disposable-postgresql` declaration
+retains its default false. Operation and activity bindings require their separate
+exact approved architecture gate after supporting implementation is available;
+historical approval cannot authorize a current binding.
+
+Extend the existing check runner, prepared environment, sandbox and relevant-input
+identity through their public boundary. Consume the durable required-check
+contribution through [Coordination](../coordination/contract.md), retaining its
+original receipt, assignment context and outcome fence. Use the existing admitted
+Linux provider/runtime and operation resolver, without a parallel execution path,
+service, grant namespace or evidence store. Public lower-level fixtures may prove
+this contribution before completed Workflow integration.
+
+Only the trusted Host prepares a receipt-owned isolated real PostgreSQL fixture.
+Resolve authorization from trusted captured state matching the verified project,
+original receipt, current assignment, admitted provider and runtime, and exact
+resolved declared operation. Keep independent content authority: neither candidate
+content nor a requester's declaration can grant fixture execution. Preparation
+and runtime decisions remain separate from operation arguments. An unmatched
+declaration, untrusted fixture request, caller-supplied path or unverifiable
+preparation fails closed before fixture access. False retains existing behavior.
+
+Give the preparation opaque provenance rather than a caller-selected filesystem
+path or credential. The Host derives and validates the exact read-only Unix socket
+bind for that preparation and grants only that socket to the matched check.
+Preserve `network:false`, the existing confined namespaces and sandbox, and the
+checked boundary for persistent content. Do not expose the fixture's data
+directory, unrelated sockets or receipts, managed secrets, host network or
+persistent source or Host write paths. Disposable database changes and confined
+outputs do not confer persistent filesystem write authority.
+
+Retain preparation identity, actual commands and process diagnostics, result,
+interruption, and cleanup observations through the existing journal and artifact
+paths independently of worker lifetime. Record fixture/setup failure, unavailable
+capacity, skipped checks, intended behavioral red and actual green distinctly;
+a check that never reached its intended assertion cannot establish behavioral red.
+Cleanup affects only resources owned by the retained preparation and assignment.
+Cleanup failure remains evidence and cannot be hidden behind a successful process
+exit. After interruption or worker loss, reconcile owned resources and uncertain
+outcomes before replay, using Coordination's current ownership fence. Stale or
+duplicate outcomes cannot authorize continuation. Preserve historical attempts,
+original authority and acceptance, and authorized retrieval after worker exit.
+
+Extend the existing relevant-input identity with the matched fixture preparation
+and admitted execution context. Reuse requires matching relevant inputs,
+parameters, captured bindings, provider/runtime, environment and fixture provenance,
+with complete retrievable evidence. Changed or unknown context requires a fresh
+observation. A socket path alone is neither provenance nor an applicability proof.
+Execution supplies retained evidence; [Workflow](../workflow/contract.md) owns
+same-activity continuation and [Verification](../verification/contract.md) owns
+assembled evidence applicability and independent acceptance.
+
+Before downstream consumer work, provide a publicly callable supplier contribution
+with documented inputs and retained results, meaningful intended-red and corrected
+green regressions, and applicable captured checks. Real confined execution must
+prove authorized database connection and denial of unrelated receipt/socket
+access, host network, managed secrets and persistent source or Host writes.
+Public recovery observations must retain preparation, process, interruption and
+cleanup evidence after worker exit. Lower-level supplier proof, assembled Workflow
+integration, live inference and managed staging delivery remain distinct evidence.
+
 ## Ownership at the write boundary
 
 Every persistent agent-initiated source mutation requires an active write-capable
@@ -218,6 +283,11 @@ commit and its message before advancing the existing branch or activity cursor.
 | EX-36 | A maintainer binds an existing review record and its verified linked work record. External imports preserve the original PR and issue. Execution records the exact authorized imported delta and original provenance before assembly, without treating those bytes as steward edits or granting authority from the candidate. A scoped steward repair continues on the same writable branch using checked receipts. |
 | EX-37 | Missing maintainer authority, a wrong issue, changed contributor head, a foreign fork, an unwritable branch, or a mixed delta containing protected, ambiguous or unowned paths prevents import or renewed advancement. Prior receipts and reviewed evidence remain historical. |
 | EX-39 | A completed activity, interrupted checked edit and staging sync each produce a specific templated commit message from the retained intent and observed change. Retry reconciles existing checkpoint commits without replacing their messages. |
+| EX-40 | A public lower-level check uses trusted preparation of real isolated PostgreSQL with opaque provenance and the exact read-only socket bind. Authorization independently matches project, original receipt, assignment, admitted provider/runtime and resolved declared operation. |
+| EX-41 | Actual confined execution connects to its authorized database and denies unrelated receipt/socket access, host network, managed secrets and persistent source or Host writes while preserving network:false, independent content authority and existing namespaces. |
+| EX-42 | Unmatched declarations, untrusted fixture requests and caller-supplied paths cannot enable fixture execution. The disposable-postgresql default false preserves existing behavior, and unavailable bindings and adoption guards remain enforced. |
+| EX-43 | Preparation, process result, interruption and cleanup evidence remain completely retrievable through existing authorized persistence and artifact paths after worker exit. Intended behavioral red, corrected green, setup failure and unavailable or skipped execution remain distinguishable. Recovery reconciles uncertain effects and rejects stale or duplicate completion before continuation. |
+| EX-44 | The existing runner, sandbox and relevant-input path expose the callable supplier contribution with meaningful public red/green regressions and applicable captured checks before completed Workflow integration. Changed or unknown fixture or execution context prevents evidence reuse; matching evidence remains subject to Verification's applicability authority. |
 
 ## Deferred
 

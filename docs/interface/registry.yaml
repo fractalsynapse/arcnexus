@@ -8,9 +8,9 @@ authority:
   editorDelegation: Explicit architect approval for a named change and base,
     applied by a named editor or the trusted host.
   approvalRecord: 'Exact proposal intent
-    4721023b7ff12009368f5b0d605e974f5ceb6e0058c4b2612e002d41a0df3266; human
+    f0f34c1b531354059fb66479bd52db2d9415d3a4e308357e350e3738650f6098; human
     approval is required and recorded in Coordination before host application.'
-  approvedBase: f80917166a8a85639b3bd913df238e10296d6ef7
+  approvedBase: 3f9ef59a3509adee3ddfba183d50568ea6388f71
 contracts:
   - id: arcnexus/project
     type: project
@@ -677,14 +677,14 @@ contracts:
     file: packages/execution/contract.md
     owner: execution
     stage: locked
-    digest: 799114c1739fb5898ab9e9c14475d2ac8209ec37ba6a06bf96feed497f7013d9
+    digest: 65c1a8a01f3494531b3f65ac38a3cbd3b51438d908532e83972e87dcb23265d3
     dependsOn:
       - arcnexus/project
       - arcnexus/architecture-model
       - arcnexus/coordination
-    scenarios: 37
+    scenarios: 42
     acceptedBy: Adrian Webb (architect)
-    acceptedAt: '2026-12-01'
+    acceptedAt: '2026-12-04'
     portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
       Codex chat on 2026-12-01 for #774. Codex is authorized to apply the
       reviewed patch.'
@@ -828,6 +828,41 @@ contracts:
         revision: 75ef3e840264ded9689046a41cce37d2facc0712
         note: Replaced by human-reviewed proposal intent
           ce91e66ea7705dfb1b3dece887e87e758c501ab2ed939d4ed48ee4de1719f543.
+      - id: arcnexus/execution
+        type: library
+        file: packages/execution/contract.md
+        owner: execution
+        stage: locked
+        digest: 799114c1739fb5898ab9e9c14475d2ac8209ec37ba6a06bf96feed497f7013d9
+        dependsOn:
+          - arcnexus/project
+          - arcnexus/architecture-model
+          - arcnexus/coordination
+        scenarios: 37
+        acceptedBy: Adrian Webb (architect)
+        acceptedAt: 2026-12-01
+        portableGitApprovalRecord: "Exact amendment 24af1237 approved by Adrian Webb in
+          Codex chat on 2026-12-01 for #774. Codex is authorized to apply the
+          reviewed patch."
+        componentSequenceAmendmentRecord: "Exact proposal intent
+          71b447f514a53765df2f146edc9e7c56aee3fceebc8b26386f78eb8045cb7eaf.
+          Approval of this exact change and named editor delegation must be
+          recorded before applying it for issue #793."
+        templatedCollaborationRecord: "Exact human approval and named editor delegation
+          must be recorded before applying the templated collaboration records
+          amendment for issue #799."
+        amendmentRecord: "Architect approved the exact self-healing refinement amendment
+          in Codex chat for issue #615. Base:
+          fc6df1e8755764adfc133fbc2776257a9c6e1bbb."
+        efficiencyAmendmentRecord: Conditional on exact human approval in Codex chat for
+          issue 615; approved host/editor delegation must be recorded before
+          this proposal is applied.
+        approvalRecord: Exact proposal intent
+          ce91e66ea7705dfb1b3dece887e87e758c501ab2ed939d4ed48ee4de1719f543;
+          foreground human approval recorded in Coordination.
+        revision: 3f9ef59a3509adee3ddfba183d50568ea6388f71
+        note: Replaced by human-reviewed proposal intent
+          f0f34c1b531354059fb66479bd52db2d9415d3a4e308357e350e3738650f6098.
     amendmentRecord: 'Architect approved the exact self-healing refinement amendment
       in Codex chat for issue #615. Base:
       fc6df1e8755764adfc133fbc2776257a9c6e1bbb.'
@@ -835,7 +870,7 @@ contracts:
       Conditional on exact human approval in Codex chat for issue 615; approved
       host/editor delegation must be recorded before this proposal is applied.
     approvalRecord: Exact proposal intent
-      ce91e66ea7705dfb1b3dece887e87e758c501ab2ed939d4ed48ee4de1719f543;
+      f0f34c1b531354059fb66479bd52db2d9415d3a4e308357e350e3738650f6098;
       foreground human approval recorded in Coordination.
   - id: arcnexus/direction
     type: library
