@@ -10,15 +10,22 @@ export const suite = { owner: 'coordination', level: 'integration', tags: ['post
 const detail = '  quoted "value"\nbackslash \\ café\t\r\b\f\u0001';
 const definitions = {
   components: {
-    id: 'sample', purpose: detail, owns: ['packages/sample'],
-    activityFlow: { sequence: [], requested: [] }, activities: {},
+    id: 'sample',
+    purpose: detail,
+    owns: ['packages/sample'],
+    activityFlow: { sequence: [], requested: [] },
+    activities: {},
   },
   operations: { id: 'sample', category: 'project-tool', purpose: detail },
   roles: { id: 'sample', purpose: detail },
   standards: { id: 'sample', document: 'docs/sample.md', purpose: detail },
   'execution-profiles': {
-    id: 'sample', model: 'gpt-6.1-sol', reasoning: 'medium', webSearch: 'live',
-    operationCategories: ['project-tool'], purpose: detail,
+    id: 'sample',
+    model: 'gpt-6.1-sol',
+    reasoning: 'medium',
+    webSearch: 'live',
+    operationCategories: ['project-tool'],
+    purpose: detail,
   },
 };
 
@@ -30,11 +37,19 @@ function variants(revision: string) {
   }));
   return [
     ...files,
-    { command: 'architecture_update', draft: {
-      content: detail, document: true, revision, id: 'sample', family: 'standards',
-    } },
+    {
+      command: 'architecture_update',
+      draft: {
+        content: detail,
+        document: true,
+        revision,
+        id: 'sample',
+        family: 'standards',
+      },
+    },
     ...[[], ['docs/z-last', 'docs/a-first']].map((directories) => ({
-      command: 'architecture_update', documentation: { directories, revision },
+      command: 'architecture_update',
+      documentation: { directories, revision },
     })),
   ];
 }
@@ -47,9 +62,10 @@ function rootInput(input: unknown) {
   assert(draft);
   return {
     draft,
-    goal: 'family' in draft
-      ? 'Edit architecture file ' + draft.id
-      : 'Update project documentation directories',
+    goal:
+      'family' in draft
+        ? 'Edit architecture file ' + draft.id
+        : 'Update project documentation directories',
     scope: 'architecture:update:' + digest(JSON.stringify(draft)),
   };
 }
@@ -68,7 +84,8 @@ async function refuseChanges(
   ];
   for (const changed of changes) {
     const scope = JSON.stringify([
-      state.id, 'architecture:update:' + digest(JSON.stringify(changed)),
+      state.id,
+      'architecture:update:' + digest(JSON.stringify(changed)),
     ]);
     assertRefused(() => state.coordination.admit(state.project, original.goal, true, scope, true));
     assert.equal((await state.requests.read(state.caller, state.id)).execution, null);
@@ -77,8 +94,10 @@ async function refuseChanges(
 
 for (const revision of ['a'.repeat(40), 'b'.repeat(64)]) {
   for (const [index, input] of variants(revision).entries()) {
-    test('architecture draft ' + index + ' revision=' + revision.length + ' fences JSONB payload',
-      { skip: !url }, async (t) => {
+    test(
+      'architecture draft ' + index + ' revision=' + revision.length + ' fences JSONB payload',
+      { skip: !url },
+      async (t) => {
         const original = rootInput(input);
         const state = await claimed(t, input);
         const receipt = await state.requests.read(state.caller, state.id);
@@ -99,6 +118,7 @@ for (const revision of ['a'.repeat(40), 'b'.repeat(64)]) {
         t.after(() => resumed.close());
         assert.equal(resumed.taskID, root.taskID);
         assert.notEqual(resumed.run, root.run);
-      });
+      },
+    );
   }
 }
