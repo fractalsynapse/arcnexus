@@ -194,68 +194,71 @@ real Cordis plugin. Its claim and Workflow-shaped yield consumers are controlled
 protocol evidence. Native enforcement, real PostgreSQL transactions and the
 canonical production compositions remain separate assembled obligations.
 
-#### Cross-receipt yield decision intent
+#### Cross-receipt yield decision
 
-**Accepted extension; not implemented or demonstrated by the single-target API above.**
-Milestone `809-launcher-cross-receipt-capacity` extends the canonical handoff
-from `809-launcher-compatible-capacity-handoff`. Preserve that supplier's
-completed identity, revalidation and consumer outcomes and evidence; they
-establish single-target behavior, not the conjunction below.
+Milestone `809-launcher-cross-receipt-capacity` extends
+`809-launcher-compatible-capacity-handoff` through the same public entry,
+Cordis service, composition and decision implementation. The original supplier's
+identity, revalidation and consumer criteria and retained evidence remain valid
+for single-target decisions.
 
-Coordination needs one decision for distinct focused receipt F and yielding
-Refine receipt R. F and R each retain their complete `AssignmentAdmission`,
-including their independently pinned revision and runtime image/base. Under the
-existing provider dispatch, the extended public handoff must establish both
-that F can use the capacity occupied by R and that the actual occupant belongs
-to R's exact identity. Compatibility for R alone does not establish compatibility
-for F. A provider-wide occupied count or an unrelated occupant cannot authorize
-yield. Do not replace either admitted identity with the current staging revision.
+The exported method is
+`decide<T>(target: AssignmentAdmission, consumer: (scope: CapacityDecision) => Promise<T>, yielding?: AssignmentAdmission): Promise<T>`.
+Omitting `yielding` preserves the single-target behavior above. Supplying R as
+`yielding` establishes F's compatibility and R's attributable occupancy in the
+same dispatch, without nested dispatch. `CapacityObservation.yielding?` contains
+R's independently validated observation; `identity` remains F. Both identities
+are defensively captured, including their independently pinned revisions and
+runtime image/base.
 
-Extend the existing exported handoff and its implementation; do not compose
-nested `decide` calls or retain observations from separate scopes. The supported
-public decision must accept both identities and expose their relationship in
-one consumer scope. Exact exported signatures and a working consumer example
-must accompany Implementation's supplier answer. No cross-receipt method is
-currently exported by [the public entry](src/index.ts).
+For a cross-receipt decision, `occupied` requires both admissions, matching local
+assignments, compatible runtime inspections, unavailable free capacity and the
+same reconciled occupant set containing R's complete identity. Otherwise the
+decision is unavailable or rejects a substituted assignment/connection identity.
+The runtime collaborator must establish that the reported existing pool capacity
+can serve the inspected target; it must not substitute compatibility for R when
+inspecting F. Occupant counts alone are insufficient.
 
-Trusted composition must resolve and revalidate both admissions and local
-assignments, independently assess both pinned runtimes, and reconcile R's actual
-occupancy through the existing pool. The same dispatch must cover initial
-observation, revalidation and the awaited durable consumer. The existing
-single-use commit, private baseline, scope expiration and signal-aware durable
-transaction obligations apply to the whole conjunction. Changes to either
-admission, assignment or runtime, connection invalidation, or occupancy
-replacement must refuse authorization. External changes during the transaction
-must invalidate its signal and be fenced or rolled back before authorization.
-A committed or uncertain outcome remains retained for reconciliation; invalidation
-does not erase history or credit a released slot.
+A safe-boundary consumer uses the public handoff as follows:
 
-For example, F may be pinned to revision A/runtime X while R occupies a worker
-at revision B/runtime Y. The consumer may persist R's yield only when the
-handoff establishes that this occupied capacity can serve A/X and attributes it
-to B/Y's exact R. If it can serve Y but cannot serve X, the consumer retains F's
-capacity wait and cannot authorize R's yield. Coordination still checks F's
-eligibility and ordering and R's current fence, and consumes Workflow's completed,
-effects-reconciled boundary. It persists R's acknowledgment and continuation
-before Launcher reconciles release. This extension supplies evidence for that
-decision; it does not replace Coordination persistence.
+```ts
+await handoff.decide(focused, async (scope) => {
+  if (scope.observation.state !== 'occupied') return;
+  await scope.commit(async () => {
+    // Coordination checks eligibility/order, R's fence and Workflow's
+    // completed, effects-reconciled boundary in its durable transaction.
+    // Observe scope.signal through authorization and retain the acknowledgment
+    // and pinned continuation before reconciliation permits worker release.
+    await persistYield(scope.signal);
+  });
+}, refine);
+```
 
-Testing must first retain a meaningful missing-behavior red through the public
-entry with distinct F and R, then distinguish incompatible F, substituted
-identities and unrelated occupancy. Regressions must invalidate each identity's
-admission, assignment and runtime independently and cover connection and
-occupancy changes, scope expiration, single-use commit and reconciliation.
-These observations address `809-launcher-cross-receipt-conjunction` and
-`809-launcher-cross-receipt-revalidation`; the original same-target occupied
-regression remains valid retained evidence for its original scope.
+The executable public consumer is
+[the cross-receipt regression](tests/unit/cross-receipt-capacity.test.ts).
+It installs the real Cordis plugin and uses exported types, without private
+Launcher imports. F uses revision A/runtime X and R uses revision B/runtime Y.
 
-The `809-launcher-cross-receipt-answer` handoff to paused Coordination
-Implementation must identify the complete exported API, trusted composition,
-both identities' validation lifetime and invalidation semantics, with current
-source and applicable check identities linked to the original supplier criteria.
-Controlled public consumer evidence remains distinct from real PostgreSQL,
-native runtime and assembled orchestration proof. Production wiring and
-assembled proof remain with their canonical #809 assignments.
+The private commit baseline includes both observations and occupancy. Commit
+revalidates both admissions, assignments and runtimes under the same dispatch
+before invoking the effect. Either identity changing, occupant replacement,
+connection abort, close, expiration or reuse refuses authorization. Public
+snapshot mutation cannot alter the baseline. Both validations last only for
+the awaited consumer scope; snapshots cannot be retained as authority.
+External invalidation during the durable effect must abort the composition
+signal, and the consumer must fence or roll back before authorization, as in
+the lifecycle above. Committed or uncertain outcomes remain durable and require
+reconciliation; the handoff does not roll back history or credit a free slot.
+
+The retained red is `339-343-owner-tests.log` (four intended conjunction failures).
+Implementation's `339-423-owner-tests.log` passes all seven cross-receipt cases
+and the original handoff cases: 40 passed, none failed, one unrelated live App
+Server qualification skipped. These controlled observations establish
+`809-launcher-cross-receipt-conjunction` and
+`809-launcher-cross-receipt-revalidation`; this API and consumer documentation
+supply `809-launcher-cross-receipt-answer` to paused Coordination Implementation.
+Real PostgreSQL integration, native runtime qualification, production wiring
+and assembled orchestration proof remain with the canonical #809 assignments.
 
 ### Managed App Server workers
 
