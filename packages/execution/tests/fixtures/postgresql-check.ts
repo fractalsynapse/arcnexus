@@ -51,7 +51,7 @@ export class PostgresqlCheckFixture {
   preparation?: Parameters<PreparedCheck['prepare']>[0];
 
   /** Register cleanup while leaving retained artifacts in operator-owned storage. */
-  constructor(t: TestContext) {
+  constructor(t: TestContext, private readonly interrupt = false) {
     this.production = new ProductionCheckFixture(t);
     // Keep authority canonical while the isolated Git transport uses insteadOf.
     const remote = this.production.git('config', '--get', 'remote.origin.url');
