@@ -1,66 +1,135 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import test from 'node:test';
-import { Context } from 'cordis';
 import { Client } from 'pg';
-import { databaseSetupPlugin } from '../../../../apps/db/src/index.js';
-import { Coordination, Journal, WorkflowRequests } from '../../src/index.js';
+import { WorkflowRequests } from '../../src/index.js';
+import {
+  RequiredCheckFixture, assignment, requiredChecks,
+  type CheckAssignment, type CheckResult,
+} from '../fixtures/required-check.js';
 
 export const suite = { owner: 'coordination', level: 'unit', tags: ['postgresql'] } as const;
 
-/**
- * Earliest CO-29/CO-32 regression: real admission precedes capability discovery.
- * No speculative TypeScript method signature or fake persistence supplies the red.
- * Later fencing and recovery assertions require the published implementation shape.
- */
-test('CO-29 admitted PostgreSQL receipt exposes required-check persistence', async (t) => {
+// The original operator red at 608a367d remains evidence. These contract-shaped
+// calls reject implementations that merely add method names without retaining facts.
+test('CO-29–CO-31 required checks retain identity, fence completion and reopen after worker loss', async (t) => {
   const url = process.env.ARC_TEST_DATABASE_URL;
   assert(url, 'SETUP: operator must supply isolated PostgreSQL; absence is not behavioral red');
-  const directory = mkdtempSync(join(tmpdir(), 'arc-required-check-'));
-  const database = new Client({ connectionString: url });
-  t.after(async () => {
-    await database.end();
-    rmSync(directory, { recursive: true, force: true });
-  });
-  await database.connect();
-  const requests = await admit(database, directory);
-  assert(
-    'completeRequiredCheck' in requests && typeof requests.completeRequiredCheck === 'function',
-    'CO-29: real admitted receipt requires public fenced required-check completion',
-  );
-  assert(
-    'requiredChecks' in requests && typeof requests.requiredChecks === 'function',
-    'CO-29: required-check results require public retained reads',
-  );
+  const fixture = new RequiredCheckFixture(url);
+  t.after(() => fixture.close());
+  await fixture.open();
+  const active = await fixture.admit('Required-check persistence regression');
+  const sibling = await fixture.admit('Independent sibling retains its own state');
+  const api = requiredChecks(fixture.requests);
+  const input = assignment(active.receipt.id, active.journal);
+  assert.deepEqual(await api.assignRequiredCheck(active.owner, input), input);
+  const result = completed(input);
+  await fence(fixture, active.owner, result);
+  const siblingBefore = await fixture.requests.read(fixture.caller, sibling.receipt.id);
+  await duplicate(fixture, active.owner, result);
+  assert.deepEqual(await api.requiredChecks(fixture.caller, active.receipt.id), [result]);
+  assert.deepEqual(await fixture.requests.read(fixture.caller, sibling.receipt.id), siblingBefore);
+  assert.deepEqual(await api.requiredChecks(fixture.caller, sibling.receipt.id), []);
+  await recovery(fixture, active, result);
 });
 
-/** Exercise real migration, verified cutover and public fenced receipt admission before assertions. */
-async function admit(database: Client, directory: string) {
-  const context = new Context();
-  await context.use(databaseSetupPlugin(database));
-  await context.databaseSetup.migrate();
-  const project = 'https://example.invalid/' + randomUUID() + '.git';
-  const seed = new Coordination(directory).admit(project, 'Seed required-check project');
-  assert(seed instanceof Journal);
-  seed.finish({ kind: 'satisfied' });
-  seed.close();
-  await context.databaseSetup.cutover(directory, project);
-  const requests = new WorkflowRequests(database);
-  const caller = { remote: project, principal: 'isolated-test-operator' };
-  const id = randomUUID();
-  const request = { command: 'task_run', goal: 'Required-check persistence regression' };
-  const revision = 'required-check-test-candidate';
-  await requests.submit(caller, id, request, revision);
-  assert.equal(
-    (await requests.claim({ remote: project, request: id, worker: id, revision }))?.id,
-    id,
-  );
-  const receipt = await requests.read(caller, id);
-  assert.equal(receipt.id, id);
-  assert.deepEqual(receipt.request, request);
-  assert.equal(receipt.state, 'running');
-  return requests;
+/** Complete artifacts and a failed observation must survive without being relabeled green. */
+function completed(input: CheckAssignment): CheckResult {
+  return {
+    assignment: input,
+    outcome: { kind: 'failed', exit: 1, assertion: 'intended missing behavior', evidence: ['stderr'] },
+    artifacts: ['evidence/original-stdout.log', 'evidence/original-stderr.log'],
+  };
+}
+
+/** Reject altered context and attempt generations before any durable success can appear. */
+async function fence(
+  fixture: RequiredCheckFixture,
+  owner: { remote: string; worker: string; request: string },
+  result: CheckResult,
+) {
+  const api = requiredChecks(fixture.requests);
+  const changes = [
+    { attempt: randomUUID() }, { candidate: 'changed-tree' }, { authority: 'changed-authority' },
+    { fixture: randomUUID() }, { runtime: 'different-runtime' }, { provider: 'different-provider' },
+    { execution: 'foreign-execution' }, { receipt: randomUUID() },
+    { check: { ...result.assignment.check, parameters: { selectors: ['foreign'], 'disposable-postgresql': false } } },
+  ];
+  for (const change of changes) {
+    await assert.rejects(() => api.completeRequiredCheck(owner, {
+      ...result, assignment: { ...result.assignment, ...change },
+    }), 'CO-30: mismatched context must not authorize continuation');
+    assert.deepEqual(await api.requiredChecks(fixture.caller, owner.request), []);
+  }
+}
+
+/** Independent clients race the same completion; exactly one may authorize continuation. */
+async function duplicate(
+  fixture: RequiredCheckFixture,
+  owner: { remote: string; worker: string; request: string },
+  result: CheckResult,
+) {
+  const connection = new Client({ connectionString: fixture.url });
+  await connection.connect();
+  try {
+    const other = requiredChecks(new WorkflowRequests(connection));
+    const outcomes = await Promise.allSettled([
+      requiredChecks(fixture.requests).completeRequiredCheck(owner, result),
+      other.completeRequiredCheck(owner, result),
+    ]);
+    assert.equal(outcomes.filter((outcome) => outcome.status === 'fulfilled').length, 1,
+      'CO-30: duplicate completion must have one winner');
+    assert.deepEqual(await other.requiredChecks(fixture.caller, owner.request), [result]);
+  } finally {
+    await connection.end();
+  }
+}
+
+/** Close the actual writer before confirming departure, then rebind the original receipt. */
+async function recovery(
+  fixture: RequiredCheckFixture,
+  active: Awaited<ReturnType<RequiredCheckFixture['admit']>>,
+  result: CheckResult,
+) {
+  const pending = assignment(active.receipt.id, active.journal);
+  await requiredChecks(fixture.requests).assignRequiredCheck(active.owner, pending);
+  active.journal.close();
+  await reopen(fixture, active, result);
+  const replacement = { ...active.owner, worker: randomUUID() };
+  assert.equal((await fixture.requests.claim({
+    ...replacement, revision: active.receipt.revision,
+  }))?.id, active.receipt.id);
+  const journal = fixture.journal(replacement, active.journal.goal);
+  assert.equal(journal.taskID, active.journal.taskID);
+  assert.equal(journal.retained?.run, active.journal.run);
+  await assert.rejects(() => requiredChecks(fixture.requests).completeRequiredCheck(
+    active.owner, completed(pending),
+  ), 'CO-31: departed ownership cannot complete an uncertain check');
+  assert.deepEqual(await requiredChecks(fixture.requests).requiredChecks(
+    fixture.caller, active.receipt.id,
+  ), [result], 'CO-31: uncertain work must not become success');
+}
+
+/** Fresh connection reads committed completion after response loss and recovers only the stopped owner. */
+async function reopen(
+  fixture: RequiredCheckFixture,
+  active: Awaited<ReturnType<RequiredCheckFixture['admit']>>,
+  result: CheckResult,
+) {
+  const connection = new Client({ connectionString: fixture.url });
+  await connection.connect();
+  try {
+    const requests = new WorkflowRequests(connection);
+    assert.deepEqual(await requiredChecks(requests).requiredChecks(fixture.caller, active.receipt.id), [result]);
+    assert.equal(await requests.recover(active.owner, (worker) => worker === active.owner.worker), true);
+    const receipt = await requests.read(fixture.caller, active.receipt.id);
+    assert.equal(receipt.id, active.receipt.id);
+    assert.equal(receipt.execution, active.receipt.execution);
+    assert.deepEqual(receipt.request, active.receipt.request);
+    assert.equal(receipt.revision, active.receipt.revision);
+    assert.equal(receipt.state, 'queued');
+    assert.equal(receipt.outcome, null);
+  } finally {
+    await connection.end();
+  }
 }
