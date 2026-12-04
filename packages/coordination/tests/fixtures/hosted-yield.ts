@@ -86,7 +86,13 @@ export async function admittedRefinement(
   assert.equal((await requests.claim(owner))?.id, id);
   const application = 'yield-' + id;
   const coordination = rootCoordination(project, owner, application, transport);
-  const root = coordination.admit(project, 'Continuous refinement', true, JSON.stringify([id, 'refine']), true);
+  const root = coordination.admit(
+    project,
+    'Continuous refinement',
+    true,
+    JSON.stringify([id, 'refine']),
+    true,
+  );
   assert(root instanceof Journal, 'Refine must admit an isolated receipt-scoped root');
   t.after(() => root.close());
   await requests.bind(owner, id, root.taskID);
