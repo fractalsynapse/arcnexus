@@ -9,6 +9,7 @@ export interface CapacityOccupant {
 
 export interface CapacityObservation {
   identity: AssignmentAdmission;
+  yielding?: CapacityObservation;
   state: 'unavailable' | 'available' | 'occupied';
   reason?: string;
   occupants: CapacityOccupant[];
@@ -48,11 +49,16 @@ export class CapacityHandoff {
   }
 
   /** Reconcile and validate inside the same dispatch used for provider allocation. */
-  decide<T>(target: AssignmentAdmission, consumer: (scope: CapacityDecision) => Promise<T>) {
+  decide<T>(
+    target: AssignmentAdmission,
+    consumer: (scope: CapacityDecision) => Promise<T>,
+    yielding?: AssignmentAdmission,
+  ) {
     const identity = structuredClone(target);
+    const occupant = yielding && structuredClone(yielding);
     return this.options.runtime.dispatch(async () => {
-      const observation = await this.observe(identity);
-      const scope = new DecisionScope(observation, this.signal, () => this.observe(identity));
+      const observation = await this.observeDecision(identity, occupant);
+      const scope = new DecisionScope(observation, this.signal, () => this.observeDecision(identity, occupant));
       try {
         return await consumer(scope);
       } finally {
@@ -66,8 +72,28 @@ export class CapacityHandoff {
     this.lifetime.abort();
   }
 
+  /** Validate both pinned identities in one dispatch and retain the complete conjunction baseline. */
+  private async observeDecision(target: AssignmentAdmission, yielding?: AssignmentAdmission) {
+    const focused = await this.observe(target, yielding);
+    if (!yielding) return focused;
+    const occupied = await this.observe(yielding);
+    const valid =
+      focused.state === 'occupied' &&
+      occupied.state === 'occupied' &&
+      isDeepStrictEqual(focused.occupants, occupied.occupants);
+    return {
+      ...focused,
+      yielding: occupied,
+      state: valid ? ('occupied' as const) : ('unavailable' as const),
+      ...(!valid ? { reason: 'No compatible capacity attributable to the yielding receipt' } : {}),
+    };
+  }
+
   /** Refuse substituted identities before exposing any evidence to the consumer. */
-  private async observe(target: AssignmentAdmission): Promise<CapacityObservation> {
+  private async observe(
+    target: AssignmentAdmission,
+    yielding = target,
+  ): Promise<CapacityObservation> {
     this.signal.throwIfAborted();
     const { identity, admission, assignment, runtime } = this.options;
     if (target.operator !== identity.operator || target.provider !== identity.provider)
@@ -79,7 +105,7 @@ export class CapacityHandoff {
     const actual = await runtime.inspect(structuredClone(target));
     this.signal.throwIfAborted();
     const occupants = structuredClone(actual.occupants);
-    const attributable = occupants.some((host) => isDeepStrictEqual(host.identity, target));
+    const attributable = occupants.some((host) => isDeepStrictEqual(host.identity, yielding));
     const state =
       !admitted || !actual.compatible
         ? 'unavailable'
