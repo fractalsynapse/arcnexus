@@ -228,34 +228,25 @@ async function releasedCompletion(
   }
 }
 
-test('CO-31 ordinary waits and answered release gates do not retain check authority', async (t) => {
-  const url = process.env.ARC_TEST_DATABASE_URL;
-  if (!url) return t.skip('Isolated PostgreSQL fixture unavailable; controlled proof required');
-  const fixture = new RequiredCheckFixture(url);
-  t.after(() => fixture.close());
-  await fixture.open();
-  const ordinary = await waitingParent(fixture, false);
-  await assert.rejects(() =>
-    fixture.requests.completeRequiredCheck(ordinary.owner, ordinary.result),
-  );
-  assert.deepEqual(
-    await fixture.requests.requiredChecks(fixture.caller, ordinary.owner.request),
-    [],
-  );
-  await reserved(fixture);
-  const answered = new RequiredCheckFixture(url);
-  t.after(() => answered.close());
-  await answered.open();
-  const released = await waitingParent(answered);
-  const gate = released.waiting.gate;
-  assert.ok(gate);
-  await answered.requests.answer(answered.caller, released.owner.request, gate.id, 'Continue');
-  await assert.rejects(() =>
-    answered.requests.completeRequiredCheck(released.owner, released.result),
-  );
-  assert.deepEqual(
-    await answered.requests.requiredChecks(answered.caller, released.owner.request),
-    [],
-  );
-  await reserved(answered);
-});
+for (const deliberate of [false, true]) {
+  const scenario = deliberate ? 'answered release gates' : 'ordinary waits';
+  test('CO-31 ' + scenario + ' do not retain check authority', async (t) => {
+    const url = process.env.ARC_TEST_DATABASE_URL;
+    if (!url) return t.skip('Isolated PostgreSQL fixture unavailable; controlled proof required');
+    const fixture = new RequiredCheckFixture(url);
+    t.after(() => fixture.close());
+    await fixture.open();
+    const active = await waitingParent(fixture, deliberate);
+    if (deliberate) {
+      const gate = active.waiting.gate;
+      assert.ok(gate);
+      await fixture.requests.answer(fixture.caller, active.owner.request, gate.id, 'Continue');
+    }
+    await assert.rejects(() => fixture.requests.completeRequiredCheck(active.owner, active.result));
+    assert.deepEqual(
+      await fixture.requests.requiredChecks(fixture.caller, active.owner.request),
+      [],
+    );
+    await reserved(fixture);
+  });
+}
