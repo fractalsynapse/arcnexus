@@ -41,6 +41,8 @@ export class YieldTransportControl {
   arm(mode: 'delivered' | 'withheld' | 'observe') {
     this.peer = this.peers.find((peer) => !peer.signal.aborted);
     assert(this.peer, 'Hosted composition must expose its actual FIFO transport decorator');
+    this.requested = 0;
+    this.delivered = 0;
     this.mode = mode;
   }
 
