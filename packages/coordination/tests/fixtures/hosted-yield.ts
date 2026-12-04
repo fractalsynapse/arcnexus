@@ -84,16 +84,8 @@ export async function admittedRefinement(
     revision: 'yield-revision',
   };
   assert.equal((await requests.claim(owner))?.id, id);
-  const endpoint = new URL(url!);
   const application = 'yield-' + id;
-  endpoint.searchParams.set('application_name', application);
-  const coordination = hostedProjectCoordination({
-    project,
-    worker: owner.worker,
-    request: id,
-    connectionString: endpoint.toString(),
-    ...(transport ? { transport } : {}),
-  });
+  const coordination = rootCoordination(project, owner, application, transport);
   const root = coordination.admit(project, 'Continuous refinement', true, 'refine', true);
   assert(root instanceof Journal, 'Refine must admit an isolated receipt-scoped root');
   t.after(() => root.close());
@@ -206,7 +198,7 @@ export function yieldCapacity(
     remote,
     receipt,
     revision,
-    runtime: { image, base: image },
+    runtime: occupiedRuntime(yielding),
   });
   const yielding = identity(receipt);
   const focused = identity(focusedReceipt);
@@ -314,4 +306,21 @@ function assertUnchangedHistory(
     [{ outcome: boundary.child.outcome }],
   );
   assert(!events.some((event) => JSON.stringify(event.observation).includes('forbiddenReentry')));
+}
+
+/** Bind native session correlation and an optional real-transport decorator. */
+function rootCoordination(project: string, owner: {worker: string; request: string},
+  application: string, transport?: (peer: YieldTransport) => YieldTransport) {
+  const endpoint = new URL(url!);
+  endpoint.searchParams.set('application_name', application);
+  return hostedProjectCoordination({project, worker: owner.worker, request: owner.request,
+    connectionString: endpoint.toString(), ...(transport ? {transport} : {})});
+}
+
+function occupiedRuntime(yielding: Parameters<typeof capacityAssignment>[0] & {operator: string; provider: string}) {
+  return {
+    dispatch: async <T>(effect: () => Promise<T>) => effect(),
+    inspect: async () => ({compatible: true, available: false,
+      occupants: [{id: 'owned-refine-host', identity: yielding}]}),
+  };
 }
