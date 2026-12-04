@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Added an opt-in native GitHub squash merge adapter for fenced staging publication. Guarded Git remains available for plain Git repositories (#809).
+
 - Check the configured API publisher's binding and wire schemas before a hosted worker takes a receipt (#809).
 
 - Recover unclaimed staging dispatches, preserve approved Architect delivery after a worker exits, and finish issue progress from an already verified landing. Require hosted delivery tests to exercise their PostgreSQL cases and validate Architect assignments before approval (#809).

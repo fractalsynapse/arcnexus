@@ -1,10 +1,15 @@
 import type { Context } from 'cordis';
 import { isDeepStrictEqual } from 'node:util';
-import type {
-  GitPublication,
-  GitPublicationDraft,
-  GitPublicationResult,
-  GitRepositoryService,
+import {
+  isNativeGitHubMerge,
+  mergeIntentEvent,
+  repositoryMergePlugin,
+  type GitPublicationDraft,
+  type GitPublicationResult,
+  type MergeDispatch,
+  type RepositoryMergeAdapter,
+  type RepositoryMergeIntent,
+  type RetainedRepositoryMerge,
 } from '../../collaboration/src/index.js';
 import type {
   Journal,
@@ -18,21 +23,16 @@ import {
   StagingProviderUnavailable,
 } from './staging-integration.js';
 
-export type GitDispatch = (
-  publication: GitPublication,
-  signal: AbortSignal,
-) => Promise<GitPublicationResult>;
-
-type GitPublicationEvent = { gitPublication: GitPublication } | { gitLandingConfirmed: string };
-
-interface GitPublicationHistory {
-  gitPublication?: GitPublication;
+type GitPublicationEvent = RetainedRepositoryMerge & {
   gitLandingConfirmed?: string;
-}
+  gitMergeRequest?: { intent: RepositoryMergeIntent; identity: string };
+  gitMergeDiscrepancy?: { intent: RepositoryMergeIntent; commit: string; reason: string };
+};
 
 export interface StagingProof extends Pick<StagingAttempt, 'issue' | 'correction'> {
   review: string;
   policy: string;
+  sourceBranch?: string;
 }
 
 type Effect = { draft: GitPublicationDraft; proof: StagingProof; signal: AbortSignal };
@@ -44,10 +44,10 @@ export interface GitPublicationJournal extends Pick<
   record(event: GitPublicationEvent): void;
 }
 
-/** Fence a prepared Git effect without depending on collaboration record state. */
+/** Fence an exact repository merge without depending on collaboration record state. */
 class GitDelivery {
-  /** Bind only the trusted capability that can observe and write the target ref. */
-  constructor(private readonly repository: GitRepositoryService) {}
+  /** Bind observations and writes to the selected merge strategy. */
+  constructor(private readonly merge: RepositoryMergeAdapter) {}
 
   /** Land the independently accepted candidate using the existing repository fence. */
   async land(
@@ -56,7 +56,7 @@ class GitDelivery {
     draft: GitPublicationDraft,
     signal: AbortSignal,
     proof: StagingProof,
-    publish: GitDispatch = this.repository.publish.bind(this.repository, worktree),
+    publish?: MergeDispatch,
   ) {
     return journal.withStagingIntegration(
       (lease) => this.integrate(journal, lease, worktree, { draft, proof, signal }, publish),
@@ -64,7 +64,7 @@ class GitDelivery {
     );
   }
 
-  /** Inspect a prior Git effect without attempting a new write or waiting for forge checks. */
+  /** Inspect a prior effect without attempting a second write. */
   async reconcile(
     journal: GitPublicationJournal,
     worktree: string,
@@ -79,99 +79,127 @@ class GitDelivery {
     }, signal);
   }
 
-  /** Match the exact journaled intent before confirming or starting a staging effect. */
+  /** Match the journaled intent before confirming or starting a staging effect. */
   private async integrate(
     journal: GitPublicationJournal,
     lease: StagingIntegration,
     worktree: string,
     effect: Effect,
-    publish: GitDispatch,
+    publish?: MergeDispatch,
   ) {
     const { draft, proof, signal } = effect;
     const landed = await this.recover(journal, lease, worktree, effect);
     if (landed) return landed;
     await this.requireClearEffect(lease);
     await lease.authorize({ target: draft.target, parent: draft.expectedTarget, ...proof });
-    const prepared = await this.prepare(
-      journal,
-      worktree,
-      draft,
-      signal,
-      retainedLanding(journal, draft).publication,
-    );
+    const retained = retainedLanding(journal, draft);
+    const prepared = await this.prepare(journal, worktree, effect, retained.intent);
     signal.throwIfAborted();
-    const landing = await this.dispatch(lease, worktree, prepared, signal, publish);
-    return confirm(journal, lease, { ...prepared, landing }, proof, true, false);
+    const commit = await this.dispatch(journal, lease, worktree, prepared, signal, publish);
+    return confirm(journal, lease, prepared, commit, proof, true, false);
   }
 
-  /** Permit a fresh guarded attempt only when the database proves no publisher claimed the effect. */
+  /** Permit a new attempt only when the database proves no publisher claimed the effect. */
   private async requireClearEffect(lease: StagingIntegration) {
     if (lease.pending && !(await lease.releaseUnclaimed?.())) throw unresolved();
   }
 
-  /** Match a retained dispatch with exact Git evidence before releasing its marker. */
+  /** Match retained publication and, for native PRs, provider attribution with Git proof. */
   private async recover(
     journal: GitPublicationJournal,
     lease: StagingIntegration,
     worktree: string,
     { draft, proof, signal }: Effect,
   ) {
-    const { publication, confirmed } = retainedLanding(journal, draft);
-    if (!publication) return undefined;
-    if (await this.observe(worktree, publication, signal))
-      return confirm(journal, lease, publication, proof, lease.pending, confirmed);
-    if (confirmed) throw unresolved();
+    const { intent, confirmed } = retainedLanding(journal, draft);
+    if (!intent) return;
+    if (isNativeGitHubMerge(intent)) {
+      if (intent.review !== proof.review || intent.sourceBranch !== proof.sourceBranch)
+        throw unresolved(new Error('The retained native review or source branch differs'));
+      if (!lease.pending && !confirmed) return;
+    }
+    const observed = await this.observe(journal, worktree, intent, signal);
+    if (observed.kind !== 'published')
+      return reconcileUnpublished(lease, intent, observed, confirmed);
+    if (confirmed && confirmed !== observed.commit) throw unresolved();
+    return confirm(
+      journal,
+      lease,
+      intent,
+      observed.commit,
+      proof,
+      lease.pending,
+      Boolean(confirmed),
+    );
   }
 
-  /** Retain the prepared commit before the staging dispatch marker can be opened. */
+  /** Retain the selected strategy and exact immutable arguments before opening the effect. */
   private async prepare(
     journal: GitPublicationJournal,
     worktree: string,
-    draft: GitPublicationDraft,
-    signal: AbortSignal,
-    retained?: GitPublication,
+    { draft, proof, signal }: Effect,
+    retained?: RepositoryMergeIntent,
   ) {
-    const landing = await this.repository
-      .prepare(worktree, draft, signal)
+    const { review, sourceBranch } = proof;
+    const intent = await this.merge
+      .prepare(worktree, { draft, review, sourceBranch }, signal)
       .catch((cause: unknown) => {
         signal.throwIfAborted();
-        throw new StagingProviderUnavailable('Prepare the exact reviewed Git landing', { cause });
+        const reason = cause instanceof Error ? cause.message : String(cause);
+        throw new StagingProviderUnavailable('Prepare the exact reviewed Git landing. ' + reason, {
+          cause,
+        });
       });
-    if (retained && retained.landing !== landing)
-      throw unresolved(new Error('The prepared commit differs from the retained landing'));
-    const publication = { ...draft, landing };
-    if (!retained) journal.record({ gitPublication: publication });
-    return publication;
+    if (retained && !isDeepStrictEqual(retained, intent))
+      throw unresolved(new Error('The prepared intent differs from the retained merge'));
+    if (!retained) journal.record(mergeIntentEvent(intent));
+    return intent;
   }
 
-  /** Keep the marker through an uncertain or interrupted effect until exact observation. */
+  /** Keep the marker through interruption, uncertainty and any divergent landing. */
   private async dispatch(
+    journal: GitPublicationJournal,
     lease: StagingIntegration,
     worktree: string,
-    publication: GitPublication,
+    intent: RepositoryMergeIntent,
     signal: AbortSignal,
-    publish: GitDispatch,
+    publish?: MergeDispatch,
   ) {
     await lease.begin();
-    const result = await publish(publication, signal).catch((cause: unknown) => {
-      signal.throwIfAborted();
-      return { kind: 'uncertain' as const, reason: String(cause) };
-    });
+    const result = await this.merge
+      .dispatch(worktree, intent, signal, publish)
+      .catch((cause: unknown) => {
+        signal.throwIfAborted();
+        return { kind: 'uncertain' as const, reason: String(cause) };
+      });
+    if ('providerRequest' in result)
+      rememberProviderRequest(journal, intent, result.providerRequest);
     if (result.kind === 'refused' || result.kind === 'stale') {
       await lease.resolved();
-      throw rejected(publication, result);
+      throw rejected(intent, result);
     }
-    if (result.kind === 'published' && result.commit !== publication.landing)
-      throw unresolved(new Error('Git acknowledged a different landing commit'));
-    if (!(await this.observe(worktree, publication, signal)))
+    const observed = await this.observe(journal, worktree, intent, signal, result);
+    if (observed.kind !== 'published')
       throw unresolved(undefined, result.kind === 'uncertain' ? result.reason : undefined);
-    return publication.landing;
+    return observed.commit;
   }
 
-  /** Translate unavailable observation into a resumable integration hold. */
-  private async observe(worktree: string, publication: GitPublication, signal: AbortSignal) {
+  /** Keep divergence in the journal and translate unavailable observations into named holds. */
+  private async observe(
+    journal: GitPublicationJournal,
+    worktree: string,
+    intent: RepositoryMergeIntent,
+    signal: AbortSignal,
+    acknowledged?: GitPublicationResult,
+  ) {
     try {
-      return await this.repository.observesLanding(worktree, publication, signal);
+      const result = await this.merge.reconcile(worktree, intent, signal, acknowledged);
+      rememberProviderRequest(journal, intent, result.providerRequest);
+      if (result.kind === 'uncertain' && result.observedLanding)
+        journal.record({
+          gitMergeDiscrepancy: { intent, commit: result.observedLanding, reason: result.reason },
+        });
+      return result;
     } catch (cause) {
       signal.throwIfAborted();
       throw unresolved(cause);
@@ -179,37 +207,89 @@ class GitDelivery {
   }
 }
 
-/** Restore the latest publication for the same immutable source and staging target. */
+/** Copy gateway evidence into the journal before replacing the short-lived publication marker. */
+function rememberProviderRequest(
+  journal: GitPublicationJournal,
+  intent: RepositoryMergeIntent,
+  identity?: string,
+) {
+  if (!identity) return;
+  const known = [...(journal.retained?.events ?? []), ...journal.events()] as GitPublicationEvent[];
+  if (
+    !known.some(
+      ({ gitMergeRequest }) =>
+        gitMergeRequest?.identity === identity && isDeepStrictEqual(gitMergeRequest.intent, intent),
+    )
+  )
+    journal.record({ gitMergeRequest: { intent, identity } });
+}
+
+/** Restore the latest retained publication attempt for the immutable basis. */
 function retainedLanding(journal: GitPublicationJournal, draft: GitPublicationDraft) {
   const prior = journal.retained?.events ?? [];
-  const records = [...prior, ...journal.events()] as GitPublicationHistory[];
-  const publication = records.findLast((event) => event?.gitPublication)?.gitPublication;
-  if (!publication || !isDeepStrictEqual({ ...draft, landing: publication.landing }, publication))
-    return {};
-  const confirmed = records.some((event) => event?.gitLandingConfirmed === publication.landing);
-  return { publication, confirmed };
+  const records = [...prior, ...journal.events()] as GitPublicationEvent[];
+  const event = records.findLast((entry) => entry?.gitPublication || entry?.gitMergeIntent);
+  const intent = event?.gitPublication ?? event?.gitMergeIntent;
+  if (!intent || !matchMergeDraft(intent, draft)) return {};
+  const confirmed = isNativeGitHubMerge(intent)
+    ? records.findLast((entry) => isDeepStrictEqual(entry?.gitMergeLanded?.intent, intent))
+        ?.gitMergeLanded?.commit
+    : records.findLast((entry) => entry?.gitLandingConfirmed === intent.landing)
+        ?.gitLandingConfirmed;
+  return { intent, confirmed };
 }
 
 /** Retain proof before releasing a marker, including recovery after a lost acknowledgment. */
 async function confirm(
   journal: GitPublicationJournal,
   lease: StagingIntegration,
-  publication: GitPublication,
+  intent: RepositoryMergeIntent,
+  commit: string,
   proof: StagingProof,
   pending: boolean,
   confirmed: boolean,
 ) {
-  const { landing: commit, expectedTarget: parent, target, tree } = publication;
-  if (!confirmed) journal.record({ gitLandingConfirmed: commit });
-  const result: StagingLanding = { commit, parent, target, tree, ...proof };
+  const { expectedTarget: parent, target, tree } = intent;
+  if (!confirmed) {
+    journal.record({
+      gitLandingConfirmed: commit,
+      ...(isNativeGitHubMerge(intent) && { gitMergeLanded: { intent, commit } }),
+    });
+  }
+  const { issue, review, policy } = proof;
+  const result: StagingLanding = { commit, parent, target, tree, issue, review, policy };
   const held = await lease.barrier(target);
   if (pending || (held?.commit === commit && held.policy === 'legacy'))
     await lease.confirmed({ ...result, correction: proof.correction });
   return commit;
 }
 
+/** Compare the immutable draft without using adapter-specific data as source authority. */
+function matchMergeDraft(intent: RepositoryMergeIntent, draft: GitPublicationDraft) {
+  const { remote, target, expectedTarget, reviewedSource, tree, message } = intent;
+  const contributor = isNativeGitHubMerge(intent) ? undefined : intent.contributor;
+  return isDeepStrictEqual(
+    { remote, target, expectedTarget, reviewedSource, tree, message, contributor },
+    { ...draft, message: draft.message, contributor: draft.contributor },
+  );
+}
+
+/** Release only a proven refusal with no previously confirmed effect. */
+async function reconcileUnpublished(
+  lease: StagingIntegration,
+  intent: RepositoryMergeIntent,
+  observed: Exclude<GitPublicationResult, { kind: 'published' }>,
+  confirmed?: string,
+) {
+  if (confirmed || (observed.kind === 'uncertain' && observed.observedLanding)) throw unresolved();
+  if (lease.pending && (observed.kind === 'refused' || observed.kind === 'stale')) {
+    await lease.resolved();
+    throw rejected(intent, observed);
+  }
+}
+
 function rejected(
-  publication: GitPublication,
+  publication: RepositoryMergeIntent,
   result: Extract<GitPublicationResult, { kind: 'stale' | 'refused' }>,
 ) {
   if (result.kind === 'refused') return new StagingProviderUnavailable(result.reason);
@@ -235,10 +315,17 @@ declare module 'cordis' {
   }
 }
 
-/** Bind Delivery to the chosen Git repository independently of tracking and review. */
-export const gitDeliveryPlugin = {
-  inject: ['gitRepository'],
-  apply(context: Context) {
-    context.provide('gitDelivery', new GitDelivery(context.gitRepository));
-  },
-};
+/** Compose Delivery with the independently selected Collaboration adapter. */
+export function gitDeliveryWithMerge(adapter?: Parameters<typeof repositoryMergePlugin>[0]) {
+  return async (context: Context) => {
+    await context.use(repositoryMergePlugin(adapter));
+    await context.use({
+      inject: ['repositoryMerge'],
+      apply(scope: Context) {
+        scope.provide('gitDelivery', new GitDelivery(scope.repositoryMerge));
+      },
+    });
+  };
+}
+
+export const gitDeliveryPlugin = gitDeliveryWithMerge();

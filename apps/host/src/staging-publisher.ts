@@ -4,6 +4,7 @@ import {
   gitPublisherSchema,
   stagingPublisherPath,
   workCheckpointPath,
+  type NativeGitHubMergeIntent,
   type WorkCheckpointPublisher,
 } from '../../../packages/collaboration/src/index.js';
 import { readSecret } from '../../../packages/foundation/src/secret-file.js';
@@ -27,7 +28,11 @@ export function hostedStagingPublisher(receipt: string, worker: string) {
   };
   const verify = (remote: string, target: string | undefined) =>
     verifyPublisher(url, file, remote, target);
-  return { verify, stage, work };
+  const observe = async (publication: NativeGitHubMergeIntent, signal: AbortSignal) =>
+    gitPublicationResult.parse(
+      await post(stagingPublisherPath, { kind: 'observe-native-merge', publication }, signal),
+    );
+  return { verify, stage, work, observe };
 }
 
 /** Refuse an unverified gateway or mismatched binding before the Host can claim work. */
@@ -45,6 +50,7 @@ async function verifyPublisher(url: URL, tokenFile: string, remote: string, targ
     throw new Error('The Git publisher is bound to a different repository or staging target');
   if (verified.data.schema !== gitPublisherSchema())
     throw new Error('The Host and API Git publisher schemas differ');
+  return verified.data.merge;
 }
 
 /** Keep the trusted worker token scoped to the configured endpoint. */

@@ -23,6 +23,7 @@ import {
   workflowReceiptsMigration,
   workflowRuntimeMigration,
   runtimeAdoptionMigration,
+  nativeMergeReceiptMigration,
   adoptPlanRuntime,
   workflowContinuationMigration,
   workflowAnswersMigration,
@@ -56,6 +57,7 @@ const modelMigrations = [
   goalStagingMigration,
   landedStagingMigration,
   runtimeAdoptionMigration,
+  nativeMergeReceiptMigration,
 ];
 
 /** Refuse runtime schema mismatches before admitting requests. */

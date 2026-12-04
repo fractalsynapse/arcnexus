@@ -8,6 +8,7 @@ import { Client } from 'pg';
 import {
   gitPublisherSchema,
   type GitStagingDispatch,
+  type RepositoryMergeDispatch,
 } from '../../../../packages/collaboration/src/index.js';
 import {
   gitStagingPublisherApi,
@@ -42,9 +43,10 @@ function request(input: unknown, secret = token, method = 'POST') {
 }
 
 test('Git dispatch requires the Host credential and sends only the exact retained intent', async () => {
-  const dispatched: GitStagingDispatch[] = [];
+  const dispatched: RepositoryMergeDispatch[] = [];
   const api = gitStagingPublisherApi(token, async (intent) => {
     dispatched.push(intent);
+    assert('landing' in intent.publication);
     return { kind: 'published', commit: intent.publication.landing };
   });
   assert.equal((await api(request(retained, 'operator credential'))).status, 401);
@@ -77,6 +79,7 @@ test('the authenticated compatibility probe reports the bound codecs without dis
     remote: retained.publication.remote,
     target: retained.publication.target,
     schema: gitPublisherSchema(),
+    merge: { adapter: 'guarded-git' },
   });
 });
 

@@ -1018,7 +1018,7 @@ contracts:
     file: packages/delivery/contract.md
     owner: delivery
     stage: locked
-    digest: 23b94fe652502c4eadbef6e609b635b627d8cf67c3ba0d31f6c15f82fcfd989b
+    digest: cfc2c4485589d59f2abf53d13b6c5126df94645aee6742da11adcb26e6a74e6b
     dependsOn:
       - arcnexus/project
       - arcnexus/coordination
@@ -1034,7 +1034,18 @@ contracts:
     templatedCollaborationRecord: >-
       Exact human approval and named editor delegation must be recorded before
       applying the templated collaboration records amendment for issue #799.
+    nativeRepositoryMergeApprovalRecord: >-
+      Exact Batch A approved by Adrian Webb in Codex on 2026-12-04.
+      Codex is the named editor for the reviewed Collaboration and Delivery
+      amendments. Decision message 01a242cb-dedc-77c1-bb8a-117cf9e8798c.
     history:
+      - stage: locked
+        digest: 23b94fe652502c4eadbef6e609b635b627d8cf67c3ba0d31f6c15f82fcfd989b
+        file: packages/delivery/contract.md
+        revision: 3eed5ab07c38432fa188bbd28cdd30c0b4aad211
+        acceptedBy: Adrian Webb (architect)
+        acceptedAt: '2026-12-01'
+        note: Superseded by exact Batch A approved in Codex on 2026-12-04.
       - stage: locked
         digest: bf2d7586c58f53ca70fc575ce0caf81dd4a001c10971a6f534e234a49ebb91f1
         file: packages/delivery/contract.md
@@ -1171,7 +1182,7 @@ contracts:
     file: packages/collaboration/contract.md
     owner: collaboration
     stage: locked
-    digest: b517196f2e96a548e39e5513221f6b72e9fcf8a1bb4fa9dbe7bfd569e65b05fc
+    digest: b6928018284a565f24d638a82e437b2538f0d90ebcbefc4127a13bfe51cbd6cf
     dependsOn:
       - arcnexus/project
     scenarios: 8
@@ -1182,7 +1193,18 @@ contracts:
     templatedCollaborationRecord: >-
       Exact human approval and named editor delegation must be recorded before
       applying the templated collaboration records amendment for issue #799.
+    nativeRepositoryMergeApprovalRecord: >-
+      Exact Batch A approved by Adrian Webb in Codex on 2026-12-04.
+      Codex is the named editor for the reviewed Collaboration and Delivery
+      amendments. Decision message 01a242cb-dedc-77c1-bb8a-117cf9e8798c.
     history:
+      - stage: locked
+        digest: b517196f2e96a548e39e5513221f6b72e9fcf8a1bb4fa9dbe7bfd569e65b05fc
+        file: packages/collaboration/contract.md
+        revision: 3eed5ab07c38432fa188bbd28cdd30c0b4aad211
+        acceptedBy: Adrian Webb (architect)
+        acceptedAt: '2026-12-01'
+        note: Superseded by exact Batch A approved in Codex on 2026-12-04.
       - stage: locked
         digest: c12ddfbf4cf64e462152a5d221e48ec998345967bac0b585bf8476c08f8bbcb9
         file: packages/collaboration/contract.md

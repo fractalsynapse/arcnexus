@@ -14,17 +14,17 @@ checkpoints to the work branch through the Git repository service. Checkpoint
 availability confers no publication authority. Preserve milestone
 attribution from the single worktree.
 
-Under the repository-scoped fenced integration lease, authorize one
-durable dispatch. Bind it to the canonical repository, target ref, expected
-target head, reviewed source commit and tree, captured acceptance and
-applicable review and check evidence. Retain the exact prepared landing
-commit before dispatch. Its tree must equal the independently reviewed tree,
-and its only parent must be the expected target head. Keep the staging
-credential under trusted publisher authority outside agent access.
-Only the authorized staging ref may advance, and the publisher requires a
-fast-forward update conditional on the target still matching the expected
-head. Main, tags and production publication remain under the human
-maintainer's separate authority.
+Under the repository-scoped fenced integration lease, authorize one durable
+dispatch through the admitted repository merge adapter. Bind the intent to the
+canonical repository, authorized staging ref, expected target head, reviewed
+source commit and tree, captured acceptance and applicable review and check
+evidence. For guarded Git, retain the exact prepared landing before dispatch
+and require the conditional ref update. For native GitHub, retain the exact PR
+merge intent and verify the required writer policy before dispatch. In both
+cases the verified landing must have the independently reviewed tree and the
+expected target head as its sole parent. Keep the publisher credential under
+trusted authority outside agent access. Delivery authorizes staging effects.
+Protected production merges are governed by the Release contract.
 
 For ArcNexus-generated work, the journal's immutable reviewed candidate is
 the source authority. Its collaboration record documents that authority.
@@ -47,23 +47,26 @@ write retains a named hold. Release the lease while waiting on unrelated
 checks or human action.
 
 Reconcile an uncertain dispatch before another holder can publish or the
-same intent is retried. Confirm the retained landing commit, tree and parent
-on staging or in its verified ancestry. A definitive conditional refusal may
-release the fence. An unavailable or inconclusive observation retains it.
-Report Verified on staging only after confirming exact landing and the
-required checks on that commit. Preserve accepted evidence and checkpoints
-when delivery holds. Delivery cannot edit the candidate, approve a review
-or waive a configured gate. A repaired or rebuilt candidate needs fresh
-affected checks and independent acceptance under the same work and review
-identities. Ordinary staging repairs and retries add no human approval.
+intent is retried. Confirm the retained prepared commit or the provider-
+produced landing attributable to the exact retained merge intent. Verify its
+tree, sole parent and presence on staging or in its verified ancestry. A
+definitive refusal with no effect may release the publication block. An
+inconclusive observation retains it. A landing with divergent identity retains
+an explicit discrepancy and blocks further publication. Report Verified on
+staging only after the exact landing and its required checks pass. Preserve
+accepted evidence and checkpoints when delivery holds. Delivery cannot edit
+the candidate, approve a review or waive a configured gate. A repaired
+candidate needs fresh affected checks and applicable independent acceptance
+under the same work and review identities. Ordinary staging repairs and
+retries add no human approval.
 
 After verification, reconcile the work and review records independently of
-the Git effect. On GitHub, link the verified landed commit in an idempotent
-comment on the original PR and close it only if it still represents the
-delivered head and target. Preserve newer or retargeted work and retain
-observed forge state. Reconcile a closing operation that races with a
-provider change without discarding newer work. A documentation failure
-can be retried without another Git write. Production observation and incident admission follow the [Release contract](../release/contract.md). Simulation is deferred.
+publication through Collaboration. Post the verified landing and required-
+check evidence once. For guarded Git, close the original GitHub PR only while
+it represents the delivered head and target. For a native merge, record the
+provider's merged state. Preserve newer or retargeted work. Retry
+documentation failures independently of the Git effect. Production observation
+and incident admission follow the Release contract. Simulation is deferred.
 
 Keep a durable repository and target publication barrier from the confirmed
 landing until its required staging checks pass. Install it under the publication
@@ -97,15 +100,14 @@ ArcNexus-authored record when the candidate is repaired or check state changes.
 For an imported review, publish a templated ArcNexus update on the original
 record. Apply this documentation behavior to a Git-only review record as well.
 
-Before obtaining write authority, render and retain a specific staging landing
-commit message using the admitted commit template, confirmed contributing
-commits and the applicable review. Use independently suggested wording when
-it matches those facts. Bind the message to the already defined landing object
-identity, tree and parent. A resumed dispatch uses the retained landing
-object. After the applicable post-landing checks, add the templated delivery
-update with the exact landed commit, check outcome and any follow-up. A
-publication result and a pending record update remain separate. Human authority
-for production publication remains unchanged.
+Before obtaining write authority, render and retain the staging landing
+message using the admitted commit template, confirmed contributing commits and
+applicable review. Use independently suggested wording when it matches those
+facts. Bind the message, tree and expected parent to the prepared Git object
+or native merge intent. Recovery uses that retained identity and records the
+exact landed commit once verified. After the required checks, add the
+templated delivery update with the landed commit, check outcome and any
+follow-up. Keep publication and documentation outcomes separate.
 
 ## Acceptance scenarios
 
@@ -114,8 +116,8 @@ for production publication remains unchanged.
 | DE-1 | A candidate without an accepting verdict cannot be captured; the refusal names the missing verdict. |
 | DE-2 | `capture` records the retained assembly base as the publication parent. A regression built from the **actual production assembled record**, not an assignment-shaped fixture, proves it; a fixture that hides the real record shape fails this scenario. |
 | DE-3 | Publishing from the architectural authority revision or from a verification checkout is refused with the three identities distinguished. |
-| DE-4 | A configured delivery retains one work and review record, observes all required checks and review, conditionally advances staging to the exact prepared commit and verifies its tree, reviewed parent and post-landing checks. |
-| DE-5 | A push whose outcome is unknown is followed by a provider inspection; the retry is justified by the observed state, and no blind replay occurs. The uncertainty alone does not raise a human gate. |
+| DE-4 | Delivery retains one work and review record and all applicable checks and review. Guarded Git lands the exact prepared commit. Native GitHub lands the exact retained PR intent under the verified writer policy. Both verify the reviewed tree, expected sole parent and required landed checks. |
+| DE-5 | An unknown dispatch outcome retains the original intent and blocks further publication until provider inspection establishes the outcome. Retry requires evidence that the prior effect cannot land. Uncertainty alone adds no human approval gate. |
 | DE-5b | An observation showing an unavailable external prerequisite, including a missing credential or irreversible provider state, retains a named hold with the required action. It is not a request to approve routine implementation and never authorizes bypassing a delivery gate. |
 | DE-6 | A second delivery attempt for an already landed candidate reports the retained identity and can finish pending documentation without another Git write or review record. |
 | DE-7 | Conflicting contributions are refused before overwriting recorded workspace content. The goal retains prior attribution and conflict evidence. |
@@ -124,14 +126,14 @@ for production publication remains unchanged.
 | DE-15 | The delivery record holds ids and digests only; no Git object content is duplicated into the store, and the store survives a repository garbage collection unchanged. |
 | DE-16 | Two sequential owners retain attribution in one candidate and one review record, with a shared work branch. |
 | DE-17 | Uncertain publication is reconciled before retry. A publication-discovered engineering defect returns for accountable repair, then refreshed affected checks and independent review. The original work and review records are reused without editing a candidate during publication. |
-| DE-18 | Two candidates prepared from the same staging head cannot both publish against that head. After the first integrates, the second retains its work and review records and must present refreshed affected checks and an applicable independent verdict for the new staging target. A lost merge response creates no duplicate effect. |
+| DE-18 | On each adapter, two candidates prepared against the same staging head cannot both publish under that basis. After the first lands, the second keeps its work and review records and supplies fresh affected checks and an applicable independent verdict against the new head. A lost response creates no duplicate effect. |
 | DE-19 | An authorized contributor candidate retains its original work and review records and uses the same verification and fencing. A matched source guard and target update are enforced in one transaction before verifying the landed commit and checks. |
 | DE-20 | A moved staging head, changed contributor source, foreign fork, unwritable branch or unsupported two-ref guard cannot land under stale or unavailable authority. The same work and review records and retained provenance survive the hold or repair. |
 | DE-21 | Every staging-capable command uses the same authoritative dispatch path. A hosted round with multiple publishing children or an approval continuation resumes its exact receipt and can reconcile a child effect without replacing the root. |
-| DE-22 | A write for the wrong repository, ref, source authority, tree or parent is refused. A lost acknowledgment retains the prepared commit identity and never triggers a blind second publication. |
-| DE-23 | A failed GitHub comment or close is retried independently after verified delivery. The recorded outcome retains the verified landing, real provider state and any still-pending documentation follow-up. |
+| DE-22 | Dispatch refuses a mismatch in repository, target, source authority, reviewed tree or expected parent. A lost acknowledgment retains the prepared Git commit or native PR merge intent and any known provider request identity. An unverified landing leaves publication held. |
+| DE-23 | A failed GitHub evidence comment or a failed guarded-Git PR close is retried independently after verified delivery. The outcome retains the exact landing, actual PR state and pending documentation. |
 | DE-24 | A failed check on a confirmed staging landing blocks unrelated publication for that target. The same task receives the failed check and repairs it through reviewed conditional publication. After an interruption, retry reconciles the existing landing without another Git write and clears the barrier only after applicable checks pass. |
-| DE-26 | The review record explains the exact accepted candidate and status of its checks. Staging receives a descriptive commit with the reviewed tree and exact parent. A restarted dispatch keeps that commit identity and a repeated update records the landing only once. |
+| DE-26 | The review record explains the accepted candidate and check results. The retained descriptive commit message belongs to the exact prepared object or native merge intent. The landed tree and sole parent match the reviewed identities. Restart preserves the intent and records the landing once. |
 
 ## Deferred
 

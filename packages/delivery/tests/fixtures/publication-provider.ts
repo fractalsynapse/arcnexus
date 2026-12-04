@@ -68,7 +68,10 @@ export class PublicationProvider {
     await context.use(gitDeliveryPlugin);
     return {
       git: context.gitDelivery,
-      dispatch: async ({ publication, review }) => this.land(publication, review),
+      dispatch: async ({ publication, review }) => {
+        assert('landing' in publication);
+        return this.land(publication, review);
+      },
     };
   }
 
