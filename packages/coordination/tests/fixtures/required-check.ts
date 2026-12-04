@@ -6,7 +6,12 @@ import { join } from 'node:path';
 import { Context } from 'cordis';
 import { Client } from 'pg';
 import { databaseSetupPlugin } from '../../../../apps/db/src/index.js';
-import { Coordination, Journal, WorkflowRequests, hostedProjectCoordination } from '../../src/index.js';
+import {
+  Coordination,
+  Journal,
+  WorkflowRequests,
+  hostedProjectCoordination,
+} from '../../src/index.js';
 
 export type CheckAssignment = {
   id: string;
@@ -17,7 +22,10 @@ export type CheckAssignment = {
   authority: string;
   owner: string;
   activity: string;
-  check: { operation: string; parameters: { selectors: string[]; 'disposable-postgresql': boolean } };
+  check: {
+    operation: string;
+    parameters: { selectors: string[]; 'disposable-postgresql': boolean };
+  };
   provider: string;
   runtime: string;
   fixture: string;
@@ -36,12 +44,18 @@ type Owner = { remote: string; worker: string; request: string };
 
 /** Discover actual public methods after real admission, without manufacturing persistence. */
 export function requiredChecks(requests: WorkflowRequests): WorkflowRequests & RequiredChecks {
-  assert('completeRequiredCheck' in requests && typeof requests.completeRequiredCheck === 'function',
-    'CO-29: real admitted receipt requires public fenced required-check completion');
-  assert('requiredChecks' in requests && typeof requests.requiredChecks === 'function',
-    'CO-29: required-check results require public retained reads');
-  assert('assignRequiredCheck' in requests && typeof requests.assignRequiredCheck === 'function',
-    'CO-29: required-check assignment requires a public ownership fence');
+  assert(
+    'completeRequiredCheck' in requests && typeof requests.completeRequiredCheck === 'function',
+    'CO-29: real admitted receipt requires public fenced required-check completion',
+  );
+  assert(
+    'requiredChecks' in requests && typeof requests.requiredChecks === 'function',
+    'CO-29: required-check results require public retained reads',
+  );
+  assert(
+    'assignRequiredCheck' in requests && typeof requests.assignRequiredCheck === 'function',
+    'CO-29: required-check assignment requires a public ownership fence',
+  );
   return requests as WorkflowRequests & RequiredChecks;
 }
 
@@ -66,7 +80,10 @@ export class RequiredCheckFixture {
     const context = new Context();
     await context.use(databaseSetupPlugin(this.database));
     await context.databaseSetup.migrate();
-    const seed = new Coordination(this.directory).admit(this.project, 'Seed required-check project');
+    const seed = new Coordination(this.directory).admit(
+      this.project,
+      'Seed required-check project',
+    );
     assert(seed instanceof Journal);
     seed.finish({ kind: 'satisfied' });
     seed.close();
@@ -79,7 +96,10 @@ export class RequiredCheckFixture {
     const owner = { remote: this.project, worker: randomUUID(), request: id };
     const request = { command: 'task_run', goal };
     await this.requests.submit(this.caller, id, request, 'required-check-test-candidate');
-    const claimed = await this.requests.claim({ ...owner, revision: 'required-check-test-candidate' });
+    const claimed = await this.requests.claim({
+      ...owner,
+      revision: 'required-check-test-candidate',
+    });
     assert.equal(claimed?.id, id);
     const journal = this.journal(owner, goal);
     await this.requests.bind(owner, id, journal.taskID);
@@ -93,7 +113,10 @@ export class RequiredCheckFixture {
   /** Start a dedicated hosted journal session using the current receipt claim. */
   journal(owner: Owner, goal: string) {
     const coordination = hostedProjectCoordination({
-      project: this.project, worker: owner.worker, request: owner.request, connectionString: this.url,
+      project: this.project,
+      worker: owner.worker,
+      request: owner.request,
+      connectionString: this.url,
     });
     const journal = coordination.admit(this.project, goal);
     assert(journal instanceof Journal);
@@ -112,11 +135,21 @@ export class RequiredCheckFixture {
 /** Distinguishable complete context detects dropped fields and accidental reuse. */
 export function assignment(receipt: string, journal: Journal): CheckAssignment {
   return {
-    id: randomUUID(), receipt, execution: journal.taskID, run: journal.run,
-    candidate: 'candidate-tree-a', authority: 'captured-architecture-a',
-    owner: 'coordination', activity: 'testing',
-    check: { operation: 'owner-tests', parameters: { selectors: [], 'disposable-postgresql': false } },
-    provider: 'admitted-linux-provider', runtime: 'sha256:required-check-runtime',
-    fixture: randomUUID(), attempt: randomUUID(),
+    id: randomUUID(),
+    receipt,
+    execution: journal.taskID,
+    run: journal.run,
+    candidate: 'candidate-tree-a',
+    authority: 'captured-architecture-a',
+    owner: 'coordination',
+    activity: 'testing',
+    check: {
+      operation: 'owner-tests',
+      parameters: { selectors: [], 'disposable-postgresql': false },
+    },
+    provider: 'admitted-linux-provider',
+    runtime: 'sha256:required-check-runtime',
+    fixture: randomUUID(),
+    attempt: randomUUID(),
   };
 }
