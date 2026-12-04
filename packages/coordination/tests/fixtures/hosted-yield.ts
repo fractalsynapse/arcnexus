@@ -82,6 +82,9 @@ export async function admittedRefinement(t: TestContext, transport?: (peer: Yiel
     revision: 'yield-revision',
   };
   assert.equal((await requests.claim(owner))?.id, id);
+  const endpoint = new URL(url!);
+  const application = 'yield-' + id;
+  endpoint.searchParams.set('application_name', application);
   const coordination = hostedProjectCoordination({
     project,
     worker: owner.worker,
