@@ -28,7 +28,7 @@ the separate Host snapshots together with the database archive.
 
 ## Required-check migration composition
 
-The accepted #821 contribution, recovered through #831, will register
+The accepted #821 contribution, recovered through #831, registers
 `requiredCheckMigration` from [Coordination's public entry](../../packages/coordination/src/index.ts)
 in the [canonical DB composition](src/index.ts). Coordination owns the schema
 and [required-check persistence rules](../../packages/coordination/contract.md#required-check-contribution-on-the-original-receipt).
