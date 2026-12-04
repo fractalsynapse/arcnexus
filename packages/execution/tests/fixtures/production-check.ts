@@ -61,6 +61,18 @@ export class ProductionCheckFixture extends RoundConsumptionFixture {
     }
   }
 
+  /** Declare fixture demand in a generic project without granting trusted Host preparation. */
+  requirePostgresql() {
+    const path = join(this.root, catalog, 'operations/fixture-check.yaml');
+    const operation = parse(readFileSync(path, 'utf8'));
+    operation.parameters = {
+      'disposable-postgresql': { type: 'boolean', default: true },
+    };
+    writeFileSync(path, stringify(operation));
+    this.git('add', '.');
+    this.git('commit', '-m', 'Declare isolated fixture demand without Host authority');
+  }
+
   /** Admit through Execution and materialize the captured tree before invoking HostTask.check. */
   async open() {
     const execution = new Execution(
