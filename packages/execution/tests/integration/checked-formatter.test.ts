@@ -31,7 +31,10 @@ test('format transforms preserve owner, protected path, preimage and alias refus
   const fixture = new CheckedFormatterFixture(t);
   await assert.rejects(fixture.format('foreign.ts'), /captured owners/);
   await assert.rejects(fixture.format('registry.yaml'), /Locked contract or registry/);
-  await assert.rejects(fixture.format('fixture.txt', 'stale'), /Stale checked edit/);
+  await assert.rejects(
+    fixture.format('fixture.txt', fixture.digest('stale')),
+    /Stale checked edit/,
+  );
   const file = join(fixture.task.worktree!, 'fixture.txt');
   const target = join(fixture.task.worktree!, 'target.txt');
   writeFileSync(target, fixture.original);
