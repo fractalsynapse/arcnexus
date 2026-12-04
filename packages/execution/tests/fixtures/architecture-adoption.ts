@@ -215,7 +215,7 @@ export class AdoptionFixture {
             ...component.activities,
             implementation: {
               ...component.activities.implementation,
-              operations: ['service-check'],
+              operations: [...component.activities.implementation!.operations, 'service-check'],
               verification: ['service-check'],
             },
           },
@@ -281,7 +281,11 @@ const definitions: Record<string, string> = {
     purpose: 'Provide the service',
     owns: ['src'],
     activityFlow: { sequence: ['documentation', 'implementation', 'review'], requested: [] },
-    activities: { documentation: activity, implementation: activity, review: activity },
+    activities: {
+      documentation: activity,
+      implementation: { ...activity, operations: ['checked-edit'] },
+      review: activity,
+    },
   }),
   '.arc/architecture/components/client.yaml': stringify({
     id: 'client',
@@ -294,6 +298,11 @@ const definitions: Record<string, string> = {
     id: 'service-guide',
     document: 'src/contract.md',
   }),
+  '.arc/architecture/operations/checked-edit.yaml': stringify({
+    id: 'checked-edit',
+    category: 'edit',
+    tool: 'edit',
+  }),
   '.arc/architecture/roles/engineer.yaml': stringify({
     id: 'engineer',
     purpose: 'Perform engineering',
@@ -303,6 +312,6 @@ const definitions: Record<string, string> = {
     model: 'fixture-provider',
     reasoning: 'medium',
     webSearch: 'disabled',
-    operationCategories: ['build'],
+    operationCategories: ['build', 'edit'],
   }),
 };

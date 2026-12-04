@@ -57,7 +57,7 @@ function profileProposal(capture: HostTask['capture'], model: string, reasoning:
           model,
           reasoning,
           webSearch: 'disabled',
-          operationCategories: ['build'],
+          operationCategories: ['build', 'edit'],
         }),
       },
       {
@@ -86,7 +86,7 @@ test('approved architecture changes the next request in the same task while pres
     component: 'service',
     activity: 'implementation',
   });
-  assert.equal(next.request.options.tools[0]?.name, 'service-check');
+  assert(next.request.options.tools.some(({ name }) => name === 'service-check'));
   assert.match(next.request.input, /service-check/);
   const head = git(fixture.workspace, 'rev-parse', 'HEAD');
   const events = fixture.task.observations().length;

@@ -247,8 +247,11 @@ test('a distinct MCP question after staging moves resumes with its exact new ans
   assert.deepEqual(fixture.prompts, [original.gate.question, continuationQuestion]);
   const probe = fixture.probes(fixture.tasks[1]!).at(-1);
   assert.deepEqual(probe.data.assignment.clarifications, [
-    { question: original.gate.question, answer },
     { question: continuationQuestion, answer: continuationAnswer },
+  ]);
+  const evidence = probe.data.assignment.earlierClarifications.evidence;
+  assert.deepEqual(JSON.parse(fixture.tasks[1]!.readFile(evidence).text), [
+    { question: original.gate.question, answer },
   ]);
   assertNewAnswerHistory(fixture, original);
 });

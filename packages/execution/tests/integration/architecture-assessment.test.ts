@@ -242,7 +242,9 @@ function assertFailedCaller(fixture: ArchitectVerificationFixture, task: HostTas
       .some((event) => event.architectureProposal || event.architectureAssessment),
   );
   assert(
-    fixture.inputs.some((input) => JSON.stringify(input.task).includes(checks[0]!.log)),
+    checks.some(({ log }) =>
+      fixture.inputs.some((input) => JSON.stringify(input.task).includes(log)),
+    ),
     'the accountable Architect must receive the actual failed check log',
   );
 }
