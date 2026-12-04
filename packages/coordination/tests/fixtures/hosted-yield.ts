@@ -208,7 +208,12 @@ export function yieldCapacity(
     signal: new AbortController().signal,
     admission: async () => true,
     assignment: async (target) => capacityAssignment(target),
-    runtime: occupiedRuntime(yielding),
+    runtime: {
+      ...occupiedRuntime(yielding),
+      ...(available
+        ? { inspect: async () => ({ compatible: true, available: true, occupants: [] }) }
+        : {}),
+    },
   });
   return { pool, focused, yielding };
 }
