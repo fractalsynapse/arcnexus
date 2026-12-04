@@ -20,6 +20,7 @@ export class CheckedFormatterFixture extends CheckCacheFixture {
     super(t);
     this.packageFormatter();
     writeFileSync(join(this.task.worktree!, 'fixture.txt'), this.original);
+    writeFileSync(join(this.task.worktree!, '.prettierrc.json'), '{"parser":"typescript"}');
     git(this.task.worktree!, 'add', '-A');
     git(
       this.task.worktree!,
