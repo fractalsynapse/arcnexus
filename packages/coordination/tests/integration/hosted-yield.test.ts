@@ -28,6 +28,11 @@ test(
   },
 );
 
+const goals = [
+    { id: 'first', priority: 1, body: 'First approved goal' },
+    { id: 'second', priority: 2, body: 'Second approved goal' },
+  ];
+
 function goalScope(root: Journal) {
   return 'refine:' + root.taskID + ':round:1:goal:first';
 }
@@ -38,10 +43,6 @@ function retainedBoundary(
   root: Journal,
   admission: string,
 ): RefinementYieldBoundary {
-  const goals = [
-    { id: 'first', priority: 1, body: 'First approved goal' },
-    { id: 'second', priority: 2, body: 'Second approved goal' },
-  ];
   const round = coordination.round(
     project,
     () => JSON.stringify(goals),
