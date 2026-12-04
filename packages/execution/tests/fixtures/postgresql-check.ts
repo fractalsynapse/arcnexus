@@ -53,7 +53,8 @@ export class PostgresqlCheckFixture {
   /** Register cleanup while leaving retained artifacts in operator-owned storage. */
   constructor(t: TestContext) {
     this.production = new ProductionCheckFixture(t);
-    const remote = this.production.git('remote', 'get-url', 'origin');
+    // Keep authority canonical while the isolated Git transport uses insteadOf.
+    const remote = this.production.git('config', '--get', 'remote.origin.url');
     this.owner = { remote, worker: randomUUID(), request: randomUUID() };
     this.caller = { remote, principal: 'execution-native-operator' };
     t.after(async () => {
