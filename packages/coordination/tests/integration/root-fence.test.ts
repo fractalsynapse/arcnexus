@@ -135,10 +135,14 @@ function assertInventoryHistory(journal: Journal, inventory: string) {
 }
 
 /** Close an unexpected writer while preserving the refusal assertion on the old base. */
-function assertRefused(admit: () => ReturnType<ReturnType<typeof hostedProjectCoordination>['admit']>) {
+function assertRefused(
+  admit: () => ReturnType<ReturnType<typeof hostedProjectCoordination>['admit']>,
+) {
   let admitted: ReturnType<ReturnType<typeof hostedProjectCoordination>['admit']>;
   try {
-    assert.throws(() => { admitted = admit(); });
+    assert.throws(() => {
+      admitted = admit();
+    });
   } finally {
     if (admitted instanceof Journal) admitted.close();
   }
