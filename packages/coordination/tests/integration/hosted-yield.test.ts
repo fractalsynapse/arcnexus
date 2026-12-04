@@ -7,7 +7,6 @@ import {
   retainedBoundary,
   assertReconciliation,
   goalScope,
-  goals,
   assertAcknowledgment,
   yieldCapacity,
   submitFocus,
