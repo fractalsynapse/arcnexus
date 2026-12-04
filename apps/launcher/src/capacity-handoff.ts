@@ -105,15 +105,7 @@ export class CapacityHandoff {
     const actual = await runtime.inspect(structuredClone(target));
     this.signal.throwIfAborted();
     const occupants = structuredClone(actual.occupants);
-    const attributable = occupants.some((host) => isDeepStrictEqual(host.identity, yielding));
-    const state =
-      !admitted || !actual.compatible
-        ? 'unavailable'
-        : actual.available
-          ? 'available'
-          : attributable
-            ? 'occupied'
-            : 'unavailable';
+    const state = capacityState(admitted, actual, yielding);
     return {
       identity: structuredClone(target),
       state,
@@ -164,6 +156,18 @@ class DecisionScope implements CapacityDecision {
     this.signal.throwIfAborted();
     if (!this.active) throw new Error('Capacity decision expired');
   }
+}
+
+function capacityState(
+  admitted: boolean,
+  actual: Awaited<ReturnType<CapacityComposition['runtime']['inspect']>>,
+  occupant: AssignmentAdmission,
+): CapacityObservation['state'] {
+  if (!admitted || !actual.compatible) return 'unavailable';
+  if (actual.available) return 'available';
+  return actual.occupants.some((host) => isDeepStrictEqual(host.identity, occupant))
+    ? 'occupied'
+    : 'unavailable';
 }
 
 function matchesAssignment(target: AssignmentAdmission, config: HostAssignment) {
