@@ -144,7 +144,7 @@ test('CO-31 retained check completes after Host claim release without releasing 
 });
 
 /** Release only the Host claim after retaining the check assignment on an exclusive parent. */
-async function waitingParent(fixture: RequiredCheckFixture) {
+async function waitingParent(fixture: RequiredCheckFixture, deliberate = true) {
   const owner = { remote: fixture.project, worker: randomUUID(), request: randomUUID() };
   await fixture.requests.submit(
     fixture.caller,
@@ -165,7 +165,7 @@ async function waitingParent(fixture: RequiredCheckFixture) {
     outcome: { kind: 'passed', exit: 0 },
     artifacts: ['evidence/released-check-stdout.log', 'evidence/released-check-stderr.log'],
   };
-  const waiting = await releaseParent(fixture, owner, journal, input);
+  const waiting = await releaseParent(fixture, owner, journal, input, deliberate);
   return { owner, result, waiting };
 }
 
@@ -175,10 +175,12 @@ async function releaseParent(
   owner: { remote: string; worker: string; request: string },
   journal: Journal,
   input: CheckAssignment,
+  deliberate: boolean,
 ) {
   const gate = { id: randomUUID(), question: 'Await the retained required check' };
   const outcome = { kind: 'blocked', reason: 'Required check pending' };
-  await fixture.requests.releaseRequiredCheck(owner, input, gate);
+  if (deliberate) await fixture.requests.releaseRequiredCheck(owner, input, gate);
+  else await fixture.requests.settle(owner, owner.request, outcome, gate);
   journal.close();
   const waiting = await fixture.requests.read(fixture.caller, owner.request);
   assert.equal(waiting.state, 'waiting');
@@ -225,3 +227,22 @@ async function releasedCompletion(
     await connection.end();
   }
 }
+
+test('CO-31 ordinary waits and answered release gates do not retain check authority', async (t) => {
+  const url = process.env.ARC_TEST_DATABASE_URL;
+  if (!url) return t.skip('Isolated PostgreSQL fixture unavailable; controlled proof required');
+  const fixture = new RequiredCheckFixture(url);
+  t.after(() => fixture.close());
+  await fixture.open();
+  const ordinary = await waitingParent(fixture, false);
+  await assert.rejects(() => fixture.requests.completeRequiredCheck(ordinary.owner, ordinary.result));
+  assert.deepEqual(await fixture.requests.requiredChecks(fixture.caller, ordinary.owner.request), []);
+  await fixture.requests.cancel(fixture.caller, ordinary.owner.request);
+  const released = await waitingParent(fixture);
+  const gate = released.waiting.gate;
+  assert.ok(gate);
+  await fixture.requests.answer(fixture.caller, released.owner.request, gate.id, 'Continue');
+  await assert.rejects(() => fixture.requests.completeRequiredCheck(released.owner, released.result));
+  assert.deepEqual(await fixture.requests.requiredChecks(fixture.caller, released.owner.request), []);
+  await reserved(fixture);
+});
