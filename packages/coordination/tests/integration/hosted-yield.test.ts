@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import type { CapacityDecision } from '../../../../apps/launcher/src/index.js';
+import { capacity } from '../../../../apps/launcher/src/index.js';
+import type { HostAssignment } from '../../../../apps/launcher/src/index.js';
 import { randomUUID } from 'node:crypto';
 import test, { type TestContext } from 'node:test';
 import { Journal, WorkflowRequests, hostedProjectCoordination } from '../../src/index.js';
