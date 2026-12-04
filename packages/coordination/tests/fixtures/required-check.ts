@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { Context } from 'cordis';
 import { Client } from 'pg';
 import { databaseSetupPlugin } from '../../../../apps/db/src/index.js';
+import { migrate } from '../../../../apps/db/src/migrations.js';
 import {
   Coordination,
   Journal,
