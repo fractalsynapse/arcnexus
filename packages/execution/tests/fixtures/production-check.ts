@@ -22,6 +22,7 @@ export class ProductionCheckFixture extends RoundConsumptionFixture {
     const path = join(this.root, catalog, 'components/work.yaml');
     const work = parse(readFileSync(path, 'utf8'));
     work.owns = ['baseline', 'nested'];
+    work.activityFlow.sequence.unshift('testing');
     work.activities.testing = {
       role: 'assessor',
       profile: 'work',
