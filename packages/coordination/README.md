@@ -275,13 +275,24 @@ their respective acceptance.
 
 For Host, Workflow and check consumers implementing #821, the accepted
 [required-check contract](contract.md#required-check-contribution-on-the-original-receipt)
-extends the existing PostgreSQL receipt boundary. This section records intent
-before recovery of the #831 implementation; it does not claim current callable
-contribution methods or current PostgreSQL validation. The current
-[public entry](src/index.ts) exposes `WorkflowRequests`, whose
-[implementation](src/postgres/workflow-requests.ts) provides `submit`, `claim`,
-`bind`, `settle` and `recover`. Receipt settlement alone does not fence a
-required-check completion.
+extends the existing PostgreSQL receipt boundary. The recovered
+[public entry](src/index.ts) exposes `WorkflowRequests.assignRequiredCheck`,
+`completeRequiredCheck`, `releaseRequiredCheck` and `requiredChecks`,
+alongside the existing receipt lifecycle. Assignment accepts a
+`RequiredCheckAssignment`; completion accepts a `RequiredCheckResult`
+containing that assignment, outcome and complete artifact references.
+Writes take the trusted `{ remote, worker, request }` owner.
+Retained reads take `{ remote, principal }` and the original receipt ID,
+returning all committed results in event order after authorization.
+
+The public `requiredCheckMigration` restores original blob `ca8f4929`
+at SHA-256 `581b603056c255eddb0bea12c98d8e6755e1f98bd1a5843b8c1bf7123ac59934`.
+DB composition must register it through its existing migration mechanism
+before runtime use. The public regressions in
+[the fixture](tests/fixtures/required-check.ts) use canonical DB migration
+and cutover, real receipt admission and hosted journals. Current local checks
+without an isolated PostgreSQL fixture do not refresh the historical native pass.
+Receipt settlement alone does not fence a required-check completion.
 
 The trusted Host admits and claims the original receipt in
 `arcnexus_coordination.workflow_requests` and binds its logical execution.
