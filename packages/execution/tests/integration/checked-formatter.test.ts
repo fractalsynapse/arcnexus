@@ -24,7 +24,8 @@ test('checked formatting uses prepared candidate Prettier without a source insta
   });
   assert.deepEqual(await fixture.format(), receipt);
   const retained = fixture.task.observations<{ editReceipt?: unknown }>();
-  assert.equal(retained.filter((event) => event.editReceipt).length, 1);
+  assert.deepEqual(retained.filter((event) => event.editReceipt).map((event) => event.editReceipt), [receipt]);
+  t.diagnostic(JSON.stringify({ receipt, formatted }));
 });
 
 test('format transforms preserve owner, protected path, preimage and alias refusals', async (t) => {
