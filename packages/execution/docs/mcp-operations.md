@@ -114,3 +114,63 @@ For other command formats the retained output supplies the comparison. The full
 original log remains available as evidence. Workflow does not reopen a host-held
 repeated check as another review supplier request. See the
 [Workflow recovery scenarios](../../workflow/contract.md#acceptance-scenarios).
+
+## Checked formatting restoration intent
+
+For stewards using `checked-edit`, formatting an existing owned file uses its
+current hash and `transform: { format: true }`, with no `content` field.
+An optional unique literal replacement can precede formatting in that transform.
+Creation uses literal content separately. The checked writer remains the only
+path that persists formatter output and publishes its retained receipt.
+
+The restoration required before Coordination Testing resumes is intended behavior,
+not demonstrated runtime repair. At the captured baseline
+`f80917166a8a85639b3bd913df238e10296d6ef7`,
+[formatter discovery](../src/formatter.ts) and
+[HostTask.formatPreview](../src/index.ts) inspect
+`capture.source.root/node_modules/prettier/bin/prettier.cjs`.
+[formatContents](../src/check.ts) also selects that source installation for its
+confined mount. In contrast, [runCheck](../src/run-check.ts) prepares
+[CheckDependencies](../src/dependencies.ts) in retained external storage and
+passes its directory to checks. Successful preparation there does not populate
+the discovery path. This source-level mismatch explains why installation success
+alone cannot settle the retained refusal; it does not establish the exact missing
+or aliased filesystem entry in the running Host.
+
+The existing transform must use the trusted installation applicable to the current
+candidate through that prepared dependency lifecycle. Discovery, preparation and
+the formatter mount must agree on the installation; dependencies incidentally
+present in the source checkout must not be required or used as a fallback.
+Keep the existing formatter invocation and
+[networkless disposable check overlay](../src/check-sandbox.ts).
+Preparation and formatter failures must return their actual diagnostic and
+complete evidence before any maintained source changes. A successful formatter
+produces bytes for the checked writer; its process receives no persistent write
+authority. Preserve captured ownership, protected-path refusal, exact preimages,
+alias rejection and receipt-before-acknowledgment (EX-1 through EX-5, EX-14,
+EX-22 and EX-32).
+
+Testing must first reproduce the refusal through the public checked-edit boundary
+with representative prepared dependencies and no source-checkout installation.
+The corrected green must assert actual formatter output through confinement and
+a checked receipt. Public negative cases must retain authorization and stale-hash
+refusals, unsafe-alias refusal, and unchanged source on preparation or formatter
+failure. Dependency setup failure or a skipped confined case is not the intended
+behavioral red or proof of repair.
+
+The retained originating observation is run 398 artifact
+`398-253-mcp-observation.json`, call
+`bb383fa1-118f-476c-a890-4ddc97ea563a`: `Installed project formatter unavailable`.
+The complete artifact is indexed by the assignment's retained evidence index;
+the run timeline records it at sequence `627416`. This is historical refusal
+evidence, not the new regression or corrected green.
+
+Before returning to Coordination's original Testing position, hand off the exact
+corrected candidate, callable transform, public red/green observations, applicable
+captured quality evidence and actual runtime identity. Preserve Coordination's
+acknowledged edits and original cursor. Source correction does not repair an
+already running Host: any required deployment remains an explicit external
+prerequisite until authorized and observed. This restoration changes no bindings,
+grants no PostgreSQL fixture authority and establishes no PostgreSQL execution or
+managed feature completion. [Workflow](../../workflow/contract.md) owns continuation
+and [Delivery](../../delivery/contract.md) owns final publication.
