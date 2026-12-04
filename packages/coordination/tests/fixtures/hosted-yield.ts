@@ -198,7 +198,7 @@ export function yieldCapacity(
     remote,
     receipt,
     revision,
-    runtime: occupiedRuntime(yielding),
+    runtime: { image, base: image },
   });
   const yielding = identity(receipt);
   const focused = identity(focusedReceipt);
@@ -207,14 +207,7 @@ export function yieldCapacity(
     signal: new AbortController().signal,
     admission: async () => true,
     assignment: async (target) => capacityAssignment(target),
-    runtime: {
-      dispatch: async (effect) => effect(),
-      inspect: async () => ({
-        compatible: true,
-        available: false,
-        occupants: [{ id: 'owned-refine-host', identity: yielding }],
-      }),
-    },
+    runtime: occupiedRuntime(yielding),
   });
   return { pool, focused, yielding };
 }
