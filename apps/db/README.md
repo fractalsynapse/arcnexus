@@ -26,6 +26,38 @@ Host snapshots at their original mount paths before starting the gateways
 or restarting Hosts. The snapshot ID checks the intended pairing. Preserve
 the separate Host snapshots together with the database archive.
 
+## Required-check migration intent (#821)
+
+The accepted next setup contribution is to compose Coordination's exported
+`requiredCheckMigration` (`coordination/required-check-contribution`) into
+the existing shared migration sequence in [the DB public entry](src/index.ts).
+Both `databaseSetupPlugin` migration and `verifyPlatformDatabase` must consume
+that same contribution. Preserve every existing migration's identity and relative
+order; do not copy or redefine Coordination's SQL. The schema and contribution
+semantics belong to [Coordination](../../packages/coordination/contract.md#required-check-contribution-on-the-original-receipt).
+
+For operators, use the existing `migrate` action with the designated setup
+account before starting runtime services. [Migration verification](src/migrations.ts)
+must refuse a missing contribution or mismatched SQL digest; repeated setup must
+recognize the unchanged applied identity. Retain the exact diagnostic and keep
+runtime services stopped while readiness is unresolved. Setup authority and
+[runtime role grants](src/runtime-roles.ts) remain separate. This contribution
+does not change import rehearsal, cutover, backup or restore procedures.
+
+Before correction, retain a public registration regression that reaches the
+omitted migration. Then demonstrate missing-migration refusal, successful setup
+and repeat recognition with immutable identity checks. Record the exact candidate,
+resolved checks, complete output and exits for the handoff to Coordination.
+An isolated controlled PostgreSQL observation must be identified separately from
+a simulated registration test, setup failure or skipped case.
+
+This section records intent before implementation; it is not evidence of an
+installed migration. Registration and readiness evidence alone establish neither
+Coordination worker-loss recovery nor managed fixture execution. Coordination's
+behavioral proof and independent review remain required. Preserve
+`disposable-postgresql: false`, `network: false` and the captured bindings;
+this contribution grants no fixture execution authority.
+
 ## Adopt a Host image before Plan publication
 
 Use the database setup account to migrate, then run
