@@ -89,7 +89,7 @@ export async function admittedRefinement(t: TestContext, transport?: (peer: Yiel
     project,
     worker: owner.worker,
     request: id,
-    connectionString: url!,
+    connectionString: endpoint.toString(),
     ...(transport ? { transport } : {}),
   });
   const root = coordination.admit(project, 'Continuous refinement', true, 'refine', true);
@@ -97,7 +97,7 @@ export async function admittedRefinement(t: TestContext, transport?: (peer: Yiel
   t.after(() => root.close());
   await requests.bind(owner, id, root.taskID);
   assert.equal((await requests.read(caller, id)).execution, root.taskID);
-  return { coordination, project, root, id, caller, owner, requests };
+  return { coordination, project, root, id, caller, owner, requests, application };
 }
 
 async function cutover({ directory, project, setup, sqlite }: Awaited<ReturnType<typeof fixture>>) {
