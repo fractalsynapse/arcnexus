@@ -40,20 +40,30 @@ test('format transforms preserve owner, protected path, preimage and alias refus
   symlinkSync(target, file);
   await assert.rejects(fixture.format(), /Unsafe checked edit alias/);
   assert.equal(readFileSync(target, 'utf8'), fixture.original);
-  assert(!fixture.task.observations<{ editReceipt?: unknown }>().some((event) => event.editReceipt));
+  assert(
+    !fixture.task.observations<{ editReceipt?: unknown }>().some((event) => event.editReceipt),
+  );
 });
 
 test('formatter errors preserve original bytes and retain the actual confined diagnostic', async (t) => {
   const fixture = new CheckedFormatterFixture(t);
   await fixture.prepare();
-  await assert.rejects(fixture.tools.invoke({ name: 'checked-edit', handler: 'edit' }, {
-    path: 'fixture.txt',
-    expected: fixture.digest(),
-    transform: { format: true, replace: { before: fixture.original, after: 'const = ;' } },
-  }), /Formatter exited .*evidence:/);
+  await assert.rejects(
+    fixture.tools.invoke(
+      { name: 'checked-edit', handler: 'edit' },
+      {
+        path: 'fixture.txt',
+        expected: fixture.digest(),
+        transform: { format: true, replace: { before: fixture.original, after: 'const = ;' } },
+      },
+    ),
+    /Formatter exited .*evidence:/,
+  );
   assert.equal(fixture.sourceText(), fixture.original);
   const log = fixture.task.evidence.findLast((path) => path.endsWith('-format.log'));
   assert(log);
   assert.match(readFileSync(log, 'utf8'), /SyntaxError/);
-  assert(!fixture.task.observations<{ editReceipt?: unknown }>().some((event) => event.editReceipt));
+  assert(
+    !fixture.task.observations<{ editReceipt?: unknown }>().some((event) => event.editReceipt),
+  );
 });
