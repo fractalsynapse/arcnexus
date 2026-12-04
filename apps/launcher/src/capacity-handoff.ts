@@ -80,12 +80,21 @@ export class CapacityHandoff {
     this.signal.throwIfAborted();
     const occupants = structuredClone(actual.occupants);
     const attributable = occupants.some((host) => isDeepStrictEqual(host.identity, target));
-    const state = !admitted || !actual.compatible
-      ? 'unavailable'
-      : actual.available ? 'available' : attributable ? 'occupied' : 'unavailable';
+    const state =
+      !admitted || !actual.compatible
+        ? 'unavailable'
+        : actual.available
+          ? 'available'
+          : attributable
+            ? 'occupied'
+            : 'unavailable';
     return {
-      identity: structuredClone(target), state, occupants,
-      ...(state === 'unavailable' ? { reason: 'No admitted compatible capacity for this receipt' } : {}),
+      identity: structuredClone(target),
+      state,
+      occupants,
+      ...(state === 'unavailable'
+        ? { reason: 'No admitted compatible capacity for this receipt' }
+        : {}),
     };
   }
 }
@@ -110,6 +119,7 @@ class DecisionScope implements CapacityDecision {
   /** Revalidate immediately before entering the consumer's signal-aware durable transaction. */
   async commit<T>(effect: () => Promise<T>): Promise<T> {
     this.assertActive();
+    if (this.used) throw new Error('Capacity decision already used');
     this.used = true;
     const current = await this.revalidate();
     this.assertActive();
@@ -131,9 +141,14 @@ class DecisionScope implements CapacityDecision {
 }
 
 function matchesAssignment(target: AssignmentAdmission, config: HostAssignment) {
-  return target.project === config.project && target.remote === config.remote &&
-    target.receipt === config.request && target.revision === config.revision &&
-    target.runtime.image === config.image.approvedImage && target.runtime.base === config.image.base;
+  return (
+    target.project === config.project &&
+    target.remote === config.remote &&
+    target.receipt === config.request &&
+    target.revision === config.revision &&
+    target.runtime.image === config.image.approvedImage &&
+    target.runtime.base === config.image.base
+  );
 }
 
 /** Compose a public handoff with the existing pool's trusted runtime collaborators. */
