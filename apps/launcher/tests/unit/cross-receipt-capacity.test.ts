@@ -28,9 +28,7 @@ function setup() {
   return fixture;
 }
 
-// Proposed optional third argument extends the canonical public decide call.
-// Reflect permits compilation against the old signature; ignoring R reaches
-// the intended occupied-state assertion rather than a missing-method error.
+// Both identities enter the canonical public decision under one provider dispatch.
 function decide(
   handoff: CapacityHandoff,
   consumer: (scope: CapacityDecision) => Promise<void>,
