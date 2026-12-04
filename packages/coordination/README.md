@@ -270,3 +270,78 @@ parent acknowledgement. They must also retain exact decisions, outcomes and
 historical observations for subsequent assessments. Documentation records intent;
 deterministic evidence and the separate production refinement streak establish
 their respective acceptance.
+
+## Required-check recovery intent — CO-29–32
+
+For Host, Workflow and check consumers implementing #821, the accepted
+[required-check contract](contract.md#required-check-contribution-on-the-original-receipt)
+extends the existing PostgreSQL receipt boundary. This section records intent
+before recovery of the #831 implementation; it does not claim current callable
+contribution methods or current PostgreSQL validation. The current
+[public entry](src/index.ts) exposes `WorkflowRequests`, whose
+[implementation](src/postgres/workflow-requests.ts) provides `submit`, `claim`,
+`bind`, `settle` and `recover`. Receipt settlement alone does not fence a
+required-check completion.
+
+The trusted Host admits and claims the original receipt in
+`arcnexus_coordination.workflow_requests` and binds its logical execution.
+The check caller must use the recovered public contribution boundary for
+assignment, completion, claim release and authorized complete retained reads.
+Retain the original project, receipt and execution together with candidate,
+captured authority, owner/activity, resolved check and parameters, admitted
+provider/runtime, opaque fixture provenance, attempt and ownership fence,
+complete artifacts and outcome. Fixture provenance supplies neither credentials
+nor permission to select a socket or provision a fixture.
+
+Assignment and completion must validate retained context and current ownership
+in the existing PostgreSQL authority containing `workflow_requests`, `runs`
+and `events`. Accept an outcome and append its canonical observation in one
+transaction. Stale ownership, mismatched context and duplicate completion must
+leave accepted outcomes and sibling claims, gates and evidence unchanged.
+Reading an acknowledged result does not authorize another completion.
+Workflow decides whether applicable evidence permits the original activity to
+advance; the contribution itself neither completes the feature nor releases
+an ancestor's project-exclusive reservation.
+
+After worker loss, use `WorkflowRequests.recover` and the public contribution
+lifecycle on the same receipt. Confirm the departed worker's actual identity
+before releasing or replacing only its claim. Reconcile whether completion
+committed before acknowledging or replaying it: committed contributions remain
+discoverable, while uncertain or uncommitted outcomes are not success. Retain
+admission, captured acceptance, complete answers and historical failures.
+Sequential phase and task sessions continue to share the ancestor writer
+through `Journal.child`; `Journal.finish` records child completion before
+Workflow advances its parent.
+
+The crash boundaries and responsibilities described above remain applicable:
+retain a proposal before its question and a complete answer before resumption;
+acknowledge an edit after Execution secures its checkpoint; observe uncertain
+external effects before replay. Preserve issue, branch, PR, answer and activity
+identities across attempts. Coordination retains facts;
+[Execution](../execution/contract.md) reconciles files and checkpoints, and
+[Workflow](../workflow/contract.md) owns continuation. Reports derive from the
+journal and complete external artifacts. Databases, transcripts and generated
+indexes remain outside maintained source.
+
+Recovery must reconcile the preserved #831 source at
+`7e42a190026b2abcf50acdb5563c50213b164596` against the current preimage,
+preserving unrelated documentation and contract clauses. The retained historical
+supplier evidence identifies self-review checkpoint
+`3f9ef59a3509adee3ddfba183d50568ea6388f71`, observation `653463`,
+`422-3-clarification.json`, and the 51-case PostgreSQL log with SHA-256
+`227fbec0274a94460fa13f94a80d4ecfa3196b997dc9c3f675c0cad6d76c2fcc`.
+These identify historical completion, not current independent assembled
+acceptance. Current authority and relevant changed inputs require refreshed
+observations before downstream use.
+
+Apply necessary schema changes through the existing migration mechanism,
+validating retained record relationships without fabricating historical fields
+or successful outcomes. Reopened isolated real PostgreSQL regressions through
+the public boundary must establish valid completion, atomic stale/duplicate
+refusal, authorized complete reads, sibling isolation, parent reservation and
+worker-loss claim recovery. The supplier handoff must document recovered callable
+inputs, retained-result shape and fixture usage with actual red/green and
+applicable quality evidence. Migration declaration, owner self-review and this
+intent note do not establish independent acceptance, assembled integration or
+live qualification. Production fixture bindings remain default false pending a
+separate exact activation decision; network remains disabled.
