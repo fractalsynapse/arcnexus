@@ -4,8 +4,11 @@ import test from 'node:test';
 import { Client } from 'pg';
 import { WorkflowRequests } from '../../src/index.js';
 import {
-  RequiredCheckFixture, assignment, requiredChecks,
-  type CheckAssignment, type CheckResult,
+  RequiredCheckFixture,
+  assignment,
+  requiredChecks,
+  type CheckAssignment,
+  type CheckResult,
 } from '../fixtures/required-check.js';
 
 export const suite = { owner: 'coordination', level: 'unit', tags: ['postgresql'] } as const;
@@ -37,7 +40,12 @@ test('CO-29–CO-31 required checks retain identity, fence completion and reopen
 function completed(input: CheckAssignment): CheckResult {
   return {
     assignment: input,
-    outcome: { kind: 'failed', exit: 1, assertion: 'intended missing behavior', evidence: ['stderr'] },
+    outcome: {
+      kind: 'failed',
+      exit: 1,
+      assertion: 'intended missing behavior',
+      evidence: ['stderr'],
+    },
     artifacts: ['evidence/original-stdout.log', 'evidence/original-stderr.log'],
   };
 }
@@ -50,15 +58,30 @@ async function fence(
 ) {
   const api = requiredChecks(fixture.requests);
   const changes = [
-    { attempt: randomUUID() }, { candidate: 'changed-tree' }, { authority: 'changed-authority' },
-    { fixture: randomUUID() }, { runtime: 'different-runtime' }, { provider: 'different-provider' },
-    { execution: 'foreign-execution' }, { receipt: randomUUID() },
-    { check: { ...result.assignment.check, parameters: { selectors: ['foreign'], 'disposable-postgresql': false } } },
+    { attempt: randomUUID() },
+    { candidate: 'changed-tree' },
+    { authority: 'changed-authority' },
+    { fixture: randomUUID() },
+    { runtime: 'different-runtime' },
+    { provider: 'different-provider' },
+    { execution: 'foreign-execution' },
+    { receipt: randomUUID() },
+    {
+      check: {
+        ...result.assignment.check,
+        parameters: { selectors: ['foreign'], 'disposable-postgresql': false },
+      },
+    },
   ];
   for (const change of changes) {
-    await assert.rejects(() => api.completeRequiredCheck(owner, {
-      ...result, assignment: { ...result.assignment, ...change },
-    }), 'CO-30: mismatched context must not authorize continuation');
+    await assert.rejects(
+      () =>
+        api.completeRequiredCheck(owner, {
+          ...result,
+          assignment: { ...result.assignment, ...change },
+        }),
+      'CO-30: mismatched context must not authorize continuation',
+    );
     assert.deepEqual(await api.requiredChecks(fixture.caller, owner.request), []);
   }
 }
@@ -77,8 +100,11 @@ async function duplicate(
       requiredChecks(fixture.requests).completeRequiredCheck(owner, result),
       other.completeRequiredCheck(owner, result),
     ]);
-    assert.equal(outcomes.filter((outcome) => outcome.status === 'fulfilled').length, 1,
-      'CO-30: duplicate completion must have one winner');
+    assert.equal(
+      outcomes.filter((outcome) => outcome.status === 'fulfilled').length,
+      1,
+      'CO-30: duplicate completion must have one winner',
+    );
     assert.deepEqual(await other.requiredChecks(fixture.caller, owner.request), [result]);
   } finally {
     await connection.end();
@@ -96,18 +122,27 @@ async function recovery(
   active.journal.close();
   await reopen(fixture, active, result);
   const replacement = { ...active.owner, worker: randomUUID() };
-  assert.equal((await fixture.requests.claim({
-    ...replacement, revision: active.receipt.revision,
-  }))?.id, active.receipt.id);
+  assert.equal(
+    (
+      await fixture.requests.claim({
+        ...replacement,
+        revision: active.receipt.revision,
+      })
+    )?.id,
+    active.receipt.id,
+  );
   const journal = fixture.journal(replacement, active.journal.goal);
   assert.equal(journal.taskID, active.journal.taskID);
   assert.equal(journal.retained?.run, active.journal.run);
-  await assert.rejects(() => requiredChecks(fixture.requests).completeRequiredCheck(
-    active.owner, completed(pending),
-  ), 'CO-31: departed ownership cannot complete an uncertain check');
-  assert.deepEqual(await requiredChecks(fixture.requests).requiredChecks(
-    fixture.caller, active.receipt.id,
-  ), [result], 'CO-31: uncertain work must not become success');
+  await assert.rejects(
+    () => requiredChecks(fixture.requests).completeRequiredCheck(active.owner, completed(pending)),
+    'CO-31: departed ownership cannot complete an uncertain check',
+  );
+  assert.deepEqual(
+    await requiredChecks(fixture.requests).requiredChecks(fixture.caller, active.receipt.id),
+    [result],
+    'CO-31: uncertain work must not become success',
+  );
 }
 
 /** Fresh connection reads committed completion after response loss and recovers only the stopped owner. */
@@ -120,8 +155,14 @@ async function reopen(
   await connection.connect();
   try {
     const requests = new WorkflowRequests(connection);
-    assert.deepEqual(await requiredChecks(requests).requiredChecks(fixture.caller, active.receipt.id), [result]);
-    assert.equal(await requests.recover(active.owner, (worker) => worker === active.owner.worker), true);
+    assert.deepEqual(
+      await requiredChecks(requests).requiredChecks(fixture.caller, active.receipt.id),
+      [result],
+    );
+    assert.equal(
+      await requests.recover(active.owner, (worker) => worker === active.owner.worker),
+      true,
+    );
     const receipt = await requests.read(fixture.caller, active.receipt.id);
     assert.equal(receipt.id, active.receipt.id);
     assert.equal(receipt.execution, active.receipt.execution);
