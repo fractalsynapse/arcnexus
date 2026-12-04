@@ -235,14 +235,24 @@ test('CO-31 ordinary waits and answered release gates do not retain check author
   t.after(() => fixture.close());
   await fixture.open();
   const ordinary = await waitingParent(fixture, false);
-  await assert.rejects(() => fixture.requests.completeRequiredCheck(ordinary.owner, ordinary.result));
-  assert.deepEqual(await fixture.requests.requiredChecks(fixture.caller, ordinary.owner.request), []);
+  await assert.rejects(() =>
+    fixture.requests.completeRequiredCheck(ordinary.owner, ordinary.result),
+  );
+  assert.deepEqual(
+    await fixture.requests.requiredChecks(fixture.caller, ordinary.owner.request),
+    [],
+  );
   await fixture.requests.cancel(fixture.caller, ordinary.owner.request);
   const released = await waitingParent(fixture);
   const gate = released.waiting.gate;
   assert.ok(gate);
   await fixture.requests.answer(fixture.caller, released.owner.request, gate.id, 'Continue');
-  await assert.rejects(() => fixture.requests.completeRequiredCheck(released.owner, released.result));
-  assert.deepEqual(await fixture.requests.requiredChecks(fixture.caller, released.owner.request), []);
+  await assert.rejects(() =>
+    fixture.requests.completeRequiredCheck(released.owner, released.result),
+  );
+  assert.deepEqual(
+    await fixture.requests.requiredChecks(fixture.caller, released.owner.request),
+    [],
+  );
   await reserved(fixture);
 });
