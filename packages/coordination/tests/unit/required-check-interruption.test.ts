@@ -8,6 +8,7 @@ import { Client } from 'pg';
 import { WorkflowRequests } from '../../src/index.js';
 import {
   RequiredCheckFixture,
+  assignment,
   requiredChecks,
   type CheckAssignment,
   type CheckResult,
@@ -113,5 +114,79 @@ async function recover(
     assert.deepEqual(await api.requiredChecks(fixture.caller, owner.request), [snapshot.result]);
   } finally {
     await database.end();
+  }
+}
+
+test('CO-31 retained check completes after Host claim release without releasing parent admission', async (t) => {
+  const url = process.env.ARC_TEST_DATABASE_URL;
+  if (!url)
+    return t.skip('Isolated PostgreSQL fixture unavailable; behavioral proof requires a controlled run');
+  const fixture = new RequiredCheckFixture(url);
+  t.after(() => fixture.close());
+  await fixture.open();
+  const active = await waitingParent(fixture);
+  await reserved(fixture);
+  await releasedCompletion(fixture, active.owner, active.result);
+  await reserved(fixture);
+  const connection = new Client({ connectionString: url });
+  await connection.connect();
+  try {
+    const reopened = new WorkflowRequests(connection);
+    assert.deepEqual(await reopened.requiredChecks(fixture.caller, active.owner.request), [active.result]);
+    assert.deepEqual(await reopened.read(fixture.caller, active.owner.request), active.waiting);
+  } finally {
+    await connection.end();
+  }
+});
+
+/** Release only the Host claim after retaining the check assignment on an exclusive parent. */
+async function waitingParent(fixture: RequiredCheckFixture) {
+  const owner = { remote: fixture.project, worker: randomUUID(), request: randomUUID() };
+  await fixture.requests.submit(fixture.caller, owner.request, { command: 'task_run' }, 'required-check-test-candidate');
+  assert.equal((await fixture.requests.claim({ ...owner, revision: 'required-check-test-candidate' }))?.id, owner.request);
+  const journal = fixture.journal(owner, 'Waiting required-check parent');
+  await fixture.requests.bind(owner, owner.request, journal.taskID);
+  const input = assignment(owner.request, journal);
+  assert.deepEqual(await fixture.requests.assignRequiredCheck(owner, input), input);
+  const result = { assignment: input, outcome: { kind: 'passed', exit: 0 }, artifacts: ['evidence/released-check-stdout.log', 'evidence/released-check-stderr.log'] };
+  const gate = { id: randomUUID(), question: 'Await the retained required check' };
+  const outcome = { kind: 'blocked', reason: 'Required check pending' };
+  await fixture.requests.settle(owner, owner.request, outcome, gate);
+  journal.close();
+  const waiting = await fixture.requests.read(fixture.caller, owner.request);
+  assert.equal(waiting.state, 'waiting');
+  assert.equal(waiting.id, owner.request);
+  assert.equal(waiting.execution, input.execution);
+  assert.equal(waiting.revision, 'required-check-test-candidate');
+  assert.deepEqual(waiting.request, { command: 'task_run' });
+  assert.deepEqual(waiting.gate, gate);
+  assert.deepEqual(waiting.outcome, outcome);
+  assert.equal(await fixture.requests.claim({ ...owner, worker: randomUUID(), revision: waiting.revision }), undefined);
+  return { owner, result, waiting };
+}
+
+/** A released Host is distinct from the retained check attempt; only that attempt may complete once. */
+async function releasedCompletion(
+  fixture: RequiredCheckFixture,
+  owner: { remote: string; worker: string; request: string },
+  result: CheckResult,
+) {
+  const connection = new Client({ connectionString: fixture.url });
+  await connection.connect();
+  try {
+    const requests = new WorkflowRequests(connection);
+    await assert.rejects(() => requests.completeRequiredCheck({ ...owner, worker: randomUUID() }, result));
+    await assert.rejects(() => requests.completeRequiredCheck(owner, {
+      ...result, assignment: { ...result.assignment, attempt: randomUUID() },
+    }));
+    assert.deepEqual(await requests.requiredChecks(fixture.caller, owner.request), []);
+    await assert.doesNotReject(
+      () => requests.completeRequiredCheck(owner, result),
+      'CO-31: retained check attempt must complete after Host claim release',
+    );
+    await assert.rejects(() => requests.completeRequiredCheck(owner, result));
+    assert.deepEqual(await requests.requiredChecks(fixture.caller, owner.request), [result]);
+  } finally {
+    await connection.end();
   }
 }
