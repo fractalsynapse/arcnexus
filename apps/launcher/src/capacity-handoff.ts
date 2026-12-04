@@ -58,7 +58,9 @@ export class CapacityHandoff {
     const occupant = yielding && structuredClone(yielding);
     return this.options.runtime.dispatch(async () => {
       const observation = await this.observeDecision(identity, occupant);
-      const scope = new DecisionScope(observation, this.signal, () => this.observeDecision(identity, occupant));
+      const scope = new DecisionScope(observation, this.signal, () =>
+        this.observeDecision(identity, occupant),
+      );
       try {
         return await consumer(scope);
       } finally {
