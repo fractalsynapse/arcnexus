@@ -242,8 +242,11 @@ test('CO-31 ordinary waits and answered release gates do not retain check author
     await fixture.requests.requiredChecks(fixture.caller, ordinary.owner.request),
     [],
   );
-  await fixture.requests.cancel(fixture.caller, ordinary.owner.request);
-  const released = await waitingParent(fixture);
+  await reserved(fixture);
+  const answered = new RequiredCheckFixture(url);
+  t.after(() => answered.close());
+  await answered.open();
+  const released = await waitingParent(answered);
   const gate = released.waiting.gate;
   assert.ok(gate);
   await fixture.requests.answer(fixture.caller, released.owner.request, gate.id, 'Continue');
