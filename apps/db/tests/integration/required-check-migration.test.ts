@@ -39,7 +39,10 @@ async function installed() {
 
 test('public Cordis setup registers the canonical required-check SQL and recognizes repeats', async () => {
   const { ledger, database, setup } = await installed();
-  assert.equal(ledger.applied.get(requiredCheckMigration.id), textDigest(requiredCheckMigration.sql));
+  assert.equal(
+    ledger.applied.get(requiredCheckMigration.id),
+    textDigest(requiredCheckMigration.sql),
+  );
   assert.equal(ledger.statements.filter((sql) => sql === requiredCheckMigration.sql).length, 1);
   const before = [...ledger.applied];
   await verifyPlatformDatabase(database);
