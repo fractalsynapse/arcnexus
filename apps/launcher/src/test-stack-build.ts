@@ -16,6 +16,7 @@ import { promisify } from 'node:util';
 import { z } from 'zod';
 import { imageDigest } from '../../../packages/foundation/src/runtime-image.js';
 import type { ComposeBuild } from './test-stack-compose.js';
+import { prepareNpmInputs } from './test-stack-npm.js';
 
 const run = promisify(execFile);
 type Result = { status: number; output: string };
@@ -34,6 +35,7 @@ export class TestStackBuilder {
     private readonly name: string,
     private readonly image: string,
     private readonly docker: Docker,
+    private readonly npmRegistries: readonly string[] = [],
   ) {
     this.repository = name + '-image';
     this.records = join(directory, 'built-images');
@@ -49,9 +51,7 @@ export class TestStackBuilder {
     const existing = await this.retainedImage(tag, observation, signal);
     if (existing) return { image: existing, output: '' };
     try {
-      await this.ensureWorker(signal);
-      const contexts = await this.contexts(input.bases, signal);
-      await this.perform(buildArgs(this.name, tag, contexts, input), signal);
+      await this.buildImage(tag, input, signal);
       const built = await this.imageIdentity(tag, signal);
       if (!built) throw new Error('BuildKit did not load the task image');
       writeFileSync(observation, built, { mode: 0o600 });
@@ -61,6 +61,25 @@ export class TestStackBuilder {
       throw new Error('Compose build failed for ' + service + '\n' + this.output + String(error), {
         cause: error,
       });
+    }
+  }
+
+  /** Prepare registry inputs on the provider before running the networkless builder. */
+  private async buildImage(tag: string, input: ComposeBuild, signal: AbortSignal) {
+    const directory = mkdtempSync(join(this.directory, 'build-input-'));
+    try {
+      const contexts: string[] = [];
+      const cache = join(this.directory, 'npm-artifacts');
+      for (const [alias, lock] of Object.entries(input.npmLocks ?? {})) {
+        const output = join(directory, alias);
+        this.output += await prepareNpmInputs(lock, output, cache, this.npmRegistries, signal);
+        contexts.push('--build-context', alias + '=' + output);
+      }
+      await this.ensureWorker(signal);
+      const bases = await this.contexts(input.bases, signal);
+      await this.perform(buildArgs(this.name, tag, [...bases, ...contexts], input), signal);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
     }
   }
 
@@ -196,7 +215,7 @@ function isMissing(result: Result, resource: 'builder' | 'image', name: string) 
 
 /** Bind the image to the recipe, dependency bytes, build arguments and approved build tools. */
 function buildKey(service: string, builder: string, input: ComposeBuild) {
-  const { context, dockerfile, args, target, bases } = input;
+  const { context, dockerfile, args, target, bases, npmLocks } = input;
   const hash = createHash('sha256');
   hash.update(
     JSON.stringify([
@@ -211,6 +230,8 @@ function buildKey(service: string, builder: string, input: ComposeBuild) {
   hash.update(readFileSync(dockerfile));
   if (existsSync(dockerfile + '.dockerignore'))
     hash.update(readFileSync(dockerfile + '.dockerignore'));
+  for (const [alias, lock] of Object.entries(npmLocks ?? {}).sort())
+    hash.update(JSON.stringify([alias, relative(context, lock)])).update(readFileSync(lock));
   hashPaths(hash, context, context);
   return hash.digest('hex');
 }

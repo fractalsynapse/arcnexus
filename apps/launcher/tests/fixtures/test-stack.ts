@@ -110,7 +110,7 @@ export class ComposeScenario {
   readonly task: HostTask;
 
   /** Open a fresh journal and reserve a socket and network namespace for this fixture. */
-  constructor(t: TestContext, approvedBuilder?: string) {
+  constructor(t: TestContext, approvedBuilder?: string, npmRegistries?: string[]) {
     for (const directory of [this.worktree, this.storage, this.control]) mkdirSync(directory);
     const images = fixtureImages as TestStackConfig['images'];
     this.broker = new TestStackBroker(
@@ -118,6 +118,7 @@ export class ComposeScenario {
         compose: 'compose.yaml',
         images,
         builder: approvedBuilder,
+        npmRegistries,
       }),
     );
     this.task = this.candidate();

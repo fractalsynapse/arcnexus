@@ -71,9 +71,10 @@ Map each manifest image name to its local image ID and approve the local
 BuildKit image in the provider's
 [trusted test stack configuration](../launcher/README.md#compose-test-stacks).
 The [runner Dockerfile](Dockerfile.compose-runner) installs the candidate
-dependencies offline from the approved toolchain image's package cache. If
-the candidate needs uncached dependencies, the startup check reports missing
-build evidence and the provider requires a toolchain with the relevant inputs cached.
+dependencies offline using the toolchain cache and provider-verified npm
+archives. Set `npmRegistries` in trusted provider configuration when the
+receipt needs uncached packages from a registry. A runner with a warm
+toolchain can use the same Compose definition without registry access.
 
 For each activity, grant the [existing check tool](../../packages/execution/README.md#compose-test-operations)
 with a declared stack operation. A named `test-service` on `owner-tests`

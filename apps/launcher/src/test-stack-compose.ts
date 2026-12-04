@@ -4,6 +4,7 @@ import { parse } from 'yaml';
 import { z } from 'zod';
 import { imageDigest } from '../../../packages/foundation/src/runtime-image.js';
 import { stackServiceName } from '../../../packages/execution/src/test-stack-protocol.js';
+import { npmOrigin } from './test-stack-npm.js';
 
 export const stackPath = z.string().refine((path) => {
   const normalized = path.startsWith('./') ? path.slice(2) : path;
@@ -21,6 +22,7 @@ export const testStackConfig = z.strictObject({
   compose: stackPath,
   images: z.record(z.string(), imageDigest),
   builder: imageDigest.optional(),
+  npmRegistries: z.array(npmOrigin).optional(),
 });
 export type TestStackConfig = z.infer<typeof testStackConfig>;
 
@@ -56,7 +58,7 @@ const build = z.strictObject({
   args: z.record(variable, literal).optional(),
   target: stackServiceName.optional(),
   additional_contexts: z
-    .record(stackServiceName, z.string().regex(/^docker-image:\/\/.+/))
+    .record(stackServiceName, z.string().regex(/^(docker-image|npm-lock):\/\/.+/))
     .optional(),
 });
 
@@ -115,6 +117,7 @@ export interface ComposeBuild {
   args?: Record<string, string | number | boolean>;
   target?: string;
   bases: Record<string, string>;
+  npmLocks?: Record<string, string>;
 }
 
 const privateNetwork = {
@@ -234,11 +237,28 @@ function resolveBuild(
     throw new Error('Compose build requires a local context directory and Dockerfile');
   if (/^\s*#\s*syntax\s*=/im.test(readFileSync(dockerfile, 'utf8')))
     throw new Error('Compose builds use the approved builder’s built-in Dockerfile frontend');
-  const bases = Object.fromEntries(
-    Object.entries(input.additional_contexts ?? {}).map(([alias, name]) => [
-      alias,
-      approvedImage(approval, name.slice('docker-image://'.length)),
-    ]),
-  );
-  return { context, dockerfile, bases, args: input.args, target: input.target };
+  const contexts = buildContexts(source, context, input.additional_contexts, approval);
+  return { context, dockerfile, ...contexts, args: input.args, target: input.target };
+}
+
+/** Bind package context paths to the snapshot and base images to the provider approval. */
+function buildContexts(
+  source: string,
+  context: string,
+  configured: NonNullable<Declaration['build']>['additional_contexts'],
+  approval: TestStackConfig,
+) {
+  const bases: Record<string, string> = Object.create(null);
+  const npmLocks: Record<string, string> = Object.create(null);
+  for (const [alias, name] of Object.entries(configured ?? {})) {
+    if (name.startsWith('docker-image://')) {
+      bases[alias] = approvedImage(approval, name.slice('docker-image://'.length));
+    } else {
+      const path = relativePath.parse(name.slice('npm-lock://'.length));
+      const lock = confinedPath(source, join(context, path));
+      if (!lstatSync(lock).isFile()) throw new Error('npm build input must be a project lockfile');
+      npmLocks[alias] = lock;
+    }
+  }
+  return { bases, npmLocks };
 }

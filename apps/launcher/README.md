@@ -86,7 +86,8 @@ and launcher restart.
 Set `testStack` in the provider's trusted project assignment. `compose` is
 the repository-relative test Compose path. `images` maps names from the
 manifest to immutable local Docker image IDs. If the manifest builds an
-image, `builder` supplies the approved local BuildKit image ID.
+image, `builder` supplies the approved local BuildKit image ID. The optional
+`npmRegistries` list grants the provider HTTPS npm registry origins.
 Provision these images with the project's approved build or pull procedure
 and read the IDs with `docker image inspect --format '{{.Id}}' <image>`.
 
@@ -95,6 +96,7 @@ and read the IDs with `docker image inspect --format '{{.Id}}' <image>`.
   "testStack": {
     "compose": "apps/host/compose.test.yaml",
     "builder": "<local BuildKit image ID>",
+    "npmRegistries": ["https://registry.npmjs.org"],
     "images": {
       "postgres:18.7-bookworm": "<local PostgreSQL image ID>",
       "arcnexus-test-runner": "<local toolchain image ID>"
@@ -114,6 +116,16 @@ target stage, and approved base contexts. For example,
 `FROM arc-tools` base as a local OCI image layout. The provider uses the
 approved builder's built-in Dockerfile frontend.
 
+An additional context such as `arc-npm-inputs: npm-lock://package-lock.json`
+selects a lockfile relative to the build context. The provider fetches exact
+tarball URLs from its approved origins and verifies the lockfile integrity
+before exposing the archives. It reuses verified archives within the receipt.
+Redirects and requests outside the approved origins are refused. The
+[runner Dockerfile](../host/Dockerfile.compose-runner) shows how a build can
+mount these archives and populate its npm cache before running `npm ci --offline`.
+An assignment with no registry approval uses an empty context and its
+prewarmed offline toolchain cache.
+
 A changed Dockerfile, context or dependency input rebuilds its service.
 Keep each build context focused on the files that service needs. The
 provider reuses unchanged image inputs and only installs a new Compose
@@ -123,8 +135,8 @@ preserves other services and volumes.
 
 Use fixture credentials and a dedicated test environment. BuildKit builds
 offline from the snapshot and approved images, with a builder and image
-tags scoped to the receipt. Use vendored dependencies or a prewarmed
-toolchain image for package inputs. Compose declarations for published
+tags scoped to the receipt. Use vendored dependencies, approved npm archives
+or a prewarmed toolchain image for package inputs. Compose declarations for published
 ports, external volumes, host mounts, privileged settings and imported
 environment files are refused. The provider collects the stack, builder
 and task-local tags when the worker exits and reconciles retained

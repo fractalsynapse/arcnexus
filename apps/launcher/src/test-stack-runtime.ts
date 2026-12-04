@@ -62,6 +62,7 @@ export class TestStackRuntime {
         project + '-build',
         approval.builder,
         (args, signal) => this.docker(args, signal),
+        approval.npmRegistries,
       );
   }
 

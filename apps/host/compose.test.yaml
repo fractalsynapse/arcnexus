@@ -15,6 +15,7 @@ services:
       dockerfile: apps/host/Dockerfile.compose-runner
       additional_contexts:
         arc-test-tools: docker-image://arcnexus-test-runner
+        arc-npm-inputs: npm-lock://package-lock.json
     user: '1000:1000'
     working_dir: /workspace
     environment:
