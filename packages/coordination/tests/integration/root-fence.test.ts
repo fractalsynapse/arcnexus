@@ -127,7 +127,9 @@ test(
 
 /** Require the exact original inventory observation in recovered history. */
 function assertInventoryHistory(journal: Journal, inventory: string) {
-  assert(journal.retained?.events.some(
-    (event) => JSON.stringify(event) === JSON.stringify({ inventory }),
-  ));
+  assert(
+    journal.retained?.events.some(
+      (event) => JSON.stringify(event) === JSON.stringify({ inventory }),
+    ),
+  );
 }
