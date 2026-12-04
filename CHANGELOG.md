@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Allow exact Architect proposals to update linked Markdown stored alongside YAML architecture definitions (#809).
+
 - Added an opt-in native GitHub squash merge adapter for fenced staging publication. Guarded Git remains available for plain Git repositories (#809).
 
 - Check the configured API publisher's binding and wire schemas before a hosted worker takes a receipt (#809).

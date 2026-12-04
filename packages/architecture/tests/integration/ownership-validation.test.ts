@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { team } from '../../../team/src/index.js';
-import { validateCapture, type Capture } from '../../src/index.js';
+import { prepareArchitectureProposal, validateCapture, type Capture } from '../../src/index.js';
 import { OwnershipProject, collisionPaths, uncoveredPaths } from './ownership-project.js';
 
 export const suite = { owner: 'architecture', level: 'integration', tags: ['regression'] } as const;
@@ -36,6 +36,43 @@ test('ARC-3: uniquely owned committed inventory passes the complete public valid
   assert.doesNotThrow(() => validateCapture(capture));
   assert.doesNotThrow(() => validateCapture(capture));
   assert.equal(JSON.stringify(capture), before);
+});
+
+test('a scoped steward can propose exact Markdown linked from the standards directory', (t) => {
+  const { capture } = new OwnershipProject(t);
+  const path = capture.standards.guide!.document;
+  const before = capture.source.read(path);
+  const content =
+    before + '\n## Review the scope\n\nCheck the proposal: keep captured ownership.\n';
+  const scope = {
+    authority: capture,
+    contribution: {
+      assignment: 'guide',
+      execution: 'architect',
+      owner: 'zeta',
+      authority: capture.source.revision,
+      activation: 'steward',
+    },
+  };
+  const draft = {
+    purpose: 'Clarify the linked guide',
+    consequences: [],
+    implementation: [],
+    changes: [{ path, content }],
+  };
+  const proposal = prepareArchitectureProposal(capture, draft, undefined, scope);
+  assert.deepEqual(proposal.files, [{ path, before, content }]);
+  assert.equal(capture.source.read(path), before);
+  assert.throws(
+    () =>
+      prepareArchitectureProposal(
+        capture,
+        { ...draft, changes: [{ path: '.arc/architecture/standards/guide.yaml', content }] },
+        undefined,
+        scope,
+      ),
+    /standards\/guide\.yaml:/,
+  );
 });
 
 test('ARC-30: production check references use captured confined operations', (t) => {

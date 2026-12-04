@@ -11,6 +11,7 @@ type Scenario = 'unique' | 'uncovered' | 'collisions' | 'mixed';
 
 export const uncoveredPaths = ['unowned/first.ts', 'unowned/second.ts'];
 export const collisionPaths = ['src/shared/deep/first.ts', 'src/shared/deep/second.ts'];
+const guideDocument = '.arc/architecture/standards/guide.md';
 const activity = {
   role: 'steward',
   profile: 'standard',
@@ -63,7 +64,7 @@ export class OwnershipProject {
   private writeAuthority() {
     const contract = '# Fixture contract\n\nEvery maintained path has one owner.\n';
     this.write('contracts/project.md', contract);
-    this.write('contracts/guide.md', '# Fixture guide\n\nPreserve captured ownership.\n');
+    this.write(guideDocument, '# Fixture guide\n\nPreserve captured ownership.\n');
     this.write('plan.md', '# Plan\n\nUse the captured owners.\n');
     this.yaml('.arc/architecture/project.yaml', {
       id: 'ownership',
@@ -111,7 +112,7 @@ export class OwnershipProject {
     });
     this.yaml('.arc/architecture/standards/guide.yaml', {
       id: 'guide',
-      document: 'contracts/guide.md',
+      document: guideDocument,
     });
   }
 

@@ -14,7 +14,7 @@ export function validateProposalCatalog(capture: Capture, files: readonly Conten
     for (const { path, content } of changes) {
       const [family, filename] = path.slice(catalogRoot.length + 1).split('/');
       const kind = architectureFamily.safeParse(family);
-      if (!kind.success || !filename || content === null) continue;
+      if (!kind.success || !filename?.endsWith('.yaml') || content === null) continue;
       const issues = definitionIssues(kind.data, filename.replace(/\.yaml$/, ''), content);
       if (issues.length) throw new Error(path + ': ' + issues.join('\n'));
     }
