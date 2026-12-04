@@ -2,8 +2,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { team } from '../../team/src/index.js';
-import type { Capture } from '../../architecture/src/index.js';
-import { isNativeGuidance, isTargetCodexConfig } from './host-config.js';
+import { requiresArchitectureApproval, type Capture } from '../../architecture/src/index.js';
+
+export { requiresArchitectureApproval } from '../../architecture/src/index.js';
 
 export interface CheckedEdit {
   path: string;
@@ -94,19 +95,6 @@ function authorize(root: string, capture: Capture, owner: string, path: string) 
     );
   }
   return checkedPath(root, path);
-}
-
-/** Classify the same protected paths for checked writes and architecture adoption. */
-export function requiresArchitectureApproval(capture: Capture, path: string) {
-  return (
-    path.startsWith('.arc/architecture/') ||
-    isNativeGuidance(path) ||
-    isTargetCodexConfig(path) ||
-    path === capture.project.contractRegistry ||
-    path === capture.project.planTemplate ||
-    capture.contracts.some((entry) => entry.file === path) ||
-    Object.values(capture.standards ?? {}).some((entry) => entry.document === path)
-  );
 }
 
 /** Resolve one safe repository path without exposing ownership delegation to model tools. */

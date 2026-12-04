@@ -11,6 +11,7 @@ import {
   InvalidCodexResponse,
   prepareContributor,
   requireActivityVerification,
+  retainedEvidence,
   type HostTask,
 } from '../../execution/src/index.js';
 import type { TaskSession } from '../../workflow/src/index.js';
@@ -127,7 +128,7 @@ function directorInput(
         ? 'Standing goal assessment'
         : 'Initial planning',
     acceptance: [],
-    evidence: revision ? revisionEvidence(revision) : task.evidence.slice(),
+    evidence: revision ? revisionEvidence(revision) : retainedEvidence(task),
   };
 }
 
@@ -291,7 +292,7 @@ function revisionInstructions(assigned: boolean, feedback?: Feedback, bounded = 
     ? 'State the assignment intent, accountable owner, stable criteria and earlier dependencies. The host attaches the complete captured activity sequence. Never supply activity selections or dispositions.'
     : 'Return a complete plan. For each milestone, include all five Steps and mark inactive Steps inapplicable with a reason.';
   if (!feedback)
-    return `Plan the smallest sufficient changes for the goal. Keep the scope, owner and acceptance explicit. ${assignment}`;
+    return `Plan the smallest sufficient changes for the goal. Bind each measure to a runnable check and the owner of the changed public boundary. Schedule necessary runtime fixtures, migration registration, and other named suppliers before dependent work. Reuse accepted evidence where it matches. Keep the scope, owner and acceptance explicit. ${assignment}`;
   const preserve = bounded
     ? assigned
       ? `Return all pending assignments and omit completed assignments and Focus. Existing assignments allow id, revised intent and dependencies. Preserve accepted dependencies. Supply owner and criteria only for distinct new assignments. ${assignment}`

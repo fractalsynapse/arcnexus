@@ -346,7 +346,8 @@ function assignment(
       ...plannerAssignment(task, mode === 'objective', run, approvedObjectives),
       review: findings,
     },
-    milestone: 'Assess the standing goal inventory',
+    milestone:
+      mode === 'objective' ? 'Map the focused objective' : 'Assess the standing goal inventory',
     acceptance: [],
     evidence: findings?.flatMap(({ evidence }) => evidence) ?? [],
   };

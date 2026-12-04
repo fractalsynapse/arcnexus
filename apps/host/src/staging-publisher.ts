@@ -1,5 +1,7 @@
 import {
   gitPublicationResult,
+  gitPublisherCompatibility,
+  gitPublisherSchema,
   stagingPublisherPath,
   workCheckpointPath,
   type WorkCheckpointPublisher,
@@ -23,11 +25,30 @@ export function hostedStagingPublisher(receipt: string, worker: string) {
     if (response?.retained !== input.checkpoint.head)
       throw new Error('The work checkpoint was not confirmed');
   };
-  return { stage, work };
+  const verify = (remote: string, target: string | undefined) =>
+    verifyPublisher(url, file, remote, target);
+  return { verify, stage, work };
+}
+
+/** Refuse an unverified gateway or mismatched binding before the Host can claim work. */
+async function verifyPublisher(url: URL, tokenFile: string, remote: string, target?: string) {
+  if (!target) throw new Error('The Host assignment has no staging target for the publisher');
+  const response = await publisherRequest(url, tokenFile, {
+    kind: 'publisher-compatibility',
+  }).catch((cause: unknown) => {
+    throw new Error('Git publisher compatibility preflight failed: ' + String(cause), { cause });
+  });
+  const verified = gitPublisherCompatibility.safeParse(response);
+  if (!verified.success)
+    throw new Error('The Git publisher did not confirm Host schema compatibility');
+  if (verified.data.remote !== remote || verified.data.target !== target)
+    throw new Error('The Git publisher is bound to a different repository or staging target');
+  if (verified.data.schema !== gitPublisherSchema())
+    throw new Error('The Host and API Git publisher schemas differ');
 }
 
 /** Keep the trusted worker token scoped to the configured endpoint. */
-async function publisherRequest(url: URL, tokenFile: string, body: object, signal: AbortSignal) {
+async function publisherRequest(url: URL, tokenFile: string, body: object, signal?: AbortSignal) {
   const response = await fetch(url, {
     method: 'POST',
     signal,
@@ -38,7 +59,8 @@ async function publisherRequest(url: URL, tokenFile: string, body: object, signa
     },
     body: JSON.stringify(body),
   });
-  if (!response.ok) throw new Error('The Git publisher dispatch was not confirmed');
+  if (!response.ok)
+    throw new Error(`The Git publisher returned HTTP ${response.status} for ${url.pathname}`);
   return response.json() as Promise<unknown>;
 }
 

@@ -55,6 +55,9 @@ constraints:
   - failure: A caller can supply an unbound path, credentials, or authority for real project execution.
 owns:
   - packages/platform
+operationParameters:
+  repository-hosted-delivery-tests:
+    selectors: [--path, apps/api/tests/acceptance/platform-startup.test.ts]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   requested: [research]
@@ -104,7 +107,16 @@ activities:
       owners. Distinguish isolated platform review from qualified real-project
       operation and request owner documentation where the public responsibility
       genuinely changes.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, escalate]
+    operations:
+      [
+        read-file,
+        list-files,
+        ask-question,
+        request-research,
+        request-supplier,
+        checked-edit,
+        escalate,
+      ]
     standards: [agent-operating-protocol]
   testing:
     role: designer
@@ -128,7 +140,21 @@ activities:
       Preserve intended red and applicable quality observations. Identify a
       missing owner registration or public operation as concrete supplier work
       rather than implementing another model inside Platform's fixture.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, escalate]
+    operations:
+      [
+        read-file,
+        list-files,
+        ask-question,
+        request-research,
+        request-supplier,
+        checked-edit,
+        owner-format,
+        owner-lint,
+        repository-types,
+        repository-build,
+        repository-hosted-delivery-tests,
+        escalate,
+      ]
     standards: [readable-typescript, agent-operating-protocol]
     verification: [owner-format, owner-lint, repository-types, repository-build]
   implementation:
@@ -153,9 +179,30 @@ activities:
       resolved trust behavior and actual integration gaps. Do not use fallback
       stores or unverified local source to conceal an unavailable deployment
       prerequisite.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, escalate]
+    operations:
+      [
+        read-file,
+        list-files,
+        ask-question,
+        request-research,
+        request-supplier,
+        checked-edit,
+        owner-format,
+        owner-lint,
+        repository-types,
+        repository-build,
+        repository-hosted-delivery-tests,
+        escalate,
+      ]
     standards: [readable-typescript, agent-operating-protocol]
-    verification: [owner-format, owner-lint, repository-types, repository-build, owner-tests]
+    verification:
+      [
+        owner-format,
+        owner-lint,
+        repository-types,
+        repository-build,
+        repository-hosted-delivery-tests,
+      ]
   review:
     role: self-reviewer
     profile: gpt-sol

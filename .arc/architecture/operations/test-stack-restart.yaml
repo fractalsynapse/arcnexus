@@ -1,0 +1,14 @@
+id: test-stack-restart
+purpose: Refresh the current candidate and restart the service named by the activity binding.
+kind: command
+tool: check
+category: integration-test
+command: arc-test-stack
+network: false
+testStack:
+  action: restart
+  serviceParameter: test-service
+parameters:
+  test-service:
+    type: string
+    default: tests

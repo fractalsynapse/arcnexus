@@ -22,6 +22,7 @@ export function checkInput(
 ) {
   const worktree = task.worktree!;
   const command = checkCommand(task.capture, worktree, id, scope?.owner, scope?.activity);
+  if (command.stack) return;
   const revision = cleanRevision(worktree);
   if (!revision) return;
   const input = {

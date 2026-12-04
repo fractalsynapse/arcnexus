@@ -5,7 +5,10 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { Context } from 'cordis';
 import { Client } from 'pg';
-import { type GitStagingDispatch } from '../../../../packages/collaboration/src/index.js';
+import {
+  gitPublisherSchema,
+  type GitStagingDispatch,
+} from '../../../../packages/collaboration/src/index.js';
 import {
   gitStagingPublisherApi,
   gitStagingPublisherPlugin,
@@ -46,7 +49,11 @@ test('Git dispatch requires the Host credential and sends only the exact retaine
   });
   assert.equal((await api(request(retained, 'operator credential'))).status, 401);
   assert.equal((await api(request(retained, token, 'GET'))).status, 405);
-  assert.equal((await api(request({ ...retained, ruleset: 17 }))).status, 409);
+  const invalid = await api(request({ ...retained, ruleset: 17 }));
+  assert.deepEqual(await invalid.json(), {
+    kind: 'refused',
+    reason: 'Invalid protected Git dispatch envelope',
+  });
   const result = await api(request(retained));
   assert.equal(result.status, 200);
   assert.deepEqual(await result.json(), {
@@ -54,6 +61,23 @@ test('Git dispatch requires the Host credential and sends only the exact retaine
     commit: retained.publication.landing,
   });
   assert.deepEqual(dispatched, [retained]);
+});
+
+test('the authenticated compatibility probe reports the bound codecs without dispatching', async () => {
+  const api = gitStagingPublisherApi(
+    token,
+    () => assert.fail('Probe dispatched a write'),
+    retained.publication,
+  );
+  const probe = { kind: 'publisher-compatibility' };
+  assert.equal((await api(request(probe, 'wrong credential'))).status, 401);
+  const accepted = await api(request(probe));
+  assert.deepEqual(await accepted.json(), {
+    ...probe,
+    remote: retained.publication.remote,
+    target: retained.publication.target,
+    schema: gitPublisherSchema(),
+  });
 });
 
 test('GitHub publisher mounts without administration or ruleset settings and refuses another ref', async (t) => {

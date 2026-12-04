@@ -57,7 +57,7 @@ function profileProposal(capture: HostTask['capture'], model: string, reasoning:
           model,
           reasoning,
           webSearch: 'disabled',
-          operationCategories: ['build'],
+          operationCategories: ['build', 'edit'],
         }),
       },
       {
@@ -86,7 +86,7 @@ test('approved architecture changes the next request in the same task while pres
     component: 'service',
     activity: 'implementation',
   });
-  assert.equal(next.request.options.tools[0]?.name, 'service-check');
+  assert(next.request.options.tools.some(({ name }) => name === 'service-check'));
   assert.match(next.request.input, /service-check/);
   const head = git(fixture.workspace, 'rev-parse', 'HEAD');
   const events = fixture.task.observations().length;
@@ -321,7 +321,7 @@ test(
 async function assertNativeStartup(fixture: AdoptionFixture) {
   const task = fixture.task;
   const result = await validateCheckExecutable(
-    { executable: '/usr/bin/true', args: [], cwd: fixture.workspace, parameters: {} },
+    { executable: '/usr/bin/true', cwd: fixture.workspace },
     fixture.workspace,
     task.config.common,
     join(fixture.workspace, 'node_modules'),

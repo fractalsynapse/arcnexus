@@ -5,13 +5,17 @@ import {
   assertArchitectureOwner,
   ArchitectureResponseError,
   guidePath,
+  requiresArchitectureApproval,
   type ArchitectureProposal,
 } from './proposal.js';
 import { validateProposalCatalog } from './proposal-catalog.js';
 import { amendArchitectureRegistry } from './registry.js';
+import { stewardSelection } from './activity.js';
+import { operationID } from './operation.js';
 import { architectureAssignment } from './review.js';
 
 type Contribution = NonNullable<ArchitectureProposal['contribution']>;
+type Assignment = NonNullable<ArchitectureProposal['assignments']>[number];
 
 /** Resolve proposal intent and original bytes exactly once before rendering its approval question. */
 export function prepareArchitectureProposal(
@@ -79,26 +83,82 @@ function assignmentsFor(capture: Capture, value: unknown) {
   const parsed = architectureAssignment.array().safeParse(value);
   if (!parsed.success) throw new ArchitectureResponseError(parsed.error.message);
   const earlier = new Set<string>();
-  const paths = new Set<string>();
+  const paths = new Map<string, string>();
+  const diagnostics = [];
   for (const item of parsed.data) {
     if (earlier.has(item.id) || item.dependsOn.some((id) => !earlier.has(id)))
-      throw new ArchitectureResponseError(`Invalid assignment dependencies: ${item.id}`);
+      diagnostics.push(`Invalid assignment dependencies: ${item.id}`);
     earlier.add(item.id);
-    const targets = [...item.protectedPaths, ...item.implementationPaths];
-    if (!targets.length)
-      throw new ArchitectureResponseError(`Assignment must name its paths: ${item.id}`);
-    for (const path of targets) {
+    diagnostics.push(
+      ...assignmentTargetIssues(capture, item, paths),
+      ...assignmentActivityIssues(capture, item),
+    );
+  }
+  if (diagnostics.length) throw new ArchitectureResponseError(diagnostics.join('\n'));
+  return parsed.data;
+}
+
+/** Report every validated target conflict in the same repair attempt. */
+function assignmentTargetIssues(capture: Capture, item: Assignment, paths: Map<string, string>) {
+  const diagnostics = [];
+  const targets = [...item.protectedPaths, ...item.implementationPaths];
+  if (!targets.length) diagnostics.push(`Assignment must name its paths: ${item.id}`);
+  for (const path of targets) {
+    try {
       assertArchitectureOwner(capture, item.owner, path);
-      if (paths.has(path))
-        throw new ArchitectureResponseError(`Duplicate assignment target: ${path}`);
-      paths.add(path);
+    } catch (error) {
+      if (!(error instanceof ArchitectureResponseError)) throw error;
+      diagnostics.push(error.message);
     }
-    if (item.protectedPaths.some((path) => !guidePath(capture, path)))
-      throw new ArchitectureResponseError(
-        `Assignment contains a non-guide protected path: ${item.id}`,
+    if (overlapsAssignment(paths, path, item.id))
+      diagnostics.push(`Overlapping assignment target: ${path}`);
+    paths.set(path, item.id);
+  }
+  if (item.protectedPaths.some((path) => !guidePath(capture, path)))
+    diagnostics.push(`Assignment contains a non-guide protected path: ${item.id}`);
+  for (const path of item.implementationPaths)
+    if (requiresArchitectureApproval(capture, path))
+      diagnostics.push(`Assignment ${item.id} requires an exact steward approval for ${path}`);
+  return diagnostics;
+}
+
+/** A declared ancestor of another assignment would give both milestones the same target. */
+function overlapsAssignment(paths: ReadonlyMap<string, string>, path: string, id: string) {
+  return [...paths].some(
+    ([prior, assignment]) =>
+      prior === path ||
+      (assignment !== id && (prior.startsWith(path + '/') || path.startsWith(prior + '/'))),
+  );
+}
+
+/** Verify the captured owner can actually draft and implement the proposed work. */
+function assignmentActivityIssues(capture: Capture, item: Assignment) {
+  const diagnostics = [];
+  const component = Object.hasOwn(capture.components, item.owner)
+    ? capture.components[item.owner]
+    : undefined;
+  if (component?.activityFlow) {
+    if (item.protectedPaths.length) {
+      try {
+        stewardSelection(item.owner, capture);
+      } catch (error) {
+        if (!(error instanceof Error)) throw error;
+        diagnostics.push(error.message);
+      }
+    }
+    if (
+      item.implementationPaths.length &&
+      !component.activityFlow.sequence.some((activity) =>
+        component.activities[activity]?.operations.some(
+          (entry) => capture.operations[operationID(entry)]?.tool === 'edit',
+        ),
+      )
+    )
+      diagnostics.push(
+        `No mapped checked-edit activity for assignment ${item.id} owned by ${item.owner}`,
       );
   }
-  return parsed.data;
+  return diagnostics;
 }
 
 /** Validate the complete path set before reading captured guide contents or deriving registry edits. */

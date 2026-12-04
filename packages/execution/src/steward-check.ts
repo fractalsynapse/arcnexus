@@ -13,7 +13,7 @@ import type { ResearchResult } from './research.js';
 export type StewardScope<Activity extends string = StewardCheckFailure['activity']> =
   CheckScope<Activity>;
 
-type VerificationMode = 'required' | 'captured-applicability';
+type VerificationMode = 'required' | 'captured-applicability' | 'preflight';
 type CheckRequirement = { id: string } | VerificationMode | undefined;
 
 type CheckFailure<Activity extends string> = Omit<StewardCheckFailure, 'activity'> & {
@@ -232,6 +232,7 @@ export async function performChecks<Activity extends string>(
       if (typeof correction === 'string') throw new AgentActivityHold(message, [check.log]);
       throw new Error(message);
     }
+    if (correction === 'preflight' && !check.prerequisite) continue;
     if (!checkMatches(check, expected))
       return {
         id,
@@ -251,7 +252,12 @@ function canSkipCheck(
   expected: 'pass' | 'fail',
   requirement: CheckRequirement,
 ) {
-  if (status !== 'not-applicable' || expected !== 'pass' || requirement === 'required')
+  if (
+    status !== 'not-applicable' ||
+    expected !== 'pass' ||
+    requirement === 'required' ||
+    requirement === 'preflight'
+  )
     return false;
   if (requirement === 'captured-applicability')
     return Boolean(capture.operations[id]?.applicability);
@@ -315,10 +321,15 @@ export async function requireActivityVerification(
   task: HostTask,
   selection: ActivitySelection,
   signal: AbortSignal,
-  onFailure: 'hold' | 'repair' = 'hold',
+  onFailure: 'hold' | 'repair' | 'preflight' = 'hold',
 ) {
   const scope = { owner: selection.component, activity: selection.activity };
-  const failure = await verifyActivity(task, scope, signal, 'required');
+  const failure = await verifyActivity(
+    task,
+    scope,
+    signal,
+    onFailure === 'preflight' ? 'preflight' : 'required',
+  );
   if (!failure) return;
   const reason = failure.diagnostic ?? `exit ${failure.status}`;
   const message = `Required operation ${failure.id} failed (${reason}). Read the check log for the complete findings: ${failure.log}`;

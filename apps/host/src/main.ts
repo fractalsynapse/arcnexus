@@ -51,6 +51,8 @@ function assignedProject() {
     ...assignment,
     worker,
     binding: captured.project.bindings,
+    target: captured.project.delivery?.baseBranch,
+    publisher: hostedStagingPublisher(assignment.request, worker),
     connectionString: readSecret(secret),
   };
 }
@@ -59,6 +61,7 @@ async function main() {
   if (process.getuid?.() === 0)
     throw new Error('The execution Host must run as a dedicated non-root user');
   const assignment = assignedProject();
+  await assignment.publisher?.verify(assignment.remote, assignment.target);
   verifyCheckSandbox(assignment.storage);
   prepareCodexBinding(assignment.directory, assignment.binding);
   const binding = trustedManagedBinding();
@@ -87,11 +90,12 @@ async function hostContext(
   managed: ReturnType<typeof appServerHarnessPlugin>,
 ) {
   const context = new Context();
-  for (const dependency of [teamPlugin, architecturePlugin, agentPlugin])
+  for (const dependency of [teamPlugin, architecturePlugin, agentPlugin, managed])
     await context.use(dependency);
-  await context.use(managed);
-  const { remote, storage, worker, runtime, connectionString, request } = assignment;
-  const { publisher, exclusivePublication } = await publicationBinding(assignment, requests);
+  const { remote, storage, worker, runtime, connectionString, request, publisher } = assignment;
+  const exclusivePublication = Boolean(
+    publisher && !assignment.parallel && (await requests.protectsExclusivePublication(assignment)),
+  );
   await context.use(
     hostedHostPlugin(storage, {
       project: remote,
@@ -104,22 +108,11 @@ async function hostContext(
       github: configureHostGit(assignment.directory, remote, Boolean(assignment.githubAppId)),
       stagingPublisher: assignment.parallel || exclusivePublication ? publisher?.stage : undefined,
       workCheckpoint: publisher?.work,
+      testStackSocket: process.env.ARC_HOST_TEST_STACK_SOCKET,
     }),
   );
   await context.use(commandsPlugin);
   return { commands: context.commands, publisher };
-}
-
-async function publicationBinding(
-  assignment: ReturnType<typeof assignedProject>,
-  requests: WorkflowRequests,
-) {
-  const { request, worker, parallel } = assignment;
-  const publisher = hostedStagingPublisher(request, worker);
-  const exclusivePublication = Boolean(
-    publisher && !parallel && (await requests.protectsExclusivePublication(assignment)),
-  );
-  return { publisher, exclusivePublication };
 }
 
 async function serve(

@@ -80,3 +80,64 @@ node --test dist/apps/launcher/tests/integration/app-server-account.test.js
 This test qualifies the App Server account and executor boundary. The hosted rollout
 also needs an isolated PostgreSQL exercise of receipt scheduling, approval resume,
 and launcher restart.
+
+### Compose test stacks
+
+Set `testStack` in the provider's trusted project assignment. `compose` is
+the repository-relative test Compose path. `images` maps names from the
+manifest to immutable local Docker image IDs. If the manifest builds an
+image, `builder` supplies the approved local BuildKit image ID. The optional
+`npmRegistries` list grants the provider HTTPS npm registry origins.
+Provision these images with the project's approved build or pull procedure
+and read the IDs with `docker image inspect --format '{{.Id}}' <image>`.
+
+```json
+{
+  "testStack": {
+    "compose": "apps/host/compose.test.yaml",
+    "builder": "<local BuildKit image ID>",
+    "npmRegistries": ["https://registry.npmjs.org"],
+    "images": {
+      "postgres:18.7-bookworm": "<local PostgreSQL image ID>",
+      "arcnexus-test-runner": "<local toolchain image ID>"
+    }
+  }
+}
+```
+
+The manifest declares services, container commands, working directories,
+environment values, dependencies, health checks, and private networks or
+volumes. Long-form bind mounts may refer to read-only candidate paths
+relative to the manifest. A service with an explicit working directory can
+run an activity's declared command. For a service built from the candidate,
+declare the local `build.context`, its `dockerfile`, and any build args,
+target stage, and approved base contexts. For example,
+`arc-tools: docker-image://arcnexus-test-runner` supplies the
+`FROM arc-tools` base as a local OCI image layout. The provider uses the
+approved builder's built-in Dockerfile frontend.
+
+An additional context such as `arc-npm-inputs: npm-lock://package-lock.json`
+selects a lockfile relative to the build context. The provider fetches exact
+tarball URLs from its approved origins and verifies the lockfile integrity
+before exposing the archives. It reuses verified archives within the receipt.
+Redirects and requests outside the approved origins are refused. The
+[runner Dockerfile](../host/Dockerfile.compose-runner) shows how a build can
+mount these archives and populate its npm cache before running `npm ci --offline`.
+An assignment with no registry approval uses an empty context and its
+prewarmed offline toolchain cache.
+
+A changed Dockerfile, context or dependency input rebuilds its service.
+Keep each build context focused on the files that service needs. The
+provider reuses unchanged image inputs and only installs a new Compose
+configuration after its builds succeed. A granted restart restarts one
+named service and waits for the stack to become ready. The provider
+preserves other services and volumes.
+
+Use fixture credentials and a dedicated test environment. BuildKit builds
+offline from the snapshot and approved images, with a builder and image
+tags scoped to the receipt. Use vendored dependencies, approved npm archives
+or a prewarmed toolchain image for package inputs. Compose declarations for published
+ports, external volumes, host mounts, privileged settings and imported
+environment files are refused. The provider collects the stack, builder
+and task-local tags when the worker exits and reconciles retained
+resources before replacing that worker.

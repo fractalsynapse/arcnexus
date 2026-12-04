@@ -32,6 +32,8 @@ export interface CheckResult {
   diagnostic?: string;
   selection?: QualityScope;
   prerequisite?: 'dependencies';
+  source?: string;
+  images?: Record<string, string>;
   command: string;
   args: string[];
   cwd: string;
@@ -52,13 +54,14 @@ export async function check(
   activity?: string,
 ): Promise<CheckResult> {
   signal.throwIfAborted();
-  const { executable, args, cwd } = checkCommand(capture, worktree, id, owner, activity);
+  const { executable, args, cwd, stack } = checkCommand(capture, worktree, id, owner, activity);
   const parameters = { id, command: executable, args, cwd, log };
   const reason = ownerTestInapplicability(capture, worktree, id, owner);
   if (reason) {
     writeFileSync(log, `Not applicable: ${reason}\n`, { mode: 0o600, flag: 'wx' });
     return { ...parameters, status: 'not-applicable', reason, durationMs: 0 };
   }
+  if (stack) throw new Error('Compose checks require a task-bound provider');
   const input = { worktree, common, dependencies, executable, args, cwd, log, signal };
   const { stdout, ...observed } = await runConfinedCheck(input);
   const result = { ...parameters, ...observed };
@@ -80,11 +83,11 @@ type ConfinedCheck = {
 async function runConfinedCheck(input: ConfinedCheck) {
   const { worktree, common, dependencies, executable, args, cwd, log, signal } = input;
   const start = performance.now();
-  const sandbox = checkMounts(worktree, common, dependencies);
+  const mounts = checkMounts(worktree, common, dependencies);
   const invocation = [
     confinedExitPolicy,
     '3',
-    ...sandbox,
+    ...mounts,
     '--chdir',
     cwd,
     '--',
@@ -128,7 +131,7 @@ function confirmedCheckExit(status: number | null, records = '') {
 
 /** Probe the resolved executable inside the same filesystem and PATH used by operation checks. */
 export async function validateCheckExecutable(
-  command: ReturnType<typeof checkCommand>,
+  command: Pick<ReturnType<typeof checkCommand>, 'executable' | 'cwd'>,
   worktree: string,
   common: string,
   dependencies: string,
@@ -216,7 +219,27 @@ export function checkCommand(
   const cwd = resolve(worktree, operation.cwd ?? '.');
   if (isAbsolute(operation.cwd ?? '.') || (cwd !== worktree && !cwd.startsWith(worktree + sep)))
     throw new Error(`Operation working directory escapes the worktree: ${id}`);
-  return { executable: operation.command, args, cwd, parameters: operation.parameterValues };
+  return {
+    executable: operation.command,
+    args,
+    cwd,
+    parameters: operation.parameterValues,
+    stack: resolveStack(operation),
+  };
+}
+
+/** Resolve service selection only from the captured parameter, never from invocation arguments. */
+function resolveStack(operation: ReturnType<typeof resolveOperation>) {
+  const stack = operation.testStack;
+  if (!stack || !('serviceParameter' in stack)) return stack;
+  const service = operation.parameterValues[stack.serviceParameter];
+  if (typeof service !== 'string')
+    throw new CheckCommandUnavailable(
+      `Missing Compose service parameter: ${stack.serviceParameter}`,
+    );
+  if (!service && stack.action === 'restart')
+    throw new CheckCommandUnavailable(`Missing Compose restart service: ${stack.serviceParameter}`);
+  return service ? { action: stack.action, service } : undefined;
 }
 
 /** Enforce the bound assessment capability before automatic or model-requested execution. */

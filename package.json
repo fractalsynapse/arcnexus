@@ -51,6 +51,7 @@
     "format:check": "JITI_FS_CACHE=0 jiti packages/foundation/scripts/owner-quality.ts format:check",
     "format": "prettier --write",
     "test": "npm run build && node dist/packages/foundation/scripts/test.js",
+    "test:hosted-delivery": "npm test -- --tag hosted-delivery --require-complete true",
     "web": "node dist/apps/web/src/serve-local.js"
   },
   "bin": {

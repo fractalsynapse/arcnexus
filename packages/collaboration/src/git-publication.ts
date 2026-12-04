@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { textDigest } from '../../foundation/src/index.js';
 
 export const gitObjectId = z.string().regex(/^[a-f0-9]{40}$/);
 
@@ -33,6 +34,26 @@ export const gitStagingDispatch = z.strictObject({
   run: z.int().positive(),
   worker: z.string().min(1),
 });
+
+export const gitPublisherProbe = z.strictObject({
+  kind: z.literal('publisher-compatibility'),
+});
+
+export const gitPublisherCompatibility = gitPublisherProbe.extend({
+  remote: repositoryUrl,
+  target: z.string().min(1),
+  schema: z.string().regex(/^[a-f0-9]{64}$/),
+});
+
+/** Derive the wire identity from the same input and output codecs used for actual publication. */
+export function gitPublisherSchema() {
+  return textDigest(
+    JSON.stringify([
+      z.toJSONSchema(gitStagingDispatch, { io: 'input' }),
+      z.toJSONSchema(gitPublicationResult, { io: 'output' }),
+    ]),
+  );
+}
 
 export type GitPublication = z.output<typeof gitPublication>;
 export type GitPublicationDraft = Omit<GitPublication, 'landing'>;

@@ -16,7 +16,11 @@ import {
 } from '../fixtures/hosted-workflow.js';
 import { runHostedRequest } from '../../src/index.js';
 
-export const suite = { owner: 'host-app', level: 'integration', tags: ['postgresql'] } as const;
+export const suite = {
+  owner: 'host-app',
+  level: 'integration',
+  tags: ['postgresql', 'hosted-delivery'],
+} as const;
 
 test(
   'failed Architect delivery supports a guarded resume through REST and MCP',
@@ -69,6 +73,96 @@ test(
     const duplicate = await call(path + '/retry', 'POST', { version: receipt.version });
     assert.equal(duplicate.status, 202);
     assert.equal(workflowReceipt.parse(await duplicate.json()).version, queued.version);
+  },
+);
+
+test(
+  'an invalid staging check on retry preserves the prior exact Architect approval',
+  { skip: !connectionString },
+  async (t) => {
+    const { database, remote, revision } = await fixture(t);
+    const requests = new WorkflowRequests(database);
+    const owner = { remote, revision, worker: 'isolated-host' };
+    const source = await failedArchitecture(requests, owner, true);
+    const { api, mcp } = await gateway(t, requests, remote, revision);
+    const call = commandClient(api);
+    const receiptPath = '/' + source.id;
+    const resumePath = '/architect/' + source.execution + '/resume';
+    assert.equal((await call(receiptPath + '/retry', 'POST')).status, 202);
+    const retrying = { ...owner, request: source.id };
+    assert.equal((await requests.claim(retrying))?.execution, source.execution);
+    const outcome = {
+      kind: 'invalid',
+      reason: 'The staging ref connection failed before checking the delivery',
+    } as const;
+    const journal = architectureJournal(retrying, source.id, source.request.feedback, true);
+    assert.equal(journal.taskID, source.execution);
+    journal.record({ architectureExecution: { revision } });
+    journal.finish(outcome);
+    journal.close();
+    await requests.settle(retrying, source.id, outcome);
+    const receipt = workflowReceipt.parse(await (await call(receiptPath)).json());
+    assert.deepEqual(receipt.outcome, outcome);
+    assert.equal(receipt.execution, source.execution);
+    assert.equal(receipt.retryable, true);
+    await verifyArchitectureRetry(call, resumePath, mcp, source, requests, retrying);
+  },
+);
+
+test(
+  'a confirmed worker exit preserves the approved Architect checkpoint across a failed replacement',
+  { skip: !connectionString },
+  async (t) => {
+    const { database, remote, revision } = await fixture(t);
+    const requests = new WorkflowRequests(database);
+    const caller = { remote, principal: 'isolated-operator' };
+    const owner = { remote, revision, worker: 'departed-host', request: randomUUID() };
+    const request = {
+      command: 'architecture_update',
+      feedback: 'Continue the exact approved batch',
+    };
+    await requests.submit(caller, owner.request, request, revision);
+    assert.ok(await requests.claim(owner));
+    const first = recordFailedProposal(owner, owner.request, request.feedback, true).journal;
+    await requests.bind(owner, owner.request, first.taskID);
+    first.close();
+    assert.equal(await requests.recover(owner, () => false), false);
+    assert.equal(await requests.recover(owner, () => true), true);
+
+    const replacement = { ...owner, worker: 'replacement-host' };
+    assert.equal((await requests.claim(replacement))?.execution, first.taskID);
+    const resumed = architectureJournal(replacement, owner.request, request.feedback, true);
+    assert.equal(resumed.taskID, first.taskID);
+    resumed.finish({ kind: 'failed', reason: 'Transient preflight failure' });
+    resumed.close();
+    await requests.settle(replacement, owner.request, { kind: 'failed' });
+    const receipt = await requests.read(caller, owner.request);
+    const checkpoint = await requests.retryCheckpoint(caller, receipt);
+    assert(checkpoint?.kind === 'architecture');
+    assert.equal(checkpoint.continuation.baseline, revision);
+    assert.equal((await requests.queueRetry(caller, checkpoint))?.execution, first.taskID);
+  },
+);
+
+test(
+  'an invalid Architect admission without an approved delivery remains unavailable to Retry',
+  { skip: !connectionString },
+  async (t) => {
+    const { database, remote, revision } = await fixture(t);
+    const requests = new WorkflowRequests(database);
+    const caller = { remote, principal: 'isolated-operator' };
+    const id = randomUUID();
+    const request = { command: 'architecture_update', feedback: 'Unadmitted Architect fixture' };
+    await requests.submit(caller, id, request, revision);
+    const owner = { remote, revision, worker: 'isolated-host', request: id };
+    assert.ok(await requests.claim(owner));
+    await requests.settle(owner, id, { kind: 'invalid', reason: 'Unsupported repository' });
+    const { api } = await gateway(t, requests, remote, revision);
+    const call = commandClient(api);
+    const receipt = workflowReceipt.parse(await (await call('/' + id)).json());
+    assert.equal(receipt.execution, null);
+    assert.equal(receipt.retryable, false);
+    assert.equal((await call('/' + id + '/retry', 'POST')).status, 422);
   },
 );
 
@@ -126,6 +220,22 @@ function recordFailedProposal(
   goal: string,
   pinned: boolean,
 ) {
+  const journal = architectureJournal(owner, id, goal, pinned);
+  const proposal = 'approved-batch';
+  journal.record({ architectureExecution: { revision: owner.revision } });
+  journal.record({
+    architectureDecision: { id: proposal, action: 'approve', baseline: owner.revision },
+  });
+  journal.record({ architectureDelivery: proposal });
+  return { journal, proposal };
+}
+
+function architectureJournal(
+  owner: { remote: string; revision: string; worker: string },
+  id: string,
+  goal: string,
+  pinned: boolean,
+) {
   const coordination = hostedProjectCoordination({
     project: owner.remote,
     worker: owner.worker,
@@ -142,13 +252,7 @@ function recordFailedProposal(
       )
     : coordination.admit(owner.remote, 'Approved architecture fixture');
   assert.ok(journal && 'record' in journal);
-  const proposal = 'approved-batch';
-  journal.record({ architectureExecution: { revision: owner.revision } });
-  journal.record({
-    architectureDecision: { id: proposal, action: 'approve', baseline: owner.revision },
-  });
-  journal.record({ architectureDelivery: proposal });
-  return { journal, proposal };
+  return journal;
 }
 
 async function verifyArchitectureRetry(

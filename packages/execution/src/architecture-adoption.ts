@@ -19,6 +19,7 @@ import {
 } from './architecture-edits.js';
 import { validateAssignmentImplementation } from './guided-work.js';
 import { checkCommand, validateCheckExecutable } from './check.js';
+import { probeTestStack } from './test-stack.js';
 import { git, gitChangedPaths, gitSource } from './git.js';
 import { requiresArchitectureApproval } from './edits.js';
 import type { HostTask } from './index.js';
@@ -114,6 +115,10 @@ async function validateAvailability(task: HostTask, capture: Capture, signal: Ab
         const id = typeof binding === 'string' ? binding : binding.operation;
         if (!capture.operations[id]?.command) continue;
         const command = checkCommand(capture, worktree, id, component.id, activity);
+        if (command.stack) {
+          await probeTestStack(task.config.testStackSocket, signal);
+          continue;
+        }
         const result = await validateCheckExecutable(
           command,
           worktree,

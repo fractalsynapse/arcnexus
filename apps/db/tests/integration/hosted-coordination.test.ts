@@ -21,7 +21,11 @@ import {
   readExecutionReference,
 } from '../../../../packages/coordination/src/postgres/execution-records.js';
 
-export const suite = { owner: 'db-app', level: 'integration', tags: ['postgresql'] } as const;
+export const suite = {
+  owner: 'db-app',
+  level: 'integration',
+  tags: ['postgresql', 'hosted-delivery'],
+} as const;
 import { fixture, url } from '../fixtures/hosted-coordination.js';
 
 test(

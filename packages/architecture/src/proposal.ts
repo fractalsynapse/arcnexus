@@ -96,3 +96,26 @@ export function guidePath(capture: Capture, path: string) {
     /\.(?:md|ya?ml)$/.test(path)
   );
 }
+
+/** Match guidance files that native harness discovery can consume. */
+export function isNativeGuidance(path: string) {
+  return /(?:^|\/)(?:AGENTS(?:\.override)?\.md|\.agents\/skills\/)/.test(path);
+}
+
+/** Match target configuration that cannot override the trusted harness binding. */
+export function isTargetCodexConfig(path: string) {
+  return /(?:^|\/)\.codex\/config\.toml$/.test(path);
+}
+
+/** Classify the same protected paths for proposals, checked writes and architecture adoption. */
+export function requiresArchitectureApproval(capture: Capture, path: string) {
+  return (
+    path.startsWith('.arc/architecture/') ||
+    isNativeGuidance(path) ||
+    isTargetCodexConfig(path) ||
+    path === capture.project.contractRegistry ||
+    path === capture.project.planTemplate ||
+    capture.contracts.some((entry) => entry.file === path) ||
+    Object.values(capture.standards ?? {}).some((entry) => entry.document === path)
+  );
+}

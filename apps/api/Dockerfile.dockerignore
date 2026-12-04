@@ -2,6 +2,12 @@
 !package.json
 !package-lock.json
 !tsconfig.json
+!.github/
+!.github/ISSUE_TEMPLATE/
+!.github/collaboration/
+!.github/ISSUE_TEMPLATE/work-item.md
+!.github/collaboration/*.md
+!.github/pull_request_template.md
 !apps/
 !apps/**
 !packages/

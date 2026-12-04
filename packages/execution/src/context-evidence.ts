@@ -38,3 +38,50 @@ export function registeredContextEvidence(
   const prior = task.evidence.findLast((path) => path.endsWith(`-${name}`) && existsSync(path));
   return prior ?? task.store(name, JSON.stringify(document, null, 2));
 }
+
+/** Keep the current decision inline and move complete prior replies into scoped artifacts. */
+export function compactedActivityContext(task: EvidenceTask, assignment: unknown) {
+  const fields = record(assignment);
+  if (!fields) return assignment;
+  const { clarifications, supplierAnswers, localRepair } = fields;
+  const prior = Array.isArray(clarifications) && clarifications.length > 1;
+  const suppliers = Array.isArray(supplierAnswers) && supplierAnswers.length;
+  const repair = record(localRepair);
+  const original = repair?.originatingFinding;
+  if (!prior && !suppliers && !original) return assignment;
+  return {
+    ...fields,
+    ...(prior && {
+      clarifications: clarifications.slice(-1),
+      earlierClarifications: readableContext(
+        task,
+        'earlier-clarifications',
+        clarifications.slice(0, -1),
+      ),
+    }),
+    ...(suppliers && {
+      supplierAnswers: readableContext(task, 'supplier-answers', supplierAnswers),
+    }),
+    ...(original !== undefined && {
+      localRepair: {
+        ...repair,
+        originatingFinding: readableContext(task, 'originating-repair', original),
+      },
+    }),
+  };
+}
+
+/** Recognize object-shaped assignments without changing other caller inputs. */
+function record(value: unknown) {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+/** Expose the full original through the same authorized read-file path as other evidence. */
+function readableContext(task: EvidenceTask, kind: string, value: unknown) {
+  return {
+    evidence: registeredContextEvidence(task, kind, value),
+    instructions: 'Read the complete retained record using the mapped read-file operation.',
+  };
+}

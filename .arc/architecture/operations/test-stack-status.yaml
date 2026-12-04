@@ -1,0 +1,9 @@
+id: test-stack-status
+purpose: Inspect the running services and their health in this task.
+kind: command
+tool: check
+category: integration-test
+command: arc-test-stack
+network: false
+testStack:
+  action: status

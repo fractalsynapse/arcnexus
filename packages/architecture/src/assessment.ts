@@ -133,6 +133,7 @@ export class ArchitectureAssessment {
     feedback?: string,
   ): Promise<ArchitectureRecord | Exclude<ArchitectureDecision, { kind: 'approved' }>> {
     if (!this.task.worktree) this.task.planningWorkspace(this.signal);
+    await requireActivityVerification(this.task, this.selection, this.signal, 'preflight');
     const findings = architectureFindings(this.task);
     const seen = new Set<string>();
     let diagnostic: string | undefined;

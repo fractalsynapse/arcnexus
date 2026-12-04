@@ -18,7 +18,7 @@ import { citedAssemblyChecks, correctionFinding, escalationDecision } from './co
 import type { CheckResult } from './check.js';
 import type { ContextRefresh } from './activation.js';
 import { archiveResearch, pendingResearch } from './research-archive.js';
-import { materializeEdits } from './formatter.js';
+import { formatterAvailable, materializeEdits } from './formatter.js';
 import { CheckedEditOwnershipRefusal, StaleCheckedEdit } from './edits.js';
 import { InvalidCodexResponse } from './codex.js';
 import {
@@ -363,7 +363,7 @@ async function stewardAssignment(
     repairTargets: localRepairTargets(task.capture, milestone, from - 1),
     approvedAssignment: approvedAssignment(task, milestone),
     ...retainedSupplierRepair(task, milestone, scope.activity),
-    ...responseShape(scope.activity !== 'review' && Boolean(task.formatPreview)),
+    ...responseShape(scope.activity !== 'review' && formatterAvailable(task)),
     ...suppliers,
     ...stewardProgress(history, milestone),
     retainedTesting: retainedTesting(task, scope),

@@ -310,3 +310,24 @@ and reports have no application-imposed character or item caps. Preserve complet
 questions, decisions, findings, references and archived metadata. Invalid structure
 returns to the caller for correction without losing acknowledged work. Retained
 requests rejected only by removed limits resume normally (#658, #659).
+
+## Compose test operations
+
+A project can map its test runner to the existing check tool. Declare a
+`testStack` action of `exec` and a `serviceParameter` naming a captured
+string parameter. Bind that parameter to a Compose service for the
+activities that need the stack. An empty service value keeps an ordinary
+command in the Host check overlay. The `up`, `status`, `logs` and `down`
+actions let an activity start or refresh its stack, inspect running services,
+collect logs, and reset it. Bind a `restart` action to the captured
+service parameter to restart one service and wait for readiness. Grant the corresponding operation IDs explicitly
+on each activity. Probe commands are ordinary captured `exec` operations with
+fixed executable and arguments.
+
+The provider observes the same task and its checked candidate. The provider resolves changed image builds before Compose
+reconciles running services for an `exec` or `restart`. Checks record the candidate
+snapshot, approved image identities, actual command exit, and retained
+transcript. Stack results are fresh observations because service state can
+change independently of source. A provider, readiness, or command-launch
+failure produces no behavioral exit. An activity cannot supply its own
+shell program or another receipt's stack ID.

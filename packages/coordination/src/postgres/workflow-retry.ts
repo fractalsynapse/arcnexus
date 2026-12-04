@@ -1,5 +1,6 @@
 import type { Client } from 'pg';
 import type { ArchitectureContinuation } from '../architecture-continuation.js';
+import { hostedWriterExited } from './reconcile.js';
 import { readImportedTimeline } from './read-timeline.js';
 import {
   pendingStagingRetry,
@@ -29,6 +30,9 @@ const retryOutcome = `(outcome->>'kind'='failed' OR
   (outcome->>'kind'='round' AND outcome->>'completed'='false'
     AND outcome->'goals'->-1->'outcome'->>'kind'='failed'))`;
 
+const architectureRetryOutcome = `(${retryOutcome} OR
+  (request->>'command'='architecture_update' AND outcome->>'kind'='invalid'))`;
+
 /** Verify the selected receipt has an owned checkpoint that its current Host can restore. */
 export async function readRetryCheckpoint(
   database: Client,
@@ -38,21 +42,22 @@ export async function readRetryCheckpoint(
   if (receipt.state !== 'finished' || receipt.gate) return;
   if (receipt.reconcilable) return { kind: 'staging', receipt };
   if (!receipt.execution) return;
-  const result = await database.query<{ command: string }>(
-    `SELECT request->>'command' AS command FROM ${workflowRequestStore}
-     WHERE ${selectable} AND ${newestExecution} AND ${retryOutcome}`,
+  const result = await database.query<{ command: string; outcomeKind: string }>(
+    `SELECT request->>'command' AS command, outcome->>'kind' AS "outcomeKind"
+       FROM ${workflowRequestStore}
+     WHERE ${selectable} AND ${newestExecution} AND ${architectureRetryOutcome}`,
     selection(caller, receipt),
   );
-  const command = result.rows[0]?.command;
-  if (!command) return;
-  if (command === 'architecture_update') {
+  const selected = result.rows[0];
+  if (!selected?.command) return;
+  if (selected.command === 'architecture_update') {
     const { continuation, delivery } = await architecturePosition(
       database,
       caller.remote,
       receipt.execution,
     );
     if (continuation) return { kind: 'architecture', receipt, continuation };
-    if (delivery) return;
+    if (delivery || selected.outcomeKind === 'invalid') return;
   }
   if (await retainedCheckpoint(database, caller, receipt)) return { kind: 'activity', receipt };
 }
@@ -65,8 +70,9 @@ export async function queueRetry(
 ) {
   const continuation =
     checkpoint.kind === 'architecture' ? JSON.stringify(checkpoint.continuation) : null;
+  const outcome = checkpoint.kind === 'architecture' ? architectureRetryOutcome : retryOutcome;
   const gate =
-    checkpoint.kind === 'staging' ? pendingStagingRetry : newestExecution + ' AND ' + retryOutcome;
+    checkpoint.kind === 'staging' ? pendingStagingRetry : newestExecution + ' AND ' + outcome;
   const retained = checkpoint.kind === 'staging' ? reconcileRetained : 'continuation';
   const { rows } = await database.query<WorkflowReceipt>(
     `UPDATE ${workflowRequestStore}
@@ -135,22 +141,21 @@ function approvedArchitecture(events: readonly { observation: unknown; run: numb
     const event = observation as {
       architectureDecision?: typeof decision;
       architectureDelivery?: string;
-      outcome?: { kind?: string };
+      outcome?: { kind?: string; reason?: string };
     } | null;
     if (event?.architectureDecision) {
       decision = event.architectureDecision;
       if (decision.action !== 'approve' || decision.id !== delivery?.proposal) delivery = undefined;
     }
-    if (
-      event?.architectureDelivery &&
-      decision?.action === 'approve' &&
-      decision.id === event.architectureDelivery &&
-      decision.baseline
-    )
-      delivery = { proposal: decision.id, baseline: decision.baseline };
+    const proposal = event?.architectureDelivery;
+    if (proposal && decision?.action === 'approve' && decision.id === proposal && decision.baseline)
+      delivery = { proposal, baseline: decision.baseline };
     const kind = event?.outcome?.kind;
-    if (kind === 'failed') afterRun = run;
-    else if (kind && kind !== 'blocked') {
+    // A failed preflight on a later admission has no newer delivery checkpoint.
+    const preservesCheckpoint = kind === 'invalid' && delivery && afterRun !== undefined;
+    const workerExited = kind === 'cancelled' && event?.outcome?.reason === hostedWriterExited;
+    if (kind === 'failed' || workerExited) afterRun = run;
+    else if (kind && kind !== 'blocked' && !preservesCheckpoint) {
       delivery = undefined;
       afterRun = undefined;
     }

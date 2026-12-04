@@ -1,0 +1,6 @@
+FROM arc-test-tools
+COPY --chown=node:node package.json package-lock.json ./
+RUN --mount=from=arc-npm-inputs,target=/arc/npm-inputs \
+    set -- /arc/npm-inputs/*.tgz; \
+    if [ -f "$1" ]; then npm cache add --offline --ignore-scripts "$@"; fi \
+    && npm ci --offline --ignore-scripts --include=dev --no-audit --no-fund
