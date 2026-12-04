@@ -173,3 +173,32 @@ test('failed launch or uncertain commit requires reconciliation before another a
   });
   handoff.close();
 });
+
+test('public snapshots cannot hide changed occupancy or replay a consumed capability', async () => {
+  const fixture = new CapacityFixture();
+  const handoff = await fixture.open();
+  await handoff.decide(identity, async (scope) => {
+    fixture.occupants = [{ id: 'new-worker', identity }];
+    scope.observation.occupants = structuredClone(fixture.occupants);
+    await assert.rejects(scope.commit(async () => assert.fail('mutated snapshot authorized')));
+  });
+  await handoff.decide(identity, async (scope) => {
+    await scope.commit(async () => 'committed');
+    await assert.rejects(scope.commit(async () => assert.fail('decision replayed')));
+  });
+  handoff.close();
+});
+
+test('signal-aware durable consumer rolls back on disconnect before authorization', async () => {
+  const fixture = new CapacityFixture();
+  const handoff = await fixture.open();
+  let committed = false;
+  await assert.rejects(handoff.decide(identity, async (scope) => scope.commit(async () => {
+    await Promise.resolve();
+    fixture.connection.abort();
+    scope.signal.throwIfAborted();
+    committed = true;
+  })));
+  assert.equal(committed, false);
+  handoff.close();
+});
