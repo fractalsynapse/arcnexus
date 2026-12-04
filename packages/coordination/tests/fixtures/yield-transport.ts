@@ -14,6 +14,7 @@ export interface YieldTransport {
 /** Decorates the real peer without replacing SQL execution or exit observation. */
 export class YieldTransportControl {
   private peer?: YieldTransport;
+  private readonly peers: YieldTransport[] = [];
   private mode?: 'delivered' | 'withheld';
   private reached!: () => void;
   readonly intercepted = new Promise<void>((resolve) => { this.reached = resolve; });
@@ -22,7 +23,7 @@ export class YieldTransportControl {
 
   /** Capture each actual transport; round setup may create additional sessions. */
   readonly decorate = (peer: YieldTransport): YieldTransport => {
-    this.peer = peer;
+    this.peers.push(peer);
     return {
       signal: peer.signal,
       exited: peer.exited,
@@ -36,6 +37,7 @@ export class YieldTransportControl {
 
   /** Arm only after public admission, round capture and child completion. */
   arm(mode: 'delivered' | 'withheld') {
+    this.peer = this.peers.find((peer) => !peer.signal.aborted);
     assert(this.peer, 'Hosted composition must expose its actual FIFO transport decorator');
     this.mode = mode;
   }
