@@ -87,12 +87,7 @@ for (const kind of [undefined, 'goals', 'objectives'] as const) {
         const goal = 'Edit ' + target + ' sample';
         assertRefused(() => state.coordination.admit(state.project, goal, true, scope(forged)));
         assert.equal((await state.requests.read(state.caller, state.id)).execution, null);
-        const root = state.coordination.admit(
-          state.project,
-          goal,
-          true,
-          scope(saved.draft),
-        );
+        const root = state.coordination.admit(state.project, goal, true, scope(saved.draft));
         assert(root instanceof Journal);
         t.after(() => root.close());
         assert.equal((await state.requests.read(state.caller, state.id)).execution, root.taskID);
