@@ -36,17 +36,18 @@ its GitHub credentials on its own side of that connection.
 
 ### Trusted compatible-capacity handoff
 
-**Implementation intent for #809; the public handoff is not yet available.**
+**Public supplier boundary for #809; production composition remains downstream.**
 This reference is for Coordination's claim and safe-boundary yield consumers
 and the trusted Launcher, Platform and Host compositions that connect them.
-It records the intended producer boundary before testing and implementation.
+It records the producer boundary and the trusted consumer obligations.
 The [retained research](../../.arc/research/coordination/bd36c72075e799182194f93efe9201a5a3b7a031bb59211bff355e8fb184c7b4.md)
 identifies the missing runtime observation separately from the completed
 configuration-admission and Workflow declaration suppliers. Reuse those
 suppliers unchanged.
 
-Today, the [public Launcher entry](src/index.ts) exports `startHost` and
-`HostAssignment`, but no live compatibility/occupancy handoff.
+The [public Launcher entry](src/index.ts) exports `capacity`, `CapacityHandoff`,
+`CapacityComposition`, `CapacityDecision`, `CapacityObservation` and
+`CapacityOccupant`. The installed Cordis service exposes `context.launcher.capacity`.
 [Platform admission](../../packages/platform/src/admission.ts) binds the
 operator, provider, project, canonical remote, receipt, admitted revision and
 runtime `{ image, base }`. Its validation does not reserve a worker or inspect
@@ -150,8 +151,48 @@ Canonical #809 Platform, Host, Launcher, Coordination and Workflow assignments
 retain production composition and assembled proof. The later supplier answer
 must name the actual exported types/service methods, trusted collaborators,
 validity and refusal lifecycle, candidate identity and applicable check receipts.
-This documentation records intent only; it claims no behavioral pass, deployment
-or completed production yield.
+#### Implemented consumer lifecycle
+
+Call `context.launcher.capacity(options)` once per authenticated connection.
+`CapacityComposition.identity` comes from authentication; `admission` calls
+Platform's exact `validateAdmission` boundary and `assignment` resolves the trusted
+local `HostAssignment`. Both receive defensive copies of the pinned target.
+The mandatory `runtime.dispatch` is the existing provider dispatch used by
+ReceiptHosts, not a separate mutex. `runtime.inspect` reconciles that pool and
+returns actual compatibility, availability and attributable occupants. These
+collaborators are privileged composition, never command arguments or trust labels.
+Existing admission and Workflow declaration suppliers are unchanged.
+
+`decide(target, consumer)` holds dispatch through the entire awaited consumer.
+It rejects mismatched authenticated or assignment identities before calling the
+consumer. Revoked admission, incompatible runtime or no attributable usable
+capacity produces `unavailable` with a reason. Operational errors propagate.
+`occupied` requires an occupant with the complete exact target identity.
+Snapshots contain no credential or local path.
+
+Within the consumer, use `scope.commit(effect)` once. It re-resolves admission,
+assignment, runtime and occupancy and compares them with a private baseline.
+Changed evidence, unavailable capacity, disconnect, close, replay and expired
+scope refuse before entering the effect. Mutation of the public observation
+does not change that baseline. Competing consumers share provider serialization.
+The effect must finish reconciliation or retain uncertain effects before it
+returns; failed effects propagate and the next decision inspects runtime again.
+
+The composition's `signal` must abort on external invalidation, including
+disconnect, revocation and assignment/runtime replacement that can occur outside
+dispatch. The durable consumer must observe `scope.signal` and fence or roll back
+its transaction if invalidated before durable authorization. Dispatch excludes
+cooperating pool changes, not arbitrary Docker changes or database revocation.
+The handoff cannot cancel arbitrary JavaScript or roll back an already committed
+transaction: a committed outcome remains durable and must be reconciled before
+release or retry. Do not compose an uninterruptible transaction that ignores
+this signal. After invalidation, create a fresh connection handoff and obtain new
+evidence. `close()` invalidates pending capabilities without stopping workers.
+
+The regression fixture now imports the canonical public types and installs the
+real Cordis plugin. Its claim and Workflow-shaped yield consumers are controlled
+protocol evidence. Native enforcement, real PostgreSQL transactions and the
+canonical production compositions remain separate assembled obligations.
 
 ### Managed App Server workers
 
