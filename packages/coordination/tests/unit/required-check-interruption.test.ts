@@ -6,7 +6,12 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { Client } from 'pg';
 import { WorkflowRequests } from '../../src/index.js';
-import { RequiredCheckFixture, requiredChecks, type CheckAssignment, type CheckResult } from '../fixtures/required-check.js';
+import {
+  RequiredCheckFixture,
+  requiredChecks,
+  type CheckAssignment,
+  type CheckResult,
+} from '../fixtures/required-check.js';
 
 export const suite = { owner: 'coordination', level: 'unit', tags: ['postgresql'] } as const;
 
@@ -20,7 +25,12 @@ test('CO-31 killed worker preserves the original receipt and exclusive parent re
   await fixture.open();
   const owner = { remote: fixture.project, worker: randomUUID(), request: randomUUID() };
   const request = { command: 'task_run' };
-  await fixture.requests.submit(fixture.caller, owner.request, request, 'required-check-test-candidate');
+  await fixture.requests.submit(
+    fixture.caller,
+    owner.request,
+    request,
+    'required-check-test-candidate',
+  );
   requiredChecks(fixture.requests);
   const snapshot = await interrupt(url, owner);
   const receipt = await fixture.requests.read(fixture.caller, owner.request);
@@ -31,7 +41,10 @@ test('CO-31 killed worker preserves the original receipt and exclusive parent re
   assert.deepEqual((await fixture.requests.read(fixture.caller, owner.request)).request, request);
   await reserved(fixture);
   const replacement = { ...owner, worker: randomUUID() };
-  assert.equal((await fixture.requests.claim({ ...replacement, revision: receipt.revision }))?.id, owner.request);
+  assert.equal(
+    (await fixture.requests.claim({ ...replacement, revision: receipt.revision }))?.id,
+    owner.request,
+  );
   const journal = fixture.journal(replacement, 'Exclusive required-check parent');
   assert.equal(journal.taskID, snapshot.execution);
   assert.equal(journal.retained?.run, snapshot.run);
@@ -39,14 +52,19 @@ test('CO-31 killed worker preserves the original receipt and exclusive parent re
 });
 
 /** Kill only the child we launched, after its actual committed contribution and pending assignment. */
-async function interrupt(url: string, owner: { remote: string; worker: string; request: string }): Promise<Snapshot> {
+async function interrupt(
+  url: string,
+  owner: { remote: string; worker: string; request: string },
+): Promise<Snapshot> {
   const path = fileURLToPath(new URL('../fixtures/required-check-worker.js', import.meta.url));
   const child = fork(path, [url, owner.remote, owner.worker, owner.request]);
   try {
     const snapshot = await new Promise<Snapshot>((resolve, reject) => {
       child.once('message', (message) => resolve(message as Snapshot));
       child.once('error', reject);
-      child.once('exit', (code, signal) => reject(new Error('Worker exited before crash window: ' + code + '/' + signal)));
+      child.once('exit', (code, signal) =>
+        reject(new Error('Worker exited before crash window: ' + code + '/' + signal)),
+      );
     });
     const exited = once(child, 'exit');
     assert.equal(child.kill('SIGKILL'), true);
@@ -60,10 +78,16 @@ async function interrupt(url: string, owner: { remote: string; worker: string; r
 /** Admission remains unavailable even after child completion and Host claim recovery. */
 async function reserved(fixture: RequiredCheckFixture) {
   assert.equal(await fixture.requests.acceptsIndependentTask(fixture.caller), false);
-  await assert.rejects(() => fixture.requests.submit(
-    fixture.caller, randomUUID(), { command: 'task_run', goal: 'Unrelated competitor' },
-    'required-check-test-candidate',
-  ), /unavailable|busy/);
+  await assert.rejects(
+    () =>
+      fixture.requests.submit(
+        fixture.caller,
+        randomUUID(),
+        { command: 'task_run', goal: 'Unrelated competitor' },
+        'required-check-test-candidate',
+      ),
+    /unavailable|busy/,
+  );
 }
 
 /** Reopen through an independent connection and fence departed completion without losing evidence. */
@@ -83,9 +107,13 @@ async function recover(
     assert.equal(receipt.state, 'queued');
     assert.equal(receipt.execution, snapshot.execution);
     assert.equal(receipt.outcome, null);
-    await assert.rejects(() => api.completeRequiredCheck(owner, {
-      assignment: snapshot.pending, outcome: { kind: 'passed', exit: 0 }, artifacts: [],
-    }));
+    await assert.rejects(() =>
+      api.completeRequiredCheck(owner, {
+        assignment: snapshot.pending,
+        outcome: { kind: 'passed', exit: 0 },
+        artifacts: [],
+      }),
+    );
     assert.deepEqual(await api.requiredChecks(fixture.caller, owner.request), [snapshot.result]);
   } finally {
     await database.end();
