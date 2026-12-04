@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { WorkflowRequests } from '../../src/index.js';
+import { WorkflowRequests, readImportedTimeline } from '../../src/index.js';
 import { connect, url } from '../../../../apps/db/tests/fixtures/hosted-coordination.js';
 import {
   admittedRefinement,
@@ -78,9 +78,7 @@ async function cancelBlockedYield(
   const rejected = assert.rejects(operation);
   const premature = operation.then(
     () => assert.fail('Yield settled before the confirmed lock wait'),
-    (error: unknown) => {
-      throw error;
-    },
+    (error: unknown) => Promise.reject(error),
   );
   const observation = new AbortController();
   try {
@@ -161,6 +159,8 @@ async function reconcileUncertain(
       await assertCancelledState(state, boundary);
     } else {
       assert(acknowledgment, 'A lost response must not erase a committed acknowledgment');
+      assert.equal(acknowledgment.receipt, state.id);
+      assert.deepEqual(acknowledgment.boundary, boundary);
       await verifyCommitted(state, boundary, reader, acknowledgment);
     }
   } finally {
@@ -181,7 +181,20 @@ async function verifyCommitted(
     const replacement = await reader.read(state.caller, state.id);
     assert.deepEqual(await reader.reconcileYield('operator', state.id, boundary), acknowledgment);
     assert.deepEqual(await reader.read(state.caller, state.id), replacement);
+    await assertNonterminalHistory(state);
   } finally {
     resumed.close();
+  }
+}
+
+async function assertNonterminalHistory(state: Awaited<ReturnType<typeof admittedRefinement>>) {
+  const peer = await connect();
+  try {
+    const timeline = await readImportedTimeline(peer, state.project, state.root.taskID);
+    assert(!timeline.events.some((event) => event.taskID === state.root.taskID &&
+      event.observation && typeof event.observation === 'object' &&
+      'outcome' in event.observation), 'Yield must not finish the invocation');
+  } finally {
+    await peer.end();
   }
 }
