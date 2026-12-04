@@ -11,6 +11,7 @@ import {
   Journal,
   WorkflowRequests,
   hostedProjectCoordination,
+  requiredCheckMigration,
 } from '../../src/index.js';
 
 export type {
@@ -59,6 +60,7 @@ export class RequiredCheckFixture {
     const context = new Context();
     await context.use(databaseSetupPlugin(this.database));
     await context.databaseSetup.migrate();
+    await this.database.query(requiredCheckMigration.sql);
     const seed = new Coordination(this.directory).admit(
       this.project,
       'Seed required-check project',
