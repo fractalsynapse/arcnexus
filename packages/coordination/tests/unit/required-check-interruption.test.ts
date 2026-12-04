@@ -40,14 +40,7 @@ test('CO-31 killed worker preserves the original receipt and exclusive parent re
   await recover(fixture, owner, snapshot);
   assert.deepEqual((await fixture.requests.read(fixture.caller, owner.request)).request, request);
   await reserved(fixture);
-  const replacement = { ...owner, worker: randomUUID() };
-  assert.equal(
-    (await fixture.requests.claim({ ...replacement, revision: receipt.revision }))?.id,
-    owner.request,
-  );
-  const journal = fixture.journal(replacement, 'Exclusive required-check parent');
-  assert.equal(journal.taskID, snapshot.execution);
-  assert.equal(journal.retained?.run, snapshot.run);
+  await fixture.reclaim(owner, { ...snapshot, goal: 'Exclusive required-check parent' });
   await reserved(fixture);
 });
 
