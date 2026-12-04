@@ -54,7 +54,10 @@ async function admit(database: Client, directory: string) {
   const request = { command: 'task_run', goal: 'Required-check persistence regression' };
   const revision = 'required-check-test-candidate';
   await requests.submit(caller, id, request, revision);
-  assert.equal((await requests.claim({ remote: project, request: id, worker: id, revision }))?.id, id);
+  assert.equal(
+    (await requests.claim({ remote: project, request: id, worker: id, revision }))?.id,
+    id,
+  );
   const receipt = await requests.read(caller, id);
   assert.equal(receipt.id, id);
   assert.deepEqual(receipt.request, request);
