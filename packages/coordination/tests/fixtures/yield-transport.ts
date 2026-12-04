@@ -44,6 +44,12 @@ export class YieldTransportControl {
     this.mode = mode;
   }
 
+  /** Require the requested delivery window without permitting later forwarding. */
+  assertDelivery(mode: 'delivered' | 'withheld') {
+    assert.equal(this.requested, 1);
+    assert.equal(this.delivered, mode === 'delivered' ? 1 : 0);
+  }
+
   /** Observe actual local child exit independently from PostgreSQL settlement. */
   async exited() {
     assert(this.peer, 'The owned peer must have been captured');
