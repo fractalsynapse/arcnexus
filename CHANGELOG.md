@@ -201,6 +201,8 @@
 
 ### Fixed
 
+- Keep an approved Architect delivery retryable when a later staging verification fails before delivery resumes (#836).
+
 - Preserve pending checkpoints when hosted recovery is interrupted after confirming part of the saved work (#833).
 
 - Keep complete hosted collaboration decisions available through scoped evidence references when activities resume (#822).
