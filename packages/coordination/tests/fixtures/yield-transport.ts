@@ -17,7 +17,9 @@ export class YieldTransportControl {
   private readonly peers: YieldTransport[] = [];
   private mode?: 'delivered' | 'withheld' | 'observe';
   private reached!: () => void;
-  readonly intercepted = new Promise<void>((resolve) => { this.reached = resolve; });
+  readonly intercepted = new Promise<void>((resolve) => {
+    this.reached = resolve;
+  });
   requested = 0;
   delivered = 0;
 
@@ -50,8 +52,18 @@ export class YieldTransportControl {
 
   /** Count separate COMMIT requests and suppress only the selected commit window. */
   private async transmit(peer: YieldTransport, request: any, signal: AbortSignal) {
-    if ((!this.mode || this.mode === 'observe') && request.kind === 'query' && request.sql.trim().toUpperCase() === 'COMMIT') this.requested++;
-    if (!this.mode || this.mode === 'observe' || request.kind !== 'query' || request.sql.trim().toUpperCase() !== 'COMMIT')
+    if (
+      (!this.mode || this.mode === 'observe') &&
+      request.kind === 'query' &&
+      request.sql.trim().toUpperCase() === 'COMMIT'
+    )
+      this.requested++;
+    if (
+      !this.mode ||
+      this.mode === 'observe' ||
+      request.kind !== 'query' ||
+      request.sql.trim().toUpperCase() !== 'COMMIT'
+    )
       return peer.requestAsync(request, signal);
     this.requested++;
     if (this.mode === 'delivered') {
@@ -67,5 +79,7 @@ export class YieldTransportControl {
 /** Settle from invalidation without forwarding a withheld request or inventing a reply. */
 async function aborted(signal: AbortSignal) {
   if (signal.aborted) return;
-  await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }));
+  await new Promise<void>((resolve) =>
+    signal.addEventListener('abort', () => resolve(), { once: true }),
+  );
 }
