@@ -28,7 +28,10 @@ export class PostgresqlProvider {
   async controls() {
     await sql(this.url, 'arc_execution_control');
     await sql(this.neighbor, 'arc_execution_neighbor');
-    await sql({ host: this.socket, user: 'postgres', database: 'arc_execution_fixture' }, 'arc_execution_fixture');
+    await sql(
+      { host: this.socket, user: 'postgres', database: 'arc_execution_fixture' },
+      'arc_execution_fixture',
+    );
   }
 
   /** Request exact-owner disposal using the external controller, never Docker in a check. */
@@ -59,7 +62,12 @@ export class PostgresqlProvider {
   /** Verify socket removal and both independent surviving positive controls. */
   async stopped() {
     assert.equal(existsSync(join(this.socket, '.s.PGSQL.5432')), false);
-    await assert.rejects(sql({ host: this.socket, user: 'postgres', database: 'arc_execution_fixture' }, 'arc_execution_fixture'));
+    await assert.rejects(
+      sql(
+        { host: this.socket, user: 'postgres', database: 'arc_execution_fixture' },
+        'arc_execution_fixture',
+      ),
+    );
     await sql(this.url, 'arc_execution_control');
     await sql(this.neighbor, 'arc_execution_neighbor');
   }
@@ -73,11 +81,18 @@ function required(name: string) {
 }
 
 /** Assert database identity and Unix transport with a real client. */
-async function sql(connection: string | { host: string; user: string; database: string }, name: string) {
-  const client = new Client(typeof connection === 'string' ? { connectionString: connection } : connection);
+async function sql(
+  connection: string | { host: string; user: string; database: string },
+  name: string,
+) {
+  const client = new Client(
+    typeof connection === 'string' ? { connectionString: connection } : connection,
+  );
   await client.connect();
   try {
-    const result = await client.query('select current_database() as database, inet_client_addr() is null as unix');
+    const result = await client.query(
+      'select current_database() as database, inet_client_addr() is null as unix',
+    );
     assert.deepEqual(result.rows, [{ database: name, unix: true }]);
   } finally {
     await client.end();
