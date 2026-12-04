@@ -155,8 +155,18 @@ async function inspectQueued(
     ]);
     if (kind === 'yield') assert.throws(() => state.root.assertWriter());
     await probeLocks(state, focus);
-    if (cancel) await state.requests.cancel(state.caller, focus);
+    if (cancel) await cancelFocus(state, focus);
   } finally {
     queue.proceed();
+  }
+}
+
+async function cancelFocus(state: State, focus: string) {
+  const peer = await connect();
+  try {
+    const { WorkflowRequests } = await import('../../src/index.js');
+    await new WorkflowRequests(peer).cancel(state.caller, focus);
+  } finally {
+    await peer.end();
   }
 }
