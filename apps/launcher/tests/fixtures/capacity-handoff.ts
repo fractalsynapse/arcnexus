@@ -1,6 +1,10 @@
-import assert from 'node:assert/strict';
 import { Context } from 'cordis';
-import { launcherPlugin } from '../../src/index.js';
+import {
+  launcherPlugin,
+  type CapacityComposition,
+  type CapacityOccupant,
+} from '../../src/index.js';
+export type { CapacityDecision as Decision } from '../../src/index.js';
 import type { AssignmentAdmission } from '../../../../packages/platform/src/index.js';
 import { assignment } from './host-assignment.js';
 
@@ -37,45 +41,6 @@ export const boundary: import('../../../../packages/workflow/src/index.js').Refi
     reconciliation: ['child-effects-reconciled'],
   };
 
-export interface Occupant {
-  id: string;
-  identity: AssignmentAdmission;
-}
-
-export interface Observation {
-  identity: AssignmentAdmission;
-  state: 'unavailable' | 'available' | 'occupied';
-  reason?: string;
-  occupants: Occupant[];
-}
-
-export interface Decision {
-  observation: Observation;
-  signal: AbortSignal;
-  commit<T>(effect: () => Promise<T>): Promise<T>;
-}
-
-export interface Handoff {
-  decide<T>(target: AssignmentAdmission, consumer: (scope: Decision) => Promise<T>): Promise<T>;
-  close(): void;
-}
-
-/** Proposed public factory shape pending production exports. */
-interface Composition {
-  identity: { operator: string; provider: string };
-  signal: AbortSignal;
-  admission(target: AssignmentAdmission): Promise<boolean>;
-  assignment(target: AssignmentAdmission): Promise<typeof assignment | undefined>;
-  runtime: {
-    dispatch<T>(effect: () => Promise<T>): Promise<T>;
-    inspect(target: AssignmentAdmission): Promise<{
-      compatible: boolean;
-      available: boolean;
-      occupants: Occupant[];
-    }>;
-  };
-}
-
 /** Control authorities and runtime without implementing the tested handoff. */
 export class CapacityFixture {
   readonly connection = new AbortController();
@@ -83,22 +48,19 @@ export class CapacityFixture {
   configured = structuredClone(assignment);
   compatible = true;
   available = true;
-  occupants: Occupant[] = [];
+  occupants: CapacityOccupant[] = [];
   serial = Promise.resolve();
   readonly events: string[] = [];
 
-  /** Install the real public plugin before obtaining its proposed factory. */
+  /** Exercise the installed public service using its canonical exported types. */
   async open() {
     const context = new Context();
     await context.use(launcherPlugin);
-    const factory: unknown = Reflect.get(context.launcher, 'capacity');
-    assert.equal(typeof factory, 'function', 'Launcher must expose the trusted capacity handoff');
-    const create = factory as (options: Composition) => Handoff;
-    return create(this.composition());
+    return context.launcher.capacity(this.composition());
   }
 
   /** Bind authenticated identity separately from target selection. */
-  private composition(): Composition {
+  private composition(): CapacityComposition {
     return {
       identity: { operator: identity.operator, provider: identity.provider },
       signal: this.connection.signal,
