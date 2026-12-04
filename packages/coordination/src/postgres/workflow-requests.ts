@@ -12,6 +12,8 @@ import type { ClaimedReceipt, WorkflowGate, WorkflowReceipt } from './workflow-r
 
 export type { WorkflowGate, WorkflowReceipt } from './workflow-receipt-types.js';
 
+import { RequiredCheckContributions } from './required-checks.js';
+
 const cancelledOutcome = { kind: 'cancelled', reason: 'Cancelled by operator', evidence: [] };
 
 type Caller = { remote: string; principal: string };
@@ -24,12 +26,14 @@ type Worker = {
 type RetriedReceipt = WorkflowReceipt & { continuation: ArchitectureContinuation | null };
 
 /** Persist one authorized command position and its operator answer per project. */
-export class WorkflowRequests {
+export class WorkflowRequests extends RequiredCheckContributions {
   /** Use the same Coordination database as the project writer. */
   constructor(
     private readonly database: Client,
     private readonly notifications = database,
-  ) {}
+  ) {
+    super(database);
+  }
 
   /** Subscribe to changes for one trusted project assignment. */
   watch(remote: string | readonly string[], signal: AbortSignal) {
