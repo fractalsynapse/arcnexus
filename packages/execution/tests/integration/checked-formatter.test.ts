@@ -29,7 +29,6 @@ test('checked formatting uses prepared candidate Prettier without a source insta
 
 test('format transforms preserve owner, protected path, preimage and alias refusals', async (t) => {
   const fixture = new CheckedFormatterFixture(t);
-  await fixture.prepare();
   await assert.rejects(fixture.format('foreign.ts'), /captured owners/);
   await assert.rejects(fixture.format('registry.yaml'), /Locked contract or registry/);
   await assert.rejects(fixture.format('fixture.txt', 'stale'), /Stale checked edit/);
