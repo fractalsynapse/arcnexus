@@ -330,17 +330,7 @@ async function assertCancelledState(
     assert.equal(await reader.reconcileYield('operator', state.id, boundary), undefined);
     assert.equal((await reader.read(state.caller, state.id)).state, 'running');
     const timeline = await readImportedTimeline(peer, state.project, state.root.taskID);
-    assert.deepEqual(
-      timeline.events
-        .filter((event) => event.taskID === boundary.child.identity)
-        .map((event) => event.observation),
-      [{ outcome: boundary.child.outcome }],
-    );
-    assert(
-      !timeline.events.some((event) =>
-        JSON.stringify(event.observation).includes('forbiddenReentry'),
-      ),
-    );
+    assertUnchangedHistory(timeline.events, boundary);
     const round = state.coordination.round(
       state.project,
       () => assert.fail('Cancellation must retain the captured inventory'),
@@ -368,4 +358,22 @@ async function cancelDuringReentry(
     cancel();
   }
   await rejected;
+}
+
+function assertUnchangedHistory(
+  events: Awaited<ReturnType<typeof readImportedTimeline>>['events'],
+  boundary: RefinementYieldBoundary,
+) {
+    assert.deepEqual(
+      events
+        .filter((event) => event.taskID === boundary.child.identity)
+        .map((event) => event.observation),
+      [{ outcome: boundary.child.outcome }],
+    );
+    assert(
+      !events.some((event) =>
+        JSON.stringify(event.observation).includes('forbiddenReentry'),
+      ),
+    );
+
 }
