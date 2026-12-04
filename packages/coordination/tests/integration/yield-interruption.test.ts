@@ -3,35 +3,45 @@ import test from 'node:test';
 import { WorkflowRequests } from '../../src/index.js';
 import { connect, url } from '../../../../apps/db/tests/fixtures/hosted-coordination.js';
 import {
-  admittedRefinement, retainedBoundary, assertAcknowledgment, assertReconciliation,
-  submitFocus, yieldCapacity, assertCancelledState, reclaimYield,
+  admittedRefinement,
+  retainedBoundary,
+  assertAcknowledgment,
+  assertReconciliation,
+  submitFocus,
+  yieldCapacity,
+  assertCancelledState,
+  reclaimYield,
 } from '../fixtures/hosted-yield.js';
 import { YieldTransportControl } from '../fixtures/yield-transport.js';
 
 export const suite = { owner: 'coordination', level: 'integration', tags: ['postgresql'] } as const;
 
 for (const lock of ['project', 'receipt'] as const) {
-  test('yield cancellation exits its peer during confirmed ' + lock + ' lock wait', { skip: !url }, async (t) => {
-    const control = new YieldTransportControl();
-    const state = await admittedRefinement(t, control.decorate);
-    const boundary = retainedBoundary(state.coordination, state.project, state.root, state.id);
-    assertAcknowledgment(state.root);
-    control.arm('observe');
-    const focused = await submitFocus(state.requests, state.caller, state.owner.revision);
-    const handoff = yieldCapacity(state.project, state.id, focused, state.owner.revision);
-    const blocker = await connect();
-    t.after(() => blocker.end());
-    t.after(() => handoff.pool.close());
-    await blocker.query('BEGIN');
-    try {
-      await acquireBlocker(blocker, state, lock);
-      await cancelBlockedYield(state, boundary, handoff, blocker, control);
-    } finally {
-      await blocker.query('ROLLBACK');
-    }
-    assert.equal(control.requested, 0, 'Pre-dispatch cancellation must never request COMMIT');
-    await assertCancelledState(state, boundary);
-  });
+  test(
+    'yield cancellation exits its peer during confirmed ' + lock + ' lock wait',
+    { skip: !url },
+    async (t) => {
+      const control = new YieldTransportControl();
+      const state = await admittedRefinement(t, control.decorate);
+      const boundary = retainedBoundary(state.coordination, state.project, state.root, state.id);
+      assertAcknowledgment(state.root);
+      control.arm('observe');
+      const focused = await submitFocus(state.requests, state.caller, state.owner.revision);
+      const handoff = yieldCapacity(state.project, state.id, focused, state.owner.revision);
+      const blocker = await connect();
+      t.after(() => blocker.end());
+      t.after(() => handoff.pool.close());
+      await blocker.query('BEGIN');
+      try {
+        await acquireBlocker(blocker, state, lock);
+        await cancelBlockedYield(state, boundary, handoff, blocker, control);
+      } finally {
+        await blocker.query('ROLLBACK');
+      }
+      assert.equal(control.requested, 0, 'Pre-dispatch cancellation must never request COMMIT');
+      await assertCancelledState(state, boundary);
+    },
+  );
 }
 
 async function acquireBlocker(
@@ -40,9 +50,15 @@ async function acquireBlocker(
   lock: 'project' | 'receipt',
 ) {
   if (lock === 'project')
-    await blocker.query("SELECT pg_advisory_xact_lock(hashtextextended('arcnexus/host/' || $1, 0))", [state.project]);
+    await blocker.query(
+      "SELECT pg_advisory_xact_lock(hashtextextended('arcnexus/host/' || $1, 0))",
+      [state.project],
+    );
   else
-    await blocker.query('SELECT id FROM arcnexus_coordination.workflow_requests WHERE project=$1 AND id=$2 FOR UPDATE', [state.project, state.id]);
+    await blocker.query(
+      'SELECT id FROM arcnexus_coordination.workflow_requests WHERE project=$1 AND id=$2 FOR UPDATE',
+      [state.project, state.id],
+    );
 }
 
 async function cancelBlockedYield(
@@ -53,12 +69,17 @@ async function cancelBlockedYield(
   control: YieldTransportControl,
 ) {
   assertAcknowledgment(state.root);
-  const operation = handoff.pool.decide(handoff.focused,
-    (decision) => state.root.acknowledgeYield(boundary, decision), handoff.yielding);
+  const operation = handoff.pool.decide(
+    handoff.focused,
+    (decision) => state.root.acknowledgeYield(boundary, decision),
+    handoff.yielding,
+  );
   const rejected = assert.rejects(operation);
   const premature = operation.then(
     () => assert.fail('Yield settled before the confirmed lock wait'),
-    (error: unknown) => { throw error; },
+    (error: unknown) => {
+      throw error;
+    },
   );
   try {
     await Promise.race([waitForLock(blocker, state.application), premature]);
@@ -84,28 +105,42 @@ async function waitForLock(observer: Awaited<ReturnType<typeof connect>>, applic
 }
 
 for (const mode of ['delivered', 'withheld'] as const) {
-  test('uncertain COMMIT reconciles after ' + mode + ' transport delivery', { skip: !url }, async (t) => {
-    const control = new YieldTransportControl();
-    const state = await admittedRefinement(t, control.decorate);
-    const boundary = retainedBoundary(state.coordination, state.project, state.root, state.id);
-    assertAcknowledgment(state.root);
-    control.arm(mode);
-    const focused = await submitFocus(state.requests, state.caller, state.owner.revision);
-    const handoff = yieldCapacity(state.project, state.id, focused, state.owner.revision);
-    t.after(() => handoff.pool.close());
-    const operation = handoff.pool.decide(handoff.focused,
-      (decision) => state.root.acknowledgeYield(boundary, decision), handoff.yielding);
-    const rejected = assert.rejects(operation);
-    await Promise.race([control.intercepted, operation.then(() => assert.fail('COMMIT reply escaped interception'))]);
-    handoff.pool.close();
-    await rejected;
-    await control.exited();
-    assert.equal(control.requested, 1);
-    assert.equal(control.delivered, mode === 'delivered' ? 1 : 0);
-    await state.requests.cancel(state.caller, focused);
-    await reconcileUncertain(state, boundary, mode);
-    assert.equal(control.delivered, mode === 'delivered' ? 1 : 0, 'Withheld COMMIT can never be forwarded later');
-  });
+  test(
+    'uncertain COMMIT reconciles after ' + mode + ' transport delivery',
+    { skip: !url },
+    async (t) => {
+      const control = new YieldTransportControl();
+      const state = await admittedRefinement(t, control.decorate);
+      const boundary = retainedBoundary(state.coordination, state.project, state.root, state.id);
+      assertAcknowledgment(state.root);
+      control.arm(mode);
+      const focused = await submitFocus(state.requests, state.caller, state.owner.revision);
+      const handoff = yieldCapacity(state.project, state.id, focused, state.owner.revision);
+      t.after(() => handoff.pool.close());
+      const operation = handoff.pool.decide(
+        handoff.focused,
+        (decision) => state.root.acknowledgeYield(boundary, decision),
+        handoff.yielding,
+      );
+      const rejected = assert.rejects(operation);
+      await Promise.race([
+        control.intercepted,
+        operation.then(() => assert.fail('COMMIT reply escaped interception')),
+      ]);
+      handoff.pool.close();
+      await rejected;
+      await control.exited();
+      assert.equal(control.requested, 1);
+      assert.equal(control.delivered, mode === 'delivered' ? 1 : 0);
+      await state.requests.cancel(state.caller, focused);
+      await reconcileUncertain(state, boundary, mode);
+      assert.equal(
+        control.delivered,
+        mode === 'delivered' ? 1 : 0,
+        'Withheld COMMIT can never be forwarded later',
+      );
+    },
+  );
 }
 
 async function reconcileUncertain(
