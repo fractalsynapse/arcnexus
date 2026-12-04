@@ -84,3 +84,31 @@ test(
     );
   },
 );
+
+test(
+  'dependency preparation errors preserve source and retain the actual npm diagnostic',
+  { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' },
+  async (t) => {
+    const fixture = new CheckedFormatterFixture(t);
+    writeFileSync(join(fixture.task.worktree!, 'package-lock.json'), '{invalid');
+    await assert.rejects(fixture.format(), /Formatter dependency preparation exited 1; evidence:/);
+    assert.equal(fixture.sourceText(), fixture.original);
+    const preparations = fixture.task
+      .observations<{
+        dependencyPreparation?: { status: number; log: string; command: string };
+      }>()
+      .flatMap((event) => (event.dependencyPreparation ? [event.dependencyPreparation] : []));
+    assert.equal(preparations.length, 1);
+    const [failure] = preparations;
+    assert.equal(failure!.status, 1);
+    assert.equal(failure!.command, '/usr/bin/npm');
+    assert(fixture.task.evidence.includes(failure!.log));
+    const diagnostic = readFileSync(failure!.log, 'utf8');
+    assert.match(diagnostic, /npm (?:error|ERR!) code EUSAGE/);
+    assert.match(diagnostic, /npm ci can only install/);
+    assert(
+      !fixture.task.observations<{ editReceipt?: unknown }>().some((event) => event.editReceipt),
+    );
+    t.diagnostic(JSON.stringify({ preparation: failure, diagnostic }));
+  },
+);
