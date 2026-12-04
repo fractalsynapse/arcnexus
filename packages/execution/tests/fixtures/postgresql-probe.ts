@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { Client } from 'pg';
+import { MessageChannel } from 'node:worker_threads';
 
 const client = new Client({
   host: '/fixture-socket',
