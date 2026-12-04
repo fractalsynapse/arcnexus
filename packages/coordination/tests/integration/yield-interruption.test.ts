@@ -191,9 +191,16 @@ async function assertNonterminalHistory(state: Awaited<ReturnType<typeof admitte
   const peer = await connect();
   try {
     const timeline = await readImportedTimeline(peer, state.project, state.root.taskID);
-    assert(!timeline.events.some((event) => event.taskID === state.root.taskID &&
-      event.observation && typeof event.observation === 'object' &&
-      'outcome' in event.observation), 'Yield must not finish the invocation');
+    assert(
+      !timeline.events.some(
+        (event) =>
+          event.taskID === state.root.taskID &&
+          event.observation &&
+          typeof event.observation === 'object' &&
+          'outcome' in event.observation,
+      ),
+      'Yield must not finish the invocation',
+    );
   } finally {
     await peer.end();
   }
