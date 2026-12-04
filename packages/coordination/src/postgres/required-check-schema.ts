@@ -75,7 +75,7 @@ export const requiredCheckMigration = {
 
     CREATE FUNCTION arcnexus_coordination.required_check_release(
       project_key text, worker_key text, receipt_key uuid, assignment jsonb, waiting_gate jsonb
-    ) RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog AS $
+    ) RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog AS $$
     DECLARE
       retained jsonb;
       released_version bigint;
@@ -103,6 +103,6 @@ export const requiredCheckMigration = {
           jsonb_build_object('requiredCheck',retained)::text,
           to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'));
     END
-    $;
+    $$;
   `,
 };
