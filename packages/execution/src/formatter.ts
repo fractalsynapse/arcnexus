@@ -49,12 +49,7 @@ async function materialize(
   const input = checkedInput(worktree, task.capture, owner, edit);
   const updated = transform.replace ? replaceOnce(input, transform.replace, path) : input;
   if (!transform.format) return { path, expected, content: updated };
-  const dependencies = new CheckDependencies(task);
-  const failure = await dependencies.prepare(signal);
-  if (failure)
-    throw new Error(`Formatter dependency preparation exited ${failure.status}; evidence: ${failure.log}`);
-  const root = dirname(dependencies.directory);
-  if (!formatterPreview(root)) throw new Error('Installed project formatter unavailable');
+  const root = await preparedFormatter(task, signal);
   const log = task.artifact('format.log');
   const content = await formatContents(
     root,
@@ -78,4 +73,15 @@ function replaceOnce(
   if (first < 0 || first !== input.lastIndexOf(before))
     throw new Error(`Exact replacement must match once: ${path}`);
   return input.slice(0, first) + after + input.slice(first + before.length);
+}
+
+/** Prepare and validate the candidate installation before exposing it to the formatter sandbox. */
+async function preparedFormatter(task: HostTask, signal: AbortSignal) {
+  const dependencies = new CheckDependencies(task);
+  const failure = await dependencies.prepare(signal);
+  if (failure)
+    throw new Error(`Formatter dependency preparation exited ${failure.status}; evidence: ${failure.log}`);
+  const root = dirname(dependencies.directory);
+  if (!formatterPreview(root)) throw new Error('Installed project formatter unavailable');
+  return root;
 }
