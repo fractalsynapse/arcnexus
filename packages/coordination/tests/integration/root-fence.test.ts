@@ -22,8 +22,11 @@ async function claimed(t: TestContext, input: unknown) {
   const owner = { remote: state.project, worker: randomUUID(), request: id, revision: 'captured' };
   assert.equal((await requests.claim(owner))?.id, id);
   const coordination = hostedProjectCoordination({
-    project: state.project, worker: owner.worker, request: id,
-    connectionString: url!, exclusivePublication: true,
+    project: state.project,
+    worker: owner.worker,
+    request: id,
+    connectionString: url!,
+    exclusivePublication: true,
   });
   return { ...state, requests, caller, id, owner, coordination };
 }
@@ -33,55 +36,99 @@ function digest(value: string) {
   return createHash('sha256').update(value).digest('hex');
 }
 
-test('guide root refusal leaves the receipt unbound before exact admission', { skip: !url }, async (t) => {
-  const state = await claimed(t, { command: 'task_plan', objective: 'Exact\nobjective' });
-  for (const scope of ['plan:objective', JSON.stringify([randomUUID(), 'plan:objective'])]) {
-    assert.throws(() => state.coordination.admit(state.project, 'Exact\nobjective', true, scope));
+test(
+  'guide root refusal leaves the receipt unbound before exact admission',
+  { skip: !url },
+  async (t) => {
+    const state = await claimed(t, { command: 'task_plan', objective: 'Exact\nobjective' });
+    for (const scope of ['plan:objective', JSON.stringify([randomUUID(), 'plan:objective'])]) {
+      assert.throws(() => state.coordination.admit(state.project, 'Exact\nobjective', true, scope));
+      assert.equal((await state.requests.read(state.caller, state.id)).execution, null);
+    }
+    const root = state.coordination.admit(
+      state.project,
+      'Exact\nobjective',
+      true,
+      JSON.stringify([state.id, 'plan:objective']),
+    );
+    assert(root instanceof Journal);
+    t.after(() => root.close());
+    await state.requests.bind(state.owner, state.id, root.taskID);
+    assert.equal((await state.requests.read(state.caller, state.id)).execution, root.taskID);
+  },
+);
+
+test(
+  'draft JSONB round-trip retains parsed serialization and rejects a same-target forgery',
+  { skip: !url },
+  async (t) => {
+    const draft = {
+      content: '  quoted "value"\nbackslash \\ café\t',
+      revision: 'a'.repeat(40),
+      id: 'sample',
+    };
+    const state = await claimed(t, { command: 'task_plan', draft });
+    const saved = workflowRequest.parse(
+      (await state.requests.read(state.caller, state.id)).request,
+    );
+    assert(saved.command === 'task_plan' && saved.draft);
+    assert.deepEqual(saved.draft, {
+      id: draft.id,
+      revision: draft.revision,
+      content: draft.content,
+    });
+    const forged = { ...saved.draft, content: draft.content + '\nchanged' };
+    const scope = (value: unknown) =>
+      JSON.stringify([state.id, 'plan:goal-edit:' + digest(JSON.stringify(value))]);
+    assert.throws(() =>
+      state.coordination.admit(state.project, 'Edit goal sample', true, scope(forged)),
+    );
     assert.equal((await state.requests.read(state.caller, state.id)).execution, null);
-  }
-  const root = state.coordination.admit(
-    state.project, 'Exact\nobjective', true, JSON.stringify([state.id, 'plan:objective']),
-  );
-  assert(root instanceof Journal);
-  t.after(() => root.close());
-  await state.requests.bind(state.owner, state.id, root.taskID);
-  assert.equal((await state.requests.read(state.caller, state.id)).execution, root.taskID);
-});
+    const root = state.coordination.admit(
+      state.project,
+      'Edit goal sample',
+      true,
+      scope(saved.draft),
+    );
+    assert(root instanceof Journal);
+    t.after(() => root.close());
+    assert.equal((await state.requests.read(state.caller, state.id)).execution, root.taskID);
+  },
+);
 
-test('draft JSONB round-trip retains parsed serialization and rejects a same-target forgery', { skip: !url }, async (t) => {
-  const draft = { content: '  quoted "value"\nbackslash \\ café\t', revision: 'a'.repeat(40), id: 'sample' };
-  const state = await claimed(t, { command: 'task_plan', draft });
-  const saved = workflowRequest.parse((await state.requests.read(state.caller, state.id)).request);
-  assert(saved.command === 'task_plan' && saved.draft);
-  assert.deepEqual(saved.draft, { id: draft.id, revision: draft.revision, content: draft.content });
-  const forged = { ...saved.draft, content: draft.content + '\nchanged' };
-  const scope = (value: unknown) => JSON.stringify([state.id, 'plan:goal-edit:' + digest(JSON.stringify(value))]);
-  assert.throws(() => state.coordination.admit(state.project, 'Edit goal sample', true, scope(forged)));
-  assert.equal((await state.requests.read(state.caller, state.id)).execution, null);
-  const root = state.coordination.admit(state.project, 'Edit goal sample', true, scope(saved.draft));
-  assert(root instanceof Journal);
-  t.after(() => root.close());
-  assert.equal((await state.requests.read(state.caller, state.id)).execution, root.taskID);
-});
-
-test('receipt-owned inventory survives allocation before root and stopped-worker reclaim', { skip: !url }, async (t) => {
-  const state = await claimed(t, { command: 'task_run' });
-  const inventory = [{ id: 'one', priority: 1, body: 'Pinned\noriginal goal' }];
-  const round = state.coordination.round(state.project, () => JSON.stringify(inventory));
-  const scope = JSON.stringify([state.id, 'task:inventory']);
-  const root = state.coordination.admit(state.project, 'Standing goal round ' + round.id, true, scope);
-  assert(root instanceof Journal);
-  await state.requests.bind(state.owner, state.id, root.taskID);
-  root.record({ inventory: round.inventory });
-  root.close();
-  assert.equal(await state.requests.recover(state.owner, () => true), true);
-  assert.equal((await state.requests.claim(state.owner))?.id, state.id);
-  const retained = state.coordination.round(state.project, () => assert.fail('Must reuse pinned inventory'));
-  assert.deepEqual(retained, round);
-  const resumed = state.coordination.admit(state.project, root.goal, true, scope);
-  assert(resumed instanceof Journal);
-  t.after(() => resumed.close());
-  assert.equal(resumed.taskID, root.taskID);
-  assert.notEqual(resumed.run, root.run);
-  assert(resumed.retained?.events.some((event) => JSON.stringify(event) === JSON.stringify({ inventory: round.inventory })));
-});
+test(
+  'receipt-owned inventory survives allocation before root and stopped-worker reclaim',
+  { skip: !url },
+  async (t) => {
+    const state = await claimed(t, { command: 'task_run' });
+    const inventory = [{ id: 'one', priority: 1, body: 'Pinned\noriginal goal' }];
+    const round = state.coordination.round(state.project, () => JSON.stringify(inventory));
+    const scope = JSON.stringify([state.id, 'task:inventory']);
+    const root = state.coordination.admit(
+      state.project,
+      'Standing goal round ' + round.id,
+      true,
+      scope,
+    );
+    assert(root instanceof Journal);
+    await state.requests.bind(state.owner, state.id, root.taskID);
+    root.record({ inventory: round.inventory });
+    root.close();
+    assert.equal(await state.requests.recover(state.owner, () => true), true);
+    assert.equal((await state.requests.claim(state.owner))?.id, state.id);
+    const retained = state.coordination.round(state.project, () =>
+      assert.fail('Must reuse pinned inventory'),
+    );
+    assert.deepEqual(retained, round);
+    const resumed = state.coordination.admit(state.project, root.goal, true, scope);
+    assert(resumed instanceof Journal);
+    t.after(() => resumed.close());
+    assert.equal(resumed.taskID, root.taskID);
+    assert.notEqual(resumed.run, root.run);
+    assert(
+      resumed.retained?.events.some(
+        (event) => JSON.stringify(event) === JSON.stringify({ inventory: round.inventory }),
+      ),
+    );
+  },
+);
