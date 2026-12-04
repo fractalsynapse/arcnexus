@@ -184,9 +184,9 @@ another cursor or copy its schemas.
   Promise<RefinementYieldAcknowledgment | undefined>` is the hosted root-writer
   operation. An ineligible or unavailable boundary returns no acknowledgment;
   stale authority, conflicting content, cancellation and operational failures
-  reject. SQLite and child journals refuse hosted yield. The existing
-  `TaskSession.acknowledgeYield` adapter supplies the trusted decision; Workflow
-  retains boundary selection.
+  reject. SQLite and child journals refuse hosted yield. The intended host
+  adapter for Workflow's declared `TaskSession.acknowledgeYield` supplies the
+  trusted decision; Workflow retains boundary selection.
 - `WorkflowRequests.reconcileYield(principal: string, receipt: string,
   boundary: RefinementYieldBoundary): Promise<RefinementYieldAcknowledgment | undefined>`
   is the intended authorized recovery reader, independent of the original
