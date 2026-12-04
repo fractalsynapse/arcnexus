@@ -23,11 +23,8 @@ test(
     assert(fixture.assignment);
     for (const assignment of mismatches(fixture.assignment)) {
       const requiredCheck = { ...fixture.prepared(admitted), assignment };
-      const task = new HostTask(
-        { ...admitted.config, requiredCheck },
-        admitted.goal,
-        admitted.journal,
-      );
+      const config = { ...admitted.config, requiredCheck };
+      const task = new HostTask(config, admitted.goal, admitted.journal);
       task.worktree = admitted.worktree;
       const result = await task.check('fixture-check', new AbortController().signal, {
         owner: 'work',
@@ -47,21 +44,22 @@ test(
   },
 );
 
+const identities = [
+  'id',
+  'receipt',
+  'execution',
+  'candidate',
+  'authority',
+  'owner',
+  'activity',
+  'provider',
+  'runtime',
+  'fixture',
+  'attempt',
+] as const;
+
 /** Change one captured identity at a time, including operation and typed demand. */
 function mismatches(assignment: RequiredCheckAssignment): RequiredCheckAssignment[] {
-  const identities = [
-    'id',
-    'receipt',
-    'execution',
-    'candidate',
-    'authority',
-    'owner',
-    'activity',
-    'provider',
-    'runtime',
-    'fixture',
-    'attempt',
-  ] as const;
   return [
     ...identities.map((key) => ({ ...assignment, [key]: assignment[key] + '-foreign' })),
     { ...assignment, run: assignment.run + 1 },
