@@ -168,7 +168,9 @@ test(
     const reader = new WorkflowRequests(peer);
     assertReconciliation(reader);
     assert.deepEqual(await reader.reconcileYield('operator', id, boundary), acknowledgment);
-    await reclaimYield(state, boundary);
+    await requests.cancel(caller, focused);
+    const resumed = await reclaimYield(state, boundary);
+    t.after(() => resumed.close());
     const replacement = await reader.read(caller, id);
     assert.deepEqual(await reader.reconcileYield('operator', id, boundary), acknowledgment);
     assert.deepEqual(await reader.read(caller, id), replacement);
@@ -196,8 +198,7 @@ async function reclaimYield(
   assert.equal((await requests.claim(owner))?.id, id);
   const resumed = coordination.admit(project, 'Continuous refinement', true, 'refine', true);
   assert(resumed instanceof Journal);
-  try {
-    assert.equal(resumed.taskID, root.taskID);
+  assert.equal(resumed.taskID, root.taskID);
     assert.notEqual(resumed.run, root.run);
     assert.deepEqual(resumed.childEvents(goals[0]!.body, goalScope(resumed)), [
       { outcome: boundary.child.outcome },
@@ -211,9 +212,7 @@ async function reclaimYield(
     assert(boundary.continuation.inventory.kind === 'captured');
     assert.equal(String(round.id), boundary.continuation.inventory.identity);
     assert.deepEqual(JSON.parse(round.inventory), goals);
-  } finally {
-    resumed.close();
-  }
+  return resumed;
 }
 
 async function assertConflictingReplay(
