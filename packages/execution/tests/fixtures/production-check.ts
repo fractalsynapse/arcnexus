@@ -75,11 +75,18 @@ export class ProductionCheckFixture extends RoundConsumptionFixture {
   }
 
   /** Admit through Execution and materialize the captured tree before invoking HostTask.check. */
-  async open() {
+  async open(
+    options: {
+      coordination?: Coordination;
+      storage?: string;
+      runtime?: NonNullable<HostTask['config']['runtime']>;
+    } = {},
+  ) {
     const execution = new Execution(
       this.architecture,
-      new Coordination(this.storage),
-      this.storage,
+      options.coordination ?? new Coordination(this.storage),
+      options.storage ?? this.storage,
+      options.runtime,
     );
     const signal = new AbortController().signal;
     const task = await execution.admit(
