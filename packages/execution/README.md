@@ -266,6 +266,12 @@ not recursively index themselves. Returning callers add newly observed artifacts
 while preserving their explicit inputs and complete inbox answers. Initial explicit
 activation context remains unchanged for inspection/harness parity (#650).
 
+Hosted activity requests carry a scoped reference to their exact collaboration
+decision history. Actors can read the complete feedback, repairs, and their
+evidence through the existing artifact grants. The request carries the current
+checkpoint, active correction, and the reference, so historical evidence lists
+do not accumulate in repeated activations (#822).
+
 Unfinished assigned work is not an unavailable prerequisite. Continue the current
 activity's mapped operations until its checklist is met, request optional research
 for missing knowledge, or explicitly escalate a distinct ownership contribution.

@@ -201,6 +201,8 @@
 
 ### Fixed
 
+- Keep complete hosted collaboration decisions available through scoped evidence references when activities resume (#822).
+
 - Keep unresolved hosted activity escalations on an answerable question at the current work position (#818).
 
 - Recognize committed source changes inside approved implementation directories when verifying Architect prerequisites (#814).

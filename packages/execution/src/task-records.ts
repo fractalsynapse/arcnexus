@@ -9,6 +9,7 @@ import {
 } from '../../collaboration/src/index.js';
 import type { Feedback } from '../../direction/src/index.js';
 import type { ActivityCheckpoint, ActivityRepair, TaskOutcome } from '../../workflow/src/index.js';
+import { registeredContextEvidence } from './context-evidence.js';
 import { completedChange } from './record-changes.js';
 import { taskWorkTracker, taskCollaborationJournal } from './repository.js';
 import type { HostTask } from './index.js';
@@ -411,13 +412,16 @@ export function collaborationResumeContext(task: HostTask) {
   if (!checkpoint && !progress) return;
   const position = events.findLast((event) => 'position' in event)?.position;
   const plan = taskPlan(task);
+  const decisions = events.filter((event) => 'feedback' in event || 'repair' in event);
   return {
     baseline: task.goal,
     acceptance: records.retained('issue')[0]?.fields.criteria,
     checkpoint,
     next: position && plan?.milestones[position.completed],
     position,
-    decisions: events.filter((event) => 'feedback' in event || 'repair' in event),
+    decisionEvidence: decisions.length
+      ? registeredContextEvidence(task, 'collaboration-decisions', decisions)
+      : undefined,
     evidence: continuationEvidence(retained),
     progress,
   };
