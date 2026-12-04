@@ -7,7 +7,9 @@ export const suite = { owner: 'launcher-app', level: 'unit', tags: ['host'] } as
 
 const focused = { ...identity, receipt: 'focused-F' };
 const refine = {
-  ...identity, receipt: 'refine-R', revision: 'b'.repeat(40),
+  ...identity,
+  receipt: 'refine-R',
+  revision: 'b'.repeat(40),
   runtime: { image: 'sha256:' + 'c'.repeat(64), base: 'sha256:' + 'd'.repeat(64) },
 };
 
@@ -29,8 +31,11 @@ function setup() {
 // Proposed optional third argument extends the canonical public decide call.
 // Reflect permits compilation against the old signature; ignoring R reaches
 // the intended occupied-state assertion rather than a missing-method error.
-function decide(handoff: CapacityHandoff,
-  consumer: (scope: CapacityDecision) => Promise<void>, yielding = refine): Promise<void> {
+function decide(
+  handoff: CapacityHandoff,
+  consumer: (scope: CapacityDecision) => Promise<void>,
+  yielding = refine,
+): Promise<void> {
   return Reflect.apply(handoff.decide, handoff, [focused, consumer, yielding]);
 }
 
@@ -89,13 +94,22 @@ test('both identities revalidate admission, assignment and runtime before author
 
 test('substituted yielding identities cannot authorize F', async () => {
   for (const substitution of [
-    { receipt: 'unrelated' }, { provider: 'other-provider' }, { project: 'other-project' },
-    { revision: focused.revision }, { runtime: focused.runtime },
+    { receipt: 'unrelated' },
+    { provider: 'other-provider' },
+    { project: 'other-project' },
+    { revision: focused.revision },
+    { runtime: focused.runtime },
   ]) {
     const handoff = await setup().open();
-    await assert.rejects(decide(handoff, async (scope) => {
-      await scope.commit(async () => assert.fail('substituted R committed'));
-    }, { ...refine, ...substitution }));
+    await assert.rejects(
+      decide(
+        handoff,
+        async (scope) => {
+          await scope.commit(async () => assert.fail('substituted R committed'));
+        },
+        { ...refine, ...substitution },
+      ),
+    );
     handoff.close();
   }
 });
@@ -130,11 +144,19 @@ test('expired conjunction refuses reuse and uncertain yield requires reconciliat
   const fixture = setup();
   const handoff = await fixture.open();
   let retained!: CapacityDecision;
-  await decide(handoff, async (scope) => { conjunction(scope); retained = scope; });
+  await decide(handoff, async (scope) => {
+    conjunction(scope);
+    retained = scope;
+  });
   await assert.rejects(retained.commit(async () => assert.fail('expired yield')));
-  await assert.rejects(decide(handoff, async (scope) => {
-    await scope.commit(async () => { throw new Error('uncertain durable yield'); });
-  }), /uncertain durable yield/);
+  await assert.rejects(
+    decide(handoff, async (scope) => {
+      await scope.commit(async () => {
+        throw new Error('uncertain durable yield');
+      });
+    }),
+    /uncertain durable yield/,
+  );
   await decide(handoff, async (scope) => {
     conjunction(scope);
     await scope.commit(async () => 'reconciled acknowledgment');
