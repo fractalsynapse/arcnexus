@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { Client } from 'pg';
-import { WorkflowRequests } from '../../src/index.js';
+import { WorkflowRequests, type Journal } from '../../src/index.js';
 import {
   RequiredCheckFixture,
   assignment,
@@ -165,6 +165,17 @@ async function waitingParent(fixture: RequiredCheckFixture) {
     outcome: { kind: 'passed', exit: 0 },
     artifacts: ['evidence/released-check-stdout.log', 'evidence/released-check-stderr.log'],
   };
+  const waiting = await releaseParent(fixture, owner, journal, input);
+  return { owner, result, waiting };
+}
+
+/** Retain the gate and admission while making the original Host claim unavailable. */
+async function releaseParent(
+  fixture: RequiredCheckFixture,
+  owner: { remote: string; worker: string; request: string },
+  journal: Journal,
+  input: CheckAssignment,
+) {
   const gate = { id: randomUUID(), question: 'Await the retained required check' };
   const outcome = { kind: 'blocked', reason: 'Required check pending' };
   await fixture.requests.settle(owner, owner.request, outcome, gate);
@@ -181,7 +192,7 @@ async function waitingParent(fixture: RequiredCheckFixture) {
     await fixture.requests.claim({ ...owner, worker: randomUUID(), revision: waiting.revision }),
     undefined,
   );
-  return { owner, result, waiting };
+  return waiting;
 }
 
 /** A released Host is distinct from the retained check attempt; only that attempt may complete once. */
