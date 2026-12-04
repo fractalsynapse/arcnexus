@@ -26,6 +26,28 @@ Host snapshots at their original mount paths before starting the gateways
 or restarting Hosts. The snapshot ID checks the intended pairing. Preserve
 the separate Host snapshots together with the database archive.
 
+## Required-check migration composition
+
+The accepted #821 contribution, recovered through #831, will register
+`requiredCheckMigration` from [Coordination's public entry](../../packages/coordination/src/index.ts)
+in the [canonical DB composition](src/index.ts). Coordination owns the schema
+and [required-check persistence rules](../../packages/coordination/contract.md#required-check-contribution-on-the-original-receipt).
+DB setup and `verifyPlatformDatabase` must use the same migration series.
+Preserve historical migration SQL, applied digests, receipts and journal records;
+missing historical check outcomes must not become successful contributions.
+
+Registration and its isolated integration verification are pending. The regression
+must exercise setup and runtime-schema verification against a dedicated database,
+including repeat setup and preservation of historical schema and receipts. A
+missing or changed migration identity must remain a diagnostic; preserve the
+source and retain the diagnostic while keeping runtime services stopped until
+readiness is established. Do not repair migration history by rewriting its ledger.
+
+This source recovery does not authorize a live database migration. An isolated
+pass establishes migration consistency for its tested candidate, not resumed
+workflow qualification or production activation. Required-check fixture bindings
+remain disabled; their activation requires a separate architecture decision.
+
 ## Adopt a Host image before Plan publication
 
 Use the database setup account to migrate, then run
