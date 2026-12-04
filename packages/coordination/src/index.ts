@@ -62,6 +62,8 @@ export {
   operationEvidenceDataPlugin,
   readOperationEvidence,
 } from './postgres/operation-evidence.js';
+export { requiredCheckMigration } from './postgres/required-check-schema.js';
+export type { RequiredCheckAssignment, RequiredCheckResult } from './required-check.js';
 export { WorkflowRequests, type WorkflowGate } from './postgres/workflow-requests.js';
 export { hostedProjectCoordination, type HostedProject } from './postgres/session-store.js';
 export { cutoverSqliteJournal } from './postgres/cutover.js';
