@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
+import { parse, stringify } from 'yaml';
 import { Context } from 'cordis';
 import { Client } from 'pg';
 import { databaseSetupPlugin } from '../../../../apps/db/src/index.js';
@@ -63,6 +64,7 @@ export class PostgresqlCheckFixture {
   /** Migrate, cut over and admit through the same public services used by production. */
   async open() {
     await this.provider.controls();
+    this.command();
     this.production.requirePostgresql();
     await this.database.connect();
     const context = new Context();
@@ -90,6 +92,20 @@ export class PostgresqlCheckFixture {
     await this.requests.bind(this.owner, this.owner.request, this.task.journal.taskID);
     this.assignment = await this.assign(this.task);
     return this.task;
+  }
+
+  /** Install the emitted probe and canonical locked dependency inputs before capture. */
+  private command() {
+    const root = this.production.root;
+    for (const name of ['package.json', 'package-lock.json']) {
+      writeFileSync(join(root, name), readFileSync(new URL('../../../../../' + name, import.meta.url)));
+    }
+    writeFileSync(join(root, 'nested/command.mjs'),
+      readFileSync(new URL('./postgresql-probe.js', import.meta.url)));
+    const path = join(root, '.arc/architecture/components/work.yaml');
+    const component = parse(readFileSync(path, 'utf8'));
+    component.owns.push('package.json', 'package-lock.json');
+    writeFileSync(path, stringify(component));
   }
 
   /** Capture the actual receipt, source, authority, resolved check and admitted image. */
