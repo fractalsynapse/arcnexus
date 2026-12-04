@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import { readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import { CheckedFormatterFixture } from '../fixtures/checked-formatter.js';
+
+export const suite = {
+  owner: 'execution',
+  level: 'integration',
+  tags: ['native', 'regression'],
+} as const;
+
+const native = { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' };
+
+test('checked formatting uses prepared candidate Prettier without a source installation', native, async (t) => {
+  const fixture = new CheckedFormatterFixture(t);
+  await fixture.prepare();
+  const receipt = await fixture.format();
+  const formatted = 'const n = { count: 1 };\n';
+  assert.equal(fixture.sourceText(), formatted);
+  assert.deepEqual(receipt, {
+    ...(receipt as { id: string }),
+    path: 'fixture.txt',
+    before: fixture.digest(),
+    after: fixture.digest(formatted),
+  });
+  assert.deepEqual(await fixture.format(), receipt);
+  const retained = fixture.task.observations<{ editReceipt?: unknown }>();
+  assert.equal(retained.filter((event) => event.editReceipt).length, 1);
+});
+
+test('format transforms preserve owner, protected path, preimage and alias refusals', native, async (t) => {
+  const fixture = new CheckedFormatterFixture(t);
+  await fixture.prepare();
+  await assert.rejects(fixture.format('foreign.ts'), /captured owners/);
+  await assert.rejects(fixture.format('registry.yaml'), /Locked contract or registry/);
+  await assert.rejects(fixture.format('fixture.txt', 'stale'), /Stale checked edit/);
+  const file = join(fixture.task.worktree!, 'fixture.txt');
+  const target = join(fixture.task.worktree!, 'target.txt');
+  writeFileSync(target, fixture.input);
+  const { unlinkSync } = await import('node:fs');
+  unlinkSync(file);
+  symlinkSync(target, file);
+  await assert.rejects(fixture.format(), /Unsafe checked edit alias/);
+  assert.equal(readFileSync(target, 'utf8'), fixture.input);
+  assert(!fixture.task.observations<{ editReceipt?: unknown }>().some((event) => event.editReceipt));
+});
+
+test('formatter errors preserve original bytes and retain the actual confined diagnostic', native, async (t) => {
+  const fixture = new CheckedFormatterFixture(t);
+  await fixture.prepare();
+  await assert.rejects(fixture.tools.invoke({ name: 'checked-edit', handler: 'edit' }, {
+    path: 'fixture.txt',
+    expected: fixture.digest(),
+    transform: { format: true, replace: { before: fixture.input, after: 'const = ;' } },
+  }), /Formatter exited .*evidence:/);
+  assert.equal(fixture.sourceText(), fixture.input);
+  const log = fixture.task.evidence.findLast((path) => path.endsWith('-format.log'));
+  assert(log);
+  assert.match(readFileSync(log, 'utf8'), /SyntaxError/);
+  assert(!fixture.task.observations<{ editReceipt?: unknown }>().some((event) => event.editReceipt));
+});
