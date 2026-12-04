@@ -171,6 +171,117 @@ evidence under the current accepted model, preserving original acceptance,
 historical authority and still-applicable exact approvals. Priority grants no
 staging publication or production authority.
 
+#### Intended acknowledgment and reconciliation API
+
+The following additions to the [Coordination public entry](src/index.ts) are
+implementation intent, not available methods or PostgreSQL proof. They resolve
+the owned API decisions identified in retained report `339-733-research.md`
+(SHA-256 `d8c697fb2f3edb81b366a2723b360359cfe3463bcda20334d52d17b42134609a`).
+Reuse Workflow's exported boundary and acknowledgment types; do not define
+another cursor or copy its schemas.
+
+- `Journal.acknowledgeYield(boundary: RefinementYieldBoundary, decision: CapacityDecision):
+  Promise<RefinementYieldAcknowledgment | undefined>` is the hosted root-writer
+  operation. An ineligible or unavailable boundary returns no acknowledgment;
+  stale authority, conflicting content, cancellation and operational failures
+  reject. SQLite and child journals refuse hosted yield. The existing
+  `TaskSession.acknowledgeYield` adapter supplies the trusted decision; Workflow
+  retains boundary selection.
+- `WorkflowRequests.reconcileYield(principal: string, receipt: string,
+  boundary: RefinementYieldBoundary): Promise<RefinementYieldAcknowledgment | undefined>`
+  is the intended authorized recovery reader, independent of the original
+  Journal connection and running claim. It returns the original exact committed
+  acknowledgment, or absence only after settlement under the existing
+  project/receipt serialization barrier. Authorization failure, conflicting
+  content or inability to establish settlement rejects; uncertainty is never
+  represented as absence. This reader grants no writer authority.
+
+Consume Launcher's public `CapacityHandoff.decide(focused, consumer, yielding)`
+and `CapacityDecision` through its [public entry](../../apps/launcher/src/index.ts).
+The joint observation must identify the eligible focused receipt's compatible
+demand and the addressed Refine receipt occupying that capacity. Available
+capacity or unrelated occupancy does not authorize yield. Await the complete
+consumer under the existing provider dispatch, using the single-use
+`decision.commit(effect)` around the durable operation. Coordination rechecks
+durable eligibility, ordering, receipt/root identity, execution lease, retained
+child success, continuation, inventory and staging barriers inside its transaction.
+A capacity snapshot alone authorizes none of these facts.
+
+The acknowledgment key is the verified project, receipt, invocation and completed
+position: boundary kind and round, plus phase for a phase boundary or goal index
+for a goal boundary. Validate these against the retained root and round namespace.
+Neither attempt, worker name nor payload digest creates a different key.
+Compare the entire validated boundary, including admission, child identity and
+outcome, total, next position, inventory identity and complete ordered goals,
+and reconciliation evidence. Preserve array order and significant string content;
+object serialization order does not create different content. An existing key
+with differing content is a conflict without writes.
+
+The canonical append-only acknowledgment in the existing journal retains that key,
+complete boundary and original evidence references. In the same transaction,
+deactivate the exact writer attempt and requeue its receipt, clearing its worker
+claim while preserving invocation identity and pinned inventory. Do not call the
+individually transactional `record` or `finish` inside this operation. Reuse their
+canonical event construction and fencing predicates. No terminal invocation
+outcome is written. Exact replay returns the original acknowledgment and evidence
+without a second event, requeue or retirement, including after reclaim by the same
+worker name with a replacement lease. Positive replay must not require or restore
+the old lease and must leave the replacement attempt untouched.
+
+#### Signal ownership and commitment boundary
+
+Use the Journal's existing [SessionPeer](src/postgres/session-peer.ts) connection
+for the whole asynchronous write transaction. Its current synchronous protocol
+does not yet implement this behavior. Acquire exclusive ownership before the
+first await; refuse concurrent acknowledgment and ordinary synchronous reads,
+prepared statements, `record`, `finish`, `child` and `assertWriter` through
+parent and child handles before FIFO I/O. Refuse entry during an existing
+synchronous transaction. Do not queue synchronous calls.
+
+Trusted Launcher composition owns external invalidation and supplies
+`decision.signal`; Coordination observes it together with the peer lifetime
+signal. Already-aborted entry rejects without damaging a healthy peer. During
+ownership, abort latches revocation before reentrant callbacks and prevents
+further statements. Root close invokes teardown; child close remains non-owning.
+Normal validation failure rolls back asynchronously and awaits the reply before
+releasing ownership. Transport uncertainty or failed rollback retires the peer
+and preserves both original and cleanup failures.
+
+Await BEGIN, the existing project advisory lock, receipt/run locks, validation
+and mutations separately. Check signals before each statement and immediately
+before separately dispatching COMMIT. Abort observed before dispatch prevents
+commitment. After dispatch, abort, partial transmission or lost reply means an
+uncertain outcome, even if the promise rejects. Validate an actual PostgreSQL
+COMMIT result, distinguishing rollback from successful transport. An accepted
+COMMIT acknowledgment establishes success; later cancellation cannot undo it.
+
+On abort, terminate only the captured owned peer, await actual exit and settle
+outstanding descriptor I/O before closing descriptors. Include local teardown in
+promise settlement or expose its failure. Parent loss must also terminate the
+peer independently of a blocked query. Peer exit is not proof of remote backend
+settlement, released database locks, or stopped hosting-worker effects. Revoke
+the Journal lifetime and use trusted stopped-worker confirmation through existing
+recovery before replacement effects.
+
+After uncertain COMMIT, retire the failed connection and use `reconcileYield`.
+An ordinary snapshot miss cannot prove rollback while the old transaction might
+still commit. Acquire the same serialization barrier and reread canonical history
+after the prior transaction settles. Exact committed history wins even after
+reclaim; confirmed absence leaves the prior committed receipt/attempt state intact
+and requires normal fenced recovery before a fresh mutation. Never reconnect an
+old Journal or blindly repeat yield. A committed yield must not become terminal
+cancellation.
+
+Testing must distinguish pre-dispatch cancellation during confirmed advisory-lock
+and receipt-row waits, with cancellation and peer exit observed before releasing
+the fixture blocker. After remote settlement, verify absence without losing child
+success, pinned inventory, exact gates or sibling state. Exercise synchronous
+reentry refusal, ordinary rollback reuse, parent loss, uncertain COMMIT in both
+directions, conflicting replay and exact replay after reclaim. Use real retained
+rounds and public resumed invocation inspection. Controlled capacity and transport
+collaborators supplement actual PostgreSQL observations; they do not establish
+production orchestration. Introduce no timeout, retry ceiling or other limit.
+
 ### Migration and evidence obligations
 
 Any changed trigger, index or admission schema requires an exported successor
