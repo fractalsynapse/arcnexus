@@ -51,6 +51,14 @@ export class CapacityFixture {
   occupants: CapacityOccupant[] = [];
   serial = Promise.resolve();
   readonly events: string[] = [];
+  readonly receipts = new Map<
+    string,
+    {
+      admitted: boolean;
+      configured: typeof assignment;
+      compatible: boolean;
+    }
+  >();
 
   /** Exercise the installed public service using its canonical exported types. */
   async open() {
