@@ -53,8 +53,13 @@ export class RequiredCheckContributions {
   ) {
     await this.contributions.query(
       'SELECT arcnexus_coordination.required_check_write($1,$2,$3,$4::jsonb,$5::jsonb)',
-      [owner.remote, owner.worker, owner.request, JSON.stringify(assignment),
-        result === undefined ? null : JSON.stringify(result)],
+      [
+        owner.remote,
+        owner.worker,
+        owner.request,
+        JSON.stringify(assignment),
+        result === undefined ? null : JSON.stringify(result),
+      ],
     );
   }
 }
