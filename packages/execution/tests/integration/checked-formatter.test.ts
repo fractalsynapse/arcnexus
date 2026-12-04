@@ -10,9 +10,7 @@ export const suite = {
   tags: ['native', 'regression'],
 } as const;
 
-const native = { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' };
-
-test('checked formatting uses prepared candidate Prettier without a source installation', native, async (t) => {
+test('checked formatting uses prepared candidate Prettier without a source installation', async (t) => {
   const fixture = new CheckedFormatterFixture(t);
   await fixture.prepare();
   const receipt = await fixture.format();
@@ -29,7 +27,7 @@ test('checked formatting uses prepared candidate Prettier without a source insta
   assert.equal(retained.filter((event) => event.editReceipt).length, 1);
 });
 
-test('format transforms preserve owner, protected path, preimage and alias refusals', native, async (t) => {
+test('format transforms preserve owner, protected path, preimage and alias refusals', async (t) => {
   const fixture = new CheckedFormatterFixture(t);
   await fixture.prepare();
   await assert.rejects(fixture.format('foreign.ts'), /captured owners/);
@@ -46,7 +44,7 @@ test('format transforms preserve owner, protected path, preimage and alias refus
   assert(!fixture.task.observations<{ editReceipt?: unknown }>().some((event) => event.editReceipt));
 });
 
-test('formatter errors preserve original bytes and retain the actual confined diagnostic', native, async (t) => {
+test('formatter errors preserve original bytes and retain the actual confined diagnostic', async (t) => {
   const fixture = new CheckedFormatterFixture(t);
   await fixture.prepare();
   await assert.rejects(fixture.tools.invoke({ name: 'checked-edit', handler: 'edit' }, {
