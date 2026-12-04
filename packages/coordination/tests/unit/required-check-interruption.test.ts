@@ -120,7 +120,9 @@ async function recover(
 test('CO-31 retained check completes after Host claim release without releasing parent admission', async (t) => {
   const url = process.env.ARC_TEST_DATABASE_URL;
   if (!url)
-    return t.skip('Isolated PostgreSQL fixture unavailable; behavioral proof requires a controlled run');
+    return t.skip(
+      'Isolated PostgreSQL fixture unavailable; behavioral proof requires a controlled run',
+    );
   const fixture = new RequiredCheckFixture(url);
   t.after(() => fixture.close());
   await fixture.open();
@@ -132,7 +134,9 @@ test('CO-31 retained check completes after Host claim release without releasing 
   await connection.connect();
   try {
     const reopened = new WorkflowRequests(connection);
-    assert.deepEqual(await reopened.requiredChecks(fixture.caller, active.owner.request), [active.result]);
+    assert.deepEqual(await reopened.requiredChecks(fixture.caller, active.owner.request), [
+      active.result,
+    ]);
     assert.deepEqual(await reopened.read(fixture.caller, active.owner.request), active.waiting);
   } finally {
     await connection.end();
@@ -142,13 +146,25 @@ test('CO-31 retained check completes after Host claim release without releasing 
 /** Release only the Host claim after retaining the check assignment on an exclusive parent. */
 async function waitingParent(fixture: RequiredCheckFixture) {
   const owner = { remote: fixture.project, worker: randomUUID(), request: randomUUID() };
-  await fixture.requests.submit(fixture.caller, owner.request, { command: 'task_run' }, 'required-check-test-candidate');
-  assert.equal((await fixture.requests.claim({ ...owner, revision: 'required-check-test-candidate' }))?.id, owner.request);
+  await fixture.requests.submit(
+    fixture.caller,
+    owner.request,
+    { command: 'task_run' },
+    'required-check-test-candidate',
+  );
+  assert.equal(
+    (await fixture.requests.claim({ ...owner, revision: 'required-check-test-candidate' }))?.id,
+    owner.request,
+  );
   const journal = fixture.journal(owner, 'Waiting required-check parent');
   await fixture.requests.bind(owner, owner.request, journal.taskID);
   const input = assignment(owner.request, journal);
   assert.deepEqual(await fixture.requests.assignRequiredCheck(owner, input), input);
-  const result = { assignment: input, outcome: { kind: 'passed', exit: 0 }, artifacts: ['evidence/released-check-stdout.log', 'evidence/released-check-stderr.log'] };
+  const result = {
+    assignment: input,
+    outcome: { kind: 'passed', exit: 0 },
+    artifacts: ['evidence/released-check-stdout.log', 'evidence/released-check-stderr.log'],
+  };
   const gate = { id: randomUUID(), question: 'Await the retained required check' };
   const outcome = { kind: 'blocked', reason: 'Required check pending' };
   await fixture.requests.settle(owner, owner.request, outcome, gate);
@@ -161,7 +177,10 @@ async function waitingParent(fixture: RequiredCheckFixture) {
   assert.deepEqual(waiting.request, { command: 'task_run' });
   assert.deepEqual(waiting.gate, gate);
   assert.deepEqual(waiting.outcome, outcome);
-  assert.equal(await fixture.requests.claim({ ...owner, worker: randomUUID(), revision: waiting.revision }), undefined);
+  assert.equal(
+    await fixture.requests.claim({ ...owner, worker: randomUUID(), revision: waiting.revision }),
+    undefined,
+  );
   return { owner, result, waiting };
 }
 
@@ -175,10 +194,15 @@ async function releasedCompletion(
   await connection.connect();
   try {
     const requests = new WorkflowRequests(connection);
-    await assert.rejects(() => requests.completeRequiredCheck({ ...owner, worker: randomUUID() }, result));
-    await assert.rejects(() => requests.completeRequiredCheck(owner, {
-      ...result, assignment: { ...result.assignment, attempt: randomUUID() },
-    }));
+    await assert.rejects(() =>
+      requests.completeRequiredCheck({ ...owner, worker: randomUUID() }, result),
+    );
+    await assert.rejects(() =>
+      requests.completeRequiredCheck(owner, {
+        ...result,
+        assignment: { ...result.assignment, attempt: randomUUID() },
+      }),
+    );
     assert.deepEqual(await requests.requiredChecks(fixture.caller, owner.request), []);
     await assert.doesNotReject(
       () => requests.completeRequiredCheck(owner, result),
