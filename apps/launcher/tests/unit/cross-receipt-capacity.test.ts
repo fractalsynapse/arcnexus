@@ -34,7 +34,7 @@ function decide(
   consumer: (scope: CapacityDecision) => Promise<void>,
   yielding = refine,
 ): Promise<void> {
-  return Reflect.apply(handoff.decide, handoff, [focused, consumer, yielding]);
+  return handoff.decide(focused, consumer, yielding);
 }
 
 function conjunction(scope: CapacityDecision) {
