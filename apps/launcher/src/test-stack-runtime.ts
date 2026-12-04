@@ -19,20 +19,29 @@ import type {
   StackObservation,
   StackRequest,
 } from '../../../packages/execution/src/test-stack-protocol.js';
-import { prepareCompose, stackInputPath, type TestStackConfig } from './test-stack-compose.js';
+import {
+  prepareCompose,
+  renderCompose,
+  stackInputPath,
+  type TestStackConfig,
+} from './test-stack-compose.js';
+import { TestStackBuilder } from './test-stack-build.js';
 import { docker as providerDocker } from './docker-host-image.js';
 
 const run = promisify(execFile);
 const docker = '/usr/bin/docker';
 
 type Prepared = ReturnType<typeof prepareCompose>;
-type Command = Extract<StackRequest, { action: 'exec' }>;
+type Sourced = Extract<StackRequest, { source: unknown }>;
+type Command = Extract<Sourced, { action: 'exec' }>;
+const up = ['up', '-d', '--wait', '--remove-orphans', '--no-build', '--pull', 'never'];
 
 /** Reconcile an isolated Compose project for the existing provider's exact worker lease. */
 export class TestStackRuntime {
   private readonly directory: string;
   private readonly manifest: string;
   private readonly provenance: string;
+  private readonly builder?: TestStackBuilder;
   private engine?: string;
 
   /** Keep receipts independent even when their declarations use identical service names. */
@@ -47,6 +56,13 @@ export class TestStackRuntime {
       throw new Error('Invalid provider stack directory');
     this.manifest = join(this.directory, 'compose.json');
     this.provenance = join(this.directory, 'source.json');
+    if (approval.builder)
+      this.builder = new TestStackBuilder(
+        this.directory,
+        project + '-build',
+        approval.builder,
+        (args, signal) => this.docker(args, signal),
+      );
   }
 
   /** Keep one Compose reconciliation in flight, with the broker sharing this receipt's lifetime. */
@@ -56,24 +72,42 @@ export class TestStackRuntime {
     if (input.action === 'status' || input.action === 'logs')
       return this.inspect(input.action, signal);
     if (!('source' in input)) throw new Error('Compose operation requires a checked worktree');
+    return this.reconcile(input, signal);
+  }
+
+  /** Resolve candidate images before changing the configuration of any running service. */
+  private async reconcile(input: Sourced, signal: AbortSignal): Promise<StackObservation> {
     const { prepared, digest } = this.materialize(input.source);
-    await this.verifyImages(prepared.images, signal);
-    const start = await this.compose(
-      ['up', '-d', '--wait', '--remove-orphans', '--no-build', '--pull', 'never'],
-      signal,
-    );
-    const evidence = { source: digest, images: prepared.images };
+    if ('service' in input && !Object.hasOwn(prepared.services, input.service))
+      throw new Error('Compose service is outside this task stack: ' + input.service);
+    const { images, output } = await this.resolveImages(prepared, signal);
+    const evidence = { source: digest, images };
+    this.recordConfiguration(prepared, evidence);
+    const start = await this.compose(up, signal);
     if (start.status !== 0)
       return {
         ...evidence,
         status: null,
-        output: start.output,
+        output: output + start.output,
         diagnostic: 'Compose services did not become ready',
       };
     this.discardSupersededSource(digest);
-    if (input.action === 'up') return { ...start, ...evidence };
-    const executed = await this.exec(input, prepared, signal);
-    return { ...executed, ...evidence, output: start.output + executed.output };
+    const result = await this.applyReady(input, prepared, signal);
+    return { ...result, ...evidence, output: output + start.output + result.output };
+  }
+
+  /** Run or restart only the service named by the captured operation. */
+  private async applyReady(input: Sourced, prepared: Prepared, signal: AbortSignal) {
+    if (input.action === 'exec') return this.exec(input, prepared, signal);
+    if (input.action === 'up') return { status: 0, output: '' };
+    const restart = await this.compose(['restart', '--no-deps', '--', input.service], signal);
+    if (restart.status !== 0)
+      return { ...restart, status: null, diagnostic: 'Compose restart failed' };
+    const wait = await this.compose(up, signal);
+    const output = restart.output + wait.output;
+    return wait.status === 0
+      ? { status: 0, output }
+      : { status: null, output, diagnostic: 'Compose services did not become ready after restart' };
   }
 
   /** Reconcile an old broker and remove only this task's containers, networks and data. */
@@ -83,8 +117,9 @@ export class TestStackRuntime {
       : { status: 0, output: 'Compose stack is stopped.\n' };
     if (result.status !== 0)
       return { ...result, status: null, diagnostic: 'Compose teardown did not complete' };
+    const buildOutput = await this.builder?.close(signal);
     rmSync(this.directory, { recursive: true, force: true });
-    return result;
+    return { ...result, output: result.output + (buildOutput ?? '') };
   }
 
   /** Reuse current runtime state for observations without implicit starts or refreshes. */
@@ -107,13 +142,16 @@ export class TestStackRuntime {
     const checkpoint = join(this.directory, source.digest);
     if (!existsSync(checkpoint)) this.retainSnapshot(input, checkpoint);
     const prepared = prepareCompose(checkpoint, this.approval);
-    writeFileSync(this.manifest, prepared.definition, { mode: 0o600 });
-    writeFileSync(
-      this.provenance,
-      JSON.stringify({ source: source.digest, images: prepared.images }),
-      { mode: 0o600 },
-    );
     return { prepared, digest: source.digest };
+  }
+
+  /** Retain the exact local image selection that the subsequent Compose command uses. */
+  private recordConfiguration(
+    prepared: Prepared,
+    evidence: { source: string; images: Record<string, string> },
+  ) {
+    writeFileSync(this.manifest, renderCompose(prepared, evidence.images), { mode: 0o600 });
+    writeFileSync(this.provenance, JSON.stringify(evidence), { mode: 0o600 });
   }
 
   /** Never reuse an incomplete snapshot after a copy or worker failure. */
@@ -144,17 +182,31 @@ export class TestStackRuntime {
   }
 
   /** Verify admitted image IDs locally before Docker is allowed to start containers. */
-  private async verifyImages(images: Prepared['images'], signal: AbortSignal) {
-    for (const image of new Set(Object.values(images))) {
-      const result = await this.docker(['image', 'inspect', '--format', '{{.Id}}', image], signal);
-      if (result.status || result.output.trim() !== image)
-        throw new Error('Approved Compose image is unavailable locally: ' + image);
+  private async resolveImages(prepared: Prepared, signal: AbortSignal) {
+    const entries: [string, string][] = [];
+    let output = '';
+    for (const [name, service] of Object.entries(prepared.services)) {
+      if (service.image) {
+        const image = service.image;
+        const result = await this.docker(
+          ['image', 'inspect', '--format', '{{.Id}}', image],
+          signal,
+        );
+        if (result.status || result.output.trim() !== image)
+          throw new Error('Approved Compose image is unavailable locally: ' + image);
+        entries.push([name, image]);
+      } else {
+        const built = await this.builder!.build(name, service.build!, signal);
+        entries.push([name, built.image]);
+        output += built.output;
+      }
     }
+    return { images: Object.fromEntries(entries), output };
   }
 
   /** Confirm the declared command ran rather than reporting a Compose or shell setup exit as red. */
   private async exec(command: Command, prepared: Prepared, signal: AbortSignal) {
-    const service = prepared.services[command.service];
+    const service = prepared.services[command.service]?.settings;
     if (!service?.working_dir)
       throw new Error('Compose command service requires an explicit working_dir');
     const cwd = posix.join(service.working_dir, command.cwd);

@@ -378,6 +378,8 @@ owns:
 operationParameters:
   owner-tests:
     test-service: tests
+  test-stack-restart:
+    test-service: tests
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   requested: [research]
@@ -440,6 +442,7 @@ activities:
       - test-stack-up
       - test-stack-status
       - test-stack-logs
+      - test-stack-restart
       - test-stack-down
       - escalate
     standards:
@@ -475,6 +478,7 @@ activities:
       - test-stack-up
       - test-stack-status
       - test-stack-logs
+      - test-stack-restart
       - test-stack-down
       - escalate
     standards:

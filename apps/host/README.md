@@ -65,19 +65,23 @@ The test containers use their own internal Docker networks and disposable
 volumes. The provider's runtime has no dependency on a particular test service.
 
 The [ArcNexus test definition](compose.test.yaml) supplies a PostgreSQL service
-and a candidate test runner. Build the runner with
+and a candidate test runner. Prepare the approved runner toolchain with
 `docker build -f apps/host/Dockerfile.test-stack -t arcnexus-test-runner .`.
-Map each manifest image name to its local image ID in the provider's
+Map each manifest image name to its local image ID and approve the local
+BuildKit image in the provider's
 [trusted test stack configuration](../launcher/README.md#compose-test-stacks).
-The runner prepares dependencies offline from the image's package cache. If
+The [runner Dockerfile](Dockerfile.compose-runner) installs the candidate
+dependencies offline from the approved toolchain image's package cache. If
 the candidate needs uncached dependencies, the startup check reports missing
-setup and the provider requires a runner with the relevant inputs cached.
+build evidence and the provider requires a toolchain with the relevant inputs cached.
 
 For each activity, grant the [existing check tool](../../packages/execution/README.md#compose-test-operations)
 with a declared stack operation. A named `test-service` on `owner-tests`
 runs the existing owner test command through that service. Its endpoint
 settings come from Compose. A changed candidate snapshot triggers Compose
-reconciliation before the next command. Ordinary local checks continue to use
+reconciliation before the next command. Changes to the image build inputs
+rebuild the runner. The captured restart operation can restart a selected
+service and wait for health checks. Ordinary local checks continue to use
 the Host's networkless Bubblewrap overlay.
 
 For a fixture that uses real external providers, create a dedicated Docker

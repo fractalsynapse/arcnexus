@@ -137,7 +137,7 @@ export const definitionSchemas = {
     testStack: z
       .union([
         z.strictObject({ action: z.enum(['up', 'status', 'logs', 'down']) }),
-        z.strictObject({ action: z.literal('exec'), serviceParameter: id }),
+        z.strictObject({ action: z.enum(['exec', 'restart']), serviceParameter: id }),
       ])
       .optional(),
   }),

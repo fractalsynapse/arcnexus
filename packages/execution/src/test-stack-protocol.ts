@@ -9,6 +9,7 @@ export const stackServiceName = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/)
 
 export const stackRequest = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('up'), source: snapshot }),
+  z.strictObject({ action: z.literal('restart'), source: snapshot, service: stackServiceName }),
   z.strictObject({
     action: z.literal('exec'),
     source: snapshot,

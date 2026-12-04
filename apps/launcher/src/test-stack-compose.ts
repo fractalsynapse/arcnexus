@@ -20,6 +20,7 @@ export const stackPath = z.string().refine((path) => {
 export const testStackConfig = z.strictObject({
   compose: stackPath,
   images: z.record(z.string(), imageDigest),
+  builder: imageDigest.optional(),
 });
 export type TestStackConfig = z.infer<typeof testStackConfig>;
 
@@ -43,8 +44,25 @@ const sourceMount = z.strictObject({
   read_only: z.literal(true),
 });
 
+const relativePath = z
+  .string()
+  .min(1)
+  .refine((value) => !isAbsolute(value));
+const variable = z.string().regex(/^[a-zA-Z_]\w*$/);
+const literal = z.union([z.string(), z.number(), z.boolean()]);
+const build = z.strictObject({
+  context: relativePath.default('.'),
+  dockerfile: relativePath.default('Dockerfile'),
+  args: z.record(variable, literal).optional(),
+  target: stackServiceName.optional(),
+  additional_contexts: z
+    .record(stackServiceName, z.string().regex(/^docker-image:\/\/.+/))
+    .optional(),
+});
+
 const service = z.strictObject({
-  image: z.string().min(1),
+  image: z.string().min(1).optional(),
+  build: z.union([relativePath.transform((context) => build.parse({ context })), build]).optional(),
   user: z
     .string()
     .regex(/^\d+(?::\d+)?$/)
@@ -52,9 +70,7 @@ const service = z.strictObject({
   command: z.array(z.string()).optional(),
   entrypoint: z.array(z.string()).optional(),
   working_dir: target.optional(),
-  environment: z
-    .record(z.string().regex(/^[a-zA-Z_]\w*$/), z.union([z.string(), z.number(), z.boolean()]))
-    .optional(),
+  environment: z.record(variable, literal).optional(),
   volumes: z.array(z.discriminatedUnion('type', [namedMount, sourceMount])).optional(),
   networks: z.array(stackServiceName).optional(),
   depends_on: z
@@ -93,6 +109,13 @@ const compose = z.strictObject({
   networks: z.record(stackServiceName, localResource).optional(),
 });
 type Declaration = z.infer<typeof service>;
+export interface ComposeBuild {
+  context: string;
+  dockerfile: string;
+  args?: Record<string, string | number | boolean>;
+  target?: string;
+  bases: Record<string, string>;
+}
 
 const privateNetwork = {
   driver: 'bridge',
@@ -128,15 +151,25 @@ export function prepareCompose(source: string, approval: TestStackConfig) {
   const networks = Object.fromEntries(
     ['default', ...Object.keys(model.networks ?? {})].map((network) => [network, privateNetwork]),
   );
-  const images = Object.fromEntries(
-    Object.entries(services).map(([name, item]) => [name, item.image]),
+  return { services, networks, volumes: model.volumes };
+}
+
+/** Compose only runs resolved images. Build authority stays with the receipt's provider. */
+export function renderCompose(
+  prepared: ReturnType<typeof prepareCompose>,
+  images: Record<string, string>,
+) {
+  const services = Object.fromEntries(
+    Object.entries(prepared.services).map(([name, item]) => [
+      name,
+      { ...item.settings, image: images[name] },
+    ]),
   );
   // Compose expands dollar signs even in generated JSON. Leave literals to their container processes.
-  const definition = JSON.stringify(
-    { services, networks, volumes: model.volumes },
+  return JSON.stringify(
+    { services, networks: prepared.networks, volumes: prepared.volumes },
     (_key, value) => (typeof value === 'string' ? value.replaceAll('$', () => '$$') : value),
   );
-  return { definition, services, images };
 }
 
 /** Admit only named immutable images, private volumes and read-only candidate mounts. */
@@ -146,27 +179,66 @@ function confinedService(
   declaration: Declaration,
   approval: TestStackConfig,
 ) {
-  const { image: name, volumes, environment, ...settings } = declaration;
-  if (!Object.hasOwn(approval.images, name))
-    throw new Error('Compose image has no provider approval: ' + name);
+  const { image: name, build, volumes, environment, ...settings } = declaration;
+  const input = build ? resolveBuild(source, manifestDirectory, build, approval) : undefined;
   return {
-    ...settings,
-    image: approval.images[name]!,
-    pull_policy: 'never',
-    init: true,
-    security_opt: ['no-new-privileges:true'],
-    cap_drop: ['ALL'],
-    environment:
-      environment &&
-      Object.fromEntries(Object.entries(environment).map(([key, value]) => [key, String(value)])),
-    volumes: volumes?.map((volume) =>
-      volume.type === 'bind'
-        ? {
-            ...volume,
-            source: confinedPath(source, join(manifestDirectory, volume.source)),
-            bind: { create_host_path: false },
-          }
-        : volume,
-    ),
+    build: input,
+    image: input ? undefined : approvedImage(approval, name),
+    settings: {
+      ...settings,
+      pull_policy: 'never',
+      init: true,
+      security_opt: ['no-new-privileges:true'],
+      cap_drop: ['ALL'],
+      environment:
+        environment &&
+        Object.fromEntries(Object.entries(environment).map(([key, value]) => [key, String(value)])),
+      volumes: volumes?.map((volume) => confinedMount(source, manifestDirectory, volume)),
+    },
   };
+}
+
+/** Preserve named volumes and map source binds only into the checked snapshot. */
+function confinedMount(
+  root: string,
+  directory: string,
+  volume: NonNullable<Declaration['volumes']>[number],
+) {
+  return volume.type === 'bind'
+    ? {
+        ...volume,
+        source: confinedPath(root, join(directory, volume.source)),
+        bind: { create_host_path: false },
+      }
+    : volume;
+}
+
+/** Treat image references as names in the local approval, including build contexts. */
+function approvedImage(approval: TestStackConfig, name: string | undefined) {
+  if (!name || !Object.hasOwn(approval.images, name))
+    throw new Error('Compose image has no provider approval: ' + name);
+  return approval.images[name]!;
+}
+
+/** Resolve only local source and approved OCI inputs with the built-in BuildKit frontend. */
+function resolveBuild(
+  source: string,
+  manifestDirectory: string,
+  input: NonNullable<Declaration['build']>,
+  approval: TestStackConfig,
+): ComposeBuild {
+  if (!approval.builder) throw new Error('Compose builds require an approved BuildKit image');
+  const context = confinedPath(source, join(manifestDirectory, input.context));
+  const dockerfile = confinedPath(source, join(context, input.dockerfile));
+  if (!lstatSync(context).isDirectory() || !lstatSync(dockerfile).isFile())
+    throw new Error('Compose build requires a local context directory and Dockerfile');
+  if (/^\s*#\s*syntax\s*=/im.test(readFileSync(dockerfile, 'utf8')))
+    throw new Error('Compose builds use the approved builder’s built-in Dockerfile frontend');
+  const bases = Object.fromEntries(
+    Object.entries(input.additional_contexts ?? {}).map(([alias, name]) => [
+      alias,
+      approvedImage(approval, name.slice('docker-image://'.length)),
+    ]),
+  );
+  return { context, dockerfile, bases, args: input.args, target: input.target };
 }

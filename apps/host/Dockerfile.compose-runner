@@ -1,0 +1,3 @@
+FROM arc-test-tools
+COPY --chown=node:node package.json package-lock.json ./
+RUN npm ci --offline --ignore-scripts --include=dev --no-audit --no-fund

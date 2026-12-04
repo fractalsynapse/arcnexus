@@ -231,12 +231,14 @@ export function checkCommand(
 /** Resolve service selection only from the captured parameter, never from invocation arguments. */
 function resolveStack(operation: ReturnType<typeof resolveOperation>) {
   const stack = operation.testStack;
-  if (stack?.action !== 'exec') return stack;
+  if (!stack || !('serviceParameter' in stack)) return stack;
   const service = operation.parameterValues[stack.serviceParameter];
   if (typeof service !== 'string')
     throw new CheckCommandUnavailable(
       `Missing Compose service parameter: ${stack.serviceParameter}`,
     );
+  if (!service && stack.action === 'restart')
+    throw new CheckCommandUnavailable(`Missing Compose restart service: ${stack.serviceParameter}`);
   return service ? { action: stack.action, service } : undefined;
 }
 

@@ -10,7 +10,11 @@ services:
       interval: 1s
       test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'arcnexus']
   tests:
-    image: arcnexus-test-runner
+    build:
+      context: ../..
+      dockerfile: apps/host/Dockerfile.compose-runner
+      additional_contexts:
+        arc-test-tools: docker-image://arcnexus-test-runner
     user: '1000:1000'
     working_dir: /workspace
     environment:
@@ -28,7 +32,6 @@ services:
       - -ec
       - |
         cp -a /candidate/. /workspace/
-        npm ci --offline --ignore-scripts --include=dev --no-audit --no-fund
         touch /tmp/arc-tests-ready
         exec sleep infinity
     healthcheck:

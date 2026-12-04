@@ -319,12 +319,13 @@ string parameter. Bind that parameter to a Compose service for the
 activities that need the stack. An empty service value keeps an ordinary
 command in the Host check overlay. The `up`, `status`, `logs` and `down`
 actions let an activity start or refresh its stack, inspect running services,
-collect logs, and reset it. Grant the corresponding operation IDs explicitly
+collect logs, and reset it. Bind a `restart` action to the captured
+service parameter to restart one service and wait for readiness. Grant the corresponding operation IDs explicitly
 on each activity. Probe commands are ordinary captured `exec` operations with
 fixed executable and arguments.
 
-The provider observes the same task and its checked candidate. Compose
-reconciles running services before an `exec`. Checks record the candidate
+The provider observes the same task and its checked candidate. The provider resolves changed image builds before Compose
+reconciles running services for an `exec` or `restart`. Checks record the candidate
 snapshot, approved image identities, actual command exit, and retained
 transcript. Stack results are fresh observations because service state can
 change independently of source. A provider, readiness, or command-launch

@@ -4,7 +4,7 @@
 
 ### Workflow reliability
 
-- Run declared activity commands against a private, provider-managed Compose test stack and use prepared candidate dependencies for checked formatting (#809).
+- Run declared activity commands against a private, provider-managed Compose test stack with isolated image rebuilds and service-specific restart. Use prepared candidate dependencies for checked formatting (#809).
 - Check Architect runtime availability before model activation, carry historical replies by reference, and preserve exact handoff and publication recovery (#809).
 
 ### Added

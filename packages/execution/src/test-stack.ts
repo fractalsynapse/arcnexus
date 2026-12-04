@@ -62,7 +62,7 @@ async function observeStack(task: StackCheck, command: Command, signal: AbortSig
     if (!testStackSocket)
       throw new Error('The admitted provider has no configured Compose test stack');
     if (!task.worktree) throw new Error('A Compose test stack requires a prepared worktree');
-    if (stack.action !== 'up' && stack.action !== 'exec')
+    if (stack.action !== 'up' && !('service' in stack))
       return await sendStack(testStackSocket, { action: stack.action }, signal);
     directory = mkdtempSync(join(storage, 'stack-source-'));
     const source = writeSnapshot(task.worktree, directory);
@@ -84,6 +84,7 @@ function sourcedOperation(
 ): StackRequest {
   const stack = command.stack!;
   if (!('service' in stack)) return { action: 'up', source };
+  if (stack.action === 'restart') return { action: 'restart', service: stack.service, source };
   return {
     action: 'exec',
     source,

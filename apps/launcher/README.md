@@ -84,37 +84,48 @@ and launcher restart.
 ### Compose test stacks
 
 Set `testStack` in the provider's trusted project assignment. `compose` is
-the repository-relative test Compose path. `images` maps names used in that
-manifest to immutable local Docker image IDs. Provision the images before
-admission with the repository's ordinary build or trusted image pull, then
-read their IDs with `docker image inspect --format '{{.Id}}' <image>`.
+the repository-relative test Compose path. `images` maps names from the
+manifest to immutable local Docker image IDs. If the manifest builds an
+image, `builder` supplies the approved local BuildKit image ID.
+Provision these images with the project's approved build or pull procedure
+and read the IDs with `docker image inspect --format '{{.Id}}' <image>`.
 
 ```json
 {
   "testStack": {
     "compose": "apps/host/compose.test.yaml",
+    "builder": "<local BuildKit image ID>",
     "images": {
       "postgres:18.7-bookworm": "<local PostgreSQL image ID>",
-      "arcnexus-test-runner": "<local test runner image ID>"
+      "arcnexus-test-runner": "<local toolchain image ID>"
     }
   }
 }
 ```
 
-A test manifest defines the services, image names, container commands,
-working directories, environment values, dependencies, health checks and
-private networks or volumes. Long-form bind mounts may refer to snapshot
-paths relative to the manifest and must be read-only. Use a source-backed
-application service to pick up current candidate changes. The provider
-recreates affected services after a snapshot changes and keeps other
-services and their task-local data running. A service with an explicit
-working directory can run an activity's declared command.
+The manifest declares services, container commands, working directories,
+environment values, dependencies, health checks, and private networks or
+volumes. Long-form bind mounts may refer to read-only candidate paths
+relative to the manifest. A service with an explicit working directory can
+run an activity's declared command. For a service built from the candidate,
+declare the local `build.context`, its `dockerfile`, and any build args,
+target stage, and approved base contexts. For example,
+`arc-tools: docker-image://arcnexus-test-runner` supplies the
+`FROM arc-tools` base as a local OCI image layout. The provider uses the
+approved builder's built-in Dockerfile frontend.
 
-Use a project test manifest with fixture credentials and its own test
-environment. Image builds and pulls happen during provider preparation.
-The running test stack uses only approved local images, internal networks,
-project-local data, and the exported candidate. Compose keys that introduce
-host access or a separate authority source, including published ports,
-external volumes, host mounts, privileged settings, and imported environment
-files, are refused. The provider collects the stack when its worker exits and
-reconciles any retained resources before replacing that worker.
+A changed Dockerfile, context or dependency input rebuilds its service.
+Keep each build context focused on the files that service needs. The
+provider reuses unchanged image inputs and only installs a new Compose
+configuration after its builds succeed. A granted restart restarts one
+named service and waits for the stack to become ready. The provider
+preserves other services and volumes.
+
+Use fixture credentials and a dedicated test environment. BuildKit builds
+offline from the snapshot and approved images, with a builder and image
+tags scoped to the receipt. Use vendored dependencies or a prewarmed
+toolchain image for package inputs. Compose declarations for published
+ports, external volumes, host mounts, privileged settings and imported
+environment files are refused. The provider collects the stack, builder
+and task-local tags when the worker exits and reconciles retained
+resources before replacing that worker.
