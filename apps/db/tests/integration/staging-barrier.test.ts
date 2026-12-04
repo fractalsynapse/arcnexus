@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
+import { Context } from 'cordis';
+import { NativeGitHubMerge } from '../../../../packages/collaboration/src/index.js';
+import { gitDeliveryWithMerge } from '../../../../packages/delivery/src/index.js';
 import {
   hostedProjectCoordination,
   Journal,
@@ -17,7 +20,7 @@ export const suite = {
 const initial = {
   target: 'staging',
   issue: '17',
-  review: 'review:17',
+  review: 'https://github.com/example/project/pull/17',
   commit: 'a'.repeat(40),
   parent: 'b'.repeat(40),
   tree: 'c'.repeat(40),
@@ -32,40 +35,79 @@ const correction = {
 const failure = 'retained failed check';
 const basis = { failure, landing: initial.commit, base: correction.parent };
 
-test(
-  'DE-24: only the originating reviewed correction can advance a failed staging landing',
-  { skip: !url },
-  async (t) => {
-    const { directory, database, project, setup, sqlite } = await fixture(t);
-    const seed = sqlite.admit(project, 'Initialize protected staging');
-    assert(seed instanceof Journal);
-    seed.finish({ kind: 'satisfied' });
-    seed.close();
-    await setup.cutover(directory, project);
-    let first = await scoped(database, project, 'First task');
-    const sibling = await scoped(database, project, 'Sibling can still work');
-    t.after(() => {
-      first.journal.close();
-      sibling.journal.close();
-    });
-    await first.journal.withStagingIntegration(async (lease) => {
-      await lease.begin();
-      first.journal.record({ gitLandingConfirmed: initial.commit });
-      await lease.confirmed(initial);
-    });
-    first = await retryUnchecked(first);
-    await blockSibling(sibling.journal);
-    await first.journal.withStagingIntegration(async (lease) => {
-      assert.equal(lease.pending, false);
-      first.journal.record({ stagingCheckFailure: { landing: initial, identity: failure } });
-      await lease.failed(initial, failure);
-      await assert.rejects(lease.authorize(correction), /linked correction/);
-    });
-    await blockSibling(sibling.journal);
-    await correct(first.journal);
-    await sibling.journal.withStagingIntegration((lease) => lease.authorize(correction));
-  },
-);
+for (const native of [false, true])
+  test(
+    `DE-24: only the originating correction can advance a failed ${native ? 'GitHub PR' : 'guarded Git'} landing`,
+    { skip: !url },
+    async (t) => {
+      const { directory, database, project, setup, sqlite } = await fixture(t);
+      const seed = sqlite.admit(project, 'Initialize protected staging');
+      assert(seed instanceof Journal);
+      seed.finish({ kind: 'satisfied' });
+      seed.close();
+      await setup.cutover(directory, project);
+      let first = await scoped(database, project, 'First task');
+      const sibling = await scoped(database, project, 'Sibling can still work');
+      t.after(() => {
+        first.journal.close();
+        sibling.journal.close();
+      });
+      if (native) await seedNativeLanding(first.journal, project);
+      else await seedGuardedLanding(first.journal);
+      first = await retryUnchecked(first);
+      await blockSibling(sibling.journal);
+      await first.journal.withStagingIntegration(async (lease) => {
+        assert.equal(lease.pending, false);
+        first.journal.record({ stagingCheckFailure: { landing: initial, identity: failure } });
+        await lease.failed(initial, failure);
+        await assert.rejects(lease.authorize(correction), /linked correction/);
+      });
+      await blockSibling(sibling.journal);
+      await correct(first.journal);
+      await sibling.journal.withStagingIntegration((lease) => lease.authorize(correction));
+    },
+  );
+
+/** Establish a guarded landing through the same post-dispatch journal proof. */
+async function seedGuardedLanding(journal: Journal) {
+  await journal.withStagingIntegration(async (lease) => {
+    await lease.begin();
+    journal.record({ gitLandingConfirmed: initial.commit });
+    await lease.confirmed(initial);
+  });
+}
+
+/** Exercise Collaboration and Delivery's native landing output against PostgreSQL's barrier. */
+async function seedNativeLanding(journal: Journal, remote: string) {
+  const context = new Context();
+  const deny = async () => assert.fail('The native adapter cannot write through Git');
+  context.provide('gitRepository', {
+    prepare: deny,
+    publish: deny,
+    remoteHead: async () => initial.parent,
+    observesLanding: async (_directory, publication) => publication.landing === initial.commit,
+  });
+  const binding = { adapter: 'github-pr' as const, policy: 'e'.repeat(64) };
+  const observe = async () => ({ kind: 'published' as const, commit: initial.commit });
+  const plugin = gitDeliveryWithMerge((git) => new NativeGitHubMerge(git, binding, observe));
+  await context.use(plugin);
+  const observed = await context.gitDelivery.land(
+    journal,
+    '/fixture',
+    {
+      remote,
+      target: initial.target,
+      expectedTarget: initial.parent,
+      tree: initial.tree,
+      reviewedSource: 'f'.repeat(40),
+      message: 'Native staging',
+    },
+    new AbortController().signal,
+    { ...initial, sourceBranch: '17-task' },
+    observe,
+  );
+  assert.equal(observed, initial.commit);
+}
 
 async function blockSibling(journal: Journal) {
   await journal.withStagingIntegration(async (lease) => {

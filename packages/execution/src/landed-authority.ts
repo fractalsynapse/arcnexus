@@ -1,5 +1,8 @@
 import type { Capture } from '../../architecture/src/index.js';
-import type { GitPublication } from '../../collaboration/src/index.js';
+import {
+  landedMergePublication,
+  type RetainedRepositoryMerge,
+} from '../../collaboration/src/index.js';
 import type { StagingLanding } from '../../coordination/src/index.js';
 import type { StagingFailureLanding } from '../../delivery/src/index.js';
 import { requiresArchitectureApproval } from './edits.js';
@@ -19,9 +22,8 @@ export interface StagingPreparation {
   landing?: string;
 }
 
-interface LandingObservation {
+interface LandingObservation extends RetainedRepositoryMerge {
   architectureAdoption?: ArchitectureAdoption;
-  gitPublication?: GitPublication;
   gitLandingConfirmed?: string;
   protectedStagingVerified?: StagingLanding;
   stagingCheckFailure?: { landing: StagingFailureLanding };
@@ -65,9 +67,9 @@ function confirmedPublication(
   const failed = history.findLast(
     ({ stagingCheckFailure }) => stagingCheckFailure?.landing.commit === landing,
   )?.stagingCheckFailure?.landing;
-  const published = history.findLast(
-    ({ gitPublication }) => gitPublication?.landing === landing,
-  )?.gitPublication;
+  const published = history
+    .map(landedMergePublication)
+    .findLast((entry) => entry?.landing === landing);
   const { root, remote } = task.config.capture.source;
   if (
     !failed ||
@@ -99,7 +101,7 @@ export function retainedLandedAdoption(task: HostTask, id: string) {
 export function verifiedStagingProgress(task: HostTask, baseline: string) {
   const { root, remote, revision } = task.config.capture.source;
   const history = task.observations<LandingObservation>();
-  const publication = history.findLast(({ gitPublication }) => gitPublication)?.gitPublication;
+  const publication = history.map(landedMergePublication).findLast(Boolean);
   if (
     !publication ||
     publication.remote !== remote ||

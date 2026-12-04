@@ -197,15 +197,45 @@ bare ref store. Repository permissions still govern whether a ref may advance.
 Bind the launcher to the private API endpoint `/internal/staging-publisher`
 with the matching worker transport credential. Use HTTPS across hosts.
 Before becoming ready, each publisher-bound Host probes the same authenticated
-endpoint. The API returns its repository, staging target and schema identity
+endpoint. The API returns its repository, staging target, adapter and schema identity
 without claiming a receipt or contacting Git. A missing or incompatible
 response prevents that Host from taking work. Deploy compatible API and Host
 images together when changing the publication protocol.
 
 The endpoint claims the exact journaled receipt and Git intent before
-updating the explicit staging ref. Git compares the reviewed staging
-head atomically. Only the trusted bare adapter supports a same-transaction
-comparison of an imported contributor's live source ref.
+updating the explicit staging ref. Guarded Git compares the reviewed staging
+head atomically. The trusted bare binding also compares an imported contributor's
+live source ref in the same transaction.
+
+Set `mergePolicy` in the trusted `kind: "github"` configuration to select native
+GitHub squash merges. The repository-scoped publisher App needs Contents write
+and Pull requests read. The gateway checks the exact pull request author, head,
+source branch, repository and staging ref. The Host and gateway verify the
+selected adapter and dispatch schema before claim.
+
+An operator records the numeric GitHub `repositoryId`, trusted `reviewActor`
+bot login, and the `writer`, `gates` and `otherTargets` ruleset snapshots.
+Each snapshot records the ruleset `id`, `updatedAt` from GitHub, and complete
+`bypassActors` from the operator's authorized ruleset read. The gateway uses a
+repository-scoped App token to verify the active rules and revisions at
+dispatch. The token may omit bypass actors. A changed or unavailable snapshot
+holds native publication. Drain workers and reconcile outstanding effects
+before changing the selected adapter, publisher credential or writer policy.
+
+The writer ruleset covers only staging and restricts branch updates. Its only
+bypass is the publisher App in pull-request-only mode. The gate ruleset covers
+staging, has no bypass, blocks deletion and history rewrites, and requires
+squash PRs and up-to-date required checks. The other-target ruleset restricts
+updates to every branch except staging and excludes the publisher App from
+bypass. Keep the staging publisher unable to write any other existing target.
+Imported contributor work requires a binding that offers the guarded Git source
+transaction. The existing `kind: "github"` configuration without
+`mergePolicy` continues to use guarded Git.
+
+The gateway retains its native merge acknowledgment on the exact PostgreSQL
+publication marker. A replacement Host can recover a known provider request ID
+or definitive refusal after a lost reply. Successful publication still requires
+the attributable PR merge and the exact landed Git object.
 
 In the project's catalog, use `checks.staging` to name existing confined
 operations that verify the landed commit. For example, a project could declare

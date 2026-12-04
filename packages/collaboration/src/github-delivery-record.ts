@@ -9,6 +9,7 @@ export interface VerifiedReview {
   source: string;
   target: string;
   landing: string;
+  native?: boolean;
   record?: RenderedRecord<'comment'>;
 }
 
@@ -152,12 +153,19 @@ export async function documentVerifiedReview(
   provider: ReviewDocumentation,
   closure: ReviewClosureJournal,
 ) {
+  const merged = review.native ? await provider.observe() : undefined;
+  if (
+    merged &&
+    (merged.state !== 'merged' || merged.commit !== review.landing || changed(merged, review))
+  )
+    throw new Error('The GitHub PR does not report the verified native merge');
   const marker = `<!-- arcnexus-verified-staging:${review.landing} -->`;
   const url = `https://github.com/${repository}/commit/${review.landing}`;
   const description =
     review.record?.text ?? `Verified on staging at [${review.landing.slice(0, 8)}](${url}).`;
   const body = description + '\n\n' + marker;
   if (!(await provider.commented(body))) await provider.comment(body);
+  if (merged) return merged;
   const current = await provider.observe();
   if (closure.state() === 'settled') return current;
   if (current.state === 'open' && !changed(current, review))

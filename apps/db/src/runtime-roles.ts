@@ -16,7 +16,7 @@ const roles = {
         arcnexus_coordination.hosted_projects, arcnexus_coordination.pending_staging,
         arcnexus_coordination.staging_barriers TO arc_api;
       GRANT SELECT, INSERT, UPDATE ON arcnexus_coordination.workflow_requests TO arc_api;
-      GRANT UPDATE (publisher_dispatched) ON arcnexus_coordination.pending_staging TO arc_api;
+      GRANT UPDATE (publisher_dispatched, native_dispatch) ON arcnexus_coordination.pending_staging TO arc_api;
     `,
   },
   arc_mcp: {

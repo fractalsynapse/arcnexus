@@ -6,7 +6,7 @@ import {
   commitWording,
   reviewRationale,
   type ChangeReview,
-  type GitPublication,
+  type RetainedRepositoryMerge,
   type GitPublicationDraft,
   type GitHubPullObservation,
   type RenderedRecord,
@@ -400,12 +400,34 @@ export function gitDraft(
 
 function retainedPublication(task: HostTask, { target, parent, head, candidate }: Publication) {
   return task
-    .observations<{ gitPublication?: GitPublication }>()
+    .observations<RetainedRepositoryMerge>()
+    .map(({ gitPublication, gitMergeIntent }) => gitPublication ?? gitMergeIntent)
     .findLast(
-      ({ gitPublication: entry }) =>
+      (entry) =>
         entry?.target === target &&
         entry.expectedTarget === parent &&
         entry.reviewedSource === head &&
         entry.tree === candidate,
-    )?.gitPublication;
+    );
+}
+
+/** Distinguish provider-native merged state from guarded Git review closure. */
+export function verifiedReview(
+  task: HostTask,
+  publication: Publication,
+  url: string,
+  landing: string,
+  record: RenderedRecord<'comment'>,
+) {
+  const native = task
+    .observations<RetainedRepositoryMerge>()
+    .some(({ gitMergeLanded }) => gitMergeLanded?.commit === landing);
+  return {
+    url,
+    source: publication.head,
+    target: publication.target,
+    landing,
+    record,
+    ...(native && { native }),
+  };
 }

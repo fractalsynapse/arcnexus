@@ -1,4 +1,4 @@
-import { DeliveryRecords, gitDraft } from './collaboration-records.js';
+import { DeliveryRecords, gitDraft, verifiedReview } from './collaboration-records.js';
 import type { Context } from 'cordis';
 import {
   boundContributor,
@@ -26,7 +26,7 @@ import {
   bareRepositoryPath,
   nativeChecksProvider,
   type GitPublicationResult,
-  type GitStagingDispatch,
+  type RepositoryMergeDispatch,
   type ReviewClosureState,
   type StagingCIPolicy,
 } from '../../collaboration/src/index.js';
@@ -46,7 +46,11 @@ import { ProtectedChecks } from './protected-checks.js';
 import { StagingCheckFailure } from './landed-failure.js';
 import { correctiveReview, retainedCorrection, stagedCorrection } from './staging-correction.js';
 
-export { gitDeliveryPlugin, type GitPublicationJournal } from './git-delivery.js';
+export {
+  gitDeliveryPlugin,
+  gitDeliveryWithMerge,
+  type GitPublicationJournal,
+} from './git-delivery.js';
 export { prepareReview, type Publication } from './publication.js';
 export { StagingBaseMoved } from './staging-integration.js';
 export { PublicationCheckFailure } from './check-failure.js';
@@ -57,7 +61,7 @@ export {
 } from './landed-failure.js';
 
 export type HostedStagingPublisher = (
-  input: Omit<GitStagingDispatch, 'receipt' | 'worker'>,
+  input: Omit<RepositoryMergeDispatch, 'receipt' | 'worker'>,
   signal: AbortSignal,
 ) => Promise<GitPublicationResult>;
 
@@ -266,7 +270,7 @@ async function deliver(
       task.capture.source.root,
       gitDraft(task, publication, true),
       signal,
-      checks.proof(pr),
+      { ...checks.proof(pr), sourceBranch: publication.branch },
       (intent, active) =>
         publisher.dispatch({ publication: intent, run: task.journal.run, review: pr }, active),
     );
@@ -307,7 +311,7 @@ async function recoverGit(
     task.capture.source.root,
     gitDraft(task, publication),
     signal,
-    checks.proof(review.pr),
+    { ...checks.proof(review.pr), sourceBranch: publication.branch },
   );
   if (!commit) return;
   if (retainedCorrection(task)?.commit === commit) return 'correction' as const;
@@ -374,7 +378,7 @@ async function recordVerifiedReview(
     const journal = taskRecords(task);
     if (journal.isWritten(record)) return;
     const review = await provider.documentPublication(
-      { url: pr, source: publication.head, target: publication.target, landing: commit, record },
+      verifiedReview(task, publication, pr, commit, record),
       reviewClosure(task, pr, commit),
     );
     journal.written(record);
