@@ -23,7 +23,9 @@ import type { RequiredCheckAssignment as CheckAssignment } from '../../src/index
 type Owner = { remote: string; worker: string; request: string };
 
 /** Discover actual public methods after real admission, without manufacturing persistence. */
-export function requiredChecks(requests: WorkflowRequests): WorkflowRequests & RequiredCheckContributions {
+export function requiredChecks(
+  requests: WorkflowRequests,
+): WorkflowRequests & RequiredCheckContributions {
   assert(
     'completeRequiredCheck' in requests && typeof requests.completeRequiredCheck === 'function',
     'CO-29: real admitted receipt requires public fenced required-check completion',
