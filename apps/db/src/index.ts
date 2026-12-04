@@ -56,6 +56,7 @@ const modelMigrations = [
   goalStagingMigration,
   landedStagingMigration,
   runtimeAdoptionMigration,
+  requiredCheckMigration,
 ];
 
 /** Refuse runtime schema mismatches before admitting requests. */
