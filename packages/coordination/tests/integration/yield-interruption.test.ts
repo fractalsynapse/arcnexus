@@ -82,17 +82,19 @@ async function cancelBlockedYield(
       throw error;
     },
   );
+  const observation = new AbortController();
   try {
-    await Promise.race([waitForLock(blocker, state.application), premature]);
+    await Promise.race([waitForLock(blocker, state.application, observation.signal), premature]);
   } finally {
+    observation.abort();
     handoff.pool.close();
   }
   await rejected;
   await control.exited();
 }
 
-async function waitForLock(observer: Awaited<ReturnType<typeof connect>>, application: string) {
-  for (;;) {
+async function waitForLock(observer: Awaited<ReturnType<typeof connect>>, application: string, signal: AbortSignal) {
+  while (!signal.aborted) {
     await observer.query('SELECT pg_stat_clear_snapshot()');
     const result = await observer.query(
       `SELECT pid FROM pg_stat_activity WHERE application_name=$1
@@ -135,11 +137,7 @@ for (const mode of ['delivered', 'withheld'] as const) {
       await control.exited();
       await state.requests.cancel(state.caller, focused);
       await reconcileUncertain(state, boundary, mode);
-      assert.equal(
-        control.delivered,
-        mode === 'delivered' ? 1 : 0,
-        'Withheld COMMIT can never be forwarded later',
-      );
+      control.assertDelivery(mode);
     },
   );
 }
