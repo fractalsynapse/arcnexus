@@ -37,7 +37,6 @@ test(
   },
 );
 
-
 // EX-40/41/43/44: missing trusted preparation consumption is the first intended
 // red. SQL and retained completion assertions stay downstream for Implementation.
 // Preserve EX-42 red at f6036d50, 428-3-clarification.json, output SHA-256
@@ -51,8 +50,11 @@ test(
     const config = { ...admitted.config, requiredCheck: fixture.prepared(admitted) };
     const task = new HostTask(config, admitted.goal, admitted.journal);
     task.worktree = admitted.worktree;
-    const result = await task.check('fixture-check', new AbortController().signal,
-      { owner: 'work', activity: 'testing', expected: 'pass' });
+    const result = await task.check('fixture-check', new AbortController().signal, {
+      owner: 'work',
+      activity: 'testing',
+      expected: 'pass',
+    });
     assert(fixture.preparation, 'EX-40: HostTask.check ignored trusted PostgreSQL preparation');
     assert.equal(fixture.preparation.project, fixture.owner.remote);
     assert.deepEqual(fixture.preparation.assignment, fixture.assignment);
