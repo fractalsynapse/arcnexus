@@ -249,13 +249,13 @@ test('CO-31 ordinary waits and answered release gates do not retain check author
   const released = await waitingParent(answered);
   const gate = released.waiting.gate;
   assert.ok(gate);
-  await fixture.requests.answer(fixture.caller, released.owner.request, gate.id, 'Continue');
+  await answered.requests.answer(answered.caller, released.owner.request, gate.id, 'Continue');
   await assert.rejects(() =>
-    fixture.requests.completeRequiredCheck(released.owner, released.result),
+    answered.requests.completeRequiredCheck(released.owner, released.result),
   );
   assert.deepEqual(
-    await fixture.requests.requiredChecks(fixture.caller, released.owner.request),
+    await answered.requests.requiredChecks(answered.caller, released.owner.request),
     [],
   );
-  await reserved(fixture);
+  await reserved(answered);
 });
