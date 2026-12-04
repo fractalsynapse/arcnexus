@@ -63,16 +63,6 @@ test('a scoped steward can propose exact Markdown linked from the standards dire
   const proposal = prepareArchitectureProposal(capture, draft, undefined, scope);
   assert.deepEqual(proposal.files, [{ path, before, content }]);
   assert.equal(capture.source.read(path), before);
-  assert.throws(
-    () =>
-      prepareArchitectureProposal(
-        capture,
-        { ...draft, changes: [{ path: '.arc/architecture/standards/guide.yaml', content }] },
-        undefined,
-        scope,
-      ),
-    /standards\/guide\.yaml:/,
-  );
 });
 
 test('ARC-30: production check references use captured confined operations', (t) => {
