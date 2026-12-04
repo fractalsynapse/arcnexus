@@ -77,8 +77,8 @@ export class CapacityFixture {
         this.receipts.get(target.receipt)?.configured ?? this.configured,
       runtime: {
         dispatch: (effect) => this.dispatch(effect),
-        inspect: async () => ({
-          compatible: this.compatible,
+        inspect: async (target) => ({
+          compatible: this.receipts.get(target.receipt)?.compatible ?? this.compatible,
           available: this.available,
           occupants: structuredClone(this.occupants),
         }),
