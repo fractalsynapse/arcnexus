@@ -66,6 +66,88 @@ and baseline, retain a pending decision without assuming approval, and reconcile
 uncertain external effects before replay. Runtime adoption at a safe boundary
 records the validated runtime identity and preserves original task evidence.
 
+## Required-check contribution on the original receipt
+
+The following obligations state intended behavior for #821. Their declaration
+alone does not establish implementation, migration safety or demonstrated recovery.
+They extend the existing public persistence and fenced assignment boundary; they
+do not admit a separate task for a required check or enable fixture bindings.
+
+Retain each required-check contribution against the original feature receipt,
+its verified project and logical execution. Preserve the exact candidate identity,
+captured authority, accountable owner and selected activity, resolved check
+identity and parameters, admitted provider and runtime identities, opaque fixture
+provenance, attempt identity and ownership fence, complete artifact references
+and outcome. These are retained observations of the actual assignment and check,
+not mutable replacements for captured acceptance or Git-owned content. Fixture
+provenance is an opaque identity, not credentials or authority to provision or
+bind a fixture. A changed candidate, authority or resolved check context cannot
+silently reuse an earlier result as applicable evidence.
+
+Use the existing PostgreSQL authority containing
+`arcnexus_coordination.workflow_requests`, `runs` and `events`. The trusted Host
+writes admission and assignment ownership through Coordination; the check caller
+records its contribution through the public fenced persistence boundary.
+`WorkflowRequests.submit`, `claim`, `bind`, `settle` and `recover` retain their
+receipt lifecycle responsibilities. Extend that boundary with callable,
+contract-shaped contribution inputs and retained-result reads rather than
+requiring consumers to write tables or synthesize journal observations directly.
+Do not treat the current receipt-level `settle` operation alone as proof of
+required-check outcome fencing.
+
+Atomically validate the original receipt and execution, exact retained check
+context and current attempt ownership before accepting an outcome. Commit the
+accepted outcome and its canonical observation together. Reject stale ownership,
+mismatched context and duplicate completion before they can create another
+accepted outcome or authorize continuation. A replay may expose an already
+acknowledged result but must not constitute another completion or continuation
+authorization. Preserve valid fenced completion and leave sibling executions,
+claims, gates and evidence unchanged. Coordination records eligibility facts;
+[Workflow](../workflow/contract.md) owns the decision to advance under captured
+acceptance. A successful check contribution does not itself complete the feature,
+release a parent reservation or replace independent review.
+
+Reopen isolated real PostgreSQL persistence after worker loss through the normal
+public lifecycle. Confirm departed ownership from retained identity, not elapsed
+time, and reconcile uncertain check effects and outcome acknowledgement before
+replay. Recover the retained contribution on the same receipt and logical
+execution. Release or replace only the affected Host claim while preserving
+admission, any parent project-exclusive reservation, original acceptance and
+complete evidence. A contribution committed before acknowledgement remains
+discoverable; an uncertain or uncommitted outcome cannot be promoted to success.
+Historical failed and interrupted attempts remain attributable after recovery.
+No operator database repair, replacement receipt or separate recovery store is
+part of this path.
+
+Preserve the existing crash boundaries: proposals precede their questions,
+complete answers precede resumption, and checked-edit acknowledgement follows its
+checkpoint. `Journal.child` shares its ancestor's writer; `Journal.finish`
+records child completion before Workflow advances the parent. Preserve issue,
+branch, PR, answer and activity identities across attempts.
+[Execution](../execution/contract.md) remains responsible for filesystem and
+checkpoint reconciliation and observing uncertain external effects before replay.
+Reports remain derived from retained records and complete external artifacts;
+databases and bulk transcripts stay outside maintained source.
+
+Validate persisted contribution records and their relationships before exposing
+them as applicable evidence. Apply any necessary schema migration through the
+existing migration mechanism, preserving historical receipts, events and unfinished
+positions. Missing historical contribution fields must not be fabricated or
+backfilled as a successful check. A declaration or migration passing without
+reopened-store observations does not prove restart safety.
+
+Before downstream consumer work begins, supply an independently verified callable
+contribution with documented public inputs, retained-result shape and fixture
+usage, exact candidate and captured check identities, retained intended failing
+regression and corrected passing result, applicable captured checks and complete
+reviewable supplier evidence. Exercise real isolated PostgreSQL through the
+public boundary, including stale and duplicate submissions, valid completion,
+sibling isolation, worker loss and claim release. Contract-shaped fixtures can
+prove this supplier boundary without a completed higher-level consumer; assembled
+consumer behavior and live inference require their own evidence. Introduce no
+additional admission lane, scheduler, evidence store, timeout, retry budget,
+content ceiling or paging requirement.
+
 ## Acceptance scenarios
 
 | ID | Observation |
@@ -96,6 +178,10 @@ records the validated runtime identity and preserves original task evidence.
 | CO-26 | Distinct admitted hosted tasks may hold different execution leases at the same time. Competing claims on the same execution yield one writer. A stale writer cannot continue and its recovery preserves sibling executions. |
 | CO-27 | A verified import preserves event identities, pending approvals and unfinished positions. A mismatch leaves cutover unavailable and the original store available for recovery. |
 | CO-28 | Two hosted tasks waiting or running in one project retain distinct receipts and cursors. Answering, cancelling, reconnecting to or recovering either one leaves the other task’s gate, journal, claim and outcome intact. |
+| CO-29 | Public persistence regressions retain the exact required-check candidate, captured authority, owner/activity, resolved check identity, admitted provider/runtime, opaque fixture provenance, attempt ownership, complete artifact references and outcome against the original feature receipt. |
+| CO-30 | Real isolated PostgreSQL persistence atomically refuses stale and duplicate required-check outcomes before continuation can be authorized, preserves valid fenced completion and leaves sibling executions unaffected. |
+| CO-31 | Reopening real isolated PostgreSQL after worker loss recovers the required-check contribution and reconciles uncertain outcomes and claim release on the original receipt while preserving admission, parent reservation, original acceptance and complete retained evidence. |
+| CO-32 | Before downstream consumer work, the required-check contribution is publicly callable with contract-shaped inputs and has documented intent, retained intended red and corrected green, applicable captured checks and independently verified reviewable supplier evidence. |
 
 ## Deferred
 
