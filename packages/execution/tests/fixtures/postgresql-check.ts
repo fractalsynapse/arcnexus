@@ -98,10 +98,15 @@ export class PostgresqlCheckFixture {
   private command() {
     const root = this.production.root;
     for (const name of ['package.json', 'package-lock.json']) {
-      writeFileSync(join(root, name), readFileSync(new URL('../../../../../' + name, import.meta.url)));
+      writeFileSync(
+        join(root, name),
+        readFileSync(new URL('../../../../../' + name, import.meta.url)),
+      );
     }
-    writeFileSync(join(root, 'nested/command.mjs'),
-      readFileSync(new URL('./postgresql-probe.js', import.meta.url)));
+    writeFileSync(
+      join(root, 'nested/command.mjs'),
+      readFileSync(new URL('./postgresql-probe.js', import.meta.url)),
+    );
     const path = join(root, '.arc/architecture/components/work.yaml');
     const component = parse(readFileSync(path, 'utf8'));
     component.owns.push('package.json', 'package-lock.json');
