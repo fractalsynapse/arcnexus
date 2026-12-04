@@ -52,7 +52,7 @@ test('distinct F compatibility and exact R occupancy authorize a safe-boundary d
     conjunction(scope);
     const acknowledgment = { receipt: refine.receipt, focused, boundary, evidence: ['yield-R'] };
     assert.deepEqual(await scope.commit(async () => acknowledgment), acknowledgment);
-    await assert.rejects(scope.commit(async () => assert.fail('duplicate yield')));
+    await assert.rejects(scope.commit(async () => 'unauthorized-effect'));
   });
   assert.deepEqual(fixture.events, ['enter', 'leave']);
   handoff.close();
@@ -66,7 +66,7 @@ test('either incompatible pinned runtime or revoked admission refuses yield', as
       const handoff = await fixture.open();
       await decide(handoff, async (scope) => {
         assert.equal(scope.observation.state, 'unavailable');
-        await assert.rejects(scope.commit(async () => assert.fail('invalid yield')));
+        await assert.rejects(scope.commit(async () => 'unauthorized-effect'));
       });
       handoff.close();
     }
@@ -85,7 +85,7 @@ test('both identities revalidate admission, assignment and runtime before author
         if (change === 'assignment') record.configured.revision = 'e'.repeat(40);
         if (change === 'runtime') record.configured.image.base = 'sha256:' + 'f'.repeat(64);
         if (change === 'compatibility') record.compatible = false;
-        await assert.rejects(scope.commit(async () => assert.fail('stale conjunction')));
+        await assert.rejects(scope.commit(async () => 'unauthorized-effect'));
       });
       handoff.close();
     }
@@ -105,7 +105,7 @@ test('substituted yielding identities cannot authorize F', async () => {
       decide(
         handoff,
         async (scope) => {
-          await scope.commit(async () => assert.fail('substituted R committed'));
+          await scope.commit(async () => 'unauthorized-effect');
         },
         { ...refine, ...substitution },
       ),
@@ -120,7 +120,7 @@ test('unrelated occupancy cannot authorize yield', async () => {
   const handoff = await fixture.open();
   await decide(handoff, async (scope) => {
     assert.equal(scope.observation.state, 'unavailable');
-    await assert.rejects(scope.commit(async () => assert.fail('unrelated occupancy')));
+    await assert.rejects(scope.commit(async () => 'unauthorized-effect'));
   });
   handoff.close();
 });
@@ -134,7 +134,7 @@ test('connection and occupancy replacement invalidate the private conjunction ba
       if (change === 'disconnect') fixture.connection.abort();
       else fixture.occupants[0]!.id = 'replacement-worker';
       scope.observation.occupants = structuredClone(fixture.occupants);
-      await assert.rejects(scope.commit(async () => assert.fail('invalidated yield')));
+      await assert.rejects(scope.commit(async () => 'unauthorized-effect'));
     });
     handoff.close();
   }
@@ -148,7 +148,7 @@ test('expired conjunction refuses reuse and uncertain yield requires reconciliat
     conjunction(scope);
     retained = scope;
   });
-  await assert.rejects(retained.commit(async () => assert.fail('expired yield')));
+  await assert.rejects(retained.commit(async () => 'unauthorized-effect'));
   await assert.rejects(
     decide(handoff, async (scope) => {
       await scope.commit(async () => {
