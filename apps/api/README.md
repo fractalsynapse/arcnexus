@@ -65,6 +65,36 @@ structured Commands arguments in `request`. For example, Plan takes
 `arcnexus platform answer <id> <gate>` to submit an answer via stdin.
 `arcnexus platform cancel <id>` requests cancellation.
 
+### Focused Plan, Architect, and Run handoff
+
+Use the feature issue as the work record across the three independent receipts.
+Record the objective, acceptance criteria, and affected component boundaries.
+Keep the exact receipt ID, execution ID, and admitted staging revision from
+`read_workflow` for each phase. Replay the selected execution with
+`read_execution_timeline` and record the decision event cursor. Read observed
+tool inputs and results through `read_operation_evidence` under the same
+project scope.
+
+1. Submit `task_plan` with the focused `objective`. After its verified delivery,
+   add the landed commit and objective ID to the issue. Use `read_objective` at
+   that revision to obtain the accepted text.
+2. Submit `architecture_update` with `feedback` carrying the issue reference,
+   accepted objective text, acceptance criteria, Plan receipt, and any needed
+   observations read through the gateway. Confirm each required supplier has
+   executable work for its own boundary before its consumers. Read the exact
+   batch through `read_architecture_proposal`. Record its identity, approval
+   baseline, decision cursor, delivery receipt, and verified commit.
+3. Submit `task_run` with an explicit `goal` carrying the same issue reference,
+   accepted outcomes and checks, and the exact approved Architect decision and
+   delivered revision. Record the Run receipt, independently verified candidate,
+   and landed check evidence on the issue.
+
+Use repository-relative source paths with their revisions, and evidence
+references with their execution IDs and cursors. Include the relevant authorized
+facts in the next request so its worker can act on the input after the previous
+worker has exited. Approval and evidence access continue to be enforced by the
+original scoped records.
+
 The DB app supports `rehearse-import <project-directory> <journal-storage>`.
 With `ARC_ISOLATED_REVIEW=1`, it also accepts
 `cutover <project-directory> <journal-storage>`. Cutover fences that

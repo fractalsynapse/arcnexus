@@ -3,6 +3,7 @@ import type { Client } from 'pg';
 import { lockHostedProject } from './session-schema.js';
 
 const store = 'arcnexus_coordination';
+export const hostedWriterExited = 'Hosted writer exited';
 const retire = `
   WITH RECURSIVE previous(id) AS (
     SELECT id FROM ${store}.runs
@@ -54,7 +55,7 @@ async function retireConfirmed(database: Client, project: string, id: string, le
   await database.query('BEGIN');
   try {
     await database.query(lockHostedProject, [project]);
-    const retired = await retireWriter(database, project, id, lease, 'Hosted writer exited');
+    const retired = await retireWriter(database, project, id, lease, hostedWriterExited);
     await database.query('COMMIT');
     return retired;
   } catch (error) {

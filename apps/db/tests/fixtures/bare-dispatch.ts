@@ -5,14 +5,18 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { Context } from 'cordis';
+import type { TestContext } from 'node:test';
 import {
   packWorkCheckpoint,
+  stagingPublisherPath,
   workCheckpointPath,
   type GitWorkDispatch,
   type GitPublicationDraft,
   type GitStagingDispatch,
 } from '../../../../packages/collaboration/src/index.js';
 import type { Journal } from '../../../../packages/coordination/src/index.js';
+import { serveApi } from '../../../api/src/index.js';
+import { hostedStagingPublisher } from '../../../host/src/staging-publisher.js';
 import { gitStagingPublisherPlugin } from '../../../api/src/git-staging-publisher.js';
 import type { connect } from './hosted-coordination.js';
 
@@ -25,6 +29,7 @@ export class BareDispatch {
   private head!: string;
   private tree!: string;
   private key = randomUUID();
+  private gateway!: string;
 
   /** Own disposable source and target repositories under the test directory. */
   private constructor(
@@ -35,7 +40,11 @@ export class BareDispatch {
   }
 
   /** Mount the real API handler against the fixture's exact Git object store. */
-  static async create(directory: string, database: Awaited<ReturnType<typeof connect>>) {
+  static async create(
+    t: TestContext,
+    directory: string,
+    database: Awaited<ReturnType<typeof connect>>,
+  ) {
     const bare = new BareDispatch(directory, join(directory, 'remote.git'));
     bare.seed();
     const workerTokenFile = join(directory, 'worker');
@@ -44,6 +53,14 @@ export class BareDispatch {
     const binding = { kind: 'bare' as const, directory: bare.upstream, remote: bare.remote };
     writeFileSync(config, JSON.stringify({ ...binding, workerTokenFile, target: 'staging' }));
     await bare.context.use(gitStagingPublisherPlugin(config, database));
+    const gateway = await serveApi((request) => {
+      const path = new URL(request.url).pathname;
+      if (path === stagingPublisherPath) return bare.context.gitStagingPublisherApi!(request);
+      if (path === workCheckpointPath) return bare.context.gitWorkPublisherApi!(request);
+      return Promise.resolve(new Response(null, { status: 404 }));
+    });
+    bare.gateway = gateway.url;
+    t.after(() => new Promise<void>((resolve) => gateway.server.close(() => resolve())));
     return bare;
   }
 
@@ -102,14 +119,7 @@ export class BareDispatch {
     const head = this.git('rev-parse', 'HEAD');
     const checkpoint = { remote: this.remote, branch, head };
     const pack = await packWorkCheckpoint(this.root, checkpoint, this.signal);
-    const send = (input: GitWorkDispatch) =>
-      this.context.gitWorkPublisherApi!(
-        new Request('http://fixture' + workCheckpointPath, {
-          method: 'POST',
-          headers: { Authorization: 'Bearer ' + this.key },
-          body: JSON.stringify(input),
-        }),
-      );
+    const send = (input: GitWorkDispatch) => this.call(workCheckpointPath, input);
     const dispatch = { checkpoint, pack, worker, receipt, run: journal.run };
     assert.equal((await send(dispatch)).status, 409);
     journal.record({ branch, workspace: journal.run, checkpoint: { head } });
@@ -160,10 +170,20 @@ export class BareDispatch {
     const { landing } = args.publication;
     await journal.withStagingIntegration(async (lease) => {
       await lease.begin();
-      const result = await this.call(args);
-      assert.equal(result.status, 200);
-      assert.deepEqual(await result.json(), { kind: 'published', commit: landing });
-      assert.equal((await this.call(args)).status, 409);
+      const unauthenticated = await this.call(stagingPublisherPath, args, 'invalid');
+      assert.equal(unauthenticated.status, 401);
+      const malformed = await this.call(stagingPublisherPath, { ...args, run: 'invalid' });
+      assert.deepEqual(await malformed.json(), {
+        kind: 'refused',
+        reason: 'Invalid protected Git dispatch envelope',
+      });
+      const host = this.host(args);
+      const { publication, run, review } = args;
+      const reply = await host.stage({ publication, run, review }, this.signal);
+      assert.deepEqual(reply, { kind: 'published', commit: landing });
+      const replay = await host.stage({ publication, run, review }, this.signal);
+      assert.equal(replay.kind, 'uncertain');
+      assert.match(replay.reason, /already claimed/);
       assert(
         await this.context.gitRepository.observesLanding(this.root, args.publication, this.signal),
       );
@@ -171,15 +191,33 @@ export class BareDispatch {
     });
   }
 
-  /** Authenticate the usual internal endpoint with one synthetic worker credential. */
-  private call(input: GitStagingDispatch) {
-    return this.context.gitStagingPublisherApi!(
-      new Request('http://fixture/internal/staging-publisher', {
-        method: 'POST',
-        headers: { Authorization: 'Bearer ' + this.key },
-        body: JSON.stringify(input),
-      }),
-    );
+  /** Connect with the same receipt-bound client and token-file mechanism as the Host. */
+  private host({ receipt, worker }: GitStagingDispatch) {
+    const url = 'ARC_HOST_STAGING_PUBLISHER_URL';
+    const token = 'ARC_HOST_STAGING_PUBLISHER_TOKEN_FILE';
+    const previous = [process.env[url], process.env[token]];
+    process.env[url] = this.gateway + stagingPublisherPath;
+    process.env[token] = join(this.root, 'worker');
+    try {
+      const publisher = hostedStagingPublisher(receipt, worker);
+      assert(publisher);
+      return publisher;
+    } finally {
+      for (const [index, key] of [url, token].entries()) {
+        const value = previous[index];
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  }
+
+  /** Send an isolated request to the real private HTTP route. */
+  private call(path: string, body: object, key: string = this.key) {
+    return fetch(this.gateway + path, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + key },
+      body: JSON.stringify(body),
+    });
   }
 
   /** Run local-only Git with deterministic fixture identity. */

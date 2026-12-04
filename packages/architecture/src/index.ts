@@ -25,7 +25,12 @@ export type { OperationHandler } from './tools.js';
 export { isAssessmentOperation, isReadOnlyOperation, operationTool } from './tools.js';
 export type { ArchitectureProposal, ArchitectureDecision } from './proposal.js';
 export type { ArchitectureRecord } from './approval.js';
-export { architectureIdentity } from './proposal.js';
+export {
+  architectureIdentity,
+  isNativeGuidance,
+  isTargetCodexConfig,
+  requiresArchitectureApproval,
+} from './proposal.js';
 export { architectureGate, architectureQuestion } from './approval.js';
 
 declare module 'cordis' {

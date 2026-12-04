@@ -16,7 +16,11 @@ import {
 } from '../fixtures/hosted-workflow.js';
 import { runHostedRequest } from '../../src/index.js';
 
-export const suite = { owner: 'host-app', level: 'integration', tags: ['postgresql'] } as const;
+export const suite = {
+  owner: 'host-app',
+  level: 'integration',
+  tags: ['postgresql', 'hosted-delivery'],
+} as const;
 
 test(
   'failed Architect delivery supports a guarded resume through REST and MCP',
@@ -102,6 +106,41 @@ test(
     assert.equal(receipt.execution, source.execution);
     assert.equal(receipt.retryable, true);
     await verifyArchitectureRetry(call, resumePath, mcp, source, requests, retrying);
+  },
+);
+
+test(
+  'a confirmed worker exit preserves the approved Architect checkpoint across a failed replacement',
+  { skip: !connectionString },
+  async (t) => {
+    const { database, remote, revision } = await fixture(t);
+    const requests = new WorkflowRequests(database);
+    const caller = { remote, principal: 'isolated-operator' };
+    const owner = { remote, revision, worker: 'departed-host', request: randomUUID() };
+    const request = {
+      command: 'architecture_update',
+      feedback: 'Continue the exact approved batch',
+    };
+    await requests.submit(caller, owner.request, request, revision);
+    assert.ok(await requests.claim(owner));
+    const first = recordFailedProposal(owner, owner.request, request.feedback, true).journal;
+    await requests.bind(owner, owner.request, first.taskID);
+    first.close();
+    assert.equal(await requests.recover(owner, () => false), false);
+    assert.equal(await requests.recover(owner, () => true), true);
+
+    const replacement = { ...owner, worker: 'replacement-host' };
+    assert.equal((await requests.claim(replacement))?.execution, first.taskID);
+    const resumed = architectureJournal(replacement, owner.request, request.feedback, true);
+    assert.equal(resumed.taskID, first.taskID);
+    resumed.finish({ kind: 'failed', reason: 'Transient preflight failure' });
+    resumed.close();
+    await requests.settle(replacement, owner.request, { kind: 'failed' });
+    const receipt = await requests.read(caller, owner.request);
+    const checkpoint = await requests.retryCheckpoint(caller, receipt);
+    assert(checkpoint?.kind === 'architecture');
+    assert.equal(checkpoint.continuation.baseline, revision);
+    assert.equal((await requests.queueRetry(caller, checkpoint))?.execution, first.taskID);
   },
 );
 

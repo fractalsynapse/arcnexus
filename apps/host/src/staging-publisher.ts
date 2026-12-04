@@ -38,7 +38,8 @@ async function publisherRequest(url: URL, tokenFile: string, body: object, signa
     },
     body: JSON.stringify(body),
   });
-  if (!response.ok) throw new Error('The Git publisher dispatch was not confirmed');
+  if (!response.ok)
+    throw new Error(`The Git publisher returned HTTP ${response.status} for ${url.pathname}`);
   return response.json() as Promise<unknown>;
 }
 

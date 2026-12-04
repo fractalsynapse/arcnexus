@@ -20,14 +20,20 @@ import {
 } from '../../../../packages/coordination/src/index.js';
 import { connect, fixture, url } from '../fixtures/hosted-coordination.js';
 
-export const suite = { owner: 'db-app', level: 'integration', tags: ['postgresql'] } as const;
+export const suite = {
+  owner: 'db-app',
+  level: 'integration',
+  tags: ['postgresql', 'hosted-delivery'],
+} as const;
 
 test(
   'bare Git verifies the source and publishes through the authenticated PostgreSQL dispatch',
   { skip: !url },
   async (t) => {
     const { directory, database, setup, sqlite } = await fixture(t);
-    const bare = await BareDispatch.create(directory, database);
+    await configurePublisherRole(database);
+    const api = await publisherConnection(t);
+    const bare = await BareDispatch.create(t, directory, api);
     const journal = sqlite.admit(bare.remote, 'Bootstrap the bare project');
     assert(journal instanceof Journal);
     journal.finish({ kind: 'satisfied' });
@@ -110,6 +116,28 @@ test(
     git.visible = true;
     await resumeChild(authority, child.taskID, (resumed) => git.reconcile(resumed));
     assert.equal(git.dispatches, 1);
+  },
+);
+
+test(
+  'a request lost before the protected publisher claim can retry the same exact effect',
+  { skip: !url },
+  async (t) => {
+    const { database, project } = await hostedRepository(t, 'Initialize a Git publication');
+    const authority = await exclusiveReceipt(database, project);
+    const { coordination } = authority;
+    const git = await GitEffectFixture.create(project);
+    const root = coordination.admit(project, 'Architect');
+    assert(root instanceof Journal);
+    t.after(() => root.close());
+    const child = root.child('Deliver architecture', 'architecture:delivery');
+    assert(child instanceof Journal);
+    await assert.rejects(git.land(child), /exact Git landing/);
+    assert.equal(git.dispatches, 1);
+    git.onPublish = () => (git.visible = true);
+    assert.equal(await git.land(child), git.landing);
+    assert.equal(git.dispatches, 2);
+    await child.withStagingIntegration(async (lease) => assert.equal(lease.pending, false));
   },
 );
 
@@ -262,6 +290,7 @@ class GitEffectFixture {
   readonly landing = 'f'.repeat(40);
   dispatches = 0;
   visible = false;
+  onPublish?: () => void;
 
   /** Bind the test Git effect to the existing hosted project. */
   private constructor(private readonly draft: GitPublicationDraft) {}
@@ -282,6 +311,8 @@ class GitEffectFixture {
       remoteHead: async () => parent,
       publish: async () => {
         fixture.dispatches++;
+        fixture.onPublish?.();
+        if (fixture.visible) return { kind: 'published', commit: fixture.landing };
         return { kind: 'uncertain', reason: 'The transport acknowledgment was lost' };
       },
     });
@@ -326,6 +357,7 @@ async function exerciseClaim(
   });
   await journal.withStagingIntegration(async (lease) => {
     assert.equal(lease.pending, true);
+    assert.equal(await lease.releaseUnclaimed?.(), false);
     assert.equal(await claimGitStagingDispatch(database, input, true), false);
     await lease.resolved();
   });

@@ -64,6 +64,14 @@ Operations reach the provider through the receipt's private control mount.
 The test containers use their own internal Docker networks and disposable
 volumes. The provider's runtime has no dependency on a particular test service.
 
+The repository acceptance and staging gates also run `repository-hosted-delivery-tests`
+in the declared test service. Platform's implementation verification selects
+the gateway composition suite through the same captured operation. The gate
+requires all selected cases to run, including their PostgreSQL assertions.
+Use `npm run test:hosted-delivery` with a disposable `ARC_TEST_DATABASE_URL` for
+the same suite selection outside the Host. Keep the test database separate from
+managed project state.
+
 The [ArcNexus test definition](compose.test.yaml) supplies a PostgreSQL service
 and a candidate test runner. Prepare the approved runner toolchain with
 `docker build -f apps/host/Dockerfile.test-stack -t arcnexus-test-runner .`.

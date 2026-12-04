@@ -1,5 +1,6 @@
 import type { Client } from 'pg';
 import type { ArchitectureContinuation } from '../architecture-continuation.js';
+import { hostedWriterExited } from './reconcile.js';
 import { readImportedTimeline } from './read-timeline.js';
 import {
   pendingStagingRetry,
@@ -140,7 +141,7 @@ function approvedArchitecture(events: readonly { observation: unknown; run: numb
     const event = observation as {
       architectureDecision?: typeof decision;
       architectureDelivery?: string;
-      outcome?: { kind?: string };
+      outcome?: { kind?: string; reason?: string };
     } | null;
     if (event?.architectureDecision) {
       decision = event.architectureDecision;
@@ -152,7 +153,8 @@ function approvedArchitecture(events: readonly { observation: unknown; run: numb
     const kind = event?.outcome?.kind;
     // A failed preflight on a later admission has no newer delivery checkpoint.
     const preservesCheckpoint = kind === 'invalid' && delivery && afterRun !== undefined;
-    if (kind === 'failed') afterRun = run;
+    const workerExited = kind === 'cancelled' && event?.outcome?.reason === hostedWriterExited;
+    if (kind === 'failed' || workerExited) afterRun = run;
     else if (kind && kind !== 'blocked' && !preservesCheckpoint) {
       delivery = undefined;
       afterRun = undefined;

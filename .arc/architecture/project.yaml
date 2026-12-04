@@ -15,8 +15,8 @@ delivery:
     component: delivery
     activity: release
   requiredGates:
-  - CI
-  - configured review
+    - CI
+    - configured review
 director:
   component: direction
   activity: planning
@@ -31,10 +31,11 @@ planner:
   activity: planning
 checks:
   acceptance:
-  - repository-build
-  - repository-types
-  - repository-format
-  - repository-lint
-  - repository-tests
-  staging: [repository-tests]
+    - repository-build
+    - repository-types
+    - repository-format
+    - repository-lint
+    - repository-tests
+    - repository-hosted-delivery-tests
+  staging: [repository-tests, repository-hosted-delivery-tests]
   production: [repository-tests]

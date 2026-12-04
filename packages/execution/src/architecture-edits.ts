@@ -12,7 +12,7 @@ import { assertArchitectureOwner } from '../../architecture/src/proposal.js';
 import { Architecture } from '../../architecture/src/index.js';
 import { git } from './git.js';
 import type { HostTask } from './index.js';
-import { retainedLandedAdoption } from './landed-authority.js';
+import { retainedLandedAdoption, verifiedStagingProgress } from './landed-authority.js';
 import { protectedFingerprint, replaceProtected, StaleCheckedEdit } from './edits.js';
 import { reconcileCheckpoint, saveCheckpoint } from './checkpoint.js';
 import {
@@ -20,8 +20,16 @@ import {
   readArchitectureDecision,
 } from '../../architecture/src/review.js';
 
+/** Read the Architect guide bound to the actual admitted parent and delivery checkpoint. */
+export function approvedGuide(task: HostTask, usage?: 'issue-progress') {
+  const id = task.parent
+    ?.observations<{ architectureDelivery?: string }>()
+    .findLast(({ architectureDelivery }) => architectureDelivery)?.architectureDelivery;
+  return id ? approvedArchitecture(task, id, usage) : undefined;
+}
+
 /** Recover a host-owned approval from the actual ancestor, never from candidate-supplied permission data. */
-export function approvedArchitecture(task: HostTask, id: string) {
+export function approvedArchitecture(task: HostTask, id: string, usage?: 'issue-progress') {
   const contribution = task
     .observations<{ architectureProposal?: ArchitectureRecord }>()
     .findLast(
@@ -42,13 +50,25 @@ export function approvedArchitecture(task: HostTask, id: string) {
   if (!selection || proposal.contribution || proposal.id !== architectureIdentity(proposal))
     throw new Error('The exact architecture proposal changed');
   const receipt = approvedReceipt(parent, selection, proposal);
-  if (
-    proposal.baseline !== parent.config.capture.source.revision ||
-    (proposal.baseline !== task.config.capture.source.revision && !retainedLandedAdoption(task, id))
-  )
+  if (!approvedBaseline(task, proposal, usage))
     throw new Error('Architecture proposal baseline changed; renewed approval is required');
   validateOwners(parent.capture, proposal, selection.component);
   return { ...record, receipt: receipt.evidence };
+}
+
+/** Historical issue text reuses the approval without changing engineering authority. */
+function approvedBaseline(
+  task: HostTask,
+  proposal: ArchitectureProposal,
+  usage?: 'issue-progress',
+) {
+  const { id, baseline } = proposal;
+  return (
+    baseline === task.parent?.config.capture.source.revision &&
+    (baseline === task.config.capture.source.revision ||
+      retainedLandedAdoption(task, id) ||
+      (usage === 'issue-progress' && verifiedStagingProgress(task, baseline)))
+  );
 }
 
 /** Match the retained activation, assignment scope and separate human gate before granting a write. */

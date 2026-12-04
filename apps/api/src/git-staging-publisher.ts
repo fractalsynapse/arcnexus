@@ -43,8 +43,18 @@ export type GitPublisher = (
 
 /** Only an authenticated transport with the exact one-shot receipt claim can dispatch Git. */
 export function gitStagingPublisherApi(secret: string, publish: GitPublisher) {
-  return authenticatedPublisher(secret, (body, signal) =>
-    publish(gitStagingDispatch.parse(body), signal),
+  return authenticatedPublisher(
+    secret,
+    async (body, signal): Promise<GitPublicationResult> => {
+      const dispatch = gitStagingDispatch.safeParse(body);
+      if (!dispatch.success)
+        return { kind: 'refused', reason: 'Invalid protected Git dispatch envelope' };
+      return publish(dispatch.data, signal);
+    },
+    () => ({
+      kind: 'uncertain',
+      reason: 'The protected publisher could not confirm the Git effect',
+    }),
   );
 }
 
@@ -74,7 +84,11 @@ function mountPublisher(scope: Context, settings: z.output<typeof config>, datab
         reason: 'The requested ref is outside the trusted Git publisher binding',
       };
     if (!(await claimGitStagingDispatch(database, input, settings.kind === 'github')))
-      throw new Error('The Git staging dispatch is absent or already claimed');
+      return {
+        kind: 'uncertain',
+        reason:
+          'The protected publisher did not claim this receipt and evidence, or the effect was already claimed',
+      };
     return scope.gitStagingRepository.publishRetained(input.publication, signal);
   };
   if (settings.kind === 'bare') mountWorkPublisher(scope, settings, database);

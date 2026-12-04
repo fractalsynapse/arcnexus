@@ -1,5 +1,6 @@
 import type { Capture } from '../../architecture/src/index.js';
 import type { GitPublication } from '../../collaboration/src/index.js';
+import type { StagingLanding } from '../../coordination/src/index.js';
 import type { StagingFailureLanding } from '../../delivery/src/index.js';
 import { requiresArchitectureApproval } from './edits.js';
 import { git, gitChangedPaths } from './git.js';
@@ -22,6 +23,7 @@ interface LandingObservation {
   architectureAdoption?: ArchitectureAdoption;
   gitPublication?: GitPublication;
   gitLandingConfirmed?: string;
+  protectedStagingVerified?: StagingLanding;
   stagingCheckFailure?: { landing: StagingFailureLanding };
   stagingPreparation?: StagingPreparation;
 }
@@ -91,6 +93,35 @@ export function retainedLandedAdoption(task: HostTask, id: string) {
   const revision = task.config.capture.source.revision;
   const landing = retainedFailedLanding(task, revision);
   return landing ? failedLandingAdoption(task, landing, revision)?.id === id : false;
+}
+
+/** Authorize historical issue text using this child's exact, already verified Git effect. */
+export function verifiedStagingProgress(task: HostTask, baseline: string) {
+  const { root, remote, revision } = task.config.capture.source;
+  const history = task.observations<LandingObservation>();
+  const publication = history.findLast(({ gitPublication }) => gitPublication)?.gitPublication;
+  if (
+    !publication ||
+    publication.remote !== remote ||
+    publication.target !== task.config.base ||
+    publication.expectedTarget !== baseline
+  )
+    return false;
+  const { landing, target, tree } = publication;
+  return (
+    history.some(({ gitLandingConfirmed }) => gitLandingConfirmed === landing) &&
+    history.some(
+      ({ protectedStagingVerified: proof }) =>
+        proof?.commit === landing &&
+        proof.parent === baseline &&
+        proof.tree === tree &&
+        proof.target === target,
+    ) &&
+    git(root, 'show', '-s', '--format=%P%n%T', landing) ===
+      `${baseline}
+${tree}` &&
+    descendsFrom(root, revision, landing)
+  );
 }
 
 /** Carry the same adopted landing when staging advances again during a correction. */

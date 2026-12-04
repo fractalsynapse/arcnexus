@@ -6,7 +6,11 @@ import { WorkflowRequests } from '../../../../packages/coordination/src/index.js
 import { serveHostedRequests } from '../../src/index.js';
 import { commands, connectionString, fixture } from '../fixtures/hosted-workflow.js';
 
-export const suite = { owner: 'host-app', level: 'integration', tags: ['postgresql'] } as const;
+export const suite = {
+  owner: 'host-app',
+  level: 'integration',
+  tags: ['postgresql', 'hosted-delivery'],
+} as const;
 
 test(
   'Hosts independently execute and settle their exact same-project receipts',

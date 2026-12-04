@@ -27,6 +27,8 @@ export {
   messageSubject,
 } from './record-changes.js';
 
+import { approvedGuide } from './architecture-edits.js';
+
 const pending = 'Pending';
 const esc = collaborationText;
 const planPending = 'Direction is preparing the accepted plan.';
@@ -83,8 +85,7 @@ export function workRecord(task: HostTask, identity: string) {
   });
 }
 
-function workScope(task: HostTask, plan?: Plan) {
-  const guide = task.guide?.proposal;
+function workScope(task: HostTask, plan: Plan | undefined, guide = task.guide?.proposal) {
   const scope = [
     plan &&
       list(
@@ -254,7 +255,7 @@ function recordAcceptedScope(task: HostTask, records: CollaborationRecords) {
   const issue = records.retained('issue')[0];
   const plan = taskPlan(task);
   if (!plan || !issue) return;
-  const scope = workScope(task, plan);
+  const scope = workScope(task, plan, approvedGuide(task, 'issue-progress')?.proposal);
   const criteria = acceptanceRecord(task, plan);
   if (issue.fields.scope === scope && issue.fields.criteria === criteria) return;
   const intake = issue.fields.verification?.includes(planPending);

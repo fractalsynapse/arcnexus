@@ -8,6 +8,8 @@ import { GitHub, type RenderedRecord } from '../../../collaboration/src/index.js
 import { Coordination } from '../../../coordination/src/index.js';
 import type { Plan } from '../../../direction/src/index.js';
 import { HostTask, workRecord } from '../../src/index.js';
+import { AdoptionFixture } from '../fixtures/architecture-adoption.js';
+import { git } from '../../src/git.js';
 
 export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
 const remote = 'https://github.com/fixture/handoff.git';
@@ -40,6 +42,62 @@ test('the existing issue receives accepted scope and a material repair once', as
   await task.documentProgress(result, signal);
   assertUpdates(comments);
 });
+
+test('only the exact verified Architect landing can render retained issue progress', async (t) => {
+  const fixture = new AdoptionFixture(t);
+  await fixture.approve();
+  const { task, parent, proposal } = fixture;
+  parent.note({ architectureDelivery: proposal.id });
+  workRecord(task, 'initial');
+  task.record({ plan });
+  const comments: RenderedRecord[] = [];
+  t.mock.method(GitHub.prototype, 'workComment', async (_issue: string, record: RenderedRecord) => {
+    comments.push(record);
+  });
+  const { resumed, verified } = verifiedCheckout(fixture);
+  assert.throws(() => resumed.guide, /renewed approval/);
+  const result = { kind: 'merged', commit: verified.commit, evidence: [] } as const;
+  const signal = new AbortController().signal;
+  await resumed.documentProgress(result, signal);
+  assert.equal(comments.length, 0);
+  task.note({ protectedStagingVerified: { ...verified, tree: 'wrong tree' } });
+  await resumed.documentProgress(result, signal);
+  assert.equal(comments.length, 0);
+  task.note({ protectedStagingVerified: verified });
+  await resumed.documentProgress(result, signal);
+  await resumed.documentProgress(result, signal);
+  assert.equal(comments.length, 1);
+  assert.match(comments[0]!.text, /Approved architecture files/);
+  assert.throws(() => resumed.guide, /renewed approval/);
+});
+
+/** Advance the fixture with an exact Git effect while leaving the original approval pinned. */
+function verifiedCheckout(fixture: AdoptionFixture) {
+  const { task, parent, proposal, workspace } = fixture;
+  fixture.commit('src/service.txt', 'The reviewed change');
+  const commit = git(workspace, 'rev-parse', 'HEAD');
+  const tree = git(workspace, 'rev-parse', 'HEAD^{tree}');
+  const latest = fixture.architecture.capture(workspace);
+  const resumed = new HostTask(
+    { ...task.config, capture: latest },
+    task.goal,
+    task.journal,
+    parent,
+  );
+  resumed.issue = task.issue;
+  const publication = {
+    remote: latest.source.remote,
+    target: 'staging',
+    expectedTarget: proposal.baseline,
+    reviewedSource: commit,
+    landing: commit,
+    tree,
+  };
+  task.note({ gitPublication: publication });
+  task.note({ gitLandingConfirmed: commit });
+  const verified = { commit, parent: proposal.baseline, target: 'staging', tree };
+  return { resumed, verified };
+}
 
 function setup(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'arcnexus-work-progress-'));

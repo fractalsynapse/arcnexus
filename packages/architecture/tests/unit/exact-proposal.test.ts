@@ -172,3 +172,25 @@ test('unchanged content requests a justified no-change assessment', () => {
     /no-change/,
   );
 });
+
+test('a proposal cannot put a registered contract in a checked-edit assignment', () => {
+  const { capture, request } = new ProposalFixture();
+  assert.throws(
+    () =>
+      prepareArchitectureProposal(capture, {
+        ...request,
+        changes: [],
+        assignments: [
+          {
+            id: 'proposal',
+            owner: 'architecture',
+            purpose: 'Amend its locked contract',
+            implementationPaths: ['contracts/architecture.md'],
+            protectedPaths: [],
+            dependsOn: [],
+          },
+        ],
+      }),
+    /requires an exact steward approval/,
+  );
+});

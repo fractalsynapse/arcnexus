@@ -46,7 +46,11 @@ test('Git dispatch requires the Host credential and sends only the exact retaine
   });
   assert.equal((await api(request(retained, 'operator credential'))).status, 401);
   assert.equal((await api(request(retained, token, 'GET'))).status, 405);
-  assert.equal((await api(request({ ...retained, ruleset: 17 }))).status, 409);
+  const invalid = await api(request({ ...retained, ruleset: 17 }));
+  assert.deepEqual(await invalid.json(), {
+    kind: 'refused',
+    reason: 'Invalid protected Git dispatch envelope',
+  });
   const result = await api(request(retained));
   assert.equal(result.status, 200);
   assert.deepEqual(await result.json(), {
