@@ -15,7 +15,7 @@ export interface YieldTransport {
 export class YieldTransportControl {
   private peer?: YieldTransport;
   private readonly peers: YieldTransport[] = [];
-  private mode?: 'delivered' | 'withheld';
+  private mode?: 'delivered' | 'withheld' | 'observe';
   private reached!: () => void;
   readonly intercepted = new Promise<void>((resolve) => { this.reached = resolve; });
   requested = 0;
@@ -36,7 +36,7 @@ export class YieldTransportControl {
   };
 
   /** Arm only after public admission, round capture and child completion. */
-  arm(mode: 'delivered' | 'withheld') {
+  arm(mode: 'delivered' | 'withheld' | 'observe') {
     this.peer = this.peers.find((peer) => !peer.signal.aborted);
     assert(this.peer, 'Hosted composition must expose its actual FIFO transport decorator');
     this.mode = mode;
@@ -50,7 +50,8 @@ export class YieldTransportControl {
 
   /** Count separate COMMIT requests and suppress only the selected commit window. */
   private async transmit(peer: YieldTransport, request: any, signal: AbortSignal) {
-    if (!this.mode || request.kind !== 'query' || request.sql.trim().toUpperCase() !== 'COMMIT')
+    if ((!this.mode || this.mode === 'observe') && request.kind === 'query' && request.sql.trim().toUpperCase() === 'COMMIT') this.requested++;
+    if (!this.mode || this.mode === 'observe' || request.kind !== 'query' || request.sql.trim().toUpperCase() !== 'COMMIT')
       return peer.requestAsync(request, signal);
     this.requested++;
     if (this.mode === 'delivered') {
