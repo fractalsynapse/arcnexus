@@ -90,7 +90,7 @@ export class CapacityFixture {
   /** Install the real public plugin before obtaining its proposed factory. */
   async open() {
     const context = new Context();
-    context.plugin(launcherPlugin);
+    await context.use(launcherPlugin);
     const factory: unknown = Reflect.get(context.launcher, 'capacity');
     assert.equal(typeof factory, 'function', 'Launcher must expose the trusted capacity handoff');
     const create = factory as (options: Composition) => Handoff;
