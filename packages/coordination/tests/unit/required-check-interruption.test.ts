@@ -207,28 +207,23 @@ async function releasedCompletion(
   const connection = new Client({ connectionString: fixture.url });
   await connection.connect();
   try {
-    const requests = new WorkflowRequests(connection);
+    const requests = requiredChecks(new WorkflowRequests(connection));
     await assert.rejects(() =>
-      requiredChecks(requests).completeRequiredCheck({ ...owner, worker: randomUUID() }, result),
+      requests.completeRequiredCheck({ ...owner, worker: randomUUID() }, result),
     );
     await assert.rejects(() =>
-      requiredChecks(requests).completeRequiredCheck(owner, {
+      requests.completeRequiredCheck(owner, {
         ...result,
         assignment: { ...result.assignment, attempt: randomUUID() },
       }),
     );
-    assert.deepEqual(
-      await requiredChecks(requests).requiredChecks(fixture.caller, owner.request),
-      [],
-    );
+    assert.deepEqual(await requests.requiredChecks(fixture.caller, owner.request), []);
     await assert.doesNotReject(
-      () => requiredChecks(requests).completeRequiredCheck(owner, result),
+      () => requests.completeRequiredCheck(owner, result),
       'CO-31: retained check attempt must complete after Host claim release',
     );
-    await assert.rejects(() => requiredChecks(requests).completeRequiredCheck(owner, result));
-    assert.deepEqual(await requiredChecks(requests).requiredChecks(fixture.caller, owner.request), [
-      result,
-    ]);
+    await assert.rejects(() => requests.completeRequiredCheck(owner, result));
+    assert.deepEqual(await requests.requiredChecks(fixture.caller, owner.request), [result]);
   } finally {
     await connection.end();
   }
