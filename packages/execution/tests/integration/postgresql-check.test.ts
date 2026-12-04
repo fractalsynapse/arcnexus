@@ -55,6 +55,11 @@ test(
       activity: 'testing',
       expected: 'pass',
     });
+    assert.match(
+      readFileSync(result.log, 'utf8'),
+      /PostgreSQL probe loaded with pg/,
+      'Setup failed before the actual PostgreSQL probe',
+    );
     assert(fixture.preparation, 'EX-40: HostTask.check ignored trusted PostgreSQL preparation');
     assert.equal(fixture.preparation.project, fixture.owner.remote);
     assert.deepEqual(fixture.preparation.assignment, fixture.assignment);
