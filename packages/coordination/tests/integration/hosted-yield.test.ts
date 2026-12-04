@@ -152,13 +152,7 @@ test(
     const { root, coordination, project, id, caller, owner, requests } = state;
     const boundary = retainedBoundary(coordination, project, root, id);
     assertAcknowledgment(root);
-    const focused = randomUUID();
-    await requests.submit(
-      caller,
-      focused,
-      { command: 'task_plan', objective: 'Repair yield focus' },
-      owner.revision,
-    );
+    const focused = await submitFocus(requests, caller, owner.revision);
     const handoff = yieldCapacity(project, id, focused, owner.revision);
     t.after(() => handoff.pool.close());
     const acknowledgment = await handoff.pool.decide(
@@ -213,6 +207,8 @@ async function reclaimYield(
       () => assert.fail('Retained inventory must not be recaptured'),
       'refine:' + resumed.taskID + ':1',
     );
+    assert.equal(boundary.continuation.inventory.kind, 'captured');
+    assert(boundary.continuation.inventory.kind === 'captured');
     assert.equal(String(round.id), boundary.continuation.inventory.identity);
     assert.deepEqual(JSON.parse(round.inventory), goals);
   } finally {
@@ -240,17 +236,6 @@ async function assertConflictingReplay(
 function yieldCapacity(remote: string, receipt: string, focusedReceipt: string, revision: string) {
   const project = randomUUID();
   const image = 'sha256:' + 'a'.repeat(64);
-  const assignment = (request: string): HostAssignment => ({
-    project,
-    remote,
-    request,
-    revision,
-    checkout: '/fixture/checkout',
-    storage: '/fixture/storage',
-    database: '/fixture/database',
-    network: 'fixture_data',
-    image: { source: 'base', approvedImage: image, base: image },
-  });
   const identity = (receipt: string) => ({
     operator: 'operator',
     provider: 'fixture-provider',
@@ -266,7 +251,7 @@ function yieldCapacity(remote: string, receipt: string, focusedReceipt: string, 
     identity: { operator: focused.operator, provider: focused.provider },
     signal: new AbortController().signal,
     admission: async () => true,
-    assignment: async (target) => assignment(target.receipt),
+    assignment: async (target) => capacityAssignment(target),
     runtime: {
       dispatch: async (effect) => effect(),
       inspect: async () => ({
@@ -277,4 +262,24 @@ function yieldCapacity(remote: string, receipt: string, focusedReceipt: string, 
     },
   });
   return { pool, focused, yielding };
+}
+
+async function submitFocus(
+  requests: WorkflowRequests,
+  caller: { remote: string; principal: string },
+  revision: string,
+) {
+  const id = randomUUID();
+  await requests.submit(caller, id, { command: 'task_plan', objective: 'Repair yield focus' }, revision);
+  return id;
+}
+
+function capacityAssignment(target: { project: string; remote: string; receipt: string; revision: string;
+  runtime: { image: string; base: string } }): HostAssignment {
+  return {
+    project: target.project, remote: target.remote, request: target.receipt, revision: target.revision,
+    checkout: '/fixture/checkout', storage: '/fixture/storage', database: '/fixture/database',
+    network: 'fixture_data', image: { source: 'base', approvedImage: target.runtime.image,
+      base: target.runtime.base },
+  };
 }
