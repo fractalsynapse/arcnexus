@@ -1,5 +1,6 @@
 import { existsSync, lstatSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { CheckDependencies } from './dependencies.js';
 import { formatContents } from './check.js';
 import { checkedInput, type CheckedEdit } from './edits.js';
 import type { HostTask } from './index.js';
@@ -48,10 +49,15 @@ async function materialize(
   const input = checkedInput(worktree, task.capture, owner, edit);
   const updated = transform.replace ? replaceOnce(input, transform.replace, path) : input;
   if (!transform.format) return { path, expected, content: updated };
-  if (!task.formatPreview) throw new Error('Installed project formatter unavailable');
+  const dependencies = new CheckDependencies(task);
+  const failure = await dependencies.prepare(signal);
+  if (failure)
+    throw new Error(`Formatter dependency preparation exited ${failure.status}; evidence: ${failure.log}`);
+  const root = dirname(dependencies.directory);
+  if (!formatterPreview(root)) throw new Error('Installed project formatter unavailable');
   const log = task.artifact('format.log');
   const content = await formatContents(
-    task.capture.source.root,
+    root,
     worktree,
     task.config.common,
     path,
