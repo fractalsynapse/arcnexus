@@ -169,8 +169,10 @@ retry, pending check evidence and successor resumption required for #708.
 An acknowledged MCP edit is secured before its receipt is returned. Cancellation
 and ordinary termination retain checked work and remove the task-owned worktree.
 Restart reconciles the branch, remote checkpoint and abandoned worktree before
-resuming the first unfinished activity. Observe uncertain upstream effects before
-repeating them. A retained failed check is pending until a matching observation
+resuming the first unfinished activity. The confirmed commit identifies the
+reconciled prefix when a retry records confirmations after multiple saves.
+Observe uncertain upstream effects before repeating them. A retained failed check
+is pending until a matching observation
 satisfies its original expectation; no missing feedback implies success.
 
 Failed observations, bulk logs and transcripts remain in external application

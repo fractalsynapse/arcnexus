@@ -201,6 +201,8 @@
 
 ### Fixed
 
+- Preserve pending checkpoints when hosted recovery is interrupted after confirming part of the saved work (#833).
+
 - Keep complete hosted collaboration decisions available through scoped evidence references when activities resume (#822).
 
 - Keep unresolved hosted activity escalations on an answerable question at the current work position (#818).
