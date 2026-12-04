@@ -113,6 +113,10 @@ export class PostgresqlCheckFixture {
       join(root, 'nested/command.mjs'),
       readFileSync(new URL('./postgresql-probe.js', import.meta.url)),
     );
+    const operationPath = join(root, '.arc/architecture/operations/fixture-check.yaml');
+    const operation = parse(readFileSync(operationPath, 'utf8'));
+    if (this.interrupt) operation.args.push('interrupt');
+    writeFileSync(operationPath, stringify(operation));
     const path = join(root, '.arc/architecture/components/work.yaml');
     const component = parse(readFileSync(path, 'utf8'));
     component.owns.push('package.json', 'package-lock.json');
