@@ -297,3 +297,46 @@ function capacityAssignment(target: {
     image: { source: 'base', approvedImage: target.runtime.image, base: target.runtime.base },
   };
 }
+
+test('yield owns the writer before awaiting capacity revalidation', { skip: !url }, async (t) => {
+  const state = await admittedRefinement(t);
+  const { root, coordination, project, id, caller, owner, requests } = state;
+  const boundary = retainedBoundary(coordination, project, root, id);
+  assertAcknowledgment(root);
+  const focused = await submitFocus(requests, caller, owner.revision);
+  const handoff = yieldCapacity(project, id, focused, owner.revision);
+  t.after(() => handoff.pool.close());
+  await handoff.pool.decide(handoff.focused, async (decision) => {
+    const pending = root.acknowledgeYield(boundary, decision);
+    const rejected = assert.rejects(pending);
+    try {
+      assert.throws(() => root.assertWriter(), /owned|busy|transaction|yield/i);
+      assert.throws(() => root.record({ forbiddenReentry: true }), /owned|busy|transaction|yield/i);
+      assert.throws(() => root.childEvents(goals[0]!.body, goalScope(root)),
+        /owned|busy|transaction|yield/i);
+    } finally {
+      handoff.pool.close();
+    }
+    await rejected;
+  }, handoff.yielding);
+  await assertCancelledState(state, boundary);
+});
+
+async function assertCancelledState(
+  state: Awaited<ReturnType<typeof admittedRefinement>>,
+  boundary: RefinementYieldBoundary,
+) {
+  const peer = await connect();
+  try {
+    const reader = new WorkflowRequests(peer);
+    assertReconciliation(reader);
+    assert.equal(await reader.reconcileYield('operator', state.id, boundary), undefined);
+    assert.equal((await reader.read(state.caller, state.id)).state, 'running');
+    const round = state.coordination.round(state.project,
+      () => assert.fail('Cancellation must retain the captured inventory'),
+      'refine:' + state.root.taskID + ':1');
+    assert.deepEqual(JSON.parse(round.inventory), goals);
+  } finally {
+    await peer.end();
+  }
+}
