@@ -91,6 +91,22 @@ another completion. Valid completion and sibling receipts, claims, gates and
 evidence remain intact. Workflow consumes these facts under captured acceptance;
 a contribution does not finish the feature, release a parent or replace review.
 
+### Deliberate Host claim release
+
+Use `releaseRequiredCheck(owner, assignment, gate)` before closing the Host journal
+when waiting exclusively for that retained check. Under the same project, receipt
+and run locks, it validates the pending assignment and records its original fence
+with the released receipt version and gate in the canonical event stream.
+It releases only the Host claim; admission and the exclusive parent reservation
+remain. An ordinary `settle` wait does not grant this authority.
+
+Completion during that wait requires the exact retained assignment, original worker
+and lease, unchanged released receipt version and gate, and no cancellation.
+Answering, reclaiming or otherwise updating the receipt invalidates that release
+fence. Duplicate completion remains refused. A released check result does not answer
+the gate or authorize Workflow continuation. This correction remains subject to
+exact-candidate controlled PostgreSQL verification.
+
 ### Recovery and validation handoff
 
 After worker loss, reopen real isolated PostgreSQL through the public lifecycle,
