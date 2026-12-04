@@ -93,13 +93,13 @@ for (const renewed of [false, true]) {
 
 /** Require worker-loss reclaim to retain the original approved continuation coordinates. */
 async function assertReclaimed(state: Awaited<ReturnType<typeof legacy>>, resumed: Journal) {
-      resumed.close();
-      assert.equal(
-        await state.requests.recover({ ...state.owner, request: state.id }, () => true),
-        true,
-      );
-      const reclaimed = await state.requests.claim({ ...state.owner, request: state.id });
-      assert.equal(reclaimed?.continuation?.scopeReceipt, null);
-      assert.equal(reclaimed?.continuation?.afterRun, state.root.run);
-      assert.equal(reclaimed?.continuation?.execution, state.root.taskID);
+  resumed.close();
+  assert.equal(
+    await state.requests.recover({ ...state.owner, request: state.id }, () => true),
+    true,
+  );
+  const reclaimed = await state.requests.claim({ ...state.owner, request: state.id });
+  assert.equal(reclaimed?.continuation?.scopeReceipt, null);
+  assert.equal(reclaimed?.continuation?.afterRun, state.root.run);
+  assert.equal(reclaimed?.continuation?.execution, state.root.taskID);
 }
