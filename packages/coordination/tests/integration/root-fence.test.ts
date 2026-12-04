@@ -84,18 +84,12 @@ for (const kind of [undefined, 'goals', 'objectives'] as const) {
         const target = kind === 'objectives' ? 'objective' : 'goal';
         const scope = (value: unknown) =>
           JSON.stringify([state.id, 'plan:' + target + '-edit:' + digest(JSON.stringify(value))]);
-        assertRefused(() =>
-          state.coordination.admit(
-            state.project,
-            'Edit ' + target + ' sample',
-            true,
-            scope(forged),
-          ),
-        );
+        const goal = 'Edit ' + target + ' sample';
+        assertRefused(() => state.coordination.admit(state.project, goal, true, scope(forged)));
         assert.equal((await state.requests.read(state.caller, state.id)).execution, null);
         const root = state.coordination.admit(
           state.project,
-          'Edit ' + target + ' sample',
+          goal,
           true,
           scope(saved.draft),
         );
