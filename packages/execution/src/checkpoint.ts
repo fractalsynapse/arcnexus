@@ -35,7 +35,8 @@ export async function checkpoint(
   const save = saveCheckpoint(task, activity);
   if (save) await reconcileCheckpoint(task, signal);
   else {
-    if (task.branch && pendingCheckpoints(task).length) await reconcileCheckpoint(task, signal);
+    if (task.branch && pendingCheckpoints(task.observations<CheckpointEvent>()).length)
+      await reconcileCheckpoint(task, signal);
     task.note({ activation: activity });
   }
   await publishTaskProgress(task, signal);
@@ -68,7 +69,7 @@ export async function reconcileCheckpoint(task: HostTask, signal: AbortSignal) {
   if (!branch) throw new Error('Checkpoint requires an issue branch');
   const events = task.observations<CheckpointEvent>();
   const last = events.findLast(({ confirmed }) => confirmed)?.confirmed;
-  const pending = pendingCheckpoints(task);
+  const pending = pendingCheckpoints(events);
   if (pending.length) {
     const latest = pending.at(-1)!;
     for (const saved of pending) {
@@ -86,11 +87,17 @@ export async function reconcileCheckpoint(task: HostTask, signal: AbortSignal) {
     throw new Error(`Untracked issue branch already exists: ${branch}`);
 }
 
-/** Find unpublished checkpoints, including single-file saves within an activity. */
-function pendingCheckpoints(task: HostTask) {
-  const events = task.observations<CheckpointEvent>();
+/** Find saves after the exact commit confirmed, even when its acknowledgement arrived later. */
+function pendingCheckpoints(events: readonly CheckpointEvent[]) {
+  const confirmation = events.findLastIndex(({ confirmed }) => confirmed);
+  const confirmed = events[confirmation]?.confirmed;
+  const saved = confirmed
+    ? events.findLastIndex(
+        ({ checkpoint }, index) => index <= confirmation && checkpoint?.head === confirmed,
+      )
+    : -1;
   return events
-    .slice(events.findLastIndex(({ confirmed }) => confirmed) + 1)
+    .slice((saved === -1 ? confirmation : saved) + 1)
     .flatMap(({ checkpoint }) => (checkpoint ? [checkpoint] : []));
 }
 

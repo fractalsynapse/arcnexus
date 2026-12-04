@@ -100,6 +100,28 @@ test('proposal identity binds exact bytes, intent and baseline rather than a mod
   );
 });
 
+test('one proposal repair names all observable assignment errors', () => {
+  const fixture = new ProposalFixture();
+  const assignment = {
+    owner: 'architecture',
+    purpose: 'Supply reviewed engineering work',
+    protectedPaths: [],
+    implementationPaths: [],
+    dependsOn: [],
+  };
+  assert.throws(
+    () =>
+      prepareArchitectureProposal(fixture.capture, {
+        ...fixture.request,
+        assignments: [
+          { ...assignment, id: 'empty', dependsOn: ['future'] },
+          { ...assignment, id: 'foreign', implementationPaths: ['unknown.ts'] },
+        ],
+      }),
+    /Invalid assignment dependencies: empty\nAssignment must name its paths: empty\nArchitecture path is outside the approved scope of architecture: unknown.ts/,
+  );
+});
+
 test('registry amendment retains a proposed contract stage', () => {
   const fixture = new ProposalFixture('proposed');
   const proposal = prepareArchitectureProposal(fixture.capture, fixture.request);

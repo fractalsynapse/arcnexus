@@ -56,6 +56,11 @@ cannot advance approval. A decline preserves submitted intent and accepted
 authority. Reconcile uncertain external effects against their observations before
 replay, preserving original acceptance and ownership.
 
+An Architect delivery that already has an approved recovery checkpoint retains
+its Retry action if a later preflight fails before delivery resumes. The
+gateway verifies the exact approval baseline against staging before it queues
+the original receipt.
+
 Record the actual runtime identity used and retain validated runtime-adoption
 observations at the existing safe boundary. A validated newer installed runtime
 can continue retained progress. Workflow admits each phase or task against freshly

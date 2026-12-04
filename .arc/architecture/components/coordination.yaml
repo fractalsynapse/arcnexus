@@ -375,6 +375,9 @@ constraints:
 owns:
   - packages/coordination
   - .arc/research/coordination
+operationParameters:
+  owner-tests:
+    disposable-postgresql: true
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   requested: [research]

@@ -73,6 +73,61 @@ test(
 );
 
 test(
+  'an invalid staging check on retry preserves the prior exact Architect approval',
+  { skip: !connectionString },
+  async (t) => {
+    const { database, remote, revision } = await fixture(t);
+    const requests = new WorkflowRequests(database);
+    const owner = { remote, revision, worker: 'isolated-host' };
+    const source = await failedArchitecture(requests, owner, true);
+    const { api, mcp } = await gateway(t, requests, remote, revision);
+    const call = commandClient(api);
+    const receiptPath = '/' + source.id;
+    const resumePath = '/architect/' + source.execution + '/resume';
+    assert.equal((await call(receiptPath + '/retry', 'POST')).status, 202);
+    const retrying = { ...owner, request: source.id };
+    assert.equal((await requests.claim(retrying))?.execution, source.execution);
+    const outcome = {
+      kind: 'invalid',
+      reason: 'The staging ref connection failed before checking the delivery',
+    } as const;
+    const journal = architectureJournal(retrying, source.id, source.request.feedback, true);
+    assert.equal(journal.taskID, source.execution);
+    journal.record({ architectureExecution: { revision } });
+    journal.finish(outcome);
+    journal.close();
+    await requests.settle(retrying, source.id, outcome);
+    const receipt = workflowReceipt.parse(await (await call(receiptPath)).json());
+    assert.deepEqual(receipt.outcome, outcome);
+    assert.equal(receipt.execution, source.execution);
+    assert.equal(receipt.retryable, true);
+    await verifyArchitectureRetry(call, resumePath, mcp, source, requests, retrying);
+  },
+);
+
+test(
+  'an invalid Architect admission without an approved delivery remains unavailable to Retry',
+  { skip: !connectionString },
+  async (t) => {
+    const { database, remote, revision } = await fixture(t);
+    const requests = new WorkflowRequests(database);
+    const caller = { remote, principal: 'isolated-operator' };
+    const id = randomUUID();
+    const request = { command: 'architecture_update', feedback: 'Unadmitted Architect fixture' };
+    await requests.submit(caller, id, request, revision);
+    const owner = { remote, revision, worker: 'isolated-host', request: id };
+    assert.ok(await requests.claim(owner));
+    await requests.settle(owner, id, { kind: 'invalid', reason: 'Unsupported repository' });
+    const { api } = await gateway(t, requests, remote, revision);
+    const call = commandClient(api);
+    const receipt = workflowReceipt.parse(await (await call('/' + id)).json());
+    assert.equal(receipt.execution, null);
+    assert.equal(receipt.retryable, false);
+    assert.equal((await call('/' + id + '/retry', 'POST')).status, 422);
+  },
+);
+
+test(
   'a protected Host rechecks the approval baseline after exact Retry is queued',
   { skip: !connectionString },
   async (t) => {
@@ -126,6 +181,22 @@ function recordFailedProposal(
   goal: string,
   pinned: boolean,
 ) {
+  const journal = architectureJournal(owner, id, goal, pinned);
+  const proposal = 'approved-batch';
+  journal.record({ architectureExecution: { revision: owner.revision } });
+  journal.record({
+    architectureDecision: { id: proposal, action: 'approve', baseline: owner.revision },
+  });
+  journal.record({ architectureDelivery: proposal });
+  return { journal, proposal };
+}
+
+function architectureJournal(
+  owner: { remote: string; revision: string; worker: string },
+  id: string,
+  goal: string,
+  pinned: boolean,
+) {
   const coordination = hostedProjectCoordination({
     project: owner.remote,
     worker: owner.worker,
@@ -142,13 +213,7 @@ function recordFailedProposal(
       )
     : coordination.admit(owner.remote, 'Approved architecture fixture');
   assert.ok(journal && 'record' in journal);
-  const proposal = 'approved-batch';
-  journal.record({ architectureExecution: { revision: owner.revision } });
-  journal.record({
-    architectureDecision: { id: proposal, action: 'approve', baseline: owner.revision },
-  });
-  journal.record({ architectureDelivery: proposal });
-  return { journal, proposal };
+  return journal;
 }
 
 async function verifyArchitectureRetry(

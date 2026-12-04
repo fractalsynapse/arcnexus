@@ -57,6 +57,17 @@ pinned revision. The Host installs its Codex binding if the checkout has none.
 Launch returns after the container passes its sandbox and database startup
 checks.
 
+## Disposable PostgreSQL owner checks
+
+The packaged Host carries PostgreSQL from an immutable image. A captured
+`owner-tests` binding can enable the fixture with `disposable-postgresql: true`.
+The Host starts an empty cluster inside that check's networkless Bubblewrap
+namespace and passes its Unix socket through `ARC_TEST_DATABASE_URL`. Tests
+exercise real migrations and writer behavior using the same command and
+evidence path as other owner checks. The cluster and socket disappear with the
+check. An unavailable fixture supplies setup diagnostics instead of an
+expected failing regression. No managed database credentials enter the sandbox.
+
 For a fixture that uses real external providers, create a dedicated Docker
 bridge ending in `_outbound` and set the trusted assignment's `egress` to its
 name. The Host also joins its internal data network. Scope any outbound firewall

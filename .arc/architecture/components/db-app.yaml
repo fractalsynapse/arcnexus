@@ -57,6 +57,9 @@ constraints:
   - failure: Database setup grants execution authority or redefines a component's domain schema.
 owns:
   - apps/db
+operationParameters:
+  owner-tests:
+    disposable-postgresql: true
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   requested: [research]

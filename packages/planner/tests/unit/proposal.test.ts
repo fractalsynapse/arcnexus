@@ -3,6 +3,7 @@ import test from 'node:test';
 import type { Capture } from '../../../architecture/src/index.js';
 import type { VerifiedGoalRun } from '../../../execution/src/index.js';
 import type { TaskSession } from '../../../workflow/src/index.js';
+import { plannerAssignment } from '../../src/assignment.js';
 import { goalInventory } from '../../src/inventory.js';
 import { decodeProposal } from '../../src/proposal.js';
 import { objectivePath, objectiveRecord, reportProposal, showPatch } from '../../src/records.js';
@@ -74,6 +75,14 @@ test('Planner validates owner-free inventory coverage and exact source citations
       ),
     /does not match/,
   );
+});
+
+test('focused Planner inputs reference captured goals and preserve exploration inputs', () => {
+  const { session } = new ProposalScenario();
+  assert.deepEqual(plannerAssignment(session, true).inventory, [
+    { id, path: `.arc/goals/${id}.md` },
+  ]);
+  assert.deepEqual(plannerAssignment(session, false).inventory, goalInventory(session.capture));
 });
 
 test('Planner rejects owner metadata and goal files without named measures', () => {

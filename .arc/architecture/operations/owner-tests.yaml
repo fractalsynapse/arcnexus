@@ -1,20 +1,24 @@
 id: owner-tests
 purpose: >
   Run built test suites owned by the current component, optionally narrowed by
-  declared tags, levels and literal source or built paths.
+  declared tags, levels and literal source or built paths. Use the configured
+  disposable PostgreSQL fixture for database evidence when admitted.
 kind: command
 tool: check
 category: integration-test
 command: npm
 args:
-- test
-- --
-- context: owner
-- parameter: selectors
+  - test
+  - --
+  - context: owner
+  - parameter: selectors
 cwd: .
 network: false
 applicability: owner-test-suites
 parameters:
+  disposable-postgresql:
+    type: boolean
+    default: false
   selectors:
     type: array
     items:

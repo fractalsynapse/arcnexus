@@ -4,6 +4,7 @@ import {
   type TaskEvent,
   type TaskInput,
   type TaskObserver,
+  type TaskQuestion,
   type TaskSession,
   type WorkflowServices,
 } from './services.js';
@@ -187,9 +188,10 @@ export async function answerTaskQuestion(
   observer: TaskObserver,
   signal: AbortSignal,
   report: TaskObserver['progress'],
+  gate?: TaskQuestion,
 ) {
   report({ phase: 'question', message: question.question, evidence: question.evidence });
-  const answer = await observer.answer?.(question.question, signal);
+  const answer = await observer.answer?.(question.question, signal, gate);
   signal.throwIfAborted();
   return answer?.trim()
     ? { kind: 'answer' as const, question: question.question, answer, evidence: question.evidence }

@@ -6,10 +6,13 @@ import test, { type TestContext } from 'node:test';
 import { Agent } from '../../../agent/src/index.js';
 import { Architecture, type TaskContext } from '../../../architecture/src/index.js';
 import { activities, type Milestone } from '../../../direction/src/index.js';
-import { steward } from '../../src/index.js';
+import { steward, type HostTask } from '../../src/index.js';
 import { readToolFile } from '../../src/tool-files.js';
+import { InspectionServer } from '../fixtures/inspection-server.js';
+import { InspectionFixture } from '../fixtures/inspection.js';
 import { StewardFixture } from '../fixtures/steward.js';
 import { indexReferences } from '../fixtures/context-evidence.js';
+import { compactedActivityContext } from '../../src/context-evidence.js';
 
 export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
 
@@ -100,3 +103,77 @@ test('evidence indexes are immutable, reused unchanged and never recursively ind
     recent,
   ]);
 });
+
+test('current decisions stay inline while complete earlier replies remain readable in scope', async (t) => {
+  const task = await new InspectionFixture(t).open(t);
+  const first = { question: 'Earlier decision?', answer: 'Prior decision with exact evidence.' };
+  const current = { question: 'Current decision?', answer: 'Keep this complete verbatim.' };
+  const supplier = [
+    { supplier: 'database-owner', replies: [{ answer: 'Verified runtime result.' }] },
+  ];
+  const finding = { reason: 'Original repair evidence', evidence: ['prior diagnostic'] };
+  const input = {
+    clarifications: [first, current],
+    supplierAnswers: supplier,
+    localRepair: { reason: 'Current finding', originatingFinding: finding },
+  };
+  const compact = compactedActivityContext(task, input) as {
+    clarifications: unknown[];
+    earlierClarifications: { evidence: string };
+    supplierAnswers: { evidence: string };
+    localRepair: { reason: string; originatingFinding: { evidence: string } };
+  };
+  assert.deepEqual(compact.clarifications, [current]);
+  assert.deepEqual(JSON.parse(task.readFile(compact.earlierClarifications.evidence).text), [first]);
+  assert.deepEqual(JSON.parse(task.readFile(compact.supplierAnswers.evidence).text), supplier);
+  assert.equal(compact.localRepair.reason, input.localRepair.reason);
+  assert.deepEqual(
+    JSON.parse(task.readFile(compact.localRepair.originatingFinding.evidence).text),
+    finding,
+  );
+  assert.deepEqual(compactedActivityContext(task, input), compact);
+});
+
+test('hosted activations reference complete retained collaboration decisions once', async (t) => {
+  const server = new InspectionServer();
+  const fixture = new InspectionFixture(t, server.harness);
+  const task = await fixture.open(t);
+  const { decisions, diagnostic, evidence } = recordDecisions(task);
+  const selection = { component: 'work', activity: 'testing' };
+  const context = { milestone, acceptance: milestone.criteria };
+  const signal = new AbortController().signal;
+  await task.activate(fixture.agent, selection, context, signal);
+  await task.activate(fixture.agent, selection, context, signal);
+
+  const inputs = server.calls
+    .filter(({ method }) => method === 'turn/start')
+    .map(({ params }) => String(params.input[0].text));
+  assert.equal(inputs.length, 2);
+  assert(
+    inputs.every((input) => !input.includes(evidence)),
+    'historical evidence is carried by reference',
+  );
+  const references = task.evidence.filter((path) => path.includes('-collaboration-decisions-'));
+  assert.equal(references.length, 1);
+  const [reference] = references;
+  assert(reference);
+  assert(inputs.every((input) => input.includes('decisionEvidence: ' + reference)));
+  assert.deepEqual(JSON.parse(task.readFile(reference).text), decisions);
+  assert.equal(task.readFile(evidence).text, diagnostic);
+  const unrelated = await new InspectionFixture(t).open(t);
+  assert.throws(() => unrelated.readFile(reference), /not an admissible project path/);
+});
+
+/** Retain distinct historical decisions citing the same original diagnostic. */
+function recordDecisions(task: HostTask) {
+  task.listen(() => undefined);
+  task.note({ confirmed: task.capture.source.revision });
+  const diagnostic = 'Exact historical diagnostic\nIncluding the last line.\n';
+  const evidence = task.store('prior-collaboration-diagnostic.log', diagnostic);
+  const decisions = ['Review first result', 'Review second result'].map((reason) => ({
+    position: { completed: 0 },
+    repair: { milestone: milestone.id, activity: 'testing', reason, evidence: [evidence] },
+  }));
+  for (const decision of decisions) task.note(decision);
+  return { decisions, diagnostic, evidence };
+}

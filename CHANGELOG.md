@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Workflow reliability
+
+- Run PostgreSQL owner checks with a disposable Unix-socket fixture on the admitted Host and use prepared candidate dependencies for checked formatting (#809).
+- Check Architect runtime availability before model activation, carry historical replies by reference, and preserve exact handoff and publication recovery (#809).
+
 ### Added
 
 - Run complete component-owned activity sequences for new assignments, show available ad hoc work in steward context, and return research reports to the requesting activity. Edit each activity instruction as one Markdown document (#793).

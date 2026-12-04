@@ -56,6 +56,9 @@ constraints:
   - failure: External request data can choose the application's native capability bindings.
 owns:
   - apps/host
+operationParameters:
+  owner-tests:
+    disposable-postgresql: true
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   requested: [research]

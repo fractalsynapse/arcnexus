@@ -3,12 +3,7 @@ import { accessSync, constants, copyFileSync, mkdtempSync, readFileSync, rmSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
-import {
-  Architecture,
-  architectureGate,
-  architectureQuestion,
-  prepareArchitectureProposal,
-} from '../../../architecture/src/index.js';
+import { Architecture, prepareArchitectureProposal } from '../../../architecture/src/index.js';
 import { stringify } from 'yaml';
 import {
   editFingerprint,
@@ -368,6 +363,16 @@ test('an installed command cannot substitute for the approved candidate implemen
   await checkImplementationPrerequisite(fixture);
 });
 
+test('a committed descendant satisfies an approved implementation directory', async (context) => {
+  const fixture = new AdoptionFixture(context);
+  fixture.controlAvailability(context);
+  await checkImplementationPrerequisite(fixture, {
+    target: 'src/prerequisite',
+    path: 'src/prerequisite/service.txt',
+    sibling: 'src/prerequisite-other/service.txt',
+  });
+});
+
 test(
   'native adoption checks the installed command after the candidate implementation is committed',
   native,
@@ -377,23 +382,32 @@ test(
 );
 
 /** Exercise the same adoption sequence with the availability probe selected by the test environment. */
-async function checkImplementationPrerequisite(fixture: AdoptionFixture) {
-  const { task, parent, proposal: fixtureProposal, workspace } = fixture;
-  const path = 'src/service.txt';
-  const proposal = implementationPrerequisite(task.capture, fixtureProposal, path);
-  parent.note({ architectureProposal: { proposal, report: 'fixture' } });
-  parent.ask = async () => 'approve';
-  await parent.requestDecision(
-    parent.capture.project.architect!,
-    architectureGate(proposal),
-    architectureQuestion(proposal),
-    signal,
-  );
+async function checkImplementationPrerequisite(
+  fixture: AdoptionFixture,
+  { target, path, sibling }: { target: string; path: string; sibling?: string } = {
+    target: 'src/service.txt',
+    path: 'src/service.txt',
+  },
+) {
+  const { task, parent, workspace } = fixture;
+  const proposal = fixture.implementationProposal(target);
+  await fixture.approve(proposal);
   parent.note({ architectureDelivery: proposal.id });
   assert.equal(await edits.refreshArchitecture(task, proposal.id, signal, false), false);
   assert.notEqual(git(workspace, 'rev-parse', 'HEAD'), proposal.baseline);
   assert(!task.capture.operations['service-check']);
-  assertMissingImplementationRepairs(task, path);
+  assertMissingImplementationRepairs(task, target);
+  if (sibling) {
+    await commitImplementation(fixture, sibling);
+    assert.equal(await edits.refreshArchitecture(task, proposal.id, signal, false), false);
+    assertMissingImplementationRepairs(task, target);
+  }
+  await commitImplementation(fixture, path);
+  assert.equal(await edits.refreshArchitecture(task, proposal.id, signal), true);
+  assert(task.capture.operations['service-check']);
+}
+
+async function commitImplementation({ task, workspace }: AdoptionFixture, path: string) {
   task.edits('service', 'implementation', [
     {
       path,
@@ -403,8 +417,6 @@ async function checkImplementationPrerequisite(fixture: AdoptionFixture) {
   ]);
   saveCheckpoint(task);
   await reconcileCheckpoint(task, signal);
-  assert.equal(await edits.refreshArchitecture(task, proposal.id, signal), true);
-  assert(task.capture.operations['service-check']);
 }
 
 function assertMissingImplementationRepairs(task: HostTask, path: string) {
@@ -425,28 +437,6 @@ function assertMissingImplementationRepairs(task: HostTask, path: string) {
   if (result?.outcome.kind !== 'repair') throw new Error('Expected an owned repair');
   assert.equal(result.outcome.activity, 'implementation');
   assert.ok(result.outcome.reason.includes(path));
-}
-
-function implementationPrerequisite(
-  capture: HostTask['capture'],
-  fixtureProposal: AdoptionFixture['proposal'],
-  path: string,
-) {
-  return prepareArchitectureProposal(capture, {
-    ...fixtureProposal,
-    changes: fixtureProposal.files,
-    implementation: ['Implement the service prerequisite'],
-    assignments: [
-      {
-        id: 'implementation',
-        owner: 'service',
-        purpose: 'Implement the service prerequisite',
-        protectedPaths: [],
-        implementationPaths: [path],
-        dependsOn: [],
-      },
-    ],
-  });
 }
 
 test('candidate guidance outside the exact approved batch cannot grant itself authority', async (context) => {

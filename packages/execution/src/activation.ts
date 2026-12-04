@@ -14,7 +14,7 @@ import { callerRevision, ResearchInbox } from './research.js';
 import { Clarifications } from './clarifications.js';
 import { ActivationTools } from './activation-tools.js';
 import { LocalMcp } from './mcp.js';
-import { retainedEvidence } from './context-evidence.js';
+import { compactedActivityContext, retainedEvidence } from './context-evidence.js';
 import { NativeObservation } from './native-observation.js';
 
 type ActivityData = Omit<TaskContext, 'worktree'>;
@@ -116,6 +116,7 @@ function invocationContext(task: HostTask, current: ActivityData, observed?: num
         collaboration,
       }
     : retained.assignment;
+  context.assignment = compactedActivityContext(task, context.assignment);
   context.evidence = [...new Set([...(context.evidence ?? []), ...retained.evidence])];
   if (observed !== undefined)
     context.evidence = [

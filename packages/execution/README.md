@@ -169,8 +169,10 @@ retry, pending check evidence and successor resumption required for #708.
 An acknowledged MCP edit is secured before its receipt is returned. Cancellation
 and ordinary termination retain checked work and remove the task-owned worktree.
 Restart reconciles the branch, remote checkpoint and abandoned worktree before
-resuming the first unfinished activity. Observe uncertain upstream effects before
-repeating them. A retained failed check is pending until a matching observation
+resuming the first unfinished activity. The confirmed commit identifies the
+reconciled prefix when a retry records confirmations after multiple saves.
+Observe uncertain upstream effects before repeating them. A retained failed check
+is pending until a matching observation
 satisfies its original expectation; no missing feedback implies success.
 
 Failed observations, bulk logs and transcripts remain in external application
@@ -265,6 +267,12 @@ Mapped reads can follow the index to any retained observation; index artifacts d
 not recursively index themselves. Returning callers add newly observed artifacts
 while preserving their explicit inputs and complete inbox answers. Initial explicit
 activation context remains unchanged for inspection/harness parity (#650).
+
+Hosted activity requests carry a scoped reference to their exact collaboration
+decision history. Actors can read the complete feedback, repairs, and their
+evidence through the existing artifact grants. The request carries the current
+checkpoint, active correction, and the reference, so historical evidence lists
+do not accumulate in repeated activations (#822).
 
 Unfinished assigned work is not an unavailable prerequisite. Continue the current
 activity's mapped operations until its checklist is met, request optional research

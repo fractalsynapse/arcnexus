@@ -1,4 +1,5 @@
 import { writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { isAbsolute, join, resolve, sep } from 'node:path';
 import { team } from '../../team/src/index.js';
 import {
@@ -18,6 +19,8 @@ export { checkEnvironment } from './check-sandbox.js';
 export { checkMatches } from '../../foundation/src/index.js';
 
 export const confinedExitPolicy = '--json-status-fd';
+export const postgresCheckRuntime =
+  '/usr/local/lib/arcnexus/dist/packages/execution/src/check-postgres.js';
 
 export interface CheckScope<Activity extends string = string> {
   owner: string;
@@ -52,14 +55,20 @@ export async function check(
   activity?: string,
 ): Promise<CheckResult> {
   signal.throwIfAborted();
-  const { executable, args, cwd } = checkCommand(capture, worktree, id, owner, activity);
+  const {
+    executable,
+    args,
+    cwd,
+    parameters: configured,
+  } = checkCommand(capture, worktree, id, owner, activity);
   const parameters = { id, command: executable, args, cwd, log };
   const reason = ownerTestInapplicability(capture, worktree, id, owner);
   if (reason) {
     writeFileSync(log, `Not applicable: ${reason}\n`, { mode: 0o600, flag: 'wx' });
     return { ...parameters, status: 'not-applicable', reason, durationMs: 0 };
   }
-  const input = { worktree, common, dependencies, executable, args, cwd, log, signal };
+  const postgres = id === 'owner-tests' && configured['disposable-postgresql'] === true;
+  const input = { worktree, common, dependencies, executable, args, cwd, log, signal, postgres };
   const { stdout, ...observed } = await runConfinedCheck(input);
   const result = { ...parameters, ...observed };
   return result.diagnostic ? result : qualityObservation(capture, worktree, owner, result, stdout);
@@ -74,23 +83,15 @@ type ConfinedCheck = {
   cwd: string;
   log: string;
   signal: AbortSignal;
+  postgres: boolean;
 };
 
 /** Require an exit from the executed check rather than Bubblewrap's launcher. */
 async function runConfinedCheck(input: ConfinedCheck) {
-  const { worktree, common, dependencies, executable, args, cwd, log, signal } = input;
+  const { worktree, log, signal, postgres } = input;
   const start = performance.now();
-  const sandbox = checkMounts(worktree, common, dependencies);
-  const invocation = [
-    confinedExitPolicy,
-    '3',
-    ...sandbox,
-    '--chdir',
-    cwd,
-    '--',
-    executable,
-    ...args,
-  ];
+  const marker = postgres && 'ArcNexus PostgreSQL check exit ' + randomUUID();
+  const invocation = confinedInvocation(input, marker);
   const { status, stdout, statusPipe } = await execute('/usr/bin/bwrap', invocation, {
     cwd: worktree,
     log,
@@ -98,6 +99,13 @@ async function runConfinedCheck(input: ConfinedCheck) {
     captureStatusPipe: true,
   });
   const durationMs = Math.round(performance.now() - start);
+  if (marker && !stdout.split('\n').includes(marker + ' ' + status))
+    return {
+      status: null,
+      durationMs,
+      stdout,
+      diagnostic: 'Disposable PostgreSQL did not return a confirmed check exit.',
+    };
   return confirmedCheckExit(status, statusPipe)
     ? { status, durationMs, stdout }
     : {
@@ -106,6 +114,17 @@ async function runConfinedCheck(input: ConfinedCheck) {
         stdout,
         diagnostic: 'Check sandbox ended without a confirmed check exit.',
       };
+}
+
+/** Wrap only captured PostgreSQL checks inside the existing check sandbox. */
+function confinedInvocation(input: ConfinedCheck, marker: string | false) {
+  const { worktree, common, dependencies, executable, args, cwd } = input;
+  const sandbox = checkMounts(worktree, common, dependencies);
+  const command = marker
+    ? ['/usr/bin/node', postgresCheckRuntime, marker, executable, ...args]
+    : [executable, ...args];
+  if (marker) sandbox.push('--ro-bind', '/etc/passwd', '/etc/passwd');
+  return [confinedExitPolicy, '3', ...sandbox, '--chdir', cwd, '--', ...command];
 }
 
 /** Bubblewrap omits the terminal exit record when sandbox setup or executable launch fails. */

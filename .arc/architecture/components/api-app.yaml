@@ -60,6 +60,9 @@ constraints:
   - failure: The gateway creates a task lane, reinterprets approvals, or queries another project's journal.
 owns:
   - apps/api
+operationParameters:
+  owner-tests:
+    disposable-postgresql: true
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   requested: [research]

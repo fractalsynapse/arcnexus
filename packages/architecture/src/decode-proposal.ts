@@ -80,25 +80,39 @@ function assignmentsFor(capture: Capture, value: unknown) {
   if (!parsed.success) throw new ArchitectureResponseError(parsed.error.message);
   const earlier = new Set<string>();
   const paths = new Set<string>();
+  const diagnostics = [];
   for (const item of parsed.data) {
     if (earlier.has(item.id) || item.dependsOn.some((id) => !earlier.has(id)))
-      throw new ArchitectureResponseError(`Invalid assignment dependencies: ${item.id}`);
+      diagnostics.push(`Invalid assignment dependencies: ${item.id}`);
     earlier.add(item.id);
-    const targets = [...item.protectedPaths, ...item.implementationPaths];
-    if (!targets.length)
-      throw new ArchitectureResponseError(`Assignment must name its paths: ${item.id}`);
-    for (const path of targets) {
-      assertArchitectureOwner(capture, item.owner, path);
-      if (paths.has(path))
-        throw new ArchitectureResponseError(`Duplicate assignment target: ${path}`);
-      paths.add(path);
-    }
-    if (item.protectedPaths.some((path) => !guidePath(capture, path)))
-      throw new ArchitectureResponseError(
-        `Assignment contains a non-guide protected path: ${item.id}`,
-      );
+    diagnostics.push(...assignmentTargetIssues(capture, item, paths));
   }
+  if (diagnostics.length) throw new ArchitectureResponseError(diagnostics.join('\n'));
   return parsed.data;
+}
+
+/** Report every validated target conflict in the same repair attempt. */
+function assignmentTargetIssues(
+  capture: Capture,
+  item: NonNullable<ArchitectureProposal['assignments']>[number],
+  paths: Set<string>,
+) {
+  const diagnostics = [];
+  const targets = [...item.protectedPaths, ...item.implementationPaths];
+  if (!targets.length) diagnostics.push(`Assignment must name its paths: ${item.id}`);
+  for (const path of targets) {
+    try {
+      assertArchitectureOwner(capture, item.owner, path);
+    } catch (error) {
+      if (!(error instanceof ArchitectureResponseError)) throw error;
+      diagnostics.push(error.message);
+    }
+    if (paths.has(path)) diagnostics.push(`Duplicate assignment target: ${path}`);
+    paths.add(path);
+  }
+  if (item.protectedPaths.some((path) => !guidePath(capture, path)))
+    diagnostics.push(`Assignment contains a non-guide protected path: ${item.id}`);
+  return diagnostics;
 }
 
 /** Validate the complete path set before reading captured guide contents or deriving registry edits. */
