@@ -13,37 +13,17 @@ import {
   hostedProjectCoordination,
 } from '../../src/index.js';
 
-export type CheckAssignment = {
-  id: string;
-  receipt: string;
-  execution: string;
-  run: number;
-  candidate: string;
-  authority: string;
-  owner: string;
-  activity: string;
-  check: {
-    operation: string;
-    parameters: { selectors: string[]; 'disposable-postgresql': boolean };
-  };
-  provider: string;
-  runtime: string;
-  fixture: string;
-  attempt: string;
-};
-export type CheckResult = { assignment: CheckAssignment; outcome: unknown; artifacts: string[] };
+export type {
+  RequiredCheckAssignment as CheckAssignment,
+  RequiredCheckResult as CheckResult,
+} from '../../src/index.js';
+import type { RequiredCheckAssignment as CheckAssignment } from '../../src/index.js';
 
-/** Proposed public call shape for CO-29–CO-31; Implementation must export its canonical types. */
-export interface RequiredChecks {
-  assignRequiredCheck(owner: Owner, assignment: CheckAssignment): Promise<CheckAssignment>;
-  completeRequiredCheck(owner: Owner, result: CheckResult): Promise<unknown>;
-  requiredChecks(caller: Caller, receipt: string): Promise<CheckResult[]>;
-}
 type Caller = { remote: string; principal: string };
 type Owner = { remote: string; worker: string; request: string };
 
 /** Discover actual public methods after real admission, without manufacturing persistence. */
-export function requiredChecks(requests: WorkflowRequests): WorkflowRequests & RequiredChecks {
+export function requiredChecks(requests: WorkflowRequests): WorkflowRequests {
   assert(
     'completeRequiredCheck' in requests && typeof requests.completeRequiredCheck === 'function',
     'CO-29: real admitted receipt requires public fenced required-check completion',
