@@ -270,16 +270,31 @@ async function submitFocus(
   revision: string,
 ) {
   const id = randomUUID();
-  await requests.submit(caller, id, { command: 'task_plan', objective: 'Repair yield focus' }, revision);
+  await requests.submit(
+    caller,
+    id,
+    { command: 'task_plan', objective: 'Repair yield focus' },
+    revision,
+  );
   return id;
 }
 
-function capacityAssignment(target: { project: string; remote: string; receipt: string; revision: string;
-  runtime: { image: string; base: string } }): HostAssignment {
+function capacityAssignment(target: {
+  project: string;
+  remote: string;
+  receipt: string;
+  revision: string;
+  runtime: { image: string; base: string };
+}): HostAssignment {
   return {
-    project: target.project, remote: target.remote, request: target.receipt, revision: target.revision,
-    checkout: '/fixture/checkout', storage: '/fixture/storage', database: '/fixture/database',
-    network: 'fixture_data', image: { source: 'base', approvedImage: target.runtime.image,
-      base: target.runtime.base },
+    project: target.project,
+    remote: target.remote,
+    request: target.receipt,
+    revision: target.revision,
+    checkout: '/fixture/checkout',
+    storage: '/fixture/storage',
+    database: '/fixture/database',
+    network: 'fixture_data',
+    image: { source: 'base', approvedImage: target.runtime.image, base: target.runtime.base },
   };
 }
