@@ -197,6 +197,83 @@ the production nesting boundary and the evidence required before Delivery resume
 The capability and runtime diagnosis remain pending; confinement and captured
 acceptance must remain enforced.
 
+## Confined PostgreSQL check intent
+
+This section guides the Execution implementer and lower-level check consumer for
+#821. The accepted [PostgreSQL obligations](contract.md#confined-postgresql-required-checks)
+and EX-40–EX-44 define the boundary. This is implementation intent, not a claim
+of a callable fixture API or demonstrated confinement. The current
+`disposable-postgresql` default remains false. Supporting code must precede a
+separate exact approved binding/adoption gate; historical approval and candidate
+declarations cannot enable it.
+
+Extend the current public `HostTask.check` entry in [HostTask](src/index.ts):
+[runCheck](src/run-check.ts) resolves availability, prepares candidate dependencies,
+identifies reusable evidence and invokes [check](src/check.ts), which uses
+[checkMounts](src/check-sandbox.ts) and the managed process path.
+[checkInput](src/check-cache.ts) binds observations to relevant inputs.
+Add trusted fixture preparation to this existing path, separate from operation
+arguments, rather than introducing another runner or provisioning command for
+the requester. These source references identify extension points; they do not
+establish that PostgreSQL preparation is implemented.
+
+Consume the durable contribution through
+[Coordination's public entry](../coordination/src/index.ts) and its
+[required-check contract](../coordination/contract.md#required-check-contribution-on-the-original-receipt).
+Its exported `RequiredCheckAssignment` retains the original receipt, execution,
+run, candidate, authority, owner/activity, resolved operation and parameters,
+provider/runtime, opaque fixture identity and attempt. `RequiredCheckResult`
+retains that assignment, outcome and artifact references. Use the public fenced
+persistence lifecycle for assignment, completion and retrieval; do not write its
+tables or manufacture accepted journal outcomes. Fixture identity records
+provenance and never grants preparation authority.
+
+Only trusted Host state may authorize preparation of an isolated real PostgreSQL
+fixture. Match the verified project, original receipt, current assignment,
+admitted provider/runtime and exact resolved declared operation independently of
+invocation arguments and candidate content. Return opaque provenance; the Host
+derives and validates the exact read-only Unix socket bind. A caller-selected
+path, unmatched declaration, untrusted request or unverifiable preparation fails
+closed before fixture access. False follows the existing non-fixture behavior.
+
+The matched check keeps `network:false`, independent content authority and the
+existing confined namespaces. Expose only its authorized socket, without the
+database data directory, unrelated receipt sockets, host network or managed
+secrets. Disposable database mutations and confined output must not permit
+persistent source or Host writes. Preparation and cleanup affect only resources
+owned by the retained assignment.
+
+Retain preparation identity, actual commands, process diagnostics and result,
+interruption and cleanup observations through the existing journal and immutable
+artifact path. They must remain retrievable by authorized readers after the
+worker exits. Preserve fixture/setup failure, unavailable capacity, skips,
+intended assertion failure and actual passing execution as distinct outcomes.
+A successful process exit cannot hide cleanup failure. On interruption, reconcile
+owned resources and uncertain acknowledgments using Coordination's current fence
+before replay; reject stale or duplicate completion before continuation.
+[Workflow](../workflow/contract.md) retains same-activity continuation and original
+acceptance; [Verification](../verification/contract.md) assesses applicability and
+independent acceptance, and [Delivery](../delivery/contract.md) owns publication.
+
+Extend relevant-input identity with matched fixture provenance and admitted
+execution context. Reuse requires matching candidate inputs, parameters,
+captured bindings, provider/runtime and environment with complete readable
+evidence. A changed or unknown context needs a fresh observation; a socket path
+alone cannot establish applicability.
+
+The next Testing activity must exercise a publicly callable lower-level boundary
+without waiting for completed Workflow integration. Its distinguishing evidence
+is an intended behavioral red followed by corrected green for a matched declared
+check against real PostgreSQL. Actual confined execution must connect through the
+authorized socket and deny unrelated receipt/socket access, host network, managed
+secrets and persistent source or Host writes. Negative cases must reject
+untrusted requests and caller paths and preserve default-false behavior and
+adoption guards. Recovery observations must retrieve complete preparation,
+process, interruption and cleanup evidence after worker exit and refuse stale
+or duplicate outcomes. Setup failure or a skipped native case establishes none
+of those behavioral claims. Lower-level supplier proof, assembled Workflow
+integration, live inference and managed staging delivery remain separate evidence.
+
 ## Candidate dependencies
 
 Confined checks must use the candidate's dependency manifest and lockfile, rather
