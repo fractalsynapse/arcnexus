@@ -78,42 +78,45 @@ function assertReconciliation(value: object): asserts value is WorkflowRequests 
 }
 
 async function admittedRefinement(t: TestContext) {
-    const { directory, database, project, setup, sqlite } = await fixture(t);
-    await cutover({ directory, database, project, setup, sqlite });
-    const requests = new WorkflowRequests(database);
-    const caller = { remote: project, principal: 'operator' };
-    const id = randomUUID();
-    await requests.submit(caller, id, { command: 'refine', rounds: '3' }, 'yield-revision');
-    const owner = {
-      remote: project,
-      worker: randomUUID(),
-      request: id,
-      revision: 'yield-revision',
-    };
-    assert.equal((await requests.claim(owner))?.id, id);
-    const coordination = hostedProjectCoordination({
-      project,
-      worker: owner.worker,
-      request: id,
-      connectionString: url!,
-    });
-    const root = coordination.admit(project, 'Continuous refinement', true, 'refine', true);
-    assert(root instanceof Journal, 'Refine must admit an isolated receipt-scoped root');
-    t.after(() => root.close());
-    await requests.bind(owner, id, root.taskID);
-    assert.equal((await requests.read(caller, id)).execution, root.taskID);
-    return { coordination, project, root, id, caller };
+  const { directory, database, project, setup, sqlite } = await fixture(t);
+  await cutover({ directory, database, project, setup, sqlite });
+  const requests = new WorkflowRequests(database);
+  const caller = { remote: project, principal: 'operator' };
+  const id = randomUUID();
+  await requests.submit(caller, id, { command: 'refine', rounds: '3' }, 'yield-revision');
+  const owner = {
+    remote: project,
+    worker: randomUUID(),
+    request: id,
+    revision: 'yield-revision',
+  };
+  assert.equal((await requests.claim(owner))?.id, id);
+  const coordination = hostedProjectCoordination({
+    project,
+    worker: owner.worker,
+    request: id,
+    connectionString: url!,
+  });
+  const root = coordination.admit(project, 'Continuous refinement', true, 'refine', true);
+  assert(root instanceof Journal, 'Refine must admit an isolated receipt-scoped root');
+  t.after(() => root.close());
+  await requests.bind(owner, id, root.taskID);
+  assert.equal((await requests.read(caller, id)).execution, root.taskID);
+  return { coordination, project, root, id, caller };
 }
 
 async function cutover({ directory, project, setup, sqlite }: Awaited<ReturnType<typeof fixture>>) {
-    const seed = sqlite.admit(project, 'Initialize yield recovery fixture');
-    assert(seed instanceof Journal);
-    seed.finish({ kind: 'satisfied' });
-    seed.close();
-    await setup.cutover(directory, project);
+  const seed = sqlite.admit(project, 'Initialize yield recovery fixture');
+  assert(seed instanceof Journal);
+  seed.finish({ kind: 'satisfied' });
+  seed.close();
+  await setup.cutover(directory, project);
 }
 
-function completedGoal(root: Journal, goals: readonly { id: string; priority: number; body: string }[]) {
+function completedGoal(
+  root: Journal,
+  goals: readonly { id: string; priority: number; body: string }[],
+) {
   const child = root.child(goals[0]!.body, goalScope(root));
   assert(child instanceof Journal);
   const outcome = {
