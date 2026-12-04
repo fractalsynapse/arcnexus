@@ -5,6 +5,120 @@ following intent supports #615 before behavior changes; it does not establish
 implementation or live qualification. Workflow owns sequencing through its
 [refinement lifecycle](../workflow/contract.md).
 
+## Required-check contribution intent — CO-29–CO-32
+
+For Coordination implementers and consumers of the #821 prerequisite, this section
+explains the intended persistence handoff before behavioral changes. The
+[locked contribution clauses](contract.md#required-check-contribution-on-the-original-receipt)
+are authoritative. At captured staging revision
+`f80917166a8a85639b3bd913df238e10296d6ef7`, the public entry exports
+`WorkflowRequests` and `Journal`; the inspected API does not yet expose the
+required-check contribution and retained-result operations described below.
+This is implementation intent, not callable supplier proof, migration proof or
+managed PostgreSQL check evidence. Keep `disposable-postgresql` false; this work
+does not add operation or activity bindings.
+
+### Existing records and responsible callers
+
+Hosted persistence uses the existing `arcnexus_coordination` schema.
+[WorkflowRequests](src/postgres/workflow-requests.ts) retains command admission
+in `workflow_requests`: `id` is the original receipt, `project` the verified
+repository, `principal` the initiating operator and `execution` the bound logical
+execution. `revision`, `request`, `runtime`, `worker`, `scoped_claim` and
+`version` retain assignment context; `gate`, `reply`, `answers`, `outcome` and
+`state` retain command progress. The trusted application submits through
+`submit`; the assigned Host uses `claim` and `bind`, then `settle` for a
+receipt-level held or terminal result. `recover` requires confirmation that the
+named worker stopped. None of these receipt operations alone establishes atomic
+required-check completion.
+
+The [journal schema](src/postgres/schema.ts) retains attempts in `runs`
+(`id`, `task_id`, `goal_id`, `parent_id`, `lease`, `active`) and their
+append-only observations in `events` (`id`, `run`, `content`, `recorded_at`),
+scoped by `project`. The
+[hosted admission migration](src/postgres/parallel-schema.ts) associates runs
+with `request_id` and fences the receipt assignment. A logical execution,
+full-goal digest, actual attempt and receipt have distinct identities.
+Coordination validates those relationships rather than trusting an arbitrary
+event body as evidence of ownership.
+
+The Host writes through Coordination's public services; callers do not insert
+rows directly. Workflow records accepted positions and chooses continuation.
+Foreground refinement and its sequential phase/task sessions share the ancestor
+writer through `Journal.child`; `Journal.finish` records a child's terminal
+outcome without completing its parent. Hosted project-exclusive admission remains
+reserved across those children and approval waits. Releasing an affected check
+or Host claim must not remove that reservation or admit a competing root.
+
+### Contribution input, acknowledgement and retained read
+
+Extend the existing public fenced boundary with typed contribution inputs and
+retained-result reads. The implementation must publish the actual operation
+names and TypeScript shapes before consumer work; this intent does not invent
+an executable method signature. Inputs must identify the original receipt and
+logical execution, exact candidate, captured authority, owner/activity, resolved
+check and parameters, admitted provider/runtime, opaque fixture provenance and
+attempt ownership fence. Completion retains the actual outcome and complete
+artifact references together with that context. A retained read exposes that
+same context, ownership and acknowledged outcome so consumers can distinguish
+applicable evidence from historical observations.
+
+Fixture provenance is an opaque retained identity, never a socket path,
+credential or permission to prepare a runtime. Trusted Host composition owns
+fixture creation and assignment; Coordination preserves its observed identity.
+Changing the candidate, authority or resolved check context invalidates silent
+reuse. Setup failure, unavailable capacity, interruption and behavioral failure
+must remain distinguishable from an intended red or actual green.
+
+Outcome acceptance atomically checks the original receipt/execution relationship,
+retained check context and current attempt fence, then commits the outcome and
+canonical observation together. Stale ownership, context mismatch and duplicate
+completion are refused before another accepted outcome or continuation can be
+authorized. A replay can reveal the original acknowledgement without becoming
+another completion. Valid completion and sibling receipts, claims, gates and
+evidence remain intact. Workflow consumes these facts under captured acceptance;
+a contribution does not finish the feature, release a parent or replace review.
+
+### Recovery and validation handoff
+
+After worker loss, reopen real isolated PostgreSQL through the public lifecycle,
+confirm departed ownership by identity and reconcile acknowledgement before
+replay. An outcome committed before response loss must be readable on the same
+receipt. An uncommitted or uncertain outcome must not become success. Release or
+replace only the affected claim while preserving admission, parent reservation,
+original acceptance, complete artifacts and historical failed/interrupted attempts.
+
+Preserve the existing crash ordering: retain a proposal before asking its
+question, record the complete answer before resumption, acknowledge an edit only
+after its checkpoint, and record child completion before parent advancement.
+[Workflow](../workflow/contract.md) owns advancement;
+[Execution](../execution/contract.md) owns filesystem/checkpoint reconciliation
+and observation of uncertain external effects before replay. Preserve issue,
+branch, PR, answer and activity identities across attempts. Reports and timelines
+derive from canonical records and registered external artifacts; databases,
+transcripts and generated indexes stay outside source.
+
+Use the existing migration mechanism for any added contribution storage. Validate
+persisted fields and receipt/run relationships before exposing applicable results;
+preserve historical events and unfinished positions. Missing historical fields
+cannot be synthesized into a successful contribution. Schema creation without
+reopened-store observations is not restart evidence.
+
+Testing must first retain an intended failing public regression for the missing
+behavior, then Implementation must retain corrected green on exact candidates.
+Use contract-shaped fixtures with actual isolated PostgreSQL, not direct table
+writes as a substitute for public transitions. Exercise complete identity
+retention (durable-check-identity), atomic stale/duplicate refusal with valid
+completion and sibling isolation (durable-check-fencing), and reopened-store
+worker-loss reconciliation and claim release (durable-check-recovery).
+The independently reviewed supplier handoff must name callable operations, exact
+input/result shapes, exercised fixture usage, candidate and captured check
+identities, complete red/green artifacts and applicable check evidence
+(durable-check-callable-supplier). That handoff precedes downstream consumers;
+assembled Workflow continuation, confined fixture access and live managed staging
+remain separately evidenced responsibilities. No new admission lane, scheduler,
+evidence store or quantitative limit is required.
+
 ## Writer and child sessions — CO-21
 
 Use the existing SQLite runs, events and rounds for one verified project.
