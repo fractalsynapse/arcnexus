@@ -134,9 +134,10 @@ test('CO-31 retained check completes after Host claim release without releasing 
   await connection.connect();
   try {
     const reopened = new WorkflowRequests(connection);
-    assert.deepEqual(await requiredChecks(reopened).requiredChecks(fixture.caller, active.owner.request), [
-      active.result,
-    ]);
+    assert.deepEqual(
+      await requiredChecks(reopened).requiredChecks(fixture.caller, active.owner.request),
+      [active.result],
+    );
     assert.deepEqual(await reopened.read(fixture.caller, active.owner.request), active.waiting);
   } finally {
     await connection.end();
@@ -222,7 +223,9 @@ async function releasedCompletion(
       'CO-31: retained check attempt must complete after Host claim release',
     );
     await assert.rejects(() => requiredChecks(requests).completeRequiredCheck(owner, result));
-    assert.deepEqual(await requiredChecks(requests).requiredChecks(fixture.caller, owner.request), [result]);
+    assert.deepEqual(await requiredChecks(requests).requiredChecks(fixture.caller, owner.request), [
+      result,
+    ]);
   } finally {
     await connection.end();
   }
@@ -242,7 +245,9 @@ for (const deliberate of [false, true]) {
       assert.ok(gate);
       await fixture.requests.answer(fixture.caller, active.owner.request, gate.id, 'Continue');
     }
-    await assert.rejects(() => requiredChecks(fixture.requests).completeRequiredCheck(active.owner, active.result));
+    await assert.rejects(() =>
+      requiredChecks(fixture.requests).completeRequiredCheck(active.owner, active.result),
+    );
     assert.deepEqual(
       await requiredChecks(fixture.requests).requiredChecks(fixture.caller, active.owner.request),
       [],
