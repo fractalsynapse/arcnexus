@@ -144,38 +144,54 @@ function completedGoal(
   return { identity: child.taskID, outcome };
 }
 
-test('committed yield replays after reclaim without retiring the replacement', { skip: !url }, async (t) => {
-  const state = await admittedRefinement(t);
-  const { root, coordination, project, id, caller, owner, requests } = state;
-  const boundary = retainedBoundary(coordination, project, root, id);
-  assertAcknowledgment(root);
-  const focused = randomUUID();
-  await requests.submit(caller, focused, { command: 'task_plan', objective: 'Repair yield focus' }, owner.revision);
-  const handoff = yieldCapacity(project, id, focused, owner.revision);
-  t.after(() => handoff.pool.close());
-  const acknowledgment = await handoff.pool.decide(handoff.focused,
-    (decision) => root.acknowledgeYield(boundary, decision), handoff.yielding);
-  assert(acknowledgment, 'Eligible occupied capacity must acknowledge the completed boundary');
-  assert.equal((await requests.read(caller, id)).state, 'queued');
-  root.close();
-  const peer = await connect();
-  t.after(() => peer.end());
-  const reader = new WorkflowRequests(peer);
-  assertReconciliation(reader);
-  assert.deepEqual(await reader.reconcileYield('operator', id, boundary), acknowledgment);
-  await reclaimYield(state, boundary);
-  const replacement = await reader.read(caller, id);
-  assert.deepEqual(await reader.reconcileYield('operator', id, boundary), acknowledgment);
-  assert.deepEqual(await reader.read(caller, id), replacement);
-  await assertConflictingReplay(reader, id, boundary);
-});
+test(
+  'committed yield replays after reclaim without retiring the replacement',
+  { skip: !url },
+  async (t) => {
+    const state = await admittedRefinement(t);
+    const { root, coordination, project, id, caller, owner, requests } = state;
+    const boundary = retainedBoundary(coordination, project, root, id);
+    assertAcknowledgment(root);
+    const focused = randomUUID();
+    await requests.submit(
+      caller,
+      focused,
+      { command: 'task_plan', objective: 'Repair yield focus' },
+      owner.revision,
+    );
+    const handoff = yieldCapacity(project, id, focused, owner.revision);
+    t.after(() => handoff.pool.close());
+    const acknowledgment = await handoff.pool.decide(
+      handoff.focused,
+      (decision) => root.acknowledgeYield(boundary, decision),
+      handoff.yielding,
+    );
+    assert(acknowledgment, 'Eligible occupied capacity must acknowledge the completed boundary');
+    assert.equal((await requests.read(caller, id)).state, 'queued');
+    root.close();
+    const peer = await connect();
+    t.after(() => peer.end());
+    const reader = new WorkflowRequests(peer);
+    assertReconciliation(reader);
+    assert.deepEqual(await reader.reconcileYield('operator', id, boundary), acknowledgment);
+    await reclaimYield(state, boundary);
+    const replacement = await reader.read(caller, id);
+    assert.deepEqual(await reader.reconcileYield('operator', id, boundary), acknowledgment);
+    assert.deepEqual(await reader.read(caller, id), replacement);
+    await assertConflictingReplay(reader, id, boundary);
+  },
+);
 
 function assertAcknowledgment(value: object): asserts value is Journal & {
-  acknowledgeYield(boundary: RefinementYieldBoundary, decision: CapacityDecision):
-    Promise<RefinementYieldAcknowledgment | undefined>;
+  acknowledgeYield(
+    boundary: RefinementYieldBoundary,
+    decision: CapacityDecision,
+  ): Promise<RefinementYieldAcknowledgment | undefined>;
 } {
-  assert('acknowledgeYield' in value && typeof value.acknowledgeYield === 'function',
-    'Coordination must atomically acknowledge a hosted yield through the root writer');
+  assert(
+    'acknowledgeYield' in value && typeof value.acknowledgeYield === 'function',
+    'Coordination must atomically acknowledge a hosted yield through the root writer',
+  );
 }
 
 async function reclaimYield(
@@ -189,10 +205,14 @@ async function reclaimYield(
   try {
     assert.equal(resumed.taskID, root.taskID);
     assert.notEqual(resumed.run, root.run);
-    assert.deepEqual(resumed.childEvents(goals[0]!.body, goalScope(resumed)),
-      [{ outcome: boundary.child.outcome }]);
-    const round = coordination.round(project, () => assert.fail('Retained inventory must not be recaptured'),
-      'refine:' + resumed.taskID + ':1');
+    assert.deepEqual(resumed.childEvents(goals[0]!.body, goalScope(resumed)), [
+      { outcome: boundary.child.outcome },
+    ]);
+    const round = coordination.round(
+      project,
+      () => assert.fail('Retained inventory must not be recaptured'),
+      'refine:' + resumed.taskID + ':1',
+    );
     assert.equal(String(round.id), boundary.continuation.inventory.identity);
     assert.deepEqual(JSON.parse(round.inventory), goals);
   } finally {
@@ -201,8 +221,13 @@ async function reclaimYield(
 }
 
 async function assertConflictingReplay(
-  reader: WorkflowRequests & { reconcileYield(principal: string, receipt: string,
-    boundary: RefinementYieldBoundary): Promise<RefinementYieldAcknowledgment | undefined> },
+  reader: WorkflowRequests & {
+    reconcileYield(
+      principal: string,
+      receipt: string,
+      boundary: RefinementYieldBoundary,
+    ): Promise<RefinementYieldAcknowledgment | undefined>;
+  },
   id: string,
   boundary: RefinementYieldBoundary,
 ) {
@@ -216,12 +241,23 @@ function yieldCapacity(remote: string, receipt: string, focusedReceipt: string, 
   const project = randomUUID();
   const image = 'sha256:' + 'a'.repeat(64);
   const assignment = (request: string): HostAssignment => ({
-    project, remote, request, revision, checkout: '/fixture/checkout', storage: '/fixture/storage',
-    database: '/fixture/database', network: 'fixture_data',
+    project,
+    remote,
+    request,
+    revision,
+    checkout: '/fixture/checkout',
+    storage: '/fixture/storage',
+    database: '/fixture/database',
+    network: 'fixture_data',
     image: { source: 'base', approvedImage: image, base: image },
   });
   const identity = (receipt: string) => ({
-    operator: 'operator', provider: 'fixture-provider', project, remote, receipt, revision,
+    operator: 'operator',
+    provider: 'fixture-provider',
+    project,
+    remote,
+    receipt,
+    revision,
     runtime: { image, base: image },
   });
   const yielding = identity(receipt);
@@ -233,8 +269,11 @@ function yieldCapacity(remote: string, receipt: string, focusedReceipt: string, 
     assignment: async (target) => assignment(target.receipt),
     runtime: {
       dispatch: async (effect) => effect(),
-      inspect: async () => ({ compatible: true, available: false,
-        occupants: [{ id: 'owned-refine-host', identity: yielding }] }),
+      inspect: async () => ({
+        compatible: true,
+        available: false,
+        occupants: [{ id: 'owned-refine-host', identity: yielding }],
+      }),
     },
   });
   return { pool, focused, yielding };
