@@ -309,18 +309,32 @@ function assertUnchangedHistory(
 }
 
 /** Bind native session correlation and an optional real-transport decorator. */
-function rootCoordination(project: string, owner: {worker: string; request: string},
-  application: string, transport?: (peer: YieldTransport) => YieldTransport) {
+function rootCoordination(
+  project: string,
+  owner: { worker: string; request: string },
+  application: string,
+  transport?: (peer: YieldTransport) => YieldTransport,
+) {
   const endpoint = new URL(url!);
   endpoint.searchParams.set('application_name', application);
-  return hostedProjectCoordination({project, worker: owner.worker, request: owner.request,
-    connectionString: endpoint.toString(), ...(transport ? {transport} : {})});
+  return hostedProjectCoordination({
+    project,
+    worker: owner.worker,
+    request: owner.request,
+    connectionString: endpoint.toString(),
+    ...(transport ? { transport } : {}),
+  });
 }
 
-function occupiedRuntime(yielding: Parameters<typeof capacityAssignment>[0] & {operator: string; provider: string}) {
+function occupiedRuntime(
+  yielding: Parameters<typeof capacityAssignment>[0] & { operator: string; provider: string },
+) {
   return {
     dispatch: async <T>(effect: () => Promise<T>) => effect(),
-    inspect: async () => ({compatible: true, available: false,
-      occupants: [{id: 'owned-refine-host', identity: yielding}]}),
+    inspect: async () => ({
+      compatible: true,
+      available: false,
+      occupants: [{ id: 'owned-refine-host', identity: yielding }],
+    }),
   };
 }
