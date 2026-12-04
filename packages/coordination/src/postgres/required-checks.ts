@@ -21,6 +21,19 @@ export class RequiredCheckContributions {
     return input;
   }
 
+  /** Deliberately release the Host claim while retaining this exact pending check fence. */
+  async releaseRequiredCheck(
+    owner: Owner,
+    assignment: RequiredCheckAssignment,
+    gate: { id: string; question: string },
+  ) {
+    const input = requiredCheckAssignment.parse(assignment);
+    await this.contributions.query(
+      'SELECT arcnexus_coordination.required_check_release($1,$2,$3,$4::jsonb,$5::jsonb)',
+      [owner.remote, owner.worker, owner.request, JSON.stringify(input), JSON.stringify(gate)],
+    );
+  }
+
   /** Refuse a second completion and commit the accepted result with its observation. */
   async completeRequiredCheck(owner: Owner, result: RequiredCheckResult) {
     const input = requiredCheckResult.parse(result);
