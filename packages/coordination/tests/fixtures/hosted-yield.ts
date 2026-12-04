@@ -153,7 +153,13 @@ export async function reclaimYield(
 ) {
   const { requests, owner, id, coordination, project, root } = state;
   assert.equal((await requests.claim(owner))?.id, id);
-  const resumed = coordination.admit(project, 'Continuous refinement', true, 'refine', true);
+  const resumed = coordination.admit(
+    project,
+    'Continuous refinement',
+    true,
+    JSON.stringify([id, 'refine']),
+    true,
+  );
   assert(resumed instanceof Journal);
   assert.equal(resumed.taskID, root.taskID);
   assert.notEqual(resumed.run, root.run);
