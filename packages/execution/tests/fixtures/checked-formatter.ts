@@ -11,7 +11,7 @@ import { CheckCacheFixture } from './check-cache.js';
 
 /** Exercise the production checked transform with an explicitly packaged real Prettier. */
 export class CheckedFormatterFixture extends CheckCacheFixture {
-  readonly input = 'const n={count:1};';
+  readonly original = 'const n={count:1};';
   readonly signal = new AbortController().signal;
   readonly tools: ActivationTools;
 
@@ -19,7 +19,7 @@ export class CheckedFormatterFixture extends CheckCacheFixture {
   constructor(t: TestContext) {
     super(t);
     this.packageFormatter();
-    writeFileSync(join(this.task.worktree!, 'fixture.txt'), this.input);
+    writeFileSync(join(this.task.worktree!, 'fixture.txt'), this.original);
     git(this.task.worktree!, 'add', '-A');
     git(this.task.worktree!, '-c', 'user.name=Fixture', '-c',
       'user.email=fixture@example.com', 'commit', '-qm', 'Formatter candidate');
@@ -64,7 +64,7 @@ export class CheckedFormatterFixture extends CheckCacheFixture {
   }
 
   /** Identify the original bytes independently from the checked writer. */
-  digest(text = this.input) {
+  digest(text = this.original) {
     return createHash('sha256').update(text).digest('hex');
   }
 
