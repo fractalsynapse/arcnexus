@@ -140,8 +140,14 @@ async function assertReceipts(state: State, focus: string, kind: string, cancel:
   }
 }
 
-async function inspectQueued(state: State, focus: string, kind: string, cancel: boolean,
-  queue: QueuedCapacity, settled: Promise<unknown>) {
+async function inspectQueued(
+  state: State,
+  focus: string,
+  kind: string,
+  cancel: boolean,
+  queue: QueuedCapacity,
+  settled: Promise<unknown>,
+) {
   try {
     await Promise.race([
       queue.entered,
@@ -153,4 +159,4 @@ async function inspectQueued(state: State, focus: string, kind: string, cancel: 
   } finally {
     queue.proceed();
   }
- }
+}
