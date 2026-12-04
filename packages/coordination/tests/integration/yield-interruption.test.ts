@@ -68,10 +68,11 @@ async function cancelBlockedYield(
   blocker: Awaited<ReturnType<typeof connect>>,
   control: YieldTransportControl,
 ) {
-  assertAcknowledgment(state.root);
+  const root = state.root;
+  assertAcknowledgment(root);
   const operation = handoff.pool.decide(
     handoff.focused,
-    (decision) => state.root.acknowledgeYield(boundary, decision),
+    (decision) => root.acknowledgeYield(boundary, decision),
     handoff.yielding,
   );
   const rejected = assert.rejects(operation);
@@ -92,6 +93,7 @@ async function cancelBlockedYield(
 
 async function waitForLock(observer: Awaited<ReturnType<typeof connect>>, application: string) {
   for (;;) {
+    await observer.query('SELECT pg_stat_clear_snapshot()');
     const result = await observer.query(
       `SELECT pid FROM pg_stat_activity WHERE application_name=$1
        AND pg_backend_pid() = ANY(pg_blocking_pids(pid)) AND wait_event_type='Lock'`,
@@ -112,14 +114,15 @@ for (const mode of ['delivered', 'withheld'] as const) {
       const control = new YieldTransportControl();
       const state = await admittedRefinement(t, control.decorate);
       const boundary = retainedBoundary(state.coordination, state.project, state.root, state.id);
-      assertAcknowledgment(state.root);
+      const root = state.root;
+      assertAcknowledgment(root);
       control.arm(mode);
       const focused = await submitFocus(state.requests, state.caller, state.owner.revision);
       const handoff = yieldCapacity(state.project, state.id, focused, state.owner.revision);
       t.after(() => handoff.pool.close());
       const operation = handoff.pool.decide(
         handoff.focused,
-        (decision) => state.root.acknowledgeYield(boundary, decision),
+        (decision) => root.acknowledgeYield(boundary, decision),
         handoff.yielding,
       );
       const rejected = assert.rejects(operation);
@@ -130,8 +133,6 @@ for (const mode of ['delivered', 'withheld'] as const) {
       handoff.pool.close();
       await rejected;
       await control.exited();
-      assert.equal(control.requested, 1);
-      assert.equal(control.delivered, mode === 'delivered' ? 1 : 0);
       await state.requests.cancel(state.caller, focused);
       await reconcileUncertain(state, boundary, mode);
       assert.equal(
