@@ -93,7 +93,11 @@ async function cancelBlockedYield(
   await control.exited();
 }
 
-async function waitForLock(observer: Awaited<ReturnType<typeof connect>>, application: string, signal: AbortSignal) {
+async function waitForLock(
+  observer: Awaited<ReturnType<typeof connect>>,
+  application: string,
+  signal: AbortSignal,
+) {
   while (!signal.aborted) {
     await observer.query('SELECT pg_stat_clear_snapshot()');
     const result = await observer.query(
