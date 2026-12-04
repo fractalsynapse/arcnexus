@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { HostTask } from '../../src/index.js';
+import { PostgresqlCheckFixture } from '../fixtures/postgresql-check.js';
 import { ProductionCheckFixture } from '../fixtures/production-check.js';
 
 export const suite = {
@@ -32,5 +34,39 @@ test(
     assert.equal(result.status, null, 'Untrusted PostgreSQL demand executed the command');
     assert.match(result.reason ?? '', /trusted.*prepar|prepar.*trusted/i);
     assert.equal(readFileSync(result.log, 'utf8').includes('{"phase":"success"'), false);
+  },
+);
+
+
+// EX-40/41/43/44: missing trusted preparation consumption is the first intended
+// red. SQL and retained completion assertions stay downstream for Implementation.
+// Preserve EX-42 red at f6036d50, 428-3-clarification.json, output SHA-256
+// fb2fc50a4ac7f7e198a2f8576163933833314802e5cacf1887e028d0ea4a5ff8.
+test(
+  'HostTask.check consumes trusted preparation and retains its fenced real SQL result',
+  { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' },
+  async (t) => {
+    const fixture = new PostgresqlCheckFixture(t);
+    const admitted = await fixture.open();
+    const config = { ...admitted.config, requiredCheck: fixture.prepared(admitted) };
+    const task = new HostTask(config, admitted.goal, admitted.journal);
+    task.worktree = admitted.worktree;
+    const result = await task.check('fixture-check', new AbortController().signal,
+      { owner: 'work', activity: 'testing', expected: 'pass' });
+    assert(fixture.preparation, 'EX-40: HostTask.check ignored trusted PostgreSQL preparation');
+    assert.equal(fixture.preparation.project, fixture.owner.remote);
+    assert.deepEqual(fixture.preparation.assignment, fixture.assignment);
+    assert.equal(result.status, 0, readFileSync(result.log, 'utf8'));
+    assert.match(readFileSync(result.log, 'utf8'), /"confined":true/);
+    assert.equal(readFileSync(fixture.production.root + '/baseline', 'utf8'), 'durable evidence\n');
+    const retained = await fixture.requests.requiredChecks(fixture.caller, fixture.owner.request);
+    assert.equal(retained.length, 1);
+    assert.deepEqual(retained[0]!.assignment, fixture.assignment);
+    assert(retained[0]!.artifacts.includes(result.log));
+    for (const artifact of retained[0]!.artifacts) {
+      assert.equal(task.readFile(artifact).text, readFileSync(artifact, 'utf8'));
+    }
+    await assert.rejects(fixture.requests.completeRequiredCheck(fixture.owner, retained[0]!));
+    await fixture.provider.stopped();
   },
 );
