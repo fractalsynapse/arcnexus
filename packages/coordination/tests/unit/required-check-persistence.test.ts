@@ -107,7 +107,9 @@ async function recovery(
   active.journal.close();
   await reopen(fixture, active, result);
   await fixture.reclaim(active.owner, {
-    execution: active.journal.taskID, run: active.journal.run, goal: active.journal.goal,
+    execution: active.journal.taskID,
+    run: active.journal.run,
+    goal: active.journal.goal,
   });
   await assert.rejects(
     () => requiredChecks(fixture.requests).completeRequiredCheck(active.owner, completed(pending)),
