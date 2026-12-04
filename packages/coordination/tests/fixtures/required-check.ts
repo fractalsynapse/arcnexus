@@ -124,6 +124,17 @@ export class RequiredCheckFixture {
     return journal;
   }
 
+  /** Reclaim the same admitted execution and verify the retired root remains its recovery source. */
+  async reclaim(owner: Owner, retained: { execution: string; run: number; goal: string }) {
+    const replacement = { ...owner, worker: randomUUID() };
+    const receipt = await this.requests.read(this.caller, owner.request);
+    assert.equal((await this.requests.claim({ ...replacement, revision: receipt.revision }))?.id, owner.request);
+    const journal = this.journal(replacement, retained.goal);
+    assert.equal(journal.taskID, retained.execution);
+    assert.equal(journal.retained?.run, retained.run);
+    return journal;
+  }
+
   /** Close all dedicated peers before removing temporary seed storage. */
   async close() {
     for (const journal of this.journals) journal.close();
