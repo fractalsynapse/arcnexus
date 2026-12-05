@@ -3,7 +3,17 @@ import { appendFileSync } from 'node:fs';
 import { posix } from 'node:path';
 import { z } from 'zod';
 import { CodexEvents } from './codex-events.js';
-import { AppServerEvents, turnResult, type AppServerNotification } from './app-server-events.js';
+import {
+  AppServerEvents,
+  modelCapacityFailure,
+  turnResult,
+  type AppServerNotification,
+} from './app-server-events.js';
+import {
+  appServerCapacityBackoff,
+  capacityBackoffDelay,
+  waitForCapacity,
+} from './app-server-capacity.js';
 import {
   codexMcpBinding,
   codexTrustFeatures,
@@ -31,6 +41,7 @@ export class AppServerHarness implements CodexHarness {
     private readonly server: AppServerPort,
     private readonly environmentId: string,
     readonly mcpSocketDirectory?: string,
+    private readonly capacityDelay?: bigint,
   ) {
     if (!environmentId) throw new Error('An explicit App Server worker environment is required');
   }
@@ -48,13 +59,37 @@ export class AppServerHarness implements CodexHarness {
     const detach = () => this.server.request('thread/unsubscribe', { threadId });
     let result: unknown;
     try {
-      result = await new AppServerTurn(this.server, threadId, activation).run();
+      result = await this.runThread(threadId, activation);
     } catch (error) {
       await detach().catch(() => {});
       throw error;
     }
     await detach();
     return result;
+  }
+
+  /** Continue only after a terminal overload, retaining the same project thread and tools. */
+  private async runThread(threadId: string, activation: CodexActivation) {
+    const events = new AppServerEvents();
+    let delay = this.capacityDelay;
+    let input = activation.view.request.input;
+    for (;;) {
+      try {
+        return await new AppServerTurn(this.server, threadId, activation, events).run(input);
+      } catch (error) {
+        if (!(error instanceof ModelCapacityError) || delay === undefined) throw error;
+        const retry = {
+          type: 'arcnexus.capacityRetry',
+          error: { code: 'serverOverloaded', message: error.message, willRetry: true },
+          delayMs: delay.toString(),
+        };
+        writeObservation(activation, retry);
+        await waitForCapacity(delay, activation.signal);
+        delay *= 2n;
+        input =
+          'Continue the original approved activity. Use retained tool results and completed effects.';
+      }
+    }
   }
 
   /** Apply the captured model, explicit remote workspace and only the activity's bound tools. */
@@ -111,9 +146,19 @@ export function appServerThreadParameters(
 
 type CompletedTurn = z.output<typeof turnResult>;
 
+/** Distinguish a terminal model overload from other provider failures. */
+class ModelCapacityError extends Error {}
+
+/** Write a provider or harness event and forward it to the retained journal. */
+function writeObservation(activation: CodexActivation, event: unknown, decoder?: CodexEvents) {
+  const record = JSON.stringify(event) + '\n';
+  appendFileSync(activation.log, record);
+  if (decoder) decoder.accept({ channel: 'stdout', text: record });
+  else activation.tools.observe?.({ kind: 'event', event });
+}
+
 /** Keep per-turn state out of the shared account and cancel only the named thread and turn. */
 class AppServerTurn {
-  private readonly events = new AppServerEvents();
   private readonly decoder;
   private turn?: string;
   private settled = false;
@@ -132,13 +177,14 @@ class AppServerTurn {
     private readonly server: AppServerPort,
     private readonly threadId: string,
     private readonly activation: CodexActivation,
+    private readonly events: AppServerEvents,
   ) {
     this.decoder = new CodexEvents(activation.log, activation.tools.observe);
     void this.completed.catch(() => {});
   }
 
   /** Run a single turn and stop it before releasing activity tools or evidence. */
-  async run() {
+  async run(input: string) {
     const { signal, log } = this.activation;
     signal.throwIfAborted();
     appendFileSync(log, '', { mode: 0o600 });
@@ -149,7 +195,7 @@ class AppServerTurn {
     );
     const interrupt = () => this.interrupt();
     try {
-      await this.start();
+      await this.start(input);
       signal.addEventListener('abort', interrupt, { once: true });
       if (signal.aborted) interrupt();
       const result = await this.completed;
@@ -165,8 +211,8 @@ class AppServerTurn {
   }
 
   /** Pin the new turn and replay observations emitted before the start reply. */
-  private async start() {
-    const { input, options } = this.activation.view.request;
+  private async start(input: string) {
+    const { options } = this.activation.view.request;
     const { turn } = z.object({ turn: identity }).parse(
       await this.server.request('turn/start', {
         threadId: this.threadId,
@@ -224,14 +270,14 @@ class AppServerTurn {
       appendFileSync(this.activation.log, JSON.stringify(event) + '\n');
       throw error;
     }
-    const record = JSON.stringify(normalized) + '\n';
-    appendFileSync(this.activation.log, record);
-    this.decoder.accept({ channel: 'stdout', text: record });
+    writeObservation(this.activation, normalized, this.decoder);
   }
 
   /** Fail closed after terminal cleanup when evidence or native execution failed. */
   private answer(result: CompletedTurn) {
     if (this.observationFailure !== undefined) throw this.observationFailure;
+    const capacity = modelCapacityFailure(result);
+    if (capacity !== undefined) throw new ModelCapacityError(capacity);
     if (result.status !== 'completed')
       throw new Error(
         result.error?.message ?? `Codex turn ${result.status}; evidence: ${this.activation.log}`,
@@ -256,7 +302,12 @@ export function appServerHarnessPlugin(
     apply(context: Context) {
       context.provide(
         'codexHarness',
-        new AppServerHarness(server, environment, mcpSocketDirectory),
+        new AppServerHarness(
+          server,
+          environment,
+          mcpSocketDirectory,
+          capacityBackoffDelay(process.env[appServerCapacityBackoff]),
+        ),
       );
     },
   };

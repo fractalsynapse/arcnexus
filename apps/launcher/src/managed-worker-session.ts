@@ -3,16 +3,18 @@ import type { Socket } from 'node:net';
 import { posix } from 'node:path';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import {
   appServerThreadParameters,
+  modelCapacityFailure,
   type AppServerConnection,
 } from '../../../packages/execution/src/app-server.js';
 import { relayManagedTools } from './managed-tool-relay.js';
 
 const call = z.strictObject({ id: z.int().positive(), method: z.string(), params: z.unknown() });
 const identity = z.object({ id: z.string().min(1) });
-const completedTurn = z.object({ turn: identity });
+const completedTurn = z.object({ turn: z.looseObject({ id: z.string().min(1) }) });
 const threadStart = z.object({
   cwd: z.string(),
   model: z.string().min(1),
@@ -67,6 +69,9 @@ export class ManagedWorkerSession {
     detach: () => void;
     turn?: string;
     terminal: AbortController;
+    capacityFailed?: boolean;
+    starting?: Map<string, boolean>;
+    settings?: Pick<z.output<typeof turnStart>, 'effort' | 'outputSchema'>;
   };
   private pending?: Promise<void>;
   private closing?: Promise<void>;
@@ -202,12 +207,29 @@ export class ManagedWorkerSession {
   private async beginTurn(value: unknown) {
     const params = turnStart.parse(value);
     const active = this.requireThread(params.threadId);
-    if (active.turn) throw new Error('The worker already owns an active turn');
-    const result = z
-      .object({ turn: identity })
-      .parse(await this.server.request('turn/start', params));
-    active.turn = result.turn.id;
-    return result;
+    const settings = { effort: params.effort, outputSchema: params.outputSchema };
+    if (active.turn && !active.capacityFailed)
+      throw new Error('A continuation requires a terminal model capacity refusal');
+    if (active.settings && !isDeepStrictEqual(settings, active.settings))
+      throw new Error('A continuation must keep the original turn settings');
+    const early = (active.starting = new Map<string, boolean>());
+    try {
+      const result = z
+        .object({ turn: identity })
+        .parse(await this.server.request('turn/start', params));
+      active.turn = result.turn.id;
+      active.settings = settings;
+      active.capacityFailed = false;
+      active.terminal = new AbortController();
+      const completed = early.get(active.turn);
+      if (completed !== undefined) {
+        active.capacityFailed = completed;
+        active.terminal.abort();
+      }
+      return result;
+    } finally {
+      active.starting = undefined;
+    }
   }
 
   /** Interrupt only the exact active turn pinned by App Server. */
@@ -223,8 +245,15 @@ export class ManagedWorkerSession {
     const active = this.active;
     if (event.method === 'turn/completed' && active) {
       const turn = completedTurn.safeParse(event.params);
-      if (turn.success && (!active.turn || active.turn === turn.data.turn.id))
-        active.terminal.abort();
+      if (turn.success) {
+        const { id } = turn.data.turn;
+        const capacityFailed = modelCapacityFailure(turn.data.turn) !== undefined;
+        if (active.starting) active.starting.set(id, capacityFailed);
+        else if (active.turn === id && !active.terminal.signal.aborted) {
+          active.capacityFailed = capacityFailed;
+          active.terminal.abort();
+        }
+      }
     }
     this.send(event);
   }

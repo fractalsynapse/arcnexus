@@ -11,7 +11,10 @@ import { docker, verifyHostImage } from './docker-host-image.js';
 import { hostPolicyIdentity, matchesHostPolicy, withHostPolicy } from './host-policy.js';
 import { provisionHostCheckout, regularPath } from './host-workspace.js';
 import { retainManagedFailure, waitForHost } from './host-readiness.js';
-import { managedCodexWorker as endpoint } from '../../../packages/execution/src/app-server.js';
+import {
+  appServerCapacityBackoff,
+  managedCodexWorker as endpoint,
+} from '../../../packages/execution/src/app-server.js';
 import type { ManagedWorkers } from './managed-workers.js';
 import { TestStackRuntime } from './test-stack-runtime.js';
 import { testStackSocketName } from '../../../packages/execution/src/test-stack-protocol.js';
@@ -155,6 +158,8 @@ function containerEnvironment(config: HostAssignment, name: string) {
     'ARC_HOST_ASSIGNMENT_FILE=' + assignment,
     '--env',
     'ARC_HOST_DATABASE_URL_FILE=' + database,
+    '--env',
+    appServerCapacityBackoff,
     ...publisherEnvironment(config.stagingPublisher),
   ];
 }

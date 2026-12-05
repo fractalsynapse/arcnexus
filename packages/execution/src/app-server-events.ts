@@ -27,12 +27,27 @@ const usageSchema = z.object({
 export const turnResult = z.looseObject({
   id: z.string(),
   status: z.enum(['completed', 'failed', 'interrupted']),
-  error: z.looseObject({ message: z.string() }).nullish(),
+  error: z.looseObject({ message: z.string(), codexErrorInfo: z.unknown().optional() }).nullish(),
+});
+
+export function modelCapacityFailure(turn: unknown) {
+  const parsed = turnResult.safeParse(turn);
+  return parsed.success &&
+    parsed.data.status === 'failed' &&
+    parsed.data.error?.codexErrorInfo === 'serverOverloaded'
+    ? parsed.data.error.message
+    : undefined;
+}
+
+const errorNotification = z.object({
+  error: z.object({ message: z.string(), codexErrorInfo: z.unknown().optional() }),
+  willRetry: z.boolean(),
 });
 
 /** Map one App Server activity to the shared Codex journal while retaining the original payload. */
 export class AppServerEvents {
   private usage?: z.output<typeof usageSchema>['total'];
+  private reported?: z.output<typeof usageSchema>['total'];
 
   /** Emit streaming text for the usual timeline and preserve unknown thread events verbatim. */
   event(native: AppServerNotification) {
@@ -42,6 +57,17 @@ export class AppServerEvents {
       return { ...this.item(native), native };
     if (method === 'thread/tokenUsage/updated')
       this.usage = usageSchema.parse(params.tokenUsage).total;
+    if (method === 'error') {
+      const parsed = errorNotification.safeParse(params);
+      if (parsed.success) {
+        const { error, willRetry } = parsed.data;
+        return {
+          type: method,
+          error: { code: error.codexErrorInfo, message: error.message, willRetry },
+          native,
+        };
+      }
+    }
     if (method === 'turn/completed')
       return { type: 'turn.completed', usage: this.report(), native };
     return { type: method, native };
@@ -66,15 +92,24 @@ export class AppServerEvents {
     return { type: completed ? 'item.completed' : 'item.started', item: { ...item, type } };
   }
 
-  /** One fresh thread has one turn. Account for its final cumulative report exactly once. */
+  /** Attribute only the new part of the thread's cumulative provider report to this turn. */
   private report() {
-    if (!this.usage) return;
+    const current = this.usage;
+    if (!current) return;
+    const previous = this.reported;
+    const delta = (field: keyof typeof current) => {
+      const value = current[field];
+      const reported = previous?.[field];
+      return value === undefined || reported === undefined ? value : value - reported;
+    };
+    this.reported = { ...previous, ...current };
+    this.usage = undefined;
     return {
-      input_tokens: this.usage.inputTokens,
-      cached_input_tokens: this.usage.cachedInputTokens,
-      cache_write_input_tokens: this.usage.cacheWriteInputTokens,
-      output_tokens: this.usage.outputTokens,
-      reasoning_output_tokens: this.usage.reasoningOutputTokens,
+      input_tokens: delta('inputTokens'),
+      cached_input_tokens: delta('cachedInputTokens'),
+      cache_write_input_tokens: delta('cacheWriteInputTokens'),
+      output_tokens: delta('outputTokens'),
+      reasoning_output_tokens: delta('reasoningOutputTokens'),
     };
   }
 }

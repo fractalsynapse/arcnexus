@@ -8,6 +8,7 @@ export const modelCapabilities = [
   codexModel('gpt-6-luna', reasoning),
   codexModel('gpt-6.1-sol', extendedReasoning),
   codexModel('gpt-6.1-terra', extendedReasoning),
+  codexModel('gpt-6.2-sol', extendedReasoning),
 ] as const;
 
 function codexModel(model: string, supportedReasoning: readonly string[]) {

@@ -4,6 +4,10 @@
 
 ### Workflow reliability
 
+- Use GPT-6.2 Sol across ArcNexus execution profiles. Preserve the existing activity and tool bindings (#809).
+
+- Retain App Server retry notices and continue the same activity after a terminal model capacity refusal when the Launcher has configured a backoff (#809).
+
 - Resume an approved producer activity after its existing supplier completes a declared compatibility sequence. Retain the confirmed interface checkpoint, original acceptance, and required checks across the handoff (#809).
 
 - Run pinned hosted checks before opening a workflow receipt and bundle the Host's offline npm cache and Chromium. Keep Compose builds readable under a private launcher umask and isolate each database test scenario (#809).

@@ -39,6 +39,7 @@ test('a batch can create a supported profile and bind its activity together', (c
   const capture = task.capture;
   const change = (model: string, reasoning: string) => profileProposal(capture, model, reasoning);
   assert.equal(change('gpt-6-luna', 'medium').files.length, 2);
+  assert.equal(change('gpt-6.2-sol', 'medium').files.length, 2);
   assert.throws(() => change('unknown-pair', 'medium'), /supported harness and model pair/);
   assert.throws(() => change('gpt-6-luna', 'ultra'), /reasoning.*supported by gpt-6-luna/);
 });

@@ -45,8 +45,8 @@ class IsolatedTurns implements AppServerPort {
   }
 
   /** Make the exact turn terminal. */
-  finish(threadId: string, status = 'completed') {
-    this.publish(threadId, 'turn/completed', { turn: { id: 'turn-' + threadId, status } });
+  finish(threadId: string, status = 'completed', error?: object) {
+    this.publish(threadId, 'turn/completed', { turn: { id: 'turn-' + threadId, status, error } });
   }
 }
 
@@ -68,18 +68,30 @@ const fixtureView: AgentInspection = {
   },
 };
 
-function start(context: TestContext, port: IsolatedTurns, environmentId: string) {
+function start(
+  context: TestContext,
+  port: IsolatedTurns,
+  environmentId: string,
+  delay?: bigint,
+  onObserve?: (event: CodexObservation, controller: AbortController) => void,
+) {
   const directory = mkdtempSync(join(tmpdir(), 'arc-app-server-events-'));
   context.after(() => rmSync(directory, { recursive: true, force: true }));
   const controller = new AbortController();
   const log = join(directory, 'events.jsonl');
   const observed: CodexObservation[] = [];
-  const reply = new AppServerHarness(port, environmentId).activate({
+  const reply = new AppServerHarness(port, environmentId, undefined, delay).activate({
     executable: '/usr/bin/node',
     view: fixtureView,
     log,
     signal: controller.signal,
-    tools: { url: 'http://127.0.0.1:1/unique', observe: (event) => observed.push(event) },
+    tools: {
+      url: 'http://127.0.0.1:1/unique',
+      observe: (event) => {
+        observed.push(event);
+        onObserve?.(event, controller);
+      },
+    },
   });
   return { reply, observed, log, controller };
 }
@@ -186,4 +198,45 @@ test('a malformed observation keeps the activity bound until the interrupted tur
     port.calls.some(({ method }) => method === 'thread/unsubscribe'),
     true,
   );
+});
+
+const modelCapacity = {
+  message: 'Selected model is at capacity.',
+  codexErrorInfo: 'serverOverloaded',
+};
+
+test('an exposed native retry stays in flight before a cancellable ArcNexus backoff', async (context) => {
+  const port = new IsolatedTurns();
+  const first = start(context, port, 'one', 5n, (event, controller) => {
+    if (
+      event.kind === 'event' &&
+      (event.event as { type: string }).type === 'arcnexus.capacityRetry'
+    )
+      controller.abort(new Error('cancelled during backoff'));
+  });
+  const rejected = assert.rejects(first.reply, /cancelled during backoff/);
+  await new Promise(setImmediate);
+  port.publish('one', 'error', { turnId: 'turn-one', error: modelCapacity, willRetry: true });
+  await new Promise(setImmediate);
+  assert.equal(port.calls.filter(({ method }) => method === 'turn/start').length, 1);
+  assert.match(readFileSync(first.log, 'utf8'), /"willRetry":true/);
+  port.finish('one', 'failed', modelCapacity);
+  await rejected;
+  assert.equal(port.calls.filter(({ method }) => method === 'turn/start').length, 1);
+  assert.equal(port.calls.filter(({ method }) => method === 'turn/interrupt').length, 0);
+  assert.equal(port.calls.filter(({ method }) => method === 'thread/unsubscribe').length, 1);
+});
+
+test('a terminal non-capacity error retains its failure without retrying', async (context) => {
+  const port = new IsolatedTurns();
+  const first = start(context, port, 'one', 5n);
+  const rejected = assert.rejects(first.reply, /Authentication required/);
+  await new Promise(setImmediate);
+  port.finish('one', 'failed', {
+    message: 'Authentication required',
+    codexErrorInfo: 'unauthorized',
+  });
+  await rejected;
+  assert.equal(port.calls.filter(({ method }) => method === 'turn/start').length, 1);
+  assert.doesNotMatch(readFileSync(first.log, 'utf8'), /arcnexus.capacityRetry/);
 });

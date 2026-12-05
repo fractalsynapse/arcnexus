@@ -42,6 +42,13 @@ The launcher uses the shared App Server for every exact workflow receipt. Set
 account. Each worker mounts its own checkout, state, and broker sockets. Worker
 tool and executor calls use separate capabilities.
 
+Set `ARC_CODEX_CAPACITY_BACKOFF_MS` on the trusted Launcher to choose the
+initial wait after a terminal Codex model capacity refusal. The Host doubles
+that wait after another terminal capacity refusal and continues the same
+activity thread with its captured model, tools and retained results. The wait
+is cancellable. The Host lets App Server finish its own in-flight retries and
+retains any exposed retry notices. An unset delay leaves recovery with Codex.
+
 Drain active and held receipts before upgrading the launcher and worker image.
 Remove any `credentials`, `seedCredentials` and `parallelCredentials` fields
 from the trusted assignment and keep the signed-in account on the launcher. A failed start

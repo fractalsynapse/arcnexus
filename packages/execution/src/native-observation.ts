@@ -95,11 +95,16 @@ function eventMetadata(event: unknown) {
   const value = event as {
     type?: unknown;
     usage?: unknown;
+    error?: unknown;
+    delayMs?: unknown;
     item?: NativeItem;
   };
   return {
     type: value.type,
     usage: value.usage,
+    ...(value.type === 'error' || value.type === 'arcnexus.capacityRetry'
+      ? { error: value.error, delayMs: value.delayMs }
+      : {}),
     ...(value.item ? { item: itemMetadata(value.item) } : {}),
   };
 }

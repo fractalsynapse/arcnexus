@@ -1,5 +1,5 @@
 id: gpt-terra
-model: gpt-6.1-terra
+model: gpt-6.2-sol
 reasoning: medium
 webSearch: live
 operationCategories:

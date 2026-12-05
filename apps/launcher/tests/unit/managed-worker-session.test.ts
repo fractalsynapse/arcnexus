@@ -6,7 +6,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import test, { type TestContext } from 'node:test';
-import { AppServerConnection } from '../../../../packages/execution/src/app-server.js';
+import type { AgentInspection } from '../../../../packages/architecture/src/index.js';
+import {
+  AppServerConnection,
+  AppServerHarness,
+} from '../../../../packages/execution/src/app-server.js';
 import { LocalMcp } from '../../../../packages/execution/src/mcp.js';
 import { ManagedWorkers } from '../../src/managed-workers.js';
 import { relayManagedTools } from '../../src/managed-tool-relay.js';
@@ -117,6 +121,84 @@ test('a worker cannot recycle its thread without terminal native evidence', asyn
   );
 });
 
+test('capacity backoff continues through the real broker without another thread or double-counted tokens', async (t) => {
+  const fixture = new BrokerFixture(t);
+  const worker = await fixture.worker('worker-a');
+  const first = once(fixture.events, 'turn/start');
+  const { reply, observed } = capacityActivation(worker, fixture.logPath);
+  void reply.catch(() => {});
+  await first;
+  await capacityRetry(fixture, reply, 'turn-1', 12);
+  await capacityRetry(fixture, reply, 'turn-2', 24);
+  fixture.usage('turn-3', 30);
+  fixture.publish('item/completed', {
+    turnId: 'turn-3',
+    item: { id: 'answer', type: 'agentMessage', text: '{"continued":true}' },
+  });
+  fixture.finish('thread-1', 'turn-3', 'completed');
+  assert.deepEqual(await reply, { continued: true });
+  assert.deepEqual(
+    observed.flatMap(({ delayMs }) => delayMs ?? []),
+    ['1', '2'],
+  );
+  assert.deepEqual(
+    observed.flatMap(({ usage }) => usage?.input_tokens ?? []),
+    [12, 12, 6],
+  );
+  assert.equal(fixture.calls.filter(({ method }) => method === 'thread/start').length, 1);
+});
+
+function capacityActivation(worker: AppServerConnection, log: string) {
+  const observed: { type: string; delayMs?: string; usage?: { input_tokens: number } }[] = [];
+  const reply = new AppServerHarness(worker, 'worker-a', undefined, 1n).activate({
+    executable: '/usr/bin/node',
+    view: capacityView(),
+    log,
+    signal: new AbortController().signal,
+    tools: {
+      url: configuration.config.mcp_servers.arcnexus.url,
+      observe: (event) => {
+        if (event.kind === 'event') observed.push(event.event as (typeof observed)[number]);
+      },
+    },
+  });
+  return { reply, observed };
+}
+
+function capacityView(): AgentInspection {
+  return {
+    component: 'fixture',
+    activity: 'testing',
+    actor: 'steward',
+    placeholders: [],
+    request: {
+      input: 'Complete the original activity.',
+      options: {
+        workingDirectory: active.root,
+        model: 'gpt-6.2-sol',
+        modelReasoningEffort: 'medium',
+        webSearchMode: 'disabled',
+        tools: [],
+      },
+    },
+  };
+}
+
+async function capacityRetry(
+  fixture: BrokerFixture,
+  reply: Promise<unknown>,
+  turn: string,
+  tokens: number,
+) {
+  const next = once(fixture.events, 'turn/start');
+  fixture.usage(turn, tokens);
+  fixture.finish('thread-1', turn, 'failed', {
+    message: 'Selected model is at capacity.',
+    codexErrorInfo: 'serverOverloaded',
+  });
+  await Promise.race([next, reply.then(() => assert.fail('The failed turn must continue'))]);
+}
+
 test('finished receipts recycle executor registrations with fresh bearers', async (t) => {
   const connection = new AppServerConnection(new PassThrough(), new PassThrough());
   const manager = new ManagedWorkers(connection);
@@ -158,6 +240,12 @@ class BrokerFixture {
   private readonly output = new PassThrough();
   private readonly server = new AppServerConnection(this.input, this.output);
   private count = 0;
+  private turnCount = 0;
+
+  /** Keep the activation transcript separate from the worker broker socket. */
+  get logPath() {
+    return join(this.workspace, 'capacity.jsonl');
+  }
 
   /** Record native calls and answer them without contacting a live account. */
   constructor(private readonly context: TestContext) {
@@ -202,12 +290,19 @@ class BrokerFixture {
   }
 
   /** Deliver terminal evidence independently of the worker socket. */
-  finish(threadId: string) {
+  finish(threadId: string, id = 'turn-1', status = 'interrupted', error?: object) {
+    this.publish('turn/completed', { threadId, turn: { id, status, error } });
+  }
+
+  /** Emit the native cumulative input report for the addressed turn. */
+  usage(turnId: string, inputTokens: number) {
+    this.publish('thread/tokenUsage/updated', { turnId, tokenUsage: { total: { inputTokens } } });
+  }
+
+  /** Write a provider notification through the real framed connection. */
+  publish(method: string, params: Record<string, unknown>) {
     this.input.write(
-      JSON.stringify({
-        method: 'turn/completed',
-        params: { threadId, turn: { id: 'turn-1', status: 'interrupted' } },
-      }) + '\n',
+      JSON.stringify({ method, params: { threadId: 'thread-1', ...params } }) + '\n',
     );
   }
 
@@ -225,7 +320,7 @@ class BrokerFixture {
       request.method === 'thread/start'
         ? { thread: { id: 'thread-' + ++this.count } }
         : request.method === 'turn/start'
-          ? { turn: { id: 'turn-1' } }
+          ? { turn: { id: 'turn-' + ++this.turnCount } }
           : {};
     this.input.write(JSON.stringify({ id: request.id, result }) + '\n');
   }
