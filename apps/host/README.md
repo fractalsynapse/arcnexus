@@ -48,7 +48,6 @@ isolated verification. Real-project activation requires the existing
    The launcher verifies the revision against the bound Git repository and uses `checkout`
    as a path prefix for the pinned checkouts. A fixture can supply a fixed
    `revision` instead. Keep paths and credentials under the launcher's control.
-   Use `start <assignment.json>` with a fixed revision to start a Host explicitly.
 
 Use `arcnexus-launcher doctor` to verify the configured API and MCP
 endpoints. When `source` names an existing verified local checkout, the launcher
@@ -58,6 +57,19 @@ A publisher-bound Host verifies the private API's repository, target and wire
 schemas before initializing the sandbox or connecting to App Server. A mismatch
 stops startup before the Host claims a receipt. Launch returns after the
 container passes its startup checks.
+
+Before admitting work on a new isolated runtime, run
+`arcnexus-launcher preflight <assignment.json>` with a single fixed-revision
+assignment object and the same approved App Server account, Host image,
+networks, database, Compose inputs, and publisher as the trial. Use a separate
+repository and test deployment. The command starts a dedicated provider worker,
+verifies the publisher and database, and runs the captured acceptance and
+staging checks. Its output identifies the source revision, image, and retained
+check evidence. The worker never claims a hosted receipt or starts a model turn.
+
+Docker must publish the private App Server executor on launcher loopback. If
+Docker suppresses port publication on an internal-only data network, bind the
+assignment to its approved dedicated `_outbound` bridge as well.
 
 ## Project Compose test stacks
 
@@ -71,8 +83,9 @@ in the declared test service. Platform's implementation verification selects
 the gateway composition suite through the same captured operation. The gate
 requires all selected cases to run, including their PostgreSQL assertions.
 Use `npm run test:hosted-delivery` with a disposable `ARC_TEST_DATABASE_URL` for
-the same suite selection outside the Host. Keep the test database separate from
-managed project state.
+the same suite selection outside the Host. Use an isolated PostgreSQL test role
+with database creation permission so each case can create and remove its own
+database.
 
 The [ArcNexus test definition](compose.test.yaml) supplies a PostgreSQL service
 and a candidate test runner. Prepare the approved runner toolchain with

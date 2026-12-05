@@ -11,6 +11,14 @@ RUN mkdir /tmp/bubblewrap \
     && meson setup /tmp/bubblewrap/build /tmp/bubblewrap -Dtests=false -Dman=disabled -Dbash_completion=disabled -Dselinux=enabled \
     && meson compile -C /tmp/bubblewrap/build bwrap
 
+FROM ${ARC_PLATFORM_IMAGE} AS check-toolchain
+USER root
+RUN install -d -o node -g node /tmp/arc-check-dependencies
+WORKDIR /tmp/arc-check-dependencies
+COPY --chown=node:node package.json package-lock.json ./
+USER node
+RUN npm ci --include=dev --ignore-scripts --no-audit --no-fund
+
 FROM ${ARC_PLATFORM_IMAGE}
 USER root
 RUN apt-get update \
@@ -18,6 +26,11 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && ln -s /usr/local/bin/node /usr/local/bin/npm /usr/bin/
 COPY --from=bubblewrap --chmod=0755 /tmp/bubblewrap/build/bwrap /usr/bin/bwrap
+COPY --from=check-toolchain --chown=node:node /home/node/.npm/_cacache /home/node/.npm/_cacache
+RUN --mount=from=check-toolchain,source=/tmp/arc-check-dependencies/node_modules,target=/tmp/arc-check-dependencies/node_modules \
+    PLAYWRIGHT_BROWSERS_PATH=/usr/local/share/arcnexus/playwright \
+    node /tmp/arc-check-dependencies/node_modules/playwright/cli.js install --with-deps chromium \
+    && rm -rf /var/lib/apt/lists/*
 RUN mv /app /usr/local/lib/arcnexus \
     && ln -s /usr/local/lib/arcnexus /app \
     && chmod +x /usr/local/lib/arcnexus/dist/apps/cli/src/index.js \

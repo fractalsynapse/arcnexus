@@ -21,6 +21,7 @@ const storage = '/var/lib/arcnexus/state';
 const assignment = '/run/arcnexus/assignment.json';
 const database = '/run/arcnexus/database';
 const githubKey = '/run/arcnexus/github-app.pem';
+const preflightEntry = '/app/dist/apps/host/src/preflight-main.js';
 const publisherToken = '/run/arcnexus/staging-publisher-token';
 
 function verifyCheckout(config: HostAssignment) {
@@ -247,14 +248,21 @@ function scopedHost(config: HostAssignment): HostAssignment {
 }
 
 /** Start or reconcile only the locally approved private Host for this captured assignment. */
-export async function startHost(input: unknown, provider: string, workers: ManagedWorkers) {
+export async function startHost(
+  input: unknown,
+  provider: string,
+  workers: ManagedWorkers,
+  preflight = false,
+) {
   const config = scopedHost(hostAssignmentSchema.parse(input));
   await verifyDataNetwork(config.network);
   if (config.egress) await verifyEgress(config.egress);
   const image = await verifyHostImage(config.image);
   const file = prepare(config);
-  const binding = textDigest(JSON.stringify([config, hostPolicyIdentity]));
-  return startManagedHost(config, image, file, binding, provider, workers, config.request);
+  const binding = textDigest(
+    JSON.stringify([config, hostPolicyIdentity, ...(preflight ? [preflightEntry] : [])]),
+  );
+  return startManagedHost(config, image, file, binding, provider, workers, preflight);
 }
 
 /** Restart only the exact receipt whose former broker is no longer available. */
@@ -265,9 +273,9 @@ async function startManagedHost(
   binding: string,
   provider: string,
   workers: ManagedWorkers,
-  request: string,
+  preflight: boolean,
 ) {
-  const name = managedHostName(provider, request);
+  const name = managedHostName(provider, config.request);
   const existing = await existingHost(name);
   if (existing) {
     assertManagedIdentity(existing, image, binding, config, provider);
@@ -278,7 +286,7 @@ async function startManagedHost(
     if (existing.State.Running) await docker('stop', existing.Id);
     await docker('container', 'rm', existing.Id);
   }
-  return bootManagedHost(config, image, file, name, binding, provider, workers);
+  return bootManagedHost(config, image, file, name, binding, provider, workers, preflight);
 }
 
 /** Verify the retained Docker identity before touching the earlier receipt's worker process. */
@@ -310,16 +318,17 @@ async function bootManagedHost(
   binding: string,
   provider: string,
   workers: ManagedWorkers,
+  preflight: boolean,
 ) {
   const stack =
     config.testStack && new TestStackRuntime(config.storage, name + '-test', config.testStack);
   const lease = await workers.allocate(name, checkout, mountedStorage(config), stack);
   const args = containerArguments(config, file, name, binding, provider);
-  args.push(...managedContainerArguments(lease));
+  args.push(...managedContainerArguments(lease, image, preflight));
   let id: string | undefined;
   try {
     id = await withHostPolicy(async (policy) =>
-      (await docker('run', '-d', ...policy, ...args, image)).trim(),
+      (await docker('run', '-d', ...policy, ...args)).trim(),
     );
     await lease.attach(id);
     await waitForHost(id);
@@ -332,7 +341,11 @@ async function bootManagedHost(
   }
 }
 
-function managedContainerArguments(lease: Awaited<ReturnType<ManagedWorkers['allocate']>>) {
+function managedContainerArguments(
+  lease: Awaited<ReturnType<ManagedWorkers['allocate']>>,
+  image: string,
+  preflight: boolean,
+) {
   return [
     '--publish',
     '127.0.0.1::' + endpoint.executorPort,
@@ -346,6 +359,7 @@ function managedContainerArguments(lease: Awaited<ReturnType<ManagedWorkers['all
       'ARC_HOST_TEST_STACK_SOCKET=' + join(endpoint.control, testStackSocketName),
     ]) ||
       []),
+    ...(preflight ? ['--entrypoint', 'node', image, preflightEntry] : [image]),
   ];
 }
 

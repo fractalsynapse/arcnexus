@@ -45,6 +45,10 @@ test(
     skip: !builder || !fixtureImages.app,
   },
   async (t) => {
+    const previousMode = process.umask(0o077);
+    t.after(() => {
+      process.umask(previousMode);
+    });
     const powered = new ComposeScenario(t, builder, [registry]);
     const cold = new ComposeScenario(t, builder);
     await Promise.all([prepare(powered), prepare(cold)]);

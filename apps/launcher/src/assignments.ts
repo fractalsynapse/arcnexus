@@ -28,6 +28,10 @@ export async function serveAssignments(
   file?: string,
 ) {
   const assigned = readAssignments(file);
+  return withManagedWorkers((workers) => consumeAssignments(body, provider, assigned, workers));
+}
+
+export async function withManagedWorkers<T>(effect: (workers: ManagedWorkers) => Promise<T>) {
   const executable = process.env.ARC_LAUNCHER_CODEX_EXECUTABLE;
   const home = process.env.ARC_LAUNCHER_CODEX_HOME;
   if (!executable || !home)
@@ -37,7 +41,7 @@ export async function serveAssignments(
       throw new Error('Sign in to the launcher-owned Codex account before connecting');
     const workers = new ManagedWorkers(account.connection);
     try {
-      return await consumeAssignments(body, provider, assigned, workers);
+      return await effect(workers);
     } finally {
       account.connection.close();
       await workers.close();

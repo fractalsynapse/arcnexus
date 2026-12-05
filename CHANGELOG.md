@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Run pinned hosted checks before opening a workflow receipt and bundle the Host's offline npm cache and Chromium. Keep Compose builds readable under a private launcher umask and isolate each database test scenario (#809).
+
 - Allow exact Architect proposals to update linked Markdown stored alongside YAML architecture definitions (#809).
 
 - Added an opt-in native GitHub squash merge adapter for fenced staging publication. Guarded Git remains available for plain Git repositories (#809).

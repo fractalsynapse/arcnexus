@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
+  chmodSync,
   createReadStream,
   createWriteStream,
   existsSync,
@@ -55,12 +56,14 @@ export async function prepareNpmInputs(
   if (!registries.length)
     return 'No npm registry is approved. Using the offline toolchain cache.\n';
   const distinct = registryInputs(lock, registries);
+  chmodSync(directory, 0o755);
   mkdirSync(cache, { mode: 0o700, recursive: true });
   let fetched = 0;
   for (const artifact of distinct.values()) {
     signal.throwIfAborted();
     const path = join(cache, artifact.name);
     if (await materialize(artifact, path, signal)) fetched++;
+    chmodSync(path, 0o644);
     linkSync(path, join(directory, artifact.name));
   }
   return (

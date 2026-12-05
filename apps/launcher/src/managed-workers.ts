@@ -163,7 +163,15 @@ class ManagedWorker {
 
   /** Register Docker's loopback publication and never forward the raw bearer to its container. */
   async attach(container: string) {
-    const address = (await docker('port', container, endpoint.executorPort + '/tcp')).trim();
+    const address = await docker('port', container, endpoint.executorPort + '/tcp').then(
+      (output) => output.trim(),
+      (cause: unknown) => {
+        throw new Error(
+          'Docker could not publish the managed executor to loopback. Check the approved Host networks.',
+          { cause },
+        );
+      },
+    );
     if (!/^127\.0\.0\.1:\d+$/.test(address))
       throw new Error('Managed executor is not published on the launcher loopback');
     await this.account.request('environment/add', {

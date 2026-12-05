@@ -4,6 +4,7 @@ import { Context } from 'cordis';
 import { launcherPlugin } from './index.js';
 import { withCodexAccount } from './codex-account.js';
 import { serveAssignments } from './assignments.js';
+import { preflight } from './preflight.js';
 import { configure, identityFor, saveIdentity, settings } from './settings.js';
 
 async function connect(command: 'register' | 'status' | 'connect', file?: string) {
@@ -52,6 +53,8 @@ if (command === 'configure' && api && mcp && process.argv.length <= 6) {
       );
     console.log((await account.mode()) ?? 'signed out');
   });
+} else if (command === 'preflight' && api && process.argv.length === 4) {
+  console.log(JSON.stringify(await preflight(api)));
 } else if (command === 'doctor' && process.argv.length === 3) {
   const context = new Context();
   await context.use(launcherPlugin);
@@ -66,6 +69,6 @@ if (command === 'configure' && api && mcp && process.argv.length <= 6) {
   await connect(command, api);
 } else {
   throw new Error(
-    'Use configure <api-url> <mcp-url> [concurrency], doctor, register (code via stdin), status, connect [assignments.json], or codex-account <status|login|browser-login> <codex-executable> <private-account-directory>',
+    'Use configure <api-url> <mcp-url> [concurrency], doctor, preflight <assignment.json>, register (code via stdin), status, connect [assignments.json], or codex-account <status|login|browser-login> <codex-executable> <private-account-directory>',
   );
 }

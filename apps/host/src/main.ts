@@ -1,95 +1,20 @@
-import { readFileSync } from 'node:fs';
-import { isAbsolute } from 'node:path';
 import { Context } from 'cordis';
 import { Client } from 'pg';
-import { z } from 'zod';
 import { agentPlugin } from '../../../packages/agent/src/index.js';
-import { Architecture, architecturePlugin } from '../../../packages/architecture/src/index.js';
-import {
-  canonicalProjectRemote,
-  NativeGitHubMerge,
-  type RepositoryMergeBinding,
-} from '../../../packages/collaboration/src/index.js';
+import { architecturePlugin } from '../../../packages/architecture/src/index.js';
+import { NativeGitHubMerge } from '../../../packages/collaboration/src/index.js';
 import { commandsPlugin } from '../../../packages/commands/src/index.js';
 import { WorkflowRequests } from '../../../packages/coordination/src/index.js';
 import {
   appServerHarnessPlugin,
   managedCodexWorker,
-  managedExecutor,
 } from '../../../packages/execution/src/app-server.js';
-import { openManagedCodex } from './managed-codex.js';
-import { verifyCheckSandbox } from '../../../packages/execution/src/index.js';
-import { readSecret } from '../../../packages/platform/src/index.js';
-import { hostedReady, runtimeImageSchema } from '../../../packages/foundation/src/runtime-image.js';
+import { hostedReady } from '../../../packages/foundation/src/runtime-image.js';
 import { teamPlugin } from '../../../packages/team/src/index.js';
 import { verifyPlatformDatabase } from '../../db/src/index.js';
 import { hostedHostPlugin, serveHostedRequests } from './index.js';
-import { hostedStagingPublisher } from './staging-publisher.js';
 import { configureHostGit } from './github-binding.js';
-import { prepareCodexBinding } from './codex-binding.js';
-
-const path = z.string().refine(isAbsolute);
-const assignmentSchema = z.strictObject({
-  remote: z.string().refine((value) => canonicalProjectRemote(value) === value),
-  directory: path,
-  storage: path,
-  runtime: runtimeImageSchema,
-  githubAppId: z.string().min(1).optional(),
-  request: z.uuid(),
-  parallel: z.boolean().optional(),
-  revision: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
-});
-
-function assignedProject() {
-  const file = process.env.ARC_HOST_ASSIGNMENT_FILE;
-  const secret = process.env.ARC_HOST_DATABASE_URL_FILE;
-  const worker = process.env.ARC_HOST_WORKER;
-  if (process.env.ARC_ISOLATED_REVIEW !== '1' || !file || !secret || !worker)
-    throw new Error('Hosted execution requires a trusted isolated assignment');
-  const assignment = assignmentSchema.parse(JSON.parse(readFileSync(file, 'utf8')) as unknown);
-  const captured = new Architecture().capture(assignment.directory);
-  const source = captured.source;
-  if (source.remote !== assignment.remote || source.revision !== assignment.revision)
-    throw new Error('Hosted checkout differs from its captured assignment');
-  return {
-    ...assignment,
-    worker,
-    binding: captured.project.bindings,
-    target: captured.project.delivery?.baseBranch,
-    publisher: hostedStagingPublisher(assignment.request, worker),
-    connectionString: readSecret(secret),
-  };
-}
-
-async function main() {
-  if (process.getuid?.() === 0)
-    throw new Error('The execution Host must run as a dedicated non-root user');
-  const project = assignedProject();
-  const merge = await project.publisher?.verify(project.remote, project.target);
-  const assignment = { ...project, merge };
-  verifyCheckSandbox(assignment.storage);
-  prepareCodexBinding(assignment.directory, assignment.binding);
-  const binding = trustedManagedBinding();
-  const managed = await openManagedCodex(binding, assignment.directory);
-  try {
-    const harness = appServerHarnessPlugin(
-      managed.connection,
-      binding.environment,
-      managedCodexWorker.tools,
-    );
-    await serve(assignment, harness, managed.connection.signal);
-  } finally {
-    await managed.close();
-  }
-}
-
-function trustedManagedBinding() {
-  const encoded = process.env.ARC_HOST_MANAGED_CODEX;
-  if (!encoded) throw new Error('Hosted execution requires a trusted managed Codex broker');
-  return managedExecutor.parse(JSON.parse(encoded));
-}
-
-type HostAssignment = ReturnType<typeof assignedProject> & { merge?: RepositoryMergeBinding };
+import { openAssignedHost, type HostAssignment } from './startup.js';
 
 async function hostContext(
   assignment: HostAssignment,
@@ -176,4 +101,14 @@ async function runHostLoop(
   await serveHostedRequests(requests, commands, { ...assignment, contributorPublication }, signal);
 }
 
-await main();
+const { assignment, binding, managed } = await openAssignedHost();
+try {
+  const harness = appServerHarnessPlugin(
+    managed.connection,
+    binding.environment,
+    managedCodexWorker.tools,
+  );
+  await serve(assignment, harness, managed.connection.signal);
+} finally {
+  await managed.close();
+}
