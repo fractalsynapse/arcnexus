@@ -33,7 +33,7 @@ import {
 } from '../../../packages/coordination/src/index.js';
 import { migrate, verifyMigrations } from './migrations.js';
 
-const modelMigrations = [
+export const modelMigrations = Object.freeze([
   coordinationMigration,
   journalNotificationMigration,
   hostedCoordinationMigration,
@@ -58,7 +58,7 @@ const modelMigrations = [
   landedStagingMigration,
   runtimeAdoptionMigration,
   nativeMergeReceiptMigration,
-];
+]);
 
 /** Refuse runtime schema mismatches before admitting requests. */
 export function verifyPlatformDatabase(database: Client) {

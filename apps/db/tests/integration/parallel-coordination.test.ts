@@ -6,8 +6,16 @@ import {
   Journal,
   WorkflowRequests,
   hostedProjectCoordination,
+  hostedParallelMigration,
+  nativeMergeReceiptMigration,
 } from '../../../../packages/coordination/src/index.js';
-import { connect, fixture, url } from '../fixtures/hosted-coordination.js';
+import {
+  beforeDatabaseDrop,
+  connect,
+  fixture,
+  url,
+  verifyUpgrade,
+} from '../fixtures/hosted-coordination.js';
 
 export const suite = {
   owner: 'db-app',
@@ -22,8 +30,8 @@ test(
     const { directory, database, project, setup, sqlite } = await fixture(t);
     initialize(sqlite, project);
     await setup.cutover(directory, project);
-    const peer = await connect();
-    t.after(() => peer.end());
+    const peer = await connect(database.fixtureUrl);
+    beforeDatabaseDrop(t, () => peer.end());
     const first = new WorkflowRequests(database);
     const second = new WorkflowRequests(peer);
     const caller = { remote: project, principal: 'operator' };
@@ -45,7 +53,7 @@ test(
     );
     await rejectUnscopedClaim(database, right);
     assert.equal((await first.read(caller, right)).state, 'queued');
-    await verifyParallelJournals(first, second, project, left, right);
+    await verifyParallelJournals(database.fixtureUrl, first, second, project, left, right);
   },
 );
 
@@ -60,6 +68,7 @@ async function rejectUnscopedClaim(database: Awaited<ReturnType<typeof connect>>
 }
 
 async function claimTask(
+  connectionString: string,
   requests: WorkflowRequests,
   project: string,
   receipt: string,
@@ -71,7 +80,7 @@ async function claimTask(
     project,
     worker: owner.worker,
     request: receipt,
-    connectionString: url!,
+    connectionString,
   });
   const journal = coordination.admit(project, goal, true, 'hosted:' + receipt);
   assert(journal instanceof Journal);
@@ -81,14 +90,15 @@ async function claimTask(
 }
 
 async function verifyParallelJournals(
+  connectionString: string,
   first: WorkflowRequests,
   second: WorkflowRequests,
   project: string,
   left: string,
   right: string,
 ) {
-  const a = await claimTask(first, project, left, 'Left goal');
-  const b = await claimTask(second, project, right, 'Right goal');
+  const a = await claimTask(connectionString, first, project, left, 'Left goal');
+  const b = await claimTask(connectionString, second, project, right, 'Right goal');
   try {
     a.journal.record({ message: 'left observation' });
     b.journal.record({ message: 'right observation' });
@@ -144,16 +154,20 @@ function initialize(sqlite: Coordination, project: string) {
 }
 
 test(
-  'two waiting hosted tasks keep their answers isolated and rotate the compatibility view',
+  'an upgrade preserves waiting tasks and their exact gates before independent answers',
   { skip: !url },
   async (t) => {
-    const { directory, database, project, setup, sqlite } = await fixture(t);
+    const migration = nativeMergeReceiptMigration.id;
+    const { directory, database, project, setup, sqlite } = await fixture(t, migration);
     initialize(sqlite, project);
     await setup.cutover(directory, project);
     const requests = new WorkflowRequests(database);
     const caller = { remote: project, principal: 'operator' };
     const a = await waitingTask(requests, caller, 'First goal');
     const b = await waitingTask(requests, caller, 'Second goal');
+    await verifyUpgrade(database, migration, setup.migrate, () =>
+      Promise.all([requests.read(caller, a.id), requests.read(caller, b.id)]),
+    );
     assert.equal((await requests.current(caller))?.id, b.id);
     await assert.rejects(requests.answer(caller, a.id, b.id, 'for B'), /no longer open/);
     assert.equal((await requests.answer(caller, a.id, a.id, 'for A')).state, 'queued');
@@ -177,4 +191,55 @@ async function waitingTask(
   assert.equal((await requests.claim(owner))?.id, id);
   await requests.settle(owner, id, { kind: 'blocked' }, { id, question: goal });
   return owner;
+}
+
+test(
+  'task admission upgrade refuses a live writer before preserving its drained gate',
+  { skip: !url },
+  async (t) => {
+    const migration = hostedParallelMigration.id;
+    const { directory, database, project, setup, sqlite } = await fixture(t, migration);
+    initialize(sqlite, project);
+    await setup.cutover(directory, project);
+    const id = randomUUID();
+    const gate = historicalArchitectureGate();
+    const request = { command: 'architecture_update' };
+    await database.query(
+      "INSERT INTO arcnexus_coordination.workflow_requests (id,project,principal,request,revision,state,worker) VALUES ($1,$2,'operator',$3,'revision','running','old-worker')",
+      [id, project, request],
+    );
+    await assert.rejects(setup.migrate(), /Drain and reconcile hosted writers/);
+    await database.query(
+      "UPDATE arcnexus_coordination.workflow_requests SET state='waiting',worker=NULL,gate=$2 WHERE id=$1",
+      [id, gate],
+    );
+    const read = async () =>
+      (
+        await database.query(
+          'SELECT state, gate, request, revision FROM arcnexus_coordination.workflow_requests WHERE id=$1',
+          [id],
+        )
+      ).rows;
+    await verifyUpgrade(database, migration, setup.migrate, read);
+    await verifyHistoricalGate(database, project, id, gate);
+  },
+);
+
+async function verifyHistoricalGate(
+  database: Awaited<ReturnType<typeof connect>>,
+  remote: string,
+  id: string,
+  gate: ReturnType<typeof historicalArchitectureGate>,
+) {
+  const receipt = await new WorkflowRequests(database).read({ remote, principal: 'operator' }, id);
+  assert.equal(receipt.state, 'waiting');
+  assert.deepEqual(receipt.gate, gate);
+}
+
+function historicalArchitectureGate() {
+  return {
+    id: randomUUID(),
+    question: 'Approve the exact protected architecture batch?',
+    review: { kind: 'architecture', id: 'retained-batch', baseline: 'a'.repeat(40) },
+  } as const;
 }

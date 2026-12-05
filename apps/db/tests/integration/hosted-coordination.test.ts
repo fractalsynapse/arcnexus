@@ -26,7 +26,7 @@ export const suite = {
   level: 'integration',
   tags: ['postgresql', 'hosted-delivery'],
 } as const;
-import { fixture, url } from '../fixtures/hosted-coordination.js';
+import { beforeDatabaseDrop, fixture, url } from '../fixtures/hosted-coordination.js';
 
 test(
   'cutover fences native admission and grants one durable hosted writer',
@@ -38,8 +38,8 @@ test(
     await assert.rejects(setup.cutover(directory, project), /active SQLite writer/);
     native.record({ artifact: join(directory, 'proof') });
     native.finish({ kind: 'satisfied' });
-    t.after(() => native.close());
-    const hosted = coordinated(project, 'worker-a');
+    beforeDatabaseDrop(t, () => native.close());
+    const hosted = coordinated(database, project, 'worker-a');
     assert.throws(() => hosted.admit(project, 'Hosted'), /cutover/);
     await cutoverWithArtifact(setup, directory, project);
     assert.throws(() => sqlite.admit(project, 'Late native'), /PostgreSQL/);
@@ -50,8 +50,8 @@ test(
     );
     const writer = hosted.admit(project, 'Hosted');
     assert.ok('record' in writer);
-    t.after(() => writer.close());
-    const competing = coordinated(project, 'worker-b').admit(project, 'Competing');
+    beforeDatabaseDrop(t, () => writer.close());
+    const competing = coordinated(database, project, 'worker-b').admit(project, 'Competing');
     assert.ok('activeGoal' in competing);
     assert.equal(competing.activeGoal, 'Hosted');
     const message = writer.record({ message: 'committed' });
@@ -61,8 +61,8 @@ test(
   },
 );
 
-function coordinated(project: string, worker: string) {
-  return hostedProjectCoordination({ project, worker, connectionString: url! });
+function coordinated(database: { fixtureUrl: string }, project: string, worker: string) {
+  return hostedProjectCoordination({ project, worker, connectionString: database.fixtureUrl });
 }
 
 test(
@@ -139,12 +139,12 @@ test(
     native.finish({ kind: 'satisfied' });
     native.close();
     await setup.cutover(directory, project);
-    const first = coordinated(project, 'old-container').admit(project, 'Paused');
+    const first = coordinated(database, project, 'old-container').admit(project, 'Paused');
     assert.ok('record' in first);
     first.record({ clarification: { question: 'Approve exact change?', proposal: 'sha' } });
     first.close();
     assert.throws(() => first.record({ reply: 'Late' }), /closed/);
-    const next = coordinated(project, 'replacement');
+    const next = coordinated(database, project, 'replacement');
     assert.ok('activeGoal' in next.admit(project, 'Paused'));
     assert.equal(await reconcileHosted(database, project, () => false), false);
     assert.equal(
@@ -153,7 +153,7 @@ test(
     );
     const replacement = next.admit(project, 'Paused');
     assert.ok('record' in replacement);
-    t.after(() => replacement.close());
+    beforeDatabaseDrop(t, () => replacement.close());
     assert.equal(replacement.taskID, first.taskID);
     const recovered = await readImportedTimeline(database, project, replacement.taskID);
     assertRecovered(recovered.events, first.run);
@@ -175,15 +175,18 @@ test(
   'the hosted journal reads owner research with and without a request ID',
   { skip: !url },
   async (t) => {
-    const { directory, project, sqlite, setup } = await fixture(t);
+    const { directory, project, sqlite, setup, database } = await fixture(t);
     const native = sqlite.admit(project, 'Preparation');
     assert.ok('record' in native);
     native.finish({ kind: 'satisfied' });
     native.close();
     await setup.cutover(directory, project);
-    const journal = coordinated(project, 'fixture-host').admit(project, 'Research history');
+    const journal = coordinated(database, project, 'fixture-host').admit(
+      project,
+      'Research history',
+    );
     assert.ok('record' in journal);
-    t.after(() => journal.close());
+    beforeDatabaseDrop(t, () => journal.close());
     const first = { component: 'work', request: { id: 'first' }, archive: 'first.md' };
     const second = { component: 'work', request: { id: 'second' }, archive: 'second.md' };
     journal.record({ researchResult: first });
@@ -214,12 +217,15 @@ test(
       'pinned',
     );
     assert.equal(receipt.state, 'queued');
-    const resumed = coordinated(project, 'replacement').admit(project, 'Foreground refinement');
+    const resumed = coordinated(database, project, 'replacement').admit(
+      project,
+      'Foreground refinement',
+    );
     assert(resumed instanceof Journal);
-    t.after(() => resumed.close());
+    beforeDatabaseDrop(t, () => resumed.close());
     assert.deepEqual(await setup.cutover(directory, project), published);
     assert.equal(
-      'activeGoal' in coordinated(project, 'competing').admit(project, 'Competing'),
+      'activeGoal' in coordinated(database, project, 'competing').admit(project, 'Competing'),
       true,
     );
     finishImportedPosition(resumed);
@@ -262,7 +268,7 @@ test(
     const store = hostedProjectCoordination({
       project,
       worker: 'fixture-host',
-      connectionString: url!,
+      connectionString: database.fixtureUrl,
     });
     const root = store.admit(project, 'Refine', true, 'refine', true);
     assert.ok(root && 'record' in root);
@@ -329,9 +335,9 @@ test(
     native.finish({ kind: 'planned' });
     native.close();
     await setup.cutover(directory, project);
-    const writer = coordinated(project, 'live-evidence-host').admit(project, 'Live Plan');
+    const writer = coordinated(database, project, 'live-evidence-host').admit(project, 'Live Plan');
     assert.ok('record' in writer);
-    t.after(() => writer.close());
+    beforeDatabaseDrop(t, () => writer.close());
     const call = recordOperation(writer, live, 'started', { args: { path: 'README.md' } });
     const read = (execution: string, sequence: string) =>
       readOperationEvidence(database, project, execution, sequence, [archive, live]);

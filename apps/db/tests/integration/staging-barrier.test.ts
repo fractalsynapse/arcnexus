@@ -9,7 +9,7 @@ import {
   Journal,
   WorkflowRequests,
 } from '../../../../packages/coordination/src/index.js';
-import { fixture, url, connect } from '../fixtures/hosted-coordination.js';
+import { beforeDatabaseDrop, fixture, url, connect } from '../fixtures/hosted-coordination.js';
 
 export const suite = {
   owner: 'db-app',
@@ -48,7 +48,7 @@ for (const native of [false, true])
       await setup.cutover(directory, project);
       let first = await scoped(database, project, 'First task');
       const sibling = await scoped(database, project, 'Sibling can still work');
-      t.after(() => {
+      beforeDatabaseDrop(t, () => {
         first.journal.close();
         sibling.journal.close();
       });
@@ -153,7 +153,7 @@ async function scoped(
     project,
     worker: owner.worker,
     request: receipt,
-    connectionString: url!,
+    connectionString: database.fixtureUrl,
   });
   return { journal: admit(), admit, owner, requests };
 

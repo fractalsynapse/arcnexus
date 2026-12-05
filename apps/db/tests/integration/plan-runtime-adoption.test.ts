@@ -79,7 +79,7 @@ async function failedPlan(t: TestContext, extra?: object) {
     revision,
   );
   assert(await requests.claim(owner));
-  const execution = recordPlan(owner, extra);
+  const execution = recordPlan(state.database.fixtureUrl, owner, extra);
   await requests.bind(owner, owner.request, execution);
   await requests.settle(owner, owner.request, {
     kind: 'failed',
@@ -115,12 +115,16 @@ async function cutover({ sqlite, setup, directory, project }: Awaited<ReturnType
   await setup.cutover(directory, project);
 }
 
-function recordPlan(owner: { remote: string; worker: string; request: string }, extra?: object) {
+function recordPlan(
+  connectionString: string,
+  owner: { remote: string; worker: string; request: string },
+  extra?: object,
+) {
   const journal = hostedProjectCoordination({
     project: owner.remote,
     worker: owner.worker,
     request: owner.request,
-    connectionString: url!,
+    connectionString,
     exclusivePublication: true,
   }).admit(owner.remote, 'Align the retained objective');
   assert(journal instanceof Journal);

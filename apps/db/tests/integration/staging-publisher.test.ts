@@ -19,7 +19,7 @@ import {
   claimGitStagingDispatch,
   hostedProjectCoordination,
 } from '../../../../packages/coordination/src/index.js';
-import { connect, fixture, url } from '../fixtures/hosted-coordination.js';
+import { beforeDatabaseDrop, connect, fixture, url } from '../fixtures/hosted-coordination.js';
 import {
   gitDispatch,
   publication,
@@ -42,7 +42,7 @@ test(
   async (t) => {
     const { directory, database, setup, sqlite } = await fixture(t);
     await configurePublisherRole(database);
-    const api = await publisherConnection(t);
+    const api = await publisherConnection(t, database.fixtureUrl);
     const bare = await BareDispatch.create(t, directory, api);
     const journal = sqlite.admit(bare.remote, 'Bootstrap the bare project');
     assert(journal instanceof Journal);
@@ -50,7 +50,7 @@ test(
     journal.close();
     await setup.cutover(directory, bare.remote);
     const admittedReceipt = await admitted(database, bare.remote);
-    t.after(() => admittedReceipt.journal.close());
+    beforeDatabaseDrop(t, () => admittedReceipt.journal.close());
     await bare.verify(admittedReceipt);
   },
 );
@@ -62,9 +62,12 @@ for (const strategy of ['guarded-git', 'github-pr'] as const) {
     async (t) => {
       const { database, project } = await hostedRepository(t, 'Initialize test project');
       await configurePublisherRole(database);
-      const [first, peer] = await Promise.all([publisherConnection(t), publisherConnection(t)]);
+      const [first, peer] = await Promise.all([
+        publisherConnection(t, database.fixtureUrl),
+        publisherConnection(t, database.fixtureUrl),
+      ]);
       const { journal, receipt, worker } = await admitted(database, project);
-      t.after(() => journal.close());
+      beforeDatabaseDrop(t, () => journal.close());
       const input = stagedDispatch(project, receipt, worker, journal.run, strategy);
       await exerciseClaim(first, peer, journal, input);
       await assert.rejects(
@@ -84,7 +87,7 @@ test(
     const { requests, owner, caller, coordination } = authority;
     const root = coordination.admit(project, 'Architect');
     assert(root instanceof Journal);
-    t.after(() => root.close());
+    beforeDatabaseDrop(t, () => root.close());
     const child = root.child('Deliver architecture', 'architecture:delivery');
     assert(child instanceof Journal);
     await claimChildAndHold(database, child, owner);
@@ -142,7 +145,7 @@ test(
     const git = await GitEffectFixture.create(project);
     const root = coordination.admit(project, 'Architect');
     assert(root instanceof Journal);
-    t.after(() => root.close());
+    beforeDatabaseDrop(t, () => root.close());
     const child = root.child('Deliver architecture', 'architecture:delivery');
     assert(child instanceof Journal);
     await assert.rejects(git.land(child), /exact Git landing/);
@@ -204,9 +207,9 @@ async function configurePublisherRole(database: Awaited<ReturnType<typeof connec
   }
 }
 
-async function publisherConnection(t: TestContext) {
-  const database = await connect();
-  t.after(() => database.end());
+async function publisherConnection(t: TestContext, fixtureUrl: string) {
+  const database = await connect(fixtureUrl);
+  beforeDatabaseDrop(t, () => database.end());
   await database.query('SET ROLE arc_api');
   return database;
 }
@@ -237,7 +240,7 @@ async function exclusiveReceipt(database: Awaited<ReturnType<typeof connect>>, p
     project,
     worker: owner.worker,
     request: owner.request,
-    connectionString: url!,
+    connectionString: database.fixtureUrl,
     exclusivePublication: true,
   });
   assert.equal(coordination.independentHosted, false);
@@ -457,7 +460,7 @@ async function admitted(database: Awaited<ReturnType<typeof connect>>, project: 
     project,
     worker,
     request: receipt,
-    connectionString: url!,
+    connectionString: database.fixtureUrl,
   });
   const journal = manager.admit(project, goal, true, 'hosted:' + receipt);
   assert(journal instanceof Journal);

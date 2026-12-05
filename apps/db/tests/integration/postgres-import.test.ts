@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { Context } from 'cordis';
-import { Client } from 'pg';
+import type { Client } from 'pg';
 import {
   Coordination,
   importedCoordinationDataPlugin,
@@ -12,16 +12,14 @@ import {
 } from '../../../../packages/coordination/src/index.js';
 import { dataPlugin } from '../../../../packages/data/src/index.js';
 import { databaseSetupPlugin } from '../../src/index.js';
+import { isolatedDatabase, url } from '../fixtures/hosted-coordination.js';
 
 export const suite = { owner: 'db-app', level: 'integration', tags: ['postgresql'] } as const;
 
-const databaseUrl = process.env.ARC_TEST_DATABASE_URL;
 const remote = 'https://example.com/sqlite-import-fixture.git';
 
 async function database(t: TestContext) {
-  const client = new Client({ connectionString: databaseUrl });
-  await client.connect();
-  t.after(() => client.end());
+  const client = await isolatedDatabase(t);
   const context = new Context();
   await context.use(databaseSetupPlugin(client));
   return { client, setup: context.databaseSetup };
@@ -54,7 +52,7 @@ async function scopedReplay(client: Client, task: string, cursor: string) {
 
 test(
   'PostgreSQL setup and rehearsal retain a verified unfinished SQLite journal',
-  { skip: !databaseUrl },
+  { skip: !url },
   async (t) => {
     const { client, setup } = await database(t);
     const { storage, journal, coordination } = source(t);
