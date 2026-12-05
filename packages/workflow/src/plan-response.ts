@@ -5,6 +5,7 @@ import {
   validateCorrection,
   validatePlan,
   validateRevision,
+  type ConfirmedCheckpointAdvance,
   type DirectionResult,
   type Milestone,
   type Plan,
@@ -90,6 +91,7 @@ export function validateWorkflowPlan(
   proposed: Plan,
   scope: PlanBoundary,
   reason?: RevisionFeedback,
+  advance?: ConfirmedCheckpointAdvance,
 ): DirectionResult {
   const { session, execution, guide, completed, positions } = scope;
   try {
@@ -98,7 +100,7 @@ export function validateWorkflowPlan(
     if (guide) execution.validateAssignments?.(session, plan);
     else if (plan.milestones.some(({ handoff, checkpoint }) => handoff || checkpoint))
       throw new Error('Interface checkpoints require an exact approved architecture assignment');
-    if (scope.plan) validateRevision(scope.plan, plan, completed, positions);
+    if (scope.plan) validateRevision(scope.plan, plan, completed, positions, advance);
     if (reason?.kind === 'rejection')
       validateCorrection(plan, completed, reason.findings, session.capture);
     return { kind: 'plan', plan };

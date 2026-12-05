@@ -327,12 +327,19 @@ function engineeringStep(capture: Capture | undefined, milestone: Milestone, ste
   return capture.components[milestone.owner]?.activities[step.activity]?.executor !== 'host';
 }
 
+export interface ConfirmedCheckpointAdvance {
+  id: string;
+  previous: string;
+  revision: string;
+}
+
 /** Preserve completed work and original acceptance while admitting a Director revision. */
 export function validateRevision(
   before: Plan,
   after: Plan,
   completed: number,
   positions: ReadonlyMap<string, number>,
+  advance?: ConfirmedCheckpointAdvance,
 ) {
   const unchanged = (left: unknown, right: unknown) =>
     JSON.stringify(left) === JSON.stringify(right);
@@ -350,17 +357,25 @@ export function validateRevision(
         milestone.dependsOn?.some((id) => !current.dependsOn?.includes(id)))
     )
       throw new Error(`A revised plan must preserve accepted dependencies for ${milestone.id}`);
-    preserveCheckpoint(milestone, current);
+    preserveCheckpoint(milestone, current, advance);
     const position = positions.get(milestone.id) ?? 0;
     if (!unchanged(milestone.steps.slice(0, position), current.steps.slice(0, position)))
       throw new Error(`A revised plan must preserve completed Steps for ${milestone.id}`);
   }
 }
 
-function preserveCheckpoint(before: Milestone, after: Milestone) {
+function preserveCheckpoint(
+  before: Milestone,
+  after: Milestone,
+  advance: ConfirmedCheckpointAdvance | undefined,
+) {
+  const confirmed =
+    advance?.id === before.id &&
+    advance.previous === before.checkpoint &&
+    advance.revision === after.checkpoint;
   if (
     JSON.stringify(before.handoff) !== JSON.stringify(after.handoff) ||
-    (before.checkpoint && before.checkpoint !== after.checkpoint)
+    (before.checkpoint && before.checkpoint !== after.checkpoint && !confirmed)
   )
     throw new Error(`A revised plan must preserve the checkpoint for ${before.id}`);
 }

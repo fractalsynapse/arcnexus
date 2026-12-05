@@ -65,7 +65,16 @@ export function confirmHandoff(task: HostTask, supplier: Milestone) {
   const worktree = task.worktree;
   if (!worktree) throw new Error('Interface checkpoint requires a prepared workspace');
   const revision = git(worktree, 'rev-parse', 'HEAD');
-  verifyHandoff(task, supplier, revision);
+  const handoff = verifyHandoff(task, supplier, revision);
+  const previous = supplier.checkpoint;
+  if (previous && previous !== revision) {
+    git(worktree, 'merge-base', '--is-ancestor', previous, revision);
+    const changed = new Set(gitChangedPaths(worktree, previous, revision));
+    if (!handoff.paths.some((path) => changed.has(path)))
+      throw new Error(
+        `A replacement checkpoint for ${supplier.id} must change an approved producer input`,
+      );
+  }
   return revision;
 }
 
@@ -83,6 +92,7 @@ function verifyHandoff(task: HostTask, supplier: Milestone, revision: string) {
       throw new Error(`Producer ${handoff.from} must commit ${path} before ${supplier.id} can run`);
     gitBlob(worktree, `${revision}:${path}`);
   }
+  return handoff;
 }
 
 /** Read only the assignment for the admitted milestone from the exact approved guide. */

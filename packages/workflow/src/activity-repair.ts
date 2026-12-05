@@ -195,13 +195,31 @@ export function activityCheckpoint(
   return { milestone: milestone.id, owner: milestone.owner, index, step, outcome };
 }
 
+/** Keep old checkpoint evidence and detect when this assignment has newer producer inputs. */
+function supersededHandoff(events: readonly TaskEvent[], work: Milestone) {
+  return (
+    work.checkpoint !== undefined &&
+    events.some(
+      (event) =>
+        'plan' in event &&
+        event.plan.milestones.some(
+          ({ id, checkpoint }) =>
+            id === work.id && checkpoint !== undefined && checkpoint !== work.checkpoint,
+        ),
+    )
+  );
+}
+
 /** Preserve a completed activity only after the Host checks any newly affected inputs. */
 export function retainedActivityCheck(
   { execution }: WorkflowServices,
   session: TaskSession,
   milestone: number,
   start: number,
+  work: Milestone,
 ) {
-  if (start > 0 && revalidateRetainedChecks(session.history?.() ?? [], milestone))
+  if (start === 0) return;
+  const history = session.history?.() ?? [];
+  if (revalidateRetainedChecks(history, milestone) || supersededHandoff(history, work))
     return execution.recheckCompleted?.bind(execution, session);
 }

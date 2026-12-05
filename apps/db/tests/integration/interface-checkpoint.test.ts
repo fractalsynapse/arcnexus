@@ -5,6 +5,7 @@ import { nativeMergeReceiptMigration } from '../../../../packages/coordination/s
 import {
   bindAssignmentSequence,
   type Milestone,
+  type Plan,
 } from '../../../../packages/direction/src/index.js';
 import {
   Workflow,
@@ -13,6 +14,7 @@ import {
   type WorkflowServices,
 } from '../../../../packages/workflow/src/index.js';
 import { verifyPlatformDatabase } from '../../src/index.js';
+import { migrate } from '../../src/migrations.js';
 import { fixture, url } from '../fixtures/hosted-coordination.js';
 
 export const suite = {
@@ -22,6 +24,7 @@ export const suite = {
 } as const;
 
 const checkpoint = 'b'.repeat(40);
+const repairedCheckpoint = 'c'.repeat(40);
 const activity: Activity = {
   role: 'engineer',
   profile: 'fixture',
@@ -31,6 +34,7 @@ const activity: Activity = {
 };
 const flow = { sequence: ['documentation', 'implementation', 'review'], requested: [] };
 const activities = { documentation: activity, implementation: activity, review: activity };
+const compatibility = ['testing', 'implementation', 'review'];
 
 const capture: Capture = {
   source: { root: '.', revision: 'a'.repeat(40), remote: '', paths: [], read: () => '' },
@@ -54,8 +58,8 @@ const capture: Capture = {
       id: 'db-app',
       purpose: 'Register the migration',
       owns: [],
-      activities,
-      activityFlow: { ...flow, compatibility: ['implementation', 'review'] },
+      activities: { ...activities, testing: activity },
+      activityFlow: { ...flow, sequence: ['documentation', ...compatibility], compatibility },
     },
   },
   contracts: [],
@@ -99,9 +103,10 @@ const initialPlan = {
 /** Exercise PostgreSQL from before the target migration, with the actual Workflow cursor. */
 class MigrationHandoff {
   readonly calls: string[] = [];
+  readonly rechecks: string[] = [];
   readonly events: TaskEvent[] = [];
   private readonly workflow = new Workflow(this.services());
-  private committed = false;
+  private revision?: string;
 
   /** Start with a fresh database and a producer checkpoint that can be withheld. */
   constructor(
@@ -109,6 +114,7 @@ class MigrationHandoff {
     private readonly ready: boolean,
     private readonly interrupt?: AbortController,
     private readonly planned = initialPlan,
+    private readonly repair?: AbortController,
   ) {}
 
   /** Start or recover the retained task. */
@@ -126,7 +132,7 @@ class MigrationHandoff {
       direction: {
         plan: async () => ({ kind: 'plan', plan: this.planned }),
         track: async () => 'fixture',
-        revise: async () => assert.fail('Approved checkpoint unexpectedly called Direction'),
+        revise: async (_session, plan, feedback) => this.routeRepair(plan, feedback.kind),
       },
       execution: this.execution(),
       agent: { execute: async (_session, work, step) => this.execute(work, step) },
@@ -150,7 +156,7 @@ class MigrationHandoff {
       admit: async () => ({
         capture,
         goal: 'Register migration',
-        record: (event) => this.events.push(event),
+        record: (event) => this.record(event),
         history: () => this.events,
         finish() {},
         close() {},
@@ -159,42 +165,81 @@ class MigrationHandoff {
       applyGuide: async () => {},
       assemble: async () => ({ digest: 'candidate', evidence: [] }),
       checkpoint: async (_session, activation) => {
-        if (activation.outcome.kind === 'supplier' && this.ready) this.committed = true;
+        if (activation.outcome.kind === 'supplier' && this.ready)
+          this.revision = this.revision ? repairedCheckpoint : checkpoint;
         this.events.push({ activation });
         if (activation.milestone === supplier.id && activation.step === 'review')
           this.interrupt?.abort();
       },
+      recheckCompleted: async (_session, work, activity): Promise<undefined> => {
+        this.rechecks.push(work.id + '/' + activity);
+      },
       confirmHandoff: (_session, assignment) => {
         assert.equal(assignment.id, supplier.id);
-        if (!this.committed) throw new Error('No confirmed producer checkpoint');
-        return checkpoint;
+        if (!this.revision) throw new Error('No confirmed producer checkpoint');
+        return this.revision;
       },
     };
+  }
+
+  /** Route only the DB escalation to its original producer without editing the accepted assignments. */
+  private routeRepair(plan: Plan | undefined, kind: string) {
+    assert(this.repair && plan && kind === 'escalation', 'Unexpected Direction revision');
+    const [db, coordination] = plan.milestones;
+    assert(db?.id === supplier.id && coordination?.id === producer.id);
+    return { kind: 'plan', plan: { ...plan, milestones: [coordination, db] } };
+  }
+
+  /** Interrupt immediately after the replacement plan is durable to exercise ordinary replay. */
+  private record(event: TaskEvent) {
+    this.events.push(event);
+    if ('plan' in event && event.plan.milestones[0]?.checkpoint === repairedCheckpoint)
+      this.repair?.abort();
   }
 
   /** Run production setup only in the existing supplier, then verify from the resumed producer. */
   private async execute(work: Milestone, step: string): Promise<ActivityOutcome> {
     this.calls.push(work.id + '/' + step);
     if (step === 'implementation' && work.id === supplier.id) {
+      if (this.repair && work.checkpoint === checkpoint) return this.rejectBrokenMigration();
       await this.db.setup.migrate();
     } else if (step === 'implementation' && work.id === producer.id) {
-      if (!this.committed) {
-        await assert.rejects(
-          verifyPlatformDatabase(this.db.database),
-          /Platform migration unavailable/,
-        );
-        return {
-          kind: 'supplier',
-          owner: supplier.owner,
-          milestone: supplier.id,
-          criterion: supplier.criteria[0]!.id,
-          reason: 'Register the committed migration',
-          evidence: ['migration-export.log'],
-        };
-      }
+      if (!this.revision || (this.repair && this.revision === checkpoint))
+        return this.requestRegistration();
       await verifyPlatformDatabase(this.db.database);
     }
     return { kind: 'completed', evidence: [] };
+  }
+
+  /** Preserve the old database state and return the exact producer failure through Direction. */
+  private async rejectBrokenMigration(): Promise<ActivityOutcome> {
+    await assert.rejects(
+      migrate(this.db.database, [{ ...nativeMergeReceiptMigration, sql: 'SELECT $;' }]),
+      { code: '42601' },
+    );
+    return {
+      kind: 'escalation',
+      reason: 'PostgreSQL refused the producer SQL',
+      question: 'Return the correction to Coordination',
+      criteria: [supplier.id],
+      evidence: ['refused-sql.log'],
+    };
+  }
+
+  /** Use the same admitted DB assignment before and after repairing its input. */
+  private async requestRegistration(): Promise<ActivityOutcome> {
+    await assert.rejects(
+      verifyPlatformDatabase(this.db.database),
+      /Platform migration unavailable/,
+    );
+    return {
+      kind: 'supplier',
+      owner: supplier.owner,
+      milestone: supplier.id,
+      criterion: supplier.criteria[0]!.id,
+      reason: 'Register the committed migration',
+      evidence: ['migration-export.log'],
+    };
   }
 }
 
@@ -208,6 +253,7 @@ test(
     assert.deepEqual(run.calls, [
       'migration/documentation',
       'migration/implementation',
+      'registration/testing',
       'registration/implementation',
       'registration/review',
       'migration/implementation',
@@ -284,5 +330,32 @@ test(
       /Supplier registration already depends on migration/,
     );
     assert.deepEqual(run.calls, ['migration/documentation', 'migration/implementation']);
+  },
+);
+
+test(
+  'a corrected producer checkpoint resumes the same DB assignment with both revisions retained',
+  { skip: !url },
+  async (t: TestContext) => {
+    const repair = new AbortController();
+    const db = await fixture(t, nativeMergeReceiptMigration.id);
+    const run = new MigrationHandoff(db, true, undefined, initialPlan, repair);
+    const interrupted = await run.run(repair.signal);
+    assert.equal(interrupted.kind, 'cancelled', JSON.stringify(interrupted));
+    const result = await run.run();
+    assert.equal(result.kind, 'merged', JSON.stringify(result));
+    const handedOff = run.events.flatMap((event) =>
+      'plan' in event && event.supplier ? [event.plan.milestones[0]] : [],
+    );
+    assert.deepEqual(handedOff, [
+      { ...supplier, checkpoint },
+      { ...supplier, checkpoint: repairedCheckpoint },
+    ]);
+    assert.equal(run.calls.filter((call) => call === 'registration/testing').length, 1);
+    assert.deepEqual(run.rechecks, ['registration/testing']);
+    assert.equal(run.calls.filter((call) => call === 'registration/implementation').length, 2);
+    assert.equal(run.calls.filter((call) => call === 'registration/review').length, 1);
+    assert.equal(run.calls.at(-1), 'migration/review');
+    await verifyPlatformDatabase(db.database);
   },
 );

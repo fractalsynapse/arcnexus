@@ -5,6 +5,7 @@ import { textDigest } from '../../../foundation/src/index.js';
 import {
   bindAssignmentSequence,
   validatePlan,
+  validateRevision,
   type Milestone,
   type Plan,
 } from '../../../direction/src/index.js';
@@ -127,6 +128,7 @@ test('the Host binds an exact approved supplier only to a confirmed producer com
   await refuseEarlyCheck(task, plan, producer);
   const revision = await commitProducerCheckpoint(task, supplier);
   verifyOrderedCheckpoint(task, plan, producer, supplier, revision);
+  await verifyReplacement(task, plan, producer, { ...supplier, checkpoint: revision });
 });
 
 async function refuseEarlyCheck(task: HostTask, plan: Plan, producer: Milestone) {
@@ -190,4 +192,36 @@ function verifyOrderedCheckpoint(
       }),
     /Unapproved interface checkpoint/,
   );
+}
+
+/** A replacement needs a confirmed descendant that changes a named producer input. */
+async function verifyReplacement(
+  task: HostTask,
+  plan: Plan,
+  producer: Milestone,
+  supplier: Milestone,
+) {
+  const signal = new AbortController().signal;
+  task.edits('client', 'implementation', [
+    { path: 'client/register.ts', expected: null, content: 'Retain DB registration' },
+  ]);
+  assert(saveCheckpoint(task));
+  await reconcileCheckpoint(task, signal);
+  assert.throws(() => confirmHandoff(task, supplier), /must change an approved producer input/);
+
+  task.edits('service', 'implementation', [
+    {
+      path: 'src/service.txt',
+      expected: textDigest('Committed public export'),
+      content: 'Repaired public export',
+    },
+  ]);
+  const repaired = saveCheckpoint(task);
+  assert(repaired);
+  assert.throws(() => confirmHandoff(task, supplier), /no confirmed commit/);
+  await reconcileCheckpoint(task, signal);
+  assert.equal(confirmHandoff(task, supplier), repaired.head);
+  const before = { ...plan, milestones: [supplier, producer] };
+  const after = { ...plan, milestones: [{ ...supplier, checkpoint: repaired.head }, producer] };
+  assert.throws(() => validateRevision(before, after, 0, new Map()), /preserve the checkpoint/);
 }

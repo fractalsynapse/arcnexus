@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Resume the existing supplier on a repaired producer checkpoint. Keep the earlier checkpoint and check results in the receipt history and revalidate affected checks (#809).
+
 - Use GPT-6.2 Sol across ArcNexus execution profiles. Preserve the existing activity and tool bindings (#809).
 
 - Retain App Server retry notices and continue the same activity after a terminal model capacity refusal when the Launcher has configured a backoff (#809).

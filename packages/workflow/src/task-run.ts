@@ -325,7 +325,8 @@ export class TaskRun {
       await this.services.agent.approveProtectedChanges?.(this.session, milestone, this.signal);
     if (initialAuthority !== this.session.capture) return;
     const start = this.activityPositions.get(milestone.id) ?? 0;
-    const recheck = retainedActivityCheck(this.services, this.session, this.completed, start);
+    const { services, session, completed } = this;
+    const recheck = retainedActivityCheck(services, session, completed, start, milestone);
     for (const [index, step] of milestone.steps.entries()) {
       if (step.inapplicable || (step.activity === 'release' && !milestone.intent)) continue;
       this.signal.throwIfAborted();
