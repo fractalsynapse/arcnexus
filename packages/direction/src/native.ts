@@ -292,7 +292,7 @@ function revisionInstructions(assigned: boolean, feedback?: Feedback, bounded = 
     ? 'State the assignment intent, accountable owner, stable criteria and earlier dependencies. The host attaches the complete captured activity sequence. Never supply activity selections or dispositions.'
     : 'Return a complete plan. For each milestone, include all five Steps and mark inactive Steps inapplicable with a reason.';
   if (!feedback)
-    return `Plan the smallest sufficient changes for the goal. Bind each measure to a runnable check and the owner of the changed public boundary. Schedule necessary runtime fixtures, migration registration, and other named suppliers before dependent work. Reuse accepted evidence where it matches. Keep the scope, owner and acceptance explicit. ${assignment}`;
+    return `Plan the smallest sufficient changes for the goal. Bind each measure to a runnable check and the owner of the changed public boundary. For a public interface change, inspect the captured revision for producers, consumers, strict decoders, generated types and test fixtures. Identify their owners and the checks that build across those boundaries. Schedule compatible supplier changes before any assignment that depends on them, including runtime fixtures and migration registration. Reuse accepted evidence where it matches. Keep the scope, owner and acceptance explicit. ${assignment}`;
   const preserve = bounded
     ? assigned
       ? `Return all pending assignments and omit completed assignments and Focus. Existing assignments allow id, revised intent and dependencies. Preserve accepted dependencies. Supply owner and criteria only for distinct new assignments. ${assignment}`
