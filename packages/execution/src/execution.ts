@@ -16,7 +16,12 @@ import type {
   TaskSession,
 } from '../../workflow/src/index.js';
 import { checkpoint, reconcileCheckpoint, stageCheckedTree } from './checkpoint.js';
-import { assignmentImplementationRepair, validateAssignmentPlan } from './guided-work.js';
+import {
+  assignmentImplementationRepair,
+  bindApprovedAssignments,
+  confirmHandoff,
+  validateAssignmentPlan,
+} from './guided-work.js';
 import { candidateDiff, git } from './git.js';
 import {
   goalRound,
@@ -211,6 +216,16 @@ export class Execution {
   prepareReadOnly(session: TaskSession, signal: AbortSignal) {
     const task = hostTask(session);
     if (!task.worktree) task.planningWorkspace(signal);
+  }
+
+  /** Attach the exact approval's checkpoint bindings to Director-authored assignments. */
+  bindAssignments(session: TaskSession, plan: Plan) {
+    return bindApprovedAssignments(hostTask(session), plan);
+  }
+
+  /** Prove the exact producer dependency is available to its approved supplier. */
+  confirmHandoff(session: TaskSession, supplier: Milestone) {
+    return confirmHandoff(hostTask(session), supplier);
   }
 
   /** Keep approved assignment ownership and dependency order through Director plan revisions. */

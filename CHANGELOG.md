@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Resume an approved producer activity after its existing supplier completes a declared compatibility sequence. Retain the confirmed interface checkpoint, original acceptance, and required checks across the handoff (#809).
+
 - Run pinned hosted checks before opening a workflow receipt and bundle the Host's offline npm cache and Chromium. Keep Compose builds readable under a private launcher umask and isolate each database test scenario (#809).
 
 - Allow exact Architect proposals to update linked Markdown stored alongside YAML architecture definitions (#809).

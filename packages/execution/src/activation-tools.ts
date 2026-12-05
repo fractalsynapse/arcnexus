@@ -13,6 +13,8 @@ import { archiveResearch } from './research-archive.js';
 import { saveCheckpoint } from './checkpoint.js';
 import { InvalidCodexResponse } from './codex.js';
 import { supplierLinkDiagnostic } from '../../direction/src/index.js';
+import { pendingInterfaceSuppliers } from './supplier-context.js';
+import { requireCompatibilityWrite } from './guided-work.js';
 import { selfLinkedSupplier, type ActivityCheckpoint } from '../../workflow/src/index.js';
 import { materializeEdits } from './formatter.js';
 import type { HostTask } from './index.js';
@@ -57,6 +59,7 @@ export class ActivationTools {
   private readonly capturedDocumentation: boolean;
   private readonly readOnly: boolean;
   private handoff?: Request;
+  private interfaceSuppliers?: ReturnType<typeof pendingInterfaceSuppliers>;
 
   /** Return whether a valid operation already requested a sequential handoff. */
   get requestedHandoff() {
@@ -150,6 +153,17 @@ export class ActivationTools {
 
   /** Preserve unresolved expectations before executing another request for the same operation. */
   private check(id: string, expected: 'pass' | 'fail') {
+    const pending =
+      this.milestone &&
+      (this.interfaceSuppliers ??= pendingInterfaceSuppliers(
+        this.task.history(),
+        this.milestone,
+        this.selection.activity,
+      )).find(({ handoff }) => handoff.checks.includes(id));
+    if (pending)
+      throw new Error(
+        `Operation ${id} requires assembled work from approved supplier ${pending.supplier.id}`,
+      );
     const activity =
       this.task.capture.components[this.selection.component]?.activities[this.selection.activity];
     if (expected !== 'pass' && activity?.verification?.includes(id))
@@ -221,6 +235,7 @@ export class ActivationTools {
   /** Save the accepted file and its receipt through the existing branch checkpoint. */
   private retainEdit(id: string, edit: Parameters<HostTask['edits']>[2][number]) {
     const { component, activity } = this.selection;
+    requireCompatibilityWrite(this.task, this.milestone, edit.path);
     const [observed] = this.task.edits(component, activity, [edit], this.activation);
     if (!observed) throw new Error('The checked edit produced no observation');
     const editReceipt = { id, ...observed };

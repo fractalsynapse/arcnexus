@@ -1,33 +1,87 @@
-import type { ArchitectureAssignment } from '../../architecture/src/review.js';
+import { isDeepStrictEqual } from 'node:util';
 import { AgentActivityHold } from '../../agent/src/index.js';
 import {
   Architecture,
   operationID,
+  type ArchitectureAssignment,
   type ArchitectureRecord,
   type Capture,
 } from '../../architecture/src/index.js';
-import type { Milestone, Plan } from '../../direction/src/index.js';
+import { bindAssignmentSequence, type Milestone, type Plan } from '../../direction/src/index.js';
 import { team } from '../../team/src/index.js';
 import { localRepairTargets, type ActivityCheckpoint } from '../../workflow/src/index.js';
 import { appliedArchitecture } from './architecture-edits.js';
 import { validateRetainedActivities } from './architecture-adoption.js';
 import { requiresArchitectureApproval } from './edits.js';
 import type { HostTask } from './index.js';
-import { git, gitChangedPaths } from './git.js';
+import { git, gitBlob, gitChangedPaths } from './git.js';
 
-/** Preserve the exact approved assignment IDs, accountable owners and prerequisite order. */
-export function validateAssignmentPlan(task: HostTask, plan: Plan) {
+/** Bind only the approved supplier to its captured compatibility activities. */
+export function bindApprovedAssignments(task: HostTask, plan: Plan): Plan {
   const assignments = task.guide?.proposal.assignments;
-  if (!assignments?.length) return;
-  for (const { id, owner, dependsOn } of assignments) {
+  if (!assignments?.some(({ handoff }) => handoff)) return plan;
+  const milestones = plan.milestones.map((milestone) => {
+    const handoff = assignments.find(
+      ({ id, owner }) => id === milestone.id && owner === milestone.owner,
+    )?.handoff;
+    if (!handoff || milestone.handoff || milestone.intent === undefined) return milestone;
+    return bindAssignmentSequence(task.capture, {
+      ...milestone,
+      intent: milestone.intent,
+      dependsOn: milestone.dependsOn ?? [],
+      handoff,
+    });
+  });
+  return { ...plan, milestones };
+}
+
+/** Preserve approved prerequisites, allowing only a verified partial dependency to move. */
+export function validateAssignmentPlan(task: HostTask, plan: Plan) {
+  const assignments = task.guide?.proposal.assignments ?? [];
+  for (const milestone of plan.milestones) {
+    const approved = assignments.find(
+      ({ id, owner }) => id === milestone.id && owner === milestone.owner,
+    )?.handoff;
+    if (!isDeepStrictEqual(milestone.handoff, approved) || (milestone.checkpoint && !approved))
+      throw new Error(`Unapproved interface checkpoint for ${milestone.id}`);
+  }
+  for (const { id, owner, dependsOn, handoff } of assignments) {
     const position = plan.milestones.findIndex((milestone) => milestone.id === id);
-    if (plan.milestones[position]?.owner !== owner)
+    const milestone = plan.milestones[position];
+    if (milestone?.owner !== owner)
       throw new Error(`Director must schedule approved assignment ${id} for ${owner}`);
+    if (milestone.checkpoint) verifyHandoff(task, milestone, milestone.checkpoint);
     for (const dependency of dependsOn) {
       const earlier = plan.milestones.findIndex((milestone) => milestone.id === dependency);
-      if (earlier < 0 || earlier >= position)
-        throw new Error(`Assignment ${dependency} must precede ${id}`);
+      if (earlier >= 0 && earlier < position) continue;
+      if (earlier >= 0 && milestone.checkpoint && handoff?.from === dependency) continue;
+      throw new Error(`Assignment ${dependency} must precede ${id}`);
     }
+  }
+}
+
+/** Require committed, confirmed producer inputs before scheduling its existing supplier. */
+export function confirmHandoff(task: HostTask, supplier: Milestone) {
+  const worktree = task.worktree;
+  if (!worktree) throw new Error('Interface checkpoint requires a prepared workspace');
+  const revision = git(worktree, 'rev-parse', 'HEAD');
+  verifyHandoff(task, supplier, revision);
+  return revision;
+}
+
+function verifyHandoff(task: HostTask, supplier: Milestone, revision: string) {
+  const handoff = approvedAssignment(task, supplier)?.handoff;
+  const worktree = task.worktree;
+  if (!handoff || !worktree || !isDeepStrictEqual(handoff, supplier.handoff))
+    throw new Error(`Unapproved interface checkpoint for ${supplier.id}`);
+  if (!task.observations<{ confirmed?: string }>().some(({ confirmed }) => confirmed === revision))
+    throw new Error(`Producer checkpoint for ${supplier.id} has no confirmed commit`);
+  git(worktree, 'merge-base', '--is-ancestor', revision, 'HEAD');
+  const changed = new Set(gitChangedPaths(worktree, task.guide!.proposal.baseline, revision));
+  for (const path of handoff.paths) {
+    if (!changed.has(path))
+      throw new Error(`Producer ${handoff.from} must commit ${path} before ${supplier.id} can run`);
+    gitBlob(worktree, `${revision}:${path}`);
   }
 }
 
@@ -36,6 +90,24 @@ export function approvedAssignment(task: HostTask, milestone: Milestone) {
   return task.guide?.proposal.assignments?.find(
     ({ id, owner }) => id === milestone.id && owner === milestone.owner,
   );
+}
+
+/** Keep a compatibility supplier's checked writes inside its exact approved targets. */
+export function requireCompatibilityWrite(
+  task: HostTask,
+  milestone: string | undefined,
+  path: string,
+) {
+  const approved =
+    milestone && task.guide?.proposal.assignments?.find(({ id }) => id === milestone);
+  if (
+    approved &&
+    approved.handoff &&
+    !approved.implementationPaths.some((target) => path === target || path.startsWith(target + '/'))
+  )
+    throw new Error(
+      `Compatibility supplier ${approved.id} cannot edit outside its approved paths: ${path}`,
+    );
 }
 
 /** Keep activities with pending bindings out of the harness while prerequisite work can proceed. */

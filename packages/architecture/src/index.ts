@@ -24,6 +24,7 @@ export type AgentInspection = ReturnType<typeof buildCodexRequest>;
 export type { OperationHandler } from './tools.js';
 export { isAssessmentOperation, isReadOnlyOperation, operationTool } from './tools.js';
 export type { ArchitectureProposal, ArchitectureDecision } from './proposal.js';
+export type { ArchitectureAssignment, ArchitectureHandoff } from './review.js';
 export type { ArchitectureRecord } from './approval.js';
 export {
   architectureIdentity,

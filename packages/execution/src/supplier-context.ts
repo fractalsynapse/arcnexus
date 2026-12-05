@@ -1,8 +1,10 @@
 import { isDeepStrictEqual } from 'node:util';
-import type { ActivityCheckpoint, TaskEvent } from '../../workflow/src/index.js';
+import type { ActivityCheckpoint, ActivityOutcome, TaskEvent } from '../../workflow/src/index.js';
 import { supplierLinkDiagnostic, type Milestone } from '../../direction/src/index.js';
 import type { HostTask } from './index.js';
 import type { correctionFinding } from './correction.js';
+import { stewardInput, type StewardScope } from './steward-check.js';
+import type { StewardResult } from './steward-response.js';
 
 interface SupplierObservation {
   projectRequest?: {
@@ -13,6 +15,24 @@ interface SupplierObservation {
     criterion?: unknown;
   };
   activation?: ActivityCheckpoint;
+}
+
+/** Resolve only the remaining approved suppliers at this producer's retained activity. */
+export function pendingInterfaceSuppliers(
+  events: readonly TaskEvent[],
+  producer: string,
+  activity: string,
+) {
+  const plan = events.findLast((event) => 'plan' in event)?.plan;
+  const completed = events.findLast((event) => 'position' in event)?.position.completed ?? 0;
+  return (
+    plan?.milestones.slice(completed).flatMap((supplier) => {
+      const { handoff } = supplier;
+      return handoff?.from === producer && handoff.activity === activity
+        ? [{ supplier, handoff }]
+        : [];
+    }) ?? []
+  );
 }
 
 /** Deliver complete recorded supplier replies to the milestone that requested them. */
@@ -104,4 +124,55 @@ export function retainedSupplierRepair(task: HostTask, milestone: Milestone, act
     },
   );
   return diagnostic ? { responseRepair: diagnostic } : {};
+}
+
+/** Keep the originating activity pending until all approved supplier checks are runnable. */
+export function interfaceSupplierRequest(
+  task: HostTask,
+  milestone: Milestone,
+  scope: StewardScope,
+  before: number,
+): ActivityOutcome | undefined {
+  const required = pendingInterfaceSuppliers(task.history(), milestone.id, scope.activity)[0];
+  if (required)
+    return {
+      kind: 'supplier',
+      milestone: required.supplier.id,
+      owner: required.supplier.owner,
+      criterion: required.supplier.criteria[0]!.id,
+      reason: `Assemble approved contribution ${required.supplier.id} before ${required.handoff.checks.join(', ')}`,
+      evidence: task.evidence.slice(before),
+    };
+}
+
+export function interfaceSupplierContext(
+  events: readonly TaskEvent[],
+  milestone: Milestone,
+  activity: string,
+) {
+  return pendingInterfaceSuppliers(events, milestone.id, activity).map(({ supplier, handoff }) => ({
+    milestone: supplier.id,
+    owner: supplier.owner,
+    criteria: supplier.criteria,
+    committedPaths: handoff.paths,
+    assembledChecks: handoff.checks,
+    instructions:
+      'Commit the approved producer paths with checked edits, then request this existing supplier with its milestone and criterion. Finish the same activity and run required checks after the supplier returns.',
+  }));
+}
+
+/** Attach the exact failed check when a caller requests foreign verification work. */
+export function stewardInterruption(
+  task: HostTask,
+  result: Exclude<StewardResult, { kind: 'completed' }>,
+  scope: StewardScope,
+  before: number,
+): ActivityOutcome {
+  const finding = result.kind === 'supplier' && task.pendingCheck(scope);
+  return {
+    ...result,
+    evidence: task.evidence.slice(before),
+    ...(result.kind === 'repair' ? { input: stewardInput(task.observations()) } : {}),
+    ...(finding && finding.expected === 'pass' && { failedCheck: finding }),
+  };
 }

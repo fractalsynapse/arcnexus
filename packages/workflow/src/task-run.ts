@@ -1,9 +1,4 @@
 import {
-  decodeAdmittedDirectorResponse,
-  DirectorResponseError,
-  validateCorrection,
-  validatePlan,
-  validateRevision,
   type DirectionResult,
   type Feedback,
   type Milestone,
@@ -32,7 +27,8 @@ import {
 } from './assembly.js';
 import { reviewedHold } from './reviewed-hold.js';
 import { replayOutcomes } from './activity-replay.js';
-import { planCheckpoint, recoverPlanResponse } from './plan-response.js';
+import { planCheckpoint, recoverPlanResponse, validateWorkflowResponse } from './plan-response.js';
+import { interfaceHandoff } from './interface-handoff.js';
 import {
   answerEscalation,
   openEscalation,
@@ -132,6 +128,8 @@ export class TaskRun {
       if (planning) return planning;
     }
     if (!this.input.guide && !this.input.contributor) await setup();
+    if (this.plan?.milestones.some(({ checkpoint }) => checkpoint))
+      this.services.execution.validateAssignments?.(this.session, this.plan);
     const held = await this.restore();
     if (held || this.plan!.milestones[this.completed]) return held;
     try {
@@ -239,7 +237,8 @@ export class TaskRun {
   ): Promise<DirectionResult | Interrupted> {
     return recoverPlanResponse(
       propose,
-      (response) => this.validateProposal(response, reason),
+      (response) =>
+        validateWorkflowResponse(response, this.boundary(), this.assessmentInput(), reason),
       (diagnostic) => this.repairPlan(diagnostic, context),
       this.signal,
       this.evidence,
@@ -269,24 +268,16 @@ export class TaskRun {
     );
   }
 
-  /** Check proposal shape, plan rules and preservation of any already accepted work. */
-  private validateProposal(response: unknown, reason?: RevisionFeedback): DirectionResult {
-    this.signal.throwIfAborted();
-    const result = decodeAdmittedDirectorResponse(response, this.assessmentInput());
-    if (result.kind !== 'plan') return result;
-    try {
-      validatePlan(this.session.capture, result.plan, this.completed);
-      if (this.input.guide)
-        this.services.execution.validateAssignments?.(this.session, result.plan);
-      if (this.plan)
-        validateRevision(this.plan, result.plan, this.completed, this.activityPositions);
-      if (reason?.kind === 'rejection')
-        validateCorrection(result.plan, this.completed, reason.findings, this.session.capture);
-    } catch (error) {
-      if (!(error instanceof Error)) throw error;
-      throw new DirectorResponseError(error.message, { cause: error });
-    }
-    return result;
+  /** Bind plan validation and supplier handoffs to the retained authority and cursor. */
+  private boundary() {
+    return {
+      session: this.session,
+      execution: this.services.execution,
+      guide: this.input.guide,
+      plan: this.plan,
+      completed: this.completed,
+      positions: this.activityPositions,
+    };
   }
 
   /** Limit the no-work outcome to the initial standing-goal assessment. */
@@ -375,12 +366,20 @@ export class TaskRun {
       this.session.record({ feedback });
       return;
     }
-    if (outcome.kind === 'supplier') return this.revise({ ...outcome, requester: milestone });
+    if (outcome.kind === 'supplier')
+      return this.handoff({ ...outcome, requester: milestone }, step);
     if (outcome.kind === 'escalation')
       return this.revise({ ...outcome, requester: milestone, activity: step });
     this.report({ phase: 'activity', message: `Completed ${step}`, evidence: outcome.evidence });
     this.activityPositions.set(milestone, index + 1);
     recordPosition(this.session, this.completed, this.activityPositions);
+  }
+
+  /** Pause the producer at its committed cursor while its existing supplier runs. */
+  private handoff(request: Extract<RevisionFeedback, { kind: 'supplier' }>, activity: string) {
+    const handoff = interfaceHandoff(this.boundary(), request, activity);
+    if (!handoff) return this.revise(request);
+    return 'plan' in handoff ? this.commitPlan(handoff.plan, request) : handoff;
   }
 
   /** Commit the rewind and its diagnostic together so interruption cannot replay a repair. */

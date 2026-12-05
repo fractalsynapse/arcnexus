@@ -46,6 +46,15 @@ export function readArchitectureDecision(answer: string, review: ArchitectureRev
   return parseArchitectureDecision(answer, review);
 }
 
+/** Bind a supplier to observable producer work before the producer's assembly checks. */
+export const architectureHandoff = z.strictObject({
+  from: z.string().min(1),
+  activity: z.string().min(1),
+  paths: z.array(z.string().min(1)).nonempty(),
+  checks: z.array(z.string().min(1)).nonempty(),
+});
+export type ArchitectureHandoff = z.output<typeof architectureHandoff>;
+
 export const architectureAssignment = z.strictObject({
   id: z.string().min(1),
   owner: z.string().min(1),
@@ -53,6 +62,7 @@ export const architectureAssignment = z.strictObject({
   protectedPaths: z.array(z.string()),
   implementationPaths: z.array(z.string()),
   dependsOn: z.array(z.string()),
+  handoff: architectureHandoff.optional(),
 });
 export type ArchitectureAssignment = z.output<typeof architectureAssignment>;
 

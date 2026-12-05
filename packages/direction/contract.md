@@ -17,7 +17,11 @@ create the hosted issue for the parent task identity, then passes the issue to
 Execution for workspace preparation. The Director model remains read-only. Choose one
 accountable owner per milestone. A request for a change to another component's
 public contract links qualifying accepted work or places that owner's complete
-supplier assignment before the dependent. Carry forward the required observable
+supplier assignment before the dependent. An approved producer checkpoint can
+satisfy its existing supplier's producer dependency while the producer activity
+is paused. Keep the supplier's accepted ID and remaining dependencies and
+resume the producer at its retained activity after the supplier completes.
+Carry forward the required observable
 change, criterion and evidence. The owner controls its internal implementation
 and receives any existing contract approval gate. A request for information uses
 the authorized inbox and returns the complete recorded reply to the requester. Execute the
@@ -84,12 +88,12 @@ separate from intent and planned verification.
 
 | ID | Observation |
 | --- | --- |
-| DI-1 | A goal requiring engineering work produces a Focus and an ordered plan of milestones, each with one owner and stable acceptance IDs. The host binds each complete owner sequence. A Director reply that selects, omits or reorders sequence activities is refused. |
+| DI-1 | A goal requiring engineering work produces a Focus and an ordered plan of milestones, each with one owner and stable acceptance IDs. The host binds each complete owner sequence and binds a declared complete compatibility sequence only for an exact approved supplier assignment. A Director reply that selects, omits or reorders sequence activities is refused. |
 | DI-2 | Planning writes no source change and starts no issue branch or task worktree. An explicit Director inbox request can run read-only research using its mapped component and resume planning with the report. A plan without a request runs no research activation. |
 | DI-3 | A goal naming work for an owner that does not exist emits a `component` proposal milestone and a gate awaiting the architect, not a milestone assigned to a guessed owner. |
 | DI-4 | A milestone whose work spans two owners is refused at validation with both owners named. |
 | DI-5 | A request linking to existing accepted work reuses that milestone's owner and acceptance; a second implementation of the same contract is never planned. |
-| DI-6 | A request from an owner whose supplier milestone is later in the order resequences the supplier ahead of it; no dependency graph, admission check or cycle detection is consulted. |
+| DI-6 | A request linking an existing later supplier moves that same milestone ahead of the paused requester if its prerequisites permit. An exact approved shared-interface checkpoint may satisfy the supplier’s producer dependency after the Host confirms the named producer activity and committed inputs. All other prerequisites, the original milestone ID, owner and acceptance are preserved. |
 | DI-7 | A failed ordinary tool, check or self-review returns to the accountable activity or an earlier affected activity in the same milestone. No Director call or correction milestone is added. An explicit escalation or final independent rejection invokes Direction. |
 | DI-8 | A goal that conflicts with a locked contract yields a change-request gate naming the contract id and clause, and no milestone touching that path is admitted. |
 | DI-9 | Direction cannot write the registry or any locked contract file; the checked-edit refusal is observed, not merely asserted in the prompt. |

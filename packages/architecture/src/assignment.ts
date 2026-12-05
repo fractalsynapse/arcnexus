@@ -62,7 +62,7 @@ function responseShape() {
       ],
       assignments: [assignmentShape],
       instructions:
-        'Resolve ownership against the captured Team before returning the batch. Give each changed boundary one nonoverlapping owned target, and put required runtime and public-interface suppliers before their consumers. A check of an existing boundary belongs in acceptance and does not require a file edit. For focused feedback, cover every requested outcome through a concrete assignment or a source-backed existing obligation. Use assignments for foreign-owned contracts and prerequisite implementation. Leave changes empty for assignment-only proposals. Each steward authors and receives approval for its own protected paths.',
+        'Resolve ownership against the captured Team before returning the batch. Give each changed boundary one nonoverlapping owned target, and put required runtime and public-interface suppliers before their consumers. If a supplier must register an interface exported by an unfinished producer, give the existing supplier one handoff. Name the earlier producer dependency, its implementation activity, exact paths it commits before the handoff, and required checks from the producer that need the assembled changes. Use this only when the supplier has a declared compatibility sequence and needs no protected edits. Do not create a second assignment to register the same change. A check of an existing boundary belongs in acceptance and does not require a file edit. For focused feedback, cover every requested outcome through a concrete assignment or a source-backed existing obligation. Use assignments for foreign-owned contracts and prerequisite implementation. Leave changes empty for assignment-only proposals. Each steward authors and receives approval for its own protected paths.',
     },
   };
 }
@@ -73,5 +73,11 @@ const assignmentShape = {
   purpose: 'Approved outcome the steward will deliver',
   protectedPaths: ['Owned contracts or guides requiring the steward’s exact proposal'],
   implementationPaths: ['Owned source paths that will change as implementation evidence'],
-  dependsOn: ['Earlier assignment IDs that must finish first'],
+  dependsOn: ['Earlier assignment IDs that must finish first, or the producer named by handoff'],
+  handoff: {
+    from: 'Earlier producer assignment ID',
+    activity: 'Producer activity that commits and hands off the shared interface',
+    paths: ['Exact producer implementation paths that must change before the handoff'],
+    checks: ['Required producer operation IDs that run on the assembled contribution'],
+  },
 };

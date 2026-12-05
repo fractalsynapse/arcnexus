@@ -39,8 +39,11 @@ export function architectureQuestion(proposal: ArchitectureProposal) {
     `Implementation outcomes:\n${proposal.implementation.map((text) => `- ${text}`).join('\n') || 'None'}`,
     proposal.assignments
       ?.map(
-        ({ id, owner, purpose, protectedPaths, implementationPaths, dependsOn }) =>
-          `Assignment ${id} · ${owner}\n${purpose}\nPaths: ${[...protectedPaths, ...implementationPaths].join(', ')}\nDepends on: ${dependsOn.join(', ') || 'None'}`,
+        ({ id, owner, purpose, protectedPaths, implementationPaths, dependsOn, handoff }) =>
+          `Assignment ${id} · ${owner}\n${purpose}\nPaths: ${[...protectedPaths, ...implementationPaths].join(', ')}\nDepends on: ${dependsOn.join(', ') || 'None'}` +
+          (handoff
+            ? `\nIntegrated checkpoint: ${handoff.from}/${handoff.activity}\nCommitted producer paths: ${handoff.paths.join(', ')}\nRequired assembled checks: ${handoff.checks.join(', ')}`
+            : ''),
       )
       .join('\n\n'),
     proposal.requestedDraft && 'Requested steward edit:\n' + unifiedDiff(proposal.requestedDraft),

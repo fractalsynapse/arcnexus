@@ -296,7 +296,9 @@ export interface WorkflowServices {
       signal: AbortSignal,
     ): Promise<void>;
     prepareReadOnly?(session: TaskSession, signal: AbortSignal): void;
+    bindAssignments?(session: TaskSession, plan: Plan): Plan;
     validateAssignments?(session: TaskSession, plan: Plan): void;
+    confirmHandoff?(session: TaskSession, supplier: Milestone): string;
     completeAssignment?(session: TaskSession, milestone: Milestone): ActivityCheckpoint | undefined;
     refreshCandidateEvidence?(session: TaskSession, candidate: Candidate): Candidate;
     recheckCompleted?(

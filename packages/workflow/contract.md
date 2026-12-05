@@ -47,6 +47,17 @@ knowledge is missing; it is never a mandatory repair step. Complete answers and
 edit receipts survive rewinds and restart.
 A requested activation, selected by its captured declared activity ID, returns
 its complete result to the originating activity without advancing the assignment.
+For an approved shared-interface change, Direction records the producer,
+affected consumer owners, acceptance criteria and integration checkpoint in
+the accepted plan. The Host confirms the producer's named committed paths and
+moves the existing supplier ahead of the paused producer. That checkpoint
+satisfies only the approved producer edge. The Host binds the supplier's
+complete declared compatibility sequence, retains the requester cursor, and
+resumes the requester after the contribution is checked. The requester's
+required assembled checks run after those suppliers and before the activity
+can complete. Unplanned foreign-owner dependencies blocking required
+verification retain the receipt and its exact diagnostic.
+
 New supplier and distinct correction assignments start at
 position zero. Resume preserves the recorded binding and progress. A validated
 approved adoption checks the completed prefix and affected pending work before
@@ -196,7 +207,7 @@ update is pending.
 | ID | Observation |
 | --- | --- |
 | WFL-1 | Commands submits a task, and Workflow invokes the Director, executes each assigned component sequence in full, then invokes the final Reviewer and authorized host integration through their existing boundaries. |
-| WFL-2 | A supplier request or rejected verdict goes to Direction. The recorded revised plan controls what Workflow executes next. |
+| WFL-2 | Direction handles ordinary supplier requests and rejected verdicts. The Host uses the accepted plan directly for an approved, verified interface checkpoint and records the same supplier assignment ahead of the paused producer. The retained plan controls the next activity. |
 | WFL-3 | A competing goal cannot enter a standalone or exclusive lane, or acquire an active logical task identity. Cancellation retains progress and evidence for the addressed invocation through the existing Execution and Coordination services. |
 | WFL-4 | Inspecting an actor and activity creates no admitted task, workflow state or activation. |
 | WFL-5 | A correction that resolves a compiler error and exposes a different assertion failure returns the exact new finding to the accountable activity. Local rewinds remain within its milestone and preserve original ownership and acceptance without another Director call. |

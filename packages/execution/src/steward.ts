@@ -37,7 +37,13 @@ import {
   StewardResponseError,
   type StewardResult,
 } from './steward-response.js';
-import { retainedSupplierRepair, supplierAssignment } from './supplier-context.js';
+import {
+  interfaceSupplierRequest,
+  interfaceSupplierContext,
+  retainedSupplierRepair,
+  stewardInterruption,
+  supplierAssignment,
+} from './supplier-context.js';
 import { stewardProgress } from './steward-progress.js';
 import { retainedTesting } from './testing-rewind.js';
 import { establishedTestingRed } from './testing-red.js';
@@ -45,7 +51,11 @@ import { retainedEvidence } from './context-evidence.js';
 import { retainStewardHold, reviewedReplyInput, type StewardOutcome } from './hold-context.js';
 import { checkedCorrectionProgress } from './hold-progress.js';
 import { operationID } from '../../architecture/src/index.js';
-import { approvedAssignment, requireAdoptedBindings } from './guided-work.js';
+import {
+  approvedAssignment,
+  requireAdoptedBindings,
+  requireCompatibilityWrite,
+} from './guided-work.js';
 
 const correctionInstruction =
   'Read failedCheck.log and preserve earlier findings and acknowledged edits. Fix owned defects within the assignment. Use the routing guidance for a public contract change or a failed public boundary owned by another component. Resume with affected checks after any contribution. The host preserves the original expectation and required verification.';
@@ -82,12 +92,9 @@ export async function steward(
   );
   const outcome =
     result.kind === 'completed'
-      ? await completeSteward(task, milestone, scope, result, correction, signal, before)
-      : {
-          ...result,
-          evidence: task.evidence.slice(before),
-          ...(result.kind === 'repair' ? { input: stewardInput(task.observations()) } : {}),
-        };
+      ? (interfaceSupplierRequest(task, milestone, scope, before) ??
+        (await completeSteward(task, milestone, scope, result, correction, signal, before)))
+      : stewardInterruption(task, result, scope, before);
   return retainStewardHold(task, milestone, scope, outcome);
 }
 
@@ -362,6 +369,7 @@ async function stewardAssignment(
     escalation: escalationDecision(history, milestone.id, scope.activity),
     repairTargets: localRepairTargets(task.capture, milestone, from - 1),
     approvedAssignment: approvedAssignment(task, milestone),
+    interfaceSuppliers: interfaceSupplierContext(history, milestone, scope.activity),
     ...retainedSupplierRepair(task, milestone, scope.activity),
     ...responseShape(scope.activity !== 'review' && formatterAvailable(task)),
     ...suppliers,
@@ -434,6 +442,7 @@ async function applyStewardReply(
   if (scope.activity === 'review') throw new Error('Checked edits are unavailable during review');
   const edits = await materializeEdits(task, scope.owner, result.edits, signal);
   edits.push(...archiveResearch(task, scope.owner, result.archiveResearch ?? []));
+  for (const { path } of edits) requireCompatibilityWrite(task, milestone.id, path);
   if (edits.length) task.edits(scope.owner, scope.activity, edits);
   return result;
 }

@@ -35,6 +35,13 @@ Each component chooses its own activity IDs and explicitly declares
 `activityFlow.sequence` and `activityFlow.requested` as references to its own
 definitions. Sequence order is binding for a new engineering assignment. An
 empty sequence makes the component unavailable for engineering assignments.
+A component may declare `activityFlow.compatibility` as its complete ordered
+sequence for bounded fixture or adapter contributions under an exact approved
+shared-interface checkpoint. Its activities must be distinct members of its
+ordinary engineering sequence. The approved supplier identifies its earlier
+producer dependency, activity, producer-owned implementation paths and the
+required producer checks that depend on the assembled contribution. The exact
+proposal binds this information before either owner starts work.
 Requested activities serve separate authorized inbox work. Each declares a
 purpose describing the decision it can inform and the evidence it returns.
 Resolve available requested activities and their invocation from the requester
@@ -201,4 +208,4 @@ select provider credentials or grant itself network or release authority.
 | ARC-28 | The initial Architect gate covers its own guide changes and assignment intent. Each steward receives a separate exact protected-batch gate during its assignment. Foreign or forged owner evidence, registry disagreement, an unowned path or a collision blocks the affected gate. |
 | ARC-29 | Host application validates the owning steward evidence, that batch’s human approval and its preimages against the current checkpoint. A different owner’s approval or stale draft grants no write. Matching records permit only the exact approved files and derived registry delta for that stage. |
 | ARC-30 | Staging and production operation references resolve offline through a common validator. An invalid reference names its catalog field, and a candidate-side edit cannot change the policy used for its own verification. |
-| ARC-31 | The catalog and Architect File agree on ordered assignment and requested activity membership. Unknown IDs, duplicate membership and missing bindings are rejected. Components declare different activity IDs, orders and requested activities using the same schema. |
+| ARC-31 | The catalog and Architect File agree on ordered assignment and requested activity membership. Unknown IDs, duplicate membership and missing bindings are rejected. Components declare different activity IDs, orders and requested activities using the same schema. A compatibility sequence uses distinct declared engineering activities and is available only to an approved supplier. |

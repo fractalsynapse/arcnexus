@@ -64,6 +64,7 @@ operationParameters:
     test-service: postgres
 activityFlow:
   sequence: [documentation, testing, implementation, review]
+  compatibility: [testing, implementation, review]
   requested: [research]
 activities:
   research:

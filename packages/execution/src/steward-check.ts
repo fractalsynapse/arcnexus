@@ -227,11 +227,7 @@ export async function performChecks<Activity extends string>(
     const check = await task.check(id, signal, { ...scope, expected });
     signal.throwIfAborted();
     if (canSkipCheck(task.capture, check, expected, correction)) continue;
-    if (typeof check.status !== 'number') {
-      const message = `Operation ${id} reported ${check.status}; expected ${expected}; evidence: ${check.log}`;
-      if (typeof correction === 'string') throw new AgentActivityHold(message, [check.log]);
-      throw new Error(message);
-    }
+    requireCheckExecution(check, expected, correction);
     if (correction === 'preflight' && !check.prerequisite) continue;
     if (!checkMatches(check, expected))
       return {
@@ -243,6 +239,23 @@ export async function performChecks<Activity extends string>(
         ...(check.diagnostic ? { diagnostic: check.diagnostic } : {}),
       };
   }
+}
+
+function requireCheckExecution(
+  check: CheckResult,
+  expected: 'pass' | 'fail',
+  correction: CheckRequirement,
+): asserts check is CheckResult & { status: number } {
+  if (typeof correction === 'string' && (check.prerequisite || typeof check.status !== 'number'))
+    throw new AgentActivityHold(
+      check.reason ??
+        `Operation ${check.id} reported ${check.status}; expected ${expected}; evidence: ${check.log}`,
+      [check.log],
+    );
+  if (typeof check.status !== 'number')
+    throw new Error(
+      `Operation ${check.id} reported ${check.status}; expected ${expected}; evidence: ${check.log}`,
+    );
 }
 
 /** Honor explicit applicability only for conditional model gates and optional checks. */

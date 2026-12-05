@@ -60,7 +60,7 @@ finding while retaining the candidate and unchanged check evidence.
 | VI-14 | Delivery consumes the accepted verdict and does not run a separate engineering verification pass. |
 | VI-15 | A verdict is recorded as evidence with its reviewer identity, profile and input digest, so a later run can show what was actually seen. |
 | VI-16 | Verification never merges, publishes or answers a human gate on anyone's behalf. |
-| VI-17 | An ordinary failed component check returns to its accountable activity without Direction. Final independent rejection invokes Direction. Reviewer response repair retains the exact candidate and applicable check evidence. |
+| VI-17 | An ordinary failed component check returns to its accountable activity without Direction. An unplanned foreign-owner dependency blocking required verification retains the exact diagnostic for an operator decision. Approved assembled checks must pass before independent review. Final independent rejection invokes Direction. Reviewer response repair retains the exact candidate and applicable check evidence. |
 | VI-18 | Reuse depends on a check's declared relevant inputs and environment. An unrelated edit does not alone invalidate a scoped observation; a changed relevant input reruns it, and a changed candidate invalidates its prior verdict. |
 | VI-19 | An approved model transition preserves unaffected observations and original acceptance, refreshes checks whose relevant authority or parameters changed, and obtains an applicable independent verdict for the final candidate and model. |
 

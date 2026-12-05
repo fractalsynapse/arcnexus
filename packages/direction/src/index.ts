@@ -1,6 +1,6 @@
 import type { VerifiedGoalRun } from '../../execution/src/index.js';
 import { team } from '../../team/src/index.js';
-import type { Capture } from '../../architecture/src/index.js';
+import type { ArchitectureHandoff, Capture } from '../../architecture/src/index.js';
 
 export const activities = [
   'documentation',
@@ -28,10 +28,15 @@ export interface Milestone {
   criteria: readonly Criterion[];
   intent?: string;
   dependsOn?: readonly string[];
+  handoff?: ArchitectureHandoff;
+  checkpoint?: string;
   steps: readonly Step[];
 }
 
-export interface Assignment extends Pick<Milestone, 'id' | 'owner' | 'criteria'> {
+export interface Assignment extends Pick<
+  Milestone,
+  'id' | 'owner' | 'criteria' | 'handoff' | 'checkpoint'
+> {
   intent: string;
   dependsOn: readonly string[];
 }
@@ -110,8 +115,8 @@ export function assignmentPlanning(capture: Capture) {
 
 /** Attach every activity and derive its checklist from the assignment's stable criteria. */
 export function bindAssignmentSequence(capture: Capture, assignment: Assignment): Milestone {
-  const { owner, criteria } = assignment;
-  const sequence = assignmentSequence(capture, owner);
+  const { criteria } = assignment;
+  const sequence = assignmentSequence(capture, assignment);
   return {
     ...assignment,
     steps: sequence.map((activity) => ({
@@ -127,13 +132,16 @@ export function bindAssignmentSequence(capture: Capture, assignment: Assignment)
   };
 }
 
-function assignmentSequence(capture: Capture, owner: string) {
+function assignmentSequence(capture: Capture, { owner, handoff }: Assignment | Milestone) {
   if (!Object.hasOwn(capture.components, owner))
     throw new Error(`Unknown milestone owner: ${owner}`);
   const flow = capture.components[owner]?.activityFlow;
-  if (!flow?.sequence.length)
-    throw new Error(`Component ${owner} has no engineering assignment sequence`);
-  return flow.sequence;
+  const sequence = handoff ? flow?.compatibility : flow?.sequence;
+  if (!sequence?.length)
+    throw new Error(
+      `Component ${owner} has no ${handoff ? 'compatibility' : 'engineering'} assignment sequence`,
+    );
+  return sequence;
 }
 
 /** Check the Director's proposed work against captured ownership and the plan template. */
@@ -160,19 +168,46 @@ export function validatePlan(capture: Capture, plan: Plan, completed = 0) {
       acceptance.set(id, { owner: milestone.owner, description });
     }
   }
+  validateCheckpointOrder(plan);
   validateEngineeringCoverage(capture, plan, acceptance.keys(), completed);
 }
 
 /** Require every named prerequisite to be a distinct earlier assignment. */
-function validateDependencies({ id, dependsOn }: Milestone, earlier: ReadonlySet<string>) {
+function validateDependencies(
+  { id, dependsOn, checkpoint, handoff }: Milestone,
+  earlier: ReadonlySet<string>,
+) {
   if (!dependsOn) return;
   const seen = new Set<string>();
   for (const dependency of dependsOn) {
-    if (seen.has(dependency) || !earlier.has(dependency))
+    if (
+      seen.has(dependency) ||
+      (!earlier.has(dependency) && !(checkpoint && handoff?.from === dependency))
+    )
       throw new Error(
         `Invalid dependency for ${id}: ${dependency} must name a distinct earlier assignment`,
       );
     seen.add(dependency);
+  }
+}
+
+/** A reversed dependency must retain the producer assignment and its original owner. */
+function validateCheckpointOrder(plan: Plan) {
+  for (const milestone of plan.milestones) {
+    const { id, handoff, checkpoint, dependsOn } = milestone;
+    if (!handoff && !checkpoint) continue;
+    const producer = plan.milestones.find(({ id }) => id === handoff?.from);
+    if (
+      !handoff ||
+      !producer ||
+      producer.owner === milestone.owner ||
+      !dependsOn?.includes(producer.id)
+    )
+      throw new Error(`Invalid producer checkpoint for ${id}`);
+    if (!producer.steps.some(({ activity }) => activity === handoff.activity))
+      throw new Error(`Missing producer activity for ${id}: ${handoff.activity}`);
+    if (checkpoint && !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(checkpoint))
+      throw new Error(`Invalid checkpoint revision for ${id}`);
   }
 }
 
@@ -254,7 +289,7 @@ function validateMilestone(capture: Capture, milestone: Milestone) {
 function validateSequence(capture: Capture, milestone: Milestone, assigned: boolean) {
   if (assigned && (!milestone.intent?.trim() || milestone.dependsOn === undefined))
     throw new Error(`Milestone ${milestone.id} needs assignment intent and dependencies`);
-  const sequence = assigned ? assignmentSequence(capture, milestone.owner) : activities;
+  const sequence = assigned ? assignmentSequence(capture, milestone) : activities;
   if (
     milestone.steps.length !== sequence.length ||
     milestone.steps.some(({ activity }, index) => activity !== sequence[index])
@@ -315,10 +350,19 @@ export function validateRevision(
         milestone.dependsOn?.some((id) => !current.dependsOn?.includes(id)))
     )
       throw new Error(`A revised plan must preserve accepted dependencies for ${milestone.id}`);
+    preserveCheckpoint(milestone, current);
     const position = positions.get(milestone.id) ?? 0;
     if (!unchanged(milestone.steps.slice(0, position), current.steps.slice(0, position)))
       throw new Error(`A revised plan must preserve completed Steps for ${milestone.id}`);
   }
+}
+
+function preserveCheckpoint(before: Milestone, after: Milestone) {
+  if (
+    JSON.stringify(before.handoff) !== JSON.stringify(after.handoff) ||
+    (before.checkpoint && before.checkpoint !== after.checkpoint)
+  )
+    throw new Error(`A revised plan must preserve the checkpoint for ${before.id}`);
 }
 
 /** Confirm a linked contribution is complete or runnable work is ahead of the paused milestone. */
@@ -339,18 +383,33 @@ export function scheduledSupplier(
   const requester = after.milestones.findIndex(({ id }) => id === feedback.requester);
   if (requester < completed) return;
   return after.milestones.slice(completed, requester).find((milestone) => {
-    const { id, owner, steps } = milestone;
-    if (owner !== feedback.owner || (linked >= 0 && id !== feedback.milestone)) return false;
-    if (
-      (feedback.failedCheck || (linked < 0 && milestone.intent !== undefined)) &&
-      before.milestones.some((milestone) => milestone.id === id)
-    )
+    if (milestone.owner !== feedback.owner || (linked >= 0 && milestone.id !== feedback.milestone))
       return false;
-    return steps.slice(positions.get(id) ?? 0).some((step) => {
-      if (!engineeringStep(capture, milestone, step)) return false;
-      return !feedback.failedCheck || step.activity === feedback.failedCheck.activity;
-    });
+    const planned = before.milestones.some(({ id }) => id === milestone.id);
+    const start = positions.get(milestone.id) ?? 0;
+    return runnableSupplier(milestone, start, feedback.failedCheck, linked < 0, planned, capture);
   })?.id;
+}
+
+/** Existing work can cover an exact handoff, but ordinary corrections need a fresh assignment. */
+function runnableSupplier(
+  milestone: Milestone,
+  start: number,
+  failedCheck: StewardCheckFailure | undefined,
+  unlinked: boolean,
+  planned: boolean,
+  capture?: Capture,
+) {
+  const assembled = milestone.checkpoint !== undefined;
+  if (!assembled && planned && (failedCheck || (unlinked && milestone.intent !== undefined)))
+    return false;
+  return milestone.steps
+    .slice(start)
+    .some(
+      (step) =>
+        engineeringStep(capture, milestone, step) &&
+        (assembled || !failedCheck || step.activity === failedCheck.activity),
+    );
 }
 
 /** Validate the recorded scope of a supplier link before it can stand in for new work. */
@@ -365,6 +424,11 @@ export function supplierLinkDiagnostic(
   },
 ) {
   if (request.kind !== 'supplier' || request.milestone === request.requester) return;
+  const planned = plan?.milestones.filter(
+    ({ owner, handoff }) => owner === request.owner && handoff?.from === request.requester,
+  );
+  if (planned?.length && !planned.some(({ id }) => id === request.milestone))
+    return `Use the approved supplier assignment ${planned.map(({ id }) => id).join(', ')} with its accepted criterion.`;
   const linked = plan?.milestones.find(({ id }) => id === request.milestone);
   if (!linked) return;
   if (linked.owner !== request.owner)

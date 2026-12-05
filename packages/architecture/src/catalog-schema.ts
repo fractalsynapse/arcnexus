@@ -51,6 +51,7 @@ export const componentOwnership = definition.extend({ owns: lines });
 export const componentActivityFlow = z.strictObject({
   sequence: z.array(id),
   requested: z.array(id),
+  compatibility: z.array(id).nonempty().optional(),
 });
 
 export type ComponentActivityFlow = z.output<typeof componentActivityFlow>;
@@ -116,6 +117,16 @@ const currentComponent = component
         seen.add(name);
       }
     }
+    const compatibility = activityFlow.compatibility ?? [];
+    if (
+      new Set(compatibility).size !== compatibility.length ||
+      compatibility.some((name) => !activityFlow.sequence.includes(name))
+    )
+      context.addIssue({
+        code: 'custom',
+        path: ['activityFlow', 'compatibility'],
+        message: 'Compatibility activities must be distinct activities in the owner sequence',
+      });
   });
 
 export const definitionSchemas = {
