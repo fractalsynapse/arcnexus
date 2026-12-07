@@ -28,6 +28,7 @@ import {
 import { TestStackNetworks, TestStackNetworkUnavailable } from './test-stack-networks.js';
 import { TestStackBuilder } from './test-stack-build.js';
 import { docker as providerDocker } from './docker-host-image.js';
+import { verifyPredecessor, type VerifiedPredecessor } from './test-stack-predecessor.js';
 
 const run = promisify(execFile);
 const docker = '/usr/bin/docker';
@@ -52,6 +53,7 @@ export class TestStackRuntime {
     private readonly project: string,
     private readonly approval: TestStackConfig,
     private readonly checkout?: string,
+    private readonly revision?: string,
   ) {
     this.directory = join(storage, 'provider-test-stack');
     this.networks = new TestStackNetworks(project, (args, signal) => this.docker(args, signal));
@@ -75,6 +77,7 @@ export class TestStackRuntime {
     if (!this.checkout) return;
     mkdirSync(this.directory, { mode: 0o700, recursive: true });
     const prepared = prepareCompose(this.checkout, this.approval);
+    await this.predecessor(prepared, signal);
     await this.networks.reserve(prepared.networks, signal);
   }
 
@@ -93,6 +96,7 @@ export class TestStackRuntime {
     const { prepared, digest } = this.materialize(input.source);
     if ('service' in input && !Object.hasOwn(prepared.services, input.service))
       throw new Error('Compose service is outside this task stack: ' + input.service);
+    const predecessor = await this.predecessor(prepared, signal);
     const networks = await this.networks
       .reserve(prepared.networks, signal)
       .then((bindings) => ({ bindings }))
@@ -103,13 +107,25 @@ export class TestStackRuntime {
     if ('status' in networks) return networks;
     const { images, output } = await this.resolveImages(prepared, signal);
     const evidence = { source: digest, images };
-    this.recordConfiguration(prepared, evidence, networks.bindings);
+    this.recordConfiguration(prepared, evidence, networks.bindings, predecessor);
     const start = await this.compose(up, signal);
     if (start.status !== 0)
       return { ...evidence, ...stackUnavailable('Compose startup failed', start.output, output) };
     this.discardSupersededSource(digest);
     const result = await this.applyReady(input, prepared, signal);
-    return { ...result, ...evidence, output: output + start.output + result.output };
+    const provenance = predecessor
+      ? 'ArcNexus verified predecessor ' + JSON.stringify(predecessor.provenance) + '\n'
+      : '';
+    return { ...result, ...evidence, output: provenance + output + start.output + result.output };
+  }
+
+  /** Bind the trusted optional build to the captured revision and one declared service. */
+  private predecessor(prepared: Prepared, signal: AbortSignal) {
+    const approval = this.approval.predecessor;
+    if (!approval || approval.revision !== this.revision || !this.checkout) return;
+    if (!Object.hasOwn(prepared.services, approval.service))
+      throw new Error('Predecessor service is outside this task stack: ' + approval.service);
+    return verifyPredecessor(this.directory, this.checkout, approval, signal);
   }
 
   /** Run or restart only the service named by the captured operation. */
@@ -167,8 +183,9 @@ export class TestStackRuntime {
     prepared: Prepared,
     evidence: { source: string; images: Record<string, string> },
     networks: Parameters<typeof renderCompose>[2],
+    predecessor?: VerifiedPredecessor,
   ) {
-    writeFileSync(this.manifest, renderCompose(prepared, evidence.images, networks), {
+    writeFileSync(this.manifest, renderCompose(prepared, evidence.images, networks, predecessor), {
       mode: 0o600,
     });
     writeFileSync(this.provenance, JSON.stringify(evidence), { mode: 0o600 });

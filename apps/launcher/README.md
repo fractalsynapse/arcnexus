@@ -133,6 +133,18 @@ configuration after its builds succeed. A granted restart restarts one
 named service and waits for the stack to become ready. The provider
 preserves other services and volumes.
 
+For an upgrade check, the trusted assignment may include a
+`testStack.predecessor` with `service`, `revision`, absolute local `archive`,
+`sha256`, `lockfile`, `lockSha256`, and `entry`. Build the archive from that
+exact Git commit with its locked dependencies. Include the executable build,
+its dependencies, and the unchanged lockfile at the declared paths. The
+Launcher checks the archive digest and both copies of the dependency lock
+before mounting the build at `/arc/predecessor` read-only in the selected
+service. The input applies only when the captured revision matches. A check
+can read `ARC_TEST_PREDECESSOR` as JSON for the revision, archive SHA-256,
+lock SHA-256, and absolute entry path. The provider also records this evidence
+in the check transcript.
+
 Use fixture credentials and a dedicated test environment. BuildKit builds
 offline from the snapshot and approved images, with a builder and image
 tags scoped to the receipt. Use vendored dependencies, approved npm archives

@@ -334,7 +334,13 @@ async function bootManagedHost(
 /** Build the configured receipt stack from the pinned Host checkout. */
 function testStackFor(config: HostAssignment, name: string) {
   if (config.testStack)
-    return new TestStackRuntime(config.storage, name + '-test', config.testStack, config.checkout);
+    return new TestStackRuntime(
+      config.storage,
+      name + '-test',
+      config.testStack,
+      config.checkout,
+      config.revision,
+    );
 }
 
 function managedContainerArguments(lease: Awaited<ReturnType<ManagedWorkers['allocate']>>) {
