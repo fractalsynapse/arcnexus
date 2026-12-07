@@ -311,8 +311,7 @@ async function bootManagedHost(
   provider: string,
   workers: ManagedWorkers,
 ) {
-  const stack =
-    config.testStack && new TestStackRuntime(config.storage, name + '-test', config.testStack);
+  const stack = testStackFor(config, name);
   const lease = await workers.allocate(name, checkout, mountedStorage(config), stack);
   const args = containerArguments(config, file, name, binding, provider);
   args.push(...managedContainerArguments(lease));
@@ -330,6 +329,12 @@ async function bootManagedHost(
       workers.release(name, lease),
     );
   }
+}
+
+/** Build the configured receipt stack from the pinned Host checkout. */
+function testStackFor(config: HostAssignment, name: string) {
+  if (config.testStack)
+    return new TestStackRuntime(config.storage, name + '-test', config.testStack, config.checkout);
 }
 
 function managedContainerArguments(lease: Awaited<ReturnType<ManagedWorkers['allocate']>>) {

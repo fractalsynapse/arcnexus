@@ -32,6 +32,7 @@ export interface CheckResult {
   diagnostic?: string;
   selection?: QualityScope;
   prerequisite?: 'dependencies';
+  providerFailure?: 'test-stack';
   source?: string;
   images?: Record<string, string>;
   command: string;

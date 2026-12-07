@@ -21,7 +21,7 @@ import {
 
 type Request = Omit<TaskContext, 'goal' | 'worktree'>;
 type CheckResult = Awaited<ReturnType<HostTask['check']>>;
-export type CheckState = Pick<CheckResult, 'status' | 'diagnostic'>;
+export type CheckState = Pick<CheckResult, 'status' | 'diagnostic' | 'providerFailure'>;
 
 /** Control external responses while retaining production assembly, gate, resolver and journal behavior. */
 export class RecoveredAssessment extends RecoveredProject {

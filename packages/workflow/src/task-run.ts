@@ -28,6 +28,7 @@ import {
   requestPlan,
   prepareTaskWorkspace,
   answerTaskQuestion,
+  interruptedVerdict,
   reviewKey,
 } from './assembly.js';
 import { reviewedHold } from './reviewed-hold.js';
@@ -444,7 +445,7 @@ export class TaskRun {
           : result;
       if ('candidateCheckFailure' in result) return this.repairChecks(result.candidateCheckFailure);
       const { candidate, verdict } = result;
-      if (verdict.kind === 'blocked') return stopped('blocked', verdict.reason, verdict.evidence);
+      if (verdict.kind === 'blocked') return interruptedVerdict(verdict);
       if (verdict.kind === 'rejected') return this.correct(candidate, verdict.findings);
       return await this.publication.publish(candidate, verdict);
     } catch (error) {

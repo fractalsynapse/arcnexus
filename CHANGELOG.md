@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Reserve task Compose networks before Host admission and retain retryable receipts for assembled test stack startup failures (#809).
+
 - Added an opt-in native GitHub squash merge adapter for fenced staging publication. Guarded Git remains available for plain Git repositories (#809).
 
 - Check the configured API publisher's binding and wire schemas before a hosted worker takes a receipt (#809).

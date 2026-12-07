@@ -61,10 +61,22 @@ container passes its startup checks.
 
 ## Project Compose test stacks
 
-The Launcher owns an isolated Compose stack for each configured Host receipt.
+The Launcher owns one isolated Compose stack per configured Host receipt. It
+reserves the captured stack's private Docker networks before the Host can claim
+the work. The provider reports an allocation error in the Launcher log and leaves
+the receipt queued if Docker cannot reserve the network. Build and verification
+reuse that receipt's services. The Launcher reconciles source and image changes
+and tears down its containers, networks, and disposable volumes on close. Use
+the project-scoped Compose teardown to retire a disposable environment and
+release its networks, preserving named data volumes when needed.
+
 Operations reach the provider through the receipt's private control mount.
-The test containers use their own internal Docker networks and disposable
-volumes. The provider's runtime has no dependency on a particular test service.
+If a service cannot start during assembled verification, the Host retains the
+Docker diagnostic and allows the operator to retry the same receipt after
+recovering the provider. Completed assignments stay in the journal. The Host
+reuses applicable checks and requires a real command exit for the recovered
+candidate before independent review. The provider's runtime has no dependency on
+a particular test service.
 
 The repository acceptance and staging gates also run `repository-hosted-delivery-tests`
 in the declared test service. Platform's implementation verification selects

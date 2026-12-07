@@ -120,12 +120,6 @@ export interface ComposeBuild {
   npmLocks?: Record<string, string>;
 }
 
-const privateNetwork = {
-  driver: 'bridge',
-  internal: true,
-  driver_opts: { 'com.docker.network.bridge.gateway_mode_ipv4': 'isolated' },
-};
-
 /** Read only an exported source path with no aliases at the provider boundary. */
 export function stackInputPath(root: string, name: string) {
   return confinedPath(root, join(root, stackPath.parse(name)));
@@ -151,9 +145,7 @@ export function prepareCompose(source: string, approval: TestStackConfig) {
       confinedService(source, dirname(manifest), value, approval),
     ]),
   );
-  const networks = Object.fromEntries(
-    ['default', ...Object.keys(model.networks ?? {})].map((network) => [network, privateNetwork]),
-  );
+  const networks = [...new Set(['default', ...Object.keys(model.networks ?? {})])];
   return { services, networks, volumes: model.volumes };
 }
 
@@ -161,6 +153,7 @@ export function prepareCompose(source: string, approval: TestStackConfig) {
 export function renderCompose(
   prepared: ReturnType<typeof prepareCompose>,
   images: Record<string, string>,
+  networks: Record<string, { external: true; name: string }>,
 ) {
   const services = Object.fromEntries(
     Object.entries(prepared.services).map(([name, item]) => [
@@ -169,9 +162,8 @@ export function renderCompose(
     ]),
   );
   // Compose expands dollar signs even in generated JSON. Leave literals to their container processes.
-  return JSON.stringify(
-    { services, networks: prepared.networks, volumes: prepared.volumes },
-    (_key, value) => (typeof value === 'string' ? value.replaceAll('$', () => '$$') : value),
+  return JSON.stringify({ services, networks, volumes: prepared.volumes }, (_key, value) =>
+    typeof value === 'string' ? value.replaceAll('$', () => '$$') : value,
   );
 }
 

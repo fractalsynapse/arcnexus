@@ -55,6 +55,7 @@ class CandidateRepairScenario {
   } as unknown as Capture;
   private checks = 0;
   failRetainedCheck = false;
+  failProvider = false;
   implementationOnlyCorrection = false;
   private evidenceRevision = 0;
 
@@ -177,6 +178,13 @@ class CandidateRepairScenario {
         evidence: [],
       };
     }
+    if (this.failProvider)
+      return {
+        kind: 'blocked',
+        providerFailure: 'test-stack',
+        reason: 'Compose startup failed: test network unavailable',
+        evidence: ['provider.log'],
+      };
     return failedCheck(this.scoped);
   }
 
@@ -332,3 +340,15 @@ for (const interruption of [undefined, 'direction-tail'] as const) {
     ]);
   });
 }
+
+test('provider failure can resume verification without repeating owner assignments', async () => {
+  const scenario = new CandidateRepairScenario(false);
+  scenario.failProvider = true;
+  const failed = await scenario.run();
+  assert(failed.kind === 'failed');
+  assert.match(failed.reason, /Compose startup failed/);
+  assert.deepEqual(scenario.calls, firstPass);
+  scenario.failProvider = false;
+  assert.equal((await scenario.run()).kind, 'merged');
+  assert.deepEqual(scenario.calls, [...firstPass, 'check', 'reviewer', 'delivery']);
+});
