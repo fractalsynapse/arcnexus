@@ -38,9 +38,7 @@ export function architectureQuestion(proposal: ArchitectureProposal) {
     `Purpose: ${proposal.purpose}`,
     `Consequences:\n${proposal.consequences.map((text) => `- ${text}`).join('\n')}`,
     `Implementation outcomes:\n${proposal.implementation.map((text) => `- ${text}`).join('\n') || 'None'}`,
-    proposal.assignments
-      ?.map(assignmentReview)
-      .join('\n\n'),
+    proposal.assignments?.map(assignmentReview).join('\n\n'),
     proposal.requestedDraft && 'Requested steward edit:\n' + unifiedDiff(proposal.requestedDraft),
     ...proposal.files.map(unifiedDiff),
     'Reply approve to delegate this exact batch to the trusted host, or skip to decline.',

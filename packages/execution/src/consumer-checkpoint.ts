@@ -17,7 +17,12 @@ interface CheckpointEvent {
 
 /** Remember the exact confirmed end of the existing supplier assignment. */
 export function recordCheckpointProducer(task: HostTask, milestone: Milestone) {
-  if (!task.worktree || !task.guide?.proposal.assignments?.some(({ consumes }) => consumes?.some(({ from, checkpoint }) => from === milestone.id && checkpoint)))
+  if (
+    !task.worktree ||
+    !task.guide?.proposal.assignments?.some(({ consumes }) =>
+      consumes?.some(({ from, checkpoint }) => from === milestone.id && checkpoint),
+    )
+  )
     return;
   const revision = identity(task.worktree, 'HEAD');
   const events = task.observations<CheckpointEvent>();

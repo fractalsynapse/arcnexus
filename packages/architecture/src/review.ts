@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { operationParameters } from './catalog-schema.js';
 import { summarizeRevisionFeedback } from './revision-feedback.js';
 
 export const architectureReviewLabel = 'Review architecture proposal';
