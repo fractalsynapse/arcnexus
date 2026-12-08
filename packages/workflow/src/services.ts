@@ -125,6 +125,11 @@ export type TaskEvent =
   | { candidate: Candidate; candidateCheckFailure: CandidateCheckFailure }
   | { feedback: Feedback }
   | { escalationQuestion: EscalationQuestion }
+  | { escalationQuestion: EscalationQuestion; feedback: Extract<Feedback, { kind: 'answer' }> }
+  | {
+      actor: { component: string; activity: string };
+      clarification: TaskQuestion & { answer?: string; evidence?: string };
+    }
   | { activation: ActivityCheckpoint }
   | { reviewedHold: HoldContext }
   | { assessment: Extract<TaskOutcome, { kind: 'satisfied' | 'planned' }> };
@@ -297,6 +302,12 @@ export interface WorkflowServices {
     ): Promise<void>;
     prepareReadOnly?(session: TaskSession, signal: AbortSignal): void;
     validateAssignments?(session: TaskSession, plan: Plan): void;
+    prepareActivity?(
+      session: TaskSession,
+      milestone: Milestone,
+      activity: PlanActivity,
+      signal: AbortSignal,
+    ): Promise<Extract<ActivityOutcome, { kind: 'blocked' }> | undefined>;
     completeAssignment?(session: TaskSession, milestone: Milestone): ActivityCheckpoint | undefined;
     refreshCandidateEvidence?(session: TaskSession, candidate: Candidate): Candidate;
     recheckCompleted?(

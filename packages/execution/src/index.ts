@@ -47,6 +47,11 @@ export { citesVerifiedRun, verifiedGoalRun, type VerifiedGoalRun } from './goal-
 export { applicationStorage } from './host-config.js';
 export { InvalidCodexResponse } from './codex.js';
 export { checkMatches } from './check.js';
+export {
+  checkpointCheckRequest,
+  verifyCheckpointChecks,
+  type CheckpointCheckRequest,
+} from './checkpoint-checks.js';
 export { retainedEvidence } from './context-evidence.js';
 /** Carry the admitted authority and one worktree through the workflow. */
 export class HostTask implements TaskSession {

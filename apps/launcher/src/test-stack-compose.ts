@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { imageDigest } from '../../../packages/foundation/src/runtime-image.js';
 import { stackServiceName } from '../../../packages/execution/src/test-stack-protocol.js';
 import { npmOrigin } from './test-stack-npm.js';
+import { predecessorMount, type VerifiedPredecessor } from './test-stack-predecessor.js';
 
 export const stackPath = z.string().refine((path) => {
   const normalized = path.startsWith('./') ? path.slice(2) : path;
@@ -18,11 +19,24 @@ export const stackPath = z.string().refine((path) => {
   );
 });
 
+const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
+const predecessor = z.strictObject({
+  service: stackServiceName,
+  revision: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
+  archive: z.string().refine(isAbsolute),
+  sha256,
+  lockfile: stackPath,
+  lockSha256: sha256,
+  entry: stackPath,
+});
+export type TestStackPredecessor = z.infer<typeof predecessor>;
+
 export const testStackConfig = z.strictObject({
   compose: stackPath,
   images: z.record(z.string(), imageDigest),
   builder: imageDigest.optional(),
   npmRegistries: z.array(npmOrigin).optional(),
+  predecessor: predecessor.optional(),
 });
 export type TestStackConfig = z.infer<typeof testStackConfig>;
 
@@ -120,12 +134,6 @@ export interface ComposeBuild {
   npmLocks?: Record<string, string>;
 }
 
-const privateNetwork = {
-  driver: 'bridge',
-  internal: true,
-  driver_opts: { 'com.docker.network.bridge.gateway_mode_ipv4': 'isolated' },
-};
-
 /** Read only an exported source path with no aliases at the provider boundary. */
 export function stackInputPath(root: string, name: string) {
   return confinedPath(root, join(root, stackPath.parse(name)));
@@ -151,9 +159,7 @@ export function prepareCompose(source: string, approval: TestStackConfig) {
       confinedService(source, dirname(manifest), value, approval),
     ]),
   );
-  const networks = Object.fromEntries(
-    ['default', ...Object.keys(model.networks ?? {})].map((network) => [network, privateNetwork]),
-  );
+  const networks = [...new Set(['default', ...Object.keys(model.networks ?? {})])];
   return { services, networks, volumes: model.volumes };
 }
 
@@ -161,17 +167,19 @@ export function prepareCompose(source: string, approval: TestStackConfig) {
 export function renderCompose(
   prepared: ReturnType<typeof prepareCompose>,
   images: Record<string, string>,
+  networks: Record<string, { external: true; name: string }>,
+  predecessor?: VerifiedPredecessor,
 ) {
   const services = Object.fromEntries(
-    Object.entries(prepared.services).map(([name, item]) => [
-      name,
-      { ...item.settings, image: images[name] },
-    ]),
+    Object.entries(prepared.services).map(([name, item]) => {
+      const settings = item.settings;
+      const input = predecessor?.service === name ? predecessorMount(predecessor, settings) : {};
+      return [name, { ...settings, ...input, image: images[name] }];
+    }),
   );
   // Compose expands dollar signs even in generated JSON. Leave literals to their container processes.
-  return JSON.stringify(
-    { services, networks: prepared.networks, volumes: prepared.volumes },
-    (_key, value) => (typeof value === 'string' ? value.replaceAll('$', () => '$$') : value),
+  return JSON.stringify({ services, networks, volumes: prepared.volumes }, (_key, value) =>
+    typeof value === 'string' ? value.replaceAll('$', () => '$$') : value,
   );
 }
 

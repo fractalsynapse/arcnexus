@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { textDigest } from '../../../packages/foundation/src/index.js';
 import { hostAssignmentSchema, type HostAssignment } from './host-assignment.js';
-import { docker, verifyHostImage } from './docker-host-image.js';
+import { docker, dockerWithDiagnostics, verifyHostImage } from './docker-host-image.js';
 import { hostPolicyIdentity, matchesHostPolicy, withHostPolicy } from './host-policy.js';
 import { provisionHostCheckout, regularPath } from './host-workspace.js';
 import { retainManagedFailure, waitForHost } from './host-readiness.js';
@@ -55,13 +55,8 @@ function prepare(config: HostAssignment) {
 /** Persist the credential reference and exact source and runtime across Host replacement. */
 function writeAssignment(config: HostAssignment) {
   const runtime = { image: config.image.approvedImage, base: config.image.base };
-  const file = join(
-    config.storage,
-    'host-assignment-' +
-      textDigest(JSON.stringify([config.revision, runtime, config.request])) +
-      '.json',
-  );
   const value = JSON.stringify(assignmentBody(config, runtime));
+  const file = join(config.storage, 'host-assignment-' + textDigest(value) + '.json');
   try {
     writeFileSync(file, value, { mode: 0o600, flag: 'wx' });
   } catch (error) {
@@ -270,35 +265,59 @@ async function startManagedHost(
   const name = managedHostName(provider, request);
   const existing = await existingHost(name);
   if (existing) {
-    assertManagedIdentity(existing, image, binding, config, provider);
+    const action = retainedHostAction(existing, image, binding, config, provider);
+    if (action === 'replace-released') await retainReleasedHost(existing.Id, config.storage);
     if (existing.State.Running && workers.get(name)) {
       await waitForHost(existing.Id);
       return { id: existing.Id, name, alreadyRunning: true };
     }
     if (existing.State.Running) await docker('stop', existing.Id);
     await docker('container', 'rm', existing.Id);
+    await workers.exited(existing.Id);
   }
   return bootManagedHost(config, image, file, name, binding, provider, workers);
 }
 
-/** Verify the retained Docker identity before touching the earlier receipt's worker process. */
-function assertManagedIdentity(
-  host: NonNullable<Awaited<ReturnType<typeof existingHost>>>,
+type RetainedHost = NonNullable<Awaited<ReturnType<typeof existingHost>>>;
+
+/** Reuse only exact bindings, or retire a cleanly released worker that still owns this scope. */
+export function retainedHostAction(
+  host: RetainedHost,
   image: string,
   binding: string,
-  config: HostAssignment,
+  config: Pick<HostAssignment, 'request' | 'project'>,
   provider: string,
 ) {
   const labels = host.Config.Labels;
   if (
-    !matchesHostPolicy(host) ||
-    host.Image !== image ||
-    labels['io.arcnexus.assignment'] !== binding ||
     labels['io.arcnexus.request'] !== config.request ||
     labels['io.arcnexus.project'] !== config.project ||
     labels['io.arcnexus.provider'] !== provider
   )
-    throw new Error('Managed Host differs from its retained receipt');
+    throw new Error('Managed Host differs from its retained receipt scope');
+  if (
+    matchesHostPolicy(host) &&
+    host.Image === image &&
+    labels['io.arcnexus.assignment'] === binding
+  )
+    return 'reuse';
+  if (releasedHost(host)) return 'replace-released';
+  throw new Error('Managed Host differs from its retained receipt');
+}
+
+/** Keep the prior worker's diagnostics before removing its cleanly exited container. */
+async function retainReleasedHost(id: string, storage: string) {
+  const path = join(storage, 'released-host-' + id + '.log');
+  const { stdout, stderr } = await dockerWithDiagnostics('logs', id);
+  const logs = stdout + stderr;
+  try {
+    writeFileSync(path, logs, { mode: 0o600, flag: 'wx' });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    regularPath(path, false);
+    if (readFileSync(path, 'utf8') !== logs)
+      throw new Error('The prior released Host diagnostics differ', { cause: error });
+  }
 }
 
 /** Provision only a pre-authorized worker and connect its executor before admitting a command. */
@@ -311,8 +330,7 @@ async function bootManagedHost(
   provider: string,
   workers: ManagedWorkers,
 ) {
-  const stack =
-    config.testStack && new TestStackRuntime(config.storage, name + '-test', config.testStack);
+  const stack = testStackFor(config, name);
   const lease = await workers.allocate(name, checkout, mountedStorage(config), stack);
   const args = containerArguments(config, file, name, binding, provider);
   args.push(...managedContainerArguments(lease));
@@ -330,6 +348,18 @@ async function bootManagedHost(
       workers.release(name, lease),
     );
   }
+}
+
+/** Build the configured receipt stack from the pinned Host checkout. */
+function testStackFor(config: HostAssignment, name: string) {
+  if (config.testStack)
+    return new TestStackRuntime(
+      config.storage,
+      name + '-test',
+      config.testStack,
+      config.checkout,
+      config.revision,
+    );
 }
 
 function managedContainerArguments(lease: Awaited<ReturnType<ManagedWorkers['allocate']>>) {

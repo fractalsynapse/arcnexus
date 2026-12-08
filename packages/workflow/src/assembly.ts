@@ -75,7 +75,7 @@ async function recordAssessment(
   plan: Plan,
   candidate: Candidate,
   signal: AbortSignal,
-): Promise<CandidateAssessment> {
+): Promise<CandidateAssessment | ReturnType<typeof interruptedVerdict>> {
   const verdict = await verification.assess(session, plan, candidate, signal);
   signal.throwIfAborted();
   if (verdict.kind !== 'check-failed') validateVerdict(plan, candidate, verdict);
@@ -85,7 +85,12 @@ async function recordAssessment(
       : { candidate, verdict };
   session.record(outcome);
   signal.throwIfAborted();
-  return outcome;
+  return verdict.kind === 'blocked' ? interruptedVerdict(verdict) : outcome;
+}
+
+/** Keep a provider failure recoverable on the ordinary hosted retry path. */
+function interruptedVerdict(verdict: Extract<Verdict, { kind: 'blocked' }>) {
+  return stopped(verdict.providerFailure ? 'failed' : 'blocked', verdict.reason, verdict.evidence);
 }
 
 /** Record an unchanged assessment or publish a changed tree through the existing service. */

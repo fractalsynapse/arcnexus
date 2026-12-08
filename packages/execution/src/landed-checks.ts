@@ -12,8 +12,8 @@ import type { HostTask } from './index.js';
 import { runCheck, type CheckContext } from './run-check.js';
 
 /** Retain the exact observed Git commit without moving any local or remote branch. */
-async function retainCommit(task: HostTask, commit: string, signal: AbortSignal) {
-  if (!/^[a-f0-9]{40}$/.test(commit)) throw new Error('Invalid staging check commit');
+export async function retainCommit(task: HostTask, commit: string, signal: AbortSignal) {
+  if (!/^[a-f0-9]{40}$/.test(commit)) throw new Error('Invalid check commit');
   const { root } = task.config.capture.source;
   try {
     git(root, 'cat-file', '-e', `${commit}^{commit}`);
@@ -21,7 +21,7 @@ async function retainCommit(task: HostTask, commit: string, signal: AbortSignal)
     await taskRepository(task, signal).retainRevision(root, commit);
   }
   if (git(root, 'rev-parse', `${commit}^{commit}`) !== commit)
-    throw new Error('The exact staging check commit is unavailable');
+    throw new Error('The exact check commit is unavailable');
   return root;
 }
 
@@ -58,21 +58,34 @@ export async function verifyLandedChecks(
   const ids = landedOperations(capture, policy);
   if (!ids.length) return [];
   const root = await retainCommit(task, commit, signal);
-  const worktree = landedCheckout(task, policy);
-  removeCheckout(root, worktree);
-  try {
-    git(root, 'worktree', 'add', '--detach', worktree, commit);
+  return inCheckCheckout(task, root, commit, policy, async (worktree) => {
     const context = landedContext(task, capture, commit, worktree, policy);
     const results = [];
     for (const id of ids) results.push(await runCheck(context, id, signal));
     return results;
+  });
+}
+
+/** Run a trusted check in a receipt-owned detached checkout, including on cleanup after failure. */
+export async function inCheckCheckout<T>(
+  task: HostTask,
+  root: string,
+  commit: string,
+  purpose: 'checkpoint' | LandedCheckPolicy,
+  run: (worktree: string) => Promise<T>,
+) {
+  const worktree = checkCheckout(task, purpose);
+  removeCheckout(root, worktree);
+  try {
+    git(root, 'worktree', 'add', '--detach', worktree, commit);
+    return await run(worktree);
   } finally {
     removeCheckout(root, worktree);
   }
 }
 
 /** Reuse one receipt-owned path so a retry can clean an interrupted detached checkout. */
-function landedCheckout(task: HostTask, policy: LandedCheckPolicy) {
+function checkCheckout(task: HostTask, policy: 'checkpoint' | LandedCheckPolicy) {
   const directory = join(task.config.storage, policy + '-checkouts');
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   if (realpathSync(directory) !== directory)
@@ -87,7 +100,7 @@ function removeCheckout(root: string, worktree: string) {
     git(worktree, 'rev-parse', '--show-toplevel') !== worktree ||
     git(worktree, 'branch', '--show-current')
   )
-    throw new Error('Retained staging check checkout changed');
+    throw new Error('Retained check checkout changed');
   git(root, 'worktree', 'remove', '--force', worktree);
 }
 

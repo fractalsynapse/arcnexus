@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { operationParameters } from './catalog-schema.js';
 import { summarizeRevisionFeedback } from './revision-feedback.js';
 
 export const architectureReviewLabel = 'Review architecture proposal';
@@ -46,6 +47,27 @@ export function readArchitectureDecision(answer: string, review: ArchitectureRev
   return parseArchitectureDecision(answer, review);
 }
 
+const interfaceCheck = z.strictObject({
+  activity: z.string().trim().nonempty(),
+  operation: z.string().trim().nonempty(),
+  parameters: operationParameters.optional(),
+  expected: z.string().trim().nonempty(),
+});
+
+const consumedInterface = z.strictObject({
+  from: z.string().trim().nonempty(),
+  contract: z.string().trim().nonempty(),
+  inputs: z.array(z.string().trim().nonempty()).nonempty(),
+  availableBefore: z.string().trim().nonempty(),
+  check: interfaceCheck,
+  checkpoint: z
+    .strictObject({
+      fixturePaths: z.array(z.string().trim().nonempty()),
+      producerCheck: interfaceCheck,
+    })
+    .optional(),
+});
+
 export const architectureAssignment = z.strictObject({
   id: z.string().min(1),
   owner: z.string().min(1),
@@ -53,6 +75,7 @@ export const architectureAssignment = z.strictObject({
   protectedPaths: z.array(z.string()),
   implementationPaths: z.array(z.string()),
   dependsOn: z.array(z.string()),
+  consumes: z.array(consumedInterface).optional(),
 });
 export type ArchitectureAssignment = z.output<typeof architectureAssignment>;
 

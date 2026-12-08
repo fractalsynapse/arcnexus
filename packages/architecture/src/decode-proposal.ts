@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import type { Capture } from './catalog.js';
 import {
   architectureIdentity,
@@ -11,11 +12,12 @@ import {
 import { validateProposalCatalog } from './proposal-catalog.js';
 import { amendArchitectureRegistry } from './registry.js';
 import { stewardSelection } from './activity.js';
-import { operationID } from './operation.js';
+import { operationID, resolveOperation } from './operation.js';
 import { architectureAssignment } from './review.js';
 
 type Contribution = NonNullable<ArchitectureProposal['contribution']>;
 type Assignment = NonNullable<ArchitectureProposal['assignments']>[number];
+type Consumer = NonNullable<Assignment['consumes']>[number];
 
 /** Resolve proposal intent and original bytes exactly once before rendering its approval question. */
 export function prepareArchitectureProposal(
@@ -82,20 +84,114 @@ function assignmentsFor(capture: Capture, value: unknown) {
   if (value === undefined) return;
   const parsed = architectureAssignment.array().safeParse(value);
   if (!parsed.success) throw new ArchitectureResponseError(parsed.error.message);
-  const earlier = new Set<string>();
+  const earlier = new Map<string, Assignment>();
   const paths = new Map<string, string>();
   const diagnostics = [];
   for (const item of parsed.data) {
     if (earlier.has(item.id) || item.dependsOn.some((id) => !earlier.has(id)))
       diagnostics.push(`Invalid assignment dependencies: ${item.id}`);
-    earlier.add(item.id);
     diagnostics.push(
       ...assignmentTargetIssues(capture, item, paths),
       ...assignmentActivityIssues(capture, item),
+      ...consumedInterfaceIssues(capture, item, earlier),
     );
+    earlier.set(item.id, item);
   }
   if (diagnostics.length) throw new ArchitectureResponseError(diagnostics.join('\n'));
   return parsed.data;
+}
+
+/** Validate the producer and required consumer operation named in each reviewed interface. */
+function consumedInterfaceIssues(
+  capture: Capture,
+  item: Assignment,
+  earlier: Map<string, Assignment>,
+) {
+  const diagnostics = [];
+  for (const boundary of item.consumes ?? []) {
+    const { from, contract } = boundary;
+    if (
+      !item.dependsOn.includes(from) ||
+      !earlier.has(from) ||
+      earlier.get(from)?.owner === item.owner
+    )
+      diagnostics.push(
+        `Interface ${contract} for ${item.id} requires an earlier foreign supplier dependency: ${from}`,
+      );
+    diagnostics.push(...consumerCheckIssues(capture, item, boundary));
+    const producer = earlier.get(from);
+    if (producer && boundary.checkpoint)
+      diagnostics.push(...checkpointCheckIssues(capture, item, producer, boundary));
+  }
+  return diagnostics;
+}
+
+/** Refuse check scopes that the consumer cannot run with its captured binding. */
+function consumerCheckIssues(capture: Capture, item: Assignment, consumer: Consumer) {
+  const { contract, check } = consumer;
+  const { activityFlow, activities } = capture.components[item.owner] ?? {};
+  const sequence = activityFlow?.sequence;
+  const mapping = activities?.[check.activity];
+  const scope = `${check.activity}/${check.operation}`;
+  const label = `Interface ${contract} for ${item.id}`;
+  if (
+    !sequence?.includes(check.activity) ||
+    !mapping?.verification?.includes(check.operation) ||
+    !mapping.operations.some((binding) => operationID(binding) === check.operation) ||
+    capture.operations[check.operation]?.tool !== 'check'
+  )
+    return [`${label} requires a captured consumer check: ${scope}`];
+  if (!check.parameters) return [];
+
+  const { parameterValues } = resolveOperation(
+    capture,
+    check.operation,
+    item.owner,
+    check.activity,
+  );
+  return Object.entries(check.parameters)
+    .filter(([name, expected]) => !isDeepStrictEqual(parameterValues[name], expected))
+    .map(
+      ([name, expected]) =>
+        `${label}: ${scope} parameter ${name} expected ${JSON.stringify(expected)}, captured ${JSON.stringify(parameterValues[name]) ?? 'no value'}`,
+    );
+}
+
+/** Confirm a detached proof can execute both scopes using approved consumer fixture paths. */
+function checkpointCheckIssues(
+  capture: Capture,
+  item: Assignment,
+  producer: Assignment,
+  boundary: Consumer,
+) {
+  const { fixturePaths, producerCheck } = boundary.checkpoint!;
+  const diagnostics = consumerCheckIssues(capture, producer, { ...boundary, check: producerCheck });
+  for (const path of fixturePaths) {
+    assertArchitectureOwner(capture, item.owner, path);
+    if (requiresArchitectureApproval(capture, path))
+      diagnostics.push(`Checkpoint fixture may not change protected path: ${path}`);
+  }
+  for (const [owner, check] of [
+    [item.owner, boundary.check],
+    [producer.owner, producerCheck],
+  ] as const) {
+    const mapping = capture.components[owner]?.activities[check.activity];
+    if (!mapping?.operations.some((binding) => operationID(binding) === check.operation)) continue;
+    if (!isNativeCheckpoint(capture, owner, check))
+      diagnostics.push(
+        `Checkpoint verification requires a native Compose check: ${owner}/${check.activity}/${check.operation}`,
+      );
+  }
+  return diagnostics;
+}
+
+/** Resolve the exact captured service without guessing from authored operation names. */
+function isNativeCheckpoint(capture: Capture, owner: string, check: Consumer['check']) {
+  const operation = resolveOperation(capture, check.operation, owner, check.activity);
+  const stack = operation.testStack;
+  if (stack?.action !== 'exec' || !('serviceParameter' in stack)) return false;
+  const service = operation.parameterValues[stack.serviceParameter];
+  return typeof service === 'string' && Boolean(service);
 }
 
 /** Report every validated target conflict in the same repair attempt. */

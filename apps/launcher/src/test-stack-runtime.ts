@@ -25,8 +25,10 @@ import {
   stackInputPath,
   type TestStackConfig,
 } from './test-stack-compose.js';
+import { TestStackNetworks, TestStackNetworkUnavailable } from './test-stack-networks.js';
 import { TestStackBuilder } from './test-stack-build.js';
 import { docker as providerDocker } from './docker-host-image.js';
+import { verifyPredecessor, type VerifiedPredecessor } from './test-stack-predecessor.js';
 
 const run = promisify(execFile);
 const docker = '/usr/bin/docker';
@@ -42,6 +44,7 @@ export class TestStackRuntime {
   private readonly manifest: string;
   private readonly provenance: string;
   private readonly builder?: TestStackBuilder;
+  private readonly networks: TestStackNetworks;
   private engine?: string;
 
   /** Keep receipts independent even when their declarations use identical service names. */
@@ -49,8 +52,11 @@ export class TestStackRuntime {
     private readonly storage: string,
     private readonly project: string,
     private readonly approval: TestStackConfig,
+    private readonly checkout?: string,
+    private readonly revision?: string,
   ) {
     this.directory = join(storage, 'provider-test-stack');
+    this.networks = new TestStackNetworks(project, (args, signal) => this.docker(args, signal));
     mkdirSync(this.directory, { mode: 0o700, recursive: true });
     if (realpathSync(this.directory) !== this.directory)
       throw new Error('Invalid provider stack directory');
@@ -64,6 +70,15 @@ export class TestStackRuntime {
         (args, signal) => this.docker(args, signal),
         approval.npmRegistries,
       );
+  }
+
+  /** Reserve the captured stack's networks before the worker can claim the receipt. */
+  async admit(signal: AbortSignal) {
+    if (!this.checkout) return;
+    mkdirSync(this.directory, { mode: 0o700, recursive: true });
+    const prepared = prepareCompose(this.checkout, this.approval);
+    await this.predecessor(prepared, signal);
+    await this.networks.reserve(prepared.networks, signal);
   }
 
   /** Keep one Compose reconciliation in flight, with the broker sharing this receipt's lifetime. */
@@ -81,20 +96,36 @@ export class TestStackRuntime {
     const { prepared, digest } = this.materialize(input.source);
     if ('service' in input && !Object.hasOwn(prepared.services, input.service))
       throw new Error('Compose service is outside this task stack: ' + input.service);
+    const predecessor = await this.predecessor(prepared, signal);
+    const networks = await this.networks
+      .reserve(prepared.networks, signal)
+      .then((bindings) => ({ bindings }))
+      .catch((error: unknown) => {
+        if (!(error instanceof TestStackNetworkUnavailable)) throw error;
+        return stackUnavailable(error.message, '');
+      });
+    if ('status' in networks) return networks;
     const { images, output } = await this.resolveImages(prepared, signal);
     const evidence = { source: digest, images };
-    this.recordConfiguration(prepared, evidence);
+    this.recordConfiguration(prepared, evidence, networks.bindings, predecessor);
     const start = await this.compose(up, signal);
     if (start.status !== 0)
-      return {
-        ...evidence,
-        status: null,
-        output: output + start.output,
-        diagnostic: 'Compose services did not become ready',
-      };
+      return { ...evidence, ...stackUnavailable('Compose startup failed', start.output, output) };
     this.discardSupersededSource(digest);
     const result = await this.applyReady(input, prepared, signal);
-    return { ...result, ...evidence, output: output + start.output + result.output };
+    const provenance = predecessor
+      ? 'ArcNexus verified predecessor ' + JSON.stringify(predecessor.provenance) + '\n'
+      : '';
+    return { ...result, ...evidence, output: provenance + output + start.output + result.output };
+  }
+
+  /** Bind the trusted optional build to the captured revision and one declared service. */
+  private predecessor(prepared: Prepared, signal: AbortSignal) {
+    const approval = this.approval.predecessor;
+    if (!approval || approval.revision !== this.revision || !this.checkout) return;
+    if (!Object.hasOwn(prepared.services, approval.service))
+      throw new Error('Predecessor service is outside this task stack: ' + approval.service);
+    return verifyPredecessor(this.directory, this.checkout, approval, signal);
   }
 
   /** Run or restart only the service named by the captured operation. */
@@ -102,25 +133,26 @@ export class TestStackRuntime {
     if (input.action === 'exec') return this.exec(input, prepared, signal);
     if (input.action === 'up') return { status: 0, output: '' };
     const restart = await this.compose(['restart', '--no-deps', '--', input.service], signal);
-    if (restart.status !== 0)
-      return { ...restart, status: null, diagnostic: 'Compose restart failed' };
+    if (restart.status !== 0) return stackUnavailable('Compose restart failed', restart.output);
     const wait = await this.compose(up, signal);
     const output = restart.output + wait.output;
     return wait.status === 0
       ? { status: 0, output }
-      : { status: null, output, diagnostic: 'Compose services did not become ready after restart' };
+      : stackUnavailable('Compose startup failed after restart', output);
   }
 
   /** Reconcile an old broker and remove only this task's containers, networks and data. */
   async stop(signal = new AbortController().signal): Promise<StackObservation> {
+    mkdirSync(this.directory, { mode: 0o700, recursive: true });
     const result = existsSync(this.manifest)
       ? await this.compose(['down', '--volumes', '--remove-orphans'], signal)
       : { status: 0, output: 'Compose stack is stopped.\n' };
     if (result.status !== 0)
       return { ...result, status: null, diagnostic: 'Compose teardown did not complete' };
+    const networkOutput = await this.networks.release(signal);
     const buildOutput = await this.builder?.close(signal);
     rmSync(this.directory, { recursive: true, force: true });
-    return { ...result, output: result.output + (buildOutput ?? '') };
+    return { ...result, output: result.output + networkOutput + (buildOutput ?? '') };
   }
 
   /** Reuse current runtime state for observations without implicit starts or refreshes. */
@@ -150,8 +182,12 @@ export class TestStackRuntime {
   private recordConfiguration(
     prepared: Prepared,
     evidence: { source: string; images: Record<string, string> },
+    networks: Parameters<typeof renderCompose>[2],
+    predecessor?: VerifiedPredecessor,
   ) {
-    writeFileSync(this.manifest, renderCompose(prepared, evidence.images), { mode: 0o600 });
+    writeFileSync(this.manifest, renderCompose(prepared, evidence.images, networks, predecessor), {
+      mode: 0o600,
+    });
     writeFileSync(this.provenance, JSON.stringify(evidence), { mode: 0o600 });
   }
 
@@ -270,6 +306,20 @@ export class TestStackRuntime {
       return { status: failure.code, output: (failure.stdout ?? '') + (failure.stderr ?? '') };
     }
   }
+}
+
+/** A startup refusal has an infrastructure diagnostic and no observed test exit. */
+function stackUnavailable(message: string, output: string, preparation = '') {
+  const detail = output
+    .trim()
+    .split(/\r?\n/)
+    .findLast((line) => line.trim());
+  return {
+    status: null,
+    providerFailure: 'test-stack' as const,
+    output: preparation + output,
+    diagnostic: detail ? message + ': ' + detail.trim() : message,
+  };
 }
 
 /** Use the same local engine as the Launcher while keeping its configuration outside Compose. */

@@ -12,8 +12,11 @@ export const projectChecks = z.looseObject({
   production: z.array(id).optional(),
 });
 const parameterValue = z.union([text, z.number(), z.boolean(), lines]);
-const parameters = z.record(text, parameterValue);
-const operationBinding = z.strictObject({ operation: id, parameters: parameters.optional() });
+export const operationParameters = z.record(text, parameterValue);
+const operationBinding = z.strictObject({
+  operation: id,
+  parameters: operationParameters.optional(),
+});
 const definition = z.looseObject({ id });
 const activity = z.looseObject({
   purpose: text.optional(),
@@ -60,7 +63,7 @@ const component = componentOwnership.extend({
   summary: text.optional(),
   constraints: z.array(z.unknown()).optional(),
   activities: z.record(id, activity),
-  operationParameters: z.record(id, parameters).optional(),
+  operationParameters: z.record(id, operationParameters).optional(),
 });
 
 /** Read older committed instructions while leaving their original source bytes intact. */

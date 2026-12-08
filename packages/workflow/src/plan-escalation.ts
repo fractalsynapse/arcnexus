@@ -29,13 +29,64 @@ export function openEscalation(
     activity,
     evidence,
   ]);
-  const escalationQuestion = {
-    gate: { scope, question, details: { context: reason } },
-    evidence,
-    plan,
-  };
-  session.record({ escalationQuestion });
-  return { question: escalationQuestion, answered: false };
+  return recordEscalation(session, plan, feedback, {
+    scope,
+    question,
+    details: { context: reason },
+  });
+}
+
+type Escalation = Extract<RevisionFeedback, { kind: 'escalation' }>;
+type Clarification = EscalationQuestion['gate'] & { answer: string; evidence?: string };
+
+/** Return a Director's already answered question to the unchanged caller in the same position. */
+function recordEscalation(
+  session: TaskSession,
+  plan: Plan,
+  feedback: Escalation,
+  gate: EscalationQuestion['gate'],
+): PendingEscalation {
+  const answered = answeredDirectorQuestion(session, feedback);
+  const evidence = [
+    ...new Set([...feedback.evidence, ...(answered?.evidence ? [answered.evidence] : [])]),
+  ];
+  const question = { gate: answered ? directorGate(answered) : gate, evidence, plan };
+  if (answered)
+    session.record({
+      escalationQuestion: question,
+      feedback: { kind: 'answer', question: answered.question, answer: answered.answer, evidence },
+    });
+  else session.record({ escalationQuestion: question });
+  return { question, answered: Boolean(answered) };
+}
+
+/** Scope retained Director answers to this exact escalation after the last committed position. */
+function answeredDirectorQuestion(session: TaskSession, feedback: Escalation) {
+  const events = session.history?.() ?? [];
+  const position = events.findLastIndex((event) => 'plan' in event || 'position' in event);
+  const pending = events.slice(position + 1);
+  const origin = pending.findLastIndex(
+    (event) => 'feedback' in event && isDeepStrictEqual(event.feedback, feedback),
+  );
+  if (origin < 0) return;
+  const director = session.capture.project.director;
+  return pending
+    .slice(origin + 1)
+    .flatMap((event) =>
+      'clarification' in event &&
+      event.actor.component === director?.component &&
+      event.actor.activity === director.activity
+        ? [event.clarification]
+        : [],
+    )
+    .findLast((item): item is Clarification =>
+      Boolean(item.scope && item.question && item.answer?.trim() && !item.review),
+    );
+}
+
+/** Keep the answer and evidence separate from the public question identity. */
+function directorGate({ scope, question, details, review }: Clarification) {
+  return { scope, question, details, review };
 }
 
 /** Restore the exact question and any reply already recorded at this position. */
@@ -45,7 +96,7 @@ export function retainedEscalation(events: readonly TaskEvent[]): PendingEscalat
   if (!pending || !('escalationQuestion' in pending)) return;
   const question = pending.escalationQuestion;
   const answered = events
-    .slice(index + 1)
+    .slice(index)
     .some(
       (event) =>
         'feedback' in event &&

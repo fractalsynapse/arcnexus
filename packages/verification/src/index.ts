@@ -35,7 +35,12 @@ export type Verdict =
       findings: readonly Rejection[];
       research?: readonly string[];
     }
-  | { kind: 'blocked'; reason: string; evidence: readonly string[] };
+  | {
+      kind: 'blocked';
+      reason: string;
+      evidence: readonly string[];
+      providerFailure?: 'test-stack';
+    };
 
 export interface CandidateCheckFailure {
   kind: 'check-failed';

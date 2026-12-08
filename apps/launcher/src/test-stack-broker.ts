@@ -21,6 +21,7 @@ export class TestStackBroker {
   /** Reconcile stale task resources before a replacement Host can start using this lease. */
   async listen(control: string) {
     await this.releaseStack();
+    await this.runtime.admit(this.lifetime.signal);
     await new Promise<void>((resolve, reject) => {
       const ready = () => {
         this.server.off('error', reject);
