@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
+import { retainedHostAction } from '../../src/host-runtime.js';
 import { hostSeccomp, matchesHostPolicy, withHostPolicy } from '../../src/host-policy.js';
 
 export const suite = { owner: 'launcher-app', level: 'unit', tags: ['host'] } as const;
@@ -72,6 +73,47 @@ test('Host permits the Codex filesystem sandbox and the project check namespace 
               arg.valueTwo === flags,
           ),
       ),
+    );
+  }
+});
+
+/** Use a stopped worker with the same labels that Launcher writes at boot. */
+async function releasedWorker() {
+  const { config } = await capturePolicy();
+  const scope = { request: 'receipt', project: 'project' };
+  const host = {
+    ...config,
+    Id: 'container',
+    Image: 'prior-image',
+    Config: {
+      ...config.Config,
+      Labels: {
+        'io.arcnexus.request': scope.request,
+        'io.arcnexus.project': scope.project,
+        'io.arcnexus.provider': 'provider',
+        'io.arcnexus.assignment': 'prior',
+      },
+    },
+    State: { Running: false, ExitCode: 0, Status: 'exited' },
+  };
+  return { host, scope };
+}
+
+test('only an exited released Host for the same receipt can be retired after rebinding', async () => {
+  const { host, scope } = await releasedWorker();
+  assert.equal(retainedHostAction(host, host.Image, 'prior', scope, 'provider'), 'reuse');
+  assert.equal(
+    retainedHostAction(host, 'approved-image', 'new', scope, 'provider'),
+    'replace-released',
+  );
+  assert.throws(() => retainedHostAction(host, host.Image, 'new', scope, 'other'), /receipt scope/);
+  for (const state of [
+    { Status: 'running', Running: true, ExitCode: 0 },
+    { ...host.State, ExitCode: 1 },
+  ]) {
+    assert.throws(
+      () => retainedHostAction({ ...host, State: state }, host.Image, 'new', scope, 'provider'),
+      /differs/,
     );
   }
 });
