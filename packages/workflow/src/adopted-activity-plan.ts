@@ -34,13 +34,15 @@ export function adoptedActivityPlan(
 }
 
 /** Select the Host gate or the steward through the activity's captured executor. */
-export function startAssignmentActivity(
+export async function startAssignmentActivity(
   { agent, execution }: WorkflowServices,
   session: TaskSession,
   milestone: Milestone,
   activity: string,
   signal: AbortSignal,
 ) {
+  const held = await execution.prepareActivity?.(session, milestone, activity, signal);
+  if (held) return held;
   const mapping = session.capture.components[milestone.owner]?.activities[activity];
   if (mapping?.executor !== 'host') return agent.execute(session, milestone, activity, signal);
   if (!execution.hostActivity)

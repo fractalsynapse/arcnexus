@@ -32,6 +32,7 @@ import { ownerEvidenceDigest } from './review-observations.js';
 import { HostTask, hostTask } from './index.js';
 import { requireActivityVerification } from './steward-check.js';
 import { recheckStewardActivity, verifyHostActivity } from './steward.js';
+import { recordCheckpointProducer, verifyConsumerCheckpoint } from './consumer-checkpoint.js';
 import { refreshArchitecture } from './architecture-edits.js';
 
 import {
@@ -220,7 +221,20 @@ export class Execution {
 
   /** Report a repair instead of advancing past missing committed implementation. */
   completeAssignment(session: TaskSession, milestone: Milestone) {
-    return assignmentImplementationRepair(hostTask(session), milestone);
+    const task = hostTask(session);
+    const repair = assignmentImplementationRepair(task, milestone);
+    if (!repair) recordCheckpointProducer(task, milestone);
+    return repair;
+  }
+
+  /** Prove the approved supplier's exact tree before starting the consumer activity. */
+  prepareActivity(
+    session: TaskSession,
+    milestone: Milestone,
+    activity: PlanActivity,
+    signal: AbortSignal,
+  ) {
+    return verifyConsumerCheckpoint(hostTask(session), milestone, activity, signal);
   }
 
   /** Check retained downstream evidence against current inputs before skipping completed work. */

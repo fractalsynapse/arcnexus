@@ -61,6 +61,8 @@ function responseShape() {
         },
       ],
       assignments: [assignmentShape],
+      interfaceAcceptance:
+        'For a native gate on an earlier dependency, include its assignment ID, public contract, authoritative inputs, the point before which they are required, and the exact required consumer check and parameters. When both native scopes must run on a confirmed producer checkout before consumer implementation, also include checkpoint with exact consumer-owned fixturePaths and producerCheck using the same shape as check. Both check scopes must have captured native Compose grants.',
       instructions:
         'Resolve ownership against the captured Team before returning the batch. Give each changed boundary one nonoverlapping owned target, and put required runtime and public-interface suppliers before their consumers. A check of an existing boundary belongs in acceptance and does not require a file edit. For focused feedback, cover every requested outcome through a concrete assignment or a source-backed existing obligation. Use assignments for foreign-owned contracts and prerequisite implementation. Leave changes empty for assignment-only proposals. Each steward authors and receives approval for its own protected paths.',
     },
