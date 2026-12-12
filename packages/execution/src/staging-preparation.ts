@@ -161,7 +161,13 @@ async function verifyCompletedActivities(
     if (failure)
       throw stagingRepair(
         task,
-        JSON.stringify([revision, tree, scope, failure.id, checkFailureSignature(failure.log)]),
+        JSON.stringify([
+          revision,
+          tree,
+          scope,
+          failure.id,
+          checkFailureSignature(failure.log, task),
+        ]),
         [
           {
             ...scope,

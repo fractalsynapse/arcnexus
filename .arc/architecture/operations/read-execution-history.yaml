@@ -1,0 +1,5 @@
+id: read-execution-history
+purpose: Read observations from the admitted execution using the recorded sequence.
+kind: tool
+category: project-tool
+tool: history

@@ -4,14 +4,14 @@ import type { HostTask } from '../../execution/src/index.js';
 export function architectAssignment(
   task: HostTask,
   feedback: string | undefined,
-  findings: string,
+  findings: string | undefined,
   responseRepair?: string,
 ) {
   const root = task.capture.project.knowledgeRoot ?? '.arc';
   return {
     milestone: 'Architecture assessment',
     acceptance: [],
-    evidence: [findings],
+    evidence: findings ? [findings] : [],
     assignment: {
       feedback: feedback,
       responseRepair,

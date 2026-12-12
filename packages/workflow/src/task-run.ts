@@ -54,7 +54,6 @@ import {
   type TaskSession,
   type WorkflowServices,
 } from './services.js';
-
 /** Advance a task against its retained decisions and position. */
 export class TaskRun {
   readonly evidence: string[] = [];
@@ -327,7 +326,7 @@ export class TaskRun {
     return blocked ?? this.commitPlan(pending.question.plan);
   }
 
-  /** Preserve progress recorded before a supplier request or other interruption. */
+  /** Execute the captured sequence and reflect on the completed contribution. */
   private async executeMilestone(milestone: Milestone): Promise<TaskOutcome | undefined> {
     const initialAuthority = this.session.capture;
     if (this.input.guide)
@@ -353,6 +352,7 @@ export class TaskRun {
     }
     const repair = this.services.execution.completeAssignment?.(this.session, milestone);
     if (repair) return this.repair(repair);
+    await this.services.reflect?.(this.session, 'completed', this.signal, milestone.id);
     this.completed++;
     recordPosition(this.session, this.completed, this.activityPositions);
   }

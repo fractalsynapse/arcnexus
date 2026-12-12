@@ -1,4 +1,5 @@
 import { textDigest as digest } from '../../foundation/src/index.js';
+import { createHash } from 'node:crypto';
 import type { Context } from 'cordis';
 import { sqliteBackend } from './sqlite-store.js';
 import type { JournalBackend, JournalStore } from './journal-store.js';
@@ -24,6 +25,7 @@ import {
   type TimelineWindow,
 } from './journal-queries.js';
 import type { JournalEvent, RetainedRun } from './journal-types.js';
+import { retained, retire } from './journal-retention.js';
 export { RunMeasurements } from './measurements.js';
 export type { TimelineSlice, TimelineWindow } from './journal-queries.js';
 export type { JournalEvent, RetainedRun } from './journal-types.js';
@@ -39,6 +41,8 @@ export { readImportedTimeline } from './postgres/read-timeline.js';
 export { hasExecutionRevision } from './postgres/execution-records.js';
 export { executionDataPlugin } from './postgres/execution-data.js';
 export { projectHistoryDataPlugin } from './postgres/project-history.js';
+export { evidenceArtifactsMigration } from './postgres/artifacts.js';
+export { retainedEvidenceText } from './postgres/host-evidence.js';
 export { reconcileHosted } from './postgres/reconcile.js';
 export {
   documentationDiscoveryMigration,
@@ -66,6 +70,7 @@ export {
 export { WorkflowRequests, type WorkflowGate } from './postgres/workflow-requests.js';
 export { hostedProjectCoordination, type HostedProject } from './postgres/session-store.js';
 export { cutoverSqliteJournal } from './postgres/cutover.js';
+export { importHostedArtifacts } from './postgres/cutover-artifacts.js';
 export { timelineChanges, type TimelineChanges } from './timeline-feed.js';
 
 declare module 'cordis' {
@@ -99,6 +104,36 @@ export class Journal {
   /** Confirm the live writer before beginning protected Host effects. */
   assertWriter() {
     this.database.guard(this.run);
+  }
+
+  /** Retain the bytes of an artifact registered by this writer. */
+  retainArtifact(reference: string, bytes: Buffer) {
+    this.assertWriter();
+    const registered = this.database
+      .prepare("SELECT 1 FROM events WHERE run=? AND json_extract(content, '$.artifact')=?")
+      .get(this.run, reference);
+    if (!registered) throw new Error('Artifact has no recorded reference in the current attempt');
+    this.database.retainArtifact(
+      this.taskID,
+      reference,
+      createHash('sha256').update(bytes).digest('hex'),
+      bytes,
+    );
+  }
+
+  /** Read the authoritative bytes of a retained artifact. */
+  readArtifact(reference: string) {
+    return this.database.readArtifact(reference);
+  }
+
+  /** Check whether original bytes are available without replaying their contents. */
+  hasArtifact(reference: string) {
+    return this.database.hasArtifact(reference);
+  }
+
+  /** Bind a captured project-history read to the current database and project. */
+  get projectHistory() {
+    return this.database.projectHistory?.bind(this.database);
   }
 
   /** Use the staging fence shared by independent and project-exclusive hosted tasks. */
@@ -441,50 +476,6 @@ function claim(
   if (cycle) append(database, journal, { cycle: key });
   if (prior) append(database, journal, { recovering: prior.run });
   return journal;
-}
-
-/** Preserve honest terminal observations for a departed writer and its unfinished descendants. */
-function retire(database: JournalStore, run: number) {
-  const rows = database
-    .prepare(
-      `
-    WITH RECURSIVE descendants(id) AS (
-      SELECT ? UNION ALL SELECT runs.id FROM runs JOIN descendants ON runs.parent_id = descendants.id
-    ) SELECT runs.id FROM runs JOIN descendants USING(id) WHERE active = 1 ORDER BY runs.id DESC
-  `,
-    )
-    .all(run);
-  for (const { id } of rows) {
-    const outcome = { kind: 'cancelled', reason: 'Task writer exited', evidence: [] };
-    database
-      .prepare('INSERT INTO events (run, content, recorded_at) VALUES (?, ?, ?)')
-      .run(id!, JSON.stringify({ outcome }), new Date().toISOString());
-    database.prepare('UPDATE runs SET active = 0 WHERE id = ?').run(id!);
-  }
-}
-
-/** Restore ordered events from all attempts at the same logical task. */
-function retained(database: JournalStore, task: string): RetainedRun | undefined {
-  const attempt = database
-    .prepare(
-      `
-    SELECT runs.id FROM runs
-    WHERE task_id = ?
-    ORDER BY EXISTS (
-      SELECT 1 FROM events WHERE events.run = runs.id AND
-        (json_type(content, '$.publication') = 'object' OR json_extract(content, '$.verdict.kind') = 'accepted')
-    ) DESC, runs.id DESC LIMIT 1
-  `,
-    )
-    .get(task);
-  if (!attempt) return undefined;
-  const events = database
-    .prepare(
-      'SELECT content FROM events JOIN runs ON runs.id = events.run WHERE task_id = ? ORDER BY events.id',
-    )
-    .all(task)
-    .map(({ content }) => JSON.parse(String(content)));
-  return { run: Number(attempt.id), events };
 }
 
 function taskIdentity(goalID: string, scope?: string) {

@@ -114,8 +114,8 @@ function observeCheck<Activity extends string>(
 }
 
 /** Compare actual failure diagnostics while ignoring TAP numbering and transient process paths. */
-export function checkFailureSignature(log: string) {
-  const text = readFileSync(log, 'utf8');
+export function checkFailureSignature(log: string, task?: Pick<HostTask, 'journal'>) {
+  const text = task?.journal.readArtifact(log)?.toString('utf8') ?? readFileSync(log, 'utf8');
   const lines = text
     .split('\n')
     .filter((line) => /(?:^not ok \d+ - |error TS\d+:|^\s*(?:error:|Error:|FAIL\b))/.test(line));
@@ -335,7 +335,12 @@ export async function requireActivityVerification(
   const message = `Required operation ${failure.id} failed (${reason}). Read the check log for the complete findings: ${failure.log}`;
   if (onFailure === 'repair')
     throw new InvalidAgentResponse(message, {
-      identity: JSON.stringify([scope, failure.id, reason, checkFailureSignature(failure.log)]),
+      identity: JSON.stringify([
+        scope,
+        failure.id,
+        reason,
+        checkFailureSignature(failure.log, task),
+      ]),
     });
   throw new AgentActivityHold(message, [failure.log]);
 }

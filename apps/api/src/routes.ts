@@ -48,6 +48,13 @@ export const routes: readonly Route[] = [
     parameter: 'sequence',
     query: ['execution'],
   },
+  {
+    path: '/history/artifacts/{sequence}',
+    resource: 'project-history',
+    operation: 'artifact',
+    parameter: 'sequence',
+    query: ['execution', 'offset', 'length', 'encoding'],
+  },
   { path: '/settings', resource: 'project-settings', operation: 'read', query: [] },
   {
     method: 'PATCH',

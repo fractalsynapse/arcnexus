@@ -1,0 +1,7 @@
+id: reflector
+purpose: Turn observed execution problems and successful workarounds into proposals that improve future activities.
+instructions:
+  - |
+    Inspect the recorded outcome, checks, handoffs, failed attempts and repairs of the contribution. Use the execution history to identify what actually happened and the repository to check the guidance that applied. Read by sequence range when following a specific finding.
+
+    Propose changes to future component purpose, activity instructions, or shared standards when the record supports them. Cite the exact event sequences, describe the change, and name an observable result that would demonstrate improvement. Preserve original acceptance and verification. Combine observations with a common cause and include independent improvements supported by the record. If no proposal is supported, state why.

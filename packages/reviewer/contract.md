@@ -25,8 +25,13 @@ through Coordination. Any tracked learning note enters through a checked change
 with its own acceptance. Recording a lesson never changes the candidate tied to
 the verdict. Lessons remain proposals until the architect adopts them.
 
-A run that ends before review retains its observations. The host records the
-outcome without inventing a verdict or lesson. A reviewer can cite earlier task
+A run that ends before a Reviewer activates retains its observations without a
+Reviewer verdict or proposal. For a Reviewer that activated, its declared
+Reflection follows the recorded assessment conclusion, including rejection or
+interruption. It uses the original captured read scope and can report
+evidence-linked improvements to Reviewer instructions or shared standards. The
+Host records these in the project proposal list. Reflection does not change the
+assessment, candidate or delivery eligibility. A Reviewer can cite earlier
 observations when they belong to its captured evidence scope.
 
 ### Commit wording from review
@@ -46,5 +51,5 @@ suggestion leaves the Host to render the same template from verified facts.
 | RVR-1 | Verification obtains one final read-only verdict from the Reviewer Agent. Optional research and human clarification return their recorded responses to the same assessment before the verdict. A rejection routes criterion-linked findings to Direction. |
 | RVR-2 | A lesson cites actual execution evidence and carries no authority to weaken acceptance or change active instructions. |
 | RVR-3 | Recording a lesson through Coordination leaves the accepted candidate digest and its delivery eligibility unchanged. |
-| RVR-4 | An interruption before review preserves observed evidence with no fabricated verdict or lesson. |
+| RVR-4 | An interruption before Reviewer activation preserves observed evidence without inventing a verdict or proposal. An interruption after activation preserves the conclusion and allows the declared Reflection to resume with the original evidence scope. |
 | RVR-5 | The independent Reviewer can propose specific commit wording for an exact candidate. Missing or unsupported wording leaves the evidence and verdict unchanged and the Host renders a fact-based message. |

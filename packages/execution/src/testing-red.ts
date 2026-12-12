@@ -29,7 +29,9 @@ export function establishedTestingRed(
     if (!matchingCommand(event, current, scope.owner)) continue;
     if (testingBoundary(events.slice(0, at), scope.owner) !== boundary) continue;
     try {
-      if (checkFailureSignature(event.check!.log) === checkFailureSignature(current.log))
+      if (
+        checkFailureSignature(event.check!.log, task) === checkFailureSignature(current.log, task)
+      )
         return event.check!.log;
     } catch {
       // Missing immutable evidence cannot authorize a classification change.

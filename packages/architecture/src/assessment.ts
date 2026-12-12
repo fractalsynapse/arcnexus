@@ -134,7 +134,7 @@ export class ArchitectureAssessment {
   ): Promise<ArchitectureRecord | Exclude<ArchitectureDecision, { kind: 'approved' }>> {
     if (!this.task.worktree) this.task.planningWorkspace(this.signal);
     await requireActivityVerification(this.task, this.selection, this.signal, 'preflight');
-    const findings = architectureFindings(this.task);
+    const findings = initialFindings(this.task, this.selection);
     const seen = new Set<string>();
     let diagnostic: string | undefined;
     while (true) {
@@ -230,6 +230,13 @@ export class ArchitectureAssessment {
       evidence: [],
     };
   }
+}
+
+function initialFindings(task: HostTask, selection: { component: string; activity: string }) {
+  const activity = task.capture.components[selection.component]?.activities[selection.activity];
+  return task.journal.projectHistory && activity?.operations.includes('project-history')
+    ? undefined
+    : architectureFindings(task);
 }
 
 /** Validate meaningful no-change claims against exact captured source citations. */

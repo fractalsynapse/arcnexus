@@ -109,7 +109,7 @@ export class ProtectedChecks {
   private async check(landing: StagingLanding) {
     const { task, authority, signal } = this;
     const results = await verifyLandedChecks(task, authority, landing.commit, signal);
-    const { failed, unavailable } = classifyHostChecks(results);
+    const { failed, unavailable } = classifyHostChecks(task, results);
     if (failed.length) throw this.failure(landing, failed);
     if (unavailable.length)
       throw new Error(
@@ -141,7 +141,7 @@ export class ProtectedChecks {
           id,
           status: check.conclusion ?? check.state ?? 'failed',
           log,
-          signature: checkFailureSignature(log),
+          signature: checkFailureSignature(log, task),
         },
       ]);
     }
@@ -284,13 +284,20 @@ function matchesVerification(
   );
 }
 
-function classifyHostChecks(results: Awaited<ReturnType<typeof verifyLandedChecks>>) {
+function classifyHostChecks(
+  task: HostTask,
+  results: Awaited<ReturnType<typeof verifyLandedChecks>>,
+) {
   const failed: FailedStagingCheck[] = [];
   const unavailable = [];
   for (const check of results) {
     if (checkMatches(check)) continue;
     if (typeof check.status === 'number' && checkMatches(check, 'fail'))
-      failed.push({ ...check, status: check.status, signature: checkFailureSignature(check.log) });
+      failed.push({
+        ...check,
+        status: check.status,
+        signature: checkFailureSignature(check.log, task),
+      });
     else unavailable.push(check);
   }
   return { failed, unavailable };

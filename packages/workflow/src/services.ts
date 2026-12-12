@@ -132,6 +132,8 @@ export type TaskEvent =
     }
   | { activation: ActivityCheckpoint }
   | { reviewedHold: HoldContext }
+  | { reflectionOutcome: Extract<TaskOutcome, { kind: 'merged' | 'planned' | 'satisfied' }> }
+  | { reflectionRecorded: true }
   | { assessment: Extract<TaskOutcome, { kind: 'satisfied' | 'planned' }> };
 
 export interface TaskSession {
@@ -276,6 +278,12 @@ export interface RoundOutcome {
 }
 
 export interface WorkflowServices {
+  reflect?(
+    session: TaskSession,
+    outcome: string,
+    signal: AbortSignal,
+    milestone?: string,
+  ): Promise<void>;
   architecture?: {
     propose(
       session: TaskSession,

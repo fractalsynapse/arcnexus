@@ -38,9 +38,12 @@ task identity. Retain issue and checkpoint identities and the last committed
 activity position in the same journal.
 Transactional writes reject stale versions and are idempotent for identical content.
 Events are append-only observations. Git owns revisions, and reports are derived
-from retained records. The existing journal and external artifacts supply the
-canonical live timeline: ordered identities, timestamps, correlations and complete
-host/provider observations. Read-only subscribers can follow persisted events
+from retained records. The project database supplies the canonical live timeline,
+including ordered identities, timestamps, correlations, and complete host and
+provider observations. The database is the only authority for durable project
+records outside Git, including receipts, evidence bytes, and improvement
+proposals. Temporary project files and disposable copies of immutable evidence
+may support execution. Their absence does not affect retrieval or recovery. Read-only subscribers can follow persisted events
 without another store or competing writer for the same execution. Record approved model transitions and the version
 used by each activation; a restart reconciles an interrupted transition before work.
 Derive live and final elapsed-time, reported-token and attributable-cost summaries
@@ -49,12 +52,17 @@ unknown measurements and pricing provenance instead of inventing zero or billed 
 Planner and Architect consume the measured findings in subsequent assessments.
 
 The runtime persists structured agent-authored plan content. The committed plan is
-a deterministic render. The store and external application artifacts remain the
-durable evidence. Retain authored evidence, including failed or unavailable checks,
-and expose complete artifacts by identity, with optional caller-selected ranges. The first build applies
+a deterministic render. Retain authored evidence, including failed or unavailable
+checks, in the project database. Expose the project history, evidence catalog,
+improvement proposals, and complete artifacts through project-scoped Data SDK
+operations. Accept caller-selected ranges. Project history search shows current recorded
+outcomes and preserves earlier waits in their timelines. A verified cutover preserves
+original bytes and citations and does not depend on a previous worker mount. The first build applies
 no automatic per-goal cache threshold. Record one terminal outcome and retain the
 last committed position for restart inspection. Observe an uncertain upstream effect
-before attempting it again.
+before attempting it again. Record pending and completed Reflection for each
+reflected contribution. Resuming the same Reflection preserves its evidence
+position and avoids duplicate proposals.
 
 Persist refinement identity, requested round count, phase, approved proposal and
 per-goal cursor in the same store. Phase and goal task identities remain distinct;
@@ -80,7 +88,7 @@ records the validated runtime identity and preserves original task evidence.
 | CO-8 | No stored record duplicates a Git fact: changing the branch head does not stale any stored revision field, because none exists beyond ids and digests. |
 | CO-9 | A foreground human answer is evidence against the open gate. Continue from the recorded position without replaying an uncertain operation. |
 | CO-10 | A request that names existing accepted work links to it and preserves owner and acceptance; it creates no duplicate milestone. |
-| CO-11 | Evidence reads honor caller-selected offsets and ranges. Complete artifacts remain readable without application-imposed file-size or response-chunk caps. |
+| CO-11 | A fresh worker discovers and reads complete project evidence through scoped Data operations without a previous worker mount. Evidence reads accept caller-selected offsets and ranges without application-imposed file-size or response-chunk caps. |
 | CO-12 | Measures are recorded per milestone; a milestone closed without measures is a validation finding, not a silent zero. |
 | CO-13 | `planRender` is deterministic: the same store state produces byte-identical plan output, so plan changes review as diffs. |
 | CO-15 | Reopening the store after an abrupt process exit yields the last committed position. Resume reconciles uncertain provider effects before replaying an activity, without operator repair. |

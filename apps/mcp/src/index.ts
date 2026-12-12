@@ -25,6 +25,12 @@ const tools: Record<string, { resource: string; operation: string; description: 
     operation: 'observation',
     description: 'Read a complete journal observation by execution and sequence.',
   },
+  read_project_artifact: {
+    resource: 'project-history',
+    operation: 'artifact',
+    description:
+      'Read stored evidence bytes by execution and sequence, with an optional byte range.',
+  },
   submit_workflow: {
     resource: 'workflow-requests',
     operation: 'create',

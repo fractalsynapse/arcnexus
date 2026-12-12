@@ -28,7 +28,7 @@ export async function verify(
   const verification = verificationIdentity(session, plan, candidate, checks);
   task.note({ verification: { identity: verification, checks } });
   signal.throwIfAborted();
-  const failure = requiredCheckFailure(verification, checks);
+  const failure = requiredCheckFailure(task, verification, checks);
   return failure ?? assess(agent, session, plan, { ...candidate, verification }, checks, signal);
 }
 
@@ -56,6 +56,7 @@ async function runChecks(task: HostTask, signal: AbortSignal) {
 
 /** Route actual command failures separately from missing or invalid evidence. */
 function requiredCheckFailure(
+  task: HostTask,
   { tree, base, capture }: VerificationIdentity,
   checks: readonly VerifiedCheck[],
 ): VerificationResult | undefined {
@@ -77,13 +78,18 @@ function requiredCheckFailure(
     reason: failed.map(({ id, status }) => `Required check ${id} exited ${status}`).join('\n'),
     evidence,
     checks: failed,
-    identity: textDigest(JSON.stringify([tree, base, capture, failed.map(failureInputs)])),
+    identity: textDigest(
+      JSON.stringify([tree, base, capture, failed.map((check) => failureInputs(task, check))]),
+    ),
   };
 }
 
 /** Identify a repeated failure without transient log paths, timing or new repair milestones. */
-function failureInputs({ id, command, args, status, selection, log }: VerifiedCheck) {
-  return { id, command, args, status, selection, diagnostic: checkFailureSignature(log) };
+function failureInputs(
+  task: HostTask,
+  { id, command, args, status, selection, log }: VerifiedCheck,
+) {
+  return { id, command, args, status, selection, diagnostic: checkFailureSignature(log, task) };
 }
 
 /** A prerequisite failure or invalid scope provides no required command evidence. */

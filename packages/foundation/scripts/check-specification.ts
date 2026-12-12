@@ -87,7 +87,7 @@ class SpecificationCheck {
 
   /** Validate activities against the same tracked catalog used for ownership. */
   private checkActivities(components: ReadonlyMap<string, Component>): void {
-    const roles = this.catalog('roles');
+    const roles = this.catalog<Capture['roles'][string]>('roles');
     const profiles = this.catalog<Profile>('execution-profiles');
     const operations = this.catalog<Capture['operations'][string]>('operations');
     const standards = this.catalog('standards');
@@ -95,7 +95,7 @@ class SpecificationCheck {
       components: Object.fromEntries(components),
       operations: Object.fromEntries(operations),
     };
-    for (const { id, activities } of components.values()) {
+    for (const { id, activities, activityFlow } of components.values()) {
       assert(Object.keys(activities).length, `${id} declares no activities`);
       for (const [name, activity] of Object.entries(activities)) {
         const scope = `${id}/${name}`;
@@ -103,7 +103,10 @@ class SpecificationCheck {
         assert(roles.has(activity.role), `${scope}: unknown role ${activity.role}`);
         if (activity.executor === 'host') assert.equal(activity.profile, undefined, scope);
         else assert(profile, `${scope}: unknown profile ${activity.profile}`);
-        this.checkActivityReferences(scope, activity, operations, standards);
+        const sharedInstructions =
+          activityFlow?.reflection === name &&
+          Boolean(roles.get(activity.role)?.instructions?.length);
+        this.checkActivityReferences(scope, activity, operations, standards, sharedInstructions);
         this.checkOperationConfiguration(catalog, id, name, activity, profile);
       }
     }
@@ -146,8 +149,9 @@ class SpecificationCheck {
     activity: Activity,
     operations: ReadonlyMap<string, unknown>,
     standards: ReadonlyMap<string, unknown>,
+    sharedInstructions: boolean,
   ): void {
-    assert(activity.instructions?.length, `${scope}: missing instructions`);
+    assert(activity.instructions?.length || sharedInstructions, `${scope}: missing instructions`);
     assert(
       Array.isArray(activity.operations) &&
         activity.operations.every((binding) => operations.has(operationID(binding))),

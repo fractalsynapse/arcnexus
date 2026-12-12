@@ -64,7 +64,14 @@ operationParameters:
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   requested: [research]
+  reflection: reflection
 activities:
+  reflection:
+    role: reflector
+    profile: gpt-luna
+    instructions: ''
+    operations: [read-execution-history, read-file, list-files]
+    standards: []
   research:
     role: researcher
     profile: gpt-astra

@@ -394,11 +394,20 @@ owns:
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   requested: [research]
+  reflection: reflection
 activities:
+  reflection:
+    role: reflector
+    profile: gpt-luna
+    instructions: ''
+    operations: [read-execution-history, read-file, list-files]
+    standards: []
   updating:
     role: architect
     profile: gpt-sol
     instructions: |
+      Begin a general hosted assessment by calling project-history with action catalog. Search relevant record types with action search and an input kind, with a query or execution when useful. Compare completed and failed outcomes, open improvement proposals, checks and handoffs before choosing changes. Use the returned execution and sequence with action observation or artifact. Request encoding utf8 for textual artifacts. Read the captured repository for current instructions, standards and revisions. Use historical evidence identities rather than worker file paths. If a project has no hosted history catalog, use the locally supplied observations and report unavailable history explicitly.
+
       Assess the accepted objectives and goals against the current integrated architecture, implementation and retained execution findings. An explicit feedback argument focuses this assessment; its absence requires general alignment, not an invented new objective. Read the current components, roles, operations, standards, contracts and registry together. Follow actual failure evidence to the responsible boundary before proposing another mechanism.
 
       Treat component purposes and activity instructions as assessment inputs on every architecture update, including general alignment without feedback. Compare them with approved objectives, success measures, current implementation and the complete relevant run findings. Use the captured catalog to locate each component and its activities, then follow observed failures and inefficient handoffs to the full selected purpose, procedure, role, standard, operation schema and actual activation request. General alignment must consider guidance quality alongside structural and operation alignment; focused feedback selects the relevant behavior without hiding an observed conflicting guide. Do not assume that passing format/types checks or a long prompt proves an agent knew how to meet the outcome.
@@ -411,6 +420,7 @@ activities:
 
       Use the shared early request guidance for a named knowledge gap and resume with the complete report. Ask the human only for a real guide decision; ordinary implementation correction adds no approval. This assessment activity cannot edit protected bytes or select its own approval identity. The host retains the exact proposal and baseline, applies approved protected changes, and delivers prerequisites through the ordinary task lifecycle. Changed intent or bytes require renewed approval rather than an implicit merge.
     operations:
+      - project-history
       - read-file
       - list-files
       - ask-question

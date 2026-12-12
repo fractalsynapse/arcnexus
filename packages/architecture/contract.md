@@ -15,7 +15,10 @@ than every full component purpose. Include the acting purpose and selected activ
 in full, with source provenance. Model settings belong in invocation options. Name withheld
 inputs, reference applicable contracts by identity and path, and return requested
 definitions whole from the capture. Activity standards are shared references and
-filtered to the activity. The reviewer receives the complete evidence bundle under
+filtered to the activity. A general Architect activation receives the repository
+revision and the captured instructions and operation catalog for discovery.
+Historical receipts, artifacts and proposal lists are retrieved through authorized
+Data operations on demand. Explicit human feedback may focus an update. The reviewer receives the complete evidence bundle under
 the verification contract.
 
 Codex discovers project directives and skills from its activation environment.
@@ -40,7 +43,21 @@ purpose describing the decision it can inform and the evidence it returns.
 Resolve available requested activities and their invocation from the requester
 scope and captured operation bindings. Reject unknown IDs, repeated entries,
 membership in both lists and unavailable bindings. Activities outside both
-lists require an explicit project actor binding. Form and host validation share
+lists require an explicit project actor binding or the component’s declared
+Reflection binding. Each activated component declares a Reflection activity with an
+explicit role, profile and operation set. Its role instructions and the applicable
+standards define how to turn observed execution friction into proposals for
+component guidance and shared standards. After a component contribution reaches a
+recorded conclusion, the Host runs its Reflection as the final activity. For a
+special actor such as Planner, Architect, Director or Reviewer, the same rule
+applies after that actor finishes its own work. Reflection receives the canonical
+recorded evidence scope for the completed contribution, including its failures and
+recoveries. It returns evidence-linked proposals or a reason why none is supported.
+Reflection cannot change files, current instructions, assignments, verdicts or
+approvals. The Host records proposals in the project database for later Architect
+assessment. Ordinary waits preserve position and do not start Reflection. An
+interrupted pending Reflection remains recoverable on the same contribution.
+Form and host validation share
 the same model. Keep older captured definitions readable by revision; new live
 definitions and edits require string-valued instructions.
 The project selects director and verifier by their component and explicit activity.
@@ -201,4 +218,4 @@ select provider credentials or grant itself network or release authority.
 | ARC-28 | The initial Architect gate covers its own guide changes and assignment intent. Each steward receives a separate exact protected-batch gate during its assignment. Foreign or forged owner evidence, registry disagreement, an unowned path or a collision blocks the affected gate. |
 | ARC-29 | Host application validates the owning steward evidence, that batch’s human approval and its preimages against the current checkpoint. A different owner’s approval or stale draft grants no write. Matching records permit only the exact approved files and derived registry delta for that stage. |
 | ARC-30 | Staging and production operation references resolve offline through a common validator. An invalid reference names its catalog field, and a candidate-side edit cannot change the policy used for its own verification. |
-| ARC-31 | The catalog and Architect File agree on ordered assignment and requested activity membership. Unknown IDs, duplicate membership and missing bindings are rejected. Components declare different activity IDs, orders and requested activities using the same schema. |
+| ARC-31 | The catalog and Architect File agree on ordered assignment, requested activity membership, and the terminal Reflection binding. Unknown IDs, duplicate membership and missing bindings are rejected. Components declare different activity IDs, orders and requested activities using the same schema. |

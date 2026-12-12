@@ -2,7 +2,7 @@ import type { Context } from 'cordis';
 import type { Client } from 'pg';
 import { z } from 'zod';
 import { dataOperation, type DataScope } from '../../../data/src/index.js';
-import { readHostEvidence, type EvidenceRoots } from './host-evidence.js';
+import { retainedEvidenceText, type EvidenceRoots } from './host-evidence.js';
 import { executionContextSchema, readExecutionContext } from './execution-context.js';
 import { executionPhase } from '../execution-resources.js';
 import { executionJournal } from './retired-discovery.js';
@@ -41,7 +41,7 @@ export async function readOperationEvidence(
   remote: string,
   execution: string,
   sequence: string,
-  roots: EvidenceRoots,
+  roots?: EvidenceRoots,
 ) {
   const { rows } = await database.query<{ source: string }>(references, [
     remote,
@@ -50,14 +50,16 @@ export async function readOperationEvidence(
   ]);
   if (!rows.length) throw new Error('Operation evidence is not retained in this execution');
   return {
-    entries: await readHostEvidence(
-      roots,
-      rows.map(({ source }) => source),
+    entries: await Promise.all(
+      rows.map(
+        async ({ source }) =>
+          JSON.parse(await retainedEvidenceText(database, remote, source, roots)) as unknown,
+      ),
     ),
   };
 }
 
-type Resolve = (scope: DataScope) => Promise<{ remote: string; roots: EvidenceRoots } | undefined>;
+type Resolve = (scope: DataScope) => Promise<{ remote: string; roots?: EvidenceRoots } | undefined>;
 
 export function operationEvidenceDataPlugin(database: Client, resolve: Resolve) {
   return {
@@ -73,7 +75,7 @@ export function operationEvidenceDataPlugin(database: Client, resolve: Resolve) 
 function evidenceOperations(database: Client, resolve: Resolve) {
   const projectFor = async (scope: DataScope) => {
     const project = await resolve(scope);
-    if (!project) throw new Error('This project has no mounted Host evidence');
+    if (!project) throw new Error('This project has no retained evidence binding');
     return project;
   };
   return {

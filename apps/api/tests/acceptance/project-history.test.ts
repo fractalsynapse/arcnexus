@@ -4,6 +4,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { randomUUID } from 'node:crypto';
 import test, { type TestContext } from 'node:test';
 import type { Client as Postgres } from 'pg';
+import { hostedProjectCoordination, Journal } from '../../../../packages/coordination/src/index.js';
 import { operatorMcpHttp, operatorMcpPlugin } from '../../../mcp/src/index.js';
 import { apiPlugin, serveApi } from '../../src/index.js';
 import { append, hostedDatabase, hostedFixture } from '../fixtures/hosted-platform.js';
@@ -23,8 +24,40 @@ test(
     await verifyOutcomeSearch(get, completed);
     await verifyExactRead(get, completed, failed);
     await verifyReceiptSearch(get, client, receipt);
+    await verifyStoredArtifact(get, repository);
   },
 );
+
+async function verifyStoredArtifact(get: Read, repository: string) {
+  const coordination = hostedProjectCoordination({
+    project: repository,
+    worker: 'fixture-evidence-writer',
+    connectionString: hostedDatabase!,
+  });
+  const writer = coordination.admit(repository, 'Retain the complete check log');
+  assert.ok(writer instanceof Journal);
+  const reference = '/worker-no-longer-present/fixture-check.log';
+  const registration = writer.record({ artifact: reference });
+  await captureArtifact(writer, reference);
+  const read = await get('/artifacts/' + registration.sequence + '?execution=' + writer.taskID);
+  assert.equal(read.status, 200);
+  const data = await read.json();
+  assert.equal(Buffer.from(data.base64, 'base64').toString(), 'postgres checkpoint proof');
+  const found = await get('/search?kind=artifact&query=checkpoint');
+  assert.equal(found.status, 200);
+  assert.equal((await found.json()).entries[0]?.sequence, registration.sequence);
+}
+
+async function captureArtifact(writer: Journal, reference: string) {
+  try {
+    writer.retainArtifact(reference, Buffer.from('postgres checkpoint proof'));
+    const catalog = (await writer.projectHistory?.('catalog', {})) as { types: { kind: string }[] };
+    assert.ok(catalog.types.some(({ kind }) => kind === 'artifact'));
+    writer.finish({ kind: 'satisfied' });
+  } finally {
+    writer.close();
+  }
+}
 
 async function historyGateway(t: TestContext) {
   const { token, platform, repository, database } = await hostedFixture(t);

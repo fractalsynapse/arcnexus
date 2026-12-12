@@ -54,6 +54,7 @@ export const componentOwnership = definition.extend({ owns: lines });
 export const componentActivityFlow = z.strictObject({
   sequence: z.array(id),
   requested: z.array(id),
+  reflection: id.optional(),
 });
 
 export type ComponentActivityFlow = z.output<typeof componentActivityFlow>;
@@ -119,6 +120,14 @@ const currentComponent = component
         seen.add(name);
       }
     }
+    const reflection = activityFlow.reflection;
+    if (reflection && (!Object.hasOwn(activities, reflection) || seen.has(reflection)))
+      context.addIssue({
+        code: 'custom',
+        path: ['activityFlow', 'reflection'],
+        message:
+          'Reflection needs its own declared activity outside the assignment and request sequences',
+      });
   });
 
 export const definitionSchemas = {

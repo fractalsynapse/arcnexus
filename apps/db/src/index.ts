@@ -30,6 +30,8 @@ import {
   documentationDiscoveryMigration,
   retireDocumentationDiscoveryMigration,
   journalNotificationMigration,
+  evidenceArtifactsMigration,
+  importHostedArtifacts,
 } from '../../../packages/coordination/src/index.js';
 import { migrate, verifyMigrations } from './migrations.js';
 
@@ -58,6 +60,7 @@ const modelMigrations = [
   landedStagingMigration,
   runtimeAdoptionMigration,
   nativeMergeReceiptMigration,
+  evidenceArtifactsMigration,
 ];
 
 /** Refuse runtime schema mismatches before admitting requests. */
@@ -70,6 +73,7 @@ declare module 'cordis' {
     databaseSetup: {
       migrate(): Promise<void>;
       cutover(storage: string, remote: string): ReturnType<typeof cutoverSqliteJournal>;
+      importEvidence(storage: string, remote: string): ReturnType<typeof importHostedArtifacts>;
       rehearseImport(storage: string, remote: string): ReturnType<typeof importSqliteJournal>;
       adoptPlanRuntime(
         remote: string,
@@ -88,6 +92,7 @@ export function databaseSetupPlugin(database: Client) {
         migrate: () => migrate(database, modelMigrations),
         cutover: (storage: string, remote: string) =>
           cutoverSqliteJournal(database, storage, remote),
+        importEvidence: (storage, remote) => importHostedArtifacts(database, storage, remote),
         rehearseImport: (storage: string, remote: string) =>
           importSqliteJournal(database, storage, remote),
         adoptPlanRuntime: (remote, staging, approved) =>
