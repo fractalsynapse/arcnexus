@@ -38,6 +38,7 @@ export { importSqliteJournal } from './postgres/import.js';
 export { readImportedTimeline } from './postgres/read-timeline.js';
 export { hasExecutionRevision } from './postgres/execution-records.js';
 export { executionDataPlugin } from './postgres/execution-data.js';
+export { projectHistoryDataPlugin } from './postgres/project-history.js';
 export { reconcileHosted } from './postgres/reconcile.js';
 export {
   documentationDiscoveryMigration,

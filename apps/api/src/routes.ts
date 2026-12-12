@@ -34,6 +34,20 @@ const executionReads = [
 ];
 
 export const routes: readonly Route[] = [
+  { path: '/history', resource: 'project-history', operation: 'catalog', query: [] },
+  {
+    path: '/history/search',
+    resource: 'project-history',
+    operation: 'search',
+    query: ['kind', 'query', 'execution', 'after', 'through'],
+  },
+  {
+    path: '/history/observations/{sequence}',
+    resource: 'project-history',
+    operation: 'observation',
+    parameter: 'sequence',
+    query: ['execution'],
+  },
   { path: '/settings', resource: 'project-settings', operation: 'read', query: [] },
   {
     method: 'PATCH',

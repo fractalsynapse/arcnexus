@@ -19,6 +19,7 @@ import {
   hasExecutionRevision,
   importedCoordinationDataPlugin,
   executionDataPlugin,
+  projectHistoryDataPlugin,
   operationEvidenceDataPlugin,
   postgresTimelineChanges,
   type TimelineChanges,
@@ -107,9 +108,15 @@ async function authorized(
   const platformResource = resource === 'projects' || resource === uiPreferencesResource;
   if (scope.project === 'platform' || platformResource)
     return scope.project === 'platform' && platformResource;
-  if (resource !== 'workflow-requests' && resource !== 'operation-evidence') return true;
+  if (
+    resource !== 'workflow-requests' &&
+    resource !== 'operation-evidence' &&
+    resource !== 'project-history'
+  )
+    return true;
   const resolved = await project(scope);
   if (!resolved) return false;
+  if (resource === 'project-history') return true;
   if (resource === 'workflow-requests') {
     if (!configuration.hosted(resolved.remote)) return false;
     if (operation !== 'create') return true;
@@ -128,6 +135,7 @@ async function projectResources(
   const journal = async (scope: DataScope) => (await project(scope))?.remote;
   await mountProjectReads(context, database, configuration, project);
   await context.use(importedCoordinationDataPlugin(live?.replay ?? database, journal));
+  await context.use(projectHistoryDataPlugin(database, journal));
   await context.use(
     executionDataPlugin(database, journal, executionFileReaders(configuration, journal)),
   );
