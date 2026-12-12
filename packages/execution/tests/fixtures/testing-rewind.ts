@@ -58,6 +58,7 @@ export class TestingRewindFixture {
     private readonly t: TestContext,
     completed = true,
     redStatus = 37,
+    evidence: { red?: string | null; green?: string | null } = {},
   ) {
     this.task = new StewardFixture(t, this.root).task;
     this.configureAuthority();
@@ -68,8 +69,8 @@ export class TestingRewindFixture {
         milestones: [rewindMilestone],
       },
     });
-    this.red = this.observation('testing', 'fail', redStatus).log;
-    if (completed) this.completeImplementation();
+    this.red = this.observation('testing', 'fail', redStatus, evidence.red).log;
+    if (completed) this.completeImplementation(evidence.green);
     this.mockCheck();
     t.after(() => this.close());
   }
@@ -102,12 +103,12 @@ export class TestingRewindFixture {
   }
 
   /** Record genuine controlled red before completed Testing and Implementation, then a documentation rewind. */
-  private completeImplementation() {
+  private completeImplementation(green?: string | null) {
     for (const [index, step] of ['testing', 'implementation'].entries()) {
       const log =
         step === 'testing'
           ? this.red
-          : (this.green = this.observation('implementation', 'pass', 0).log);
+          : (this.green = this.observation('implementation', 'pass', 0, green).log);
       this.task.record({
         activation: {
           milestone: 'original',
@@ -188,11 +189,16 @@ export class TestingRewindFixture {
   }
 
   /** Preserve each controlled result separately, including the erroneous request's actual passing result. */
-  observation(activity: 'testing' | 'implementation', expected: 'pass' | 'fail', status: number) {
-    const log = this.task.store(
-      'fixture-check.log',
-      status ? 'not ok 1 - original regression' : 'passed',
-    );
+  observation(
+    activity: 'testing' | 'implementation',
+    expected: 'pass' | 'fail',
+    status: number,
+    contents: string | null = status ? 'not ok 1 - original regression' : 'passed',
+  ) {
+    const log =
+      contents === null
+        ? this.task.artifact('fixture-check.log')
+        : this.task.store('fixture-check.log', contents);
     const check = {
       id: 'owner-tests',
       command: 'fixture',

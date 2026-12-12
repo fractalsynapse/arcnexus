@@ -41,15 +41,28 @@ class NativeStore extends DatabaseSync implements JournalStore {
 
   /** Resolve the original bytes independently of their scratch file. */
   readArtifact(reference: string) {
-    const contents = this.prepare('SELECT contents FROM artifacts WHERE reference=?').get(
-      reference,
+    const contents = this.readEvidence((database) =>
+      database.prepare('SELECT contents FROM artifacts WHERE reference=?').get(reference),
     );
     if (contents?.contents instanceof Uint8Array) return Buffer.from(contents.contents);
   }
 
   /** Find committed content without loading the BLOB. */
   hasArtifact(reference: string) {
-    return Boolean(this.prepare('SELECT 1 FROM artifacts WHERE reference=?').get(reference));
+    return this.readEvidence((database) =>
+      Boolean(database.prepare('SELECT 1 FROM artifacts WHERE reference=?').get(reference)),
+    );
+  }
+
+  /** Open a read-only connection when the admitted writer has already closed. */
+  private readEvidence<T>(read: (database: DatabaseSync) => T): T {
+    if (this.isOpen) return read(this);
+    const reader = new DatabaseSync(this.key, { readOnly: true });
+    try {
+      return read(reader);
+    } finally {
+      reader.close();
+    }
   }
 }
 
