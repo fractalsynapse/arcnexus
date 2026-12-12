@@ -6,6 +6,7 @@ import { definitionSchemas } from './catalog-schema.js';
 import { buildCodexRequest } from './request.js';
 import { operationID, resolveOperation } from './operation.js';
 import { requestedActivity } from './research.js';
+import { isReadOnlyOperation } from './tools.js';
 
 /** Validate the resolved architecture using the same Team, bindings and request builder as activation. */
 export function validateCapture(capture: Capture) {
@@ -45,8 +46,9 @@ export function validateActivityFlows(capture: Capture) {
   for (const component of Object.values(capture.components)) {
     const result = definitionSchemas.components.safeParse(component);
     assert(result.success, `${component.id}: ${result.error?.message}`);
-    const { sequence, requested } = result.data.activityFlow;
+    const { sequence, requested, reflection } = result.data.activityFlow;
     const assigned = new Set([...sequence, ...requested]);
+    if (reflection) assigned.add(validateReflection(capture, component.id, reflection, bound));
     for (const activity of Object.keys(component.activities)) {
       const scope = `${component.id}/${activity}`;
       assert(
@@ -60,6 +62,25 @@ export function validateActivityFlows(capture: Capture) {
         `${component.id}/${activity}: unavailable requested read-only activity`,
       );
   }
+}
+
+function validateReflection(
+  capture: Capture,
+  component: string,
+  activity: string,
+  bound: Set<string>,
+) {
+  const scope = validateBinding(capture, { component, activity });
+  assert(!bound.has(scope), scope + ': Reflection must be separate');
+  const ids = capture.components[component]!.activities[activity]!.operations;
+  for (const id of ids.map(operationID)) {
+    const operation = resolveOperation(capture, id, component, activity);
+    assert(
+      isReadOnlyOperation(operation) && !operation.command,
+      scope + ': Reflection requires data reads',
+    );
+  }
+  return activity;
 }
 
 /** Require a project actor to resolve to its explicit executable class. */

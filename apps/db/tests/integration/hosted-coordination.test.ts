@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -296,7 +296,7 @@ function finishNestedJournal(
 }
 
 test(
-  'raw tool inputs and outputs require the exact retained event and mounted storage',
+  'raw tool inputs and outputs require the exact retained event after cutover',
   { skip: !url },
   async (t) => {
     const { directory, database, project, sqlite, setup } = await fixture(t);
@@ -307,12 +307,9 @@ test(
     writer.finish({ kind: 'satisfied' });
     writer.close();
     await setup.cutover(directory, project);
-    assert.deepEqual(
-      await readOperationEvidence(database, project, writer.taskID, call.sequence, directory),
-      {
-        entries: [{ input: { path: 'readme.md' } }, { output: 'Complete contents' }],
-      },
-    );
+    assert.deepEqual(await readOperationEvidence(database, project, writer.taskID, call.sequence), {
+      entries: [{ input: { path: 'readme.md' } }, { output: 'Complete contents' }],
+    });
     await verifyEvidenceScope(database, project, writer.taskID, call.sequence, directory);
   },
 );
@@ -350,6 +347,36 @@ test(
   },
 );
 
+test(
+  'backfill makes hosted legacy evidence readable after the scratch copy is removed',
+  { skip: !url },
+  async (t) => {
+    const { directory, database, project, sqlite, setup } = await fixture(t);
+    const native = sqlite.admit(project, 'Native');
+    assert.ok(native instanceof Journal);
+    native.finish({ kind: 'satisfied' });
+    native.close();
+    await setup.cutover(directory, project);
+
+    const writer = coordinated(project, 'legacy-evidence-worker').admit(project, 'Legacy evidence');
+    assert.ok(writer instanceof Journal);
+    const saved = recordOperation(writer, directory, 'result', {
+      output: 'Original retained result',
+    });
+    writer.finish({ kind: 'satisfied' });
+    writer.close();
+    assert.deepEqual(await setup.importEvidence(directory, project), { imported: 1, missing: [] });
+    unlinkSync(join(directory, 'result.json'));
+    assert.deepEqual(
+      await readOperationEvidence(database, project, writer.taskID, saved.sequence),
+      {
+        entries: [{ output: 'Original retained result' }],
+      },
+    );
+    assert.deepEqual(await setup.importEvidence(directory, project), { imported: 0, missing: [] });
+  },
+);
+
 function evidenceDirectories(directory: string) {
   const paths = [join(directory, 'archive'), join(directory, 'host')] as const;
   for (const path of paths) mkdirSync(path);
@@ -382,8 +409,5 @@ async function verifyEvidenceScope(
   await assert.rejects(
     readOperationEvidence(database, 'wrong-project', task, sequence, directory),
     /not retained/,
-  );
-  await assert.rejects(
-    readOperationEvidence(database, project, task, sequence, join(directory, 'missing')),
   );
 }

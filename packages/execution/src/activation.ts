@@ -145,9 +145,7 @@ function completedRoundContext(task: HostTask, assignment: unknown) {
       : assignment === undefined
         ? {}
         : { instructions: assignment };
-  const timelines = [task.parent?.timeline, task.timeline].filter(
-    (path): path is string => path !== undefined && task.journal.artifactRecorded(path),
-  );
+  const timelines = [task.parent?.timeline, task.timeline].filter((path) => path !== undefined);
   return {
     assignment: rounds.length ? { ...instructions, completedRounds: rounds } : assignment,
     evidence: [...rounds.map(({ report }) => report), ...timelines],

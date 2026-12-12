@@ -76,6 +76,8 @@ export class NativeObservation {
 
   /** Preserve actual duration and failure without turning an interrupted invocation into success. */
   private finish(failure?: unknown) {
+    this.task.retainArtifact(this.activation);
+    this.task.retainArtifact(this.stderr);
     this.task.note({
       nativeFinished: {
         activation: this.activation,

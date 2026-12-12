@@ -190,7 +190,7 @@ function stewardCheckOutcome(
   return {
     kind: 'repair' as const,
     activity,
-    input: `${stewardInput(task.observations())}:${checkFailureSignature(log)}`,
+    input: `${stewardInput(task.observations())}:${checkFailureSignature(log, task)}`,
     reason,
     failedCheck: failed,
     evidence,

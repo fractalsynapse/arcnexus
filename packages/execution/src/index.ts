@@ -1,12 +1,5 @@
 import { publishTaskProgress } from './task-records.js';
-import {
-  appendFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import type { Agent, ActivationInput } from '../../agent/src/index.js';
@@ -35,6 +28,7 @@ import {
   type ReviewOptions,
 } from './clarifications.js';
 import { readToolFile } from './tool-files.js';
+import { HostArtifacts } from './host-artifacts.js';
 import { approvedGuide, recoverArchitectureWrites } from './architecture-edits.js';
 import { boundContributor, prepareContributor } from './contributor-import.js';
 
@@ -53,6 +47,7 @@ export {
   type CheckpointCheckRequest,
 } from './checkpoint-checks.js';
 export { retainedEvidence } from './context-evidence.js';
+export { reflect } from './reflection.js';
 /** Carry the admitted authority and one worktree through the workflow. */
 export class HostTask implements TaskSession {
   ask?: TaskSession['ask'];
@@ -62,7 +57,7 @@ export class HostTask implements TaskSession {
   branch?: string;
   issue?: string;
   timeline?: string;
-  private sequence = 0;
+  readonly #artifacts: HostArtifacts;
   private listener?: (event: JournalEvent) => void;
 
   /** Bind the session to a captured project and its already claimed journal. */
@@ -74,12 +69,15 @@ export class HostTask implements TaskSession {
     readonly inbox?: { owner: string; question: string },
   ) {
     this.capture = config.capture;
+    this.#artifacts = new HostArtifacts(this, this.evidenceDirectory());
     const prefix = this.evidenceDirectory() + '/';
     const closeEvidence = this.observations<{ outcome?: TaskOutcome; artifact?: string }>().flatMap(
       ({ artifact, outcome }) => [...(outcome?.evidence ?? []), ...(artifact ? [artifact] : [])],
     );
     this.evidence.push(
-      ...new Set(closeEvidence.filter((path) => path.startsWith(prefix) && existsSync(path))),
+      ...new Set(
+        closeEvidence.filter((path) => path.startsWith(prefix) && this.evidenceAvailable(path)),
+      ),
     );
   }
 
@@ -101,23 +99,15 @@ export class HostTask implements TaskSession {
 
   /** Record a delivery intent or provider observation through the task journal. */
   note(event: TaskEvent | Record<string, unknown>, detail?: unknown) {
+    this.#artifacts.retainCheck(event);
     const recorded = this.journal.record(event);
     this.listener?.(detail === undefined ? recorded : { ...recorded, detail });
   }
 
   /** Subscribe the foreground observer to committed task observations. */
   listen(observer: (event: JournalEvent) => void) {
-    if (!this.timeline) {
-      this.timeline = this.artifact('run-timeline.jsonl');
-      const records = this.journal.timeline().map((event) => JSON.stringify(event) + '\n');
-      writeFileSync(this.timeline, records.join(''), { mode: 0o600, flag: 'wx' });
-    }
-    const timeline = this.timeline;
-    this.listener = (event) => {
-      const { detail: _detail, ...recorded } = event;
-      appendFileSync(timeline, JSON.stringify(recorded) + '\n');
-      observer(event);
-    };
+    this.timeline = 'journal:' + this.taskID;
+    this.listener = observer;
   }
 
   /** Read complete project source or a registered immutable artifact from the requested offset. */
@@ -183,7 +173,7 @@ export class HostTask implements TaskSession {
       gate.answer === undefined ||
       !gate.evidence ||
       !this.evidence.includes(gate.evidence) ||
-      !existsSync(gate.evidence)
+      !this.evidenceAvailable(gate.evidence)
     )
       return;
     return { scope, question, answer: gate.answer, evidence: gate.evidence };
@@ -191,11 +181,19 @@ export class HostTask implements TaskSession {
 
   /** Retain the terminal outcome and verified native evidence. */
   finish(outcome: TaskOutcome) {
+    this.#artifacts.finish();
+    if (this.journal.projectHistory && ['merged', 'satisfied', 'planned'].includes(outcome.kind))
+      this.#artifacts.discardScratch();
     const event = this.journal.finish({
       ...outcome,
       evidence: [...new Set([...outcome.evidence, ...this.evidence])],
     });
     this.listener?.(event);
+  }
+
+  /** Resolve retained evidence without assuming that its worker cache survives. */
+  private evidenceAvailable(reference: string) {
+    return existsSync(reference) || this.journal.hasArtifact(reference);
   }
 
   /** Close the storage connection without removing retained source or evidence. */
@@ -442,23 +440,19 @@ export class HostTask implements TaskSession {
     return runCheck(this, id, signal, scope);
   }
 
-  /** Store an immutable artifact outside maintained source. */
+  /** Publish complete artifact bytes through the admitted project writer. */
   store(name: string, contents: string) {
-    const path = this.artifact(name);
-    writeFileSync(path, contents, { mode: 0o600, flag: 'wx' });
-    return path;
+    return this.#artifacts.store(name, contents);
   }
 
-  /** Allocate a recorded evidence name before starting a native operation. */
+  /** Retain the bytes produced by a completed native operation. */
+  retainArtifact(reference: string) {
+    this.#artifacts.retain(reference);
+  }
+
+  /** Allocate scratch space for an artifact-producing native operation. */
   artifact(name: string) {
-    const directory = this.evidenceDirectory();
-    mkdirSync(directory, { recursive: true, mode: 0o700 });
-    if (realpathSync(directory) !== directory) throw new Error('Evidence directory is an alias');
-    const file = name.replaceAll(/[^a-zA-Z0-9_.-]/g, '-');
-    const path = join(directory, `${this.journal.run}-${++this.sequence}-${file}`);
-    this.evidence.push(path);
-    this.note({ artifact: path });
-    return path;
+    return this.#artifacts.allocate(name);
   }
 
   /** Keep evidence mounts stable across attempts and isolated from the worktrees. */

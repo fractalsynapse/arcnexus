@@ -372,7 +372,7 @@ contracts:
     file: packages/architecture/contract.md
     owner: architecture
     stage: locked
-    digest: 125533dc840916bc0e887da011b67eab653a2d2c15b677d7d9ca0bab6138aee5
+    digest: ca2e2137c059bd4a23bb4f497c5482a5fcb15b6ff1fd6a40c4abcf58a97d7484
     dependsOn:
       - arcnexus/project
       - arcnexus/foundation
@@ -384,7 +384,16 @@ contracts:
     componentSequenceAmendmentRecord: >-
       Exact proposal intent 71b447f514a53765df2f146edc9e7c56aee3fceebc8b26386f78eb8045cb7eaf. Approval of this exact change and
       named editor delegation must be recorded before applying it for issue #793.
+    evidenceAndReflectionApproval: >-
+      Adrian Webb approved the exact patch in Codex on 2026-12-12 against
+      227a2950a23886e857e93f282e2e4426507a63cb. Patch SHA-256
+      f23f1817311ad5a38ca22f51628f48638eba66e144a433aa8146b19a5d1c2fbf. Issue #822.
     history:
+      - stage: locked
+        file: packages/architecture/contract.md
+        digest: 125533dc840916bc0e887da011b67eab653a2d2c15b677d7d9ca0bab6138aee5
+        revision: 227a2950a23886e857e93f282e2e4426507a63cb
+        note: Superseded by the approved project evidence and Reflection amendment.
       - stage: locked
         digest: 3ac6b8a7102a7604e6ac92f96571584c8789d14ba6bac651b03c5a6f457c32cd
         file: packages/architecture/contract.md
@@ -532,14 +541,23 @@ contracts:
     file: packages/coordination/contract.md
     owner: coordination
     stage: locked
-    digest: ee1b670b2854363fd32710c00c81f23951e08d01f3227e0da675ca6c5c07e2b6
+    digest: 39031579e46224f442e264fc9947d2e9c8cb3193aad91976e8ac684c895c5373
     dependsOn:
       - arcnexus/project
       - arcnexus/architecture-model
     scenarios: 26
     acceptedBy: Adrian Webb (architect)
     acceptedAt: '2026-11-30'
+    evidenceAndReflectionApproval: >-
+      Adrian Webb approved the exact patch in Codex on 2026-12-12 against
+      227a2950a23886e857e93f282e2e4426507a63cb. Patch SHA-256
+      f23f1817311ad5a38ca22f51628f48638eba66e144a433aa8146b19a5d1c2fbf. Issue #822.
     history:
+      - stage: locked
+        file: packages/coordination/contract.md
+        digest: ee1b670b2854363fd32710c00c81f23951e08d01f3227e0da675ca6c5c07e2b6
+        revision: 227a2950a23886e857e93f282e2e4426507a63cb
+        note: Superseded by the approved project evidence and Reflection amendment.
       - stage: locked
         digest: d7f8f7f0f543629e676344996410148ecefb1d4900bf7bc04a9a50b198e7b7e0
         file: packages/coordination/contract.md
@@ -940,7 +958,7 @@ contracts:
     file: packages/verification/contract.md
     owner: verification
     stage: locked
-    digest: 496d3efad660069e29588c8a99094439b2426a21420e99a00d483b513753b750
+    digest: 27a04b697ba53759c1356a4eaa0dcb501ebce15ef1c3217514f3eb244b22e0a1
     dependsOn:
       - arcnexus/project
       - arcnexus/architecture-model
@@ -952,7 +970,16 @@ contracts:
     acceptedAt: '2026-12-01'
     verificationGateApprovalRecord: 'Exact amendment d779a864 approved by Adrian Webb in
       Codex chat on 2026-12-01 for #780. Codex is authorized to apply the reviewed patch.'
+    evidenceAndReflectionApproval: >-
+      Adrian Webb approved the exact patch in Codex on 2026-12-12 against
+      227a2950a23886e857e93f282e2e4426507a63cb. Patch SHA-256
+      f23f1817311ad5a38ca22f51628f48638eba66e144a433aa8146b19a5d1c2fbf. Issue #822.
     history:
+      - stage: locked
+        file: packages/verification/contract.md
+        digest: 496d3efad660069e29588c8a99094439b2426a21420e99a00d483b513753b750
+        revision: 227a2950a23886e857e93f282e2e4426507a63cb
+        note: Superseded by the approved project evidence and Reflection amendment.
       - stage: locked
         digest: f2a990ef15ebb58254fc463e767ebc8e5cd8aa8a507674c9a43c6d589ed6c025
         file: packages/verification/contract.md
@@ -1393,12 +1420,21 @@ contracts:
     dependsOn:
       - arcnexus/agent
       - arcnexus/coordination
-    digest: eb0b52f34c31555d290566c8a743ad04b564984f24417cc423ee5c55cc8e46db
+    digest: 2695e1e1226c8e534a9944813410981aaf87e9c25e27b0dd27fa020c7782e3b0
     scenarios: 5
     templatedCollaborationRecord: >-
       Exact human approval and named editor delegation must be recorded before
       applying the templated collaboration records amendment for issue #799.
+    evidenceAndReflectionApproval: >-
+      Adrian Webb approved the exact patch in Codex on 2026-12-12 against
+      227a2950a23886e857e93f282e2e4426507a63cb. Patch SHA-256
+      f23f1817311ad5a38ca22f51628f48638eba66e144a433aa8146b19a5d1c2fbf. Issue #822.
     history:
+      - stage: locked
+        file: packages/reviewer/contract.md
+        digest: eb0b52f34c31555d290566c8a743ad04b564984f24417cc423ee5c55cc8e46db
+        revision: 227a2950a23886e857e93f282e2e4426507a63cb
+        note: Superseded by the approved project evidence and Reflection amendment.
       - stage: locked
         digest: 5be62c588fd6b722a62f16d93480d55741eb610724cf5fff4e7ed0215628556b
         file: packages/reviewer/contract.md

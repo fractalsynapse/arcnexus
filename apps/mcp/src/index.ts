@@ -10,6 +10,27 @@ import type { Data, DataScope } from '../../../packages/data/src/index.js';
 
 const tools: Record<string, { resource: string; operation: string; description: string }> = {
   ...architectureTools,
+  project_history_catalog: {
+    resource: 'project-history',
+    operation: 'catalog',
+    description: 'Discover the searchable types in this project’s database history.',
+  },
+  search_project_history: {
+    resource: 'project-history',
+    operation: 'search',
+    description: 'Find command receipts and retained observations by type, text, or execution.',
+  },
+  read_project_observation: {
+    resource: 'project-history',
+    operation: 'observation',
+    description: 'Read a complete journal observation by execution and sequence.',
+  },
+  read_project_artifact: {
+    resource: 'project-history',
+    operation: 'artifact',
+    description:
+      'Read stored evidence bytes by execution and sequence, with an optional byte range.',
+  },
   submit_workflow: {
     resource: 'workflow-requests',
     operation: 'create',

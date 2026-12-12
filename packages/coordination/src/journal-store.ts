@@ -14,6 +14,10 @@ export interface JournalStore extends JournalReader {
   holder(): string;
   canReclaim(lease: unknown): boolean;
   guard(run?: number): void;
+  retainArtifact(execution: string, reference: string, digest: string, bytes: Buffer): void;
+  readArtifact(reference: string): Buffer | undefined;
+  hasArtifact(reference: string): boolean;
+  projectHistory?(action: string, input: unknown): Promise<unknown>;
   stagingIntegration?<T>(
     run: number,
     integrate: (lease: StagingIntegration) => Promise<T>,

@@ -26,6 +26,18 @@ const definitions = {
     ['path'],
   ),
   list: tool('List one project directory. Use . for the project root.', { path: string }, ['path']),
+  history: tool('Read recorded observations from the current execution by sequence range.', {
+    after: { type: 'string', pattern: '^[1-9][0-9]*$' },
+    through: { type: 'string', pattern: '^[1-9][0-9]*$' },
+  }),
+  projectHistory: tool(
+    'Discover and read project history through the project Data resource.',
+    {
+      action: { type: 'string', enum: ['catalog', 'search', 'observation', 'artifact'] },
+      input: { type: 'object', additionalProperties: true },
+    },
+    ['action'],
+  ),
   edit: tool(
     'Apply and retain a checked edit to exactly one owned file. To replace a whole file supply path, expected current hash and actual replacement content; omit transform. Use null expected for creation and null content for deletion. A literal transform.replace needs one nonempty unique before anchor and its after text; empty anchors are refused. Source content must not acquire extra JSON escaping.',
     {
@@ -111,7 +123,10 @@ export function isReadOnlyOperation(operation: {
   )
     return false;
   if (operation.tool === 'check') return Boolean(operation.command && operation.network === false);
-  return !operation.command && (operation.tool === 'read' || operation.tool === 'list');
+  return (
+    !operation.command &&
+    ['read', 'list', 'history', 'projectHistory'].includes(operation.tool ?? '')
+  );
 }
 
 /** Permit independent reads, handoffs and confined checks without editing or publication. */

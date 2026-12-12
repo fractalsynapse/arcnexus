@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { readFileSync, unlinkSync } from 'node:fs';
 import test from 'node:test';
 import { TestingRewindFixture, rewindMilestone } from '../fixtures/testing-rewind.js';
 
@@ -13,6 +13,15 @@ test('rewound Testing sees prior completion and real original red without changi
   assert.equal(context.retainedTesting.redLog, fixture.red);
   assert.equal(context.retainedTesting.completedImplementation, true);
   assert.match(context.repair, /characterize with expected pass/);
+});
+
+test('Testing recovers original red and green evidence after both scratch files disappear', async (t) => {
+  const fixture = new TestingRewindFixture(t);
+  unlinkSync(fixture.red);
+  unlinkSync(fixture.green);
+  const context = await fixture.context();
+  assert.equal(context.retainedTesting.redLog, fixture.red);
+  assert.equal(context.retainedTesting.greenLog, fixture.green);
 });
 
 test('MCP corrects a repeated-red expectation using prior red and requires a new actual passing observation', async (t) => {
@@ -117,11 +126,12 @@ for (const invalid of [
   'no-red',
 ] as const) {
   test(`context never claims valid prior red after ${invalid}`, async (t) => {
-    const fixture = new TestingRewindFixture(t, true, invalid === 'no-red' ? 0 : 37);
+    const fixture = new TestingRewindFixture(t, true, invalid === 'no-red' ? 0 : 37, {
+      red: invalid === 'missing-log' ? null : undefined,
+      green: invalid === 'missing-green' ? null : undefined,
+    });
     if (invalid === 'authority')
       Object.assign(fixture.task.capture.source, { revision: 'changed' });
-    if (invalid === 'missing-log') unlinkSync(fixture.red);
-    if (invalid === 'missing-green') unlinkSync(fixture.green);
     if (invalid === 'acceptance') {
       const milestone = structuredClone(rewindMilestone);
       milestone.criteria = [{ id: 'fixed', description: 'Different requirement' }];
@@ -178,10 +188,14 @@ for (const invalid of [
   'prerequisite',
 ] as const) {
   test(`Testing cannot reuse established red after ${invalid}`, async (t) => {
-    const fixture = new TestingRewindFixture(t, false);
+    const red =
+      invalid === 'missing-log'
+        ? null
+        : invalid === 'new-failure'
+          ? 'not ok 1 - different failure'
+          : undefined;
+    const fixture = new TestingRewindFixture(t, false, 37, { red });
     if (invalid === 'authority') fixture.task.note({ baseRevision: 'different' });
-    if (invalid === 'missing-log') unlinkSync(fixture.red);
-    if (invalid === 'new-failure') writeFileSync(fixture.red, 'not ok 1 - different failure');
     if (invalid === 'acceptance' || invalid === 'milestone') {
       const milestone = structuredClone(rewindMilestone);
       if (invalid === 'milestone') milestone.id = 'different';

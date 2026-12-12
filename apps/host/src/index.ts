@@ -29,6 +29,7 @@ import {
   approveStewardBatch,
   hostTask,
   executionPluginFor,
+  reflect,
   steward,
 } from '../../../packages/execution/src/index.js';
 import { plannerPlugin } from '../../../packages/planner/src/index.js';
@@ -145,6 +146,8 @@ function services(context: Context, publisher?: HostedStagingPublisher): Workflo
   const { architecture, agent } = context;
   return {
     execution: context.execution,
+    reflect: (session, outcome, signal, milestone) =>
+      reflect(hostTask(session), agent, outcome, signal, milestone),
     architecture: {
       propose: (session, feedback, signal, documentation) =>
         architecture.propose(agent, hostTask(session), feedback, signal, documentation),

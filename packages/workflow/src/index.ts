@@ -149,7 +149,7 @@ export class Workflow {
       active.throwIfAborted();
       session.listen?.((event) => observer.event?.(event));
       observer.admittedSession(session);
-      outcome = await execute(session, active);
+      outcome = retainedReflectionOutcome(session) ?? (await execute(session, active));
     } catch (error) {
       outcome = interruptedRun(error, active, session?.evidence);
     }
@@ -166,6 +166,12 @@ export class Workflow {
       if (session?.signal?.aborted)
         return interruptedRun(session.signal.reason, session.signal, session.evidence);
       outcome = this.finalize(session, outcome);
+      if (session && this.services?.reflect) {
+        if (outcome.kind === 'merged' || outcome.kind === 'planned' || outcome.kind === 'satisfied')
+          session.record({ reflectionOutcome: outcome });
+        await this.services.reflect(session, outcome.kind, signal);
+        session.record({ reflectionRecorded: true });
+      }
       await session?.documentProgress?.(outcome, signal);
       session?.finish(outcome);
       return outcome;
@@ -242,6 +248,14 @@ export class Workflow {
       return stopped('failed', `Task workspace cleanup failed: ${message}`, outcome.evidence);
     }
   }
+}
+
+/** Recover a concluded task if its worker departed before Reflection was recorded. */
+function retainedReflectionOutcome(session: TaskSession) {
+  const record = session
+    .history?.()
+    .findLast((event) => 'reflectionOutcome' in event || 'reflectionRecorded' in event);
+  if (record && 'reflectionOutcome' in record) return record.reflectionOutcome;
 }
 
 function inventoryOutcome(

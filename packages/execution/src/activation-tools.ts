@@ -120,6 +120,10 @@ export class ActivationTools {
         return readToolFile(this.task, String(args.path), Number(args.offset ?? 0));
       case 'list':
         return listToolDirectory(this.task, String(args.path));
+      case 'history':
+        return this.executionHistory(args);
+      case 'projectHistory':
+        return this.projectHistory(args);
       case 'edit':
         return this.edit(tool, args);
       case 'archive':
@@ -144,8 +148,30 @@ export class ActivationTools {
         : capturedToolFile(source, path, offset);
     }
     if (tool.handler === 'list') return capturedToolDirectory(source, path);
+    if (tool.handler === 'history') return this.executionHistory(args);
+    if (tool.handler === 'projectHistory') return this.projectHistory(args);
     this.assertReadOnly(tool);
     return this.check(tool.name, args.expected as 'pass' | 'fail');
+  }
+
+  /** Read only the bound journal, without copying it into the activation request. */
+  private executionHistory(args: Record<string, unknown>) {
+    const after = args.after === undefined ? undefined : BigInt(String(args.after));
+    const through = args.through === undefined ? undefined : BigInt(String(args.through));
+    const timeline = this.task.journal.timeline();
+    const events = timeline.filter(
+      ({ sequence }) =>
+        (after === undefined || BigInt(sequence) > after) &&
+        (through === undefined || BigInt(sequence) <= through),
+    );
+    return { through: timeline.at(-1)?.sequence, events };
+  }
+
+  /** Execute the captured read capability independently of the worker's filesystem. */
+  private projectHistory(args: Record<string, unknown>) {
+    const history = this.task.journal.projectHistory;
+    if (!history) return { types: [], storage: 'standalone' };
+    return history(String(args.action), args.input ?? {});
   }
 
   /** Preserve unresolved expectations before executing another request for the same operation. */
@@ -180,7 +206,7 @@ export class ActivationTools {
   /** Restrict protected assessments to the captured operation's real read-only capability. */
   private assertReadOnly(tool: Tool) {
     const { component, activity } = this.selection;
-    if (['read', 'list', 'check'].includes(tool.handler)) {
+    if (['read', 'list', 'check', 'history', 'projectHistory'].includes(tool.handler)) {
       const operation = resolveOperation(this.task.capture, tool.name, component, activity);
       if (operation.tool === tool.handler && isReadOnlyOperation(operation)) return;
     }

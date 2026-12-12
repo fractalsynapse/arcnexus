@@ -30,6 +30,11 @@ const sections = [
     description: 'Make these activities available for authorized requests.',
   },
   {
+    value: 'reflection',
+    label: 'Reflection',
+    description: 'Reflect on the recorded work after the component contribution concludes.',
+  },
+  {
     value: 'project',
     label: 'Project-selected activities',
     description: 'Use these activities through explicit project actor bindings.',
@@ -74,8 +79,9 @@ function flowSections(
   flow: ComponentActivityFlow,
   render: ActivitySection,
 ) {
-  const assigned = new Set([...flow.sequence, ...flow.requested]);
-  const lists = { ...flow, project: activities.filter((id) => !assigned.has(id)) };
+  const reflection = flow.reflection ? [flow.reflection] : [];
+  const assigned = new Set([...flow.sequence, ...flow.requested, ...reflection]);
+  const lists = { ...flow, reflection, project: activities.filter((id) => !assigned.has(id)) };
   return sections.map(({ value, label, description }) =>
     h(FormSection, {
       key: value,

@@ -25,6 +25,10 @@ export function initializeSqlite(database: DatabaseSync) {
         id INTEGER PRIMARY KEY, run INTEGER NOT NULL REFERENCES runs(id), content TEXT NOT NULL,
         recorded_at TEXT
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS artifacts (
+        reference TEXT PRIMARY KEY, execution TEXT NOT NULL,
+        digest TEXT NOT NULL, contents BLOB NOT NULL
+      ) STRICT;
     `);
   migrate(database);
   database.exec('COMMIT');
