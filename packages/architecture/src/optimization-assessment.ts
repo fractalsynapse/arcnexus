@@ -108,7 +108,8 @@ async function checkComparison(task: HostTask, { baseline, followUp }: EffectCom
       );
 }
 
-async function hasObservation(task: HostTask, { execution, sequence }: FindingReference) {
+/** Resolve a reference only through this project journal. */
+export async function hasObservation(task: HostTask, { execution, sequence }: FindingReference) {
   const history = task.journal.projectHistory;
   if (!history)
     return task.journal

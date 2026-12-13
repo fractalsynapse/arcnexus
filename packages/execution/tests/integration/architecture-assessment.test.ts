@@ -386,3 +386,59 @@ function assertFailedCaller(fixture: ArchitectVerificationFixture, task: HostTas
     'the accountable Architect must receive the actual failed check log',
   );
 }
+
+test('Architect corrects quote and watch path in the retained assessment', async (t) => {
+  const fixture = new AssessmentFixture(t);
+  const finding = implementationFinding(fixture, 'architecture');
+  const original = {
+    ...fixture.noChange(),
+    optimization: {
+      coverage: [{ component: 'architecture', assessment: 'checked contract' }],
+      findings: [
+        {
+          ...finding,
+          source: [{ ...finding.source[0], quote: 'inexact' }],
+          watchPaths: ['packages'],
+        },
+      ],
+    },
+  };
+  const attempts = mockCorrections(t, fixture, original);
+  assert.equal((await fixture.assess()).kind, 'no-change');
+  assert.equal(attempts(), 3);
+  assert.equal(original.optimization.findings[0]!.source[0]!.quote, 'inexact');
+  assert.deepEqual(recordedImplementationInputs(fixture.parent), [
+    { 'fixture-implementation': { 'contract.md': textDigest(fixture.original) } },
+  ]);
+  fixture.parent.cleanup();
+});
+
+function mockCorrections(
+  t: TestContext,
+  fixture: AssessmentFixture,
+  original: { summary: string; optimization: { findings: { source: { quote: string }[] }[] } },
+) {
+  let attempt = 0;
+  t.mock.method(
+    fixture.parent,
+    'activate',
+    async (...[, , data]: Parameters<HostTask['activate']>) => {
+      if (!attempt++) return original;
+      const { previousResponse } = data.assignment as { previousResponse: typeof original };
+      assert.equal(previousResponse.summary, original.summary);
+      const corrected = previousResponse.optimization.findings[0]!;
+      const quote = fixture.noChange().evidence[0]!.quote;
+      if (attempt === 2) return correction(['source', 0, 'quote'], quote);
+      assert.equal(corrected.source[0]!.quote, quote);
+      return correction(['watchPaths', 0], 'contract.md');
+    },
+  );
+  return () => attempt;
+}
+
+function correction(field: (string | number)[], value: string) {
+  return {
+    kind: 'correction',
+    replacements: [{ path: ['optimization', 'findings', 0, ...field], value }],
+  };
+}

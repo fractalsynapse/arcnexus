@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import type { Agent } from '../../agent/src/index.js';
-import { improvementProposal } from '../../architecture/src/improvement.js';
+import {
+  improvementProposal,
+  findingReference,
+  hasObservation,
+} from '../../architecture/src/index.js';
 import type { Plan } from '../../direction/src/index.js';
 import { textDigest } from '../../foundation/src/index.js';
 import type { HostTask } from './index.js';
@@ -62,15 +66,11 @@ async function reflectContribution(
   input: Input,
   signal: AbortSignal,
 ) {
-  const { origin, activity } = input;
-  const selection = { component: origin.component, activity };
+  const { origin } = input;
   task.note({ reflectionPending: input });
   if (signal.aborted) return;
   try {
-    const context = await reflectionContext(task, input);
-    const reply = await task.activate(agent, selection, context, signal);
-    const result = reflection.parse(reply);
-    recordReflection(task, origin, result);
+    await collect(task, agent, input, signal);
   } catch (error) {
     if (task.signal?.aborted) throw error;
     task.note({
@@ -118,12 +118,6 @@ function recordReflection(
   origin: Contribution,
   result: z.output<typeof reflection>,
 ) {
-  const events = new Set(task.journal.timeline().map(({ sequence }) => sequence));
-  if (result.proposals.some(({ observations }) => observations.some((id) => !events.has(id))))
-    throw new Error('Reflection must cite recorded event sequences from this execution');
-  for (const component of result.proposals.flatMap(({ components }) => components))
-    if (!Object.hasOwn(task.capture.components, component))
-      throw new Error('Unknown affected component in Reflection: ' + component);
   task.note({
     reflectionCompleted: origin.activation,
     reflection: { summary: result.summary, origin },
@@ -135,4 +129,104 @@ function recordReflection(
       milestone: origin.milestone,
     })),
   });
+}
+
+type Proposal = z.output<typeof improvementProposal>;
+type Repair = {
+  activation: string;
+  accepted: Proposal[];
+  rejected: { proposal: unknown; diagnostic: string }[];
+};
+
+const previousReference = z.object({ assessment: findingReference.strip() });
+
+/** Normalize legacy citations, including a previous assessment supplied by the Host. */
+function proposalValidator(
+  task: HostTask,
+  { origin, activity }: Input,
+  comparison: Awaited<ReturnType<typeof reflectionAssessment>>,
+) {
+  const local = new Set(task.journal.timeline().map(({ sequence }) => sequence));
+  const prior = previousReference.safeParse(comparison?.previous).data?.assessment;
+  const operations = task.capture.components[origin.component]?.activities[activity]?.operations;
+  const history = operations?.includes('project-history');
+  return async (proposal: Proposal) => {
+    const unknown = proposal.components.find(
+      (name) => !Object.hasOwn(task.capture.components, name),
+    );
+    if (unknown) return 'Unknown affected component: ' + unknown;
+    const observations = proposal.observations.map((ref) => {
+      if (typeof ref !== 'string') return ref;
+      if (!local.has(ref) && prior?.sequence === ref) return prior;
+      return { execution: task.taskID, sequence: ref };
+    });
+    const found = async (ref: z.output<typeof findingReference>) =>
+      ref.execution === task.taskID
+        ? local.has(ref.sequence)
+        : history && (await hasObservation(task, ref));
+    for (const ref of observations)
+      if (!(await found(ref)))
+        return 'Unavailable observation: ' + ref.execution + '/' + ref.sequence;
+    return { ...proposal, observations };
+  };
+}
+
+async function validateBatch(
+  proposals: unknown[],
+  accepted: Map<string, Proposal>,
+  validate: ReturnType<typeof proposalValidator>,
+) {
+  const rejected: Repair['rejected'] = [];
+  for (const proposal of proposals) {
+    const parsed = improvementProposal.safeParse(proposal);
+    const result = parsed.success ? await validate(parsed.data) : parsed.error.message;
+    if (typeof result === 'string') rejected.push({ proposal, diagnostic: result });
+    else if (!accepted.has(result.key)) accepted.set(result.key, result);
+  }
+  return rejected;
+}
+
+type Progress = {
+  reflectionRepair?: Repair;
+  reflectionResponse?: { activation: string; reply: unknown };
+};
+
+/** A retained response newer than the last repair still needs validation after worker loss. */
+function pendingReflection(task: HostTask, activation: string) {
+  const progress = task.observations<Progress>();
+  const index = progress.findLastIndex(
+    (event) => event.reflectionRepair?.activation === activation,
+  );
+  const repair = progress[index]?.reflectionRepair;
+  const pending = progress
+    .slice(index + 1)
+    .findLast((event) => event.reflectionResponse?.activation === activation)?.reflectionResponse;
+  return { repair, pending };
+}
+
+async function collect(task: HostTask, agent: Agent, input: Input, signal: AbortSignal) {
+  const { origin, activity } = input;
+  const selection = { component: origin.component, activity };
+  const context = await reflectionContext(task, input);
+  let { repair, pending } = pendingReflection(task, origin.activation);
+  const accepted = new Map(repair?.accepted.map((proposal) => [proposal.key, proposal]));
+  const validate = proposalValidator(task, input, context.assignment.optimizationComparison);
+  const seen = new Set<string>();
+  while (true) {
+    const assignment = { ...context.assignment, responseRepair: repair };
+    const reply = pending
+      ? pending.reply
+      : await task.activate(agent, selection, { ...context, assignment }, signal);
+    if (!pending) task.note({ reflectionResponse: { activation: origin.activation, reply } });
+    pending = undefined;
+    const result = reflection.extend({ proposals: z.array(z.unknown()) }).parse(reply);
+    const rejected = await validateBatch(result.proposals, accepted, validate);
+    if (!rejected.length)
+      return recordReflection(task, origin, { ...result, proposals: [...accepted.values()] });
+    repair = { activation: origin.activation, accepted: [...accepted.values()], rejected };
+    task.note({ reflectionRepair: repair });
+    const identity = JSON.stringify(rejected);
+    if (seen.has(identity)) throw Error(rejected.map((item) => item.diagnostic).join('\n'));
+    seen.add(identity);
+  }
 }

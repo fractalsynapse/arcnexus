@@ -153,6 +153,14 @@ test(
     assert.equal(comparison.assessment.sequence, '22');
     assert.equal(comparison.effort.nativeElapsedMs, 42);
     assert.equal(comparison.effort.tokens.input.reported, null);
+    const changed = await get(
+      '/comparable-assessment?' +
+        new URLSearchParams({ ...input, comparison: 'different-revision' }),
+    );
+    assert.equal(changed.status, 200);
+    const previous = await changed.json();
+    assert.equal(previous.assessment.execution, 'assessment-25');
+    assert.equal(previous.assessment.revision, 'other-commit');
   },
 );
 

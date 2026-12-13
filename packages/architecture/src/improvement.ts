@@ -8,6 +8,8 @@ export const findingReference = z.strictObject({ execution: text, sequence: find
 
 export const followUp = z.strictObject({ scenario: text, signal: text });
 
+export const proposalCitation = z.union([findingSequence, findingReference]);
+
 export const improvementProposal = z.strictObject({
   key: findingKey,
   boundary: text,
@@ -16,7 +18,7 @@ export const improvementProposal = z.strictObject({
   improvement: text,
   success: text,
   comparison: followUp,
-  observations: z.array(findingSequence).nonempty(),
+  observations: z.array(proposalCitation).nonempty(),
 });
 
 const measurement = findingReference.extend({ value: text });

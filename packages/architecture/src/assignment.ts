@@ -1,3 +1,4 @@
+import { ArchitectureResponseError } from './proposal.js';
 import type { HostTask } from '../../execution/src/index.js';
 import { z } from 'zod';
 import {
@@ -12,9 +13,11 @@ export function architectAssignment(
   feedback: string | undefined,
   findings: string | undefined,
   responseRepair?: string,
+  previousResponse?: unknown,
 ) {
   const root = task.capture.project.knowledgeRoot ?? '.arc';
   const required = requiresOptimization(task.capture);
+  const schema = required ? requiredImprovementAssessment : improvementAssessment;
   return {
     milestone: 'Architecture assessment',
     acceptance: [],
@@ -22,15 +25,15 @@ export function architectAssignment(
     assignment: {
       feedback: feedback,
       responseRepair,
+      previousResponse,
+      correctionSchema: previousResponse === undefined ? undefined : z.toJSONSchema(correction),
       direction: task.capture.source.paths.filter(
         (path) => path.startsWith(`${root}/goals/`) || path.startsWith(`${root}/objectives/`),
       ),
       findings,
       answers: architectAnswers(task),
       response: responseShape(),
-      optimizationSchema: z.toJSONSchema(
-        required ? requiredImprovementAssessment : improvementAssessment,
-      ),
+      optimizationSchema: z.toJSONSchema(schema),
       optimizationRequired: required,
     },
   };
@@ -88,3 +91,40 @@ const assignmentShape = {
   implementationPaths: ['Owned source paths that will change as implementation evidence'],
   dependsOn: ['Earlier assignment IDs that must finish first'],
 };
+
+const correction = z.strictObject({
+  kind: z.literal('correction'),
+  replacements: z
+    .array(
+      z.strictObject({
+        path: z.array(z.union([z.string(), z.number().int().nonnegative()])).nonempty(),
+        value: z.unknown(),
+      }),
+    )
+    .nonempty(),
+});
+
+/** Replace only existing response fields. The normal decoder checks the entire result again. */
+export function applyCorrection(previous: unknown, reply: unknown): unknown {
+  if (!reply || typeof reply !== 'object' || !('kind' in reply) || reply.kind !== 'correction')
+    return reply;
+  const parsed = correction.safeParse(reply);
+  if (!parsed.success) throw new ArchitectureResponseError(parsed.error.message);
+  const repaired = structuredClone(previous);
+  for (const { path, value } of parsed.data.replacements) {
+    let node: unknown = repaired;
+    for (const [index, key] of path.entries()) {
+      if (
+        !node ||
+        typeof node !== 'object' ||
+        !Object.hasOwn(node, key) ||
+        Array.isArray(node) !== (typeof key === 'number')
+      )
+        throw new ArchitectureResponseError('Missing response field: ' + path.join('.'));
+      const parent = node as Record<string, unknown>;
+      if (index === path.length - 1) parent[key] = value;
+      else node = parent[key];
+    }
+  }
+  return repaired;
+}

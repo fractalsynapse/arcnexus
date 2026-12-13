@@ -1,3 +1,4 @@
+export { improvementProposal, findingReference } from './improvement.js';
 import type { Context } from 'cordis';
 import { checkOwnership, type OwnershipAudit } from './working-tree.js';
 import { openProject, type ProjectSource } from './source.js';
@@ -9,6 +10,7 @@ import type { HostTask } from '../../execution/src/index.js';
 import { ArchitectureAssessment } from './assessment.js';
 import type { ArchitectureDraft } from './file-draft.js';
 
+export { hasObservation } from './optimization-assessment.js';
 export type { OwnershipAudit } from './working-tree.js';
 export type { OwnershipFinding } from './ownership.js';
 export { ownershipDiagnostic } from './ownership.js';

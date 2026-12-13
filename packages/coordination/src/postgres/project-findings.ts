@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   effectComparison,
   findingDecision,
+  proposalCitation,
   findingKey,
   findingReference,
   followUp,
@@ -89,7 +90,7 @@ const storedProposal = z.object({
   improvement: z.string(),
   success: z.string().optional(),
   comparison: followUp.optional(),
-  observations: z.array(findingReference.shape.sequence).optional(),
+  observations: z.array(proposalCitation).optional(),
 });
 
 type Source = z.output<typeof findingReference>;
@@ -314,7 +315,9 @@ function recordProposal(
 }
 
 function hasNewEvidence(proposal: z.output<typeof storedProposal>, after: string) {
-  return proposal.observations?.some((sequence) => BigInt(sequence) > BigInt(after));
+  return proposal.observations?.some(
+    (ref) => BigInt(typeof ref === 'string' ? ref : ref.sequence) > BigInt(after),
+  );
 }
 
 function recordDecision(

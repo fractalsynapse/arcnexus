@@ -11,7 +11,7 @@ import { prepareArchitectureProposal } from './decode-proposal.js';
 import { ArchitectureResponseError, type ArchitectureDecision } from './proposal.js';
 import { requiresOptimization } from './improvement.js';
 import { checkedOptimization } from './optimization-assessment.js';
-import { architectAssignment } from './assignment.js';
+import { architectAssignment, applyCorrection } from './assignment.js';
 import { architectureFindings } from './findings.js';
 import { documentationProposal } from './documentation-proposal.js';
 import type { ArchitectureDraft, ArchitectureFileDraft } from './file-draft.js';
@@ -139,12 +139,14 @@ export class ArchitectureAssessment {
     const findings = initialFindings(this.task, this.selection);
     const seen = new Set<string>();
     let diagnostic: string | undefined;
+    let previousResponse: unknown;
     while (true) {
       this.signal.throwIfAborted();
-      const data = architectAssignment(this.task, feedback, findings, diagnostic);
+      const data = architectAssignment(this.task, feedback, findings, diagnostic, previousResponse);
       try {
         const reply = await this.task.activate(this.agent, this.selection, data, this.signal);
-        return await this.decode(reply, data, feedback);
+        previousResponse = applyCorrection(previousResponse, reply);
+        return await this.decode(previousResponse, data, feedback);
       } catch (error) {
         this.signal.throwIfAborted();
         if (!(error instanceof InvalidAgentResponse)) throw error;
@@ -155,7 +157,7 @@ export class ArchitectureAssessment {
           );
         seen.add(error.identity);
         diagnostic = error.message;
-        this.task.note({ architectureResponseRepair: diagnostic });
+        this.task.note({ architectureResponseRepair: diagnostic, previousResponse });
       }
     }
   }

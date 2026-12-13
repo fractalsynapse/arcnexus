@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Keep comparative Reflection proposals across corrections and worker loss. Architect can correct a retained report and compare earlier revisions (#842).
+
 - Restore the self-development goal and select the admitted GPT-6.2 Sol and Astra profiles while retaining earlier model identities (#842).
 
 - Verify approved producer checkpoints before consumer work, return retained Director answers without reopening a gate, and recover released Hosts after binding changes. Isolated Compose checks can use a verified read-only predecessor build (#809).

@@ -29,7 +29,7 @@ test('a concluded Architect activity retains one proposal after Reflection recov
     .flatMap(({ stewardProposals }) => stewardProposals ?? []);
   assert.deepEqual(
     records.map(({ observations }) => observations),
-    [[sequence]],
+    [[{ execution: parent.taskID, sequence }]],
   );
 });
 
@@ -176,3 +176,103 @@ function mockReflection(t: TestContext, task: HostTask, sequence: string) {
     },
   );
 }
+
+test('Reflection repairs a missing citation without losing the valid comparison or repeating it', async (t) => {
+  const fixture = comparisonFixture(t);
+  const { parent, local, prior } = fixture;
+  const { proposal, attempts } = mockRepair(t, fixture);
+  const run = () =>
+    reflect(parent, new Agent(new Architecture()), 'planned', new AbortController().signal);
+  await run();
+  await run();
+  const stored = parent
+    .observations<{ stewardProposals?: (typeof proposal)[] }>()
+    .flatMap((x) => x.stewardProposals ?? []);
+  assert.deepEqual(
+    stored.map((p) => p.key),
+    [proposal.key, 'citation-instructions'],
+  );
+  assert.deepEqual(stored[0]?.observations, [{ execution: parent.taskID, sequence: local }, prior]);
+  assert.equal(attempts(), 2);
+});
+
+function comparisonFixture(t: TestContext) {
+  const { parent } = new ArchitectureFixture(t, false);
+  bindReflection(parent);
+  parent.capture.components.architecture!.activities.reflection = {
+    ...parent.capture.components.architecture!.activities.review!,
+    operations: ['project-history'],
+  };
+  parent.note({
+    nativeStarted: { component: 'architecture', activity: 'updating', activation: 'reviewed' },
+  });
+  const local = parent.journal.timeline().at(-1)!.sequence;
+  const prior = { execution: 'previous', sequence: '311972' };
+  const missing = { ...prior, execution: 'unknown' };
+  t.mock.getter(parent.journal, 'projectHistory', () => async (action: string, input: unknown) => {
+    assert.equal(action, 'observation');
+    if ((input as typeof prior).execution === 'unknown')
+      throw Error('Project observation is unavailable');
+    assert.deepEqual(input, prior);
+    return { ...prior, observation: { architectureOptimization: {} } };
+  });
+  return { parent, local, prior, missing };
+}
+function mockRepair(
+  t: TestContext,
+  { parent, local, prior, missing }: ReturnType<typeof comparisonFixture>,
+) {
+  const proposal = {
+    key: 'targeted-retrieval',
+    components: ['architecture'],
+    boundary: 'architecture/reflection',
+    observation: 'History retrieval was repeated',
+    improvement: 'Specify direct observation lookup',
+    success: 'No repeated retrieval',
+    comparison: { scenario: 'Review the previous assessment', signal: 'Retried history queries' },
+    observations: [local, prior],
+  };
+  let attempts = 0;
+  t.mock.method(parent, 'activate', async (...[, , data]: Parameters<HostTask['activate']>) => {
+    attempts++;
+    const other = { ...proposal, key: 'citation-instructions' };
+    if (attempts === 1)
+      return {
+        summary: 'Compare',
+        proposals: [proposal, { ...other, observations: [local, missing] }],
+      };
+    assert.match(JSON.stringify(data.assignment), /unknown\/311972/);
+    return { summary: 'Corrected', proposals: [other] };
+  });
+  return { proposal, attempts: () => attempts };
+}
+
+test('a worker loss after retaining the reply resumes validation without another model turn', async (t) => {
+  const { parent, prior, local } = comparisonFixture(t);
+  const reply = {
+    summary: 'Use the original observation',
+    proposals: [
+      {
+        key: 'compare',
+        components: ['architecture'],
+        boundary: 'architecture/reflection',
+        observation: 'Lookups repeated',
+        improvement: 'Use original sequence',
+        success: 'Lookup succeeds',
+        comparison: { scenario: 'Review prior', signal: 'Queries' },
+        observations: [local, prior],
+      },
+    ],
+  };
+  parent.note({ reflectionResponse: { activation: 'reviewed', reply } });
+  const call = t.mock.method(parent, 'activate', async () => reply);
+  const agent = new Agent(new Architecture());
+  await reflect(parent, agent, 'planned', new AbortController().signal);
+  assert.equal(call.mock.callCount(), 0);
+  assert.equal(
+    parent
+      .observations<{ reflectionCompleted?: string }>()
+      .filter((x) => x.reflectionCompleted === 'reviewed').length,
+    1,
+  );
+});

@@ -60,6 +60,7 @@ export const routes: readonly Route[] = [
       'model',
       'reasoning',
       'before',
+      'comparison',
     ],
   },
   {

@@ -28,26 +28,21 @@ const priorAssessment = `
   ) finished ON finished.kind IN ('satisfied','planned','merged')
   WHERE r.project IN ${projectJournals} AND r.task_id<>$9 AND e.id<$8
     AND e.content::jsonb#>>'{architectureOptimization,mode}'='general'
-    AND e.content::jsonb#>>'{architectureOptimization,revision}'=$4
+    AND (e.content::jsonb#>>'{architectureOptimization,revision}'<>$4)=$10::boolean
     AND started.actor->>'profile'=$5 AND started.actor->>'model'=$6
     AND started.actor->>'reasoning'=$7
   ORDER BY e.id DESC FETCH FIRST ROW ONLY
 `;
 
-/** Select the latest completed assessment on the same captured inputs and actor settings. */
+/** Select the latest completed assessment on the requested revision relation and matching actor settings. */
 export async function readComparableAssessment(
   database: HistoryDatabase,
   project: string | undefined,
   input: z.output<typeof comparableAssessmentSelection>,
 ) {
   if (!project) throw new Error('Project history is unavailable');
-  const { component, activity, revision, profile, model, reasoning, before, execution } = input;
-  const {
-    rows: [row],
-  } = await database.query<{ execution: string; sequence: string; assessment: unknown }>(
-    priorAssessment,
-    [project, component, activity, revision, profile, model, reasoning, before, execution],
-  );
+  const { component, activity } = input;
+  const row = await priorReport(database, project, input);
   if (!row) return null;
   const assessment = summarizeAssessment(
     { execution: row.execution, sequence: row.sequence },
@@ -60,4 +55,30 @@ export async function readComparableAssessment(
     through: row.sequence,
   });
   return { assessment, effort: components[0] ?? null };
+}
+
+async function priorReport(
+  database: HistoryDatabase,
+  project: string,
+  input: z.output<typeof comparableAssessmentSelection>,
+) {
+  const { component, activity, revision, profile, model, reasoning, before, execution } = input;
+  const {
+    rows: [row],
+  } = await database.query<{ execution: string; sequence: string; assessment: unknown }>(
+    priorAssessment,
+    [
+      project,
+      component,
+      activity,
+      revision,
+      profile,
+      model,
+      reasoning,
+      before,
+      execution,
+      String(input.comparison === 'different-revision'),
+    ],
+  );
+  return row;
 }

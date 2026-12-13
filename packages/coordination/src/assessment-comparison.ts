@@ -18,6 +18,7 @@ export const comparableAssessmentSelection = z.strictObject({
   reasoning: name,
   execution: name,
   before: findingSequence,
+  comparison: z.enum(['same-revision', 'different-revision']).optional(),
 });
 
 export const assessmentSummary = findingReference.extend({
