@@ -49,8 +49,8 @@ export class AppServerHarness implements CodexHarness {
     }
   }
 
-  /** Allocate one disposable thread for a single compatible correction loop. */
-  conversation(): CodexConversation {
+  /** Allocate a disposable thread for compatible turns within one contribution or correction loop. */
+  conversation(relay = false): CodexConversation {
     let current: Awaited<ReturnType<typeof this.startThread>> | undefined;
     let binding: string | undefined;
     let closed = false;
@@ -58,7 +58,7 @@ export class AppServerHarness implements CodexHarness {
     return {
       activate: async (activation) => {
         activation.signal.throwIfAborted();
-        const key = JSON.stringify([activityBinding(activation.view), activation.tools.url]);
+        const key = JSON.stringify([activityBinding(activation.view, relay), activation.tools.url]);
         if (closed || (binding && binding !== key))
           throw new Error('The correction is outside the active conversation binding');
         binding = key;

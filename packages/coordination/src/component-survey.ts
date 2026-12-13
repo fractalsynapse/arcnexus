@@ -9,6 +9,13 @@ export const surveySelection = historySelections['survey'];
 
 const count = z.number().int().nonnegative();
 const usage = z.strictObject({ reported: count.nullable(), missingTurns: count });
+const utilization = z.strictObject({
+  input: count,
+  cached: count,
+  measuredTurns: count,
+  missingTurns: count,
+  utilization: z.number().nullable(),
+});
 const evidence = z.strictObject({
   activation: findingReference.optional(),
   noChange: findingReference.optional(),
@@ -25,6 +32,7 @@ export const surveyedComponent = z.strictObject({
   failedActivations: count,
   nativeElapsedMs: z.number().nonnegative().nullable(),
   activationsWithoutUsage: count,
+  cache: z.strictObject({ firstInference: utilization, overall: utilization }).optional(),
   tokens: z.strictObject({ input: usage, cachedInput: usage, output: usage }),
   handoffs: count,
   repairs: count,
@@ -247,7 +255,7 @@ class ComponentMeasurements {
 
   /** Report measured totals with explicit missing usage. */
   snapshot(): z.output<typeof surveyedComponent> {
-    const { usage, profiles } = this.native.snapshot();
+    const { usage, profiles, cache } = this.native.snapshot();
     const sum = (
       key:
         | 'activations'
@@ -263,6 +271,7 @@ class ComponentMeasurements {
       failedActivations: sum('failedActivations'),
       nativeElapsedMs: sum('finishedActivations') ? sum('durationMs') : null,
       activationsWithoutUsage: sum('activationsWithoutUsage'),
+      cache,
       tokens: {
         input: usage.input_tokens,
         cachedInput: usage.cached_input_tokens,

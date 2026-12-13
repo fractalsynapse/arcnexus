@@ -175,7 +175,7 @@ async function invokeCodex(
   if (actions.requestedHandoff) return actions.finish(undefined);
   const turn = await correctionTurn(task, view, input);
   const server = localTools(task, view, actions);
-  const url = await server.start(task.config.harness?.mcpSocketDirectory, turn.path);
+  const url = await server.start(task.config.harness?.mcpSocketDirectory, turn.path, turn.relay);
   try {
     const observation = new NativeObservation(task, turn.view, input);
     actions.activation = observation.activation;

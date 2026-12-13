@@ -11,7 +11,10 @@ const usageFields = [
 type UsageField = (typeof usageFields)[number];
 type Usage = Record<UsageField, { reported: number | null; missingTurns: number }>;
 
+type Cache = ReturnType<typeof emptyCache>;
+
 interface Profile {
+  cache: { firstInference: Cache; overall: Cache };
   profile: string | null;
   model: string | null;
   reasoning: string | null;
@@ -36,7 +39,11 @@ interface NativeRecord {
   nativeEvent?: {
     activation: string;
     kind: string;
-    event?: { type?: string; usage?: Partial<Record<UsageField, unknown>> };
+    event?: {
+      type?: string;
+      firstInference?: { inputTokens?: unknown; cachedInputTokens?: unknown };
+      usage?: Partial<Record<UsageField, unknown>>;
+    };
   };
   nativeFinished?: { activation: string; durationMs: number; failure?: unknown };
   nativeInvocation?: unknown;
@@ -115,6 +122,7 @@ export class RunMeasurements {
         : observedNativeElapsedMs,
       observedNativeElapsedMs,
       usage: totalUsage(profiles.map(({ usage }) => usage)),
+      cache: cacheSummary(profiles),
       historicalUnmeasuredActivations: this.historicalUnmeasuredActivations,
       cost: { estimate: null, reason: 'No verified pricing or billing basis was supplied' },
       profiles,
@@ -148,6 +156,7 @@ export class RunMeasurements {
         activationsWithoutUsage: 0,
         durationMs: 0,
         usage: emptyUsage(),
+        cache: { firstInference: emptyCache(), overall: emptyCache() },
       };
       this.profiles.set(key, record);
     }
@@ -165,6 +174,14 @@ export class RunMeasurements {
     const active = this.active.get(event.activation);
     if (!active) return;
     active.usageObserved = true;
+    const { firstInference, usage } = event.event ?? {};
+    const { cache } = active.profile;
+    countCache(
+      cache.firstInference,
+      firstInference?.inputTokens,
+      firstInference?.cachedInputTokens,
+    );
+    countCache(cache.overall, usage?.input_tokens, usage?.cached_input_tokens);
     for (const key of usageFields) {
       const value = event.event?.usage?.[key];
       const tally = active.profile.usage[key];
@@ -207,6 +224,7 @@ export class RunMeasurements {
     const observedElapsedMs = profile.durationMs + running;
     return {
       ...profile,
+      cache: cacheSummary([profile]),
       usage: totalUsage([profile.usage]),
       activeActivations: active.length,
       elapsedMs: profile.incompleteActivations || unknownActiveDurations ? null : observedElapsedMs,
@@ -234,4 +252,41 @@ function totalUsage(values: readonly Usage[]): Usage {
       result[field].missingTurns += tally.missingTurns;
     }
   return result;
+}
+
+function emptyCache() {
+  return { input: 0, cached: 0, measuredTurns: 0, missingTurns: 0 };
+}
+
+function countCache(cache: Cache, input: unknown, cached: unknown) {
+  if (
+    typeof input !== 'number' ||
+    typeof cached !== 'number' ||
+    !Number.isSafeInteger(input) ||
+    !Number.isSafeInteger(cached) ||
+    cached < 0 ||
+    input < cached
+  ) {
+    cache.missingTurns++;
+    return;
+  }
+  cache.measuredTurns++;
+  cache.input += input;
+  cache.cached += cached;
+}
+
+/** Weight utilization by measured input, excluding unpaired counters from both sides. */
+function cacheSummary(profiles: Pick<Profile, 'cache'>[]) {
+  function sum(key: keyof Profile['cache']) {
+    const total = emptyCache();
+    for (const profile of profiles) {
+      const sample = profile.cache[key];
+      total.input += sample.input;
+      total.cached += sample.cached;
+      total.measuredTurns += sample.measuredTurns;
+      total.missingTurns += sample.missingTurns;
+    }
+    return { ...total, utilization: total.input ? total.cached / total.input : null };
+  }
+  return { firstInference: sum('firstInference'), overall: sum('overall') };
 }

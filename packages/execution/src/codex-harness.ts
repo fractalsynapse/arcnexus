@@ -22,7 +22,7 @@ export interface CodexConversation {
 }
 
 export interface CodexHarness {
-  conversation?(): CodexConversation;
+  conversation?(relay?: boolean): CodexConversation;
   readonly mcpSocketDirectory?: string;
   activate(activation: CodexActivation): Promise<unknown>;
 }

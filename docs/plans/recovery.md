@@ -102,3 +102,40 @@ second reported 37,632 cached out of 38,524. Per-inference sums matched
 the difference in cumulative thread usage. This pair shows faster correction
 and fewer reads, but higher uncached usage than the fresh replay. It cannot
 establish typical savings or isolate the cause of the cache miss.
+
+### Phase 6 · contribution continuity (#842)
+
+Reuse a managed conversation across consecutive compatible steward activities in
+one assignment. Rebind operations on every turn and retain each activity's own
+instructions, checks, observations and usage. Leave the thread on handoff,
+interruption, incompatible inputs, independent review or Reflection. Recover
+from the existing checkpoint with a complete request. Measure the first
+inference of each turn separately from whole-turn cache utilization. Compare
+equivalent isolated work with separate threads and retained context.
+
+#### Managed App Server experiment on GPT-6.2 Sol
+
+The read-only fixture used the isolated `e12e7640` capture, Codex CLI 0.177.3,
+and the managed Linux executor from `014a57d5` with the repair branch Host
+adapter and Launcher. Each turn had to call its own distinct list operation
+and return every label in order. A new thread received the earlier labels in
+its input. The continued thread had to remember them. Both treatments used
+the same activity relay and passed all three turns.
+
+| Testing → implementation → self-review | Threads | Turn time | Total input | Uncached input | Output | First inference cached | Overall cached |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Separate | 3 | 16.949 s | 129,254 | 45,414 | 296 | 31.0% | 64.9% |
+| Continued | 1 | 10.739 s | 101,803 | 11,051 | 252 | 76.9% | 89.1% |
+
+First-inference utilization divides the sum of reported cached tokens on each
+turn's first inference by the corresponding sum of input tokens. Overall
+utilization uses all inferences. Both exclude unpaired counts and expose
+missing turns. A zero denominator yields unknown. Replay of the six raw
+transcripts matched these measurements. Continued turns used thread
+`01a2717d-c43f-7140-ad5f-d13a72b741a4`.
+
+This single pair used short synthetic activity tasks with project references.
+It excludes provider setup and teardown. Cache availability differed on the
+first turns. The results establish continuity and operation switching.
+Engineering acceptance, live worker replacement and representative economics
+still require separate evidence.

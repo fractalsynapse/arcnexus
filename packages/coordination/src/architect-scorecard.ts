@@ -37,22 +37,29 @@ function accounting(events: Frame[], execution: string, now: number) {
   return summarize(measurements.snapshot(now));
 }
 
-function summarize(snapshot: ReturnType<RunMeasurements['snapshot']>) {
-  const { usage, profiles, nativeElapsedMs, processingElapsedMs, cost } = snapshot;
-  const { input_tokens: input, cached_input_tokens: cached, output_tokens: output } = usage;
-  const uncachedInput =
-    input.reported !== null &&
+function uncached({
+  input_tokens: input,
+  cached_input_tokens: cached,
+}: ReturnType<RunMeasurements['snapshot']>['usage']) {
+  return input.reported !== null &&
     cached.reported !== null &&
     !input.missingTurns &&
     !cached.missingTurns &&
     cached.reported <= input.reported
-      ? input.reported - cached.reported
-      : null;
+    ? input.reported - cached.reported
+    : null;
+}
+
+function summarize(snapshot: ReturnType<RunMeasurements['snapshot']>) {
+  const { usage, profiles, nativeElapsedMs, processingElapsedMs, cost } = snapshot;
+  const { input_tokens: input, cached_input_tokens: cached, output_tokens: output } = usage;
+  const uncachedInput = uncached(usage);
   return {
     nativeMs: profiles.length && nativeElapsedMs !== null ? Math.round(nativeElapsedMs) : null,
     processingMs: processingElapsedMs,
     input: input.reported,
     cachedInput: cached.reported,
+    cache: snapshot.cache,
     output: output.reported,
     uncachedInput,
     missingUsage: profiles.reduce((n, p) => n + p.activationsWithoutUsage, 0),

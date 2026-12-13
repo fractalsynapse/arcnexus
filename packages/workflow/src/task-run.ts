@@ -1,4 +1,4 @@
-import { withResponseCorrections } from '../../execution/src/index.js';
+import { withResponseCorrections, withStewardContribution } from '../../execution/src/index.js';
 import {
   decodeAdmittedDirectorResponse,
   DirectorResponseError,
@@ -117,7 +117,9 @@ export class TaskRun {
       if (before !== this.plan) this.session.record({ plan: this.plan });
       const milestone = this.plan.milestones[this.completed];
       if (milestone) {
-        const interrupted = await this.executeMilestone(milestone);
+        const interrupted = await withStewardContribution(milestone, () =>
+          this.executeMilestone(milestone),
+        );
         if (interrupted) return interrupted;
         continue;
       }

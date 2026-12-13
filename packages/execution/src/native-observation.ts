@@ -103,11 +103,15 @@ function eventMetadata(event: unknown) {
   const value = event as {
     type?: unknown;
     usage?: unknown;
+    firstInference?: unknown;
+    threadId?: string;
     item?: NativeItem;
   };
   return {
     type: value.type,
     usage: value.usage,
+    firstInference: value.firstInference,
+    ...(value.type === 'thread.model' && { threadId: value.threadId }),
     ...(value.item ? { item: itemMetadata(value.item) } : {}),
   };
 }

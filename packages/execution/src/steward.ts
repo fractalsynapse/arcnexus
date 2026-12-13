@@ -78,8 +78,9 @@ export async function steward(
   const before = task.evidence.length;
   const scope = { owner: milestone.owner, activity };
   const correction = task.pendingCheck(scope);
-  const result = await withResponseCorrections(() =>
-    requestSteward(task, agent, milestone, scope, signal),
+  const result = await withResponseCorrections(
+    () => requestSteward(task, agent, milestone, scope, signal),
+    milestone,
   ).catch((error: unknown) => stewardQuestionOutcome(task, milestone, error, signal));
   const outcome =
     result.kind === 'completed'

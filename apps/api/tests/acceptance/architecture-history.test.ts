@@ -33,6 +33,8 @@ test(
     assert.equal(reviewer.verification.failed, 1);
     assert.equal(reviewer.verification.elapsedMs, 35);
     assert.equal(reviewer.tokens.input.reported, 32);
+    assert.equal(reviewer.cache.firstInference.utilization, 0.25);
+    assert.equal(reviewer.cache.overall.utilization, 0.5);
     assert.equal(reviewer.nativeElapsedMs, 55);
     assert.equal(reviewer.evidence.failedCheck.sequence, '103');
     const mcp = await client.callTool({
@@ -53,25 +55,23 @@ async function recordSurveyEvidence(repository: string) {
   await record(102, {
     nativeEvent: {
       activation: 'assessment-a',
-      event: { type: 'turn.completed', usage: { input_tokens: 32 } },
+      event: {
+        type: 'turn.completed',
+        usage: { input_tokens: 32, cached_input_tokens: 16 },
+        firstInference: { inputTokens: 8, cachedInputTokens: 2 },
+      },
     },
   });
-  await record(103, {
+  const verification = {
     check: { id: 'fixture', status: 1, durationMs: 35 },
     scope: { owner: 'reviewer' },
-  });
-  await record(104, {
-    check: { id: 'fixture', status: 1, durationMs: 35 },
-    scope: { owner: 'reviewer' },
-    reusedFrom: 'log',
-  });
+  };
+  await record(103, verification);
+  await record(104, { ...verification, reusedFrom: 'log' });
   await record(105, { nativeFinished: { activation: 'assessment-a', durationMs: 55 } });
   await record(106, { reviewerCitationRepair: { diagnostic: 'Wrong citation' } });
-  await record(
-    107,
-    { check: { id: 'foreign', status: 1, durationMs: 500 }, scope: { owner: 'reviewer' } },
-    repository + '-other',
-  );
+  const foreign = { ...verification, check: { id: 'foreign', status: 1, durationMs: 500 } };
+  await record(107, foreign, repository + '-other');
 }
 
 test(

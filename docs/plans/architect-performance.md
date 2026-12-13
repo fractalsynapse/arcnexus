@@ -150,6 +150,13 @@ at the recorded decision. The client timestamps in the benchmark above include
 different startup and transport intervals. Do not mix the two clocks.
 Uncached input covers reported turns with both counters. Check missing usage,
 missing counters and incomplete activations before making comparisons.
+Compare `cache.firstInference` with `cache.overall` in the scorecard's
+accounting, execution profiles and component surveys. The former counts
+the first model inference per turn, even on a continued thread. Both report
+paired token counts, measured turns, missing turns and a token-weighted
+utilization fraction. A missing first-inference report is unknown, even
+when the whole turn reports usage. See the [continuity experiment](recovery.md#managed-app-server-experiment-on-gpt-62-sol).
+
 Direct reads count distinct completed file paths. An absent historical read
 result increments missing reads. Component files use the catalog directory.
 The scorecard reports comparisons as recorded and leaves independent novelty,

@@ -15,6 +15,10 @@ const itemSchema = z.looseObject({
 });
 
 const usageSchema = z.object({
+  last: z
+    .object({ inputTokens: z.number(), cachedInputTokens: z.number() })
+    .nullish()
+    .catch(undefined),
   total: z.object({
     inputTokens: z.number().optional(),
     cachedInputTokens: z.number().optional(),
@@ -32,6 +36,7 @@ export const turnResult = z.looseObject({
 
 /** Map one App Server activity to the shared Codex journal while retaining the original payload. */
 export class AppServerEvents {
+  private first?: z.output<typeof usageSchema>['last'];
   private previous?: z.output<typeof usageSchema>['total'] = {};
   private usage?: z.output<typeof usageSchema>['total'];
 
@@ -41,10 +46,23 @@ export class AppServerEvents {
     if (method === 'item/agentMessage/delta') return { ...this.messageDelta(native), native };
     if (method === 'item/started' || method === 'item/completed')
       return { ...this.item(native), native };
-    if (method === 'thread/tokenUsage/updated')
-      this.usage = usageSchema.parse(params.tokenUsage).total;
-    if (method === 'turn/completed')
-      return { type: 'turn.completed', usage: this.report(), native };
+    if (method === 'thread/tokenUsage/updated') {
+      const { last, total } = usageSchema.parse(params.tokenUsage);
+      if (
+        !this.usage &&
+        last &&
+        this.previous &&
+        total.inputTokens === (this.previous.inputTokens ?? 0) + last.inputTokens &&
+        total.cachedInputTokens === (this.previous.cachedInputTokens ?? 0) + last.cachedInputTokens
+      )
+        this.first = last;
+      this.usage = total;
+    }
+    if (method === 'turn/completed') {
+      const firstInference = this.first;
+      this.first = undefined;
+      return { type: 'turn.completed', usage: this.report(), firstInference, native };
+    }
     return { type: method, native };
   }
 

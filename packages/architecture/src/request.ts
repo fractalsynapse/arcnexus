@@ -31,8 +31,9 @@ export function buildCodexRequest(
   const references = resolveReferences(capture, selected, task);
   const { context, placeholders } = resolveTask(task);
   const report = Boolean(requestedActivity(capture, component.id, name));
-  const input = renderContext({ capture, selected, context, references }).join('\n\n');
-  return {
+  const resolved = { capture, selected, context, references };
+  const input = renderContext(resolved).join('\n\n');
+  const view = {
     actor,
     component: component.id,
     activity: name,
@@ -42,6 +43,17 @@ export function buildCodexRequest(
       options: modelOptions(references, context.worktree, report, task),
     },
   };
+  return attachContinuation(view, resolved);
+}
+
+/** Keep the optional continuation renderer local to the Host, outside serialized inspection data. */
+function attachContinuation<T extends object>(
+  view: T,
+  request: RequestContext,
+): T & { continuedInput?: () => string } {
+  return Object.defineProperty(view, 'continuedInput', {
+    value: () => renderContext(request, true).join('\n\n'),
+  });
 }
 
 /** Translate the captured profile and workspace into harness options. */
@@ -71,35 +83,51 @@ interface RequestContext {
 }
 
 /** Serialize the resolved context in the same order for all callers. */
-function renderContext(request: RequestContext) {
+function renderContext(request: RequestContext, continued = false) {
   const { capture, selected, context, references } = request;
   const { goal, worktree: _worktree, ...task } = context;
+  const shared = continued ? undefined : sharedContext(request);
   return [
-    section('Actor and project', `${catalogRoot}/project.yaml`, {
-      actor: selected.actor,
-      revision: capture.source.revision,
-      project: capture.project.id,
-    }),
+    ...(shared?.actor ?? []),
     section(
       'Request, escalate, or delegate',
       definitionPath('components', selected.component.id),
       activityGuidance(capture, selected.component.id, selected.actor, references.operations),
     ),
-    section(
-      'Human-facing messages',
-      'ArcNexus response formatting',
-      'Always write human-facing responses in Markdown, including status updates, questions, and final summaries. A simple statement or a single paragraph is fine. For longer responses, lead with the decision or finding and use paragraphs, lists, tables, headings, links, code blocks, or other Markdown elements as useful. Use real line breaks and blank lines to separate blocks. When the host supplies a schema, preserve the required machine-readable format and write the human-facing text fields in Markdown. For human questions, lead with the decision the operator must make. Keep the question separate from background and offer concrete choices where possible.',
-    ),
+    ...(shared?.formatting ?? []),
     section('Task', 'Task inputs supplied at activation', `Goal: ${goal}\n\n${renderData(task)}`),
-    ...renderActivity(request),
-    section('Contract references', capture.project.contractRegistry, contractReferences(capture)),
-    section(
-      'Component index',
-      `${catalogRoot}/components/`,
-      componentIndex(capture, selected.component.id),
-    ),
+    ...renderActivity(request, continued),
+    ...(shared?.references ?? []),
     ...supportingSources(request),
   ];
+}
+
+/** Only these references and the component purpose are invariant across a contribution. */
+function sharedContext({ capture, selected }: RequestContext) {
+  return {
+    actor: [
+      section('Actor and project', `${catalogRoot}/project.yaml`, {
+        actor: selected.actor,
+        revision: capture.source.revision,
+        project: capture.project.id,
+      }),
+    ],
+    formatting: [
+      section(
+        'Human-facing messages',
+        'ArcNexus response formatting',
+        'Always write human-facing responses in Markdown, including status updates, questions, and final summaries. A simple statement or a single paragraph is fine. For longer responses, lead with the decision or finding and use paragraphs, lists, tables, headings, links, code blocks, or other Markdown elements as useful. Use real line breaks and blank lines to separate blocks. When the host supplies a schema, preserve the required machine-readable format and write the human-facing text fields in Markdown. For human questions, lead with the decision the operator must make. Keep the question separate from background and offer concrete choices where possible.',
+      ),
+    ],
+    references: [
+      section('Contract references', capture.project.contractRegistry, contractReferences(capture)),
+      section(
+        'Component index',
+        `${catalogRoot}/components/`,
+        componentIndex(capture, selected.component.id),
+      ),
+    ],
+  };
 }
 
 /** Include retained reports and the Director template only in contexts where they can be used. */
@@ -121,14 +149,14 @@ function supportingSources({ capture, selected, references }: RequestContext) {
 }
 
 /** Show the selected component's instructions and where it gets its authority. */
-function renderActivity({ selected, references }: RequestContext) {
+function renderActivity({ selected, references }: RequestContext, continued: boolean) {
   const { component, name, actor, activity } = selected;
   const { role, standards, operations } = references;
   const activitySource = `${definitionPath('components', component.id)} (activities.${name})`;
   return [
     section('Activity', activitySource, {
       component: component.id,
-      purpose: component.purpose,
+      purpose: continued ? undefined : component.purpose,
       constraints: component.constraints,
       activity: name,
       activityPurpose: activity.purpose,

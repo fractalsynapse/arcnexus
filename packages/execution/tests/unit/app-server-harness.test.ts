@@ -123,7 +123,10 @@ function trace(port: IsolatedTurns, inputTokens = 24) {
   toolCompleted(port, threadId, turnId);
   port.publish(threadId, 'thread/tokenUsage/updated', {
     turnId,
-    tokenUsage: { total: { inputTokens, outputTokens: 8, cachedInputTokens: 9 } },
+    tokenUsage: {
+      total: { inputTokens, outputTokens: 8, cachedInputTokens: 9 },
+      last: { inputTokens: 7, cachedInputTokens: 0 },
+    },
   });
   port.publish(threadId, 'item/completed', {
     turnId,
@@ -219,7 +222,10 @@ test('a substituted or unreported App Server model releases the thread before in
 
 function managedTask(port: IsolatedTurns) {
   const harness = new AppServerHarness(port, 'one', '/tmp');
-  return { config: { harness }, capture: { source: { revision: 'base' } } } as unknown as HostTask;
+  return {
+    config: { harness },
+    capture: { source: { revision: 'base' }, components: {} },
+  } as unknown as HostTask;
 }
 
 const repair = {
@@ -238,6 +244,7 @@ test('a citation correction retains the thread and relay and charges only the se
     assert.equal(first.path, next.path);
     assert.deepEqual(JSON.parse(next.view.request.input), { responseRepair: 'Incorrect quote' });
     const transcript = await completeTurn(port, directory, next, 31);
+    assert.match(transcript, /"firstInference":\{"inputTokens":7,"cachedInputTokens":0/);
     assert.match(transcript, /"input_tokens":7,"cached_input_tokens":0,"output_tokens":0/);
   });
   assert.deepEqual(
@@ -286,4 +293,35 @@ test('a new activity, task, capture, or ordinary request needs full context', as
     assert.notEqual((await correctionTurn(task, fixtureView, repair)).path, restored.path);
   });
   assert.equal((await correctionTurn(task, fixtureView, repair)).conversation, undefined);
+});
+
+test('an assignment keeps a single conversation through a changed activity and closes at handoff', async (context) => {
+  const { withStewardContribution } = await import('../../src/index.js');
+  const port = new IsolatedTurns();
+  const task = managedTask(port);
+  const milestone = { id: 'unit', owner: fixtureView.component };
+  const directory = mkdtempSync(join(tmpdir(), 'arc-contribution-'));
+  context.after(() => rmSync(directory, { recursive: true, force: true }));
+  await withStewardContribution(milestone, async () => {
+    const testing = await correctionTurn(task, fixtureView, { milestone });
+    await completeTurn(port, directory, testing, 24);
+    const implementation = {
+      ...fixtureView,
+      activity: 'implementation',
+      request: { ...fixtureView.request, input: 'Current implementation instructions' },
+    };
+    const next = await correctionTurn(task, implementation, { milestone });
+    assert.ok(next.relay);
+    assert.equal(next.path, testing.path);
+    assert.equal(next.view.request.input, implementation.request.input);
+    await completeTurn(port, directory, next, 31);
+    const other = { ...fixtureView, component: 'supplier' };
+    const supplier = await correctionTurn(task, other, { milestone });
+    assert.notEqual(supplier.path, next.path);
+    assert.ok(!supplier.relay);
+  });
+  assert.deepEqual(
+    port.calls.map(({ method }) => method),
+    ['thread/start', 'turn/start', 'turn/start', 'thread/unsubscribe'],
+  );
 });

@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Continue compatible steward activities on one managed Codex thread with current activity grants. Report first-inference and overall cache utilization separately in execution measurements, project surveys and Architect scorecards (#842).
+
 - Reuse the managed Codex conversation for compatible same-activity response corrections and account for usage per turn (#842).
 
 - Report Architecture Update scorecards across retries, review, verified delivery and Reflection through project history and execution metrics (#842).
