@@ -33,6 +33,30 @@ test('a concluded Architect activity retains one proposal after Reflection recov
   );
 });
 
+test('Reflection refuses a proposal without a reproducible follow-up', async (t) => {
+  const { parent } = new ArchitectureFixture(t, false);
+  bindReflection(parent);
+  parent.note({
+    nativeStarted: { component: 'architecture', activity: 'updating', activation: 'assessment' },
+  });
+  const origin = parent.journal.timeline().at(-1)!;
+  t.mock.method(parent, 'activate', async () => ({
+    summary: 'Check was repeated',
+    proposals: [
+      {
+        boundary: 'architecture/updating',
+        improvement: 'Reuse checks',
+        success: 'Faster runs',
+        observations: [origin.sequence],
+      },
+    ],
+  }));
+  await reflect(parent, new Agent(new Architecture()), 'failed', new AbortController().signal);
+  assert.ok(
+    parent.observations<{ reflectionFailure?: unknown }>().some((event) => event.reflectionFailure),
+  );
+});
+
 function bindReflection(task: HostTask) {
   const { architecture } = task.capture.components;
   assert.ok(architecture);
@@ -61,9 +85,16 @@ function mockReflection(t: TestContext, task: HostTask, sequence: string) {
         summary: 'Reflect on the real failure',
         proposals: [
           {
+            key: 'architecture-worker-readiness',
             boundary: 'architecture/updating',
+            components: ['architecture'],
+            observation: 'The provider was unavailable at activation.',
             improvement: 'Document the worker readiness check.',
             success: 'The next update reports readiness before proposing changes.',
+            comparison: {
+              scenario: 'Start an Architect receipt without a ready worker',
+              signal: 'Readiness reason before inference',
+            },
             observations: [sequence],
           },
         ],

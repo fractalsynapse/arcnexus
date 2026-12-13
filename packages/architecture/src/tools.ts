@@ -33,7 +33,10 @@ const definitions = {
   projectHistory: tool(
     'Discover and read project history through the project Data resource.',
     {
-      action: { type: 'string', enum: ['catalog', 'search', 'observation', 'artifact'] },
+      action: {
+        type: 'string',
+        enum: ['catalog', 'search', 'findings', 'observation', 'artifact'],
+      },
       input: { type: 'object', additionalProperties: true },
     },
     ['action'],

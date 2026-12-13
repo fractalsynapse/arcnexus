@@ -36,6 +36,12 @@ const executionReads = [
 export const routes: readonly Route[] = [
   { path: '/history', resource: 'project-history', operation: 'catalog', query: [] },
   {
+    path: '/history/findings',
+    resource: 'project-history',
+    operation: 'findings',
+    query: ['key', 'component', 'status'],
+  },
+  {
     path: '/history/search',
     resource: 'project-history',
     operation: 'search',

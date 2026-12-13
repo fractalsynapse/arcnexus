@@ -15,6 +15,188 @@ const commit = 'f'.repeat(40);
 type Read = (path: string) => Promise<Response>;
 
 test(
+  'project improvement findings group recurrence and distinguish delivery from observed effect',
+  {
+    skip: !hostedDatabase,
+  },
+  async (t) => {
+    const { get, readArchitectMetrics, client, repository } = await historyGateway(t);
+    const read = findingsReader(get);
+    const record = improvementWriter(repository);
+    await recordFindingInputs(repository + '-other', record);
+    await record(4, approvedAssessment());
+    await record(5, {
+      architectureDelivery: batch,
+      architectureDecision: { id: batch, action: 'approve' },
+    });
+    await verifyMergedFinding(record, read);
+    await verifyImprovementMetrics(readArchitectMetrics);
+    await recordObservedEffect(record);
+    assert.equal((await read('?key=repeated-check')).findings[0].status, 'improved');
+    const unresolved = await read('?status=unresolved');
+    assert.deepEqual(
+      unresolved.findings.map(({ key }: { key: string }) => key),
+      ['missing-handoff'],
+    );
+    const mcp = await client.callTool({
+      name: 'list_project_findings',
+      arguments: { status: 'unresolved' },
+    });
+    assert.deepEqual(mcp.structuredContent, unresolved);
+    await record(9, { check: { id: 'fixture', status: 1 } });
+    await record(10, {
+      stewardProposals: [authoredProposal('recurrence', 'repeated-check', 'reviewer', '9')],
+    });
+    assert.equal((await read('?key=repeated-check')).findings[0].status, 'open');
+  },
+);
+
+const improvementExecution = 'improvement-execution';
+const batch = 'approved-batch';
+const citation = (sequence: number) => ({
+  execution: improvementExecution,
+  sequence: String(sequence),
+});
+
+function improvementWriter(repository: string) {
+  return (sequence: number, detail: object, source = repository) =>
+    append(source, improvementExecution, sequence, 'architecture', detail, 1, 0);
+}
+
+type RecordImprovement = ReturnType<typeof improvementWriter>;
+type FindingReader = ReturnType<typeof findingsReader>;
+
+function findingsReader(get: Read) {
+  return async (filter = '') => {
+    const response = await get('/findings' + filter);
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+}
+function authoredProposal(id: string, key: string, component: string, sequence = '1') {
+  return {
+    id,
+    key,
+    component,
+    activity: 'assessment',
+    boundary: component,
+    observation: 'The check repeated',
+    improvement: 'Reuse applicable results',
+    success: 'Check runs once',
+    comparison: {
+      scenario: 'Repeat the same check on the same candidate',
+      signal: 'Check executions',
+    },
+    observations: [sequence],
+  };
+}
+
+async function recordFindingInputs(foreign: string, record: RecordImprovement) {
+  await record(1, { stewardProposals: [authoredProposal('a', 'repeated-check', 'reviewer')] });
+  await record(2, {
+    stewardProposals: [
+      authoredProposal('b', 'repeat-check-alias', 'architecture'),
+      authoredProposal('c', 'missing-handoff', 'execution'),
+    ],
+  });
+  await record(
+    3,
+    { stewardProposals: [authoredProposal('outside', 'foreign-only', 'execution')] },
+    foreign,
+  );
+}
+
+function approvedAssessment() {
+  return {
+    architectureExecution: { revision: commit },
+    architectureOptimization: {
+      mode: 'general',
+      revision: commit,
+      componentCount: 3,
+      coverage: [{ component: 'reviewer', assessment: 'Observed a repeat' }],
+      findings: [
+        {
+          key: 'repeated-check',
+          components: ['reviewer'],
+          relatedKeys: ['repeat-check-alias'],
+          decision: 'address',
+          reason: 'Reuse the check',
+          paths: ['.arc/architecture/reviewer.yaml'],
+        },
+      ],
+      proposal: { id: batch, paths: ['.arc/architecture/reviewer.yaml'] },
+    },
+  };
+}
+
+async function verifyMergedFinding(record: RecordImprovement, read: FindingReader) {
+  const before = await read();
+  assert.deepEqual(before.findings.map(({ key }: { key: string }) => key).sort(), [
+    'missing-handoff',
+    'repeated-check',
+  ]);
+  const repeated = before.findings.find(({ key }: { key: string }) => key === 'repeated-check');
+  assert.deepEqual(repeated.components, ['architecture', 'reviewer']);
+  assert.equal(repeated.proposalCount, 2);
+  assert.deepEqual(repeated.relatedKeys, ['repeat-check-alias']);
+  assert.equal(repeated.status, 'open');
+  assert.deepEqual(repeated.latestReview, { ...citation(5), id: batch, action: 'approve' });
+  await record(6, { outcome: { kind: 'merged', commit } });
+  const landed = (await read('?key=repeated-check')).findings[0];
+  assert.equal(landed.status, 'awaiting-effect');
+  assert.deepEqual(landed.landing, { ...citation(6), commit });
+  assert.deepEqual(landed.proposalSources, [
+    { ...citation(1), id: 'a' },
+    { ...citation(2), id: 'b' },
+  ]);
+}
+
+async function verifyImprovementMetrics(readArchitectMetrics: Read) {
+  const metrics = await readArchitectMetrics(improvementExecution);
+  assert.equal(metrics.status, 200);
+  const { optimization, usage } = await metrics.json();
+  assert.deepEqual(
+    [
+      optimization.componentsAssessed,
+      optimization.projectComponents,
+      optimization.independentFindings,
+      optimization.addressedFindings,
+      optimization.proposedGuideFiles,
+      optimization.landedGuideFiles,
+    ],
+    [1, 3, 1, 1, 1, 1],
+  );
+  assert.equal(usage.input_tokens.reported, null);
+}
+
+async function recordObservedEffect(record: RecordImprovement) {
+  await record(7, { check: { id: 'fixture', status: 0 } });
+  await record(8, {
+    architectureOptimization: {
+      mode: 'general',
+      revision: commit,
+      componentCount: 3,
+      coverage: [],
+      findings: [
+        {
+          key: 'repeated-check',
+          components: ['reviewer'],
+          decision: 'observe',
+          reason: 'Same candidate and check inputs',
+          comparison: {
+            scenario: 'The same check',
+            measure: 'Check executions',
+            baseline: { ...citation(1), value: 'two' },
+            followUp: { ...citation(7), value: 'one' },
+            result: 'improved',
+          },
+        },
+      ],
+    },
+  });
+}
+
+test(
   'discover and retrieve project history without a Host mount',
   { skip: !hostedDatabase },
   async (t) => {
@@ -70,9 +252,12 @@ async function historyGateway(t: TestContext) {
   const project = await platform.context.catalog.add(scope.principal, { remote: repository });
   await platform.context.use(apiPlugin(platform.authenticate));
   await platform.context.use(operatorMcpPlugin);
-  const address = 'http://arc.test/projects/' + project.id + '/history';
+  const address = 'http://arc.test/projects/' + project.id;
+  const read = (path: string) => platform.context.api(new Request(address + path, { headers }));
   return {
-    get: (path: string) => platform.context.api(new Request(address + path, { headers })),
+    get: (path: string) => read('/history' + path),
+    readArchitectMetrics: (execution: string) =>
+      read('/architect-executions/' + execution + '/metrics'),
     client: await connectMcp(t, platform, project.id, headers),
     database,
     repository,

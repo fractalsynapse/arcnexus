@@ -11,6 +11,7 @@ import {
 } from '../../../../packages/ui/src/index.js';
 import { useResource } from './resource.js';
 import { ExecutionTokenHistory } from './execution-token-history.js';
+import type { OptimizationMetrics } from '../../../../packages/coordination/src/optimization-metrics.js';
 
 type Reported = { reported?: number | null };
 export interface ExecutionMeasurements {
@@ -19,6 +20,15 @@ export interface ExecutionMeasurements {
   nativeElapsedMs?: number | null;
   profiles?: Array<{ activeActivations?: number }>;
   usage?: { input_tokens?: Reported; output_tokens?: Reported; cached_input_tokens?: Reported };
+  optimization?: OptimizationMetrics;
+}
+
+export interface ExecutionMetricsProps {
+  value: ExecutionMeasurements;
+  path: string;
+  refresh?: string;
+  running?: boolean;
+  label: string;
 }
 
 /** Render the current measurements with on-demand details. */
@@ -28,13 +38,7 @@ export function ExecutionMetrics({
   refresh,
   running = false,
   label,
-}: {
-  value: ExecutionMeasurements;
-  path: string;
-  refresh?: string;
-  running?: boolean;
-  label: string;
-}) {
+}: ExecutionMetricsProps) {
   const snapshot = useTickingTimes(value, running);
   const tokens = {
     title: 'Reported tokens across ' + label + ' runs',
@@ -45,11 +49,57 @@ export function ExecutionMetrics({
     { className: 'arc-metric-overview' },
     h(Readouts, { className: 'arc-metric-times', values: timeRows(snapshot) }),
     h(TokenMetrics, { usage: value.usage, tokens }),
+    value.optimization && h(OptimizationReadouts, { value: value.optimization }),
     h(
       Disclosure,
       { label: 'Tools by frequency', variant: 'section' },
       h(ToolFrequency, { path: path + '/tool-counts', refresh }),
     ),
+  );
+}
+
+function OptimizationReadouts({ value }: { value: OptimizationMetrics }) {
+  return h(
+    Disclosure,
+    { label: 'Optimization assessment', variant: 'section' },
+    h(Readouts, {
+      values: [
+        ['Components assessed', `${value.componentsAssessed} of ${value.projectComponents}`],
+        ['Independent findings', value.independentFindings],
+        ['Findings addressed', value.addressedFindings],
+        ['Guide files proposed', value.proposedGuideFiles],
+        ['Guide files landed', value.landedGuideFiles ?? 'No verified landing'],
+        ['Effects compared', value.comparisons.length],
+      ],
+    }),
+    h(OptimizationObservations, { value }),
+  );
+}
+
+function OptimizationObservations({ value }: { value: OptimizationMetrics }) {
+  return h(
+    'div',
+    null,
+    value.coverage.length > 0 &&
+      h(
+        'ul',
+        null,
+        value.coverage.map(({ component, assessment }) =>
+          h('li', { key: component }, `${component} · ${assessment}`),
+        ),
+      ),
+    value.comparisons.length > 0 &&
+      h(
+        'ul',
+        null,
+        value.comparisons.map(({ key, comparison }) =>
+          h(
+            'li',
+            { key },
+            `${key} · ${comparison.measure} · ${comparison.baseline.value} → ${comparison.followUp.value} · ${comparison.result}`,
+          ),
+        ),
+      ),
   );
 }
 

@@ -8,6 +8,7 @@ import {
 } from './review.js';
 import type { HostTask } from '../../execution/src/index.js';
 import type { ActivitySelection } from './activity.js';
+import type { ImprovementRecord } from './improvement.js';
 
 export interface ArchitectureRecord {
   proposal: ArchitectureProposal;
@@ -15,10 +16,17 @@ export interface ArchitectureRecord {
 }
 
 /** Retain an immutable exact proposal and its review text under the same journal field. */
-export function recordArchitectureProposal(task: HostTask, proposal: ArchitectureProposal) {
+export function recordArchitectureProposal(
+  task: HostTask,
+  proposal: ArchitectureProposal,
+  optimization?: ImprovementRecord,
+) {
   const report = task.store('architecture-proposal.md', architectureQuestion(proposal));
   const record = { proposal, report };
-  task.note({ architectureProposal: record });
+  task.note({
+    architectureProposal: record,
+    ...(optimization && { architectureOptimization: optimization }),
+  });
   return record;
 }
 

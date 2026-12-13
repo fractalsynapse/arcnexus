@@ -1,0 +1,39 @@
+import type { Page } from 'playwright';
+import type { OptimizationMetrics } from '../../../../packages/coordination/src/optimization-metrics.js';
+
+const optimization: OptimizationMetrics = {
+  mode: 'general',
+  componentsAssessed: 3,
+  projectComponents: 5,
+  independentFindings: 2,
+  addressedFindings: 0,
+  proposedGuideFiles: 0,
+  landedGuideFiles: null,
+  coverage: [{ component: 'verification', assessment: 'Compared equivalent checks' }],
+  comparisons: [
+    {
+      key: 'fixture-check',
+      comparison: {
+        scenario: 'Equivalent fixture check',
+        measure: 'Exit status',
+        result: 'improved',
+        baseline: { execution: 'before', sequence: '2', value: '1' },
+        followUp: { execution: 'after', sequence: '7', value: '0' },
+      },
+    },
+  ],
+};
+
+export const architectMetrics = {
+  usage: { input_tokens: { reported: 2400 }, output_tokens: { reported: 300 } },
+  optimization,
+};
+
+export async function verifyOptimizationMetrics(page: Page) {
+  await page.getByText('2.4K / 0.3K', { exact: true }).waitFor();
+  await page.getByText('Optimization assessment', { exact: true }).click();
+  await page.getByText('Components assessed', { exact: true }).waitFor();
+  await page.getByText('3 of 5', { exact: true }).waitFor();
+  await page.getByText('No verified landing', { exact: true }).waitFor();
+  await page.getByText('fixture-check · Exit status · 1 → 0 · improved', { exact: true }).waitFor();
+}

@@ -1,5 +1,5 @@
 id: project-history
-purpose: Discover and query retained project history, improvement proposals, and evidence through Data SDK.
+purpose: Discover retained project history, grouped improvement findings and their decisions, and original evidence through Data SDK.
 kind: tool
 category: project-tool
 tool: projectHistory

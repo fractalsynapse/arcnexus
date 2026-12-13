@@ -5,6 +5,7 @@ import { browserPage, project, responses } from '../fixtures/plan-browser.js';
 import { chooseOption } from '../fixtures/browser-select.js';
 import { observationFeed } from '../fixtures/observation-feed.js';
 import { downloadAudit } from '../fixtures/audit-download.js';
+import { architectMetrics, verifyOptimizationMetrics } from '../fixtures/architect-optimization.js';
 
 export const suite = { owner: 'web-app', level: 'acceptance', tags: ['browser'] } as const;
 
@@ -22,7 +23,7 @@ test('Architect reads its own run, metrics and captured context through the shar
     0,
   );
   assert.equal(await outcome.getByRole('tab', { name: 'Evidence', exact: true }).count(), 0);
-  await page.getByText('2.4K / 0.3K', { exact: true }).waitFor();
+  await verifyOptimizationMetrics(page);
   assert.ok(!requests.some((path) => path.endsWith('/context')));
   await page.getByRole('tab', { name: 'Context', exact: true }).click();
   await page.getByText('Captured model request', { exact: true }).waitFor();
@@ -448,8 +449,7 @@ async function architectResponses(page: Page, requests: string[]) {
 
 function architectData(path: string) {
   if (path.endsWith('/events')) return { events: [] };
-  if (path.endsWith('/metrics'))
-    return { usage: { input_tokens: { reported: 2400 }, output_tokens: { reported: 300 } } };
+  if (path.endsWith('/metrics')) return architectMetrics;
   if (path.endsWith('/context'))
     return {
       component: 'architecture',
