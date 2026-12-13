@@ -48,10 +48,11 @@ test('two worker sockets share native transport without sharing account or threa
   const fixture = new BrokerFixture(t);
   const first = await fixture.worker('worker-a');
   const second = await fixture.worker('worker-b');
-  await first.request('thread/start', {
+  const started = await first.request('thread/start', {
     ...configuration,
     environments: [{ environmentId: 'foreign' }],
   });
+  assert.deepEqual(started, { thread: { id: 'thread-1' }, model: 'reported' });
   await second.request('thread/start', configuration);
   await assert.rejects(first.request('account/read', {}), /cannot call/);
   await assert.rejects(first.request('thread/unsubscribe', { threadId: 'thread-2' }), /outside/);
@@ -223,7 +224,7 @@ class BrokerFixture {
     }
     const result =
       request.method === 'thread/start'
-        ? { thread: { id: 'thread-' + ++this.count } }
+        ? { thread: { id: 'thread-' + ++this.count }, model: 'reported' }
         : request.method === 'turn/start'
           ? { turn: { id: 'turn-1' } }
           : {};

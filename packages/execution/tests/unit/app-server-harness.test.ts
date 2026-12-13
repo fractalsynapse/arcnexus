@@ -16,6 +16,7 @@ export const suite = { owner: 'execution', level: 'unit', tags: ['regression'] }
 /** Deliver notifications to the subscribing invocation using the real App Server method names. */
 class IsolatedTurns implements AppServerPort {
   private readonly listeners = new Map<string, (event: AppServerNotification) => void>();
+  model: string | undefined = 'test-model';
   completeOnInterrupt = true;
   readonly calls: { method: string; params: Record<string, unknown> }[] = [];
 
@@ -24,7 +25,7 @@ class IsolatedTurns implements AppServerPort {
     this.calls.push({ method, params });
     if (method === 'thread/start') {
       const [environment] = params.environments as { environmentId: string }[];
-      return { thread: { id: environment?.environmentId } };
+      return { thread: { id: environment?.environmentId }, model: this.model };
     }
     const threadId = String(params.threadId);
     if (method === 'turn/start') return { turn: { id: 'turn-' + threadId } };
@@ -186,4 +187,30 @@ test('a malformed observation keeps the activity bound until the interrupted tur
     port.calls.some(({ method }) => method === 'thread/unsubscribe'),
     true,
   );
+});
+
+test('a substituted or unreported App Server model releases the thread before inference', async (t) => {
+  for (const model of ['another-model', undefined]) {
+    const port = new IsolatedTurns();
+    port.model = model;
+    const activation = start(t, port, 'one');
+    const rejected = assert.rejects(activation.reply, /App Server model mismatch/);
+    await new Promise(setImmediate);
+    assert.deepEqual(
+      port.calls.map((call) => call.method),
+      ['thread/start', 'thread/unsubscribe'],
+    );
+    await rejected;
+    assert.deepEqual(activation.observed, [
+      {
+        kind: 'event',
+        event: {
+          type: 'thread.model',
+          requested: 'test-model',
+          model: model ?? null,
+          threadId: 'one',
+        },
+      },
+    ]);
+  }
 });

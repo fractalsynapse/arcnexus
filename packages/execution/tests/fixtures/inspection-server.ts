@@ -21,7 +21,7 @@ export class InspectionServer implements AppServerPort {
     this.calls.push({ method, params });
     if (method === 'thread/start') {
       this.url = params.config.mcp_servers.arcnexus.url;
-      return { thread: { id: 'inspection-thread' } };
+      return { thread: { id: 'inspection-thread' }, model: params.model };
     }
     if (method === 'turn/start') {
       await this.probe(params.input[0].text);

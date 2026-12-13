@@ -24,6 +24,8 @@ export interface AppServerPort {
 
 const identity = z.object({ id: z.string().min(1) });
 
+export const appServerThreadIdentity = z.object({ thread: identity, model: z.string().nullish() });
+
 /** Bind every activation to the exact credential-free environment selected by the trusted launcher. */
 export class AppServerHarness implements CodexHarness {
   /** Bind activations to the environment admitted by the trusted launcher. */
@@ -44,10 +46,14 @@ export class AppServerHarness implements CodexHarness {
         'Unavailable: App Server does not expose per-activation process stderr.\n',
         { mode: 0o600 },
       );
-    const threadId = await this.startThread(activation);
+    const {
+      thread: { id: threadId },
+      model,
+    } = await this.startThread(activation);
     const detach = () => this.server.request('thread/unsubscribe', { threadId });
     let result: unknown;
     try {
+      this.verifyModel(activation, threadId, model);
       result = await new AppServerTurn(this.server, threadId, activation).run();
     } catch (error) {
       await detach().catch(() => {});
@@ -57,12 +63,24 @@ export class AppServerHarness implements CodexHarness {
     return result;
   }
 
+  /** Preserve the provider response even when the selected model is unavailable. */
+  private verifyModel(activation: CodexActivation, threadId: string, model?: string | null) {
+    const requested = activation.view.request.options.model;
+    const event = { type: 'thread.model', requested, model: model ?? null, threadId };
+    appendFileSync(activation.log, JSON.stringify(event) + '\n', { mode: 0o600 });
+    activation.tools.observe?.({ kind: 'event', event });
+    if (model !== requested)
+      throw new Error(
+        `App Server model mismatch: requested ${requested}, received ${model ?? 'no identity'}`,
+      );
+  }
+
   /** Apply the captured model, explicit remote workspace and only the activity's bound tools. */
   private async startThread({ view, tools }: CodexActivation) {
     const { options } = view.request;
     const cwd = options.workingDirectory;
     if (!posix.isAbsolute(cwd)) throw new Error('App Server requires an absolute worker path');
-    const { thread } = z.object({ thread: identity }).parse(
+    return appServerThreadIdentity.parse(
       await this.server.request('thread/start', {
         ...appServerThreadParameters(
           this.environmentId,
@@ -73,7 +91,6 @@ export class AppServerHarness implements CodexHarness {
         ),
       }),
     );
-    return thread.id;
   }
 }
 

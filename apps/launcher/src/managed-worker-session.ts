@@ -5,6 +5,7 @@ import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
 import {
+  appServerThreadIdentity,
   appServerThreadParameters,
   type AppServerConnection,
 } from '../../../packages/execution/src/app-server.js';
@@ -181,9 +182,9 @@ export class ManagedWorkerSession {
         webSearch,
         relay.url,
       );
-      const result = z
-        .object({ thread: identity })
-        .parse(await this.server.request('thread/start', binding));
+      const result = appServerThreadIdentity.parse(
+        await this.server.request('thread/start', binding),
+      );
       const id = result.thread.id;
       const detach = this.server.subscribe(
         id,
