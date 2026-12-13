@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Validate Markdown standards as documents when Architect revises adjacent YAML definitions (#842).
+
 - Record the App Server model at thread creation and refuse a missing or different identity before inference (#842).
 
 - Use captured guide checks for Plan records and exactly approved architecture updates. Mixed candidates retain full engineering checks (#842).

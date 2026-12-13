@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { lstatSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Architecture, openProject } from '../../src/index.js';
+import { Architecture, openProject, prepareArchitectureProposal } from '../../src/index.js';
 import { OwnershipProject, collisionPaths, uncoveredPaths } from './ownership-project.js';
 
 export const suite = { owner: 'architecture', level: 'integration', tags: ['regression'] } as const;
@@ -158,4 +158,29 @@ test('malformed working-tree catalogs and unreadable Git projects are explicit s
   assert.throws(() => audit(project.root), /(?:catalog|yaml|parse|flow)/i);
   assert.deepEqual(snapshot(project.root), before);
   assert.throws(() => audit(join(project.root, 'missing-directory')), /(?:Git|project|directory)/);
+});
+
+test('a standard can bind adjacent Markdown without treating prose as a definition', (t) => {
+  const { capture } = new OwnershipProject(t);
+  const project = { ...capture.project, architect: capture.project.director };
+  const path = '.arc/architecture/standards/guide.md';
+  const content = '# Evidence\n\nRecord outcomes: successful and failed.\n';
+  const propose = (id: string) =>
+    prepareArchitectureProposal(
+      { ...capture, project },
+      {
+        purpose: 'Move the guide alongside its definition',
+        implementation: [],
+        consequences: ['Read the standard from its new location'],
+        changes: [
+          { path, content },
+          {
+            path: '.arc/architecture/standards/guide.yaml',
+            content: `id: ${id}\ndocument: ${path}\n`,
+          },
+        ],
+      },
+    );
+  assert.equal(propose('guide').files.find((file) => file.path === path)?.content, content);
+  assert.throws(() => propose('wrong'), /id: expected guide/);
 });

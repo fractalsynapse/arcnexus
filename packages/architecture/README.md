@@ -12,6 +12,10 @@ exact file contents, including any registry digest amendment, before human revie
 Approval binds those exact bytes and intent. Unknown approval remains pending;
 changed proposals and baselines require renewed review.
 
+A Markdown standard remains prose when it shares a directory with its YAML
+definition. Validate the definitions and their referenced documents together
+against the complete proposed catalog before review.
+
 After approval, Direction plans prerequisite implementation through the ordinary
 steward lifecycle. The host applies the approved guide batch to that same candidate
 before assembled verification and independent review. Model checked edits cannot
