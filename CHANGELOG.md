@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Use captured guide checks for Plan records and exactly approved architecture updates. Mixed candidates retain full engineering checks (#842).
+
 - Break project surveys down by activity, include Reflection corrections and surface reopened guide findings without rereading an unchanged capture (#842).
 
 - Route exact architecture guides to independent review, reserve engineering assignments for Director, support checked guide replacements and search retained large transcripts (#842).

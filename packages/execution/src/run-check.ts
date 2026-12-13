@@ -1,3 +1,4 @@
+import { candidateAuthority } from './guide-checks.js';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -17,6 +18,20 @@ export type CheckContext = Pick<
   HostTask,
   'artifact' | 'capture' | 'config' | 'note' | 'observations' | 'worktree'
 >;
+
+/** Candidate checks use admitted operations even if the candidate updates the catalog. */
+export function candidateContext(task: HostTask): CheckContext {
+  const capture = candidateAuthority(task);
+  if (task.capture === capture) return task;
+  return {
+    capture,
+    config: task.config,
+    worktree: task.worktree,
+    artifact: task.artifact.bind(task),
+    note: task.note.bind(task),
+    observations: task.observations.bind(task),
+  };
+}
 
 /** Validate authority, prepare actual inputs, then reuse or execute the same declared check. */
 export async function runCheck(

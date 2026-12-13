@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { HostTask } from '../../execution/src/index.js';
 import {
+  verificationChecks,
   validateVerdict,
   verificationIdentity,
   type Candidate,
@@ -40,7 +41,7 @@ export function acceptedIdentity(
     (candidate.verification && !isDeepStrictEqual(identity, candidate.verification)) ||
     !isDeepStrictEqual(
       assessment.checks.map(({ id }) => id),
-      task.capture.project.checks?.acceptance ?? [],
+      verificationChecks(task, candidate.digest).map(({ id }) => id),
     ) ||
     assessment.checks.some(({ status, diagnostic }) => status !== 0 || diagnostic)
   )

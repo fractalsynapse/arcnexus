@@ -30,6 +30,7 @@ planner:
   component: planner
   activity: planning
 checks:
+  guide: [architecture-ownership]
   acceptance:
     - repository-build
     - repository-types

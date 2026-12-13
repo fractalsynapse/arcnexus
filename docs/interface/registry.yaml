@@ -372,7 +372,7 @@ contracts:
     file: packages/architecture/contract.md
     owner: architecture
     stage: locked
-    digest: 09e89af50ca4bcd2a7d020ca07d058b12ae8809709b255ffad5c2fd7a7b56873
+    digest: 7297ecc1d71acae2adef57ec6056f6847a8202afac0c7e16952607b0054ea511
     dependsOn:
       - arcnexus/project
       - arcnexus/foundation
@@ -392,7 +392,16 @@ contracts:
       Adrian Webb authorized Codex to apply the exact #842 patch on 2026-12-13
       against df23349467831a9691238a2ec5a0fb7f0528ace9. SHA-256
       81d7f3ecaee344820c3c0e1976f9b462bebf9a88e82d6adbe8df9629e8d4cd0a.
+    guidePolicyApproval: >-
+      Adrian Webb approved the exact ARC-30 amendment and registry digest in Codex
+      on 2026-12-13 for #842. Patch SHA-256
+      2b77bd8a552dbb183803c8a80f1ee0bc8d55091090e66f8080441bc51d9eb862.
     history:
+      - stage: locked
+        file: packages/architecture/contract.md
+        digest: 09e89af50ca4bcd2a7d020ca07d058b12ae8809709b255ffad5c2fd7a7b56873
+        revision: 1e410ab40542db3afe62d16b7911d4b459f01d9f
+        note: Superseded by the approved guide-only check policy.
       - stage: locked
         file: packages/architecture/contract.md
         digest: ca2e2137c059bd4a23bb4f497c5482a5fcb15b6ff1fd6a40c4abcf58a97d7484

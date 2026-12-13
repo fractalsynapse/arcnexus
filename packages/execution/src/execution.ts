@@ -106,7 +106,13 @@ export class Execution {
     if (config.runtime) journal.record({ hostRuntime: config.runtime });
     if (input.priority) journal.record({ taskPriority: input.priority });
     recordAdmission(journal, config, input);
-    return new HostTask(config, input.goal, journal, ancestor, input.inbox);
+    return new HostTask(
+      { ...config, planning: input.planning, guide: input.guide },
+      input.goal,
+      journal,
+      ancestor,
+      input.inbox,
+    );
   }
 
   /** Reuse the journal's retained-only claim for engineering work in the old format. */

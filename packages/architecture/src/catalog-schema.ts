@@ -8,6 +8,7 @@ const lines = z.array(text);
 const id = text.regex(/^[a-z0-9][a-z0-9-]*$/);
 export const projectChecks = z.looseObject({
   acceptance: z.array(id),
+  guide: z.array(id).nonempty().optional(),
   staging: z.array(id).optional(),
   production: z.array(id).optional(),
 });

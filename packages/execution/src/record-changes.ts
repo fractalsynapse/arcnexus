@@ -22,7 +22,7 @@ export function fileChange(path: string, action: Action, content?: string, knowl
   return { path, description: `${actions[action]} ${target}` } satisfies FileChange;
 }
 
-function guideKind(path: string, root = '.arc') {
+export function guideKind(path: string, root = '.arc') {
   if (!path.endsWith('.md')) return;
   if (path.startsWith(root + '/objectives/')) return 'objective';
   if (path.startsWith(root + '/goals/')) return 'standing goal';

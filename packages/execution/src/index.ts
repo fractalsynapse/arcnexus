@@ -16,7 +16,7 @@ import { observePreparedPublication, recoverPrepared } from './prepared-recovery
 import { applyEdits, type CheckedEdit } from './edits.js';
 import { git } from './git.js';
 import type { HostConfig } from './host-config.js';
-import { runCheck } from './run-check.js';
+import { candidateContext, runCheck } from './run-check.js';
 import { pendingStewardCheck, type StewardScope } from './steward-check.js';
 import type { CheckScope } from './check.js';
 import { cleanCandidate, ownerReviewObservations } from './review-observations.js';
@@ -437,7 +437,7 @@ export class HostTask implements TaskSession {
   /** Run a declared check and record its real exit, duration and transcript. */
   async check(id: string, signal: AbortSignal, scope?: CheckScope) {
     this.journal.assertWriter();
-    return runCheck(this, id, signal, scope);
+    return runCheck(scope ? this : candidateContext(this), id, signal, scope);
   }
 
   /** Publish complete artifact bytes through the admitted project writer. */
@@ -488,4 +488,5 @@ export { approveStewardBatch } from './steward-approval.js';
 export { activityVerificationIDs, requireActivityVerification } from './steward-check.js';
 export * from './app-server.js';
 export { landedCheckAuthority, stagingAuthority, verifyLandedChecks } from './landed-checks.js';
+export { candidateChecks } from './guide-checks.js';
 export * from './task-records.js';

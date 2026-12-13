@@ -2,6 +2,7 @@ import type { Agent } from '../../agent/src/index.js';
 import type { Plan } from '../../direction/src/index.js';
 import {
   activityVerificationIDs,
+  candidateChecks,
   checkFailureSignature,
   checkMatches,
   hostTask,
@@ -24,7 +25,7 @@ export async function verify(
   signal: AbortSignal,
 ): Promise<VerificationResult> {
   const task = hostTask(session);
-  const checks = await runChecks(task, signal);
+  const checks = await runChecks(task, signal, candidate.digest);
   const verification = verificationIdentity(session, plan, candidate, checks);
   task.note({ verification: { identity: verification, checks } });
   signal.throwIfAborted();
@@ -33,17 +34,22 @@ export async function verify(
 }
 
 /** Combine captured project acceptance and the independent activity in one checklist. */
-async function runChecks(task: HostTask, signal: AbortSignal) {
+export function verificationChecks(task: HostTask, tree: string) {
   const { project } = task.capture;
   const scope = {
     owner: project.verifier.component,
     activity: project.verifier.activity,
     expected: 'pass' as const,
   };
-  const requests = [
-    ...(project.checks?.acceptance ?? []).map((id) => ({ id, scope: undefined })),
+  return [
+    ...candidateChecks(task, tree).map((id) => ({ id, scope: undefined })),
     ...activityVerificationIDs(task.capture, scope).map((id) => ({ id, scope })),
   ];
+}
+
+/** Execute exactly the checklist that Delivery will compare against the verdict. */
+async function runChecks(task: HostTask, signal: AbortSignal, tree: string) {
+  const requests = verificationChecks(task, tree);
   const checks: VerifiedCheck[] = [];
   for (const request of requests) {
     const result = await task.check(request.id, signal, request.scope);
