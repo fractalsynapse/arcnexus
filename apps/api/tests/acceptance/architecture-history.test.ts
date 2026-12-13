@@ -133,14 +133,8 @@ test(
   'Reflection history selects a completed same-input assessment, excluding recent noncomparables',
   { skip: !hostedDatabase },
   async (t) => {
-    const { get, repository } = await historyGateway(t);
-    const actor = {
-      component: 'architecture',
-      activity: 'updating',
-      profile: 'gpt-sol',
-      model: 'gpt-6.2-sol',
-      reasoning: 'medium',
-    };
+    const { get, repository, client } = await historyGateway(t);
+    const actor = comparisonActor;
     await recordComparable(repository, 20, actor, commit, 'planned');
     await recordComparable(repository, 25, actor, 'other-commit', 'planned');
     await recordComparable(repository, 30, { ...actor, model: 'other-model' }, commit, 'planned');
@@ -161,6 +155,8 @@ test(
     const previous = await changed.json();
     assert.equal(previous.assessment.execution, 'assessment-25');
     assert.equal(previous.assessment.revision, 'other-commit');
+    const mcp = await client.callTool({ name: 'compare_project_assessment', arguments: input });
+    assert.deepEqual(mcp.structuredContent, comparison);
   },
 );
 
@@ -187,3 +183,11 @@ async function recordComparable(
   });
   await record(3, { outcome: { kind } });
 }
+
+const comparisonActor = {
+  component: 'architecture',
+  activity: 'updating',
+  profile: 'gpt-sol',
+  model: 'gpt-6.2-sol',
+  reasoning: 'medium',
+};

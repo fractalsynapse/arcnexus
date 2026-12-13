@@ -1,3 +1,4 @@
+import { historySelections } from '../../../architecture/src/index.js';
 import { z } from 'zod';
 import {
   effectComparison,
@@ -14,8 +15,9 @@ import { textDigest } from '../../../foundation/src/index.js';
 import type { HistoryDatabase } from './artifacts.js';
 import { projectJournals } from './retired-discovery.js';
 
-const status = z.enum(['open', 'awaiting-effect', 'improved']);
-const attention = z.enum(['guide', 'implementation', 'effect']);
+export const findingsSelection = historySelections.findings;
+const status = findingsSelection.shape.status.unwrap().exclude(['unresolved']);
+const attention = findingsSelection.shape.attention.unwrap();
 const implementation = findingReference.extend({
   finding: implementationDecision,
   revision: z.string(),
@@ -27,13 +29,6 @@ const guideReview = z.object({
   id: z.string(),
   action: z.enum(['approve', 'decline', 'revise']),
 });
-export const findingsSelection = z.strictObject({
-  key: findingKey.optional(),
-  component: z.string().min(1).optional(),
-  status: z.enum(['unresolved', ...status.options]).optional(),
-  attention: attention.optional(),
-});
-
 const summary = z.strictObject({
   key: findingKey,
   summary: z.string(),

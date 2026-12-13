@@ -1,3 +1,5 @@
+import { operationTool } from '../../../architecture/src/index.js';
+import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv';
 import assert from 'node:assert/strict';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -267,3 +269,110 @@ test('EX-30: MCP refuses an unknown escalation criterion and resumes with an ame
     assert.deepEqual(activation.finish({}), { kind: 'escalation', ...corrected });
   }
 });
+
+test('project discovery searches captured sources without hosted history and identifies consumers', async () => {
+  const tools = repositoryTools();
+  const search = (input: object) =>
+    tools.invoke(
+      { handler: 'projectHistory', name: 'project-history' },
+      { action: 'repository', input },
+    );
+  assert.deepEqual(await search({ path: 'guide', text: 'Find' }), {
+    revision: 'fixture',
+    matches: [{ path: 'guide.md', owners: ['fixture'], line: 2, text: 'Find me' }],
+  });
+  assert.deepEqual(await search({ operation: 'owner-tests' }), {
+    revision: 'fixture',
+    consumers: [{ component: 'fixture', activity: 'testing' }],
+  });
+});
+
+test('history returns summaries unless exact evidence is requested', async () => {
+  const task = testingTask([]);
+  const frame = {
+    sequence: '17',
+    taskID: 'fixture',
+    observation: { check: { log: 'large raw evidence' } },
+  };
+  Object.assign(task, { journal: { timeline: () => [frame] } });
+  const tools = new ActivationTools(
+    task,
+    { component: 'fixture', activity: 'testing' },
+    {},
+    new AbortController().signal,
+  );
+  const history = (args: Record<string, unknown>) =>
+    tools.invoke({ handler: 'history', name: 'read-execution-history' }, args);
+  assert.deepEqual(await history({}), {
+    through: '17',
+    events: [{ sequence: '17', execution: 'fixture', fields: ['check'] }],
+  });
+  assert.deepEqual(await history({ after: '16', through: '17' }), {
+    through: '17',
+    events: [frame],
+  });
+});
+
+test('captured history grants describe and enforce the selected Data arguments', () => {
+  const tool = operationTool('project-history', 'projectHistory');
+  const validate = new AjvJsonSchemaValidator().getValidator(tool.inputSchema);
+  assert.equal(validate({ action: 'observation', input: { sequence: '13' } }).valid, false);
+  assert.equal(
+    validate({ action: 'observation', input: { execution: 'receipt', sequence: '13' } }).valid,
+    true,
+  );
+  assert.equal(validate({ action: 'repository', input: { role: 'reflector' } }).valid, true);
+  assert.equal(validate({ action: 'comparable-assessment' }).valid, true);
+});
+
+test('comparison uses the caller identity and cursor when invoked without arguments', async () => {
+  const task = testingTask([]);
+  const actor = { activation: 'call', profile: 'sol', model: 'sol', reasoning: 'medium' };
+  Object.assign(task, {
+    journal: {
+      timeline: () => [{ sequence: '41', observation: { nativeStarted: actor } }],
+      projectHistory: async (_: string, input: object) => input,
+    },
+  });
+  const selection = { component: 'fixture', activity: 'testing' };
+  const tools = new ActivationTools(task, selection, {}, new AbortController().signal);
+  tools.activation = 'call';
+  assert.deepEqual(
+    await tools.invoke(
+      { handler: 'projectHistory', name: 'project-history' },
+      { action: 'comparable-assessment' },
+    ),
+    {
+      ...selection,
+      execution: 'fixture',
+      revision: 'staging',
+      profile: 'sol',
+      model: 'sol',
+      reasoning: 'medium',
+      before: '41',
+    },
+  );
+});
+
+function repositoryTools() {
+  const capture = {
+    ...testingCapture,
+    source: { revision: 'fixture', paths: ['guide.md'], read: () => 'Header\nFind me' },
+    components: {
+      fixture: {
+        id: 'fixture',
+        owns: ['guide.md'],
+        activities: testingCapture.components.fixture.activities,
+      },
+    },
+  };
+  const task = testingTask([], capture);
+  Object.assign(task, { journal: {} });
+  const tools = new ActivationTools(
+    task,
+    { component: 'fixture', activity: 'testing' },
+    {},
+    new AbortController().signal,
+  );
+  return tools;
+}

@@ -1,16 +1,11 @@
+import { historySelections } from '../../architecture/src/index.js';
 import { z } from 'zod';
-import { findingReference, findingSequence } from '../../architecture/src/improvement.js';
+import { findingReference } from '../../architecture/src/improvement.js';
 import type { JournalEvent } from './journal-types.js';
 import { RunMeasurements } from './measurements.js';
 
 const name = z.string().trim().min(1);
-export const surveySelection = z.strictObject({
-  component: name.optional(),
-  activity: name.optional(),
-  execution: name.optional(),
-  after: findingSequence.optional(),
-  through: findingSequence.optional(),
-});
+export const surveySelection = historySelections['survey'];
 
 const count = z.number().int().nonnegative();
 const usage = z.strictObject({ reported: count.nullable(), missingTurns: count });

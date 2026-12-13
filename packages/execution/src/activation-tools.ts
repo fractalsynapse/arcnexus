@@ -2,6 +2,7 @@ import { humanQuestionInput } from '../../architecture/src/browser.js';
 import { createHash } from 'node:crypto';
 import {
   activityActor,
+  queryRepository,
   requestedActivity,
   isReadOnlyOperation,
   resolveOperation,
@@ -165,20 +166,60 @@ export class ActivationTools {
         (after === undefined || BigInt(sequence) > after) &&
         (through === undefined || BigInt(sequence) <= through),
     );
-    return { through: timeline.at(-1)?.sequence, events };
+    const throughSequence = timeline.at(-1)?.sequence;
+    if (args.detail === 'full' || after !== undefined || through !== undefined)
+      return { through: throughSequence, events };
+    return {
+      through: throughSequence,
+      events: events.map(({ sequence, taskID, observation }) => ({
+        sequence,
+        execution: taskID,
+        fields: Object.keys(observation ?? {}),
+      })),
+    };
   }
 
   /** Execute the captured read capability independently of the worker's filesystem. */
   private async projectHistory(args: Record<string, unknown>) {
+    if (args.action === 'repository') return queryRepository(this.task.capture, args.input);
     const history = this.task.journal.projectHistory;
     if (!history) return { types: [], storage: 'standalone' };
     const action = String(args.action);
     const input = args.input ?? {};
+    if (action === 'comparable-assessment') return history(action, this.comparisonInput(input));
     if (action !== 'findings') return history(action, input);
     const { attention, ...selection } = findingsSelection.parse(input);
     if (attention === 'effect') return history(action, input);
     const findings = await history(action, selection);
-    return capturedFindings(findings, this.task.capture.source, attention);
+    const view = capturedFindings(findings, this.task.capture.source, attention);
+    if (!attention && !selection.key && !selection.status)
+      view.findings = view.findings.filter(
+        (item) => item.attention === 'guide' || item.attention === 'effect',
+      );
+    return view;
+  }
+
+  /** Use the current activation when a query omits its comparison identity. */
+  private comparisonInput(input: object) {
+    const timeline = this.task.journal.timeline();
+    const current = timeline.findLast(
+      ({ observation }) =>
+        (observation as { nativeStarted?: { activation: string } })?.nativeStarted?.activation ===
+          this.activation && !!this.activation,
+    );
+    const actor = (current?.observation as { nativeStarted?: Record<string, string> } | undefined)
+      ?.nativeStarted;
+    return {
+      component: this.selection.component,
+      activity: this.selection.activity,
+      execution: this.task.taskID,
+      revision: this.task.capture.source.revision,
+      profile: actor?.profile,
+      model: actor?.model,
+      reasoning: actor?.reasoning,
+      before: current?.sequence,
+      ...input,
+    };
   }
 
   /** Preserve unresolved expectations before executing another request for the same operation. */

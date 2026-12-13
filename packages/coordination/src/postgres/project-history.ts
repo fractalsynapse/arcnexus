@@ -1,3 +1,7 @@
+import {
+  historySelections as selections,
+  historyTypes as types,
+} from '../../../architecture/src/index.js';
 import type { Context } from 'cordis';
 import type { Client } from 'pg';
 import { z } from 'zod';
@@ -14,40 +18,9 @@ import {
   readProjectFindings,
 } from './project-findings.js';
 
-const types = {
-  receipt: 'Command receipt, current state, captured revision and landed commit.',
-  outcome: 'Latest recorded outcome per execution, including completed and failed runs.',
-  check: 'Recorded check results and staging checks.',
-  handoff: 'Recorded requests, replies, and escalations.',
-  proposal: 'Recorded architecture drafts, improvement proposals, and decisions.',
-  activity: 'Recorded model activations, configuration, and completion.',
-  artifact: 'Stored evidence discoverable by name and readable by execution and sequence.',
-  reflection: 'Pending, failed, or completed Reflection observations.',
-} as const;
-
-const kind = z.enum(Object.keys(types) as (keyof typeof types)[]);
-const sequence = z.string().regex(/^[1-9][0-9]*$/);
-const search = z.strictObject({
-  kind,
-  query: z.string().trim().min(1).optional(),
-  execution: z.string().min(1).optional(),
-  after: sequence.optional(),
-  through: sequence.optional(),
-});
-const observationSelection = z.strictObject({ execution: z.string().min(1), sequence });
-const artifactSelection = observationSelection.extend({
-  offset: z.string().regex(/^\d+$/).optional(),
-  length: z.string().regex(/^\d+$/).optional(),
-  encoding: z.enum(['utf8', 'base64']).optional(),
-});
-const selections = {
-  search,
-  findings: findingsSelection,
-  survey: surveySelection,
-  'comparable-assessment': comparableAssessmentSelection,
-  observation: observationSelection,
-  artifact: artifactSelection,
-};
+const { search, observation: observationSelection, artifact: artifactSelection } = selections;
+const kind = search.shape.kind;
+const sequence = observationSelection.shape.sequence;
 const catalog = dataOperation(
   z.strictObject({}),
   z.strictObject({

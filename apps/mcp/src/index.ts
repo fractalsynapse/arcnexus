@@ -26,6 +26,12 @@ const tools: Record<string, { resource: string; operation: string; description: 
     description:
       'Read grouped project findings, their latest decisions, verified landings and observed effects.',
   },
+  compare_project_assessment: {
+    resource: 'project-history',
+    operation: 'comparable-assessment',
+    description:
+      'Read a previous completed assessment and effort by revision relation and actor settings.',
+  },
   survey_project_activity: {
     resource: 'project-history',
     operation: 'survey',

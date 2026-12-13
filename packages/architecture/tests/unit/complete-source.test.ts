@@ -71,3 +71,11 @@ test('capture follows file history across successive category moves', (t) => {
   assert.equal(history.read(original.revision), original.read('source.txt'));
   assert.equal(history.read(moved.revision), moved.read('delivery/objective.md'));
 });
+
+test('text discovery searches the captured revision and permits a genuine empty result', (t) => {
+  const fixture = new CompleteSource(t, 'retained text');
+  const source = openProject(fixture.root);
+  writeFileSync(join(fixture.root, 'source.txt'), 'later text');
+  assert.deepEqual(source.containing?.('retained text'), ['source.txt']);
+  assert.deepEqual(source.containing?.('later text'), []);
+});

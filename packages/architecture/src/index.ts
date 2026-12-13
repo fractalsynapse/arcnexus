@@ -1,3 +1,5 @@
+export { historySelections, historyTypes } from './history-selection.js';
+export { queryRepository } from './repository-query.js';
 export { improvementProposal, findingReference } from './improvement.js';
 import type { Context } from 'cordis';
 import { checkOwnership, type OwnershipAudit } from './working-tree.js';

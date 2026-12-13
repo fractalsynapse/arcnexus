@@ -17,8 +17,11 @@ export function readGit(directory: string, ...args: string[]): string {
         GIT_CONFIG_GLOBAL: '/dev/null',
       },
     });
-  } catch {
-    throw new Error(`Cannot read Git project (${args[0]} ${args[1] ?? ''}) from ${directory}`);
+  } catch (error) {
+    if (args[0] === 'grep' && (error as { status?: number }).status === 1) return '';
+    throw new Error(`Cannot read Git project (${args[0]} ${args[1] ?? ''}) from ${directory}`, {
+      cause: error,
+    });
   }
 }
 

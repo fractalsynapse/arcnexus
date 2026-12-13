@@ -6,6 +6,7 @@ export interface ProjectSource extends GuidanceSource {
   readonly revision: string;
   readonly remote: string;
   readonly files?: readonly string[];
+  containing?(literal: string): readonly string[];
   fileHistory?(path: string): FileHistory;
   fileDates?(directory: string): ReadonlyMap<string, string>;
 }
@@ -35,6 +36,12 @@ export function openProject(directory: string, requested = 'HEAD'): ProjectSourc
     remote,
     paths,
     files,
+    /** Search the pinned Git tree once before loading matching files. */
+    containing(literal: string) {
+      const matches = git(root, 'grep', '-I', '-F', '-l', '-z', '-e', literal, revision, '--');
+      const names = new Set(matches.split('\0'));
+      return files.filter((path) => names.has(revision + ':' + path));
+    },
     ...capturedFiles(root, revision, byPath),
   });
 }
