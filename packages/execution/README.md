@@ -331,3 +331,11 @@ transcript. Stack results are fresh observations because service state can
 change independently of source. A provider, readiness, or command-launch
 failure produces no behavioral exit. An activity cannot supply its own
 shell program or another receipt's stack ID.
+
+## Shared conversation inputs
+
+A fresh thread receives the complete inspection. A compatible later turn names
+the current activity, identifies retained guidance and supplies changed task
+fields, removals, new evidence and changed guidance. Current grants and response
+schemas are resolved independently on every turn. A new binding or lost worker
+restores the full request. Compare first-inference and total usage separately.

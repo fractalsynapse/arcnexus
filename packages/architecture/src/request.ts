@@ -1,3 +1,4 @@
+import { ConversationInput } from './conversation-input.js';
 import { modelCapability } from './profile-capabilities.js';
 import { team } from '../../team/src/index.js';
 import { stringify } from 'yaml';
@@ -32,7 +33,7 @@ export function buildCodexRequest(
   const { context, placeholders } = resolveTask(task);
   const report = Boolean(requestedActivity(capture, component.id, name));
   const resolved = { capture, selected, context, references };
-  const input = renderContext(resolved).join('\n\n');
+  const { input, continuation } = renderContext(resolved);
   const view = {
     actor,
     component: component.id,
@@ -44,17 +45,15 @@ export function buildCodexRequest(
       options: modelOptions(references, context.worktree, report, task),
     },
   };
-  return attachContinuation(view, resolved);
+  return attachContinuation(view, continuation);
 }
 
 /** Keep the optional continuation renderer local to the Host, outside serialized inspection data. */
 function attachContinuation<T extends object>(
   view: T,
-  request: RequestContext,
-): T & { continuedInput?: () => string } {
-  return Object.defineProperty(view, 'continuedInput', {
-    value: () => renderContext(request, true).join('\n\n'),
-  });
+  continuation: ConversationInput,
+): T & { continuation?: ConversationInput } {
+  return Object.defineProperty(view, 'continuation', { value: continuation });
 }
 
 /** Translate the captured profile and workspace into harness options. */
@@ -85,23 +84,35 @@ interface RequestContext {
 }
 
 /** Serialize the resolved context in the same order for all callers. */
-function renderContext(request: RequestContext, continued = false) {
+function renderContext(request: RequestContext) {
   const { capture, selected, context, references } = request;
   const { goal, worktree: _worktree, ...task } = context;
-  const shared = continued ? undefined : sharedContext(request);
-  return [
-    ...(shared?.actor ?? []),
-    section(
-      'Request, escalate, or delegate',
-      definitionPath('components', selected.component.id),
-      activityGuidance(capture, selected.component.id, selected.actor, references.operations),
-    ),
-    ...(shared?.formatting ?? []),
+  const shared = sharedContext(request);
+  const guidance = section(
+    'Request, escalate, or delegate',
+    definitionPath('components', selected.component.id),
+    activityGuidance(capture, selected.component.id, selected.actor, references.operations),
+  );
+  const sources = supportingSources(request);
+  const { activity, continued, standards, operations } = renderActivity(request);
+  const input = [
+    ...shared.actor,
+    guidance,
+    ...shared.formatting,
     section('Task', 'Task inputs supplied at activation', `Goal: ${goal}\n\n${renderData(task)}`),
-    ...renderActivity(request, continued),
-    ...(shared?.references ?? []),
-    ...supportingSources(request),
-  ];
+    ...activity,
+    standards,
+    ...shared.references,
+    ...sources,
+  ].join('\n\n');
+  const continuation = new ConversationInput(
+    { goal, ...task },
+    selected.name,
+    [guidance, ...continued, ...sources],
+    references.standards,
+    operations,
+  );
+  return { input, continuation };
 }
 
 /** Only these references and the component purpose are invariant across a contribution. */
@@ -151,21 +162,12 @@ function supportingSources({ capture, selected, references }: RequestContext) {
 }
 
 /** Show the selected component's instructions and where it gets its authority. */
-function renderActivity({ selected, references }: RequestContext, continued: boolean) {
-  const { component, name, actor, activity } = selected;
+function renderActivity({ selected, references }: RequestContext) {
+  const { component, name, actor } = selected;
   const { role, standards, operations } = references;
   const activitySource = `${definitionPath('components', component.id)} (activities.${name})`;
-  return [
-    section('Activity', activitySource, {
-      component: component.id,
-      purpose: continued ? undefined : component.purpose,
-      constraints: component.constraints,
-      activity: name,
-      ...(activity.conversation && { conversation: activity.conversation }),
-      activityPurpose: activity.purpose,
-      instructions: activity.instructions,
-      ...(activity.verification?.length ? { verification: activity.verification } : {}),
-    }),
+  const describe = (continued: boolean) => activityDescription(selected, activitySource, continued);
+  const sections = [
     section('Role', definitionPath('roles', role.id), {
       purpose: role.purpose,
       responsibilities: role.responsibilities,
@@ -176,9 +178,32 @@ function renderActivity({ selected, references }: RequestContext, continued: boo
       `Derived from the ${actor} binding and ${activitySource}`,
       capabilityScope(actor, component.owns, operations),
     ),
-    section('Operations', activitySource, operationReferences(operations)),
-    section('Standards', activitySource, standards.join('\n\n') || 'None'),
   ];
+  const bindings = operationReferences(operations);
+  return {
+    activity: [describe(false), ...sections, section('Operations', activitySource, bindings)],
+    operations: bindings,
+    continued: [describe(true), ...sections],
+    standards: section('Standards', activitySource, standards.join('\n\n') || 'None'),
+  };
+}
+
+/** The purpose remains fixed within the contribution. */
+function activityDescription(
+  { component, name, activity }: RequestContext['selected'],
+  activitySource: string,
+  continued: boolean,
+) {
+  return section('Activity', activitySource, {
+    component: component.id,
+    purpose: continued ? undefined : component.purpose,
+    constraints: component.constraints,
+    activity: name,
+    ...(activity.conversation && { conversation: activity.conversation }),
+    activityPurpose: activity.purpose,
+    instructions: activity.instructions,
+    ...(activity.verification?.length ? { verification: activity.verification } : {}),
+  });
 }
 
 /** Name each captured operation's source and model-facing tool description. */

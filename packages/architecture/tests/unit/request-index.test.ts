@@ -239,3 +239,53 @@ test('terminal Reflection can share a name without inheriting the caller operati
     ['read'],
   );
 });
+
+test('continued requests retain only applicable sources and carry exact task changes', () => {
+  const architecture = new Architecture();
+  const selection = { component: 'acting', activity: 'work' };
+  const request = (assignment: unknown) => architecture.request(capture, selection, { assignment });
+  const prior = request({ retained: 'known', removed: 'expired', values: [1, 2, 3] });
+  const next = request({ retained: 'known', added: null, values: [1, 4] });
+  const delta = next.continuation!.after(prior.continuation!);
+  assert.doesNotMatch(delta, /known|expired|Selected instructions/);
+  assert.match(next.request.input, /known/);
+  assert.ok(!JSON.stringify(next).includes('taskChanges'));
+  const current = JSON.parse(delta.split('\n')[1]!);
+  assert.equal(current.activity, 'work');
+  assert.deepEqual(current.currentOperations, ['read']);
+  assert.deepEqual(current.newOrChangedOperations, {});
+  assert.deepEqual(current.taskChanges, [
+    { path: ['assignment', 'removed'], remove: true },
+    { path: ['assignment', 'added'], value: null },
+    { path: ['assignment', 'values', '2'], remove: true },
+    { path: ['assignment', 'values', '1'], value: 4 },
+  ]);
+});
+
+test('continued evidence preserves every changed location for each exact path', () => {
+  const request = (file: string) =>
+    new Architecture().request(
+      capture,
+      { component: 'acting', activity: 'work' },
+      {
+        assignment: { evidence: [file] },
+        evidence: [file, '/retained'],
+      },
+    ).continuation!;
+  const input = request('/run/new').after(request('/run/old'));
+  assert.doesNotMatch(input, /retained|\/run\/old/);
+  assert.deepEqual(JSON.parse(input.split('\n')[1]!).evidenceChanges, [
+    {
+      directory: '/run/',
+      files: [
+        {
+          name: 'new',
+          paths: [
+            ['assignment', 'evidence', '0'],
+            ['evidence', '0'],
+          ],
+        },
+      ],
+    },
+  ]);
+});

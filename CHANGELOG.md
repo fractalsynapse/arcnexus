@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Send changed context on shared activity turns while preserving the full request on fresh threads (#842).
+
 - Group managed turns by activity conversation, verify model changes and expose transition usage to Architect (#842).
 
 - Continue compatible steward activities on one managed Codex thread with current activity grants. Report first-inference and overall cache utilization separately in execution measurements, project surveys and Architect scorecards (#842).

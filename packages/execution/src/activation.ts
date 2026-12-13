@@ -175,18 +175,21 @@ async function invokeCodex(
   if (actions.requestedHandoff) return actions.finish(undefined);
   const turn = await correctionTurn(task, view, input);
   const server = localTools(task, view, actions);
-  const url = await server.start(task.config.harness?.mcpSocketDirectory, turn.path, turn.relay);
+  let reply: unknown;
   try {
+    const url = await server.start(task.config.harness?.mcpSocketDirectory, turn.path, turn.relay);
     const observation = new NativeObservation(task, turn.view, input);
     actions.activation = observation.activation;
-    const reply = await observation.run(schema, url, signal, turn.conversation);
-    return actions.finish(reply);
+    reply = await observation.run(schema, url, signal, turn.conversation);
   } catch (error) {
     if (!signal.aborted && actions.requestedHandoff) return actions.finish(undefined);
+    // Delivery to the thread is uncertain. A later activation needs a complete baseline.
+    await turn.discard?.();
     throw error;
   } finally {
     await server.close();
   }
+  return actions.finish(reply);
 }
 
 /** Stamp each tool observation with the native activation identity. */

@@ -49,14 +49,9 @@ async function scopedTurns<T>(run: () => Promise<T>, assignment?: Assignment): P
 /** Select the real wire request after resolving the complete current activity and tool grants. */
 export async function correctionTurn(task: HostTask, view: AgentInspection, input: TaskContext) {
   const selected = selectGroup(task, view, input) ?? current.getStore();
-  return (
-    (await selected?.prepare(task, view, input)) ?? {
-      view,
-      path: undefined,
-      relay: false,
-      conversation: undefined,
-    }
-  );
+  const turn = await selected?.prepare(task, view, input);
+  if (turn) return { ...turn, discard: () => selected?.close() };
+  return { view, path: undefined, relay: false, conversation: undefined, discard: undefined };
 }
 
 function selectGroup(task: HostTask, view: AgentInspection, input: TaskContext) {
@@ -86,6 +81,7 @@ type Binding = {
   key: string;
   scope: string;
   activity: string;
+  continuation: AgentInspection['continuation'];
   conversation: CodexConversation;
   path: string;
   capture: HostTask['capture'];
@@ -142,8 +138,8 @@ class CorrectionTurns {
         return { view: { ...view, request }, path, conversation, relay };
       }
       if (relay && !repair && (this.grouped || prior.activity !== view.activity)) {
-        this.binding = { ...prior, key, activity: view.activity };
-        const request = { ...view.request, input: view.continuedInput?.() ?? view.request.input };
+        const request = continuationRequest(prior, view);
+        this.binding = { ...prior, key, activity: view.activity, continuation: view.continuation };
         return { view: { ...view, request }, path, conversation, relay };
       }
     }
@@ -163,6 +159,7 @@ class CorrectionTurns {
       key,
       scope,
       activity: view.activity,
+      continuation: view.continuation,
       conversation,
       path,
       capture: task.capture,
@@ -170,6 +167,12 @@ class CorrectionTurns {
     };
     return { view, path, conversation, relay };
   }
+}
+
+/** Only a compatible live thread has a baseline for differential inputs. */
+function continuationRequest(prior: Binding, view: AgentInspection) {
+  if (!prior.continuation || !view.continuation) return view.request;
+  return { ...view.request, input: view.continuation.after(prior.continuation) };
 }
 
 function contributionKey(
