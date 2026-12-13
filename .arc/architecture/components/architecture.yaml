@@ -175,8 +175,8 @@ purpose: |
   evidence that another layer or plugin is required. Prefer fixing the responsible
   existing declaration or simplifying an unnecessary mechanism.
 
-  An exact proposal names its baseline, intent, consequences, prerequisite
-  implementation and complete proposed file contents. The host derives any required
+  An exact proposal binds its baseline, intent, consequences and resulting guide
+  bytes. The host materializes checked transformations and derives any required
   registry changes from the contract changes and includes those exact bytes before
   asking for approval. Stages and prior history remain consistent. A model-supplied
   digest or an edited candidate registry cannot make a contract accepted. The human
@@ -207,23 +207,14 @@ purpose: |
   change. A goal remains an aspiration and measure, not a storage location for
   passing check logs or current component assignments.
 
-  ## Deliver prerequisites inside Architect
+  ## Missing operations
 
-  Some proposals need implementation before their declarations can work. An operation
-  may need a real handler, an override may need command support or a new context
-  source may need a resolver. The proposal identifies those outcomes, and Workflow
-  uses the normal Director/steward task lifecycle inside the Architect phase.
-  Contributions retain their accountable owners, checked edits, applicable checks,
-  independent verification and staging delivery. Architecture does not create a
-  second engineering loop to bypass those responsibilities.
-
-  Prerequisite sequencing must be concrete. Implement the lower-level public seam
-  before a dependent consumer needs it, and reserve the full collaboration proof
-  for assembled integration. A valid intended-red test need not wait for its future
-  implementation to pass. Missing operations should be corrected at their actual
-  owner instead of forcing repeated Foundation investigations. A request for another
-  owner supplies real required work or an answer; agreement-only conversations add
-  cost without making a declaration usable.
+  The sole engineering prerequisite for an architecture update is a missing
+  operation that blocks the next architecture revision. Architect defines its
+  need and observable result. Director uses the approved checkpoint to plan
+  that work. Ordinary engineering findings remain available to a separate
+  Task Run. Guide-only changes go directly to independent review after the
+  Host applies and verifies the approved bytes.
 
   Approved protected bytes and their required implementation form one coherent
   candidate. Availability and acceptance remain different. The host can validate
