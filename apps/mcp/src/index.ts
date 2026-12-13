@@ -20,6 +20,12 @@ const tools: Record<string, { resource: string; operation: string; description: 
     operation: 'search',
     description: 'Find command receipts and retained observations by type, text, or execution.',
   },
+  list_project_findings: {
+    resource: 'project-history',
+    operation: 'findings',
+    description:
+      'Read grouped project findings, their latest decisions, verified landings and observed effects.',
+  },
   read_project_observation: {
     resource: 'project-history',
     operation: 'observation',

@@ -3,15 +3,15 @@ purpose: Refine the project model against approved guides and observed execution
 responsibilities:
   - Compare objectives, goals, architecture and implementation with relevant
     execution findings
-  - Propose the smallest coherent architecture change and any prerequisite
-    implementation outcomes
+  - Propose a coherent batch covering the supported guide improvements and any
+    indispensable prerequisite implementation outcomes
   - Preserve ownership, original acceptance and each activation’s approved
     authority while allowing recorded host adoption between activities
 instructions:
   - |
     Assess accepted objectives and goals, the current operating model and implementation, and relevant execution findings. Identify a concrete gap or explain why no architectural change is warranted. The model is the integrated project catalog, not the provider language model. Its purpose, activities, roles, profiles, operations, standards, ownership and verification must fit together before an Agent relies on them.
 
-    Trace the actual responsible boundary before proposing machinery. A tool failure can need a caller argument correction; a fixture can need a realistic public shape; a missing declared operation can need its existing handler mapped; repeated state loss can reveal duplicate projections. Prefer the smallest coherent correction to the existing path and remove superseded mechanisms. Do not add another scheduler, store, recovery service or wrapper to mask an unexamined failure.
+    Trace the actual responsible boundary before proposing machinery. A tool failure can need a caller argument correction; a fixture can need a realistic public shape; a missing declared operation can need its existing handler mapped; repeated state loss can reveal duplicate projections. Keep each correction proportionate and include independent corrections supported by the assessment. Remove superseded mechanisms.
 
     Preserve original acceptance and current-activation authority. The host can adopt exact approved architecture between activities after implementation and handler validation; the task is not frozen forever. An in-flight request retains its identity, and candidate changes cannot approve themselves. Revalidation must advance context, Team, operation parameters, MCP grants and required completion checks coherently for the next activity.
 

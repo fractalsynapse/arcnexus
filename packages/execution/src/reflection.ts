@@ -1,18 +1,13 @@
 import { z } from 'zod';
 import type { Agent } from '../../agent/src/index.js';
+import { improvementProposal } from '../../architecture/src/improvement.js';
+import type { Plan } from '../../direction/src/index.js';
 import { textDigest } from '../../foundation/src/index.js';
 import type { HostTask } from './index.js';
 
 const reflection = z.strictObject({
   summary: z.string().trim().min(1),
-  proposals: z.array(
-    z.strictObject({
-      boundary: z.string().trim().min(1),
-      improvement: z.string().trim().min(1),
-      success: z.string().trim().min(1),
-      observations: z.array(z.string()).nonempty(),
-    }),
-  ),
+  proposals: z.array(improvementProposal),
 });
 
 type Contribution = {
@@ -90,17 +85,32 @@ async function reflectContribution(
 }
 
 function reflectionContext(task: HostTask, { contribution, origin, outcome }: Input) {
+  const { component, activity, milestone } = origin;
   return {
     goal: task.goal,
     readOnly: true,
+    milestone: { component, activity, id: milestone },
+    acceptance: originalCriteria(task, origin),
+    outputSchema: z.toJSONSchema(reflection),
     assignment: {
       contribution,
       origin,
       outcome,
       execution: task.taskID,
-      response: z.toJSONSchema(reflection),
     },
   };
+}
+
+function originalCriteria(task: HostTask, origin: Contribution) {
+  const observations = task.observations<{ plan?: Plan; nativeStarted?: Contribution }>();
+  const start = observations.findIndex(
+    ({ nativeStarted }) => nativeStarted?.activation === origin.activation,
+  );
+  const plan = observations.slice(0, start).findLast(({ plan }) => plan)?.plan;
+  const verifier = task.capture.project.verifier;
+  if (origin.component === verifier?.component && origin.activity === verifier.activity)
+    return plan?.milestones.flatMap(({ criteria }) => criteria) ?? [];
+  return plan?.milestones.find(({ id }) => id === origin.milestone)?.criteria ?? [];
 }
 
 function recordReflection(
@@ -111,6 +121,9 @@ function recordReflection(
   const events = new Set(task.journal.timeline().map(({ sequence }) => sequence));
   if (result.proposals.some(({ observations }) => observations.some((id) => !events.has(id))))
     throw new Error('Reflection must cite recorded event sequences from this execution');
+  for (const component of result.proposals.flatMap(({ components }) => components))
+    if (!Object.hasOwn(task.capture.components, component))
+      throw new Error('Unknown affected component in Reflection: ' + component);
   task.note({
     reflectionCompleted: origin.activation,
     reflection: { summary: result.summary, origin },

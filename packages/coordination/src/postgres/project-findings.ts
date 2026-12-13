@@ -1,0 +1,297 @@
+import { z } from 'zod';
+import {
+  effectComparison,
+  findingDecision,
+  findingKey,
+  findingReference,
+  followUp,
+  improvementRecord,
+  type ImprovementRecord,
+} from '../../../architecture/src/improvement.js';
+import { textDigest } from '../../../foundation/src/index.js';
+import type { HistoryDatabase } from './artifacts.js';
+import { projectJournals } from './retired-discovery.js';
+
+const status = z.enum(['open', 'awaiting-effect', 'improved']);
+const guideReview = z.object({
+  id: z.string(),
+  action: z.enum(['approve', 'decline', 'revise']),
+});
+export const findingsSelection = z.strictObject({
+  key: findingKey.optional(),
+  component: z.string().min(1).optional(),
+  status: z.enum(['unresolved', ...status.options]).optional(),
+});
+
+const summary = z.strictObject({
+  key: findingKey,
+  summary: z.string(),
+  relatedKeys: z.array(findingKey),
+  components: z.array(z.string()),
+  status,
+  proposalCount: z.number().int().nonnegative(),
+  latestProposal: findingReference
+    .extend({ id: z.string(), comparison: followUp.optional(), success: z.string().optional() })
+    .optional(),
+  proposalSources: z.array(findingReference.extend({ id: z.string() })).optional(),
+  latestDecision: findingReference.extend({ finding: findingDecision }).optional(),
+  latestReview: findingReference.extend(guideReview.shape).optional(),
+  landing: findingReference.extend({ commit: z.string() }).optional(),
+  effect: effectComparison.optional(),
+});
+
+export const projectFindingsResult = z.strictObject({ findings: z.array(summary) });
+
+const storedProposal = z.object({
+  id: z.string(),
+  key: findingKey.optional(),
+  component: z.string(),
+  components: z.array(z.string()).optional(),
+  boundary: z.string(),
+  observation: z.string().optional(),
+  improvement: z.string(),
+  success: z.string().optional(),
+  comparison: followUp.optional(),
+  observations: z.array(findingReference.shape.sequence).optional(),
+});
+
+type Source = z.output<typeof findingReference>;
+type Finding = Omit<z.output<typeof summary>, 'components' | 'proposalCount'> & {
+  components: Set<string>;
+  proposals: Map<string, Source & { id: string }>;
+};
+
+type Record = Source & {
+  proposals: unknown;
+  proposal: unknown;
+  assessment: unknown;
+  review: unknown;
+  delivery: string | null;
+  commit: string | null;
+};
+
+type OptimizationEvent = Record & { optimization?: ImprovementRecord };
+type DeliveryHistory = {
+  batches: Map<string, ImprovementRecord['findings']>;
+  deliveries: Map<string, string>;
+};
+
+const improvementEvents = `
+  SELECT r.task_id AS execution, e.id::text AS sequence,
+    event->'stewardProposals' AS proposals, event->'stewardProposal' AS proposal,
+    event->'architectureOptimization' AS assessment, event->>'architectureDelivery' AS delivery,
+    event->'architectureDecision' AS review,
+    CASE WHEN event#>>'{outcome,kind}'='merged' THEN event#>>'{outcome,commit}' END AS commit
+  FROM arcnexus_coordination.events e
+  JOIN arcnexus_coordination.runs r ON r.project=e.project AND r.id=e.run
+  CROSS JOIN LATERAL (SELECT e.content::jsonb AS event) as parsed
+  WHERE r.project IN ${projectJournals} AND r.task_id IS NOT NULL
+    AND event ?| ARRAY['stewardProposals','stewardProposal','architectureOptimization',
+                       'architectureDecision','architectureDelivery','outcome']
+  ORDER BY e.id
+`;
+
+/** Derive one project view from retained proposals, assessments, and the Host's exact delivery. */
+export async function readProjectFindings(
+  database: HistoryDatabase,
+  project: string | undefined,
+  input: z.output<typeof findingsSelection>,
+) {
+  if (!project) throw new Error('Project history is unavailable');
+  const { rows } = await database.query<Record>(improvementEvents, [project]);
+  const records = rows.map((row) => ({
+    ...row,
+    optimization: improvementRecord.safeParse(row.assessment).data,
+  }));
+  const related = relatedKeys(records);
+  const findings = collectFindings(records, related);
+  for (const [alias] of related)
+    findings.get(canonicalKey(related, alias))?.relatedKeys.push(alias);
+  const selection = { ...input, key: input.key && canonicalKey(related, input.key) };
+  return {
+    findings: [...findings.values()]
+      .filter((finding) => matches(finding, selection))
+      .sort((a, b) => a.key.localeCompare(b.key))
+      .map(({ components, proposals, ...finding }) => ({
+        ...finding,
+        relatedKeys: finding.relatedKeys.sort(),
+        components: [...components].sort(),
+        proposalCount: proposals.size,
+        ...(input.key && { proposalSources: [...proposals.values()] }),
+      })),
+  };
+}
+
+function relatedKeys(records: readonly OptimizationEvent[]) {
+  const related = new Map<string, string>();
+  for (const { optimization } of records)
+    for (const { key, relatedKeys } of optimization?.findings ?? [])
+      for (const alias of relatedKeys ?? []) {
+        const destination = canonicalKey(related, key);
+        const source = canonicalKey(related, alias);
+        if (source !== destination) related.set(source, destination);
+      }
+  return related;
+}
+
+function collectFindings(
+  records: readonly OptimizationEvent[],
+  related: ReadonlyMap<string, string>,
+) {
+  const findings = new Map<string, Finding>();
+  const history: DeliveryHistory = { batches: new Map(), deliveries: new Map() };
+  for (const row of records) {
+    const { execution, sequence } = row;
+    const reference = { execution, sequence };
+    for (const item of Array.isArray(row.proposals) ? row.proposals : [row.proposal])
+      recordProposal(findings, related, reference, item);
+    const assessment = row.optimization;
+    if (assessment) {
+      if (assessment.proposal)
+        history.batches.set(batchKey(execution, assessment.proposal.id), assessment.findings);
+      for (const decision of assessment.findings)
+        recordDecision(findings, canonicalKey(related, decision.key), reference, decision);
+    }
+    recordDeliveryProgress({ row, reference, related, findings, history });
+  }
+  return findings;
+}
+
+type DeliveryProgress = {
+  row: Record;
+  reference: Source;
+  related: ReadonlyMap<string, string>;
+  findings: Map<string, Finding>;
+  history: DeliveryHistory;
+};
+
+function recordDeliveryProgress({ row, reference, related, findings, history }: DeliveryProgress) {
+  const { batches, deliveries } = history;
+  const { execution } = reference;
+  const review = guideReview.safeParse(row.review).data;
+  if (review)
+    recordReview(
+      findings,
+      related,
+      { ...reference, ...review },
+      batches.get(batchKey(execution, review.id)),
+    );
+  if (row.delivery) deliveries.set(execution, row.delivery);
+  const id = deliveries.get(execution);
+  if (!row.commit || !id) return;
+  recordLanding(
+    findings,
+    related,
+    { ...reference, commit: row.commit },
+    batches.get(batchKey(execution, id)) ?? [],
+  );
+  deliveries.delete(execution);
+}
+
+function recordReview(
+  findings: Map<string, Finding>,
+  related: ReadonlyMap<string, string>,
+  review: NonNullable<Finding['latestReview']>,
+  batch: ImprovementRecord['findings'] | undefined,
+) {
+  for (const { key, reason, decision } of batch ?? [])
+    if (decision === 'address')
+      getFinding(findings, canonicalKey(related, key), reason).latestReview = review;
+}
+
+function recordLanding(
+  findings: Map<string, Finding>,
+  related: ReadonlyMap<string, string>,
+  landing: NonNullable<Finding['landing']>,
+  batch: ImprovementRecord['findings'],
+) {
+  for (const { key, reason, decision } of batch) {
+    if (decision !== 'address') continue;
+    const finding = getFinding(findings, canonicalKey(related, key), reason);
+    finding.landing = landing;
+    finding.status = 'awaiting-effect';
+    finding.effect = undefined;
+  }
+}
+
+function canonicalKey(related: ReadonlyMap<string, string>, key: string) {
+  for (let next = related.get(key); next; next = related.get(key)) key = next;
+  return key;
+}
+
+function batchKey(execution: string, proposal: string) {
+  return JSON.stringify([execution, proposal]);
+}
+
+function getFinding(findings: Map<string, Finding>, key: string, summary: string) {
+  const existing = findings.get(key);
+  if (existing) return existing;
+  const finding: Finding = {
+    key,
+    summary,
+    relatedKeys: [],
+    status: 'open',
+    components: new Set(),
+    proposals: new Map(),
+  };
+  findings.set(key, finding);
+  return finding;
+}
+
+function recordProposal(
+  findings: Map<string, Finding>,
+  related: ReadonlyMap<string, string>,
+  source: Source,
+  value: unknown,
+) {
+  const proposal = storedProposal.safeParse(value).data;
+  if (!proposal) return;
+  const { id, component, boundary, improvement, observation, comparison, success } = proposal;
+  const key = proposal.key ?? 'legacy-' + textDigest(JSON.stringify([boundary, improvement]));
+  const finding = getFinding(findings, canonicalKey(related, key), observation ?? improvement);
+  if (finding.proposals.has(id)) return;
+  for (const affected of proposal.components ?? [component]) finding.components.add(affected);
+  finding.proposals.set(id, { ...source, id });
+  finding.latestProposal = { ...source, id, comparison, success };
+  const previouslyObserved = finding.effect?.followUp.sequence;
+  if (
+    finding.status === 'improved' &&
+    previouslyObserved &&
+    proposal.observations?.some((sequence) => BigInt(sequence) > BigInt(previouslyObserved))
+  )
+    finding.status = 'open';
+}
+
+function recordDecision(
+  findings: Map<string, Finding>,
+  key: string,
+  source: Source,
+  decision: z.output<typeof findingDecision>,
+) {
+  const finding = getFinding(findings, key, decision.reason);
+  for (const component of decision.components) finding.components.add(component);
+  finding.latestDecision = { ...source, finding: decision };
+  if (decision.decision === 'open') {
+    finding.status = 'open';
+    finding.effect = undefined;
+  }
+  if (decision.decision !== 'observe' || !finding.landing) return;
+  const { comparison } = decision;
+  const landed = BigInt(finding.landing.sequence);
+  if (
+    BigInt(comparison.baseline.sequence) >= landed ||
+    BigInt(comparison.followUp.sequence) <= landed
+  )
+    return;
+  finding.effect = comparison;
+  finding.status = comparison.result === 'improved' ? 'improved' : 'open';
+}
+
+function matches(finding: Finding, { key, component, status }: z.output<typeof findingsSelection>) {
+  return (
+    (!key || finding.key === key) &&
+    (!component || finding.components.has(component)) &&
+    (!status ||
+      (status === 'unresolved' ? finding.status !== 'improved' : finding.status === status))
+  );
+}

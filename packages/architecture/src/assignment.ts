@@ -1,4 +1,6 @@
 import type { HostTask } from '../../execution/src/index.js';
+import { z } from 'zod';
+import { improvementAssessment } from './improvement.js';
 
 /** Supply accepted guide references and retained findings without repeating captured profiles. */
 export function architectAssignment(
@@ -21,6 +23,7 @@ export function architectAssignment(
       findings,
       answers: architectAnswers(task),
       response: responseShape(),
+      optimizationSchema: z.toJSONSchema(improvementAssessment),
     },
   };
 }

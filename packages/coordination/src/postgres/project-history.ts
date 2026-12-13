@@ -4,6 +4,11 @@ import { z } from 'zod';
 import { dataOperation, type DataScope } from '../../../data/src/index.js';
 import { readStoredArtifact, type HistoryDatabase } from './artifacts.js';
 import { executionJournal, projectJournals } from './retired-discovery.js';
+import {
+  findingsSelection,
+  projectFindingsResult,
+  readProjectFindings,
+} from './project-findings.js';
 
 const types = {
   receipt: 'Command receipt, current state, captured revision and landed commit.',
@@ -31,7 +36,12 @@ const artifactSelection = observationSelection.extend({
   length: z.string().regex(/^\d+$/).optional(),
   encoding: z.enum(['utf8', 'base64']).optional(),
 });
-const selections = { search, observation: observationSelection, artifact: artifactSelection };
+const selections = {
+  search,
+  findings: findingsSelection,
+  observation: observationSelection,
+  artifact: artifactSelection,
+};
 const receipt = z.strictObject({
   receipt: z.string(),
   sequence,
@@ -153,6 +163,9 @@ export function historyOperations(database: HistoryDatabase, resolve: Resolve) {
       search,
       z.strictObject({ entries: z.array(z.union([receipt, reference])) }),
       async (scope, input) => searchHistory(database, await resolve(scope), input),
+    ),
+    findings: dataOperation(findingsSelection, projectFindingsResult, async (scope, input) =>
+      readProjectFindings(database, await resolve(scope), input),
     ),
     observation: dataOperation(observationSelection, observationRecord, async (scope, input) =>
       readObservation(database, await resolve(scope), input),

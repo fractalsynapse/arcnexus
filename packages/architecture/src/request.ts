@@ -16,6 +16,7 @@ export interface TaskContext {
   evidence?: readonly unknown[];
   worktree?: string;
   capturedDocumentation?: Record<string, unknown>;
+  outputSchema?: Record<string, unknown>;
   readOnly?: boolean;
 }
 
@@ -48,13 +49,14 @@ function modelOptions(
   { profile, operations }: ReturnType<typeof resolveReferences>,
   worktree: string,
   report: boolean,
-  { capturedDocumentation: responseSchema, readOnly }: TaskContext,
+  { capturedDocumentation, outputSchema: responseSchema, readOnly }: TaskContext,
 ) {
-  const outputSchema = responseSchema ?? (report ? researchReportSchema : undefined);
+  const outputSchema =
+    capturedDocumentation ?? responseSchema ?? (report ? researchReportSchema : undefined);
   return {
     model: modelCapability(profile.model)?.model ?? profile.model,
     modelReasoningEffort: profile.reasoning,
-    webSearchMode: responseSchema || readOnly ? 'disabled' : profile.webSearch,
+    webSearchMode: capturedDocumentation || readOnly ? 'disabled' : profile.webSearch,
     workingDirectory: worktree,
     tools: operations.flatMap(({ id, tool }) => (tool ? [operationTool(id, tool)] : [])),
     ...(outputSchema && { outputSchema }),

@@ -8,7 +8,18 @@ import {
   type ArchitectureRecord,
 } from './approval.js';
 import { prepareArchitectureProposal } from './decode-proposal.js';
-import { ArchitectureResponseError, type ArchitectureDecision } from './proposal.js';
+import {
+  ArchitectureResponseError,
+  type ArchitectureDecision,
+  type ArchitectureProposal,
+} from './proposal.js';
+import {
+  improvementAssessment,
+  type EffectComparison,
+  type FindingReference,
+  type ImprovementAssessment,
+  type ImprovementRecord,
+} from './improvement.js';
 import { architectAssignment } from './assignment.js';
 import { architectureFindings } from './findings.js';
 import { documentationProposal } from './documentation-proposal.js';
@@ -169,7 +180,7 @@ export class ArchitectureAssessment {
     const value = reply as Record<string, unknown>;
     if (value.kind === 'no-change') {
       await requireActivityVerification(this.task, this.selection, this.signal, 'repair');
-      return this.noChange(value);
+      return this.noChange(value, feedback);
     }
     if (value.kind === 'supplier') return this.supplier(value, data);
     if (value.kind !== 'proposal')
@@ -177,13 +188,20 @@ export class ArchitectureAssessment {
         'Return a justified no-change assessment or an exact proposal; approval belongs to the host human gate',
       );
     const proposal = prepareArchitectureProposal(this.task.capture, value, feedback);
+    const optimization = await checkedOptimization(
+      this.task,
+      value.optimization,
+      feedback,
+      proposal,
+    );
     await requireActivityVerification(this.task, this.selection, this.signal, 'repair');
-    return recordArchitectureProposal(this.task, proposal);
+    return recordArchitectureProposal(this.task, proposal, optimization);
   }
 
   /** Require revision-linked source evidence rather than accepting an unsupported no-change claim. */
-  private noChange(value: Record<string, unknown>) {
+  private async noChange(value: Record<string, unknown>, feedback?: string) {
     const evidence = assessmentEvidence(this.task, value);
+    const optimization = await checkedOptimization(this.task, value.optimization, feedback);
     const report = this.task.store(
       'architecture-assessment.md',
       `${value.summary}\n\n${evidence.join('\n')}\n`,
@@ -196,6 +214,7 @@ export class ArchitectureAssessment {
     this.task.note({
       architectureAssessment: assessment,
       baseline: this.task.capture.source.revision,
+      ...(optimization && { architectureOptimization: optimization }),
     });
     return assessment;
   }
@@ -229,6 +248,78 @@ export class ArchitectureAssessment {
       scope,
       evidence: [],
     };
+  }
+}
+
+/** Keep assessment claims distinct from the reviewed bytes and verify follow-up citations. */
+async function checkedOptimization(
+  task: HostTask,
+  value: unknown,
+  feedback?: string,
+  proposal?: ArchitectureProposal,
+): Promise<ImprovementRecord | undefined> {
+  if (value === undefined) return;
+  const parsed = improvementAssessment.safeParse(value);
+  if (!parsed.success)
+    throw new ArchitectureResponseError('Invalid optimization assessment: ' + parsed.error.message);
+  validateOptimizationScope(task, parsed.data);
+  const paths = proposal?.files.map(({ path }) => path) ?? [];
+  for (const finding of parsed.data.findings) {
+    if (finding.decision === 'address' && !finding.paths.every((path) => paths.includes(path)))
+      throw new ArchitectureResponseError(
+        'Addressed findings must cite paths in the exact guide proposal',
+      );
+    if (finding.decision === 'observe') await checkComparison(task, finding.comparison);
+  }
+  return {
+    ...parsed.data,
+    mode: feedback?.trim() ? 'focused' : 'general',
+    revision: task.capture.source.revision,
+    componentCount: Object.keys(task.capture.components).length,
+    ...(proposal && { proposal: { id: proposal.id, paths } }),
+  };
+}
+
+function validateOptimizationScope(task: HostTask, { coverage, findings }: ImprovementAssessment) {
+  const components = [
+    ...coverage.map(({ component }) => component),
+    ...findings.flatMap(({ components }) => components),
+  ];
+  for (const component of components)
+    if (!Object.hasOwn(task.capture.components, component))
+      throw new ArchitectureResponseError('Unknown optimization component: ' + component);
+  if (
+    new Set(coverage.map(({ component }) => component)).size !== coverage.length ||
+    new Set(findings.map(({ key }) => key)).size !== findings.length
+  )
+    throw new ArchitectureResponseError('Record each assessed component and finding once');
+}
+
+async function checkComparison(task: HostTask, { baseline, followUp }: EffectComparison) {
+  if (BigInt(baseline.sequence) >= BigInt(followUp.sequence))
+    throw new ArchitectureResponseError(
+      'An effect requires an earlier baseline and a later observation',
+    );
+  for (const reference of [baseline, followUp])
+    if (!(await hasObservation(task, reference)))
+      throw new ArchitectureResponseError(
+        'Effect observation unavailable: ' + reference.execution + '/' + reference.sequence,
+      );
+}
+
+async function hasObservation(task: HostTask, { execution, sequence }: FindingReference) {
+  const history = task.journal.projectHistory;
+  if (!history)
+    return task.journal
+      .timeline()
+      .some((event) => event.taskID === execution && event.sequence === sequence);
+  try {
+    await history('observation', { execution, sequence });
+    return true;
+  } catch (error) {
+    if (error instanceof Error && error.message === 'Project observation is unavailable')
+      return false;
+    throw error;
   }
 }
 

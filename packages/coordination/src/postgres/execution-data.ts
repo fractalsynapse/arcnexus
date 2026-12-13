@@ -34,6 +34,7 @@ import {
 } from './execution-file.js';
 import { readImportedTimeline } from './read-timeline.js';
 import { executionVerification, verificationProgress } from '../execution-verification.js';
+import { measureOptimization, optimizationMetrics } from '../optimization-metrics.js';
 
 const selection = z.strictObject({ execution: z.string().min(1) });
 const currentSchema = executionReference.extend({
@@ -63,6 +64,7 @@ const metrics = z
     nativeElapsedMs: z.number().nullable(),
     usage: z.unknown(),
     cost: z.unknown(),
+    optimization: optimizationMetrics.optional(),
   })
   .passthrough();
 
@@ -90,7 +92,7 @@ function projections(
       file: executionFileRead(load, phase, readers),
       ...(phase === 'run' && { files: executionFilesRead(load, readers) }),
     }),
-    ...measurementReads(load),
+    ...measurementReads(load, phase),
   };
 }
 
@@ -135,7 +137,7 @@ function agentResponseRead(load: LoadExecution) {
   );
 }
 
-function measurementReads(load: LoadExecution) {
+function measurementReads(load: LoadExecution, phase: ExecutionPhase) {
   return {
     'tool-counts': dataOperation(selection, toolCountsSchema, async (scope, { execution }) =>
       frequencies((await load(scope, execution)).events),
@@ -144,8 +146,11 @@ function measurementReads(load: LoadExecution) {
       tokenHistory((await load(scope, execution)).events),
     ),
     metrics: dataOperation(selection, metrics, async (scope, { execution }) => {
-      const { events } = await load(scope, execution);
-      return measured(events, execution);
+      const { events, retained } = await load(scope, execution);
+      return {
+        ...measured(events, execution),
+        ...(phase === 'architect' && { optimization: measureOptimization(retained, execution) }),
+      };
     }),
   };
 }

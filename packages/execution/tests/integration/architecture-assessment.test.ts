@@ -59,6 +59,89 @@ test('Architect repairs an invalid no-change citation in the same caller without
   fixture.parent.cleanup();
 });
 
+test('Architect retains broad coverage and exact follow-up evidence on a no-change assessment', async (t) => {
+  const fixture = new AssessmentFixture(t);
+  const { parent } = fixture;
+  const findings = recordedComparison(parent);
+  const coverage = [
+    { component: 'architecture', assessment: 'Checked retained fixture verification' },
+  ];
+  const calls = assessOptimization(t, fixture, findings, coverage);
+  assert.equal((await fixture.assess()).kind, 'no-change');
+  assert.equal(calls.mock.callCount(), 2);
+  const records = parent.observations<{ architectureOptimization?: unknown }>();
+  assert.deepEqual(
+    records
+      .filter(({ architectureOptimization }) => architectureOptimization)
+      .map(({ architectureOptimization }) => architectureOptimization),
+    [
+      {
+        mode: 'general',
+        revision: parent.capture.source.revision,
+        componentCount: 1,
+        coverage,
+        findings,
+      },
+    ],
+  );
+  fixture.parent.cleanup();
+});
+
+function recordedComparison(parent: HostTask) {
+  parent.note({ check: { id: 'fixture', status: 1 } });
+  const first = parent.journal.timeline().at(-1)!;
+  parent.note({ check: { id: 'fixture', status: 0 } });
+  const second = parent.journal.timeline().at(-1)!;
+  const measure = (event: typeof first, value: string) => ({
+    execution: event.taskID,
+    sequence: event.sequence,
+    value,
+  });
+  return [
+    {
+      key: 'fixture-status',
+      components: ['architecture'],
+      decision: 'observe',
+      reason: 'Both observations exercise the same criterion',
+      comparison: {
+        scenario: 'Repeat the fixture check against the captured criterion',
+        measure: 'Exit status',
+        baseline: measure(first, '1'),
+        followUp: measure(second, '0'),
+        result: 'improved',
+      },
+    },
+  ];
+}
+
+function assessOptimization(
+  t: TestContext,
+  fixture: AssessmentFixture,
+  findings: ReturnType<typeof recordedComparison>,
+  coverage: { component: string; assessment: string }[],
+) {
+  const { parent } = fixture;
+  let attempts = 0;
+  return t.mock.method(parent, 'activate', async () => ({
+    ...fixture.noChange(),
+    optimization: {
+      coverage,
+      findings:
+        ++attempts === 1
+          ? [
+              {
+                ...findings[0],
+                comparison: {
+                  ...findings[0]!.comparison,
+                  followUp: { ...findings[0]!.comparison.followUp, execution: 'other-execution' },
+                },
+              },
+            ]
+          : findings,
+    },
+  }));
+}
+
 test('pending Architect approval resumes the exact proposal without another actor call', async (t) => {
   const fixture = new AssessmentFixture(t);
   let calls = 0;

@@ -21,6 +21,7 @@
 
 - Discover and search hosted project receipts, outcomes, checks, handoffs, proposals and activity records through the API and operator MCP without mounting Host evidence files (#822).
 - Retain run artifacts in the project database, let Architect discover hosted project evidence on demand, and collect evidence-linked improvement proposals through component Reflection (#822).
+- Give Architect a project-wide view of unresolved findings and prior decisions. Record comparable follow-up evidence in Reflection and show assessment coverage, guide changes, and observed effects with Architect run metrics (#842).
 
 - Run complete component-owned activity sequences for new assignments, show available ad hoc work in steward context, and return research reports to the requesting activity. Edit each activity instruction as one Markdown document (#793).
 
