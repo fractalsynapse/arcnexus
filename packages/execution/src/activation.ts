@@ -1,3 +1,4 @@
+import { approvedGuide } from './architecture-edits.js';
 import { collaborationResumeContext } from './task-records.js';
 import { rmSync } from 'node:fs';
 import type { Agent } from '../../agent/src/index.js';
@@ -103,7 +104,7 @@ function actorInvoker(
 function invocationContext(task: HostTask, current: ActivityData, observed?: number): TaskContext {
   const context = {
     ...current,
-    goal: activationGoal(task, current.goal),
+    goal: activationGoal(task, current),
     worktree: task.worktree ?? task.capture.source.root,
   };
   const retained = completedRoundContext(task, context.assignment);
@@ -153,11 +154,9 @@ function completedRoundContext(task: HostTask, assignment: unknown) {
 }
 
 /** Scope an actor's instructions without changing the task's canonical retry identity. */
-function activationGoal(task: HostTask, goal?: string) {
-  const approved = task.guide;
-  return approved
-    ? `Implement and deliver the exact human-approved architecture batch and its prerequisites.\n\n${approved.proposal.purpose}`
-    : (goal ?? task.goal);
+function activationGoal(task: HostTask, { readOnly, goal }: ActivityData) {
+  const approved = readOnly ? approvedGuide(task, 'verified-history') : task.guide;
+  return approved?.proposal.purpose ?? goal ?? task.goal;
 }
 
 /** Store a host-generated response schema next to the protected transcript. */

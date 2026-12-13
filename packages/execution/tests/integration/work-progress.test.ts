@@ -1,3 +1,4 @@
+import { Agent, type ActivationInput } from '../../../agent/src/index.js';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -68,6 +69,7 @@ test('only the exact verified Architect landing can render retained issue progre
   await resumed.documentProgress(result, signal);
   assert.equal(comments.length, 1);
   assert.match(comments[0]!.text, /Approved architecture files/);
+  await verifyReadOnlyGoal(t, fixture, resumed, signal);
   assert.throws(() => resumed.guide, /renewed approval/);
 });
 
@@ -144,4 +146,24 @@ function assertUpdates(comments: readonly RenderedRecord[]) {
   assert.match(repair.text, /worker.*testing/);
   assert.match(repair.text, /failure\.log/);
   assert.equal(comments.length, 2);
+}
+
+async function verifyReadOnlyGoal(
+  t: TestContext,
+  fixture: AdoptionFixture,
+  resumed: HostTask,
+  signal: AbortSignal,
+) {
+  const agent = new Agent(fixture.architecture);
+  const activation = t.mock.method(agent, 'activate', async ({ task }: ActivationInput) => {
+    assert.equal(task.goal, fixture.proposal.purpose);
+    return { kind: 'completed' };
+  });
+  await resumed.activate(
+    agent,
+    { component: 'service', activity: 'review' },
+    { readOnly: true },
+    signal,
+  );
+  assert.equal(activation.mock.callCount(), 1);
 }

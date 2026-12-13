@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Preserve approved purpose during read-only recovery and label assessed findings separately from evidence of new discoveries (#842).
+
 - Check guide obligations before investigating queued findings in unguided Architect assessments (#842).
 
 - Accept Reflection citations from the current turn and recover stopped Architect receipts on an approved Host after a verified landing (#842).

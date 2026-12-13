@@ -20,7 +20,7 @@ import {
   readArchitectureDecision,
 } from '../../architecture/src/review.js';
 
-type HistoricalRead = 'issue-progress' | { parent: string; tree: string };
+type HistoricalRead = 'verified-history' | { parent: string; tree: string };
 
 /** Read the Architect guide bound to the actual admitted parent and delivery checkpoint. */
 export function approvedGuide(task: HostTask, usage?: HistoricalRead) {
@@ -66,7 +66,7 @@ function approvedBaseline(task: HostTask, proposal: ArchitectureProposal, usage?
     (baseline === task.config.capture.source.revision ||
       retainedLandedAdoption(task, id) ||
       (usage !== undefined &&
-        verifiedStagingProgress(task, baseline, usage === 'issue-progress' ? undefined : usage)))
+        verifiedStagingProgress(task, baseline, usage === 'verified-history' ? undefined : usage)))
   );
 }
 

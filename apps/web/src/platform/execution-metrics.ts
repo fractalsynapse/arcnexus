@@ -66,7 +66,7 @@ function OptimizationReadouts({ value }: { value: OptimizationMetrics }) {
       values: [
         ['Components assessed', `${value.componentsAssessed} of ${value.projectComponents}`],
         ['Components with citations', value.componentsCited],
-        ['Independent findings', value.independentFindings],
+        ['Findings assessed', value.independentFindings],
         ['Findings addressed', value.addressedFindings],
         ['Findings with landed changes', value.landedFindings ?? 'No verified landing'],
         ['Guide files proposed', value.proposedGuideFiles],

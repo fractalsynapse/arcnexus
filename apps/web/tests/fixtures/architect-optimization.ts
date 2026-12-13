@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import type { Page } from 'playwright';
 import type { OptimizationMetrics } from '../../../../packages/coordination/src/optimization-metrics.js';
 
@@ -36,6 +37,7 @@ export async function verifyOptimizationMetrics(page: Page) {
   await page.getByText('Optimization assessment', { exact: true }).click();
   await page.getByText('Components assessed', { exact: true }).waitFor();
   await page.getByText('3 of 5', { exact: true }).waitFor();
-  await page.getByText('No verified landing', { exact: true }).waitFor();
+  assert.equal(await page.getByText('Findings assessed', { exact: true }).count(), 1);
+  assert.equal(await page.getByText('No verified landing', { exact: true }).count(), 2);
   await page.getByText('fixture-check · Exit status · 1 → 0 · improved', { exact: true }).waitFor();
 }
