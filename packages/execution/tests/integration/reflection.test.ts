@@ -218,11 +218,8 @@ function comparisonFixture(t: TestContext) {
   });
   return { parent, local, prior, missing };
 }
-function mockRepair(
-  t: TestContext,
-  { parent, local, prior, missing }: ReturnType<typeof comparisonFixture>,
-) {
-  const proposal = {
+function comparativeProposal(local: string, prior: { execution: string; sequence: string }) {
+  return {
     key: 'targeted-retrieval',
     components: ['architecture'],
     boundary: 'architecture/reflection',
@@ -232,6 +229,12 @@ function mockRepair(
     comparison: { scenario: 'Review the previous assessment', signal: 'Retried history queries' },
     observations: [local, prior],
   };
+}
+function mockRepair(
+  t: TestContext,
+  { parent, local, prior, missing }: ReturnType<typeof comparisonFixture>,
+) {
+  const proposal = comparativeProposal(local, prior);
   let attempts = 0;
   t.mock.method(parent, 'activate', async (...[, , data]: Parameters<HostTask['activate']>) => {
     attempts++;
@@ -274,5 +277,27 @@ test('a worker loss after retaining the reply resumes validation without another
       .observations<{ reflectionCompleted?: string }>()
       .filter((x) => x.reflectionCompleted === 'reviewed').length,
     1,
+  );
+});
+
+test('Reflection retains a valid proposal when only the response summary needs correction', async (t) => {
+  const fixture = comparisonFixture(t);
+  const { parent } = fixture;
+  const proposal = comparativeProposal(fixture.local, fixture.prior);
+  parent.note({ reflectionResponse: { activation: 'reviewed', reply: { proposals: [proposal] } } });
+  const correct = t.mock.method(
+    parent,
+    'activate',
+    async (...[, , data]: Parameters<HostTask['activate']>) => {
+      assert.match(JSON.stringify(data.assignment), /summary/);
+      return { summary: 'Corrected', proposals: [] };
+    },
+  );
+  await reflect(parent, new Agent(new Architecture()), 'planned', new AbortController().signal);
+  assert.equal(correct.mock.callCount(), 1);
+  const entries = parent.observations<{ stewardProposals?: { key: string }[] }>();
+  assert.deepEqual(
+    entries.flatMap((e) => e.stewardProposals?.map((p) => p.key) ?? []),
+    [proposal.key],
   );
 });

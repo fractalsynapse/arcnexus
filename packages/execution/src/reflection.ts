@@ -204,6 +204,26 @@ function pendingReflection(task: HostTask, activation: string) {
   return { repair, pending };
 }
 
+const envelope = reflection.extend({ proposals: z.array(z.unknown()) });
+
+/** Validate available proposals even if the response envelope needs repair. */
+async function validateReply(
+  reply: unknown,
+  accepted: Map<string, Proposal>,
+  validate: ReturnType<typeof proposalValidator>,
+): Promise<z.output<typeof reflection> | Pick<Repair, 'rejected'>> {
+  const parsed = envelope.safeParse(reply);
+  const proposals = parsed.success
+    ? parsed.data.proposals
+    : (envelope.shape.proposals.safeParse((reply as { proposals?: unknown } | null)?.proposals)
+        .data ?? []);
+  const rejected = await validateBatch(proposals, accepted, validate);
+  if (!parsed.success) rejected.push({ proposal: reply, diagnostic: parsed.error.message });
+  else if (!rejected.length)
+    return { summary: parsed.data.summary, proposals: [...accepted.values()] };
+  return { rejected };
+}
+
 async function collect(task: HostTask, agent: Agent, input: Input, signal: AbortSignal) {
   const { origin, activity } = input;
   const selection = { component: origin.component, activity };
@@ -219,10 +239,9 @@ async function collect(task: HostTask, agent: Agent, input: Input, signal: Abort
       : await task.activate(agent, selection, { ...context, assignment }, signal);
     if (!pending) task.note({ reflectionResponse: { activation: origin.activation, reply } });
     pending = undefined;
-    const result = reflection.extend({ proposals: z.array(z.unknown()) }).parse(reply);
-    const rejected = await validateBatch(result.proposals, accepted, validate);
-    if (!rejected.length)
-      return recordReflection(task, origin, { ...result, proposals: [...accepted.values()] });
+    const result = await validateReply(reply, accepted, validate);
+    if ('summary' in result) return recordReflection(task, origin, result);
+    const { rejected } = result;
     repair = { activation: origin.activation, accepted: [...accepted.values()], rejected };
     task.note({ reflectionRepair: repair });
     const identity = JSON.stringify(rejected);

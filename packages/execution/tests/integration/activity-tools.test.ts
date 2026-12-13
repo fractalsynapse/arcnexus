@@ -376,3 +376,64 @@ function repositoryTools() {
   );
   return tools;
 }
+
+function reflectionTask() {
+  return testingTask([], {
+    ...testingCapture,
+    operations: { 'project-history': { id: 'project-history', tool: 'projectHistory' } },
+    components: {
+      fixture: {
+        activityFlow: { reflection: 'reflection' },
+        activities: { reflection: { operations: ['project-history'] } },
+      },
+    },
+  });
+}
+function comparisonActors() {
+  const task = reflectionTask();
+  const origin = {
+    component: 'fixture',
+    activity: 'updating',
+    activation: 'origin',
+    profile: 'sol',
+    model: 'sol',
+    reasoning: 'medium',
+  };
+  const selection = { component: 'fixture', activity: 'reflection' };
+  const actor = { ...origin, ...selection, activation: 'reflect', profile: 'luna', model: 'luna' };
+  Object.assign(task, {
+    journal: {
+      timeline: () =>
+        [origin, actor].map((nativeStarted, i) => ({
+          sequence: String(i + 1),
+          observation: { nativeStarted },
+        })),
+      projectHistory: async (_: string, input: object) => input,
+    },
+  });
+  return { task, origin, selection, actor };
+}
+test('Reflection compares the originating assessment, independent of its own profile', async () => {
+  const { task, origin, selection, actor } = comparisonActors();
+  const tools = new ActivationTools(
+    task,
+    selection,
+    { readOnly: true, assignment: { origin } },
+    new AbortController().signal,
+  );
+  tools.activation = actor.activation;
+  const result = await tools.invoke(
+    { handler: 'projectHistory', name: 'project-history' },
+    { action: 'comparable-assessment' },
+  );
+  assert.deepEqual(result, {
+    component: 'fixture',
+    activity: 'updating',
+    profile: 'sol',
+    model: 'sol',
+    reasoning: 'medium',
+    execution: 'fixture',
+    revision: 'staging',
+    before: '1',
+  });
+});

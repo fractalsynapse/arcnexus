@@ -58,6 +58,7 @@ export class ActivationTools {
   private readonly acceptance: readonly unknown[];
   private readonly capturedDocumentation: boolean;
   private readonly readOnly: boolean;
+  private readonly comparisonOrigin?: string;
   private handoff?: Request;
 
   /** Return whether a valid operation already requested a sequential handoff. */
@@ -77,6 +78,12 @@ export class ActivationTools {
     this.acceptance = input.acceptance ?? [];
     this.capturedDocumentation = input.capturedDocumentation !== undefined;
     this.readOnly = Boolean(input.readOnly);
+    if (
+      task.capture.components[selection.component]?.activityFlow?.reflection === selection.activity
+    ) {
+      const origin = (input.assignment as { origin?: { activation?: string } } | undefined)?.origin;
+      this.comparisonOrigin = origin?.activation;
+    }
     this.handoff = this.capturedDocumentation || this.readOnly ? undefined : this.pendingRequest();
   }
 
@@ -202,16 +209,17 @@ export class ActivationTools {
   /** Use the current activation when a query omits its comparison identity. */
   private comparisonInput(input: object) {
     const timeline = this.task.journal.timeline();
+    const activation = this.comparisonOrigin ?? this.activation;
     const current = timeline.findLast(
       ({ observation }) =>
         (observation as { nativeStarted?: { activation: string } })?.nativeStarted?.activation ===
-          this.activation && !!this.activation,
+          activation && !!activation,
     );
     const actor = (current?.observation as { nativeStarted?: Record<string, string> } | undefined)
       ?.nativeStarted;
     return {
       component: this.selection.component,
-      activity: this.selection.activity,
+      activity: actor?.activity ?? this.selection.activity,
       execution: this.task.taskID,
       revision: this.task.capture.source.revision,
       profile: actor?.profile,

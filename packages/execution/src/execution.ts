@@ -188,8 +188,7 @@ export class Execution {
       proposal.id !== id ||
       proposal.implementation.length ||
       proposal.assignments?.length ||
-      !proposal.files.length ||
-      proposal.files.some(({ path }) => !path.startsWith('.arc/architecture/'))
+      !proposal.files.length
     )
       return;
     registeredContextEvidence(task, 'approved-guide', guide);
