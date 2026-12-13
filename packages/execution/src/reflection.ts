@@ -4,18 +4,12 @@ import { improvementProposal } from '../../architecture/src/improvement.js';
 import type { Plan } from '../../direction/src/index.js';
 import { textDigest } from '../../foundation/src/index.js';
 import type { HostTask } from './index.js';
+import { reflectionAssessment, type Contribution } from './reflection-assessment.js';
 
 const reflection = z.strictObject({
   summary: z.string().trim().min(1),
   proposals: z.array(improvementProposal),
 });
-
-type Contribution = {
-  activation: string;
-  component: string;
-  activity: string;
-  milestone?: string;
-};
 
 /** Retain proposals for each concluded contribution without changing its result. */
 export async function reflect(
@@ -73,7 +67,8 @@ async function reflectContribution(
   task.note({ reflectionPending: input });
   if (signal.aborted) return;
   try {
-    const reply = await task.activate(agent, selection, reflectionContext(task, input), signal);
+    const context = await reflectionContext(task, input);
+    const reply = await task.activate(agent, selection, context, signal);
     const result = reflection.parse(reply);
     recordReflection(task, origin, result);
   } catch (error) {
@@ -84,8 +79,12 @@ async function reflectContribution(
   }
 }
 
-function reflectionContext(task: HostTask, { contribution, origin, outcome }: Input) {
+async function reflectionContext(
+  task: HostTask,
+  { contribution, origin, outcome, activity: reflector }: Input,
+) {
   const { component, activity, milestone } = origin;
+  const optimizationComparison = await reflectionAssessment(task, origin, reflector);
   return {
     goal: task.goal,
     readOnly: true,
@@ -97,6 +96,7 @@ function reflectionContext(task: HostTask, { contribution, origin, outcome }: In
       origin,
       outcome,
       execution: task.taskID,
+      ...(optimizationComparison && { optimizationComparison }),
     },
   };
 }

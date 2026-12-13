@@ -26,6 +26,12 @@ const tools: Record<string, { resource: string; operation: string; description: 
     description:
       'Read grouped project findings, their latest decisions, verified landings and observed effects.',
   },
+  survey_project_activity: {
+    resource: 'project-history',
+    operation: 'survey',
+    description:
+      'Survey attributable handoffs, repairs, verification, provider use and no-change assessments by component.',
+  },
   read_project_observation: {
     resource: 'project-history',
     operation: 'observation',

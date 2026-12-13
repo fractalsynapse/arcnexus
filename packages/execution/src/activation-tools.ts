@@ -13,6 +13,7 @@ import { archiveResearch } from './research-archive.js';
 import { saveCheckpoint } from './checkpoint.js';
 import { InvalidCodexResponse } from './codex.js';
 import { supplierLinkDiagnostic } from '../../direction/src/index.js';
+import { capturedFindings, findingsSelection } from '../../coordination/src/index.js';
 import { selfLinkedSupplier, type ActivityCheckpoint } from '../../workflow/src/index.js';
 import { materializeEdits } from './formatter.js';
 import type { HostTask } from './index.js';
@@ -168,10 +169,16 @@ export class ActivationTools {
   }
 
   /** Execute the captured read capability independently of the worker's filesystem. */
-  private projectHistory(args: Record<string, unknown>) {
+  private async projectHistory(args: Record<string, unknown>) {
     const history = this.task.journal.projectHistory;
     if (!history) return { types: [], storage: 'standalone' };
-    return history(String(args.action), args.input ?? {});
+    const action = String(args.action);
+    const input = args.input ?? {};
+    if (action !== 'findings') return history(action, input);
+    const { attention, ...selection } = findingsSelection.parse(input);
+    if (attention === 'effect') return history(action, input);
+    const findings = await history(action, selection);
+    return capturedFindings(findings, this.task.capture.source, attention);
   }
 
   /** Preserve unresolved expectations before executing another request for the same operation. */

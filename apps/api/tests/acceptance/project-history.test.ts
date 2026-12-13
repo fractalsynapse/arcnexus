@@ -1,18 +1,25 @@
 import assert from 'node:assert/strict';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { randomUUID } from 'node:crypto';
-import test, { type TestContext } from 'node:test';
+import test from 'node:test';
 import type { Client as Postgres } from 'pg';
 import { hostedProjectCoordination, Journal } from '../../../../packages/coordination/src/index.js';
-import { operatorMcpHttp, operatorMcpPlugin } from '../../../mcp/src/index.js';
-import { apiPlugin, serveApi } from '../../src/index.js';
-import { append, hostedDatabase, hostedFixture } from '../fixtures/hosted-platform.js';
+import { append, hostedDatabase } from '../fixtures/hosted-platform.js';
+import {
+  authoredProposal,
+  batch,
+  citation,
+  commit,
+  findingsReader,
+  historyGateway,
+  improvementExecution,
+  improvementWriter,
+  type FindingReader,
+  type Read,
+  type RecordImprovement,
+} from '../fixtures/project-history.js';
 
 export const suite = { owner: 'api-app', level: 'acceptance', tags: ['postgresql'] } as const;
-
-const commit = 'f'.repeat(40);
-type Read = (path: string) => Promise<Response>;
 
 test(
   'project improvement findings group recurrence and distinguish delivery from observed effect',
@@ -50,46 +57,6 @@ test(
     assert.equal((await read('?key=repeated-check')).findings[0].status, 'open');
   },
 );
-
-const improvementExecution = 'improvement-execution';
-const batch = 'approved-batch';
-const citation = (sequence: number) => ({
-  execution: improvementExecution,
-  sequence: String(sequence),
-});
-
-function improvementWriter(repository: string) {
-  return (sequence: number, detail: object, source = repository) =>
-    append(source, improvementExecution, sequence, 'architecture', detail, 1, 0);
-}
-
-type RecordImprovement = ReturnType<typeof improvementWriter>;
-type FindingReader = ReturnType<typeof findingsReader>;
-
-function findingsReader(get: Read) {
-  return async (filter = '') => {
-    const response = await get('/findings' + filter);
-    assert.equal(response.status, 200);
-    return response.json();
-  };
-}
-function authoredProposal(id: string, key: string, component: string, sequence = '1') {
-  return {
-    id,
-    key,
-    component,
-    activity: 'assessment',
-    boundary: component,
-    observation: 'The check repeated',
-    improvement: 'Reuse applicable results',
-    success: 'Check runs once',
-    comparison: {
-      scenario: 'Repeat the same check on the same candidate',
-      signal: 'Check executions',
-    },
-    observations: [sequence],
-  };
-}
 
 async function recordFindingInputs(foreign: string, record: RecordImprovement) {
   await record(1, { stewardProposals: [authoredProposal('a', 'repeated-check', 'reviewer')] });
@@ -241,31 +208,6 @@ async function captureArtifact(writer: Journal, reference: string) {
   }
 }
 
-async function historyGateway(t: TestContext) {
-  const { token, platform, repository, database } = await hostedFixture(t);
-  const headers = { authorization: 'Bearer ' + token };
-  const scope = await platform.authenticate(
-    new Request('http://arc.test/', { headers }),
-    'platform',
-  );
-  assert.ok(scope);
-  const project = await platform.context.catalog.add(scope.principal, { remote: repository });
-  await platform.context.use(apiPlugin(platform.authenticate));
-  await platform.context.use(operatorMcpPlugin);
-  const address = 'http://arc.test/projects/' + project.id;
-  const read = (path: string) => platform.context.api(new Request(address + path, { headers }));
-  return {
-    get: (path: string) => read('/history' + path),
-    readArchitectMetrics: (execution: string) =>
-      read('/architect-executions/' + execution + '/metrics'),
-    client: await connectMcp(t, platform, project.id, headers),
-    database,
-    repository,
-    principal: scope.principal,
-    revision: project.revision,
-  };
-}
-
 async function recordOutcomes(repository: string) {
   const completed = randomUUID();
   const failed = randomUUID();
@@ -352,26 +294,4 @@ async function recordReceipt(
     [repository, id, principal, execution, revision, request, outcome],
   );
   return id;
-}
-
-async function connectMcp(
-  t: TestContext,
-  platform: Awaited<ReturnType<typeof hostedFixture>>['platform'],
-  project: string,
-  headers: { authorization: string },
-) {
-  const { server, url } = await serveApi(
-    operatorMcpHttp(platform.context.operatorMcp, platform.authenticate),
-  );
-  const client = new Client({ name: 'history-test', version: '1' });
-  t.after(async () => {
-    await client.close();
-    server.close();
-  });
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL(url + '/projects/' + project + '/mcp'), {
-      requestInit: { headers },
-    }),
-  );
-  return client;
 }

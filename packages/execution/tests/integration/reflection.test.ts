@@ -57,6 +57,80 @@ test('Reflection refuses a proposal without a reproducible follow-up', async (t)
   );
 });
 
+test('Architect Reflection can compare the retained assessment with prior recorded effort', async (t) => {
+  const { parent } = new ArchitectureFixture(t, false);
+  bindReflection(parent);
+  const { sequence, previous } = recordComparison(t, parent);
+  const call = mockComparison(t, parent, sequence, previous);
+  await reflect(parent, new Agent(new Architecture()), 'planned', new AbortController().signal);
+  assert.equal(call.mock.callCount(), 1);
+  assert.ok(
+    parent
+      .observations<{ reflectionCompleted?: string }>()
+      .some((event) => event.reflectionCompleted),
+  );
+});
+
+function recordComparison(t: TestContext, parent: HostTask) {
+  const actor = {
+    component: 'architecture',
+    activity: 'updating',
+    profile: 'gpt-sol',
+    model: 'gpt-6.2-sol',
+    reasoning: 'medium',
+  };
+  const activities = parent.capture.components.architecture!.activities;
+  activities.reflection = { ...activities.review!, operations: ['project-history'] };
+  parent.note({ nativeStarted: { ...actor, activation: 'assessment' } });
+  const before = parent.journal.timeline().at(-1)!.sequence;
+  parent.note({ nativeFinished: { activation: 'assessment', durationMs: 31 } });
+  const report = {
+    mode: 'general',
+    revision: parent.capture.source.revision,
+    componentCount: 1,
+    coverage: [],
+    findings: [],
+  };
+  parent.note({ architectureOptimization: report });
+  const sequence = parent.journal.timeline().at(-1)!.sequence;
+  const selection = { ...actor, revision: report.revision, before, execution: parent.taskID };
+  return { sequence, previous: mockPrior(t, parent, selection) };
+}
+
+function mockPrior(t: TestContext, parent: HostTask, expected: object) {
+  const previous = {
+    assessment: { execution: 'prior-assessment' },
+    effort: { nativeElapsedMs: 41 },
+  };
+  t.mock.getter(parent.journal, 'projectHistory', () => async (action: string, input: unknown) => {
+    assert.equal(action, 'comparable-assessment');
+    assert.deepEqual(input, expected);
+    return previous;
+  });
+  return previous;
+}
+
+function mockComparison(t: TestContext, parent: HostTask, sequence: string, previous: unknown) {
+  return t.mock.method(
+    parent,
+    'activate',
+    async (...[_agent, _selection, data]: Parameters<HostTask['activate']>) => {
+      const comparison = (
+        data.assignment as {
+          optimizationComparison: {
+            current: { assessment: { sequence: string }; effort: { nativeElapsedMs: number } };
+            previous: unknown;
+          };
+        }
+      ).optimizationComparison;
+      assert.equal(comparison.current.effort.nativeElapsedMs, 31);
+      assert.equal(comparison.current.assessment.sequence, sequence);
+      assert.deepEqual(comparison.previous, previous);
+      return { summary: 'Prior and current assessments compared', proposals: [] };
+    },
+  );
+}
+
 function bindReflection(task: HostTask) {
   const { architecture } = task.capture.components;
   assert.ok(architecture);

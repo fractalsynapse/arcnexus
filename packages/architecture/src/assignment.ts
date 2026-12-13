@@ -1,6 +1,10 @@
 import type { HostTask } from '../../execution/src/index.js';
 import { z } from 'zod';
-import { improvementAssessment } from './improvement.js';
+import {
+  improvementAssessment,
+  requiredImprovementAssessment,
+  requiresOptimization,
+} from './improvement.js';
 
 /** Supply accepted guide references and retained findings without repeating captured profiles. */
 export function architectAssignment(
@@ -10,6 +14,7 @@ export function architectAssignment(
   responseRepair?: string,
 ) {
   const root = task.capture.project.knowledgeRoot ?? '.arc';
+  const required = requiresOptimization(task.capture);
   return {
     milestone: 'Architecture assessment',
     acceptance: [],
@@ -23,7 +28,10 @@ export function architectAssignment(
       findings,
       answers: architectAnswers(task),
       response: responseShape(),
-      optimizationSchema: z.toJSONSchema(improvementAssessment),
+      optimizationSchema: z.toJSONSchema(
+        required ? requiredImprovementAssessment : improvementAssessment,
+      ),
+      optimizationRequired: required,
     },
   };
 }

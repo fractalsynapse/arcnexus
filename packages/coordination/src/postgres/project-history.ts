@@ -2,7 +2,11 @@ import type { Context } from 'cordis';
 import type { Client } from 'pg';
 import { z } from 'zod';
 import { dataOperation, type DataScope } from '../../../data/src/index.js';
+import { comparableAssessmentSelection, measuredAssessment } from '../assessment-comparison.js';
+import { componentSurvey, surveySelection } from '../component-survey.js';
 import { readStoredArtifact, type HistoryDatabase } from './artifacts.js';
+import { readComparableAssessment } from './assessment-comparison.js';
+import { readComponentSurvey } from './component-survey.js';
 import { executionJournal, projectJournals } from './retired-discovery.js';
 import {
   findingsSelection,
@@ -39,9 +43,24 @@ const artifactSelection = observationSelection.extend({
 const selections = {
   search,
   findings: findingsSelection,
+  survey: surveySelection,
+  'comparable-assessment': comparableAssessmentSelection,
   observation: observationSelection,
   artifact: artifactSelection,
 };
+const catalog = dataOperation(
+  z.strictObject({}),
+  z.strictObject({
+    types: z.array(z.strictObject({ kind, description: z.string() })),
+    operations: z.record(z.string(), z.unknown()),
+  }),
+  () => ({
+    types: kind.options.map((kind) => ({ kind, description: types[kind] })),
+    operations: Object.fromEntries(
+      Object.entries(selections).map(([action, schema]) => [action, z.toJSONSchema(schema)]),
+    ),
+  }),
+);
 const receipt = z.strictObject({
   receipt: z.string(),
   sequence,
@@ -146,19 +165,7 @@ export function projectHistoryDataPlugin(database: Client, resolve: Resolve) {
 
 export function historyOperations(database: HistoryDatabase, resolve: Resolve) {
   return {
-    catalog: dataOperation(
-      z.strictObject({}),
-      z.strictObject({
-        types: z.array(z.strictObject({ kind, description: z.string() })),
-        operations: z.record(z.string(), z.unknown()),
-      }),
-      () => ({
-        types: kind.options.map((kind) => ({ kind, description: types[kind] })),
-        operations: Object.fromEntries(
-          Object.entries(selections).map(([action, schema]) => [action, z.toJSONSchema(schema)]),
-        ),
-      }),
-    ),
+    catalog,
     search: dataOperation(
       search,
       z.strictObject({ entries: z.array(z.union([receipt, reference])) }),
@@ -166,6 +173,14 @@ export function historyOperations(database: HistoryDatabase, resolve: Resolve) {
     ),
     findings: dataOperation(findingsSelection, projectFindingsResult, async (scope, input) =>
       readProjectFindings(database, await resolve(scope), input),
+    ),
+    survey: dataOperation(surveySelection, componentSurvey, async (scope, input) =>
+      readComponentSurvey(database, await resolve(scope), input),
+    ),
+    'comparable-assessment': dataOperation(
+      comparableAssessmentSelection,
+      measuredAssessment.nullable(),
+      async (scope, input) => readComparableAssessment(database, await resolve(scope), input),
     ),
     observation: dataOperation(observationSelection, observationRecord, async (scope, input) =>
       readObservation(database, await resolve(scope), input),

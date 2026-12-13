@@ -35,7 +35,15 @@ const definitions = {
     {
       action: {
         type: 'string',
-        enum: ['catalog', 'search', 'findings', 'observation', 'artifact'],
+        enum: [
+          'catalog',
+          'search',
+          'findings',
+          'survey',
+          'comparable-assessment',
+          'observation',
+          'artifact',
+        ],
       },
       input: { type: 'object', additionalProperties: true },
     },
