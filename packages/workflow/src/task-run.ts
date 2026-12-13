@@ -1,3 +1,4 @@
+import { withResponseCorrections } from '../../execution/src/index.js';
 import {
   decodeAdmittedDirectorResponse,
   DirectorResponseError,
@@ -226,17 +227,15 @@ export class TaskRun {
   }
 
   /** Repair distinct validation findings with Direction and hold an unchanged repeated finding. */
-  private async planResponse(
+  private planResponse(
     propose: () => Promise<unknown>,
     reason?: RevisionFeedback,
     context = reason,
   ): Promise<DirectionResult | Interrupted> {
-    return recoverPlanResponse(
-      propose,
-      (response) => this.validateProposal(response, reason),
-      (diagnostic) => this.repairPlan(diagnostic, context),
-      this.signal,
-      this.evidence,
+    const validate = (response: unknown) => this.validateProposal(response, reason);
+    const repair = (diagnostic: string) => this.repairPlan(diagnostic, context);
+    return withResponseCorrections(() =>
+      recoverPlanResponse(propose, validate, repair, this.signal, this.evidence),
     );
   }
 

@@ -16,6 +16,7 @@ import { Clarifications } from './clarifications.js';
 import { ActivationTools } from './activation-tools.js';
 import { LocalMcp } from './mcp.js';
 import { compactedActivityContext, retainedEvidence } from './context-evidence.js';
+import { correctionTurn } from './correction-turns.js';
 import { NativeObservation } from './native-observation.js';
 
 type ActivityData = Omit<TaskContext, 'worktree'>;
@@ -172,12 +173,13 @@ async function invokeCodex(
     : undefined;
   const actions = new ActivationTools(task, view, input, signal);
   if (actions.requestedHandoff) return actions.finish(undefined);
+  const turn = await correctionTurn(task, view, input);
   const server = localTools(task, view, actions);
-  const url = await server.start(task.config.harness?.mcpSocketDirectory);
+  const url = await server.start(task.config.harness?.mcpSocketDirectory, turn.path);
   try {
-    const observation = new NativeObservation(task, view, input);
+    const observation = new NativeObservation(task, turn.view, input);
     actions.activation = observation.activation;
-    const reply = await observation.run(schema, url, signal);
+    const reply = await observation.run(schema, url, signal, turn.conversation);
     return actions.finish(reply);
   } catch (error) {
     if (!signal.aborted && actions.requestedHandoff) return actions.finish(undefined);

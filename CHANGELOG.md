@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Reuse the managed Codex conversation for compatible same-activity response corrections and account for usage per turn (#842).
+
 - Report Architecture Update scorecards across retries, review, verified delivery and Reflection through project history and execution metrics (#842).
 
 - Preserve approved purpose during read-only recovery and label assessed findings separately from evidence of new discoveries (#842).

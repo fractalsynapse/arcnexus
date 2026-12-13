@@ -23,7 +23,7 @@ export interface McpObservation {
 /** Expose only the tool bindings captured for one native activation. */
 export class LocalMcp {
   private readonly validator = new AjvJsonSchemaValidator();
-  private readonly path = `/${randomUUID()}`;
+  private path = `/${randomUUID()}`;
   private readonly listener = createServer(
     (request, response) => void this.serve(request, response),
   );
@@ -48,7 +48,8 @@ export class LocalMcp {
   }
 
   /** Bind to loopback or the receipt-local socket exposed to the trusted launcher. */
-  async start(directory?: string) {
+  async start(directory?: string, path?: string) {
+    if (directory && path) this.path = path;
     const socketPath = directory && managedToolPath(directory, this.path);
     await new Promise<void>((resolve, reject) => {
       this.listener.once('error', reject);

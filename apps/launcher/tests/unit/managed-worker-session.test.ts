@@ -203,11 +203,11 @@ class BrokerFixture {
   }
 
   /** Deliver terminal evidence independently of the worker socket. */
-  finish(threadId: string) {
+  finish(threadId: string, status = 'interrupted') {
     this.input.write(
       JSON.stringify({
         method: 'turn/completed',
-        params: { threadId, turn: { id: 'turn-1', status: 'interrupted' } },
+        params: { threadId, turn: { id: 'turn-1', status } },
       }) + '\n',
     );
   }
@@ -231,3 +231,23 @@ class BrokerFixture {
     this.input.write(JSON.stringify({ id: request.id, result }) + '\n');
   }
 }
+
+test('a completed turn permits a correction on the same worker thread', async (t) => {
+  const fixture = new BrokerFixture(t);
+  const worker = await fixture.worker('worker-a');
+  await worker.request('thread/start', configuration);
+  const threadId = 'thread-1';
+  const turn = {
+    threadId,
+    input: [{ type: 'text', text: 'fixture', text_elements: [] }],
+    effort: 'medium',
+  };
+  await worker.request('turn/start', turn);
+  await assert.rejects(worker.request('turn/start', turn), /active turn/);
+  fixture.finish(threadId, 'completed');
+  await worker.request('turn/start', turn);
+  await assert.rejects(worker.request('thread/unsubscribe', { threadId }), /still active/);
+  fixture.finish(threadId, 'interrupted');
+  await assert.rejects(worker.request('turn/start', turn), /Only a completed turn/);
+  await worker.request('thread/unsubscribe', { threadId });
+});

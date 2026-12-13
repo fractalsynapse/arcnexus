@@ -2,6 +2,7 @@ import type { Context } from 'cordis';
 import { appendFileSync } from 'node:fs';
 import { posix } from 'node:path';
 import { z } from 'zod';
+import { activityBinding } from './correction-turns.js';
 import { CodexEvents } from './codex-events.js';
 import { AppServerEvents, turnResult, type AppServerNotification } from './app-server-events.js';
 import {
@@ -9,6 +10,7 @@ import {
   codexTrustFeatures,
   type CodexActivation,
   type CodexHarness,
+  type CodexConversation,
 } from './codex-harness.js';
 
 export type { AppServerNotification } from './app-server-events.js';
@@ -37,30 +39,42 @@ export class AppServerHarness implements CodexHarness {
     if (!environmentId) throw new Error('An explicit App Server worker environment is required');
   }
 
-  /** Subscribe through the turn and unload the ephemeral thread after the last evidence. */
+  /** Unscoped activations retain the one-turn lifecycle. */
   async activate(activation: CodexActivation) {
-    activation.signal.throwIfAborted();
-    if (activation.tools.stderr)
-      appendFileSync(
-        activation.tools.stderr,
-        'Unavailable: App Server does not expose per-activation process stderr.\n',
-        { mode: 0o600 },
-      );
-    const {
-      thread: { id: threadId },
-      model,
-    } = await this.startThread(activation);
-    const detach = () => this.server.request('thread/unsubscribe', { threadId });
-    let result: unknown;
+    const conversation = this.conversation();
     try {
-      this.verifyModel(activation, threadId, model);
-      result = await new AppServerTurn(this.server, threadId, activation).run();
-    } catch (error) {
-      await detach().catch(() => {});
-      throw error;
+      return await conversation.activate(activation);
+    } finally {
+      await conversation.close();
     }
-    await detach();
-    return result;
+  }
+
+  /** Allocate one disposable thread for a single compatible correction loop. */
+  conversation(): CodexConversation {
+    let current: Awaited<ReturnType<typeof this.startThread>> | undefined;
+    let binding: string | undefined;
+    let closed = false;
+    const events = new AppServerEvents();
+    return {
+      activate: async (activation) => {
+        activation.signal.throwIfAborted();
+        const key = JSON.stringify([activityBinding(activation.view), activation.tools.url]);
+        if (closed || (binding && binding !== key))
+          throw new Error('The correction is outside the active conversation binding');
+        binding = key;
+        recordStderr(activation);
+        current ??= await this.startThread(activation);
+        this.verifyModel(activation, current.thread.id, current.model);
+        return new AppServerTurn(this.server, current.thread.id, activation, events).run();
+      },
+      close: async () => {
+        closed = true;
+        if (!current) return;
+        const threadId = current.thread.id;
+        current = undefined;
+        await this.server.request('thread/unsubscribe', { threadId });
+      },
+    };
   }
 
   /** Preserve the provider response even when the selected model is unavailable. */
@@ -92,6 +106,15 @@ export class AppServerHarness implements CodexHarness {
       }),
     );
   }
+}
+
+function recordStderr(activation: CodexActivation) {
+  if (activation.tools.stderr)
+    appendFileSync(
+      activation.tools.stderr,
+      'Unavailable: App Server does not expose per-activation process stderr.\n',
+      { mode: 0o600 },
+    );
 }
 
 /** Reconstruct all native capabilities from trusted workspace and activity inputs. */
@@ -130,7 +153,6 @@ type CompletedTurn = z.output<typeof turnResult>;
 
 /** Keep per-turn state out of the shared account and cancel only the named thread and turn. */
 class AppServerTurn {
-  private readonly events = new AppServerEvents();
   private readonly decoder;
   private turn?: string;
   private settled = false;
@@ -149,6 +171,7 @@ class AppServerTurn {
     private readonly server: AppServerPort,
     private readonly threadId: string,
     private readonly activation: CodexActivation,
+    private readonly events: AppServerEvents,
   ) {
     this.decoder = new CodexEvents(activation.log, activation.tools.observe);
     void this.completed.catch(() => {});

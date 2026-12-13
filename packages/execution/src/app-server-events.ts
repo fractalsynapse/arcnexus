@@ -32,6 +32,7 @@ export const turnResult = z.looseObject({
 
 /** Map one App Server activity to the shared Codex journal while retaining the original payload. */
 export class AppServerEvents {
+  private previous?: z.output<typeof usageSchema>['total'] = {};
   private usage?: z.output<typeof usageSchema>['total'];
 
   /** Emit streaming text for the usual timeline and preserve unknown thread events verbatim. */
@@ -66,15 +67,24 @@ export class AppServerEvents {
     return { type: completed ? 'item.completed' : 'item.started', item: { ...item, type } };
   }
 
-  /** One fresh thread has one turn. Account for its final cumulative report exactly once. */
+  /** Charge only this turn's increment of the provider's thread totals. */
   private report() {
-    if (!this.usage) return;
+    const previous = this.previous,
+      current = this.usage;
+    this.previous = current;
+    this.usage = undefined;
+    if (!current || !previous) return;
+    const delta = (key: keyof typeof current) => {
+      const total = current[key],
+        prior = previous?.[key] ?? 0;
+      return total !== undefined && total >= prior ? total - prior : undefined;
+    };
     return {
-      input_tokens: this.usage.inputTokens,
-      cached_input_tokens: this.usage.cachedInputTokens,
-      cache_write_input_tokens: this.usage.cacheWriteInputTokens,
-      output_tokens: this.usage.outputTokens,
-      reasoning_output_tokens: this.usage.reasoningOutputTokens,
+      input_tokens: delta('inputTokens'),
+      cached_input_tokens: delta('cachedInputTokens'),
+      cache_write_input_tokens: delta('cacheWriteInputTokens'),
+      output_tokens: delta('outputTokens'),
+      reasoning_output_tokens: delta('reasoningOutputTokens'),
     };
   }
 }

@@ -2,6 +2,7 @@ import type { AgentInspection, TaskContext } from '../../architecture/src/index.
 import type { HostTask } from './index.js';
 import type { CodexObservation } from './codex-events.js';
 import { codexExecHarness } from './codex.js';
+import type { CodexHarness } from './codex-harness.js';
 import { git } from './git.js';
 
 /** Correlate one real provider invocation with its complete request, events and measured duration. */
@@ -56,10 +57,15 @@ export class NativeObservation {
   }
 
   /** Run the provider once and retain its terminal measurement even when execution fails. */
-  async run(schema: string | undefined, url: string, signal: AbortSignal) {
+  async run(
+    schema: string | undefined,
+    url: string,
+    signal: AbortSignal,
+    harness: CodexHarness = this.task.config.harness ?? codexExecHarness,
+  ) {
     let failure: unknown;
     try {
-      return await (this.task.config.harness ?? codexExecHarness).activate({
+      return await harness.activate({
         executable: this.task.config.executable,
         view: this.view,
         log: this.activation,

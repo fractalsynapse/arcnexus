@@ -16,7 +16,13 @@ export interface CodexActivation {
   tools: CodexTools;
 }
 
+export interface CodexConversation {
+  activate(activation: CodexActivation): Promise<unknown>;
+  close(): Promise<void>;
+}
+
 export interface CodexHarness {
+  conversation?(): CodexConversation;
   readonly mcpSocketDirectory?: string;
   activate(activation: CodexActivation): Promise<unknown>;
 }

@@ -1,3 +1,4 @@
+import { withResponseCorrections } from './correction-turns.js';
 import { z } from 'zod';
 import type { Agent } from '../../agent/src/index.js';
 import {
@@ -70,7 +71,7 @@ async function reflectContribution(
   task.note({ reflectionPending: input });
   if (signal.aborted) return;
   try {
-    await collect(task, agent, input, signal);
+    await withResponseCorrections(() => collect(task, agent, input, signal));
   } catch (error) {
     if (task.signal?.aborted) throw error;
     task.note({

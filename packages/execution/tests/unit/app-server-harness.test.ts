@@ -9,6 +9,8 @@ import {
   type AppServerNotification,
   type AppServerPort,
 } from '../../src/app-server-harness.js';
+import { correctionTurn, withResponseCorrections } from '../../src/correction-turns.js';
+import type { HostTask } from '../../src/index.js';
 import type { CodexObservation } from '../../src/codex-events.js';
 
 export const suite = { owner: 'execution', level: 'unit', tags: ['regression'] } as const;
@@ -109,7 +111,7 @@ test('App Server activity retains streaming messages and tools, and selects the 
   });
 });
 
-function trace(port: IsolatedTurns) {
+function trace(port: IsolatedTurns, inputTokens = 24) {
   const threadId = 'one';
   const turnId = 'turn-one';
   port.publish(threadId, 'item/agentMessage/delta', {
@@ -121,7 +123,7 @@ function trace(port: IsolatedTurns) {
   toolCompleted(port, threadId, turnId);
   port.publish(threadId, 'thread/tokenUsage/updated', {
     turnId,
-    tokenUsage: { total: { inputTokens: 24, outputTokens: 8, cachedInputTokens: 9 } },
+    tokenUsage: { total: { inputTokens, outputTokens: 8, cachedInputTokens: 9 } },
   });
   port.publish(threadId, 'item/completed', {
     turnId,
@@ -213,4 +215,75 @@ test('a substituted or unreported App Server model releases the thread before in
       },
     ]);
   }
+});
+
+function managedTask(port: IsolatedTurns) {
+  const harness = new AppServerHarness(port, 'one', '/tmp');
+  return { config: { harness }, capture: { source: { revision: 'base' } } } as unknown as HostTask;
+}
+
+const repair = {
+  assignment: { responseRepair: 'Incorrect quote', previousResponse: 'large assessment' },
+};
+
+test('a citation correction retains the thread and relay and charges only the second turn', async (context) => {
+  const port = new IsolatedTurns();
+  const task = managedTask(port);
+  const directory = mkdtempSync(join(tmpdir(), 'arc-correction-'));
+  context.after(() => rmSync(directory, { recursive: true, force: true }));
+  await withResponseCorrections(async () => {
+    const first = await correctionTurn(task, fixtureView, {});
+    await completeTurn(port, directory, first, 24);
+    const next = await correctionTurn(task, fixtureView, repair);
+    assert.equal(first.path, next.path);
+    assert.deepEqual(JSON.parse(next.view.request.input), { responseRepair: 'Incorrect quote' });
+    const transcript = await completeTurn(port, directory, next, 31);
+    assert.match(transcript, /"input_tokens":7,"cached_input_tokens":0,"output_tokens":0/);
+  });
+  assert.deepEqual(
+    port.calls.map(({ method }) => method),
+    ['thread/start', 'turn/start', 'turn/start', 'thread/unsubscribe'],
+  );
+});
+
+async function completeTurn(
+  port: IsolatedTurns,
+  directory: string,
+  turn: Awaited<ReturnType<typeof correctionTurn>>,
+  total: number,
+) {
+  const log = join(directory, String(total));
+  assert.ok(turn.conversation);
+  const response = turn.conversation.activate({
+    executable: '/usr/bin/node',
+    view: turn.view,
+    log,
+    signal: new AbortController().signal,
+    tools: { url: 'http://127.0.0.1' + turn.path },
+  });
+  await new Promise(setImmediate);
+  trace(port, total);
+  assert.deepEqual(await response, { ok: true });
+  return readFileSync(log, 'utf8');
+}
+
+test('a new activity, task, capture, or ordinary request needs full context', async () => {
+  const task = managedTask(new IsolatedTurns());
+  await withResponseCorrections(async () => {
+    const first = await correctionTurn(task, fixtureView, {});
+    const ordinary = await correctionTurn(task, fixtureView, {});
+    assert.notEqual(first.path, ordinary.path);
+    const reassigned = await correctionTurn(task, fixtureView, {
+      assignment: { ...repair.assignment, answers: ['new decision'] },
+    });
+    assert.equal(reassigned.view.request, fixtureView.request);
+    const changed = await correctionTurn(task, { ...fixtureView, activity: 'review' }, repair);
+    assert.equal(changed.view.request, fixtureView.request);
+    const other = await correctionTurn({ ...task } as HostTask, changed.view, repair);
+    assert.notEqual(changed.path, other.path);
+    const restored = await correctionTurn(task, fixtureView, repair);
+    Object.assign(task, { capture: { ...task.capture } });
+    assert.notEqual((await correctionTurn(task, fixtureView, repair)).path, restored.path);
+  });
+  assert.equal((await correctionTurn(task, fixtureView, repair)).conversation, undefined);
 });

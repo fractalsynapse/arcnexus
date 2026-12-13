@@ -1,5 +1,9 @@
 import { AgentActivityHold, InvalidAgentResponse, type Agent } from '../../agent/src/index.js';
-import { requireActivityVerification, type HostTask } from '../../execution/src/index.js';
+import {
+  withResponseCorrections,
+  requireActivityVerification,
+  type HostTask,
+} from '../../execution/src/index.js';
 import type { TaskContext } from './request.js';
 import { revisionCitation } from './revision-citation.js';
 import {
@@ -40,7 +44,10 @@ export class ArchitectureAssessment {
     let feedback = this.feedback;
     let supplied = draft && (await this.prepareDraft(draft));
     while (true) {
-      const result = supplied ?? this.retained(feedback) ?? (await this.generate(feedback));
+      const result =
+        supplied ??
+        this.retained(feedback) ??
+        (await withResponseCorrections(() => this.generate(feedback)));
       if ('kind' in result) return result;
       const decision = await this.decide(result, Boolean(draft && !('family' in draft)));
       if (decision.kind !== 'revise') return decision;

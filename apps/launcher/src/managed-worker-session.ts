@@ -13,7 +13,7 @@ import { relayManagedTools } from './managed-tool-relay.js';
 
 const call = z.strictObject({ id: z.int().positive(), method: z.string(), params: z.unknown() });
 const identity = z.object({ id: z.string().min(1) });
-const completedTurn = z.object({ turn: identity });
+const completedTurn = z.object({ turn: identity.extend({ status: z.string() }) });
 const threadStart = z.object({
   cwd: z.string(),
   model: z.string().min(1),
@@ -68,6 +68,7 @@ export class ManagedWorkerSession {
     detach: () => void;
     turn?: string;
     terminal: AbortController;
+    completed?: string;
   };
   private pending?: Promise<void>;
   private closing?: Promise<void>;
@@ -203,7 +204,13 @@ export class ManagedWorkerSession {
   private async beginTurn(value: unknown) {
     const params = turnStart.parse(value);
     const active = this.requireThread(params.threadId);
-    if (active.turn) throw new Error('The worker already owns an active turn');
+    if (active.turn && !active.terminal.signal.aborted)
+      throw new Error('The worker already owns an active turn');
+    if (active.turn && active.completed !== active.turn)
+      throw new Error('Only a completed turn can receive a correction');
+    active.completed = undefined;
+    active.turn = undefined;
+    active.terminal = new AbortController();
     const result = z
       .object({ turn: identity })
       .parse(await this.server.request('turn/start', params));
@@ -224,8 +231,10 @@ export class ManagedWorkerSession {
     const active = this.active;
     if (event.method === 'turn/completed' && active) {
       const turn = completedTurn.safeParse(event.params);
-      if (turn.success && (!active.turn || active.turn === turn.data.turn.id))
+      if (turn.success && (!active.turn || active.turn === turn.data.turn.id)) {
+        if (turn.data.turn.status === 'completed') active.completed = turn.data.turn.id;
         active.terminal.abort();
+      }
     }
     this.send(event);
   }

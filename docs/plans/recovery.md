@@ -70,3 +70,35 @@ Start by resolving the database cutover and publisher checks that blocked the li
 - Watch exact receipts from retained cursors. Check owner handoffs, recorded intent, expected failing regressions, real check exits, independent verdicts and landed commits. Record successes and friction with the affected criterion, complete evidence, timing, token usage and next accountable action. Preserve original failures when repairing a receipt. Record separately authorized, issue-linked bootstrap repairs separately from ArcNexus-authored feature delivery.
 - Both features need verified isolated staging landings, both must run on the approved isolated deployment, and the journals must show ArcNexus carrying each through its own workflow. The second run proves use of the first feature. After the last execution-path change, qualifying focused contributions include the receipt-status, storyboard-preview and recording-playback slices. Keep qualification evidence that requires a full Refine inventory separate from these attempts.
 - The original source is the earlier chat message titled **ArcNexus self-development · Prioritized concurrency and the Plan file history demo**. This saved copy carries forward its full engineering scope and incorporates the subsequent isolation, role separation and 30-minute requirements.
+
+### Early Phase 6 slice · same-activity corrections (#842)
+
+Keep a compatible App Server thread and its scoped tool relay through response
+validation. On rejection send the correction context, retain per-turn evidence
+and subtract prior cumulative usage. End the scope on acceptance, failure,
+cancellation or incompatible authority. A worker restart uses the full captured
+request. Verify this with the retained quotation mismatch before attempting
+cross-activity continuity. Separate replay setup from the measured repair turn.
+
+#### Citation replay at `e12e7640`
+
+Receipt `f68be925-deca-42d1-9d41-974384d78c79`, event `351907`, rejected
+the excerpt for `coverage[0]` in the Architecture component. Both isolated
+GPT-6.2 Sol corrections passed the complete assessment validator and preserved
+proposal `faf20be6`. These measurements cover the correction only.
+
+| Correction | Seconds | Total input | Cached | Uncached | Output | Tool calls |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Historical fresh thread | 14.722 | 148,710 | 109,184 | 39,526 | 427 | 6 |
+| Isolated fresh thread | 14.103 | 141,587 | 115,072 | 26,515 | 390 | 5 |
+| Isolated continued thread | 6.043 | 76,518 | 37,632 | 38,886 | 222 | 1 |
+
+The original ephemeral thread had expired. A separate setup turn loaded the
+original request and rejected answer in a read-only fixture (11.480 seconds,
+37,772 uncached input, 431 output, six tool calls). It could consult sources.
+The correction reused that thread and sent 662 bytes instead of 115,938.
+Its first inference reported zero cache hits on 37,994 input tokens. The
+second reported 37,632 cached out of 38,524. Per-inference sums matched
+the difference in cumulative thread usage. This pair shows faster correction
+and fewer reads, but higher uncached usage than the fresh replay. It cannot
+establish typical savings or isolate the cause of the cache miss.
