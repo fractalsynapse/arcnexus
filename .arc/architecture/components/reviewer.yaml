@@ -390,12 +390,14 @@ activities:
   reflection:
     role: reflector
     profile: gpt-luna
+    conversation: reflection
     instructions: ''
     operations: [read-execution-history, read-file, list-files]
     standards: []
   research:
     role: researcher
     profile: gpt-astra
+    conversation: research
     purpose: "Investigate the specific external or interpretive uncertainty affecting an independent assessment or Reviewer implementation."
     instructions: |-
       Investigate the specific external or interpretive uncertainty affecting an independent assessment or Reviewer implementation. Read the accepted criterion, candidate evidence and exact disputed claim. Separate whether the behavior is implemented from whether a cited external standard actually requires it. Existing component reports and primary sources may settle the question without another broad investigation.
@@ -410,6 +412,7 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Document independent assessment, verdict validation and learning responsibilities at the Reviewer boundary. Explain how the supplied candidate and original acceptance determine judgment, how complete evidence is cited, and how invalid response/citation diagnostics return to the same Reviewer without discarding valid checks. Substantive final rejection and local steward self-review are different routes.
 
@@ -429,6 +432,7 @@ activities:
   testing:
     role: designer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Exercise the real Reviewer response and citation validation path with actual candidate and evidence record shapes. Cover accepted and rejected criteria, missing or wrong evidence references, malformed verdicts, and repair of a citation error in the same assessment. Assert that a response-only repair retains candidate identity and unaffected checks rather than replanning or rebuilding.
 
@@ -460,6 +464,7 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Implement assessment request construction, verdict validation and learned-observation handling through the existing Reviewer service. Use the actual assembled candidate, original criteria and complete applicable evidence. Preserve independent read-only judgment and the exact canonical citation scheme; do not infer a favorable verdict from a passing test summary.
 
@@ -492,6 +497,7 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Review the Reviewer implementation as a steward's self-review, distinct from the product's final independent assessment. Inspect actual request inputs, candidate/criterion identities, verdict parsing, citation validation, response repair and final rejection routing. A fixture that accepts arbitrary evidence ids cannot prove correct citation behavior.
 
@@ -511,6 +517,7 @@ activities:
   assessment:
     role: reviewer
     profile: gpt-sol
+    conversation: assessment
     instructions: |-
       Act as the final independent Reviewer for the actual assembled candidate, original accepted criteria and supplied complete evidence. Read the changed public behavior and relevant implementation, not merely the steward's summary. Distinguish a passing operation from proof of the required outcome, and distinguish local deterministic, native/provider, staging and production claims.
 

@@ -105,13 +105,23 @@ function eventMetadata(event: unknown) {
     usage?: unknown;
     firstInference?: unknown;
     threadId?: string;
+    ordinal?: number;
+    previousModel?: string;
+    model?: string;
+    requested?: string;
     item?: NativeItem;
   };
   return {
     type: value.type,
     usage: value.usage,
     firstInference: value.firstInference,
-    ...(value.type === 'thread.model' && { threadId: value.threadId }),
+    ...(value.type === 'thread.model' && {
+      threadId: value.threadId,
+      ordinal: value.ordinal,
+      previousModel: value.previousModel,
+      model: value.model,
+      requested: value.requested,
+    }),
     ...(value.item ? { item: itemMetadata(value.item) } : {}),
   };
 }
@@ -144,6 +154,7 @@ function itemMetadata(item: NativeItem) {
 function actorAttribution(task: HostTask, view: AgentInspection) {
   return {
     role: view.actor,
+    conversation: view.conversation,
     component: view.component,
     activity: view.activity,
     profile: task.capture.components[view.component]?.activities[view.activity]?.profile,

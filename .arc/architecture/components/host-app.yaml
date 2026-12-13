@@ -69,12 +69,14 @@ activities:
   reflection:
     role: reflector
     profile: gpt-luna
+    conversation: reflection
     instructions: ''
     operations: [read-execution-history, read-file, list-files]
     standards: []
   research:
     role: researcher
     profile: gpt-astra
+    conversation: research
     purpose: "Investigate the concrete composition, startup, dispatch or recovery question through Host's public entry and actual CLI or worker consumer."
     instructions: |-
       Investigate the concrete composition, startup, dispatch or recovery
@@ -99,6 +101,7 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Explain the accepted Host composition and deployment behavior for its
       actual operator or adapter consumer. Identify trusted inputs, project
@@ -123,6 +126,7 @@ activities:
   testing:
     role: designer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Exercise the public Host composition through actual Cordis injection and
       the consumer entry affected by acceptance. Verify the selected owner
@@ -148,6 +152,7 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Mount owner services directly through their public plugin entries and
       preserve the shared composition for legitimate consumers. Keep application
@@ -173,6 +178,7 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Inspect the production composition and actual consumer entry against the
       accepted Host outcome. Follow startup readiness, trusted bindings,

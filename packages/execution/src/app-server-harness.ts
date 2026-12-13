@@ -54,6 +54,7 @@ export class AppServerHarness implements CodexHarness {
     let current: Awaited<ReturnType<typeof this.startThread>> | undefined;
     let binding: string | undefined;
     let closed = false;
+    const history: { ordinal: number; previousModel?: string } = { ordinal: 0 };
     const events = new AppServerEvents();
     return {
       activate: async (activation) => {
@@ -64,8 +65,8 @@ export class AppServerHarness implements CodexHarness {
         binding = key;
         recordStderr(activation);
         current ??= await this.startThread(activation);
-        this.verifyModel(activation, current.thread.id, current.model);
-        return new AppServerTurn(this.server, current.thread.id, activation, events).run();
+        const confirm = this.confirmTurn(activation, current, history);
+        return new AppServerTurn(this.server, current.thread.id, activation, events, confirm).run();
       },
       close: async () => {
         closed = true;
@@ -77,10 +78,34 @@ export class AppServerHarness implements CodexHarness {
     };
   }
 
+  /** Verify the Launcher readback on each managed turn, even when only the effort changes. */
+  private confirmTurn(
+    activation: CodexActivation,
+    { thread, model }: z.output<typeof appServerThreadIdentity>,
+    history: { ordinal: number; previousModel?: string },
+  ) {
+    if (
+      !this.mcpSocketDirectory ||
+      (!history.ordinal && model !== activation.view.request.options.model)
+    )
+      this.verifyModel(activation, thread.id, model);
+    if (!this.mcpSocketDirectory) return;
+    return (actual?: string) => {
+      history.ordinal++;
+      this.verifyModel(activation, thread.id, actual, history);
+      history.previousModel = actual;
+    };
+  }
+
   /** Preserve the provider response even when the selected model is unavailable. */
-  private verifyModel(activation: CodexActivation, threadId: string, model?: string | null) {
+  private verifyModel(
+    activation: CodexActivation,
+    threadId: string,
+    model?: string | null,
+    turn?: { previousModel?: string; ordinal: number },
+  ) {
     const requested = activation.view.request.options.model;
-    const event = { type: 'thread.model', requested, model: model ?? null, threadId };
+    const event = { type: 'thread.model', requested, model: model ?? null, threadId, ...turn };
     appendFileSync(activation.log, JSON.stringify(event) + '\n', { mode: 0o600 });
     activation.tools.observe?.({ kind: 'event', event });
     if (model !== requested)
@@ -172,6 +197,7 @@ class AppServerTurn {
     private readonly threadId: string,
     private readonly activation: CodexActivation,
     private readonly events: AppServerEvents,
+    private readonly confirm?: (model: string | undefined) => void,
   ) {
     this.decoder = new CodexEvents(activation.log, activation.tools.observe);
     void this.completed.catch(() => {});
@@ -207,15 +233,17 @@ class AppServerTurn {
   /** Pin the new turn and replay observations emitted before the start reply. */
   private async start() {
     const { input, options } = this.activation.view.request;
-    const { turn } = z.object({ turn: identity }).parse(
+    const { turn, model } = z.object({ turn: identity, model: z.string().optional() }).parse(
       await this.server.request('turn/start', {
         threadId: this.threadId,
         input: [{ type: 'text', text: input, text_elements: [] }],
+        ...(this.confirm && { model: options.model }),
         effort: options.modelReasoningEffort,
         outputSchema: options.outputSchema,
       }),
     );
     this.turn = turn.id;
+    this.confirm?.(model);
     for (const event of this.early.splice(0)) this.observe(event);
   }
 
@@ -250,6 +278,14 @@ class AppServerTurn {
     if (completed && completed.id !== this.turn) return;
     try {
       this.record(event);
+      const reported =
+        event.method === 'model/rerouted'
+          ? event.params.toModel
+          : event.method === 'thread/settings/updated'
+            ? (event.params.threadSettings as { model?: string })?.model
+            : undefined;
+      if (reported !== undefined && reported !== this.activation.view.request.options.model)
+        throw new Error('App Server model mismatch during turn: ' + String(reported));
     } finally {
       if (completed) this.finish(completed);
     }

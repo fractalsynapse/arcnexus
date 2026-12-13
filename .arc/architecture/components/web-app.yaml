@@ -65,12 +65,14 @@ activities:
   reflection:
     role: reflector
     profile: gpt-luna
+    conversation: reflection
     instructions: ''
     operations: [read-execution-history, read-file, list-files]
     standards: []
   research:
     role: researcher
     profile: gpt-astra
+    conversation: research
     purpose: "Investigate the named browser boot, composition, binding or acceptance question through the built-entry source and UI public consumer."
     instructions: |-
       Investigate the named browser boot, composition, binding or acceptance
@@ -95,6 +97,7 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Describe the accepted browser behavior and operator decision before
       implementation changes. Explain boot, trusted plugin composition,
@@ -119,6 +122,7 @@ activities:
   testing:
     role: designer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Exercise the built browser entry and the same public plugin composition
       used by the application. Supply a controlled binding only at the declared
@@ -145,6 +149,7 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Implement the accepted browser composition or binding change through the
       existing boot and public plugin entries. Reuse UI layouts, displays and
@@ -170,6 +175,7 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Trace the built application entry, workspace registrations and changed
       binding through their public UI and gateway interfaces. Inspect scope

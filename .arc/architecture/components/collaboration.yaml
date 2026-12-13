@@ -134,12 +134,14 @@ activities:
   reflection:
     role: reflector
     profile: gpt-luna
+    conversation: reflection
     instructions: ''
     operations: [read-execution-history, read-file, list-files]
     standards: []
   research:
     role: researcher
     profile: gpt-astra
+    conversation: research
     purpose: "Investigate an actual uncertainty at the tracking-provider boundary."
     instructions: |-
       Investigate an actual uncertainty at the tracking-provider boundary. Read the Collaboration contract, the composed provider interface and the operation's host authorization path. Identify whether the caller needs to create an issue, append a linked comment, observe a branch or pull request, inspect checks and review, or request a merge at an already verified head. Separate provider semantics from the Delivery decision about whether an effect is authorized.
@@ -154,6 +156,7 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Describe the public collaboration capability and the host-controlled authorization required for its effects. Document the actual input and output identities used for issues, comments, branch heads, pull requests, checks, reviews and verified-head merges. Make unavailable, pending, refused and successful observations distinguishable; no caller should infer success from an empty response or a transport exception. Keep provider credentials and repository selection outside model-facing examples.
 
@@ -173,6 +176,7 @@ activities:
   testing:
     role: designer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Exercise the public provider seam with explicit repositories, authorized operations and stable remote identities. Model a successful response, an unavailable operation, an authentication or permission refusal, a pending CI/review observation, a head mismatch and a mutation whose response is lost after the remote effect. The important assertions are the returned facts and absence of an unauthorized or duplicate effect, not merely the number of internal helper calls.
 
@@ -204,6 +208,7 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Implement provider operations behind the existing Collaboration interface and the app's trusted composition. Validate host-supplied repository, branch, operation and expected head before an effect. Preserve credentials in the host/provider environment; neither a steward reply nor a request payload may select a new upstream or expose a secret. Reuse one adapter path for real consumers and injected test providers rather than growing transport-specific mutation helpers.
 
@@ -236,6 +241,7 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Inspect the actual effect path from the authorized host call to the upstream request and back to the recorded observation. Verify that repository and credentials cannot be selected by a model, expected-head validation precedes merge, and unavailable or uncertain operations remain visible. Read the negative fixtures and confirm that their isolation prevents accidental live access rather than relying on a convention or an environment variable assumed absent.
 

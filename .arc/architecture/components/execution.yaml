@@ -356,12 +356,14 @@ activities:
   reflection:
     role: reflector
     profile: gpt-luna
+    conversation: reflection
     instructions: ''
     operations: [read-execution-history, read-file, list-files]
     standards: []
   research:
     role: researcher
     profile: gpt-astra
+    conversation: research
     purpose: "Investigate the actual provider, worktree, operation or checkpoint uncertainty named by the caller."
     instructions: |-
       Investigate the actual provider, worktree, operation or checkpoint uncertainty named by the caller. Read the public Execution interface, real request builder output, mapped operation binding and retained native artifacts. Identify the exact executable, version, arguments, working directory, environment and observed result; a failed experiment proves that configuration, not a universal provider limitation.
@@ -376,6 +378,7 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Document the production Execution path as observed and authorized: trusted provider composition, exact single-string Agent request, activity-scoped local MCP, prepared candidate environment, checked edits, operation checks, checkpoint publication and cleanup. Distinguish the engineering base, accepted architecture source, candidate tree and verification checkout; they serve different purposes and cannot be substituted in a fixture.
 
@@ -395,6 +398,7 @@ activities:
   testing:
     role: designer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Build public-boundary scenarios for the production Execution wiring using explicit temporary projects, real record shapes and isolated provider composition. Cover worktree/branch preparation before activation, candidate dependency availability, actual request input/options, local MCP capability mapping, ownership refusal, one-file checkpoint acknowledgment, full answer delivery and cleanup after success, hold, cancellation or crash.
 
@@ -426,6 +430,7 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       # Execution Implementation activity
 
@@ -984,6 +989,7 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Review the real execution boundary rather than a simulated happy path alone. Inspect the production app wiring, actual provider request representation, activity-scoped MCP tools, checked-edit receipts, candidate preparation, checkpoint pushes and worktree cleanup. Verify that allowed web access is provider policy and that no raw shell or unapproved native tool becomes available through a fallback.
 

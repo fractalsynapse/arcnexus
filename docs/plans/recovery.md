@@ -139,3 +139,53 @@ It excludes provider setup and teardown. Cache availability differed on the
 first turns. The results establish continuity and operation switching.
 Engineering acceptance, live worker replacement and representative economics
 still require separate evidence.
+
+### Phase 6 · named conversations (#842)
+
+Use the captured activity's optional `conversation` identifier to select a
+thread within a contribution. Bind every turn to its own approved model,
+reasoning and current operations. Never infer a new profile from usage or
+a model request. Park idle groups during other groups and supplier work,
+and allow terminal Reflection to use its own declared group with read-only
+operations. Preserve separate independent assessment, complete recovery
+requests and receipt cleanup. Compare separate and shared conversations
+with fixed and changing models in an isolated read-only fixture. Require
+correct output, current-grant enforcement, confirmed model transitions and
+reconcilable per-turn usage before any engineering experiment.
+
+#### Named-thread trials on the isolated managed App Server
+
+Read-only synthetic testing, implementation, review and terminal Reflection
+turns each had to call the current list operation exactly once and return the
+correct code and cumulative labels. Each fresh thread received the previous
+labels directly. A retained thread had to use its conversation. Only the
+captured activity bindings in the fixture were varied. Sol denotes
+`gpt-6.2-sol` and mixed alternates Sol and `gpt-6-luna`, starting with Sol.
+The second wording explicitly asked for the prior answer's array plus the
+new label and stated the expected length. Compare only within wording.
+
+| Wording and treatment | Correct turns | Native seconds | Uncached input | Output | First / overall cache |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original, separate Sol | 4/4 | 22.309 | 24,262 | 413 | 66.7% / 84.5% |
+| Original, shared Sol | 4/4 | 14.878 | 11,416 | 329 | 81.7% / 90.5% |
+| Original, shared mixed, stopped | 1/2 | 8.936 | 18,775 | 181 | 41.9% / 78.5% |
+| Explicit, shared mixed | 4/4 | 22.052 | 48,989 | 282 | 41.9% / 72.5% |
+| Explicit, shared Sol | 4/4 | 28.693 | 11,335 | 310 | 81.7% / 90.6% |
+| Explicit, shared Sol with supplier, producer only | 4/4 | 14.534 | 11,608 | 314 | 89.7% / 90.3% |
+| Separate supplier turn | 1/1 | 5.478 | 4,951 | 96 | 66.6% / 87.3% |
+
+The first Luna turn omitted the prior label despite a confirmed switch
+on the same thread. Retain that failure. With explicit wording the three
+switches passed on `01a271a2-6f28-7c63-864f-13bfcc14d0db`. The first
+switch got zero first-inference cache hits. In the handoff fixture the
+producer resumed `01a271a3-ce6c-7743-899f-31a7835b551c` after the supplier
+used `01a271a3-e3dc-7c02-8b1a-136d3c095cc2`. This exercised managed
+turns and real MCP rebinding with synthetic operations, outside Director
+scheduling and any actual migration. Input, cached input and output totals
+reconciled with per-inference reports for every observed turn.
+
+The timings exclude provider setup and teardown. Cache state and latency
+varied across single samples. Keep shared Sol engineering and separately
+named Reflection in the catalog. The test supports making cross-model
+sharing available without assuming a billing benefit or qualifying
+engineering work. No feature execution or Refine was involved.

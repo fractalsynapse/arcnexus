@@ -383,12 +383,14 @@ activities:
   reflection:
     role: reflector
     profile: gpt-luna
+    conversation: reflection
     instructions: ''
     operations: [read-execution-history, read-file, list-files]
     standards: []
   research:
     role: researcher
     profile: gpt-astra
+    conversation: research
     purpose: "Investigate the specific sequencing, scope or planning uncertainty raised by the Director or Direction steward."
     instructions: |-
       Investigate the specific sequencing, scope or planning uncertainty raised by the Director or Direction steward. Read the actual goal, accepted plan, Team selection and retained finding, distinguishing completed contributions from pending work. Determine whether another owner genuinely must implement something, or whether a local fixture or available earlier activity can resolve the issue.
@@ -403,6 +405,7 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Document Direction's accepted public planning behavior and the plan template's invariants. Explain initial analysis, explicit escalation and independent final rejection as the legitimate Director boundaries, with local repair owned by the calling activity or steward. Describe the host-canonical plan, stable acceptance identities, completed prefix and bounded meaning of pending-only revision without adding a numerical retry or milestone cap.
 
@@ -422,6 +425,7 @@ activities:
   testing:
     role: designer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Exercise real Director response validation and revision through Direction's public interface. Include malformed JSON/schema, nonexistent component/activity, invalid checklist references, attempted completed-work changes, duplicate contributions and a valid distinct supplier before its consumer. Return the exact parser or validation diagnostic to the same Director invocation context and assert a repaired plan stays in the same run.
 
@@ -453,6 +457,7 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Keep plan creation and legitimate pending revision in the existing Direction service. Build requests from the accepted Team, goal, previous canonical plan and relevant complete findings, then validate the model's response before the host records it. Preserve initial versus revision schema distinctions, stable acceptance identities, completed outcomes and the accountable owner of retained work.
 
@@ -485,6 +490,7 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Review the actual generated-plan path, not a manually assembled example alone. Compare request inputs, response validation, journaled canonical plan and revision application. Completed outcomes, original acceptance and retained owners must survive a legitimate revision; invalid schema must return its precise diagnostic to the caller without an operator rebuilding the plan.
 
@@ -504,6 +510,7 @@ activities:
   planning:
     role: director
     profile: gpt-sol
+    conversation: planning
     instructions: |-
       For an approved missing operation, use the committed workspace and the original need and acceptance to create the engineering assignments. Resolve owners through Team, order suppliers before consumers and preserve each applicable protected-file approval. Honor the exact bound assignments when resuming an older approved batch.
 

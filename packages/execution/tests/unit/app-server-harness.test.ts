@@ -30,7 +30,7 @@ class IsolatedTurns implements AppServerPort {
       return { thread: { id: environment?.environmentId }, model: this.model };
     }
     const threadId = String(params.threadId);
-    if (method === 'turn/start') return { turn: { id: 'turn-' + threadId } };
+    if (method === 'turn/start') return { turn: { id: 'turn-' + threadId }, model: params.model };
     if (method === 'turn/interrupt' && this.completeOnInterrupt)
       this.finish(threadId, 'interrupted');
     return {};
@@ -224,7 +224,7 @@ function managedTask(port: IsolatedTurns) {
   const harness = new AppServerHarness(port, 'one', '/tmp');
   return {
     config: { harness },
-    capture: { source: { revision: 'base' }, components: {} },
+    capture: { source: { revision: 'base' }, project: {}, components: {} },
   } as unknown as HostTask;
 }
 
@@ -324,4 +324,52 @@ test('an assignment keeps a single conversation through a changed activity and c
     port.calls.map(({ method }) => method),
     ['thread/start', 'turn/start', 'turn/start', 'thread/unsubscribe'],
   );
+});
+
+test('named conversations park across a supplier and return for terminal read-only Reflection', async () => {
+  const { withTaskConversations, withStewardContribution } = await import('../../src/index.js');
+  const task = managedTask(new IsolatedTurns());
+  const component = configureReflection(task);
+  const milestone = { id: 'producer', owner: component };
+  const view = { ...fixtureView, conversation: 'work' };
+  const select = (conversation: string, assignment = milestone) =>
+    withStewardContribution(assignment, () =>
+      correctionTurn(task, { ...view, conversation }, { milestone: assignment }),
+    );
+  await withTaskConversations(async () => {
+    const first = await select('work');
+    const second = await select('research');
+    const other = await select('work', { ...milestone, id: 'supplier' });
+    assert.equal(new Set([first.path, second.path, other.path]).size, 3);
+    assert.equal((await select('work')).path, first.path);
+    assert.equal((await select('research')).path, second.path);
+    const options = { ...view.request.options, model: 'luna' };
+    const reflection = { ...view, activity: 'reflect', request: { ...view.request, options } };
+    const input = {
+      milestone,
+      readOnly: true,
+      assignment: { origin: { activity: view.activity } },
+    };
+    assert.equal((await correctionTurn(task, reflection, input)).path, first.path);
+    const changed = await correctionTurn(task, view, { milestone, goal: 'changed' });
+    assert.notEqual(changed.path, first.path);
+  });
+});
+
+function configureReflection(task: HostTask) {
+  const component = fixtureView.component;
+  Object.assign(task.capture.components, {
+    [component]: { activityFlow: { reflection: 'reflect' }, activities: {} },
+  });
+  return component;
+}
+
+test('a provider reroute invalidates the turn and preserves the native event', async (t) => {
+  const port = new IsolatedTurns();
+  const activation = start(t, port, 'one');
+  const rejected = assert.rejects(activation.reply, /model mismatch during turn/);
+  await new Promise(setImmediate);
+  port.publish('one', 'model/rerouted', { turnId: 'turn-one', toModel: 'other' });
+  await rejected;
+  assert.match(readFileSync(activation.log, 'utf8'), /model\/rerouted/);
 });

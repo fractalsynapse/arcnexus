@@ -37,6 +37,7 @@ export function buildCodexRequest(
     actor,
     component: component.id,
     activity: name,
+    ...(selected.activity.conversation && { conversation: selected.activity.conversation }),
     placeholders,
     request: {
       input,
@@ -58,7 +59,7 @@ function attachContinuation<T extends object>(
 
 /** Translate the captured profile and workspace into harness options. */
 function modelOptions(
-  { profile, operations }: ReturnType<typeof resolveReferences>,
+  { profile, operations, sharedReadOnly }: ReturnType<typeof resolveReferences>,
   worktree: string,
   report: boolean,
   { capturedDocumentation, outputSchema: responseSchema, readOnly }: TaskContext,
@@ -68,7 +69,8 @@ function modelOptions(
   return {
     model: modelCapability(profile.model)?.model ?? profile.model,
     modelReasoningEffort: profile.reasoning,
-    webSearchMode: capturedDocumentation || readOnly ? 'disabled' : profile.webSearch,
+    webSearchMode:
+      capturedDocumentation || readOnly || sharedReadOnly ? 'disabled' : profile.webSearch,
     workingDirectory: worktree,
     tools: operations.flatMap(({ id, tool }) => (tool ? [operationTool(id, tool)] : [])),
     ...(outputSchema && { outputSchema }),
@@ -159,6 +161,7 @@ function renderActivity({ selected, references }: RequestContext, continued: boo
       purpose: continued ? undefined : component.purpose,
       constraints: component.constraints,
       activity: name,
+      ...(activity.conversation && { conversation: activity.conversation }),
       activityPurpose: activity.purpose,
       instructions: activity.instructions,
       ...(activity.verification?.length ? { verification: activity.verification } : {}),
@@ -215,11 +218,22 @@ function resolveReferences(
   const operations = activityOperations(capture, selected, profile);
   return {
     role,
+    sharedReadOnly: sharesReflection(selected),
     profile,
     standards,
     operations:
       capturedDocumentation || readOnly ? operations.filter(isReadOnlyOperation) : operations,
   };
+}
+
+// Native web search is thread-wide. Only the terminal turn loses write operations.
+function sharesReflection({ component, activity }: ReturnType<typeof resolveActivity>) {
+  const reflection = component.activityFlow?.reflection;
+  return (
+    reflection &&
+    activity.conversation &&
+    component.activities[reflection]?.conversation === activity.conversation
+  );
 }
 
 /** Resolve the mapped operations and verify their authority against the selected actor. */

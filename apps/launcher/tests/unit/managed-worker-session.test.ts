@@ -151,6 +151,7 @@ function fixtureTools() {
 
 /** Emulate one native server while exercising the actual worker broker sockets. */
 class BrokerFixture {
+  reportedModel?: string;
   readonly events = new EventEmitter();
   private readonly peers = new Map<string, ManagedWorkerSession>();
   readonly calls: { method: string; params: Record<string, unknown> }[] = [];
@@ -222,6 +223,16 @@ class BrokerFixture {
       this.input.write(JSON.stringify({ id: request.id, error }) + '\n');
       return;
     }
+    if (request.method === 'thread/read') {
+      const settings = this.calls.findLast((c) => c.method === 'thread/settings/update')!.params;
+      const thread = {
+        id: settings.threadId,
+        model: this.reportedModel ?? settings.model,
+        reasoningEffort: settings.effort,
+      };
+      this.input.write(JSON.stringify({ id: request.id, result: { thread } }) + '\n');
+      return;
+    }
     const result =
       request.method === 'thread/start'
         ? { thread: { id: 'thread-' + ++this.count }, model: 'reported' }
@@ -250,4 +261,48 @@ test('a completed turn permits a correction on the same worker thread', async (t
   fixture.finish(threadId, 'interrupted');
   await assert.rejects(worker.request('turn/start', turn), /Only a completed turn/);
   await worker.request('thread/unsubscribe', { threadId });
+});
+
+test('idle conversations can be revisited with an explicit turn model but cannot overlap', async (t) => {
+  const fixture = new BrokerFixture(t);
+  const worker = await fixture.worker('worker-a');
+  const open = () => worker.request('thread/start', configuration);
+  await open();
+  const run = (threadId: string, model: string) =>
+    worker.request('turn/start', {
+      threadId,
+      model,
+      input: [{ type: 'text', text: 'task', text_elements: [] }],
+      effort: 'medium',
+    });
+  await run('thread-1', 'sol');
+  await assert.rejects(open(), /active/);
+  fixture.finish('thread-1', 'completed');
+  await open();
+  await run('thread-2', 'astra');
+  await assert.rejects(run('thread-1', 'luna'), /active/);
+  fixture.finish('thread-2', 'completed');
+  await run('thread-1', 'luna');
+  fixture.finish('thread-1', 'completed');
+  for (const threadId of ['thread-1', 'thread-2'])
+    await worker.request('thread/unsubscribe', { threadId });
+  assert.deepEqual(
+    fixture.calls.filter((c) => c.method === 'turn/start').map((c) => c.params.model),
+    ['sol', 'astra', 'luna'],
+  );
+});
+
+test('a mismatched settings readback stops a model transition before inference', async (t) => {
+  const fixture = new BrokerFixture(t);
+  const worker = await fixture.worker('worker-a');
+  await worker.request('thread/start', configuration);
+  fixture.reportedModel = 'different';
+  const params = {
+    threadId: 'thread-1',
+    model: 'sol',
+    effort: 'medium',
+    input: [{ type: 'text', text: 'task', text_elements: [] }],
+  };
+  await assert.rejects(worker.request('turn/start', params), /model mismatch/);
+  assert.ok(!fixture.calls.some((c) => c.method === 'turn/start'));
 });

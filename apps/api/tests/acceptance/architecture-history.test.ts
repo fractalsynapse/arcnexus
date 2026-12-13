@@ -35,6 +35,9 @@ test(
     assert.equal(reviewer.tokens.input.reported, 32);
     assert.equal(reviewer.cache.firstInference.utilization, 0.25);
     assert.equal(reviewer.cache.overall.utilization, 0.5);
+    assert.equal(reviewer.transitions[0].conversation, 'assessment');
+    assert.equal(reviewer.transitions[0].previousModel, 'luna');
+    assert.deepEqual(reviewer.transitions[0].cache, reviewer.cache);
     assert.equal(reviewer.nativeElapsedMs, 55);
     assert.equal(reviewer.evidence.failedCheck.sequence, '103');
     const mcp = await client.callTool({
@@ -48,9 +51,7 @@ test(
 async function recordSurveyEvidence(repository: string) {
   const record = (sequence: number, detail: object, remote = repository) =>
     append(remote, 'survey-execution', sequence, 'activity', detail, 101, 0);
-  await record(100, {
-    nativeStarted: { component: 'reviewer', activity: 'assessment', activation: 'assessment-a' },
-  });
+  await recordTransition(record);
   await record(101, { projectRequest: { kind: 'research' } });
   await record(102, {
     nativeEvent: {
@@ -269,3 +270,21 @@ test(
     assert.deepEqual(mcp.structuredContent, result);
   },
 );
+
+async function recordTransition(record: (id: number, detail: object) => Promise<unknown>) {
+  await record(99, {
+    nativeStarted: {
+      conversation: 'assessment',
+      model: 'sol',
+      component: 'reviewer',
+      activity: 'assessment',
+      activation: 'assessment-a',
+    },
+  });
+  await record(100, {
+    nativeEvent: {
+      activation: 'assessment-a',
+      event: { type: 'thread.model', ordinal: 2, previousModel: 'luna', model: 'sol' },
+    },
+  });
+}

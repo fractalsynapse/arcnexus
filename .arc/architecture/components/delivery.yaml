@@ -154,12 +154,14 @@ activities:
   reflection:
     role: reflector
     profile: gpt-luna
+    conversation: reflection
     instructions: ''
     operations: [read-execution-history, read-file, list-files]
     standards: []
   research:
     role: researcher
     profile: gpt-astra
+    conversation: research
     purpose: "Investigate the actual publication or reconciliation question using the accepted candidate, engineering base, independent verdict and retained provider observations."
     instructions: |-
       Investigate the actual publication or reconciliation question using the accepted candidate, engineering base, independent verdict and retained provider observations. Distinguish issue identity, checkpoint branch, proposed PR head, verified candidate digest, merge commit and current staging head. A matching branch name alone does not establish that the candidate was accepted or merged.
@@ -174,6 +176,7 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Document the accepted candidate-publication boundary using the actual production assembled record. Explain the engineering base retained as publication parent, the accepted architecture source, candidate digest, independent verdict and final verified head. Show why these identities differ and why an assignment-shaped fixture cannot prove the production record is handled correctly.
 
@@ -193,6 +196,7 @@ activities:
   testing:
     role: designer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Construct the Delivery regression from the actual production assembled candidate shape, including retained engineering base, architecture identity, candidate digest and accepting verdict. Assert the real publication parent rather than supplying an assignment-shaped shortcut. Cover missing or mismatched verdict, unauthorized scope, changed head and refusal of candidate mutation.
 
@@ -224,6 +228,7 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Keep Delivery as the sole final staging publication path for an independently accepted assembled candidate. Validate its digest, scope, retained engineering base and verdict before any effect. Use Collaboration for provider facts and verified-head merge, recording actual identities once. Execution's intermediate checkpoint commits do not authorize publication.
 
@@ -256,6 +261,7 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Trace the real assembled candidate through capture, publication parent selection, provider observation and verified-head merge. Confirm the regression uses the production record and distinguishes architecture, engineering and verification identities. An assignment fixture with the right-looking base is insufficient evidence.
 

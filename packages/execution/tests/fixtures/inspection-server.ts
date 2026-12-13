@@ -38,7 +38,7 @@ export class InspectionServer implements AppServerPort {
         },
       });
       this.publish('turn/completed', { turn: { id: 'inspection-turn', status: 'completed' } });
-      return { turn: { id: 'inspection-turn' } };
+      return { turn: { id: 'inspection-turn' }, model: params.model };
     }
     return {};
   }

@@ -390,6 +390,7 @@ activities:
   reflection:
     role: reflector
     profile: gpt-luna
+    conversation: reflection
     instructions: |
       Use the retained assessment and comparable prior result when present. Check whether the survey turned up independent guide decisions across the project, which findings recurred, and how coverage, guide changes, checks, retries and reported usage compare. A justified no-change can still expose a problem with how the assessment was conducted. If recurring narrow reviews, unsupported decisions or repeated evidence retrieval point to an improvable activity, role, or standard, make a proposal with a reproducible follow-up and cite the current receipt's evidence. Treat missing comparisons or provider measurements as unknown.
     operations: [read-execution-history, read-file, list-files, project-history]
@@ -397,6 +398,7 @@ activities:
   updating:
     role: architect
     profile: gpt-sol
+    conversation: assessment
     assessmentReport: optimization
     instructions: |
       Begin a hosted assessment with the project-history catalog and survey grouped by activity across components. Check approved objectives, the captured component index and outcome summaries for handoffs, repairs, verification, elapsed time, usage and repeated no-change decisions. Missing history leaves behavior unmeasured. When history is unavailable, use captured sources and local observations.
@@ -434,6 +436,7 @@ activities:
     purpose: Resolve an architectural uncertainty with source-backed findings, applicability and open questions.
     role: researcher
     profile: gpt-astra
+    conversation: research
     instructions: |
       Investigate the architectural uncertainty named by the caller using the actual component interfaces and their consumers. Read the relevant capture, operation binding, standard and evidence references as one model. Determine whether the issue is an incorrect declaration, unavailable implementation, inconsistent source adoption or an ineffective activity instruction before recommending a new abstraction.
 
@@ -447,6 +450,7 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
+    conversation: engineering
     instructions: |
       Inspect the assignment against the relevant guides, objectives, goals and contracts. When those sources already cover the work, record the exact references and why no change is needed. Otherwise document the accepted architectural intent using the canonical component, role, operation, standard or public-interface source that owns it. Explain purpose, inputs, authority, outputs, recovery, adoption and verification at the changed boundary. Preserve stages accurately: proposed remains proposed unless a recorded human decision changes it. Never rewrite a locked contract or registry to match current code.
 
@@ -466,6 +470,7 @@ activities:
   testing:
     role: designer
     profile: gpt-sol
+    conversation: engineering
     instructions: |
       Test the assembled Architecture public boundary with small explicit project sources. Cover deterministic merge and inheritance, explicit empty lists, component types, activity selection, role/standard resolution, typed operation overrides, verification applicability, missing handlers and invalid references. Resolve Director and Reviewer through their actual bindings, and ensure selecting one activity does not pull every unrelated activity into the request.
 
@@ -497,6 +502,7 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
+    conversation: engineering
     instructions: |
       Implement capture, validation, resolution and accepted-source adoption through the existing Architecture service. Treat the model as one integrated structure with declared inheritance and typed bindings, while keeping provenance for each resolved value. Reload at run start and after an approved host adoption boundary. Do not freeze every later activity to stale declarations or let candidate edits authorize their own adoption.
 
@@ -529,6 +535,7 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
+    conversation: engineering
     instructions: |
       Review the complete architectural diff and its resolved effect on actual Agent requests and tool availability. Verify provenance, inheritance, explicit overrides, stage accuracy, handler installation and operation verification together. A passing YAML parser does not prove that the request uses the intended selected activity or that an approved declaration has an implementation.
 

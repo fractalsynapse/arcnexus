@@ -399,12 +399,14 @@ activities:
   reflection:
     role: reflector
     profile: gpt-luna
+    conversation: reflection
     instructions: ''
     operations: [read-execution-history, read-file, list-files]
     standards: []
   research:
     role: researcher
     profile: gpt-astra
+    conversation: research
     purpose: "Investigate the shared technical-strategy or toolchain uncertainty in the selected milestone."
     instructions: |-
       Investigate the shared technical-strategy or toolchain uncertainty in the selected milestone. Read Foundation's public contract, actual build/quality/test entry points and the consumer that encountered the problem. Foundation owns broad reusable standards and tooling, not continuous reinspection of every dependency whenever another steward activates.
@@ -419,6 +421,7 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Document the accepted shared build, TypeScript, formatting, lint and test strategy at its canonical Foundation source. Explain which operations are owner-scoped, which are assembled checks, and how literal test metadata and typed selectors determine applicable suites. A component with no suite remains valid; it still needs applicable formatting, lint, types/build and mandatory assembled verification.
 
@@ -438,6 +441,7 @@ activities:
   testing:
     role: designer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Exercise reusable tooling through its public entry points with small explicit project fixtures. Cover workspace app/package builds, strict TypeScript rejection of tracked JavaScript, readable class/method checks, owner-scoped formatting and lint, metadata discovery, selector validation and refusal before importing an unselected suite. Validate literal owner/level/tag records using actual source shapes.
 
@@ -469,6 +473,7 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Implement the accepted reusable tooling capability once in Foundation and expose it through the existing operation/test entry points. Keep strict class-based TypeScript, literal metadata and typed parameters. Resolve selectors before importing suites, preserve complete diagnostics and real exit status, and treat no applicable suite differently from a failed check.
 
@@ -501,6 +506,7 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Review the change as shared strategy rather than a one-task special case. Check app/package coverage, strict TypeScript, declared parameter reuse, literal test metadata, applicability and owner-scoped quality checks. Look for hardcoded production component lists, a second runner, broad formatting writes or a test import occurring before selector validation.
 

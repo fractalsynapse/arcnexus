@@ -1,3 +1,4 @@
+import { withTaskConversations } from '../../execution/src/index.js';
 import { roundCount, type RoundCount } from './round-count.js';
 import type { Context } from 'cordis';
 import { interruptedRun, stopped } from './services.js';
@@ -127,7 +128,12 @@ export class Workflow {
   }
 
   /** Share admission, cancellation, evidence, cleanup and terminal recording across foreground phases. */
-  private async invoke(
+  private invoke(...args: Parameters<Workflow['invokeScoped']>) {
+    return withTaskConversations(() => this.invokeScoped(...args));
+  }
+
+  /** Keep execution and terminal reflection inside the same receipt scope. */
+  private async invokeScoped(
     input: TaskInput,
     observer: RunObserver,
     signal: AbortSignal,

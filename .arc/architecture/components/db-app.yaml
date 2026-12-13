@@ -70,12 +70,14 @@ activities:
   reflection:
     role: reflector
     profile: gpt-luna
+    conversation: reflection
     instructions: ''
     operations: [read-execution-history, read-file, list-files]
     standards: []
   research:
     role: researcher
     profile: gpt-astra
+    conversation: research
     purpose: "Investigate the named migration, import, cutover or archive-recovery uncertainty through the DB entry and the relevant owner's public storage interface."
     instructions: |-
       Investigate the named migration, import, cutover or archive-recovery
@@ -100,6 +102,7 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Write the operator procedure for the accepted maintenance behavior,
       distinguishing migration, rehearsal, cutover, backup and restore. State
@@ -123,6 +126,7 @@ activities:
   testing:
     role: designer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Exercise the maintenance entry against isolated stores and artifacts with
       distinguishable retained observations. Verify exact records, identifiers,
@@ -148,6 +152,7 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Implement the accepted maintenance behavior by composing trusted migration
       and verification services from their owners. Preserve migration identity
@@ -174,6 +179,7 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Trace the changed maintenance command through owner migrations,
       verification and its actual readiness result. Inspect source preservation,

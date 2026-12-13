@@ -202,3 +202,40 @@ test('component index exposes authored summaries and sources without foreign def
   assert.ok(!decoded.includes(foreignInstruction));
   assert.ok(!decoded.includes('Another private purpose.'));
 });
+
+test('the inspection and rendered activity carry the same declared conversation', () => {
+  const source = requestCapture();
+  const work = source.components.acting!.activities.work!;
+  Object.assign(work, { conversation: 'engineering' });
+  const view = new Architecture().request(source, { component: 'acting', activity: 'work' });
+  assert.equal(view.conversation, 'engineering');
+  assert.match(view.request.input, /conversation: engineering/);
+});
+
+test('terminal Reflection can share a name without inheriting the caller operations', () => {
+  const source = requestCapture();
+  const component = source.components.acting!;
+  const work = component.activities.work!;
+  Object.assign(work, { conversation: 'engineering' });
+  Object.assign(component.activityFlow!, { reflection: 'reflect' });
+  Object.assign(component.activities, { reflect: { ...work } });
+  const profiles = {
+    ...source.profiles,
+    standard: { ...source.profiles.standard!, webSearch: 'live' as const },
+  };
+  const select = (activity: string, readOnly: boolean) =>
+    new Architecture().request(
+      { ...source, profiles },
+      { component: 'acting', activity },
+      { readOnly },
+    ).request.options;
+  const current = select('work', false);
+  const terminal = select('reflect', true);
+  assert.equal(current.webSearchMode, 'disabled');
+  assert.equal(terminal.webSearchMode, 'disabled');
+  assert.ok(current.tools.some((tool) => tool.name === 'contribution'));
+  assert.deepEqual(
+    terminal.tools.map((tool) => tool.name),
+    ['read'],
+  );
+});

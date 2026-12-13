@@ -61,3 +61,16 @@ test('recorded instruction lists remain readable while new definitions require a
   assert.equal(recordedActivityInstructions.parse(legacy), legacy.join('\n\n'));
   assert.equal(recordedActivityInstructions.parse(activity.instructions), activity.instructions);
 });
+
+test('the catalog rejects malformed conversation names and Host conversation bindings', () => {
+  const invalid = (fields: object) =>
+    issues({
+      activities: { ...component.activities, inspect: { ...activity, ...fields } },
+    });
+  assert.deepEqual(invalid({ conversation: 'engineering' }), []);
+  assert.match(invalid({ conversation: 'not a group' }).join(' '), /conversation/);
+  assert.match(
+    invalid({ conversation: 'group', executor: 'host', profile: undefined }).join(' '),
+    /conversation/,
+  );
+});

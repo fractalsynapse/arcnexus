@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Group managed turns by activity conversation, verify model changes and expose transition usage to Architect (#842).
+
 - Continue compatible steward activities on one managed Codex thread with current activity grants. Report first-inference and overall cache utilization separately in execution measurements, project surveys and Architect scorecards (#842).
 
 - Reuse the managed Codex conversation for compatible same-activity response corrections and account for usage per turn (#842).

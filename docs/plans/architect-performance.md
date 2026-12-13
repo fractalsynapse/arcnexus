@@ -180,3 +180,20 @@ at proposal `57cc26ff`. These are snapshots at the time of replay.
 | Active time to verification (ms) | 278803 | 303851 | pending |
 
 No comparable behavioral effect was recorded in these assessments.
+
+### Conversation transitions
+
+The scorecard and project activity survey expose `transitions` derived from
+the same confirmed managed turns. Group by conversation name, previous model
+and selected model. A null previous model marks the first confirmed turn of
+a thread. Equal model names mark continuation. Unequal names mark a switch.
+The name alone cannot identify a thread. Consult the original `thread.model`
+observation for its ID and ordinal. Older activations without confirmation
+remain in profile totals and contribute no inferred transitions.
+
+Compare finished turns, failures, native duration, reported output,
+first-inference and overall cache usage against the accepted outcomes for
+the same work. Subtract paired overall cached input from paired input for
+uncached tokens. Separate failures before confirmation and incomplete
+activations from completed turns. Token counts alone cannot establish
+billing cost or quality.

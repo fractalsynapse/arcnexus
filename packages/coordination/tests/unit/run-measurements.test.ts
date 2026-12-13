@@ -153,3 +153,29 @@ test('first inference cache utilization is independent of whole-turn usage', () 
   });
   assert.deepEqual(snapshot.profiles[0]?.cache, snapshot.cache);
 });
+
+test('a model switch charges the confirmed transition once and exposes its first inference', () => {
+  const scenario = new MeasurementScenario();
+  scenario.feed(
+    { nativeStarted: { activation: 'second', conversation: 'engineering', model: 'luna' } },
+    0,
+  );
+  const event = (data: object) =>
+    scenario.feed({ nativeEvent: { activation: 'second', event: data } }, 1);
+  event({ type: 'thread.model', model: 'luna', previousModel: 'sol', ordinal: 2, threadId: 'T' });
+  event({
+    type: 'turn.completed',
+    firstInference: { inputTokens: 20, cachedInputTokens: 10 },
+    usage,
+  });
+  scenario.feed({ nativeFinished: { activation: 'second', durationMs: 12 } }, 12);
+  const result = scenario.projection.snapshot();
+  const [transition] = result.transitions;
+  assert.equal(transition?.previousModel, 'sol');
+  assert.equal(transition?.model, 'luna');
+  assert.equal(transition?.conversation, 'engineering');
+  assert.equal(transition?.durationMs, 12);
+  assert.equal(transition?.cache.firstInference.utilization, 0.5);
+  assert.equal(transition?.cache.overall.input, 100);
+  assert.equal(result.usage.input_tokens.reported, 100);
+});

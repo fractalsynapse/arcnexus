@@ -6,11 +6,25 @@ import type { CodexConversation } from './codex-harness.js';
 
 const current = new AsyncLocalStorage<CorrectionTurns>();
 
+const named = new AsyncLocalStorage<Map<string, CorrectionTurns>>();
+
+/** Keep idle named threads only until the current task exits, including on cancellation. */
+export async function withTaskConversations<T>(run: () => Promise<T>) {
+  const groups = new Map<string, CorrectionTurns>();
+  try {
+    return await named.run(groups, run);
+  } finally {
+    await Promise.all([...groups.values()].map((group) => group.close()));
+  }
+}
+
 type Assignment = { id: string; owner: string };
 
 /** Limit cross-activity continuity to one execution of the named milestone. */
 export function withStewardContribution<T>(assignment: Assignment, run: () => Promise<T>) {
-  return scopedTurns(run, assignment);
+  return named.getStore()
+    ? scopedTurns(run, assignment)
+    : withTaskConversations(() => scopedTurns(run, assignment));
 }
 
 /** Keep the managed thread only within one caller's validation loop, never across dispatch. */
@@ -34,14 +48,37 @@ async function scopedTurns<T>(run: () => Promise<T>, assignment?: Assignment): P
 
 /** Select the real wire request after resolving the complete current activity and tool grants. */
 export async function correctionTurn(task: HostTask, view: AgentInspection, input: TaskContext) {
+  const selected = selectGroup(task, view, input) ?? current.getStore();
   return (
-    (await current.getStore()?.prepare(task, view, input)) ?? {
+    (await selected?.prepare(task, view, input)) ?? {
       view,
       path: undefined,
       relay: false,
       conversation: undefined,
     }
   );
+}
+
+function selectGroup(task: HostTask, view: AgentInspection, input: TaskContext) {
+  const groups = named.getStore();
+  if (!groups || !view.conversation || input.capturedDocumentation) return;
+  const component = task.capture.components[view.component];
+  const milestone = (input.milestone as { id?: string } | undefined)?.id;
+  const reflection = component?.activityFlow?.reflection === view.activity;
+  if (input.readOnly && !reflection) return;
+  const source = reflection
+    ? (input.assignment as { origin?: { activity: string } })?.origin?.activity
+    : view.activity;
+  const independent = task.capture.project.verifier;
+  const reviewer = independent?.component === view.component && independent.activity === source;
+  const candidate = reviewer ? (input.assignment as { candidate?: unknown })?.candidate : undefined;
+  const key = JSON.stringify([view.component, milestone, reviewer, candidate, view.conversation]);
+  let group = groups.get(key);
+  if (!group) {
+    group = new CorrectionTurns(undefined, true);
+    groups.set(key, group);
+  }
+  return group;
 }
 
 type Binding = {
@@ -60,7 +97,10 @@ class CorrectionTurns {
   private binding?: Binding;
 
   /** Non-steward validation loops receive no cross-activity binding. */
-  constructor(readonly assignment?: Assignment) {}
+  constructor(
+    readonly assignment?: Assignment,
+    private readonly grouped = false,
+  ) {}
 
   /** A selection outside the current accountable milestone has no contribution relay. */
   private matches(view: AgentInspection, input: TaskContext) {
@@ -84,11 +124,11 @@ class CorrectionTurns {
   /** Reopen the receipt-local MCP socket with a fresh activity handler on each turn. */
   async prepare(task: HostTask, view: AgentInspection, input: TaskContext) {
     const { harness } = task.config;
-    const relay = this.matches(view, input);
+    const relay = this.grouped || this.matches(view, input);
     const prior = this.binding;
     const { stable, repair } = splitAssignment(input);
     const key = JSON.stringify([task.capture.source.revision, activityBinding(view), stable]);
-    const scope = relay ? contributionKey(task, view, input) : '';
+    const scope = relay ? contributionKey(task, view, input, this.grouped) : '';
     if (
       prior &&
       prior.task === task &&
@@ -101,7 +141,7 @@ class CorrectionTurns {
         const request = { options: view.request.options, input: JSON.stringify(repair) };
         return { view: { ...view, request }, path, conversation, relay };
       }
-      if (relay && !repair && prior.activity !== view.activity) {
+      if (relay && !repair && (this.grouped || prior.activity !== view.activity)) {
         this.binding = { ...prior, key, activity: view.activity };
         const request = { ...view.request, input: view.continuedInput?.() ?? view.request.input };
         return { view: { ...view, request }, path, conversation, relay };
@@ -132,11 +172,16 @@ class CorrectionTurns {
   }
 }
 
-function contributionKey(task: HostTask, view: AgentInspection, input: TaskContext) {
+function contributionKey(
+  task: HostTask,
+  view: AgentInspection,
+  input: TaskContext,
+  grouped: boolean,
+) {
   const profile = task.capture.components[view.component]?.activities[view.activity]?.profile;
   return JSON.stringify([
     task.capture.source.revision,
-    profile,
+    grouped ? undefined : profile,
     activityBinding(view, true),
     input.goal,
     input.acceptance,
@@ -145,9 +190,13 @@ function contributionKey(task: HostTask, view: AgentInspection, input: TaskConte
 
 /** Match the captured actor and all resolved options, including tool and model selections. */
 export function activityBinding(
-  { actor, component, activity, request }: AgentInspection,
+  { actor, component, activity, request, conversation }: AgentInspection,
   relay = false,
 ) {
+  if (relay && conversation) {
+    const { workingDirectory, webSearchMode } = request.options;
+    return [component, conversation, workingDirectory, webSearchMode];
+  }
   if (relay) {
     const { tools: _tools, outputSchema: _schema, ...fixed } = request.options;
     return [actor, component, fixed];

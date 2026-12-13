@@ -32,7 +32,11 @@ import { HostArtifacts } from './host-artifacts.js';
 import { approvedGuide, recoverArchitectureWrites } from './architecture-edits.js';
 import { boundContributor, prepareContributor } from './contributor-import.js';
 
-export { withResponseCorrections, withStewardContribution } from './correction-turns.js';
+export {
+  withResponseCorrections,
+  withStewardContribution,
+  withTaskConversations,
+} from './correction-turns.js';
 export { Execution, boundContributor, prepareContributor };
 export { verifyCheckSandbox } from './check-sandbox.js';
 export { type CheckedEdit, editFingerprint } from './edits.js';

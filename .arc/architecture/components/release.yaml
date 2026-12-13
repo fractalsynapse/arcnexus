@@ -152,12 +152,14 @@ activities:
   reflection:
     role: reflector
     profile: gpt-luna
+    conversation: reflection
     instructions: ''
     operations: [read-execution-history, read-file, list-files]
     standards: []
   research:
     role: researcher
     profile: gpt-astra
+    conversation: research
     purpose: "Investigate the actual release-infrastructure or CI uncertainty named in the milestone."
     instructions: |-
       Investigate the actual release-infrastructure or CI uncertainty named in the milestone. Read the release contract, workflows, release documentation, changelog conventions and the relevant run evidence. Distinguish a development or staging workflow, Production CI on a main commit, a tag-triggered workflow and a published GitHub release; none is interchangeable proof of the others.
@@ -172,6 +174,7 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Document the accepted release-infrastructure behavior and the exact maintainer boundary. Explain what development/staging checks prove, what Production CI proves on the actual main commit, and what tag/publication verification proves about a release. Staging integration closes an engineering task but is not a production-release claim.
 
@@ -191,6 +194,7 @@ activities:
   testing:
     role: designer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Exercise the workflow or release-infrastructure obligation at its actual public boundary. Validate workflow syntax, pinned action references, trigger/permission behavior, shared TypeScript/build/quality checks and refusal of tracked JavaScript where affected. Use explicit fixture workflows or the actual checked-in configuration as appropriate; a regex matching one job name cannot prove that a required check executes.
 
@@ -222,6 +226,7 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Implement the authorized workflow, ignore, changelog or release-documentation change within Release's ownership. Reuse Foundation's shared toolchain and checks instead of duplicating build/type/quality logic in each workflow. Pin external actions according to accepted project policy and preserve the actual trigger, permissions and required check names relied on by delivery.
 
@@ -254,6 +259,7 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Review the exact workflow and release-documentation diff against current contracts and observed evidence. Verify that the same TypeScript, formatting, lint, specification and test requirements remain enforced through canonical tooling, that permissions are appropriate to each trigger, and that pinned action changes are actually the revisions tested.
 

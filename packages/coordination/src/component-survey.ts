@@ -16,6 +16,18 @@ const utilization = z.strictObject({
   missingTurns: count,
   utilization: z.number().nullable(),
 });
+const cacheUsage = z.strictObject({ firstInference: utilization, overall: utilization });
+const transition = z.strictObject({
+  conversation: name.nullable(),
+  previousModel: name.nullable(),
+  model: name,
+  turns: count,
+  finished: count,
+  failures: count,
+  durationMs: z.number().nonnegative(),
+  cache: cacheUsage,
+  output: usage,
+});
 const evidence = z.strictObject({
   activation: findingReference.optional(),
   noChange: findingReference.optional(),
@@ -32,7 +44,8 @@ export const surveyedComponent = z.strictObject({
   failedActivations: count,
   nativeElapsedMs: z.number().nonnegative().nullable(),
   activationsWithoutUsage: count,
-  cache: z.strictObject({ firstInference: utilization, overall: utilization }).optional(),
+  cache: cacheUsage.optional(),
+  transitions: z.array(transition).optional(),
   tokens: z.strictObject({ input: usage, cachedInput: usage, output: usage }),
   handoffs: count,
   repairs: count,
@@ -130,7 +143,11 @@ class Survey {
       this.active.set(nativeStarted.activation, measurement);
       measurement?.activation(frame);
     }
-    if (include && nativeEvent?.event?.type === 'turn.completed')
+    if (
+      include &&
+      nativeEvent &&
+      ['turn.completed', 'thread.model'].includes(nativeEvent.event?.type ?? '')
+    )
       this.active.get(nativeEvent.activation)?.activation(frame);
     if (nativeFinished) {
       if (include) this.active.get(nativeFinished.activation)?.activation(frame);
@@ -255,15 +272,9 @@ class ComponentMeasurements {
 
   /** Report measured totals with explicit missing usage. */
   snapshot(): z.output<typeof surveyedComponent> {
-    const { usage, profiles, cache } = this.native.snapshot();
-    const sum = (
-      key:
-        | 'activations'
-        | 'failedActivations'
-        | 'finishedActivations'
-        | 'durationMs'
-        | 'activationsWithoutUsage',
-    ) => profiles.reduce((total, profile) => total + profile[key], 0);
+    const { usage, profiles, cache, transitions } = this.native.snapshot();
+    const sum = (key: ProfileCounter) =>
+      profiles.reduce((total, profile) => total + profile[key], 0);
     return {
       component: this.component,
       ...(this.activity !== undefined && { activity: this.activity }),
@@ -272,6 +283,7 @@ class ComponentMeasurements {
       nativeElapsedMs: sum('finishedActivations') ? sum('durationMs') : null,
       activationsWithoutUsage: sum('activationsWithoutUsage'),
       cache,
+      transitions,
       tokens: {
         input: usage.input_tokens,
         cachedInput: usage.cached_input_tokens,
@@ -285,3 +297,10 @@ class ComponentMeasurements {
     };
   }
 }
+
+type ProfileCounter =
+  | 'activations'
+  | 'failedActivations'
+  | 'finishedActivations'
+  | 'durationMs'
+  | 'activationsWithoutUsage';

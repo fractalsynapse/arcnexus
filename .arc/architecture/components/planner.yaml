@@ -379,12 +379,14 @@ activities:
   reflection:
     role: reflector
     profile: gpt-luna
+    conversation: reflection
     instructions: ''
     operations: [read-execution-history, read-file, list-files]
     standards: []
   research:
     role: researcher
     profile: gpt-astra
+    conversation: research
     purpose: "Investigate a specific uncertainty in objective formation, goal comparison or exploratory mapping."
     instructions: |-
       Investigate a specific uncertainty in objective formation, goal comparison or exploratory mapping. Read relevant captured project documentation, existing objectives and goals, and the relevant implementation and findings. Distinguish a human's desired outcome from a model's suggested interpretation, and distinguish a durable success measure from an observed test result.
@@ -399,6 +401,7 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Document the Planner contract's three modes, their source evidence and the shared delivery lifecycle. Explain the human objective review and independent goal review using examples from explicit fixtures.
 
@@ -418,6 +421,7 @@ activities:
   testing:
     role: designer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Test the real Planner service with documentation in different repository layouts and with captured objective and goal fixtures. Exercise exploration without a human objective, explicit objective capture with verbatim original text, clarification and full answer reuse, conflict comparison, priority changes, deletion, no-change and malformed response repair. Assert the actual raw Planner fields instead of a fabricated kind discriminator.
 
@@ -447,6 +451,7 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Implement objective and goal assessment through the existing Planner public service and Workflow lane. Select exploration when there is no real human objective and objective mode only for the submitted human text. Preserve the original submission, full clarification answers and the exact proposal identity. Do not synthesize an objective from an internal phase prompt merely to reuse a convenient API.
 
@@ -477,6 +482,7 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Inspect both real mode selection and the resulting approved inventory proposal. Verify that exploration does not create a synthetic human objective, explicit submissions retain their original text, goals stay owner-free and aspirational, and comparison genuinely considers every captured goal. Read the complete proposed content and source relationships rather than accepting a summary alone.
 
@@ -494,6 +500,7 @@ activities:
   planning:
     role: planner
     profile: gpt-sol
+    conversation: planning
     instructions: |-
       Assess the supplied human objective or map the standing inventory as directed by the assigned mode. Read relevant captured documentation, the objective index, complete goal inventory, actual implementation and applicable prior findings. A synthetic internal phase description is not human input and must never be persisted as an objective.
 

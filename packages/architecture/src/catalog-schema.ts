@@ -23,6 +23,7 @@ const activity = z.looseObject({
   purpose: text.optional(),
   role: id,
   profile: id.optional(),
+  conversation: id.optional(),
   executor: z.literal('host').optional(),
   instructions: text,
   operations: z.array(z.union([id, operationBinding])),
@@ -91,7 +92,13 @@ const currentComponent = component
     activityFlow: componentActivityFlow,
     activities: z.record(
       id,
-      activity.superRefine(({ executor, profile }, context) => {
+      activity.superRefine(({ executor, profile, conversation }, context) => {
+        if (executor === 'host' && conversation)
+          context.addIssue({
+            code: 'custom',
+            path: ['conversation'],
+            message: 'Host activities do not use conversations',
+          });
         if (executor === 'host' ? profile !== undefined : profile === undefined)
           context.addIssue({
             code: 'custom',

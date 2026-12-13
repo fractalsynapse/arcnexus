@@ -53,7 +53,7 @@ function uncached({
 function summarize(snapshot: ReturnType<RunMeasurements['snapshot']>) {
   const { usage, profiles, nativeElapsedMs, processingElapsedMs, cost } = snapshot;
   const { input_tokens: input, cached_input_tokens: cached, output_tokens: output } = usage;
-  const uncachedInput = uncached(usage);
+
   return {
     nativeMs: profiles.length && nativeElapsedMs !== null ? Math.round(nativeElapsedMs) : null,
     processingMs: processingElapsedMs,
@@ -61,7 +61,8 @@ function summarize(snapshot: ReturnType<RunMeasurements['snapshot']>) {
     cachedInput: cached.reported,
     cache: snapshot.cache,
     output: output.reported,
-    uncachedInput,
+    uncachedInput: uncached(usage),
+    transitions: snapshot.transitions,
     missingUsage: profiles.reduce((n, p) => n + p.activationsWithoutUsage, 0),
     incomplete: profiles.reduce((n, p) => n + p.incompleteActivations + p.activeActivations, 0),
     missingCounters: input.missingTurns + cached.missingTurns + output.missingTurns,

@@ -383,12 +383,14 @@ activities:
   reflection:
     role: reflector
     profile: gpt-luna
+    conversation: reflection
     instructions: ''
     operations: [read-execution-history, read-file, list-files]
     standards: []
   research:
     role: researcher
     profile: gpt-astra
+    conversation: research
     purpose: "Investigate the exact lifecycle question the caller needs to answer: phase sequence, local repair route, parent/child session ownership, durable continuation or application evidence."
     instructions: |-
       Investigate the exact lifecycle question the caller needs to answer: phase sequence, local repair route, parent/child session ownership, durable continuation or application evidence. Read the current Workflow public contract and relevant services before proposing a new mechanism. Trace the actual caller and retained observation rather than assuming a method name implies behavior.
@@ -405,6 +407,7 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Describe the accepted lifecycle before changing Workflow behavior. Show the transport-neutral call from Commands through admission, Direction, steward activities, assembled Verification and observed Delivery. Distinguish the broader Plan → Architect → every approved goal refinement cycle from the activities inside a milestone. Use the actual public services and keep the source of durable position explicit.
 
@@ -428,6 +431,7 @@ activities:
   testing:
     role: designer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Exercise the public Workflow lifecycle with realistic service responses and actual durable state where correctness depends on it. Cover ordered Agent activities, supplier-before-requester behavior, local rewinds, final rejection and retained acceptance. For refinement, cover Plan, Architect and every captured goal, fresh repeated assessment, exact pending proposals, inventory stability and restart at the first unfinished position.
 
@@ -463,6 +467,7 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Implement the canonical Workflow path with the least necessary state and code. Reuse the existing invocation lifecycle, session/journal, observer, Agent request builder and owning services. Put sequencing here rather than in Commands or a gateway. Remove superseded queue, cursor or recovery projections instead of creating a parallel refinement engine.
 
@@ -501,6 +506,7 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Review the actual Workflow diff and observations against the original accepted outcomes. Trace admission, parent writer, selected activities, local repair, supplier return, independent verdict and publication through their owning services. Look for another scheduler, duplicate cursor, hidden command-side loop or cached catalog that prevents approved next-activity evolution.
 

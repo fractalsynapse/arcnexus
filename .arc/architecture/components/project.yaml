@@ -387,12 +387,14 @@ activities:
   reflection:
     role: reflector
     profile: gpt-luna
+    conversation: reflection
     instructions: ''
     operations: [read-execution-history, read-file, list-files]
     standards: []
   research:
     role: researcher
     profile: gpt-astra
+    conversation: research
     purpose: "Investigate the project-direction uncertainty named by the caller using the charter, development document, approved objectives and goals, architecture and actual implementation."
     instructions: |-
       Investigate the project-direction uncertainty named by the caller using the charter, development document, approved objectives and goals, architecture and actual implementation. Separate a durable purpose or constraint from a generated plan, a failed observation or an attractive feature idea. Read the current shared direction before assuming a missing capability belongs to Project.
@@ -407,6 +409,7 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Maintain the charter, development direction and project-owned implementation checklist as the canonical account of accepted purpose, outcomes and constraints. Record changed intent before implementation and link the specific component contracts that implement it. Keep delivered, proposed, deferred and held work distinguishable. Checklist completion must cite observed evidence rather than a plausible design or the presence of a PR.
 
@@ -426,6 +429,7 @@ activities:
   testing:
     role: designer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Validate the public project information and executable guidance obligations relevant to the milestone. Use explicit fixtures for generic document/contract checks and the real repository only where self-development acceptance explicitly calls for it. Check referenced canonical files, declared ownership, stages and the distinction between approved guides and generated plans or learning.
 
@@ -455,6 +459,7 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Implement the accepted project-owned outcome through its existing documents or public package surface, preserving the charter and development direction as the canonical high-level guides. Do not put runtime orchestration, tracking-provider effects, release commands or another owner's private implementation into Project because its scope appears broad.
 
@@ -485,6 +490,7 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Review project information for a coherent, truthful path from purpose to implementation and acceptance. Follow links to the actual contracts, specifications and evidence. A merged PR or a passing local test must not become a claim of production release or completed continuous qualification. Mark deferred and held outcomes explicitly.
 
