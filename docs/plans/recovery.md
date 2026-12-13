@@ -4,6 +4,8 @@ Part of #842. Begin at staging `df23349467831a9691238a2ec5a0fb7f0528ace9`.
 Use the [review](../review.md) for the diagnosis and the [qualification rules](self-development-mvp.md) for delivery.
 The goal survives loss of the Codex conversation. Restore it by following this document through phase 13.
 
+Use the [Architect performance baseline](architect-performance.md) to compare unguided assessments, approved changes and measured effects.
+
 ## Decision gates
 
 Use issue-linked Codex bootstrap repairs until ArcNexus can perform the work. Keep them distinct from agent-authored features. Preserve locked approvals and activity grants. Author behavior in the catalog. Keep the evaluator's answer key outside project history. Supply no operator feedback to unguided assessments. Run only experiments that still meet expectations. Stop a known failure immediately, retain evidence, diagnose and verify repairs before a clean attempt. Never merge experiment candidates into shared staging. Defer Refine, managed deployment and live promotion.
