@@ -376,6 +376,7 @@ owns:
   - LICENSE
   - docs/charter.md
   - docs/dev.md
+  - docs/review.md
   - docs/plans
   - .arc/research/project
 activityFlow:
