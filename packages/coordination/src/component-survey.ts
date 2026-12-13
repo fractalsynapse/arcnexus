@@ -1,0 +1,275 @@
+import { z } from 'zod';
+import { findingReference, findingSequence } from '../../architecture/src/improvement.js';
+import type { JournalEvent } from './journal-types.js';
+import { RunMeasurements } from './measurements.js';
+
+const name = z.string().trim().min(1);
+export const surveySelection = z.strictObject({
+  component: name.optional(),
+  activity: name.optional(),
+  execution: name.optional(),
+  after: findingSequence.optional(),
+  through: findingSequence.optional(),
+});
+
+const count = z.number().int().nonnegative();
+const usage = z.strictObject({ reported: count.nullable(), missingTurns: count });
+const evidence = z.strictObject({
+  activation: findingReference.optional(),
+  noChange: findingReference.optional(),
+  repair: findingReference.optional(),
+  handoff: findingReference.optional(),
+  check: findingReference.optional(),
+  failedCheck: findingReference.optional(),
+});
+
+export const surveyedComponent = z.strictObject({
+  component: name.nullable(),
+  activations: count,
+  failedActivations: count,
+  nativeElapsedMs: z.number().nonnegative().nullable(),
+  activationsWithoutUsage: count,
+  tokens: z.strictObject({ input: usage, cachedInput: usage, output: usage }),
+  handoffs: count,
+  repairs: count,
+  noChangeAssessments: count,
+  verification: z.strictObject({
+    executed: count,
+    failed: count,
+    unavailable: count,
+    reused: count,
+    elapsedMs: z.number().nonnegative().nullable(),
+  }),
+  evidence,
+});
+
+export const componentSurvey = z.strictObject({ components: z.array(surveyedComponent) });
+type Selection = z.output<typeof surveySelection>;
+type Evidence = z.output<typeof evidence>;
+type Verification = z.output<typeof surveyedComponent.shape.verification>;
+
+type Actor = { component: string; activity: string };
+
+type Observation = {
+  nativeStarted?: Actor & { activation: string };
+  nativeEvent?: { activation: string; event?: { type?: string } };
+  nativeFinished?: { activation: string };
+  check?: {
+    status: number | null | 'not-applicable';
+    durationMs?: number;
+    prerequisite?: string;
+    providerFailure?: string;
+  };
+  scope?: { owner?: string; activity?: string };
+  reusedFrom?: string;
+  projectRequest?: { kind?: string };
+  architectureAssessment?: unknown;
+  activation?: { owner?: string; step?: string; outcome?: { kind?: string } };
+  architectureResponseRepair?: unknown;
+  reviewerResponseRepair?: unknown;
+  reviewerCitationRepair?: unknown;
+  researchResponseRepair?: unknown;
+  directorResponseRepair?: unknown;
+  plannerResponseRepair?: unknown;
+};
+
+/** Derive project survey signals from explicit scopes and observed activation identities. */
+export function summarizeComponents(events: readonly JournalEvent[], selection: Selection = {}) {
+  const survey = new Survey(selection);
+  for (const frame of events) survey.accept(frame);
+  return { components: survey.view() };
+}
+
+/** Resolve event attribution and accumulate signals within a selected project history window. */
+class Survey {
+  private readonly entries = new Map<string | null, ComponentMeasurements>();
+  private readonly callers = new Map<number, Actor>();
+  private readonly active = new Map<string, ComponentMeasurements | undefined>();
+
+  /** Bind the requested actor and journal selection. */
+  constructor(private readonly selection: Selection) {}
+
+  /** Return one measurement row per component with observations. */
+  view() {
+    return [...this.entries.values()].map((entry) => entry.snapshot());
+  }
+
+  /** Pair events with their caller before recording selected signals. */
+  accept(frame: JournalEvent) {
+    const record = frame.observation as Observation | null;
+    if (!record) return;
+    const include = this.inRange(frame);
+    this.measureActivation(frame, record, include);
+    if (include) this.recordSignals(frame, record);
+  }
+
+  /** Exclude history beyond the selected cursor or execution from measured totals. */
+  private inRange({ sequence, taskID }: JournalEvent) {
+    const { after, through, execution } = this.selection;
+    const position = BigInt(sequence);
+    return (
+      (!after || position > BigInt(after)) &&
+      (!through || position <= BigInt(through)) &&
+      (!execution || taskID === execution)
+    );
+  }
+
+  /** Correlate activity, usage and completion to the same native invocation. */
+  private measureActivation(frame: JournalEvent, record: Observation, include: boolean) {
+    const { nativeStarted, nativeFinished, nativeEvent } = record;
+    if (nativeStarted) {
+      this.callers.set(frame.run, nativeStarted);
+      const measurement = include
+        ? this.entry(nativeStarted.component, nativeStarted.activity)
+        : undefined;
+      this.active.set(nativeStarted.activation, measurement);
+      measurement?.activation(frame);
+    }
+    if (include && nativeEvent?.event?.type === 'turn.completed')
+      this.active.get(nativeEvent.activation)?.activation(frame);
+    if (nativeFinished) {
+      if (include) this.active.get(nativeFinished.activation)?.activation(frame);
+      this.active.delete(nativeFinished.activation);
+    }
+  }
+
+  /** Use explicit check and repair scope where present and the recorded caller for handoffs. */
+  private recordSignals(frame: JournalEvent, record: Observation) {
+    const caller = this.callers.get(frame.run);
+    const reference = { execution: frame.taskID, sequence: frame.sequence };
+    if (record.check)
+      this.entry(record.scope?.owner, record.scope?.activity)?.check(record, reference);
+    if (record.projectRequest && record.projectRequest.kind !== 'question')
+      this.entry(caller?.component, caller?.activity)?.handoff(reference);
+    if (record.architectureAssessment)
+      this.entry(caller?.component, caller?.activity)?.noChange(reference);
+    if (responseRepair(record)) {
+      const actor = record.activation;
+      this.entry(actor?.owner ?? caller?.component, actor?.step ?? caller?.activity)?.repair(
+        reference,
+      );
+    }
+  }
+
+  /** Create measurements only for matching actors, keeping unattributed signals visible. */
+  private entry(component?: string, activity?: string) {
+    if (this.selection.component && this.selection.component !== component) return;
+    if (this.selection.activity && this.selection.activity !== activity) return;
+    const key = component ?? null;
+    const existing = this.entries.get(key);
+    if (existing) return existing;
+    const entry = new ComponentMeasurements(key);
+    this.entries.set(key, entry);
+    return entry;
+  }
+}
+
+function responseRepair(record: Observation) {
+  return (
+    record.activation?.outcome?.kind === 'repair' ||
+    record.architectureResponseRepair ||
+    record.reviewerResponseRepair ||
+    record.reviewerCitationRepair ||
+    record.researchResponseRepair ||
+    record.directorResponseRepair ||
+    record.plannerResponseRepair
+  );
+}
+
+type Reference = z.output<typeof findingReference>;
+
+/** Accumulate one component's attributable effort, outcomes and original evidence pointers. */
+class ComponentMeasurements {
+  private readonly native = new RunMeasurements();
+  private readonly evidence: Evidence = {};
+  private readonly noChanges = new Set<string>();
+  private readonly verification: Verification = {
+    executed: 0,
+    failed: 0,
+    unavailable: 0,
+    reused: 0,
+    elapsedMs: null,
+  };
+  private handoffs = 0;
+  private repairs = 0;
+
+  /** Name the attributable component, if the observation recorded one. */
+  constructor(private readonly component: string | null) {}
+
+  /** Use canonical provider accounting and cite the latest measured activation. */
+  activation(frame: JournalEvent) {
+    this.native.accept(frame);
+    const record = frame.observation as Observation;
+    if (record.nativeStarted)
+      this.evidence.activation = { execution: frame.taskID, sequence: frame.sequence };
+  }
+
+  /** Separate verification executions, reuse and unavailable checks. */
+  check({ check, reusedFrom }: Observation, reference: Reference) {
+    if (!check || check.status === 'not-applicable') return;
+    const group = this.verification;
+    this.evidence.check = reference;
+    if (reusedFrom) {
+      group.reused++;
+      return;
+    }
+    if (check.status === null || check.prerequisite || check.providerFailure) {
+      group.unavailable++;
+      return;
+    }
+    group.executed++;
+    if (check.durationMs !== undefined) group.elapsedMs = (group.elapsedMs ?? 0) + check.durationMs;
+    if (check.status !== 0) {
+      group.failed++;
+      this.evidence.failedCheck = reference;
+    }
+  }
+
+  /** Count a no-change assessment once per execution. */
+  noChange(reference: Reference) {
+    this.noChanges.add(reference.execution);
+    this.evidence.noChange = reference;
+  }
+
+  /** Retain the handoff count and its latest original observation. */
+  handoff(reference: Reference) {
+    this.handoffs++;
+    this.evidence.handoff = reference;
+  }
+
+  /** Record a repair without attributing it to the recipient of the later response. */
+  repair(reference: Reference) {
+    this.repairs++;
+    this.evidence.repair = reference;
+  }
+
+  /** Report measured totals with explicit missing usage. */
+  snapshot(): z.output<typeof surveyedComponent> {
+    const { usage, profiles } = this.native.snapshot();
+    const sum = (
+      key:
+        | 'activations'
+        | 'failedActivations'
+        | 'finishedActivations'
+        | 'durationMs'
+        | 'activationsWithoutUsage',
+    ) => profiles.reduce((total, profile) => total + profile[key], 0);
+    return {
+      component: this.component,
+      activations: sum('activations'),
+      failedActivations: sum('failedActivations'),
+      nativeElapsedMs: sum('finishedActivations') ? sum('durationMs') : null,
+      activationsWithoutUsage: sum('activationsWithoutUsage'),
+      tokens: {
+        input: usage.input_tokens,
+        cachedInput: usage.cached_input_tokens,
+        output: usage.output_tokens,
+      },
+      handoffs: this.handoffs,
+      repairs: this.repairs,
+      noChangeAssessments: this.noChanges.size,
+      verification: this.verification,
+      evidence: this.evidence,
+    };
+  }
+}

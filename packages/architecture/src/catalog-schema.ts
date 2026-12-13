@@ -27,6 +27,7 @@ const activity = z.looseObject({
   operations: z.array(z.union([id, operationBinding])),
   standards: z.array(id),
   verification: z.array(id).optional(),
+  assessmentReport: z.literal('optimization').optional(),
 });
 export const operationApplicability = [
   'owner-test-suites',

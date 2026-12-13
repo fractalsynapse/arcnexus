@@ -6,6 +6,7 @@ import { Agent } from '../../../agent/src/index.js';
 import { ArchitectureFixture } from '../fixtures/architecture.js';
 import type { HostTask } from '../../src/index.js';
 import { Architecture } from '../../../architecture/src/index.js';
+import { textDigest } from '../../../foundation/src/index.js';
 import { decodeCodexAnswer } from '../../src/codex.js';
 import type { CheckResult } from '../../src/check.js';
 import { ArchitectVerificationFixture, audit } from '../fixtures/architect-verification.js';
@@ -58,6 +59,60 @@ test('Architect repairs an invalid no-change citation in the same caller without
   assert.equal(readFileSync(join(fixture.workspace, 'contract.md'), 'utf8'), fixture.original);
   fixture.parent.cleanup();
 });
+
+test('a captured required report repairs an otherwise valid no-change reply', async (t) => {
+  const fixture = new AssessmentFixture(t);
+  const { parent } = fixture;
+  requireAssessmentReport(parent);
+  const inputs: unknown[] = [];
+  const coverage = [{ component: 'architecture', assessment: 'Compared captured contract' }];
+  t.mock.method(parent, 'activate', async (_agent: Agent, _selection: unknown, data: unknown) => {
+    inputs.push(data);
+    const reply = fixture.noChange();
+    if (inputs.length === 1) return reply;
+    const findings = [
+      implementationFinding(fixture, inputs.length === 2 ? 'unknown-owner' : 'architecture'),
+    ];
+    return { ...reply, optimization: { coverage, findings } };
+  });
+  assert.equal((await fixture.assess()).kind, 'no-change');
+  assert.equal(inputs.length, 3);
+  assert.match(JSON.stringify(inputs[1]), /requires a structured optimization report/);
+  assert.match(JSON.stringify(inputs[2]), /Unknown implementation owner/);
+  assert.deepEqual(recordedImplementationInputs(parent), [
+    { 'fixture-implementation': { 'contract.md': textDigest(fixture.original) } },
+  ]);
+  parent.cleanup();
+});
+
+function requireAssessmentReport(parent: HostTask) {
+  const activities = parent.capture.components.architecture!.activities;
+  activities.updating = { ...activities.review!, assessmentReport: 'optimization' };
+}
+
+function recordedImplementationInputs(parent: HostTask) {
+  return parent
+    .observations<{ architectureOptimization?: { implementationInputs: unknown } }>()
+    .flatMap(({ architectureOptimization }) =>
+      architectureOptimization ? [architectureOptimization.implementationInputs] : [],
+    );
+}
+
+function implementationFinding(fixture: AssessmentFixture, owner: string) {
+  return {
+    key: 'fixture-implementation',
+    decision: 'implementation',
+    components: ['architecture'],
+    owner,
+    reason: 'The check requires a source change',
+    source: fixture.noChange().evidence,
+    watchPaths: ['contract.md'],
+    revisit: {
+      scenario: 'Repeat the captured check',
+      signal: 'Check exits after the source changes',
+    },
+  };
+}
 
 test('Architect retains broad coverage and exact follow-up evidence on a no-change assessment', async (t) => {
   const fixture = new AssessmentFixture(t);

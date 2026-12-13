@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Capture } from './catalog.js';
 
 const text = z.string().trim().min(1);
 export const findingKey = text.regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
@@ -33,9 +34,17 @@ const decision = z.strictObject({
   relatedKeys: z.array(findingKey).optional(),
   reason: text,
 });
+export const implementationDecision = decision.extend({
+  decision: z.literal('implementation'),
+  owner: text,
+  source: z.array(z.strictObject({ path: text, quote: text })).nonempty(),
+  watchPaths: z.array(text).nonempty(),
+  revisit: followUp,
+});
 export const findingDecision = z.discriminatedUnion('decision', [
   decision.extend({ decision: z.literal('address'), paths: z.array(text).nonempty() }),
   decision.extend({ decision: z.literal('open') }),
+  implementationDecision,
   decision.extend({ decision: z.literal('observe'), comparison: effectComparison }),
 ]);
 
@@ -43,15 +52,28 @@ export const improvementAssessment = z.strictObject({
   coverage: z.array(z.strictObject({ component: text, assessment: text })),
   findings: z.array(findingDecision),
 });
+export const requiredImprovementAssessment = improvementAssessment.extend({
+  coverage: improvementAssessment.shape.coverage.nonempty(),
+});
 
 export const improvementRecord = improvementAssessment.extend({
   mode: z.enum(['general', 'focused']),
   revision: text,
   componentCount: z.number().int().nonnegative(),
   proposal: z.strictObject({ id: text, paths: z.array(text) }).optional(),
+  implementationInputs: z.record(findingKey, z.record(text, text)).optional(),
 });
 
 export type ImprovementRecord = z.output<typeof improvementRecord>;
 export type ImprovementAssessment = z.output<typeof improvementAssessment>;
 export type EffectComparison = z.output<typeof effectComparison>;
 export type FindingReference = z.output<typeof findingReference>;
+
+/** Honor the declared assessment output contract at the captured actor binding. */
+export function requiresOptimization({ project, components }: Capture) {
+  const actor = project.architect;
+  return (
+    !!actor &&
+    components[actor.component]?.activities[actor.activity]?.assessmentReport === 'optimization'
+  );
+}

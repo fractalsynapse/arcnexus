@@ -1,0 +1,181 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { capturedFindings } from '../../../../packages/coordination/src/index.js';
+import { textDigest } from '../../../../packages/foundation/src/index.js';
+import { append, hostedDatabase } from '../fixtures/hosted-platform.js';
+import {
+  authoredProposal,
+  citation,
+  commit,
+  findingsReader,
+  historyGateway,
+  improvementWriter,
+} from '../fixtures/project-history.js';
+
+export const suite = { owner: 'api-app', level: 'acceptance', tags: ['postgresql'] } as const;
+
+test(
+  'the project survey exposes attributable component evidence across REST and MCP',
+  {
+    skip: !hostedDatabase,
+  },
+  async (t) => {
+    const { get, client, repository } = await historyGateway(t);
+    await recordSurveyEvidence(repository);
+    const response = await get('/survey?component=reviewer');
+    assert.equal(response.status, 200);
+    const survey = await response.json();
+    assert.equal(survey.components.length, 1);
+    const reviewer = survey.components[0];
+    assert.equal(reviewer.component, 'reviewer');
+    assert.equal(reviewer.handoffs, 1);
+    assert.equal(reviewer.repairs, 1);
+    assert.equal(reviewer.verification.failed, 1);
+    assert.equal(reviewer.verification.elapsedMs, 35);
+    assert.equal(reviewer.tokens.input.reported, 32);
+    assert.equal(reviewer.nativeElapsedMs, 55);
+    assert.equal(reviewer.evidence.failedCheck.sequence, '103');
+    const mcp = await client.callTool({
+      name: 'survey_project_activity',
+      arguments: { component: 'reviewer' },
+    });
+    assert.deepEqual(mcp.structuredContent, survey);
+  },
+);
+
+async function recordSurveyEvidence(repository: string) {
+  const record = (sequence: number, detail: object, remote = repository) =>
+    append(remote, 'survey-execution', sequence, 'activity', detail, 101, 0);
+  await record(100, {
+    nativeStarted: { component: 'reviewer', activity: 'assessment', activation: 'assessment-a' },
+  });
+  await record(101, { projectRequest: { kind: 'research' } });
+  await record(102, {
+    nativeEvent: {
+      activation: 'assessment-a',
+      event: { type: 'turn.completed', usage: { input_tokens: 32 } },
+    },
+  });
+  await record(103, {
+    check: { id: 'fixture', status: 1, durationMs: 35 },
+    scope: { owner: 'reviewer' },
+  });
+  await record(104, {
+    check: { id: 'fixture', status: 1, durationMs: 35 },
+    scope: { owner: 'reviewer' },
+    reusedFrom: 'log',
+  });
+  await record(105, { nativeFinished: { activation: 'assessment-a', durationMs: 55 } });
+  await record(106, { reviewerCitationRepair: { diagnostic: 'Wrong citation' } });
+  await record(
+    107,
+    { check: { id: 'foreign', status: 1, durationMs: 500 }, scope: { owner: 'reviewer' } },
+    repository + '-other',
+  );
+}
+
+test(
+  'implementation findings leave guide attention until watched source or linked evidence changes',
+  { skip: !hostedDatabase },
+  async (t) => {
+    const { get, repository } = await historyGateway(t);
+    const record = improvementWriter(repository);
+    const read = findingsReader(get);
+    const path = 'packages/execution/src/operations.ts';
+    const decision = implementationFinding(path);
+    await record(1, { check: { id: 'fixture', status: 1 } });
+    await record(2, { architectureOptimization: decision });
+    await record(3, { stewardProposals: [authoredProposal('old', 'missing-check', 'execution')] });
+    assert.deepEqual(await read('?attention=guide'), { findings: [] });
+    const retained = await read('?attention=implementation');
+    assert.equal(retained.findings[0].status, 'open');
+    assert.equal(retained.findings[0].implementation.finding.owner, 'execution');
+    assert.deepEqual(
+      capturedFindings(retained, { paths: [path], read: () => 'original' }, 'guide').findings,
+      [],
+    );
+    const changed = capturedFindings(retained, { paths: [path], read: () => 'updated' }, 'guide');
+    assert.deepEqual(changed.findings[0]?.implementation?.changedPaths, [path]);
+    await record(4, { check: { id: 'fixture', status: 0 } });
+    await record(5, {
+      stewardProposals: [authoredProposal('new', 'missing-check', 'execution', '4')],
+    });
+    assert.deepEqual(
+      (await read('?attention=guide')).findings[0].implementation.reopenedBy,
+      citation(5),
+    );
+  },
+);
+
+function implementationFinding(path: string) {
+  return {
+    mode: 'general',
+    revision: commit,
+    componentCount: 2,
+    coverage: [],
+    implementationInputs: { 'missing-check': { [path]: textDigest('original') } },
+    findings: [
+      {
+        key: 'missing-check',
+        components: ['execution'],
+        decision: 'implementation',
+        owner: 'execution',
+        reason: 'The runner lacks the required check',
+        source: [{ path, quote: 'original' }],
+        watchPaths: [path],
+        revisit: { scenario: 'Repeat the same check', signal: 'New runner exit' },
+      },
+    ],
+  };
+}
+
+test(
+  'Reflection history selects a completed same-input assessment, excluding recent noncomparables',
+  { skip: !hostedDatabase },
+  async (t) => {
+    const { get, repository } = await historyGateway(t);
+    const actor = {
+      component: 'architecture',
+      activity: 'updating',
+      profile: 'gpt-sol',
+      model: 'gpt-6.2-sol',
+      reasoning: 'medium',
+    };
+    await recordComparable(repository, 20, actor, commit, 'planned');
+    await recordComparable(repository, 25, actor, 'other-commit', 'planned');
+    await recordComparable(repository, 30, { ...actor, model: 'other-model' }, commit, 'planned');
+    await recordComparable(repository, 35, actor, commit, 'blocked');
+    const input = { ...actor, revision: commit, before: '50', execution: 'current' };
+    const response = await get('/comparable-assessment?' + new URLSearchParams(input));
+    assert.equal(response.status, 200);
+    const comparison = await response.json();
+    assert.equal(comparison.assessment.execution, 'assessment-20');
+    assert.equal(comparison.assessment.sequence, '22');
+    assert.equal(comparison.effort.nativeElapsedMs, 42);
+    assert.equal(comparison.effort.tokens.input.reported, null);
+  },
+);
+
+async function recordComparable(
+  repository: string,
+  start: number,
+  actor: object,
+  revision: string,
+  kind: string,
+) {
+  const activation = 'assessment-' + start;
+  const record = (offset: number, detail: object) =>
+    append(repository, activation, start + offset, 'architecture', detail, start, 0);
+  await record(0, { nativeStarted: { ...actor, activation } });
+  await record(1, { nativeFinished: { activation, durationMs: 42 } });
+  await record(2, {
+    architectureOptimization: {
+      mode: 'general',
+      revision,
+      componentCount: 3,
+      coverage: [],
+      findings: [],
+    },
+  });
+  await record(3, { outcome: { kind } });
+}
