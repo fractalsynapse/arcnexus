@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Preserve separate Architect decisions when linked findings have different delivery outcomes (#842).
+
 - Keep earlier Architect evidence and Run strategy receipts readable without enabling obsolete command inputs for submission or retry (#842).
 
 - Validate Markdown standards as documents when Architect revises adjacent YAML definitions (#842).

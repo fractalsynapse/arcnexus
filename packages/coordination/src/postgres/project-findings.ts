@@ -157,14 +157,29 @@ export async function readProjectFindings(
   };
 }
 
+/** Distinct decisions in one assessment must stay distinct even through indirect aliases. */
 function relatedKeys(records: readonly OptimizationEvent[]) {
+  const decisions = new Map<string, Set<ImprovementRecord>>();
+  for (const { optimization } of records) {
+    if (!optimization) continue;
+    for (const { key } of optimization.findings) {
+      const assessments = decisions.get(key) ?? new Set<ImprovementRecord>();
+      assessments.add(optimization);
+      decisions.set(key, assessments);
+    }
+  }
   const related = new Map<string, string>();
   for (const { optimization } of records)
     for (const { key, relatedKeys } of optimization?.findings ?? [])
       for (const alias of relatedKeys ?? []) {
         const destination = canonicalKey(related, key);
         const source = canonicalKey(related, alias);
-        if (source !== destination) related.set(source, destination);
+        if (source === destination) continue;
+        const target = decisions.get(destination)!;
+        const incoming = decisions.get(source);
+        if (incoming && [...incoming].some((record) => target.has(record))) continue;
+        for (const record of incoming ?? []) target.add(record);
+        related.set(source, destination);
       }
   return related;
 }

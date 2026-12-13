@@ -323,3 +323,47 @@ async function recordReceipt(
   );
   return id;
 }
+
+test(
+  'a related open finding keeps its own decision when the guide lands',
+  { skip: !hostedDatabase },
+  async (t) => {
+    const { get, client, repository } = await historyGateway(t);
+    const read = findingsReader(get);
+    const record = improvementWriter(repository);
+    await recordRelatedDecisions(record);
+    const outstanding = await read('?key=missing-handoff');
+    assert.equal(outstanding.findings[0].status, 'open');
+    assert.equal(outstanding.findings[0].landing, undefined);
+    assert.equal(outstanding.findings[0].latestReview, undefined);
+    const landed = (await read('?key=repeat-check-alias')).findings[0];
+    assert.equal(landed.key, 'repeated-check');
+    assert.equal(landed.status, 'awaiting-effect');
+    const mcp = await client.callTool({
+      name: 'list_project_findings',
+      arguments: { key: 'missing-handoff' },
+    });
+    assert.deepEqual(mcp.structuredContent, outstanding);
+  },
+);
+
+async function recordRelatedDecisions(record: RecordImprovement) {
+  const assessment = approvedAssessment();
+  const { architectureOptimization: report } = assessment;
+  const open = {
+    key: 'missing-handoff',
+    components: ['execution'],
+    decision: 'open',
+    reason: 'A separate amendment is pending',
+    relatedKeys: ['repeated-check', 'repeat-check-alias'],
+  };
+  await record(1, {
+    ...assessment,
+    architectureOptimization: { ...report, findings: [...report.findings, open] },
+  });
+  await record(2, {
+    architectureDelivery: batch,
+    architectureDecision: { id: batch, action: 'approve' },
+  });
+  await record(3, { outcome: { kind: 'merged', commit } });
+}

@@ -5,6 +5,10 @@ following intent supports #615 before behavior changes; it does not establish
 implementation or live qualification. Workflow owns sequencing through its
 [refinement lifecycle](../workflow/contract.md).
 
+When Architect gives two findings separate decisions in one assessment,
+retain both histories even if a related key links them. Landing one guide
+change cannot close the other finding or attribute the same effect to it.
+
 ## Writer and child sessions — CO-21
 
 Use the existing SQLite runs, events and rounds for one verified project.
