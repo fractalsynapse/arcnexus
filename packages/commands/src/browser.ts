@@ -3,14 +3,14 @@ import { humanQuestionDetails } from '../../architecture/src/browser.js';
 import { runtimeImageSchema } from '../../foundation/src/runtime-image.js';
 import { workflowReview } from '../../coordination/src/workflow-review.js';
 import { receiptState, workflowRunLane } from '../../coordination/src/workflow-run-lane.js';
-import { workflowRequest } from './request.js';
+import { recordedRequest, workflowRequest } from './request.js';
 
 const receiptVersion = z.string().regex(/^\d+$/);
 export const workflowSelection = z.strictObject({ id: z.uuid() });
 export const workflowRetry = workflowSelection.extend({ version: receiptVersion.optional() });
 export const workflowReceipt = z.strictObject({
   id: z.uuid(),
-  request: workflowRequest,
+  request: recordedRequest,
   revision: z.string(),
   runtime: runtimeImageSchema.nullable().optional(),
   state: receiptState,

@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Keep earlier Architect evidence and Run strategy receipts readable without enabling obsolete command inputs for submission or retry (#842).
+
 - Validate Markdown standards as documents when Architect revises adjacent YAML definitions (#842).
 
 - Record the App Server model at thread creation and refuse a missing or different identity before inference (#842).
