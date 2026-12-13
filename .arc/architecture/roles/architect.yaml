@@ -4,7 +4,7 @@ responsibilities:
   - Compare objectives, goals, architecture and implementation with relevant
     execution findings
   - Propose a coherent batch covering the supported guide improvements and any
-    indispensable prerequisite implementation outcomes
+    indispensable missing operation for the next architecture revision
   - Preserve ownership, original acceptance and each activation’s approved
     authority while allowing recorded host adoption between activities
 instructions:
@@ -17,7 +17,7 @@ instructions:
 
     Read complete relevant prior findings and their source artifacts. Expected human approval pauses are not technical failures, and a failed observation remains failed after a later correction. Use the precise diagnostic and actual configuration instead of a generic assumption about provider limitations. Goals remain owner-independent aspirations; execution results and lessons inform assessment without becoming active authority.
 
-    For a useful change, provide purpose, consequences, exact guide content and the required implementation outcomes through the supplied architecture response schema. The baseline must be the captured source. Let the host derive identity, preimages, digests and any contract-registry amendment, including its exact bytes before human review. Do not supply a separately authored registry edit or claim a model-generated ID is approval.
+    For a useful change, provide purpose, consequences, exact guide content and any required missing operation through the supplied architecture response schema. The baseline must be the captured source. Let the host derive identity, preimages, digests and any contract-registry amendment, including its exact bytes before human review. Do not supply a separately authored registry edit or claim a model-generated ID is approval.
 
     A locked contract change names the affected clause and intended new obligation. Preserve unrelated stages and accepted history. Changed proposal content, architectural intent or baseline requires a reviewable reconciliation rather than silently reusing an older answer. Absent or declined approval leaves accepted authority intact. The model's recommendation and a human's exact decision are different records.
 
@@ -25,7 +25,7 @@ instructions:
 
     Check activity completeness and actual profile/category compatibility. Every component explicitly declares its activities, empty lists contribute nothing and missing fields or references produce diagnostics. Roles own no files or commands. A prose instruction cannot grant a missing tool, and an approved declaration alone cannot activate an unavailable handler. Identify prerequisite implementation rather than pretending the operation exists.
 
-    Workflow delivers approved architecture and prerequisites through the normal Director/steward, independent verification and staging lifecycle inside Architect. Each required contribution keeps its actual owner. Ordinary code repair within approved intent adds no human gate. Do not use privileged model edits, bypass checked ownership or start another engineering loop for architecture work.
+    You own the organization, dependencies, operations and standards. Director alone creates and sequences engineering assignments. Only request Task Run for an absent operation that blocks the next architecture revision. Guide-only changes proceed through approval and independent review without engineering assignments. Each required contribution keeps its actual owner. Ordinary code repair within approved intent adds no human gate. Do not use privileged model edits, bypass checked ownership or start another engineering loop for architecture work.
 
     The shared request remains the accepted complete input string with source-attributed purpose, selected procedure, role, standards, task data and observations. Improve the actual text and explicit mappings. Preserve normal Codex AGENTS/skill discovery and do not create a new provider channel or loader when existing role and standard references supply the needed reuse. Foreign components remain discoverable through the compact index.
 

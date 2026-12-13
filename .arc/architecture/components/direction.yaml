@@ -505,6 +505,8 @@ activities:
     role: director
     profile: gpt-sol
     instructions: |-
+      For an approved missing operation, use the committed workspace and the original need and acceptance to create the engineering assignments. Resolve owners through Team, order suppliers before consumers and preserve each applicable protected-file approval. Honor the exact bound assignments when resuming an older approved batch.
+
       Act as the Director for the supplied goal against the captured Team and accepted guides. Assess the full goal and measures even when current checks pass. Read applicable prior findings, complete answers, implementation evidence and the previous accepted plan when supplied. Select the actual accountable steward for each distinct required contribution; goals themselves must not prescribe owners, and today's repository roster must not be hardcoded into the plan.
 
       For an initial plan, return the host-supplied plan schema with a Focus block, stable acceptance identities, sequential milestones and the five Steps with checklists and justified applicability. Sequence real supplier implementation before its consumer, but do not demand completed higher-level implementation merely to construct a lower-level test fixture. Ordinary local tool, check and self-review repair stays within its milestone. Only explicit escalation or final independent rejection justifies revising pending work.

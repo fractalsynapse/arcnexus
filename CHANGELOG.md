@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Route exact architecture guides to independent review, reserve engineering assignments for Director, support checked guide replacements and search retained large transcripts (#842).
+
 - Keep comparative Reflection proposals across corrections and worker loss. Architect can correct a retained report and compare earlier revisions (#842).
 
 - Restore the self-development goal and select the admitted GPT-6.2 Sol and Astra profiles while retaining earlier model identities (#842).

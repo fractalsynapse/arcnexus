@@ -1,3 +1,4 @@
+import { replaceOnce } from '../../foundation/src/index.js';
 import { existsSync, lstatSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { formatContents } from './check.js';
@@ -87,16 +88,4 @@ async function formatterRoot(task: HostTask, signal: AbortSignal) {
   const root = dirname(dependencies.directory);
   if (!formatterPreview(root)) throw new Error('Installed project formatter unavailable');
   return root;
-}
-
-/** Replace a literal only if it uniquely identifies the original range. */
-function replaceOnce(
-  input: string,
-  { before, after }: NonNullable<TransformEdit['transform']['replace']>,
-  path: string,
-) {
-  const first = input.indexOf(before);
-  if (first < 0 || first !== input.lastIndexOf(before))
-    throw new Error(`Exact replacement must match once: ${path}`);
-  return input.slice(0, first) + after + input.slice(first + before.length);
 }

@@ -11,7 +11,7 @@ import { prepareArchitectureProposal } from './decode-proposal.js';
 import { ArchitectureResponseError, type ArchitectureDecision } from './proposal.js';
 import { requiresOptimization } from './improvement.js';
 import { checkedOptimization } from './optimization-assessment.js';
-import { architectAssignment, applyCorrection } from './assignment.js';
+import { architectAssignment, applyCorrection, assessmentProposal } from './assignment.js';
 import { architectureFindings } from './findings.js';
 import { documentationProposal } from './documentation-proposal.js';
 import type { ArchitectureDraft, ArchitectureFileDraft } from './file-draft.js';
@@ -178,7 +178,7 @@ export class ArchitectureAssessment {
       throw new ArchitectureResponseError(
         'Return a justified no-change assessment or an exact proposal; approval belongs to the host human gate',
       );
-    const proposal = prepareArchitectureProposal(this.task.capture, value, feedback);
+    const proposal = assessmentProposal(this.task.capture, value, feedback);
     const optimization = await checkedOptimization(
       this.task,
       value.optimization,

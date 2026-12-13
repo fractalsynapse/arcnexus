@@ -53,9 +53,12 @@ Direction cannot change authority through a plan revision.
 Malformed revision output returns to the same Director call with the exact
 validation finding, without discarding the existing accepted plan.
 
-## Architect assignments
+## Missing-operation prerequisites
 
-Use the committed Architect checkpoint before planning its approved assignments.
+Only a missing operation required for the next architecture revision can
+trigger Task Run within Architect. Use the approved Architect checkpoint
+before Director creates the assignments for that operation. A capability-only
+request retains the unmodified approved baseline as its checkpoint.
 Resolve affected paths through Team and sequence assignments with explicit
 dependencies, stable criteria and a sole accountable owner per assignment.
 Supply each steward with the latest committed workspace and approved intent.
@@ -103,7 +106,7 @@ separate from intent and planned verification.
 | DI-19 | The first build refuses a component-scoped workday directive with a stated reason. |
 | DI-20 | The director selects a supplier from a Team view. An unowned resource or ownership collision is reported with affected resources and owners instead of guessing a recipient. A supplier request grants no write authority. |
 | DI-21 | A revision consumes the retained plan and complete relevant finding and proposes changes to pending work. The host rejects changes that remove completed outcomes, alter original acceptance or grant authority. A recorded human-approved model adoption can update subsequent activity capabilities in the same run. |
-| DI-22 | Architect’s approved commit precedes Director planning. Team resolves distinct assignments with stable owner criteria. Each dependent steward receives the latest committed predecessor files. Revision preserves unaffected assignments and evidence. |
+| DI-22 | Architect’s approved checkpoint precedes Director planning for a missing operation. Director creates distinct assignments using Team with stable owner criteria. Each dependent steward receives the latest committed predecessor files. Revision preserves unaffected assignments and evidence. |
 | DI-23 | Direction can request a captured read-only requested activity. An attempt to dispatch a sequence activity as a request is refused. The result returns to the requesting position without completing assignment work. |
 | DI-24 | Missing information or an invalidated assumption reaches Direction with evidence and the needed decision. A separate request to change a foreign public contract sequences the owning component and grants the requester no foreign write authority. |
 | DI-25 | Direction supplies a readable issue baseline with the original instruction, scope, accountable owners and acceptance. An accepted plan revision links its changed intent and affected criteria on the same work record. |

@@ -194,3 +194,19 @@ test('a proposal cannot put a registered contract in a checked-edit assignment',
     /requires an exact steward approval/,
   );
 });
+
+test('anchored architecture edits produce the same approved bytes as a full replacement', () => {
+  const { capture, request } = new ProposalFixture();
+  const path = request.changes[0]!.path;
+  const transform = { replace: { before: original.trim(), after: changed.trim() } };
+  const edit = { path, expected: textDigest(original), transform };
+  const propose = (change: object) =>
+    prepareArchitectureProposal(capture, { ...request, changes: [change] });
+  assert.deepEqual(propose(edit), prepareArchitectureProposal(capture, request));
+  assert.throws(() => propose({ ...edit, expected: 'stale' }), /baseline/);
+  assert.throws(
+    () => propose({ ...edit, transform: { replace: { before: '|', after: 'x' } } }),
+    /match once/,
+  );
+  assert.throws(() => propose({ ...edit, content: 'also' }), /content/);
+});

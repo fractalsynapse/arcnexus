@@ -1,3 +1,5 @@
+import type { Capture } from './catalog.js';
+import { prepareArchitectureProposal } from './decode-proposal.js';
 import { ArchitectureResponseError } from './proposal.js';
 import type { HostTask } from '../../execution/src/index.js';
 import { z } from 'zod';
@@ -67,30 +69,22 @@ function responseShape() {
       kind: 'proposal',
       purpose: 'Concise outcome specific enough for a tracking issue title',
       consequences: ['Effects and tradeoffs'],
-      implementation: ['Prerequisite implementation outcomes, or an empty list'],
+      missingOperation: {
+        id: 'operation ID',
+        need: 'blocked architecture revision',
+        acceptance: 'observable operation result',
+      },
       changes: [
+        { path: 'guide path', content: 'UTF-8 content or null for deletion' },
         {
-          path: 'Architect-owned guide path',
-          content: 'Complete UTF-8 content, or null for deletion',
+          path: 'guide path',
+          expected: 'SHA-256',
+          transform: { replace: { before: 'unique anchor', after: 'replacement' } },
         },
       ],
-      assignments: [assignmentShape],
-      interfaceAcceptance:
-        'For a native gate on an earlier dependency, include its assignment ID, public contract, authoritative inputs, the point before which they are required, and the exact required consumer check and parameters. When both native scopes must run on a confirmed producer checkout before consumer implementation, also include checkpoint with exact consumer-owned fixturePaths and producerCheck using the same shape as check. Both check scopes must have captured native Compose grants.',
-      instructions:
-        'Resolve ownership against the captured Team before returning the batch. Give each changed boundary one nonoverlapping owned target, and put required runtime and public-interface suppliers before their consumers. A check of an existing boundary belongs in acceptance and does not require a file edit. For focused feedback, cover every requested outcome through a concrete assignment or a source-backed existing obligation. Use assignments for foreign-owned contracts and prerequisite implementation. Leave changes empty for assignment-only proposals. Each steward authors and receives approval for its own protected paths.',
     },
   };
 }
-
-const assignmentShape = {
-  id: 'stable milestone ID',
-  owner: 'accountable component ID',
-  purpose: 'Approved outcome the steward will deliver',
-  protectedPaths: ['Owned contracts or guides requiring the steward’s exact proposal'],
-  implementationPaths: ['Owned source paths that will change as implementation evidence'],
-  dependsOn: ['Earlier assignment IDs that must finish first'],
-};
 
 const correction = z.strictObject({
   kind: z.literal('correction'),
@@ -127,4 +121,38 @@ export function applyCorrection(previous: unknown, reply: unknown): unknown {
     }
   }
   return repaired;
+}
+
+const operationRequest = z.strictObject({
+  id: z.string().regex(/^[a-z0-9][a-z0-9-]*$/),
+  need: z.string().trim().min(1),
+  acceptance: z.string().trim().min(1),
+});
+
+/** Limit newly authored assessment requests while preserving earlier reviewed assignment records. */
+export function assessmentProposal(
+  capture: Capture,
+  value: Record<string, unknown>,
+  feedback?: string,
+) {
+  if (
+    value.assignments !== undefined ||
+    !z.tuple([]).optional().safeParse(value.implementation).success
+  )
+    throw new ArchitectureResponseError(
+      'Director owns engineering assignments. Only a missing operation may be requested.',
+    );
+  const parsed = operationRequest.optional().safeParse(value.missingOperation);
+  if (!parsed.success)
+    throw new ArchitectureResponseError('Invalid missingOperation: ' + parsed.error.message);
+  const request = parsed.data;
+  if (request && Object.hasOwn(capture.operations, request.id))
+    throw new ArchitectureResponseError('Operation already declared: ' + request.id);
+  return prepareArchitectureProposal(
+    capture,
+    { ...value, implementation: [] },
+    feedback,
+    undefined,
+    request && JSON.stringify(request),
+  );
 }

@@ -38,9 +38,11 @@ function assessmentInput(
   candidate: Candidate,
   checks: unknown,
 ) {
+  const evidence = retainedEvidence(task, candidate.evidence);
   return {
     assignment: {
       ...responseShape(candidate, checks),
+      citableEvidence: evidence.filter((path) => task.evidence.includes(path)),
       ownerChecks: task.ownerReviewChecks(),
       publicationFailure: task
         .observations<{ publicationCheckFailure?: unknown }>()
@@ -50,7 +52,7 @@ function assessmentInput(
     acceptance: plan.milestones.flatMap(({ owner, criteria }) =>
       criteria.map((criterion) => ({ owner, ...criterion })),
     ),
-    evidence: retainedEvidence(task, candidate.evidence),
+    evidence,
   };
 }
 

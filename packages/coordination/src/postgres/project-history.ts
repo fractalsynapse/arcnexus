@@ -18,6 +18,21 @@ import {
   readProjectFindings,
 } from './project-findings.js';
 
+/** Preserve full-text matching and search oversized records without dropping their contents. */
+export const historySearchMigration = {
+  id: 'coordination/history-search',
+  sql: `
+    CREATE FUNCTION arcnexus_coordination.history_matches(document text, query text)
+    RETURNS boolean LANGUAGE plpgsql IMMUTABLE STRICT AS $$
+    BEGIN
+      RETURN to_tsvector('simple', document) @@ websearch_to_tsquery('simple', query);
+    EXCEPTION WHEN program_limit_exceeded THEN
+      RETURN strpos(lower(document), lower(query)) > 0;
+    END;
+    $$;
+  `,
+};
+
 const { search, observation: observationSelection, artifact: artifactSelection } = selections;
 const kind = search.shape.kind;
 const sequence = observationSelection.shape.sequence;
@@ -86,20 +101,20 @@ const receipts = `
 
 const observations = `
   WITH matched AS (
-    SELECT r.project AS journal, r.task_id AS execution, e.id, e.recorded_at AS timestamp, field.key, field.value
+    SELECT r.project AS journal, r.task_id AS execution, e.id, e.recorded_at AS timestamp,
+      field.key, field.value, stored.reference, stored.text_content, stored.contents
     FROM arcnexus_coordination.runs r
     JOIN arcnexus_coordination.events e ON e.project=r.project AND e.run=r.id
     CROSS JOIN LATERAL (
       SELECT k AS key, e.content::jsonb->k AS value
       FROM jsonb_array_elements_text($6::jsonb) AS k WHERE e.content::jsonb ? k LIMIT 1
     ) field
+    LEFT JOIN arcnexus_coordination.artifacts stored ON field.key='artifact'
+      AND stored.project=$1 AND stored.execution=r.task_id AND stored.reference=field.value#>>'{}'
     WHERE r.project IN ${projectJournals} AND r.task_id IS NOT NULL
       AND ($2::text IS NULL OR r.task_id=$2)
       AND ($4::bigint IS NULL OR e.id<=$4)
-      AND (field.key<>'artifact' OR EXISTS (
-        SELECT 1 FROM arcnexus_coordination.artifacts a
-        WHERE a.project=$1 AND a.execution=r.task_id AND a.reference=field.value#>>'{}'
-      ))
+      AND (field.key<>'artifact' OR stored.reference IS NOT NULL)
   ), ranked AS (
     SELECT matched.*, row_number() OVER (
       PARTITION BY execution ORDER BY (journal=$1) DESC, id DESC
@@ -113,13 +128,10 @@ const observations = `
   FROM ranked
   WHERE ($3::bigint IS NULL OR id>$3)
     AND (key<>'outcome' OR newest=1)
-    AND ($5::text IS NULL OR to_tsvector('simple', value::text) @@ websearch_to_tsquery('simple', $5)
-      OR (key='artifact' AND EXISTS (
-        SELECT 1 FROM arcnexus_coordination.artifacts a
-        WHERE a.project=$1 AND a.execution=ranked.execution AND a.reference=value#>>'{}'
-          AND to_tsvector('simple', CASE WHEN a.text_content THEN convert_from(a.contents,'UTF8') END)
-            @@ websearch_to_tsquery('simple', $5)
-      )))
+    AND ($5::text IS NULL OR CASE WHEN key='artifact' THEN
+      strpos(lower(regexp_replace(reference, '^.*/', '')), lower($5)) > 0
+      OR CASE WHEN text_content THEN strpos(lower(convert_from(contents,'UTF8')), lower($5)) > 0 ELSE false END
+    ELSE arcnexus_coordination.history_matches(value::text, $5) END)
   ORDER BY id DESC
 `;
 

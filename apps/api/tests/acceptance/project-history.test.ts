@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import test from 'node:test';
 import type { Client as Postgres } from 'pg';
 import { hostedProjectCoordination, Journal } from '../../../../packages/coordination/src/index.js';
@@ -177,7 +177,7 @@ test(
   },
 );
 
-async function verifyStoredArtifact(get: Read, repository: string) {
+async function storeArtifacts(repository: string) {
   const coordination = hostedProjectCoordination({
     project: repository,
     worker: 'fixture-evidence-writer',
@@ -187,19 +187,45 @@ async function verifyStoredArtifact(get: Read, repository: string) {
   assert.ok(writer instanceof Journal);
   const reference = '/worker-no-longer-present/fixture-check.log';
   const registration = writer.record({ artifact: reference });
-  await captureArtifact(writer, reference);
+  const largeReference = '/worker-no-longer-present/retained-transcript.log';
+  const largeRegistration = writer.record({ artifact: largeReference });
+  const large = Buffer.from(
+    Array.from({ length: 100_000 }, (_, index) =>
+      createHash('sha256').update(String(index)).digest('hex'),
+    ).join(' ') + ' checkpoint proof at the end',
+  );
+  await captureArtifact(writer, [
+    [reference, Buffer.from('postgres checkpoint proof')],
+    [largeReference, large],
+  ]);
+  return { writer, registration, largeRegistration, large };
+}
+
+async function verifyStoredArtifact(get: Read, repository: string) {
+  const { writer, registration, largeRegistration, large } = await storeArtifacts(repository);
   const read = await get('/artifacts/' + registration.sequence + '?execution=' + writer.taskID);
   assert.equal(read.status, 200);
   const data = await read.json();
   assert.equal(Buffer.from(data.base64, 'base64').toString(), 'postgres checkpoint proof');
   const found = await get('/search?kind=artifact&query=checkpoint');
   assert.equal(found.status, 200);
-  assert.equal((await found.json()).entries[0]?.sequence, registration.sequence);
+  assert.deepEqual(
+    (await found.json()).entries.map(({ sequence }: { sequence: string }) => sequence),
+    [largeRegistration.sequence, registration.sequence],
+  );
+  const named = await get('/search?kind=artifact&query=TRANSCRIPT.LOG');
+  assert.equal(named.status, 200);
+  assert.equal((await named.json()).entries[0]?.sequence, largeRegistration.sequence);
+  const original = await get(
+    '/artifacts/' + largeRegistration.sequence + '?execution=' + writer.taskID,
+  );
+  assert.equal(original.status, 200);
+  assert.deepEqual(Buffer.from((await original.json()).base64, 'base64'), large);
 }
 
-async function captureArtifact(writer: Journal, reference: string) {
+async function captureArtifact(writer: Journal, entries: readonly (readonly [string, Buffer])[]) {
   try {
-    writer.retainArtifact(reference, Buffer.from('postgres checkpoint proof'));
+    for (const [reference, contents] of entries) writer.retainArtifact(reference, contents);
     const catalog = (await writer.projectHistory?.('catalog', {})) as { types: { kind: string }[] };
     assert.ok(catalog.types.some(({ kind }) => kind === 'artifact'));
     writer.finish({ kind: 'satisfied' });

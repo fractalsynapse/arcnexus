@@ -77,15 +77,17 @@ when the staging tree remains byte-identical.
 A journal observation identifies the admitted Architect execution and its
 captured revision before the assessment starts, including runs that stop early.
 A no-change assessment completes at its captured revision. For a change,
-present Architect's own exact batch and proposed assignment intent for the
+present Architect's own exact batch and any required missing operation for the
 initial human approval. Before approval, retain drafts and evidence. A decline
 at this stage ends the assessment without a delivery work record, branch or review record.
 
 After Architect approval, establish the parent work record and branch, apply the
 approved Architect files through the trusted Host, and retain their actual
-commit before invoking Director for assignments. An approved assignment-only
-plan records its unchanged starting tree as the checkpoint. Director sequences
-assignments from that checkpoint. Each steward with contract changes has a
+commit. Guide-only candidates proceed to the applicable checks and independent
+review without engineering assignments. Only a missing operation needed for the
+next architecture revision invokes Task Run. A capability-only request retains
+the unchanged approved baseline. Director creates and sequences assignments
+from that checkpoint. Each steward with contract changes has a
 separate exact human approval during its own assignment. After approval the
 Host applies and commits that steward's batch. Its dependent implementation
 and subsequent assignments start from the current committed checkpoint.

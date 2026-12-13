@@ -442,3 +442,30 @@ function correction(field: (string | number)[], value: string) {
     replacements: [{ path: ['optimization', 'findings', 0, ...field], value }],
   };
 }
+
+test('Architect exposes no assignment template and rejects attempted Director work', async (t) => {
+  const fixture = new AssessmentFixture(t);
+  let calls = 0;
+  t.mock.method(
+    fixture.parent,
+    'activate',
+    async (...[, , input]: Parameters<HostTask['activate']>) => {
+      const data = input.assignment as { response: { proposal: object }; responseRepair?: string };
+      assert.equal('assignments' in data.response.proposal, false);
+      if (!calls++)
+        return {
+          kind: 'proposal',
+          purpose: 'Engineering',
+          consequences: [],
+          implementation: [],
+          changes: [],
+          assignments: [{ owner: 'other' }],
+        };
+      assert.match(data.responseRepair!, /Director/);
+      return fixture.noChange();
+    },
+  );
+  assert.equal((await fixture.assess()).kind, 'no-change');
+  assert.equal(calls, 2);
+  fixture.parent.cleanup();
+});

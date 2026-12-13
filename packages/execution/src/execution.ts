@@ -29,6 +29,7 @@ import {
 import type { CodexHarness } from './codex-harness.js';
 import { preflight, type HostConfig } from './host-config.js';
 import { ownerEvidenceDigest } from './review-observations.js';
+import { registeredContextEvidence } from './context-evidence.js';
 import { HostTask, hostTask } from './index.js';
 import { requireActivityVerification } from './steward-check.js';
 import { recheckStewardActivity, verifyHostActivity } from './steward.js';
@@ -173,6 +174,33 @@ export class Execution {
     await refreshArchitecture(task, id, signal);
     const selection = task.capture.project.architect;
     if (selection) await requireActivityVerification(task, selection, signal);
+  }
+
+  /** Bind a guide-only candidate to its approved bytes without scheduling engineering work. */
+  guideReview(session: TaskSession, id: string): Plan | undefined {
+    const task = hostTask(session);
+    const guide = task.guide;
+    if (!guide) return;
+    const { proposal } = guide;
+    const owner = task.capture.project.architect?.component;
+    if (
+      !owner ||
+      proposal.id !== id ||
+      proposal.implementation.length ||
+      proposal.assignments?.length ||
+      !proposal.files.length ||
+      proposal.files.some(({ path }) => !path.startsWith('.arc/architecture/'))
+    )
+      return;
+    registeredContextEvidence(task, 'approved-guide', guide);
+    const criterion = {
+      id: 'exact-approved-guide',
+      description: `The candidate matches approved proposal ${proposal.id} at ${proposal.baseline} and contains only its approved file changes.`,
+    };
+    return {
+      focus: { purpose: proposal.purpose, objectives: [], constraints: [] },
+      milestones: [{ id: 'approved-guide', owner, criteria: [criterion], steps: [] }],
+    };
   }
 
   /** Read a namespaced goal inventory and recover or start its round. */

@@ -416,6 +416,8 @@ activities:
 
       Apply every supported guide improvement as one coherent set of exact proposed edits. Change the appropriate component activity for local behavior and the canonical role or standard for shared behavior. Consolidate conflicting guidance. Keep run-specific facts in the assessment. For an implementation-dependent finding, record an implementation decision with the accountable component, exact source citations, watched source paths and a repeatable revisit condition. Use the existing prerequisite path if an unavailable operation prevents architecture work. Preserve justified no-change outcomes and original acceptance.
 
+      Author exact guide changes directly. Prefer one unique anchored replacement against the captured hash for localized instructions. Use full content for creation or broader rewrites and null for deletion. Omit missingOperation unless an absent operation prevents the next architecture revision. In that case identify the operation, the blocked revision and a behavioral acceptance check. Director alone creates assignments. Use research to resolve uncertainty without dispatching engineering work.
+
       With responseRepair and previousResponse, correct the affected fields using correctionSchema. Each replacement path is an array of field names and zero-based array indices. Preserve valid decisions and evidence. Submit a complete revised response when a required field was absent.
 
       Provide the required optimization report with every final proposal or no-change assessment using optimizationSchema. Record which components were assessed and the evidence or gap that informed each judgment. Record independent finding keys, affected components, decisions and the reason for each. Use address for exact changed guide paths, open for unresolved guide findings, implementation for source-dependent follow-up, and observe for a comparable baseline and later result. Compare the same behavior and acceptance under applicable inputs. Cite both original observations and describe what changed in outcomes, retries, handoffs, verification, elapsed time or reported usage. If comparison or attribution is unavailable, explain what observation is still needed. Preserve earlier records and verify behavioral effect after landing.
@@ -427,7 +429,6 @@ activities:
       - list-files
       - ask-question
       - request-research
-      - request-supplier
       - architecture-ownership
     standards: [agent-operating-protocol]
     verification:

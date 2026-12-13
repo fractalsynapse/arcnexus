@@ -31,6 +31,7 @@ import {
   retireDocumentationDiscoveryMigration,
   journalNotificationMigration,
   evidenceArtifactsMigration,
+  historySearchMigration,
   importHostedArtifacts,
 } from '../../../packages/coordination/src/index.js';
 import { migrate, verifyMigrations } from './migrations.js';
@@ -61,6 +62,7 @@ const modelMigrations = [
   runtimeAdoptionMigration,
   nativeMergeReceiptMigration,
   evidenceArtifactsMigration,
+  historySearchMigration,
 ];
 
 /** Refuse runtime schema mismatches before admitting requests. */

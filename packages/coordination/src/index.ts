@@ -40,7 +40,7 @@ export { importSqliteJournal } from './postgres/import.js';
 export { readImportedTimeline } from './postgres/read-timeline.js';
 export { hasExecutionRevision } from './postgres/execution-records.js';
 export { executionDataPlugin } from './postgres/execution-data.js';
-export { projectHistoryDataPlugin } from './postgres/project-history.js';
+export { historySearchMigration, projectHistoryDataPlugin } from './postgres/project-history.js';
 export { capturedFindings, findingsSelection } from './postgres/project-findings.js';
 export { summarizeComponents } from './component-survey.js';
 export { summarizeAssessment } from './assessment-comparison.js';

@@ -96,7 +96,9 @@ change cannot authorize it.
 The Architecture Agent assesses approved objectives and goals, the current model
 and implementation, and relevant journal observations and Reviewer lessons. It
 returns a justified no-change assessment or an initial exact architecture batch
-with its purpose, consequences and proposed assignments. Research is optional.
+with its purpose, consequences and any indispensable missing operation.
+Architect sets standards, ownership and architectural dependencies. It never
+authors engineering assignments or their sequence. Research is optional.
 Unknown or absent approval leaves the current batch pending. Changes to approved
 bytes or architectural intent require renewed approval for the affected batch.
 Implementation repair within approved intent retains the applicable approvals.
@@ -125,7 +127,8 @@ uses the same exact proposal preparation and host application. Preparing or
 saving that draft grants no authority. The human decision approves its exact
 batch once before the host applies it.
 
-When approved architecture needs prerequisite implementation, Workflow delivers
+Only when a missing operation prevents the next architecture revision may
+Architect request Task Run for that capability. Workflow delivers
 that work and the approved architecture together through its normal Director,
 steward, independent verification and staging boundaries inside the Architect
 phase. Validation refuses activation of an unavailable operation or handler.
@@ -151,10 +154,10 @@ retained workspace checkpoint used to draft the stage. This applies to proposed
 and locked contracts. Missing or ambiguous ownership and registry disagreement
 block the affected stage. A draft cannot change the authority for its own gate.
 
-Architect proposes its own exact owned changes and the intent and scope of any
-subsequent assignments. Its approval covers the Architect-owned batch and that
-assignment intent. Direction starts assigning work after the approved Architect
-checkpoint is recorded. Each steward authors or explicitly confirms the exact
+The initial approval covers Architect's exact owned changes and the required
+outcome of any missing-operation prerequisite. Direction alone creates and
+sequences the prerequisite assignments after the approved checkpoint. Other
+engineering and foreign contract work belongs to a separate Task Run. Each steward authors or explicitly confirms the exact
 draft for its own contracts and eligible protected changes it owns. Present
 that steward's protected batch for separate human approval during its
 assignment. Implementation-only assignments follow ordinary activities and
@@ -209,13 +212,13 @@ select provider credentials or grant itself network or release authority.
 | ARC-19 | The director and independent verifier resolve their role and profile from their own explicitly selected component activity. |
 | ARC-20 | The Architecture Agent uses its explicitly mapped activity, can request optional research, and returns a source-linked no-change assessment or one purpose, consequences and exact diff batch. |
 | ARC-21 | Host application refuses missing, declined, forged or stale approval, changed expected content, and bytes outside the approved batch. The journal retains the approval and original failed observations. |
-| ARC-22 | Architect delivers required implementation and approved architecture together through independent verification and staging. Once exact approved application and implementation validation permit adoption, its next prerequisite activity can use the new model in the same run. Unavailable handlers block adoption; Run uses the accepted delivery. |
+| ARC-22 | Workflow delivers a required missing operation and approved architecture together through independent verification and staging. Once exact approved application and implementation validation permit adoption, its next prerequisite activity can use the new model in the same run. Unavailable handlers block adoption; Run uses the accepted delivery. |
 | ARC-23 | The same resolver applies permitted defaults and overrides deterministically, preserves explicit empty arrays and provenance, and refuses an implicit activity or ambiguous ownership. |
 | ARC-24 | Different components and activities reuse one operation with typed parameter overrides. Inspection and activation expose identical resolved arguments; unknown parameters, invalid types and authority-expanding invocation values are refused. |
 | ARC-25 | Each activity names completion verification through its operation bindings. The resolved model rejects a missing binding or unavailable handler rather than activating a declaration alone. |
 | ARC-26 | One exact batch can create a profile using a supported harness and model pair and bind activities to it, or edit an existing profile and dependent activities. The form and host agree on reasoning choices. An unsupported pair, incompatible reasoning or web search setting, incompatible operation binding or unavailable provider prevents adoption. Historical activations retain their captured profile. |
 | ARC-27 | Requesting a revision retains the original proposal and feedback. The same execution presents a successor. The earlier approval identity grants no authority to the successor, and a stale file draft cannot be applied. |
-| ARC-28 | The initial Architect gate covers its own guide changes and assignment intent. Each steward receives a separate exact protected-batch gate during its assignment. Foreign or forged owner evidence, registry disagreement, an unowned path or a collision blocks the affected gate. |
+| ARC-28 | The initial Architect gate covers its exact guide changes and any missing-operation outcome, never assignments. Each steward receives a separate exact protected-batch gate during its assignment. Foreign or forged owner evidence, registry disagreement, an unowned path or a collision blocks the affected gate. |
 | ARC-29 | Host application validates the owning steward evidence, that batch’s human approval and its preimages against the current checkpoint. A different owner’s approval or stale draft grants no write. Matching records permit only the exact approved files and derived registry delta for that stage. |
 | ARC-30 | Staging and production operation references resolve offline through a common validator. An invalid reference names its catalog field, and a candidate-side edit cannot change the policy used for its own verification. |
 | ARC-31 | The catalog and Architect File agree on ordered assignment, requested activity membership, and the terminal Reflection binding. Unknown IDs, duplicate membership and missing bindings are rejected. Components declare different activity IDs, orders and requested activities using the same schema. |

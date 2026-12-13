@@ -400,8 +400,7 @@ function architectureDirective(task: HostTask) {
     implementation: proposal.implementation,
     assignments: proposal.assignments,
     exactProposal: report,
-    hostApplication:
-      'The Architect’s exact batch is already committed. Use each approved assignment ID and owner as the corresponding milestone ID and owner, with its dependencies before it. The host obtains separate approval of steward-owned protected files and commits them before milestone work. Schedule a read-only architecture review when there are no assignments.',
+    approvedBaseline: proposal.baseline,
   };
 }
 

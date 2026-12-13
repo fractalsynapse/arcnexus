@@ -102,3 +102,15 @@ function discoverSuites(directory: string, pattern: string, components: readonly
 }
 export { readServerEvents } from './server-events.js';
 export { fileDigest } from './file-digest.js';
+
+/** Apply one exact unique anchor without interpreting replacement syntax. */
+export function replaceOnce(
+  input: string,
+  { before, after }: { before: string; after: string },
+  path: string,
+) {
+  const first = input.indexOf(before);
+  if (!before || first < 0 || first !== input.lastIndexOf(before))
+    throw new Error(`Exact replacement must match once: ${path}`);
+  return input.slice(0, first) + after + input.slice(first + before.length);
+}
