@@ -127,3 +127,49 @@ The legacy [optimization field](../../packages/coordination/src/optimization-met
 are 5 and 7. Neither that count nor a new key proves independent discovery.
 The Web label is “Findings assessed”. The evaluator's separate novelty measure
 is 0 and 2 here. Preserve this distinction in future trend views.
+
+## Automatic scorecard (#842)
+
+Every Architect outcome, including a review wait or failure, should expose
+the same versioned scorecard through execution metrics and project history.
+Replaying a retained journal must reproduce the result without inference.
+Show Updating through first assessment separately from all recorded attempts
+and children. Keep missing observations unknown. Never credit a review gate
+as a landing or award novelty or causality from counts alone.
+
+The writer stores `architectureScorecard` alongside the outcome in the same
+transaction. Older and interrupted journals use the same projection on read.
+For a specific project execution, use the Architect Web metrics disclosure,
+`read_architect_metrics.scorecard`, MCP `read_architect_scorecard`, or the
+`project-history` action `scorecard` with input `{ "execution": "…" }`.
+The latter reads the saved result without loading the transcript. Use
+`assessmentSequence` and the delivery sequence to inspect original observations.
+
+Journal timing begins at the first recorded execution event. A review wait ends
+at the recorded decision. The client timestamps in the benchmark above include
+different startup and transport intervals. Do not mix the two clocks.
+Uncached input covers reported turns with both counters. Check missing usage,
+missing counters and incomplete activations before making comparisons.
+Direct reads count distinct completed file paths. An absent historical read
+result increments missing reads. Component files use the catalog directory.
+The scorecard reports comparisons as recorded and leaves independent novelty,
+operator intervention and causal attribution to evidence review.
+
+### Isolated replay of the retained sample
+
+C is execution `93b2c6a27998a1c02c6edfcb077d31f1437b7bd59d9553ca38f2e18ab6b427b1`
+at proposal `57cc26ff`. These are snapshots at the time of replay.
+
+| Journal measure | A | B | C |
+|---|---:|---:|---:|
+| Time to first review (ms) | 189028 | 225936 | 193547 |
+| Updating model time (ms) | 179633 | 216521 | 182568 |
+| Updating uncached input | 80167 | 79226 | 60175 |
+| Assessed / citing guides | 13 / 0 | 19 / 18 | 29 / 27 |
+| Decisions / addressed | 5 / 2 | 7 / 2 | 6 / 1 |
+| Proposed / verified guide paths | 2 / 2 | 5 / 5 | 3 / pending |
+| Attempts | 4 | 2 | 1 |
+| Reflection repairs | 4 | 0 | 0 |
+| Active time to verification (ms) | 278803 | 303851 | pending |
+
+No comparable behavioral effect was recorded in these assessments.

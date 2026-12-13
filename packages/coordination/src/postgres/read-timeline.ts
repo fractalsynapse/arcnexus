@@ -1,4 +1,4 @@
-import type { Client } from 'pg';
+import type { HistoryDatabase } from './artifacts.js';
 import type { TimelineSlice, TimelineWindow } from '../journal-queries.js';
 import type { JournalEvent } from '../journal-types.js';
 import { executionJournal } from './retired-discovery.js';
@@ -66,7 +66,7 @@ function event(row: Row): JournalEvent {
 
 /** Replay a verified import using one PostgreSQL statement snapshot and unchanged cursors. */
 export async function readImportedTimeline(
-  database: Client,
+  database: HistoryDatabase,
   remote: string,
   execution: string,
   { after, through }: TimelineWindow = {},

@@ -208,6 +208,7 @@ function localTools(task: HostTask, view: AgentInspection, actions: ActivationTo
             call: event?.call,
             phase: event?.phase,
             durationMs: event?.durationMs,
+            readPath: event?.readPath,
             source,
           },
         },

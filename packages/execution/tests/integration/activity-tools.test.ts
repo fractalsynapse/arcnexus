@@ -323,6 +323,8 @@ test('captured history grants describe and enforce the selected Data arguments',
   );
   assert.equal(validate({ action: 'repository', input: { role: 'reflector' } }).valid, true);
   assert.equal(validate({ action: 'comparable-assessment' }).valid, true);
+  assert.equal(validate({ action: 'scorecard' }).valid, false);
+  assert.equal(validate({ action: 'scorecard', input: { execution: 'prior' } }).valid, true);
 });
 
 test('comparison uses the caller identity and cursor when invoked without arguments', async () => {

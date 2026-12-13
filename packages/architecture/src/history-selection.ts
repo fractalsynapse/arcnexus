@@ -59,6 +59,7 @@ export const historySelections = {
   search,
   findings: findingsSelection,
   survey: surveySelection,
+  scorecard: z.strictObject({ execution: name }),
   'comparable-assessment': comparableAssessmentSelection,
   observation: observationSelection,
   artifact: artifactSelection,

@@ -30,10 +30,22 @@ const optimization: OptimizationMetrics = {
 export const architectMetrics = {
   usage: { input_tokens: { reported: 2400 }, output_tokens: { reported: 300 } },
   optimization,
+  scorecard: {
+    reviewPending: true,
+    attempts: 1,
+    updating: { filesRead: 3, componentFilesRead: 2, uncachedInput: 1200 },
+    receipt: { input: 2400, output: 300, missingUsage: 0 },
+    reflection: { eligible: 0, repairs: 0, proposals: 0 },
+    delivery: { verifiedFiles: null },
+    timing: { toFirstGateMs: 23000 },
+  },
 };
 
 export async function verifyOptimizationMetrics(page: Page) {
   await page.getByText('2.4K / 0.3K', { exact: true }).waitFor();
+  await page.getByText('Architecture scorecard', { exact: true }).click();
+  await page.getByText('Updating uncached input', { exact: true }).waitFor();
+  await page.getByText('Unverified', { exact: true }).waitFor();
   await page.getByText('Optimization assessment', { exact: true }).click();
   await page.getByText('Components assessed', { exact: true }).waitFor();
   await page.getByText('3 of 5', { exact: true }).waitFor();

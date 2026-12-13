@@ -10,6 +10,7 @@ import { comparableAssessmentSelection, measuredAssessment } from '../assessment
 import { componentSurvey, surveySelection } from '../component-survey.js';
 import { readStoredArtifact, type HistoryDatabase } from './artifacts.js';
 import { readComparableAssessment } from './assessment-comparison.js';
+import { readScorecard } from './architect-scorecard.js';
 import { readComponentSurvey } from './component-survey.js';
 import { executionJournal, projectJournals } from './retired-discovery.js';
 import {
@@ -161,6 +162,11 @@ export function historyOperations(database: HistoryDatabase, resolve: Resolve) {
     ),
     survey: dataOperation(surveySelection, componentSurvey, async (scope, input) =>
       readComponentSurvey(database, await resolve(scope), input),
+    ),
+    scorecard: dataOperation(
+      selections.scorecard,
+      z.object({ version: z.literal(1), execution: z.string() }).passthrough(),
+      async (scope, { execution }) => readScorecard(database, await resolve(scope), execution),
     ),
     'comparable-assessment': dataOperation(
       comparableAssessmentSelection,

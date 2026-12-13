@@ -37,7 +37,7 @@ test(
       architectureDecision: { id: batch, action: 'approve' },
     });
     await verifyMergedFinding(record, read);
-    await verifyImprovementMetrics(readArchitectMetrics);
+    await verifyImprovementMetrics(readArchitectMetrics, get);
     await recordObservedEffect(record);
     assert.equal((await read('?key=repeated-check')).findings[0].status, 'improved');
     const unresolved = await read('?status=unresolved');
@@ -118,10 +118,17 @@ async function verifyMergedFinding(record: RecordImprovement, read: FindingReade
   ]);
 }
 
-async function verifyImprovementMetrics(readArchitectMetrics: Read) {
+async function verifyImprovementMetrics(readArchitectMetrics: Read, get: Read) {
   const metrics = await readArchitectMetrics(improvementExecution);
   assert.equal(metrics.status, 200);
-  const { optimization, usage } = await metrics.json();
+  const { optimization, usage, scorecard } = await metrics.json();
+  assert.equal(scorecard?.version, 1);
+  assert.equal(scorecard.assessment.decisions, 1);
+  assert.equal(scorecard.delivery.verifiedFiles, null);
+  assert.equal(scorecard.updating.uncachedInput, null);
+  const history = await get('/scorecard?execution=' + improvementExecution);
+  assert.equal(history.status, 200);
+  assert.deepEqual(await history.json(), scorecard);
   assert.deepEqual(
     [
       optimization.componentsAssessed,
@@ -296,14 +303,7 @@ async function verifyReceiptSearch(get: Read, client: Client, receipt: string) {
   assert.deepEqual(viaMcp.structuredContent, found);
 }
 
-async function recordReceipt(
-  database: Postgres,
-  repository: string,
-  principal: string,
-  execution: string,
-  revision: string,
-) {
-  const id = randomUUID();
+async function admitHistory(database: Postgres, repository: string) {
   await database.query(
     `WITH source AS (
        INSERT INTO arcnexus_coordination.sqlite_imports (project,digest)
@@ -313,6 +313,17 @@ async function recordReceipt(
      SELECT project,'fixture','{}' FROM source`,
     [repository],
   );
+}
+
+async function recordReceipt(
+  database: Postgres,
+  repository: string,
+  principal: string,
+  execution: string,
+  revision: string,
+) {
+  const id = randomUUID();
+  await admitHistory(database, repository);
   const request = { command: 'architecture_update', feedback: 'fixture' };
   const outcome = { kind: 'merged', commit };
   await database.query(
@@ -367,3 +378,33 @@ async function recordRelatedDecisions(record: RecordImprovement) {
   });
   await record(3, { outcome: { kind: 'merged', commit } });
 }
+
+test(
+  'Architect records its scorecard before any reader and exposes it through Host and MCP',
+  { skip: !hostedDatabase },
+  async (t) => {
+    const { repository, client, database } = await historyGateway(t);
+    await admitHistory(database, repository);
+    const store = hostedProjectCoordination({
+      project: repository,
+      worker: 'scorecard-writer',
+      connectionString: hostedDatabase!,
+    });
+    const writer = store.admit(repository, 'Architecture scorecard');
+    assert(writer instanceof Journal);
+    t.after(() => writer.close());
+    writer.record(approvedAssessment());
+    const { observation } = writer.finish({
+      kind: 'blocked',
+      reason: 'Review architecture proposal.',
+    });
+    const { architectureScorecard: card } = observation as {
+      architectureScorecard?: { reviewPending: boolean };
+    };
+    assert.equal(card?.reviewPending, true);
+    const input = { execution: writer.taskID };
+    assert.deepEqual(await writer.projectHistory?.('scorecard', input), card);
+    const result = await client.callTool({ name: 'read_architect_scorecard', arguments: input });
+    assert.deepEqual(result.structuredContent, card);
+  },
+);

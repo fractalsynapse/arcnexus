@@ -17,6 +17,7 @@ export interface McpObservation {
   args?: Arguments;
   result?: unknown;
   durationMs?: number;
+  readPath?: string;
 }
 
 /** Expose only the tool bindings captured for one native activation. */
@@ -131,12 +132,12 @@ export class LocalMcp {
       if (!binding) throw new Error(`Operation ${name} is not mapped to this activity`);
       const validation = binding.validate(args);
       if (!validation.valid) throw new Error(validation.errorMessage);
-      const result = await this.invoke(binding.tool, validation.data);
-      const response = toolResponse(binding.tool, result);
+      const response = toolResponse(binding.tool, await this.invoke(binding.tool, validation.data));
       this.observe(name, undefined, {
         call,
         phase: 'completed',
         result: response,
+        readPath: response.structuredContent?.path,
         durationMs: performance.now() - start,
       });
       return response;

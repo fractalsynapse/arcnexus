@@ -1,3 +1,4 @@
+import type { ArchitectScorecard } from '../../../../packages/coordination/src/architect-scorecard.js';
 import { createElement as h } from 'react';
 import {
   Disclosure,
@@ -21,6 +22,7 @@ export interface ExecutionMeasurements {
   profiles?: Array<{ activeActivations?: number }>;
   usage?: { input_tokens?: Reported; output_tokens?: Reported; cached_input_tokens?: Reported };
   optimization?: OptimizationMetrics;
+  scorecard?: ArchitectScorecard;
 }
 
 export interface ExecutionMetricsProps {
@@ -49,6 +51,7 @@ export function ExecutionMetrics({
     { className: 'arc-metric-overview' },
     h(Readouts, { className: 'arc-metric-times', values: timeRows(snapshot) }),
     h(TokenMetrics, { usage: value.usage, tokens }),
+    value.scorecard && h(Scorecard, { card: value.scorecard }),
     value.optimization && h(OptimizationReadouts, { value: value.optimization }),
     h(
       Disclosure,
@@ -187,4 +190,36 @@ function ToolFrequency({ path, refresh }: { path: string; refresh?: string }) {
 
 function MeasuredTime({ milliseconds, label }: { milliseconds?: number | null; label: string }) {
   return h(Tooltip, { label }, h('span', { tabIndex: 0 }, elapsedTime(milliseconds)));
+}
+
+function Scorecard({ card }: { card: ArchitectScorecard }) {
+  const { updating, receipt, reflection, delivery, timing } = card;
+  return h(
+    Disclosure,
+    { label: 'Architecture scorecard', variant: 'section' },
+    h(Readouts, {
+      values: [
+        ['Outcome', card.reviewPending ? 'Awaiting approval' : (card.outcome ?? 'In progress')],
+        ['Attempts', card.attempts],
+        ['First journal entry to review', elapsedTime(timing.toFirstGateMs)],
+        ['Updating model time', elapsedTime(updating.nativeMs)],
+        ['Direct files read', updating.filesRead],
+        ['Component definitions read', updating.componentFilesRead],
+        ['Components citing guides', card.assessment?.citingGuides ?? 'Unknown'],
+        ['Updating uncached input', updating.uncachedInput ?? 'Unknown'],
+        ['All attempts · reported input', receipt.input ?? 'Unknown'],
+        ['All attempts · reported output', receipt.output ?? 'Unknown'],
+        ['Activations missing usage', receipt.missingUsage],
+        ['Completed Reflections', completedReflections(reflection)],
+        ['Reflection repairs', reflection.repairs],
+        ['Steward proposals', reflection.proposals],
+        ['Verified guide files', delivery.verifiedFiles ?? 'Unverified'],
+        ['Active time to verification', elapsedTime(timing.activeToVerifiedMs)],
+      ],
+    }),
+  );
+}
+
+function completedReflections({ eligible, completed }: ArchitectScorecard['reflection']) {
+  return eligible ? completed + ' of ' + eligible : 'None recorded';
 }

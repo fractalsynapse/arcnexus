@@ -1,3 +1,4 @@
+import type { ArchitectScorecard } from '../../src/architect-scorecard.js';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -141,3 +142,64 @@ test('child history includes canonical descendants across retries and excludes o
   );
   assertFreshIsolation(fixture);
 });
+
+test('Architect keeps interrupted usage and child Reflection across attempts without double counting', (t) => {
+  const fixture = new HistoryFixture(t);
+  const first = fixture.child(fixture.root, phaseGoal, phaseScope);
+  const architect = { component: 'design', activity: 'assess' };
+  first.record({ architectureExecution: { revision: 'initial', architect } });
+  first.record({ nativeStarted: { ...architect, activation: 'interrupted' } });
+  first.finish({ kind: 'blocked' });
+  const resumed = fixture.child(fixture.root, phaseGoal, phaseScope);
+  assert.equal(resumed.taskID, first.taskID);
+  const operation = {
+    ...architect,
+    name: 'read-file',
+    phase: 'completed',
+    readPath: '.arc/architecture/components/design.yaml',
+  };
+  resumed.record({ operation });
+  resumed.record({ operation });
+  resumed.record({ operation: { ...operation, phase: 'refused', readPath: 'other' } });
+  reflectTwice(fixture.child(resumed, 'Independent review', 'review'));
+  const event = resumed.finish({ kind: 'failed' });
+  assertInterruptedScorecard(event);
+  assert.deepEqual(fixture.root.finish({ kind: 'blocked' }).observation, {
+    outcome: { kind: 'blocked' },
+  });
+});
+
+function reflectTwice(child: Journal) {
+  const origin = { activation: 'review' };
+  child.record({ reflectionPending: { origin } });
+  child.record({ reflectionRepair: { origin } });
+  child.record({ reflectionFailure: { origin } });
+  child.record({ reflectionPending: { origin } });
+  const completion = {
+    reflectionCompleted: origin.activation,
+    stewardProposals: [{ id: 'improvement' }],
+  };
+  child.record(completion);
+  child.record(completion);
+  child.finish({ kind: 'satisfied' });
+}
+
+function assertInterruptedScorecard(event: JournalEvent) {
+  const { architectureScorecard: card } = event.observation as {
+    architectureScorecard: ArchitectScorecard;
+  };
+  assert.equal(card.attempts, 2);
+  assert.equal(card.receipt.missingUsage, 1);
+  assert.equal(card.receipt.incomplete, 1);
+  assert.equal(card.updating.componentFilesRead, 1);
+  assert.equal(card.assessment, null);
+  assert.equal(card.outcome, 'failed');
+  assert.deepEqual(card.reflection, {
+    eligible: 1,
+    failed: 1,
+    unresolvedFailures: 0,
+    completed: 1,
+    repairs: 1,
+    proposals: 1,
+  });
+}

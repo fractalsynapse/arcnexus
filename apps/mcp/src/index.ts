@@ -26,6 +26,12 @@ const tools: Record<string, { resource: string; operation: string; description: 
     description:
       'Read grouped project findings, their latest decisions, verified landings and observed effects.',
   },
+  read_architect_scorecard: {
+    resource: 'project-history',
+    operation: 'scorecard',
+    description:
+      'Read the retained Architecture Update scorecard including all attempts, verified delivery and Reflection.',
+  },
   compare_project_assessment: {
     resource: 'project-history',
     operation: 'comparable-assessment',
