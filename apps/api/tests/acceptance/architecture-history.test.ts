@@ -191,3 +191,81 @@ const comparisonActor = {
   model: 'gpt-6.2-sol',
   reasoning: 'medium',
 };
+
+test(
+  'an unchanged capture needs no source reads to suppress classified findings',
+  { skip: !hostedDatabase },
+  async (t) => {
+    const { get, repository } = await historyGateway(t);
+    const path = 'recorded.ts';
+    await improvementWriter(repository)(1, {
+      architectureOptimization: implementationFinding(path),
+    });
+    const retained = await findingsReader(get)();
+    const source = {
+      revision: commit,
+      paths: [path],
+      read: () => assert.fail('unchanged source reread'),
+    };
+    assert.deepEqual(capturedFindings(retained, source, 'guide').findings, []);
+    const deleted = { ...source, revision: 'changed', paths: [] };
+    assert.deepEqual(
+      capturedFindings(retained, deleted, 'guide').findings[0]?.implementation?.changedPaths,
+      [path],
+    );
+  },
+);
+
+test(
+  'a later explicit guide decision supersedes the historical implementation classification',
+  { skip: !hostedDatabase },
+  async (t) => {
+    const { get, repository } = await historyGateway(t);
+    const record = improvementWriter(repository);
+    const prior = implementationFinding('recorded.ts');
+    await record(1, { architectureOptimization: prior });
+    const reason = 'An existing operation now makes a guide correction possible';
+    const reopened = { key: 'missing-check', components: ['execution'], decision: 'open', reason };
+    await record(2, { architectureOptimization: { ...prior, findings: [reopened] } });
+    const read = findingsReader(get);
+    const active = (await read('?attention=guide')).findings;
+    assert.equal(active.length, 1);
+    assert.equal(active[0].latestDecision.finding.reason, reason);
+    assert.equal(active[0].summary, reason);
+    assert.deepEqual((await read('?attention=implementation')).findings, []);
+  },
+);
+
+test(
+  'one activity survey distinguishes assessment from Reflection and its corrections',
+  { skip: !hostedDatabase },
+  async (t) => {
+    const { get, client, repository } = await historyGateway(t);
+    await recordSurveyEvidence(repository);
+    const record = (id: number, detail: object) =>
+      append(repository, 'survey-execution', id, 'activity', detail, 101, 0);
+    await record(108, {
+      nativeStarted: { component: 'reviewer', activity: 'reflection', activation: 'reflection-a' },
+    });
+    await record(109, { nativeFinished: { activation: 'reflection-a', durationMs: 12 } });
+    await record(110, { reflectionRepair: { activation: 'assessment-a', rejected: [{}] } });
+    const args = { component: 'reviewer', groupBy: 'activity' };
+    const response = await get('/survey?component=reviewer&groupBy=activity');
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    const rows = result.components.map(
+      (r: { activity: string | null; nativeElapsedMs: number | null; repairs: number }) => [
+        r.activity,
+        r.nativeElapsedMs,
+        r.repairs,
+      ],
+    );
+    assert.deepEqual(rows, [
+      ['assessment', 55, 1],
+      [null, null, 0],
+      ['reflection', 12, 1],
+    ]);
+    const mcp = await client.callTool({ name: 'survey_project_activity', arguments: args });
+    assert.deepEqual(mcp.structuredContent, result);
+  },
+);

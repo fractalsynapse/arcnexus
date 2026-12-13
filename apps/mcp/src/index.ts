@@ -36,7 +36,7 @@ const tools: Record<string, { resource: string; operation: string; description: 
     resource: 'project-history',
     operation: 'survey',
     description:
-      'Survey attributable handoffs, repairs, verification, provider use and no-change assessments by component.',
+      'Survey attributable handoffs, repairs, verification, provider use and no-change assessments by component or activity.',
   },
   read_project_observation: {
     resource: 'project-history',

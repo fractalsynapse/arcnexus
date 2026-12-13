@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Break project surveys down by activity, include Reflection corrections and surface reopened guide findings without rereading an unchanged capture (#842).
+
 - Route exact architecture guides to independent review, reserve engineering assignments for Director, support checked guide replacements and search retained large transcripts (#842).
 
 - Keep comparative Reflection proposals across corrections and worker loss. Architect can correct a retained report and compare earlier revisions (#842).

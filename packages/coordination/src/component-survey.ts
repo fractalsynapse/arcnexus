@@ -20,6 +20,7 @@ const evidence = z.strictObject({
 
 export const surveyedComponent = z.strictObject({
   component: name.nullable(),
+  activity: name.nullable().optional(),
   activations: count,
   failedActivations: count,
   nativeElapsedMs: z.number().nonnegative().nullable(),
@@ -66,6 +67,7 @@ type Observation = {
   researchResponseRepair?: unknown;
   directorResponseRepair?: unknown;
   plannerResponseRepair?: unknown;
+  reflectionRepair?: unknown;
 };
 
 /** Derive project survey signals from explicit scopes and observed activation identities. */
@@ -77,14 +79,14 @@ export function summarizeComponents(events: readonly JournalEvent[], selection: 
 
 /** Resolve event attribution and accumulate signals within a selected project history window. */
 class Survey {
-  private readonly entries = new Map<string | null, ComponentMeasurements>();
+  private readonly entries = new Map<string, ComponentMeasurements>();
   private readonly callers = new Map<number, Actor>();
   private readonly active = new Map<string, ComponentMeasurements | undefined>();
 
   /** Bind the requested actor and journal selection. */
   constructor(private readonly selection: Selection) {}
 
-  /** Return one measurement row per component with observations. */
+  /** Return one row per observed component or component and activity. */
   view() {
     return [...this.entries.values()].map((entry) => entry.snapshot());
   }
@@ -150,10 +152,11 @@ class Survey {
   private entry(component?: string, activity?: string) {
     if (this.selection.component && this.selection.component !== component) return;
     if (this.selection.activity && this.selection.activity !== activity) return;
-    const key = component ?? null;
+    const group = this.selection.groupBy === 'activity' ? (activity ?? null) : undefined;
+    const key = JSON.stringify([component, group]);
     const existing = this.entries.get(key);
     if (existing) return existing;
-    const entry = new ComponentMeasurements(key);
+    const entry = new ComponentMeasurements(component ?? null, group);
     this.entries.set(key, entry);
     return entry;
   }
@@ -167,7 +170,8 @@ function responseRepair(record: Observation) {
     record.reviewerCitationRepair ||
     record.researchResponseRepair ||
     record.directorResponseRepair ||
-    record.plannerResponseRepair
+    record.plannerResponseRepair ||
+    record.reflectionRepair
   );
 }
 
@@ -189,7 +193,10 @@ class ComponentMeasurements {
   private repairs = 0;
 
   /** Name the attributable component, if the observation recorded one. */
-  constructor(private readonly component: string | null) {}
+  constructor(
+    private readonly component: string | null,
+    private readonly activity?: string | null,
+  ) {}
 
   /** Use canonical provider accounting and cite the latest measured activation. */
   activation(frame: JournalEvent) {
@@ -251,6 +258,7 @@ class ComponentMeasurements {
     ) => profiles.reduce((total, profile) => total + profile[key], 0);
     return {
       component: this.component,
+      ...(this.activity !== undefined && { activity: this.activity }),
       activations: sum('activations'),
       failedActivations: sum('failedActivations'),
       nativeElapsedMs: sum('finishedActivations') ? sum('durationMs') : null,

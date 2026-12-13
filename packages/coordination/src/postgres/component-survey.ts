@@ -16,7 +16,7 @@ const events = `
     AND (
       event ?| ARRAY['nativeStarted','nativeFinished','check','projectRequest','architectureAssessment',
                      'architectureResponseRepair','reviewerResponseRepair','reviewerCitationRepair',
-                     'researchResponseRepair','directorResponseRepair','plannerResponseRepair']
+                     'researchResponseRepair','directorResponseRepair','plannerResponseRepair','reflectionRepair']
       OR event#>>'{nativeEvent,event,type}'='turn.completed'
       OR event#>>'{activation,outcome,kind}'='repair'
     )

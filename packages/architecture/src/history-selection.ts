@@ -11,6 +11,7 @@ const findingsSelection = z.strictObject({
 });
 
 const surveySelection = z.strictObject({
+  groupBy: z.enum(['component', 'activity']).optional(),
   component: name.optional(),
   activity: name.optional(),
   execution: name.optional(),

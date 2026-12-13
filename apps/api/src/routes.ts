@@ -1,3 +1,4 @@
+import { historySelections } from '../../../packages/architecture/src/index.js';
 import {
   architectureFamily,
   standardDocumentsResource,
@@ -35,54 +36,19 @@ const executionReads = [
 
 export const routes: readonly Route[] = [
   { path: '/history', resource: 'project-history', operation: 'catalog', query: [] },
-  {
-    path: '/history/findings',
+  ...(['findings', 'survey', 'comparable-assessment', 'search'] as const).map((operation) => ({
+    path: '/history/' + operation,
     resource: 'project-history',
-    operation: 'findings',
-    query: ['key', 'component', 'status', 'attention'],
-  },
-  {
-    path: '/history/survey',
+    operation,
+    query: Object.keys(historySelections[operation].shape),
+  })),
+  ...(['observation', 'artifact'] as const).map((operation) => ({
+    path: '/history/' + operation + 's/{sequence}',
     resource: 'project-history',
-    operation: 'survey',
-    query: ['component', 'activity', 'execution', 'after', 'through'],
-  },
-  {
-    path: '/history/comparable-assessment',
-    resource: 'project-history',
-    operation: 'comparable-assessment',
-    query: [
-      'component',
-      'activity',
-      'execution',
-      'revision',
-      'profile',
-      'model',
-      'reasoning',
-      'before',
-      'comparison',
-    ],
-  },
-  {
-    path: '/history/search',
-    resource: 'project-history',
-    operation: 'search',
-    query: ['kind', 'query', 'execution', 'after', 'through'],
-  },
-  {
-    path: '/history/observations/{sequence}',
-    resource: 'project-history',
-    operation: 'observation',
+    operation,
     parameter: 'sequence',
-    query: ['execution'],
-  },
-  {
-    path: '/history/artifacts/{sequence}',
-    resource: 'project-history',
-    operation: 'artifact',
-    parameter: 'sequence',
-    query: ['execution', 'offset', 'length', 'encoding'],
-  },
+    query: Object.keys(historySelections[operation].shape).filter((key) => key !== 'sequence'),
+  })),
   { path: '/settings', resource: 'project-settings', operation: 'read', query: [] },
   {
     method: 'PATCH',

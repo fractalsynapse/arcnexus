@@ -53,7 +53,7 @@ export const projectFindingsResult = z.strictObject({ findings: z.array(summary)
 /** Apply changes visible in the steward's captured Git tree to its findings view. */
 export function capturedFindings(
   value: unknown,
-  source: { paths: readonly string[]; read(path: string): string },
+  source: { revision?: string; paths: readonly string[]; read(path: string): string },
   attention: z.output<typeof findingsSelection>['attention'],
 ) {
   const { findings } = projectFindingsResult.parse(value);
@@ -61,6 +61,7 @@ export function capturedFindings(
   const paths = new Set(source.paths);
   for (const finding of findings) {
     if (finding.attention !== 'implementation' || !finding.implementation) continue;
+    if (source.revision === finding.implementation.revision) continue;
     const changedPaths = Object.entries(finding.implementation.inputs).flatMap(([path, prior]) => {
       if (!digests.has(path))
         digests.set(path, paths.has(path) ? textDigest(source.read(path)) : null);
@@ -333,6 +334,8 @@ function recordDecision(
       inputs: implementationInputs?.[decision.key] ?? {},
     });
   if (decision.decision === 'open') {
+    finding.implementation = undefined;
+    finding.summary = decision.reason;
     finding.status = 'open';
     finding.effect = undefined;
   }
