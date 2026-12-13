@@ -303,6 +303,7 @@ function strings(value: unknown, path: string) {
   return value.map((entry, index) => meaningful(entry, `${path}[${index}]`));
 }
 
+const replacement = z.strictObject({ before: z.string().min(1), after: z.string() });
 const guideTransform = z.strictObject({
-  replace: z.strictObject({ before: z.string().min(1), after: z.string() }),
+  replace: z.union([replacement, z.array(replacement).nonempty()]),
 });

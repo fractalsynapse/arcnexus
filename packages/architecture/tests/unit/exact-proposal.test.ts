@@ -210,3 +210,51 @@ test('anchored architecture edits produce the same approved bytes as a full repl
   );
   assert.throws(() => propose({ ...edit, content: 'also' }), /content/);
 });
+
+function integratedProposal() {
+  const { capture, request } = new ProposalFixture();
+  const path = request.changes[0]!.path;
+  const extra = 'docs/interface/guide.md';
+  const input = {
+    ...capture,
+    source: { ...capture.source, paths: [...capture.source.paths, extra] },
+  };
+  const expected = textDigest(original);
+  const other = {
+    path: extra,
+    expected,
+    transform: { replace: { before: '# Contract\n', after: '' } },
+  };
+  const propose = (replace: unknown) =>
+    prepareArchitectureProposal(input, {
+      ...request,
+      changes: [{ path, expected, transform: { replace } }, other],
+    });
+  const full = prepareArchitectureProposal(input, {
+    ...request,
+    changes: [
+      { path, content: '# Contract\nAdditional intent\n\n| FIX-1 | Revised outcome |\n' },
+      { path: extra, content: '\n| FIX-1 | Existing outcome |\n' },
+    ],
+  });
+  return { propose, full };
+}
+
+test('Architect batches independent anchors across files against the original captured bytes', () => {
+  const { propose, full } = integratedProposal();
+  const replacements = [
+    { before: 'Existing outcome', after: 'Revised outcome' },
+    { before: '# Contract', after: '# Contract\nAdditional intent' },
+  ];
+  assert.deepEqual(propose(replacements), full);
+  assert.deepEqual(propose([...replacements].reverse()), full);
+  assert.throws(
+    () => propose([...replacements, { before: 'outcome', after: 'result' }]),
+    /overlap/i,
+  );
+  assert.throws(
+    () => propose([...replacements, { before: 'Additional intent', after: 'result' }]),
+    /match once/i,
+  );
+  assert.throws(() => propose([]));
+});

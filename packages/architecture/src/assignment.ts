@@ -79,7 +79,7 @@ function responseShape() {
         {
           path: 'guide path',
           expected: 'SHA-256',
-          transform: { replace: { before: 'unique anchor', after: 'replacement' } },
+          transform: { replace: [{ before: 'unique anchor', after: 'replacement' }] },
         },
       ],
     },
