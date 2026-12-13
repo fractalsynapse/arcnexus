@@ -284,6 +284,8 @@ test('DI-1: the native Director receives the assignment shape and the Host adds 
   const supplied = fixture.inputs[0]?.data.assignment as {
     plan: { plan: { milestones: object[] } };
   };
+  assert.equal('revision' in supplied, false);
+  assert.equal('question' in supplied, false);
   const fields = Object.keys(supplied.plan.plan.milestones[0]!).sort();
   assert.deepEqual(fields, ['criteria', 'dependsOn', 'id', 'intent', 'owner']);
 });

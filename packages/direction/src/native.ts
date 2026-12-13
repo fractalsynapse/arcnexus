@@ -28,12 +28,6 @@ import {
   DirectorResponseError,
 } from './response.js';
 
-const responseInstructions = {
-  response: 'Return one JSON object only. No code fences.',
-  question:
-    'When a genuine decision needs human authority, use the mapped ask-question tool and end this activation.',
-};
-
 const milestoneIdentity = {
   id: 'stable id',
   owner: 'component id',
@@ -54,16 +48,10 @@ const plannedAssignment = {
 const historicalSteps = [
   {
     activity: 'documentation, testing, implementation, review, release (in order)',
+    inapplicable: 'optional reason for inactive step',
     checklist: [{ id: 'stable id', criteria: ['criterion id'], expected: 'observable result' }],
   },
 ];
-
-const historicalInstructions = {
-  inapplicable:
-    'For each required Step, use an empty checklist and put its reason in inapplicable as a plain string only when inactive.',
-  delivery:
-    'Put hosted CI, required PR review, and the observed staging merge in the Release checklist as future host observations. Reference engineering IDs there. Keep delivery observations and the independent verdict out of milestone criteria and steward work.',
-};
 
 interface DirectorOptions {
   plan?: Plan;
@@ -142,8 +130,7 @@ function historicalPendingAssignments(plan: Plan | undefined, completed: number 
     return {
       historicalAssignments: {
         ids,
-        instructions:
-          'Reference each pending historical milestone by id and include its remaining recorded Steps. Preserve its existing scope and cursor. All distinct new assignments use intent and dependsOn with the complete host sequence.',
+        steps: historicalSteps,
       },
     };
 }
@@ -217,8 +204,6 @@ function standingAssignment(
       recentChanges: standing.recentChanges,
       verifiedRun: standing.run,
       requiresRun: standing.requiresRun,
-      instructions:
-        'Assess all measures on this staging revision using local MCP. Look for uncovered requirements, stale tests, and regressions from other goals. Distinguish test source from a verified execution result. If current evidence cannot establish a measure, plan the applicable checks through existing steward activities. Return satisfied only with a rationale and evidence for each measure. Quote exact excerpts from tracked files that actually establish the outcome. For observed runs, cite the matching verified run by id and explain which check or independently reviewed criterion supports a specific measure. If requiresRun is true, a valid verified run citation is required. A passing repository suite does not prove an unexercised live behavior. Ask a human question when a genuine decision is needed.',
     },
     satisfied: {
       kind: 'satisfied',
@@ -253,8 +238,6 @@ function directorMilestones(assigned: boolean, revised: boolean) {
 /** Build shared Director fields without adding standing-goal context. */
 function directorAssignmentBase(assigned: boolean, feedback?: Feedback, request?: RevisionRequest) {
   return {
-    ...responseInstructions,
-    ...(!assigned && historicalInstructions),
     plan: {
       kind: 'plan',
       plan: {
@@ -268,7 +251,6 @@ function directorAssignmentBase(assigned: boolean, feedback?: Feedback, request?
         milestones: directorMilestones(assigned, Boolean(request)),
       },
     },
-    revision: revisionInstructions(assigned, feedback, Boolean(request)),
     feedback,
     revisionContext: request && {
       acceptedPlan: request.acceptedPlan,
@@ -277,37 +259,6 @@ function directorAssignmentBase(assigned: boolean, feedback?: Feedback, request?
       finding: request.finding,
     },
   };
-}
-
-/** Tell the Director which portions of the sequence the current feedback can change. */
-function revisionInstructions(assigned: boolean, feedback?: Feedback, bounded = false): string {
-  if (feedback?.kind === 'plan-repair') {
-    const boundary = bounded
-      ? 'Correct only the pending Director response.'
-      : 'Correct the complete initial plan response.';
-    const evidence = bounded ? 'the immutable retained-evidence index' : 'Evidence';
-    return `${boundary} Use the exact diagnostic in feedback.diagnostic. Find the rejected reply in ${evidence}. Use feedback.original for the original finding when present. ${revisionInstructions(assigned, feedback.original, bounded)}`;
-  }
-  const assignment = assigned
-    ? 'State the assignment intent, accountable owner, stable criteria and earlier dependencies. The host attaches the complete captured activity sequence. Never supply activity selections or dispositions.'
-    : 'Return a complete plan. For each milestone, include all five Steps and mark inactive Steps inapplicable with a reason.';
-  if (!feedback)
-    return `Plan the smallest sufficient changes for the goal. Bind each measure to a runnable check and the owner of the changed public boundary. Schedule necessary runtime fixtures, migration registration, and other named suppliers before dependent work. Reuse accepted evidence where it matches. Keep the scope, owner and acceptance explicit. ${assignment}`;
-  const preserve = bounded
-    ? assigned
-      ? `Return all pending assignments and omit completed assignments and Focus. Existing assignments allow id, revised intent and dependencies. Preserve accepted dependencies. Supply owner and criteria only for distinct new assignments. ${assignment}`
-      : 'Return the complete pending milestone sequence, omitting completed milestones and Steps. The host retains the accepted plan and completed outcomes. For each existing milestone, return only id and Steps after its committed position; omit owner and criteria because the host restores their immutable accepted values. For each new milestone, include owner, criteria and all five Steps. Activate only activities with distinct work or evidence required by the finding; mark other Steps inapplicable with a reason.'
-    : assignment;
-  if (feedback.kind === 'supplier') {
-    if (feedback.failedCheck)
-      return `${preserve} Add a fresh correction milestone owned by feedback.owner before feedback.requester. ${assigned ? 'Use the retained exit and log to state the required correction.' : 'Activate feedback.failedCheck.activity so the steward can diagnose the retained exit and log and correct the work.'} Reference the original engineering criteria. The host reruns the original check before the paused activity resumes.`;
-    return `${preserve} Put runnable work for feedback.owner before feedback.requester so that work can finish before the paused activity resumes. Move the existing supplier if feedback.milestone links its qualifying accepted criterion, or reuse it if complete. Give distinct correction work its own milestone, even when the requester and supplier have the same owner.`;
-  }
-  if (feedback.kind === 'rejection')
-    return `${preserve} Append correction milestones with the original owner, criterion ID and description.`;
-  if (feedback.kind === 'escalation')
-    return `${preserve} Review the missing information or invalidated assumption, affected criteria and retained evidence. Resolve it from captured authority when possible. Use the mapped ask-question tool if the decision needs human authority.`;
-  return `${preserve} Resume the pending work using the recorded answer.`;
 }
 
 /** Observe the task's hosted issue before creating or reusing its tracking identity. */
@@ -415,10 +366,6 @@ function actorAssignment(
   return {
     ...directorAssignment(assigned, feedback, standing, revision),
     architecture: architectureDirective(task),
-    inbox: task.inbox && {
-      ...task.inbox,
-      instructions:
-        'Answer this question completely through read-only steward review. Include the requested owner and require a complete answer. No source changes are authorized for an inbox contribution.',
-    },
+    inbox: task.inbox,
   };
 }

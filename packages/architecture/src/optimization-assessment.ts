@@ -26,7 +26,7 @@ export async function checkedOptimization(
   const parsed = schema.safeParse(value);
   if (!parsed.success)
     throw new ArchitectureResponseError('Invalid optimization assessment: ' + parsed.error.message);
-  validateOptimizationScope(task, parsed.data);
+  await validateOptimizationScope(task, parsed.data);
   const paths = proposal?.files.map(({ path }) => path) ?? [];
   const implementationInputs = await validateFindings(task, parsed.data.findings, paths);
   return {
@@ -81,7 +81,20 @@ function implementationSource(
   }
 }
 
-function validateOptimizationScope(task: HostTask, { coverage, findings }: ImprovementAssessment) {
+async function validateOptimizationScope(
+  task: HostTask,
+  { coverage, findings }: ImprovementAssessment,
+) {
+  for (const [index, entry] of coverage.entries()) {
+    try {
+      for (const source of entry.source ?? []) revisionCitation(source, task.capture.source);
+      for (const ref of entry.observations ?? [])
+        if (!(await hasObservation(task, ref)))
+          throw new Error('Observation unavailable: ' + ref.execution + '/' + ref.sequence);
+    } catch (error) {
+      throw new ArchitectureResponseError('coverage[' + index + ']: ' + (error as Error).message);
+    }
+  }
   const components = [
     ...coverage.map(({ component }) => component),
     ...findings.flatMap(({ components }) => components),

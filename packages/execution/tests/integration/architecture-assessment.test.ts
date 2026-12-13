@@ -118,9 +118,8 @@ test('Architect retains broad coverage and exact follow-up evidence on a no-chan
   const fixture = new AssessmentFixture(t);
   const { parent } = fixture;
   const findings = recordedComparison(parent);
-  const coverage = [
-    { component: 'architecture', assessment: 'Checked retained fixture verification' },
-  ];
+  const citation = fixture.noChange().evidence;
+  const coverage = [{ component: 'architecture', assessment: 'Checked', source: citation }];
   const calls = assessOptimization(t, fixture, findings, coverage);
   assert.equal((await fixture.assess()).kind, 'no-change');
   assert.equal(calls.mock.callCount(), 2);
@@ -468,4 +467,34 @@ test('Architect exposes no assignment template and rejects attempted Director wo
   assert.equal((await fixture.assess()).kind, 'no-change');
   assert.equal(calls, 2);
   fixture.parent.cleanup();
+});
+
+test('a missing operation requires an actual gap and reaches approval without assignments', async (t) => {
+  const fixture = new AssessmentFixture(t);
+  const { parent } = fixture;
+  Object.assign(parent.capture, { operations: { existing: { id: 'existing' } } });
+  const missingOperation = {
+    id: 'upgrade-probe',
+    need: 'Verify receipt continuity for the next activity revision',
+    acceptance: 'Read the same receipt after upgrade',
+  };
+  let calls = 0;
+  t.mock.method(parent, 'activate', async (...[, , input]: Parameters<HostTask['activate']>) => {
+    const data = input.assignment as { responseRepair?: string };
+    if (calls++) assert.match(data.responseRepair!, /already declared: existing/);
+    return {
+      kind: 'proposal',
+      purpose: 'Observe upgrade continuity',
+      consequences: ['Make continuity measurable'],
+      changes: [],
+      missingOperation: calls === 1 ? { ...missingOperation, id: 'existing' } : missingOperation,
+    };
+  });
+  parent.ask = async () => 'approve';
+  const result = await fixture.assess();
+  assert(result.kind === 'approved');
+  assert.equal(calls, 2);
+  assert.deepEqual(result.proposal.implementation, [JSON.stringify(missingOperation)]);
+  assert.equal(result.proposal.assignments, undefined);
+  parent.cleanup();
 });

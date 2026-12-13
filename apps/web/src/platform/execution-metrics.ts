@@ -65,8 +65,10 @@ function OptimizationReadouts({ value }: { value: OptimizationMetrics }) {
     h(Readouts, {
       values: [
         ['Components assessed', `${value.componentsAssessed} of ${value.projectComponents}`],
+        ['Components with citations', value.componentsCited],
         ['Independent findings', value.independentFindings],
         ['Findings addressed', value.addressedFindings],
+        ['Findings with landed changes', value.landedFindings ?? 'No verified landing'],
         ['Guide files proposed', value.proposedGuideFiles],
         ['Guide files landed', value.landedGuideFiles ?? 'No verified landing'],
         ['Effects compared', value.comparisons.length],

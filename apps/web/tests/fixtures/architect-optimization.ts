@@ -4,6 +4,8 @@ import type { OptimizationMetrics } from '../../../../packages/coordination/src/
 const optimization: OptimizationMetrics = {
   mode: 'general',
   componentsAssessed: 3,
+  componentsCited: 0,
+  landedFindings: null,
   projectComponents: 5,
   independentFindings: 2,
   addressedFindings: 0,

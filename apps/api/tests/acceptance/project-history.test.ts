@@ -125,13 +125,15 @@ async function verifyImprovementMetrics(readArchitectMetrics: Read) {
   assert.deepEqual(
     [
       optimization.componentsAssessed,
+      optimization.componentsCited,
+      optimization.landedFindings,
       optimization.projectComponents,
       optimization.independentFindings,
       optimization.addressedFindings,
       optimization.proposedGuideFiles,
       optimization.landedGuideFiles,
     ],
-    [1, 3, 1, 1, 1, 1],
+    [1, 0, 1, 3, 1, 1, 1, 1],
   );
   assert.equal(usage.input_tokens.reported, null);
 }

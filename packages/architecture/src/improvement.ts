@@ -36,10 +36,11 @@ const decision = z.strictObject({
   relatedKeys: z.array(findingKey).optional(),
   reason: text,
 });
+const sources = z.array(z.strictObject({ path: text, quote: text })).nonempty();
 export const implementationDecision = decision.extend({
   decision: z.literal('implementation'),
   owner: text,
-  source: z.array(z.strictObject({ path: text, quote: text })).nonempty(),
+  source: sources,
   watchPaths: z.array(text).nonempty(),
   revisit: followUp,
 });
@@ -51,7 +52,14 @@ export const findingDecision = z.discriminatedUnion('decision', [
 ]);
 
 export const improvementAssessment = z.strictObject({
-  coverage: z.array(z.strictObject({ component: text, assessment: text })),
+  coverage: z.array(
+    z.strictObject({
+      component: text,
+      assessment: text,
+      source: sources.optional(),
+      observations: z.array(findingReference).nonempty().optional(),
+    }),
+  ),
   findings: z.array(findingDecision),
 });
 export const requiredImprovementAssessment = improvementAssessment.extend({
