@@ -25,6 +25,7 @@ import {
   runtimeAdoptionMigration,
   nativeMergeReceiptMigration,
   adoptPlanRuntime,
+  adoptArchitectRuntime,
   workflowContinuationMigration,
   workflowAnswersMigration,
   documentationDiscoveryMigration,
@@ -77,6 +78,7 @@ declare module 'cordis' {
       cutover(storage: string, remote: string): ReturnType<typeof cutoverSqliteJournal>;
       importEvidence(storage: string, remote: string): ReturnType<typeof importHostedArtifacts>;
       rehearseImport(storage: string, remote: string): ReturnType<typeof importSqliteJournal>;
+      adoptArchitectRuntime: Context['databaseSetup']['adoptPlanRuntime'];
       adoptPlanRuntime(
         remote: string,
         staging: string,
@@ -97,6 +99,8 @@ export function databaseSetupPlugin(database: Client) {
         importEvidence: (storage, remote) => importHostedArtifacts(database, storage, remote),
         rehearseImport: (storage: string, remote: string) =>
           importSqliteJournal(database, storage, remote),
+        adoptArchitectRuntime: (remote, staging, approved) =>
+          adoptArchitectRuntime(database, remote, staging, approved),
         adoptPlanRuntime: (remote, staging, approved) =>
           adoptPlanRuntime(database, remote, staging, approved),
       });

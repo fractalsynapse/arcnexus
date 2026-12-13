@@ -230,7 +230,6 @@ async function collect(task: HostTask, agent: Agent, input: Input, signal: Abort
   const context = await reflectionContext(task, input);
   let { repair, pending } = pendingReflection(task, origin.activation);
   const accepted = new Map(repair?.accepted.map((proposal) => [proposal.key, proposal]));
-  const validate = proposalValidator(task, input, context.assignment.optimizationComparison);
   const seen = new Set<string>();
   while (true) {
     const assignment = { ...context.assignment, responseRepair: repair };
@@ -239,6 +238,7 @@ async function collect(task: HostTask, agent: Agent, input: Input, signal: Abort
       : await task.activate(agent, selection, { ...context, assignment }, signal);
     if (!pending) task.note({ reflectionResponse: { activation: origin.activation, reply } });
     pending = undefined;
+    const validate = proposalValidator(task, input, context.assignment.optimizationComparison);
     const result = await validateReply(reply, accepted, validate);
     if ('summary' in result) return recordReflection(task, origin, result);
     const { rejected } = result;

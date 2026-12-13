@@ -97,8 +97,10 @@ export function retainedLandedAdoption(task: HostTask, id: string) {
   return landing ? failedLandingAdoption(task, landing, revision)?.id === id : false;
 }
 
-/** Authorize historical issue text using this child's exact, already verified Git effect. */
-export function verifiedStagingProgress(task: HostTask, baseline: string) {
+type VerifiedPolicy = { parent: string; tree: string };
+
+/** Match historical reads using this child's exact, already verified Git effect. */
+export function verifiedStagingProgress(task: HostTask, baseline: string, policy?: VerifiedPolicy) {
   const { root, remote, revision } = task.config.capture.source;
   const history = task.observations<LandingObservation>();
   const publication = history.map(landedMergePublication).findLast(Boolean);
@@ -106,7 +108,8 @@ export function verifiedStagingProgress(task: HostTask, baseline: string) {
     !publication ||
     publication.remote !== remote ||
     publication.target !== task.config.base ||
-    publication.expectedTarget !== baseline
+    publication.expectedTarget !== baseline ||
+    (policy && (policy.parent !== baseline || policy.tree !== publication.tree))
   )
     return false;
   const { landing, target, tree } = publication;

@@ -1,6 +1,7 @@
 import { landedOperations, type Capture } from '../../architecture/src/index.js';
 import type { HostTask } from './index.js';
 import { git, gitChangedPaths, gitSource } from './git.js';
+import { approvedGuide } from './architecture-edits.js';
 import { guideKind } from './record-changes.js';
 
 /** Preserve validated activity adoption for ordinary engineering work. */
@@ -26,7 +27,7 @@ export function guideChecks(task: HostTask, authority: Capture, tree: string) {
   const paths = gitChangedPaths(root, revision, tree);
   if (!paths.length) return;
   if (guide) {
-    if (!approvedPaths(task, root, tree, paths)) return;
+    if (!approvedPaths(task, authority, tree, paths)) return;
   } else if (
     !paths.every(
       (path) =>
@@ -45,8 +46,13 @@ function guideContent(root: string, tree: string, path: string) {
   return entry.startsWith('100644 blob ') ? gitSource(root, tree, path) : undefined;
 }
 
-function approvedPaths(task: HostTask, root: string, tree: string, paths: readonly string[]) {
-  const proposal = task.guide?.proposal;
+function approvedPaths(task: HostTask, authority: Capture, tree: string, paths: readonly string[]) {
+  const { root, revision } = authority.source;
+  const record =
+    revision === task.config.capture.source.revision
+      ? task.guide
+      : approvedGuide(task, { parent: revision, tree });
+  const proposal = record?.proposal;
   if (
     !proposal ||
     proposal.id !== task.config.guide ||

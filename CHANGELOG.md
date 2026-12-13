@@ -4,6 +4,10 @@
 
 ### Workflow reliability
 
+- Check guide obligations before investigating queued findings in unguided Architect assessments (#842).
+
+- Accept Reflection citations from the current turn and recover stopped Architect receipts on an approved Host after a verified landing (#842).
+
 - Preserve separate Architect decisions when linked findings have different delivery outcomes (#842).
 
 - Keep earlier Architect evidence and Run strategy receipts readable without enabling obsolete command inputs for submission or retry (#842).

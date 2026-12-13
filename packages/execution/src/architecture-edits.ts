@@ -20,8 +20,10 @@ import {
   readArchitectureDecision,
 } from '../../architecture/src/review.js';
 
+type HistoricalRead = 'issue-progress' | { parent: string; tree: string };
+
 /** Read the Architect guide bound to the actual admitted parent and delivery checkpoint. */
-export function approvedGuide(task: HostTask, usage?: 'issue-progress') {
+export function approvedGuide(task: HostTask, usage?: HistoricalRead) {
   const id = task.parent
     ?.observations<{ architectureDelivery?: string }>()
     .findLast(({ architectureDelivery }) => architectureDelivery)?.architectureDelivery;
@@ -29,7 +31,7 @@ export function approvedGuide(task: HostTask, usage?: 'issue-progress') {
 }
 
 /** Recover a host-owned approval from the actual ancestor, never from candidate-supplied permission data. */
-export function approvedArchitecture(task: HostTask, id: string, usage?: 'issue-progress') {
+export function approvedArchitecture(task: HostTask, id: string, usage?: HistoricalRead) {
   const contribution = task
     .observations<{ architectureProposal?: ArchitectureRecord }>()
     .findLast(
@@ -56,18 +58,15 @@ export function approvedArchitecture(task: HostTask, id: string, usage?: 'issue-
   return { ...record, receipt: receipt.evidence };
 }
 
-/** Historical issue text reuses the approval without changing engineering authority. */
-function approvedBaseline(
-  task: HostTask,
-  proposal: ArchitectureProposal,
-  usage?: 'issue-progress',
-) {
+/** Historical reads reuse the approval without changing engineering authority. */
+function approvedBaseline(task: HostTask, proposal: ArchitectureProposal, usage?: HistoricalRead) {
   const { id, baseline } = proposal;
   return (
     baseline === task.parent?.config.capture.source.revision &&
     (baseline === task.config.capture.source.revision ||
       retainedLandedAdoption(task, id) ||
-      (usage === 'issue-progress' && verifiedStagingProgress(task, baseline)))
+      (usage !== undefined &&
+        verifiedStagingProgress(task, baseline, usage === 'issue-progress' ? undefined : usage)))
   );
 }
 

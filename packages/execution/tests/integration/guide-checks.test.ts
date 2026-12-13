@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { stagingOperations, landedOperations } from '../../../architecture/src/index.js';
+import {
+  Architecture,
+  stagingOperations,
+  landedOperations,
+} from '../../../architecture/src/index.js';
 import * as execution from '../../src/index.js';
 import { git } from '../../src/git.js';
 import { CheckCacheFixture, fixtureOperation } from '../fixtures/check-cache.js';
@@ -45,14 +49,7 @@ test('ARC-30 selects the captured guide policy only for the admitted Planner tre
 });
 
 test('ARC-30 uses only the exact approved Architect batch, never a prerequisite', async (t) => {
-  const fixture = new AdoptionFixture(t);
-  const { task, parent, proposal } = fixture;
-  await fixture.approve();
-  parent.note({ architectureDelivery: proposal.id });
-  task.config.guide = proposal.id;
-  configureChecks(task);
-  let digest = '';
-  for (const file of proposal.files) digest = tree(task, file.path, file.content!);
+  const { task, proposal, digest } = await approvedBatch(t);
   assert.deepEqual(execution.candidateChecks(task, digest), ['fixture-check']);
   const bad = tree(task, proposal.files[0]!.path, 'different');
   assert.deepEqual(execution.candidateChecks(task, bad), ['full']);
@@ -134,4 +131,46 @@ function guideCommit(root: string, revision: string, digest: string) {
     '-m',
     'Guide',
   );
+}
+
+test('staging recovery reads the verified guide policy without granting a new edit', async (t) => {
+  const { task, digest } = await approvedBatch(t);
+  const original = task.config.capture;
+  const { root, revision, remote } = original.source;
+  const landing = guideCommit(root, revision, digest);
+  task.config.capture = { ...original, source: { ...original.source, revision: landing } };
+  t.mock.method(Architecture.prototype, 'capture', () => original);
+  const target = task.config.base;
+  task.note({
+    gitPublication: {
+      remote,
+      target,
+      expectedTarget: revision,
+      reviewedSource: landing,
+      landing,
+      tree: digest,
+    },
+  });
+  task.note({ gitLandingConfirmed: landing });
+  const signal = new AbortController().signal;
+  const stage = (tree = digest) => execution.stagingAuthority(task, revision, signal, tree);
+  await assert.rejects(stage(), /renewed approval/);
+  task.note({
+    protectedStagingVerified: { commit: landing, parent: revision, target, tree: digest },
+  });
+  assert.deepEqual(stagingOperations(await stage()), ['fixture-check']);
+  await assert.rejects(stage(tree(task, 'other.txt')), /renewed approval/);
+  assert.throws(() => task.guide, /renewed approval/);
+});
+
+async function approvedBatch(t: TestContext) {
+  const fixture = new AdoptionFixture(t);
+  const { task, parent, proposal } = fixture;
+  await fixture.approve();
+  parent.note({ architectureDelivery: proposal.id });
+  task.config.guide = proposal.id;
+  configureChecks(task);
+  let digest = '';
+  for (const file of proposal.files) digest = tree(task, file.path, file.content!);
+  return { task, proposal, digest };
 }

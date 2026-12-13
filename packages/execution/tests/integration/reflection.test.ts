@@ -301,3 +301,18 @@ test('Reflection retains a valid proposal when only the response summary needs c
     [proposal.key],
   );
 });
+
+test('Reflection can cite a history lookup recorded during its own turn', async (t) => {
+  const { parent, prior } = comparisonFixture(t);
+  const call = t.mock.method(parent, 'activate', async () => {
+    assert.equal(call.mock.callCount(), 0);
+    parent.note({ operation: { name: 'read-execution-history', phase: 'completed' } });
+    const lookup = parent.journal.timeline().at(-1)!.sequence;
+    return { summary: 'History retrieval', proposals: [comparativeProposal(lookup, prior)] };
+  });
+  await reflect(parent, new Agent(new Architecture()), 'planned', new AbortController().signal);
+  assert.equal(call.mock.callCount(), 1);
+  assert.ok(
+    parent.observations<{ stewardProposals?: unknown[] }>().some((x) => x.stewardProposals?.length),
+  );
+});

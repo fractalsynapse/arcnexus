@@ -44,3 +44,17 @@ checkout that can read its staging ref. Retire any cleanly stopped worker
 container for that receipt so the launcher can provision the replacement.
 Keep its checkout and evidence mounts. A changed baseline, open gate, or
 possible external write requires separate reconciliation.
+
+## Recover Architect after a verified landing
+
+Use `adopt-architect-runtime <verified-checkout> <approval.json>` when the
+Architect delivery landed and the receipt stopped during reconciliation.
+Use the same runtime approval fields as Plan, keeping the original receipt
+revision. Include `landing` with the verified `commit`, `tree` and `target`
+branch. The operator must confirm the actual replacement image and record
+the decision. The setup command checks the current staging head, the
+delivery child's confirmation and verification, and the absence of active
+writers or pending publication effects. Adoption records the change and
+leaves the receipt stopped. Configure the Launcher for the replacement,
+then Retry the same receipt. Its original approval still governs the exact
+guide content. A new edit requires a new approval.
