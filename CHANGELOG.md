@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Preserve the requesting steward’s shared conversation when Direction adds a supplier after the request (#846).
+
 - Send changed context on shared activity turns while preserving the full request on fresh threads (#842).
 
 - Group managed turns by activity conversation, verify model changes and expose transition usage to Architect (#842).

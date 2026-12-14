@@ -72,9 +72,12 @@ class SupplierLinkScenario {
   private workflowOwnsClose = false;
 
   /** Create accepted owner identities and register cleanup without touching live task state. */
-  constructor(private readonly t: TestContext) {
+  constructor(
+    private readonly t: TestContext,
+    initial = plan,
+  ) {
     this.task = new StewardFixture(t, this.root).task;
-    this.task.record({ plan });
+    this.task.record({ plan: initial });
     Object.assign(this.task.capture.components.other!.activities, {
       implementation: { profile: 'profile', operations: [] },
     });
@@ -347,5 +350,59 @@ for (const boundary of ['acknowledgment', 'activation'] as const) {
     await scenario.retainInvalid(boundary === 'activation');
     scenario.restart();
     await scenario.resume();
+  });
+}
+
+/** Replay the request, Director revision and reply in journal order. */
+function suppliedTask(t: TestContext, preassigned: boolean) {
+  const requester = plan.milestones[1]!;
+  const supplier = { ...plan.milestones[2]!, intent: 'Supply the required contract' };
+  const initial = { ...plan, milestones: preassigned ? [requester, supplier] : [requester] };
+  const { task } = new SupplierLinkScenario(t, initial);
+  const link = {
+    ...request,
+    milestone: supplier.id,
+    evidence: [],
+    ...(preassigned && { criterion: supplier.criteria[0]!.id }),
+  };
+  const step = { step: 'implementation', index: 2 } as const;
+  task.record({
+    activation: { ...step, milestone: requester.id, owner: requester.owner, outcome: link },
+  });
+  task.record({
+    plan: { ...plan, milestones: [supplier, requester] },
+    supplier: { milestone: supplier.id, request: { ...link, requester: requester.id } },
+  });
+  task.record({
+    activation: {
+      ...step,
+      milestone: supplier.id,
+      owner: supplier.owner,
+      outcome: { kind: 'completed', answer: 'Contract supplied', evidence: [] },
+    },
+  });
+  return { task, requester };
+}
+
+for (const preassigned of [false, true]) {
+  test(`steward resumes after a ${preassigned ? 'preassigned' : 'late'} supplier without a false repair`, async (t) => {
+    const { task, requester } = suppliedTask(t, preassigned);
+    t.mock.method(
+      task,
+      'activate',
+      async (_agent: Agent, _selection: unknown, data: TaskContext) => {
+        assert.match(JSON.stringify(data.assignment), /Contract supplied/);
+        assert.doesNotMatch(JSON.stringify(data.assignment), /responseRepair/);
+        return { kind: 'completed', edits: [], checks: [] };
+      },
+    );
+    const result = await steward(
+      new Agent(new Architecture()),
+      task,
+      requester,
+      'implementation',
+      t.signal,
+    );
+    assert.equal(result.kind, 'completed');
   });
 }

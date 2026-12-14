@@ -364,7 +364,7 @@ async function stewardAssignment(
     escalation: escalationDecision(history, milestone.id, scope.activity),
     repairTargets: localRepairTargets(task.capture, milestone, from - 1),
     approvedAssignment: approvedAssignment(task, milestone),
-    ...retainedSupplierRepair(task, milestone, scope.activity),
+    ...retainedSupplierRepair(task, milestone, scope.activity, history),
     ...responseShape(scope.activity !== 'review' && formatterAvailable(task)),
     ...suppliers,
     ...stewardProgress(history, milestone),

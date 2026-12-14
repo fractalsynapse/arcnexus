@@ -76,7 +76,12 @@ function supplierAnswerRequired(
 }
 
 /** Return a legacy rejected handoff to its original caller without rewriting journal history. */
-export function retainedSupplierRepair(task: HostTask, milestone: Milestone, activity: string) {
+export function retainedSupplierRepair(
+  task: HostTask,
+  milestone: Milestone,
+  activity: string,
+  history: readonly (TaskEvent & SupplierObservation)[],
+) {
   const scope = task.inboxScope(
     { component: milestone.owner, activity },
     {
@@ -87,21 +92,16 @@ export function retainedSupplierRepair(task: HostTask, milestone: Milestone, act
       acceptance: milestone.criteria,
     },
   );
-  const latest = task
-    .observations<SupplierObservation>()
-    .findLast(
-      ({ projectRequest, activation }) =>
-        projectRequest?.scope === scope ||
-        (activation?.milestone === milestone.id && activation.step === activity),
-    );
-  const request = latest?.projectRequest ?? latest?.activation?.outcome;
-  if (!request) return {};
-  const diagnostic = supplierLinkDiagnostic(
-    task.history().findLast((event) => 'plan' in event)?.plan,
-    {
-      ...request,
-      requester: milestone.id,
-    },
+  const index = history.findLastIndex(
+    ({ projectRequest, activation }) =>
+      projectRequest?.scope === scope ||
+      (activation?.milestone === milestone.id && activation.step === activity),
   );
+  const latest = history[index];
+  const request = latest?.projectRequest ?? latest?.activation?.outcome;
+  if (request?.kind !== 'supplier') return {};
+  // A later plan may introduce this very supplier. Only existing links needed a criterion.
+  const plan = history.slice(0, index).findLast((event) => 'plan' in event)?.plan;
+  const diagnostic = supplierLinkDiagnostic(plan, { ...request, requester: milestone.id });
   return diagnostic ? { responseRepair: diagnostic } : {};
 }
