@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Separate expected negative checks from verification failures and surface the recorded reason and return activity for a steward repair in project surveys (#842).
+
 - Preserve whitespace-only context lines in multiline evidence sent to new activity conversations (#842).
 
 - Show Architect Reflection the approved guide diff and merged commit. Keep superseded draft edits in history without treating them as active findings (#842).

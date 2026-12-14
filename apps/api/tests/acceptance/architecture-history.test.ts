@@ -50,6 +50,57 @@ test(
   },
 );
 
+test(
+  'project survey separates expected failures and exposes the repair target through MCP',
+  { skip: !hostedDatabase },
+  async (t) => {
+    const { get, client, repository } = await historyGateway(t);
+    const record = improvementWriter(repository);
+    const reason = await recordSurveyChecks(record);
+    const survey = await (await get('/survey?component=coordination')).json();
+    const [row] = survey.components;
+    assert.deepEqual(row.verification, {
+      executed: 3,
+      failed: 2,
+      expectedFailures: 1,
+      reused: 1,
+      unavailable: 2,
+      elapsedMs: 15,
+    });
+    assert.deepEqual(row.evidence.failedCheck, citation(2));
+    assert.deepEqual(row.evidence.expectedFailure, citation(3));
+    assert.deepEqual(row.evidence.repair, citation(8));
+    assert.deepEqual(row.latestRepair, { reason, activity: 'testing' });
+    assert.equal(row.repairs, 1);
+    const mcp = await client.callTool({
+      name: 'survey_project_activity',
+      arguments: { component: 'coordination' },
+    });
+    assert.deepEqual(mcp.structuredContent, survey);
+  },
+);
+
+async function recordSurveyChecks(record: ReturnType<typeof improvementWriter>) {
+  const scope = { owner: 'coordination', activity: 'testing', expected: 'fail' };
+  const check = { id: 'owner-tests', status: 1, durationMs: 5 };
+  await record(1, { check, scope: { ...scope, expected: 'pass' } });
+  await record(2, { check: { ...check, status: 0 }, scope });
+  await record(3, { check, scope });
+  await record(4, { check, scope, reusedFrom: 'previous' });
+  await record(5, { check: { ...check, diagnostic: 'fixture missing' }, scope });
+  await record(6, { check: { ...check, providerFailure: 'offline' }, scope });
+  await record(7, { check: { ...check, status: 'not-applicable' }, scope });
+  const reason = 'The fixture requires the predecessor even in ordinary CI.';
+  await record(8, {
+    activation: {
+      owner: 'coordination',
+      step: 'review',
+      outcome: { kind: 'repair', activity: 'testing', reason },
+    },
+  });
+  return reason;
+}
+
 async function recordSurveyEvidence(repository: string) {
   const record = (sequence: number, detail: object, remote = repository) =>
     append(remote, 'survey-execution', sequence, 'activity', detail, 101, 0);
