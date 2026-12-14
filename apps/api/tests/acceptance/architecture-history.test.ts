@@ -33,6 +33,11 @@ test(
     assert.equal(reviewer.verification.failed, 1);
     assert.equal(reviewer.verification.elapsedMs, 35);
     assert.equal(reviewer.tokens.input.reported, 32);
+    assert.equal(reviewer.cache.firstInference.utilization, 0.25);
+    assert.equal(reviewer.cache.overall.utilization, 0.5);
+    assert.equal(reviewer.transitions[0].conversation, 'assessment');
+    assert.equal(reviewer.transitions[0].previousModel, 'luna');
+    assert.deepEqual(reviewer.transitions[0].cache, reviewer.cache);
     assert.equal(reviewer.nativeElapsedMs, 55);
     assert.equal(reviewer.evidence.failedCheck.sequence, '103');
     const mcp = await client.callTool({
@@ -46,32 +51,28 @@ test(
 async function recordSurveyEvidence(repository: string) {
   const record = (sequence: number, detail: object, remote = repository) =>
     append(remote, 'survey-execution', sequence, 'activity', detail, 101, 0);
-  await record(100, {
-    nativeStarted: { component: 'reviewer', activity: 'assessment', activation: 'assessment-a' },
-  });
+  await recordTransition(record);
   await record(101, { projectRequest: { kind: 'research' } });
   await record(102, {
     nativeEvent: {
       activation: 'assessment-a',
-      event: { type: 'turn.completed', usage: { input_tokens: 32 } },
+      event: {
+        type: 'turn.completed',
+        usage: { input_tokens: 32, cached_input_tokens: 16 },
+        firstInference: { inputTokens: 8, cachedInputTokens: 2 },
+      },
     },
   });
-  await record(103, {
+  const verification = {
     check: { id: 'fixture', status: 1, durationMs: 35 },
     scope: { owner: 'reviewer' },
-  });
-  await record(104, {
-    check: { id: 'fixture', status: 1, durationMs: 35 },
-    scope: { owner: 'reviewer' },
-    reusedFrom: 'log',
-  });
+  };
+  await record(103, verification);
+  await record(104, { ...verification, reusedFrom: 'log' });
   await record(105, { nativeFinished: { activation: 'assessment-a', durationMs: 55 } });
   await record(106, { reviewerCitationRepair: { diagnostic: 'Wrong citation' } });
-  await record(
-    107,
-    { check: { id: 'foreign', status: 1, durationMs: 500 }, scope: { owner: 'reviewer' } },
-    repository + '-other',
-  );
+  const foreign = { ...verification, check: { id: 'foreign', status: 1, durationMs: 500 } };
+  await record(107, foreign, repository + '-other');
 }
 
 test(
@@ -133,14 +134,8 @@ test(
   'Reflection history selects a completed same-input assessment, excluding recent noncomparables',
   { skip: !hostedDatabase },
   async (t) => {
-    const { get, repository } = await historyGateway(t);
-    const actor = {
-      component: 'architecture',
-      activity: 'updating',
-      profile: 'gpt-sol',
-      model: 'gpt-6.2-sol',
-      reasoning: 'medium',
-    };
+    const { get, repository, client } = await historyGateway(t);
+    const actor = comparisonActor;
     await recordComparable(repository, 20, actor, commit, 'planned');
     await recordComparable(repository, 25, actor, 'other-commit', 'planned');
     await recordComparable(repository, 30, { ...actor, model: 'other-model' }, commit, 'planned');
@@ -153,6 +148,16 @@ test(
     assert.equal(comparison.assessment.sequence, '22');
     assert.equal(comparison.effort.nativeElapsedMs, 42);
     assert.equal(comparison.effort.tokens.input.reported, null);
+    const changed = await get(
+      '/comparable-assessment?' +
+        new URLSearchParams({ ...input, comparison: 'different-revision' }),
+    );
+    assert.equal(changed.status, 200);
+    const previous = await changed.json();
+    assert.equal(previous.assessment.execution, 'assessment-25');
+    assert.equal(previous.assessment.revision, 'other-commit');
+    const mcp = await client.callTool({ name: 'compare_project_assessment', arguments: input });
+    assert.deepEqual(mcp.structuredContent, comparison);
   },
 );
 
@@ -178,4 +183,108 @@ async function recordComparable(
     },
   });
   await record(3, { outcome: { kind } });
+}
+
+const comparisonActor = {
+  component: 'architecture',
+  activity: 'updating',
+  profile: 'gpt-sol',
+  model: 'gpt-6.2-sol',
+  reasoning: 'medium',
+};
+
+test(
+  'an unchanged capture needs no source reads to suppress classified findings',
+  { skip: !hostedDatabase },
+  async (t) => {
+    const { get, repository } = await historyGateway(t);
+    const path = 'recorded.ts';
+    await improvementWriter(repository)(1, {
+      architectureOptimization: implementationFinding(path),
+    });
+    const retained = await findingsReader(get)();
+    const source = {
+      revision: commit,
+      paths: [path],
+      read: () => assert.fail('unchanged source reread'),
+    };
+    assert.deepEqual(capturedFindings(retained, source, 'guide').findings, []);
+    const deleted = { ...source, revision: 'changed', paths: [] };
+    assert.deepEqual(
+      capturedFindings(retained, deleted, 'guide').findings[0]?.implementation?.changedPaths,
+      [path],
+    );
+  },
+);
+
+test(
+  'a later explicit guide decision supersedes the historical implementation classification',
+  { skip: !hostedDatabase },
+  async (t) => {
+    const { get, repository } = await historyGateway(t);
+    const record = improvementWriter(repository);
+    const prior = implementationFinding('recorded.ts');
+    await record(1, { architectureOptimization: prior });
+    const reason = 'An existing operation now makes a guide correction possible';
+    const reopened = { key: 'missing-check', components: ['execution'], decision: 'open', reason };
+    await record(2, { architectureOptimization: { ...prior, findings: [reopened] } });
+    const read = findingsReader(get);
+    const active = (await read('?attention=guide')).findings;
+    assert.equal(active.length, 1);
+    assert.equal(active[0].latestDecision.finding.reason, reason);
+    assert.equal(active[0].summary, reason);
+    assert.deepEqual((await read('?attention=implementation')).findings, []);
+  },
+);
+
+test(
+  'one activity survey distinguishes assessment from Reflection and its corrections',
+  { skip: !hostedDatabase },
+  async (t) => {
+    const { get, client, repository } = await historyGateway(t);
+    await recordSurveyEvidence(repository);
+    const record = (id: number, detail: object) =>
+      append(repository, 'survey-execution', id, 'activity', detail, 101, 0);
+    await record(108, {
+      nativeStarted: { component: 'reviewer', activity: 'reflection', activation: 'reflection-a' },
+    });
+    await record(109, { nativeFinished: { activation: 'reflection-a', durationMs: 12 } });
+    await record(110, { reflectionRepair: { activation: 'assessment-a', rejected: [{}] } });
+    const args = { component: 'reviewer', groupBy: 'activity' };
+    const response = await get('/survey?component=reviewer&groupBy=activity');
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    const rows = result.components.map(
+      (r: { activity: string | null; nativeElapsedMs: number | null; repairs: number }) => [
+        r.activity,
+        r.nativeElapsedMs,
+        r.repairs,
+      ],
+    );
+    assert.deepEqual(rows, [
+      ['assessment', 55, 1],
+      [null, null, 0],
+      ['reflection', 12, 1],
+    ]);
+    const mcp = await client.callTool({ name: 'survey_project_activity', arguments: args });
+    assert.deepEqual(mcp.structuredContent, result);
+  },
+);
+
+async function recordTransition(record: (id: number, detail: object) => Promise<unknown>) {
+  await record(99, {
+    nativeStarted: {
+      conversation: 'assessment',
+      model: 'sol',
+      component: 'reviewer',
+      activity: 'assessment',
+      activation: 'assessment-a',
+    },
+  });
+  await record(100, {
+    nativeEvent: {
+      activation: 'assessment-a',
+      event: { type: 'thread.model', ordinal: 2, previousModel: 'luna', model: 'sol' },
+    },
+  });
 }

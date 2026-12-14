@@ -1,3 +1,5 @@
+import { replaceOnce, textDigest } from '../../foundation/src/index.js';
+import { z } from 'zod';
 import { isDeepStrictEqual } from 'node:util';
 import type { Capture } from './catalog.js';
 import {
@@ -25,6 +27,7 @@ export function prepareArchitectureProposal(
   reply: Record<string, unknown>,
   feedback?: string,
   scope?: { authority: Capture; contribution: Contribution },
+  prerequisite?: string,
 ): ArchitectureProposal {
   if (reply.baseline !== undefined && reply.baseline !== capture.source.revision)
     throw new ArchitectureResponseError(
@@ -37,11 +40,12 @@ export function prepareArchitectureProposal(
     contribution: scope?.contribution,
     files: proposalFiles(capture, reply.changes, authority, scope?.contribution.owner),
   };
-  validatePrerequisites(body);
+  if (prerequisite) body.implementation = [prerequisite];
+  else validatePrerequisites(body);
   body.files = amendArchitectureRegistry(capture, body.files, architectureIdentity(body))
     .filter(({ before, content }) => before !== content)
     .sort((a, b) => a.path.localeCompare(b.path));
-  if (!body.files.length && !body.assignments?.length)
+  if (!body.files.length && !body.assignments?.length && !prerequisite)
     throw new ArchitectureResponseError(
       'Use a justified no-change assessment when all proposed bytes are unchanged',
     );
@@ -265,13 +269,21 @@ function proposalFiles(capture: Capture, changes: unknown, authority: Capture, o
     if (!value || typeof value !== 'object')
       throw new ArchitectureResponseError(`changes[${index}]: expected an object`);
     const entry = value as Record<string, unknown>;
-    return architecturePatch(
-      capture,
-      meaningful(entry.path, `changes[${index}].path`),
-      entry.content,
-      authority,
-      owner,
-    );
+    const path = meaningful(entry.path, 'changes[' + index + '].path');
+    if (entry.transform === undefined)
+      return architecturePatch(capture, path, entry.content, authority, owner);
+    if ('content' in entry)
+      throw new ArchitectureResponseError('Supply transform or content, not both');
+    const patch = architecturePatch(capture, path, null, authority, owner);
+    if (patch.before === null || textDigest(patch.before) !== entry.expected)
+      throw new ArchitectureResponseError('Edit baseline mismatch: ' + path);
+    const parsed = guideTransform.safeParse(entry.transform);
+    if (!parsed.success) throw new ArchitectureResponseError(parsed.error.message);
+    try {
+      return { ...patch, content: replaceOnce(patch.before, parsed.data.replace, path) };
+    } catch (error) {
+      throw new ArchitectureResponseError((error as Error).message);
+    }
   });
   if (new Set(files.map(({ path }) => path)).size !== files.length)
     throw new ArchitectureResponseError('changes: duplicate architecture path');
@@ -290,3 +302,8 @@ function strings(value: unknown, path: string) {
   if (!Array.isArray(value)) throw new ArchitectureResponseError(`${path}: expected an array`);
   return value.map((entry, index) => meaningful(entry, `${path}[${index}]`));
 }
+
+const replacement = z.strictObject({ before: z.string().min(1), after: z.string() });
+const guideTransform = z.strictObject({
+  replace: z.union([replacement, z.array(replacement).nonempty()]),
+});

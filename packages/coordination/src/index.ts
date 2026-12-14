@@ -25,7 +25,7 @@ import {
   type TimelineWindow,
 } from './journal-queries.js';
 import type { JournalEvent, RetainedRun } from './journal-types.js';
-import { retained, retire } from './journal-retention.js';
+import { append, finishEvent, isArchitecture, retained, retire } from './journal-retention.js';
 export { RunMeasurements } from './measurements.js';
 export type { TimelineSlice, TimelineWindow } from './journal-queries.js';
 export type { JournalEvent, RetainedRun } from './journal-types.js';
@@ -40,7 +40,7 @@ export { importSqliteJournal } from './postgres/import.js';
 export { readImportedTimeline } from './postgres/read-timeline.js';
 export { hasExecutionRevision } from './postgres/execution-records.js';
 export { executionDataPlugin } from './postgres/execution-data.js';
-export { projectHistoryDataPlugin } from './postgres/project-history.js';
+export { historySearchMigration, projectHistoryDataPlugin } from './postgres/project-history.js';
 export { capturedFindings, findingsSelection } from './postgres/project-findings.js';
 export { summarizeComponents } from './component-survey.js';
 export { summarizeAssessment } from './assessment-comparison.js';
@@ -57,7 +57,12 @@ export { hostedCoordinationMigration } from './postgres/hosted-schema.js';
 export { hostSessionMigration } from './postgres/session-schema.js';
 export { workflowRuntimeMigration } from './postgres/workflow-runtime-schema.js';
 export { runtimeAdoptionMigration } from './postgres/runtime-adoption-schema.js';
-export { adoptPlanRuntime, planRuntimeApproval } from './postgres/runtime-adoption.js';
+export {
+  adoptPlanRuntime,
+  planRuntimeApproval,
+  adoptArchitectRuntime,
+  architectRuntimeApproval,
+} from './postgres/runtime-adoption.js';
 export { workflowReceiptsMigration } from './postgres/workflow-receipts-schema.js';
 export {
   workflowRequestsMigration,
@@ -84,6 +89,8 @@ declare module 'cordis' {
 
 /** Store the ordered observations for a single admitted task. */
 export class Journal {
+  private architecture = false;
+
   /** Bind this writer to the database row claimed at admission. */
   constructor(
     private readonly database: JournalStore,
@@ -170,6 +177,7 @@ export class Journal {
     try {
       this.database.guard(this.run);
       const frame = append(this.database, this, event);
+      if (isArchitecture(event)) this.architecture = true;
       this.database.exec('COMMIT');
       return frame;
     } catch (error) {
@@ -226,7 +234,7 @@ export class Journal {
         .prepare('UPDATE runs SET active = 0 WHERE id = ? AND active = 1')
         .run(this.run);
       if (!updated.changes) throw new Error('This task already has a terminal outcome');
-      const event = append(this.database, this, { outcome });
+      const event = finishEvent(this.database, this, outcome, this.architecture);
       this.database.exec('COMMIT');
       return event;
     } catch (error) {
@@ -428,23 +436,6 @@ export class Coordination {
       database.close();
     }
   }
-}
-
-function append(database: JournalStore, journal: Journal, event: unknown) {
-  const timestamp = new Date().toISOString();
-  const content = JSON.stringify(event);
-  const result = database
-    .prepare('INSERT INTO events (run, content, recorded_at) VALUES (?, ?, ?)')
-    .run(journal.run, content, timestamp);
-  return {
-    sequence: String(result.lastInsertRowid),
-    run: journal.run,
-    taskID: journal.taskID,
-    goalID: journal.goalID,
-    parent: journal.parent,
-    timestamp,
-    observation: JSON.parse(content) as unknown,
-  } satisfies JournalEvent;
 }
 
 type Admission = Journal | { activeGoal: string; run: number };

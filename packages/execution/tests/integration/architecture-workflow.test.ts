@@ -119,6 +119,7 @@ class ArchitectureDeliveryScenario {
       prepare: native.prepare.bind(native),
       checkpoint: native.checkpoint.bind(native),
       applyGuide: native.applyGuide.bind(native),
+      guideReview: native.guideReview.bind(native),
       assemble: native.assemble.bind(native),
       validateAssignments: native.validateAssignments.bind(native),
       completeAssignment: native.completeAssignment.bind(native),
@@ -188,9 +189,9 @@ class ArchitectureDeliveryScenario {
     return {
       kind: 'accepted',
       candidate: candidate.digest,
-      criteria: (this.fixture.proposal.assignments ?? [{ id: 'prerequisite' }]).map(
-        ({ id }) => id + '-outcome',
-      ),
+      criteria: this.fixture.proposal.assignments?.map(({ id }) => id + '-outcome') ?? [
+        'exact-approved-guide',
+      ],
       evidence: this.fixture.task.evidence,
     };
   }
@@ -271,17 +272,11 @@ class ArchitectureDeliveryScenario {
 const serviceActivities = ['service/documentation', 'service/implementation', 'service/review'];
 const clientActivities = ['client/documentation', 'client/review'];
 
-test('Architect delivers exact approved guides through the normal Director, steward and independent review sequence', async (t) => {
+test('Architect delivers exact approved guides directly through independent review', async (t) => {
   const scenario = new ArchitectureDeliveryScenario(t);
   const outcome = await scenario.run();
   assert.equal(outcome.kind, 'merged', JSON.stringify(outcome));
-  assert.deepEqual(scenario.calls, [
-    'assessment',
-    'director',
-    ...serviceActivities,
-    'independent-review',
-    'delivery',
-  ]);
+  assert.deepEqual(scenario.calls, ['assessment', 'independent-review', 'delivery']);
 });
 
 test('Architect resumes an approved checkpoint and completes delivery without reassessment', async (t) => {
@@ -296,12 +291,7 @@ test('Architect resumes an approved checkpoint and completes delivery without re
     afterRun: fixture.parent.journal.run,
   });
   assert.equal(result.kind, 'merged', JSON.stringify(result));
-  assert.deepEqual(scenario.calls, [
-    'director',
-    ...serviceActivities,
-    'independent-review',
-    'delivery',
-  ]);
+  assert.deepEqual(scenario.calls, ['independent-review', 'delivery']);
 });
 
 test('a failing Architect verification holds the approved delivery before independent review', async (t) => {
@@ -309,12 +299,7 @@ test('a failing Architect verification holds the approved delivery before indepe
   const result = await scenario.run();
   assert.equal(result.kind, 'blocked', JSON.stringify(result));
   if (result.kind === 'blocked') assert.match(result.reason, /service-check.*exit 1/);
-  assert.deepEqual(scenario.calls, [
-    'assessment',
-    'director',
-    ...serviceActivities,
-    'architect-verification',
-  ]);
+  assert.deepEqual(scenario.calls, ['assessment', 'architect-verification']);
 });
 
 test('the independent Reviewer receives an approved candidate only after Architect verification', async (t) => {
@@ -322,8 +307,6 @@ test('the independent Reviewer receives an approved candidate only after Archite
   assert.equal((await scenario.run()).kind, 'merged');
   assert.deepEqual(scenario.calls, [
     'assessment',
-    'director',
-    ...serviceActivities,
     'architect-verification',
     'independent-review',
     'delivery',

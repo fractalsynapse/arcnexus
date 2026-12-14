@@ -50,7 +50,12 @@ export class ProtectedChecks {
     checks: ChecksProvider,
   ) {
     try {
-      const authority = await stagingAuthority(task, publication.parent, signal);
+      const authority = await stagingAuthority(
+        task,
+        publication.parent,
+        signal,
+        publication.candidate,
+      );
       const native = stagingOperations(authority);
       const policy = await recordRequirements(task, publication, checks.staging, native);
       return new ProtectedChecks(task, publication, signal, authority, policy, checks.staging);

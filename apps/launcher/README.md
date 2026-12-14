@@ -36,6 +36,10 @@ its GitHub credentials on its own side of that connection.
 
 ### Managed App Server workers
 
+Launcher forwards the model reported at thread creation. The Host records it
+alongside the requested model and closes the thread before starting a turn
+if the provider omits or substitutes the requested identity.
+
 The launcher uses the shared App Server for every exact workflow receipt. Set
 `ARC_LAUNCHER_CODEX_EXECUTABLE` and `ARC_LAUNCHER_CODEX_HOME` on the launcher service. Sign in once with
 `codex-account login` before connecting. The process owns the private managed

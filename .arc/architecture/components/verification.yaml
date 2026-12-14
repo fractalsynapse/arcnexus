@@ -397,12 +397,14 @@ activities:
   reflection:
     role: reflector
     profile: gpt-luna
+    conversation: reflection
     instructions: ''
     operations: [read-execution-history, read-file, list-files]
     standards: []
   research:
     role: researcher
     profile: gpt-astra
+    conversation: research
     purpose: "Investigate the exact verification-applicability or evidence question raised by the caller."
     instructions: |-
       Investigate the exact verification-applicability or evidence question raised by the caller. Read the accepted criteria, actual candidate identity, activity verification mappings, declared operation defaults/overrides and retained check records. Distinguish owner-suite presence from the applicability of formatting, lint, types/build, tests and required assembled checks.
@@ -417,6 +419,7 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Describe how verification selects declared operations by applicability and category, retaining the distinction between activity completion checks and assembled delivery requirements. Components without suites remain valid. Their absence must not suppress formatting, lint, types/build or required assembled checks, and an optional owner suite cannot stand in for all relevant integration coverage.
 
@@ -436,6 +439,7 @@ activities:
   testing:
     role: designer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Test operation selection using real declared bindings and explicit component fixtures with and without suites. Cover formatting, lint, types/build, relevant tests, typed selectors, invalid overrides, unavailable handlers and mandatory assembled operations. Assert category/applicability decisions rather than assuming every owner has one test command.
 
@@ -467,6 +471,7 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Implement applicability, evidence capture and assembled verification through the existing public Verification path. Resolve declared operations and typed overrides against the accepted capture, retaining category, candidate, parameters and environment in results. Absence of an owner suite is inapplicability for that suite, not a waiver of other applicable or required assembled checks.
 
@@ -499,6 +504,7 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Inspect verification against the actual declared operation model and candidate records. Confirm components without suites remain valid while applicable format/lint/types/build and mandatory assembled checks still execute. Look for owner-name heuristics, ignored overrides, silently unavailable handlers, source mutation by checks or an owner suite presented as all verification.
 

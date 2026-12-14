@@ -8,6 +8,7 @@ const lines = z.array(text);
 const id = text.regex(/^[a-z0-9][a-z0-9-]*$/);
 export const projectChecks = z.looseObject({
   acceptance: z.array(id),
+  guide: z.array(id).nonempty().optional(),
   staging: z.array(id).optional(),
   production: z.array(id).optional(),
 });
@@ -22,6 +23,7 @@ const activity = z.looseObject({
   purpose: text.optional(),
   role: id,
   profile: id.optional(),
+  conversation: id.optional(),
   executor: z.literal('host').optional(),
   instructions: text,
   operations: z.array(z.union([id, operationBinding])),
@@ -90,7 +92,13 @@ const currentComponent = component
     activityFlow: componentActivityFlow,
     activities: z.record(
       id,
-      activity.superRefine(({ executor, profile }, context) => {
+      activity.superRefine(({ executor, profile, conversation }, context) => {
+        if (executor === 'host' && conversation)
+          context.addIssue({
+            code: 'custom',
+            path: ['conversation'],
+            message: 'Host activities do not use conversations',
+          });
         if (executor === 'host' ? profile !== undefined : profile === undefined)
           context.addIssue({
             code: 'custom',

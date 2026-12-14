@@ -1,5 +1,9 @@
 import { AgentActivityHold, InvalidAgentResponse, type Agent } from '../../agent/src/index.js';
-import { requireActivityVerification, type HostTask } from '../../execution/src/index.js';
+import {
+  withResponseCorrections,
+  requireActivityVerification,
+  type HostTask,
+} from '../../execution/src/index.js';
 import type { TaskContext } from './request.js';
 import { revisionCitation } from './revision-citation.js';
 import {
@@ -11,7 +15,7 @@ import { prepareArchitectureProposal } from './decode-proposal.js';
 import { ArchitectureResponseError, type ArchitectureDecision } from './proposal.js';
 import { requiresOptimization } from './improvement.js';
 import { checkedOptimization } from './optimization-assessment.js';
-import { architectAssignment } from './assignment.js';
+import { architectAssignment, applyCorrection, assessmentProposal } from './assignment.js';
 import { architectureFindings } from './findings.js';
 import { documentationProposal } from './documentation-proposal.js';
 import type { ArchitectureDraft, ArchitectureFileDraft } from './file-draft.js';
@@ -40,7 +44,10 @@ export class ArchitectureAssessment {
     let feedback = this.feedback;
     let supplied = draft && (await this.prepareDraft(draft));
     while (true) {
-      const result = supplied ?? this.retained(feedback) ?? (await this.generate(feedback));
+      const result =
+        supplied ??
+        this.retained(feedback) ??
+        (await withResponseCorrections(() => this.generate(feedback)));
       if ('kind' in result) return result;
       const decision = await this.decide(result, Boolean(draft && !('family' in draft)));
       if (decision.kind !== 'revise') return decision;
@@ -139,12 +146,14 @@ export class ArchitectureAssessment {
     const findings = initialFindings(this.task, this.selection);
     const seen = new Set<string>();
     let diagnostic: string | undefined;
+    let previousResponse: unknown;
     while (true) {
       this.signal.throwIfAborted();
-      const data = architectAssignment(this.task, feedback, findings, diagnostic);
+      const data = architectAssignment(this.task, feedback, findings, diagnostic, previousResponse);
       try {
         const reply = await this.task.activate(this.agent, this.selection, data, this.signal);
-        return await this.decode(reply, data, feedback);
+        previousResponse = applyCorrection(previousResponse, reply);
+        return await this.decode(previousResponse, data, feedback);
       } catch (error) {
         this.signal.throwIfAborted();
         if (!(error instanceof InvalidAgentResponse)) throw error;
@@ -155,7 +164,7 @@ export class ArchitectureAssessment {
           );
         seen.add(error.identity);
         diagnostic = error.message;
-        this.task.note({ architectureResponseRepair: diagnostic });
+        this.task.note({ architectureResponseRepair: diagnostic, previousResponse });
       }
     }
   }
@@ -176,7 +185,7 @@ export class ArchitectureAssessment {
       throw new ArchitectureResponseError(
         'Return a justified no-change assessment or an exact proposal; approval belongs to the host human gate',
       );
-    const proposal = prepareArchitectureProposal(this.task.capture, value, feedback);
+    const proposal = assessmentProposal(this.task.capture, value, feedback);
     const optimization = await checkedOptimization(
       this.task,
       value.optimization,

@@ -175,8 +175,8 @@ purpose: |
   evidence that another layer or plugin is required. Prefer fixing the responsible
   existing declaration or simplifying an unnecessary mechanism.
 
-  An exact proposal names its baseline, intent, consequences, prerequisite
-  implementation and complete proposed file contents. The host derives any required
+  An exact proposal binds its baseline, intent, consequences and resulting guide
+  bytes. The host materializes checked transformations and derives any required
   registry changes from the contract changes and includes those exact bytes before
   asking for approval. Stages and prior history remain consistent. A model-supplied
   digest or an edited candidate registry cannot make a contract accepted. The human
@@ -207,23 +207,14 @@ purpose: |
   change. A goal remains an aspiration and measure, not a storage location for
   passing check logs or current component assignments.
 
-  ## Deliver prerequisites inside Architect
+  ## Missing operations
 
-  Some proposals need implementation before their declarations can work. An operation
-  may need a real handler, an override may need command support or a new context
-  source may need a resolver. The proposal identifies those outcomes, and Workflow
-  uses the normal Director/steward task lifecycle inside the Architect phase.
-  Contributions retain their accountable owners, checked edits, applicable checks,
-  independent verification and staging delivery. Architecture does not create a
-  second engineering loop to bypass those responsibilities.
-
-  Prerequisite sequencing must be concrete. Implement the lower-level public seam
-  before a dependent consumer needs it, and reserve the full collaboration proof
-  for assembled integration. A valid intended-red test need not wait for its future
-  implementation to pass. Missing operations should be corrected at their actual
-  owner instead of forcing repeated Foundation investigations. A request for another
-  owner supplies real required work or an answer; agreement-only conversations add
-  cost without making a declaration usable.
+  The sole engineering prerequisite for an architecture update is a missing
+  operation that blocks the next architecture revision. Architect defines its
+  need and observable result. Director uses the approved checkpoint to plan
+  that work. Ordinary engineering findings remain available to a separate
+  Task Run. Guide-only changes go directly to independent review after the
+  Host applies and verifies the approved bytes.
 
   Approved protected bytes and their required implementation form one coherent
   candidate. Availability and acceptance remain different. The host can validate
@@ -399,6 +390,7 @@ activities:
   reflection:
     role: reflector
     profile: gpt-luna
+    conversation: reflection
     instructions: |
       Use the retained assessment and comparable prior result when present. Check whether the survey turned up independent guide decisions across the project, which findings recurred, and how coverage, guide changes, checks, retries and reported usage compare. A justified no-change can still expose a problem with how the assessment was conducted. If recurring narrow reviews, unsupported decisions or repeated evidence retrieval point to an improvable activity, role, or standard, make a proposal with a reproducible follow-up and cite the current receipt's evidence. Treat missing comparisons or provider measurements as unknown.
     operations: [read-execution-history, read-file, list-files, project-history]
@@ -406,17 +398,28 @@ activities:
   updating:
     role: architect
     profile: gpt-sol
+    conversation: assessment
     assessmentReport: optimization
     instructions: |
-      Begin a hosted assessment with the project-history catalog. Use survey across components to see handoffs, repairs, check exits and elapsed time, provider usage and repeated no-change assessments. Use findings with attention guide for work that merits a fresh guide decision, and attention effect for changes awaiting comparable follow-up. Check approved objectives, the captured component index, and summaries of completed and failed outcomes before choosing what to investigate. A component missing from history is a coverage gap. Follow exact execution and sequence references to original evidence when it can change a decision. Use captured source for current guidance and implementation. If hosted history is unavailable, use local observations and state what coverage they cannot establish.
+      Begin a hosted assessment with the project-history catalog and survey grouped by activity across components. Check approved objectives, the captured component index and outcome summaries for handoffs, repairs, verification, elapsed time, usage and repeated no-change decisions. Missing history leaves behavior unmeasured. When history is unavailable, use captured sources and local observations.
 
-      When feedback is absent, survey the project before investigating individual findings. Cover the applicable objectives, component purposes and activities, shared roles and standards, ownership and handoffs, operations, verification and recovery. Use summaries to identify affected or underexamined areas without opening every transcript. Check for independent opportunities after finding a useful change or recognizing an older problem. Explicit feedback focuses the pass on the requested behavior and its affected boundaries.
+      Use project-history search for prior architecture receipts and scorecard with their execution IDs. Compare like modes and inputs. Aim for a reviewable assessment in about five minutes, first-pass validity, broader source-backed investigation and fewer uncached tokens per supported correction. Treat time as guidance. Spend extra effort where it materially improves the outcome. Separate Updating from approval, verification, retries and Reflection. Explain material regressions using original observations. Never trade acceptance for speed or optimize file counts.
+
+      Target every supported guide correction in scope, including independent opportunities outside the queue. Avoid repeat investigations without changed evidence. Follow addressed decisions through verified delivery and a later comparable observation. A new key, a read or a landing alone proves neither discovery nor behavioral improvement. Investigate failed Reflections and missing evidence before interpreting silence as success.
+
+      Before opening individual findings, compare governing obligations with the actual guides people and agents follow. Explicit feedback scopes the comparison to the requested behavior and affected boundaries. Otherwise survey across the project, including areas absent from prior runs. Trace responsibilities from objectives and contracts through component purposes, activities, shared roles, standards and mapped operations. Check both sides of handoffs, verification and recovery. Search captured text and inspect relevant excerpts. Cite the sources on both sides of a comparison and explain the consequence of any mismatch. A contract alone establishes intent, not what the guide tells an actor to do.
+
+      Keep the independent discrepancies you found. Use findings with attention guide to reconcile them with pending decisions and attention effect to evaluate adopted changes. Follow original execution and sequence references when they can change a decision. Check for additional independent opportunities exposed by those observations.
 
       Group observations of the same behavior under an existing finding key. Link related keys when separate proposals describe the same behavior. Compare the last decision and any verified landing with current guide text and later observations. A finding marked implementation stays open with its owner and revisit condition. Revisit it when the findings view shows changed source or a new observation, or when explicit feedback calls for it. Verify that the change or observation bears on the causal mechanism before changing the disposition. Spend the rest of the pass on independent guide opportunities. Trace failures and delays to their governing purpose, activity, role, standard, or operation before deciding on the correction.
 
       Apply every supported guide improvement as one coherent set of exact proposed edits. Change the appropriate component activity for local behavior and the canonical role or standard for shared behavior. Consolidate conflicting guidance. Keep run-specific facts in the assessment. For an implementation-dependent finding, record an implementation decision with the accountable component, exact source citations, watched source paths and a repeatable revisit condition. Use the existing prerequisite path if an unavailable operation prevents architecture work. Preserve justified no-change outcomes and original acceptance.
 
-      Provide the required optimization report with every final proposal or no-change assessment using optimizationSchema. Record which components were assessed and the evidence or gap that informed each judgment. Record independent finding keys, affected components, decisions and the reason for each. Use address for exact changed guide paths, open for unresolved guide findings, implementation for source-dependent follow-up, and observe for a comparable baseline and later result. Compare the same behavior and acceptance under applicable inputs. Cite both original observations and describe what changed in outcomes, retries, handoffs, verification, elapsed time or reported usage. If comparison or attribution is unavailable, explain what observation is still needed. Preserve earlier records and verify behavioral effect after landing.
+      Author exact guide changes directly. For localized changes, group all replacements for a path in one transform.replace array against its captured hash. Each before excerpt must be unique in the original file and independent of other edits. For insertion, include the anchor in after. For removal, use an empty after string. Use full content for creation or broader rewrites and null for deletion. Omit missingOperation unless an absent operation prevents the next architecture revision. In that case identify the operation, the blocked revision and a behavioral acceptance check. Director alone creates assignments. Use research to resolve uncertainty without dispatching engineering work.
+
+      With responseRepair and previousResponse, correct the affected fields using correctionSchema. Each replacement path is an array of field names and zero-based array indices. Preserve valid decisions and evidence. Submit a complete revised response when a required field was absent.
+
+      Provide the required optimization report with every final proposal or no-change assessment using optimizationSchema. For each component examined, cite the applicable captured source path and exact excerpt in source or the original execution and sequence in observations. Explain what those references establish. Record an evidence gap explicitly without claiming investigation on the strength of a catalog listing. Record independent finding keys, affected components, decisions and the reason for each. Use address for exact changed guide paths, open for unresolved guide findings, implementation for source-dependent follow-up, and observe for a comparable baseline and later result. Compare the same behavior and acceptance under applicable inputs. Cite both original observations and describe what changed in outcomes, retries, handoffs, verification, elapsed time or reported usage. If comparison or attribution is unavailable, explain what observation is still needed. Preserve earlier records and verify behavioral effect after landing.
 
       Use the shared early request guidance for a named knowledge gap and resume with the complete report. Ask the human only for a real guide decision; ordinary implementation correction adds no approval. This assessment activity cannot edit protected bytes or select its own approval identity. The host retains the exact proposal and baseline, applies approved protected changes, and delivers prerequisites through the ordinary task lifecycle. Changed intent or bytes require renewed approval rather than an implicit merge.
     operations:
@@ -425,7 +428,6 @@ activities:
       - list-files
       - ask-question
       - request-research
-      - request-supplier
       - architecture-ownership
     standards: [agent-operating-protocol]
     verification:
@@ -434,6 +436,7 @@ activities:
     purpose: Resolve an architectural uncertainty with source-backed findings, applicability and open questions.
     role: researcher
     profile: gpt-astra
+    conversation: research
     instructions: |
       Investigate the architectural uncertainty named by the caller using the actual component interfaces and their consumers. Read the relevant capture, operation binding, standard and evidence references as one model. Determine whether the issue is an incorrect declaration, unavailable implementation, inconsistent source adoption or an ineffective activity instruction before recommending a new abstraction.
 
@@ -447,6 +450,7 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
+    conversation: engineering
     instructions: |
       Inspect the assignment against the relevant guides, objectives, goals and contracts. When those sources already cover the work, record the exact references and why no change is needed. Otherwise document the accepted architectural intent using the canonical component, role, operation, standard or public-interface source that owns it. Explain purpose, inputs, authority, outputs, recovery, adoption and verification at the changed boundary. Preserve stages accurately: proposed remains proposed unless a recorded human decision changes it. Never rewrite a locked contract or registry to match current code.
 
@@ -466,6 +470,7 @@ activities:
   testing:
     role: designer
     profile: gpt-sol
+    conversation: engineering
     instructions: |
       Test the assembled Architecture public boundary with small explicit project sources. Cover deterministic merge and inheritance, explicit empty lists, component types, activity selection, role/standard resolution, typed operation overrides, verification applicability, missing handlers and invalid references. Resolve Director and Reviewer through their actual bindings, and ensure selecting one activity does not pull every unrelated activity into the request.
 
@@ -497,6 +502,7 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
+    conversation: engineering
     instructions: |
       Implement capture, validation, resolution and accepted-source adoption through the existing Architecture service. Treat the model as one integrated structure with declared inheritance and typed bindings, while keeping provenance for each resolved value. Reload at run start and after an approved host adoption boundary. Do not freeze every later activity to stale declarations or let candidate edits authorize their own adoption.
 
@@ -529,6 +535,7 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
+    conversation: engineering
     instructions: |
       Review the complete architectural diff and its resolved effect on actual Agent requests and tool availability. Verify provenance, inheritance, explicit overrides, stage accuracy, handler installation and operation verification together. A passing YAML parser does not prove that the request uses the intended selected activity or that an approved declaration has an implementation.
 

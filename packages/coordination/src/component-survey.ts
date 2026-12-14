@@ -1,19 +1,33 @@
+import { historySelections } from '../../architecture/src/index.js';
 import { z } from 'zod';
-import { findingReference, findingSequence } from '../../architecture/src/improvement.js';
+import { findingReference } from '../../architecture/src/improvement.js';
 import type { JournalEvent } from './journal-types.js';
 import { RunMeasurements } from './measurements.js';
 
 const name = z.string().trim().min(1);
-export const surveySelection = z.strictObject({
-  component: name.optional(),
-  activity: name.optional(),
-  execution: name.optional(),
-  after: findingSequence.optional(),
-  through: findingSequence.optional(),
-});
+export const surveySelection = historySelections['survey'];
 
 const count = z.number().int().nonnegative();
 const usage = z.strictObject({ reported: count.nullable(), missingTurns: count });
+const utilization = z.strictObject({
+  input: count,
+  cached: count,
+  measuredTurns: count,
+  missingTurns: count,
+  utilization: z.number().nullable(),
+});
+const cacheUsage = z.strictObject({ firstInference: utilization, overall: utilization });
+const transition = z.strictObject({
+  conversation: name.nullable(),
+  previousModel: name.nullable(),
+  model: name,
+  turns: count,
+  finished: count,
+  failures: count,
+  durationMs: z.number().nonnegative(),
+  cache: cacheUsage,
+  output: usage,
+});
 const evidence = z.strictObject({
   activation: findingReference.optional(),
   noChange: findingReference.optional(),
@@ -25,10 +39,13 @@ const evidence = z.strictObject({
 
 export const surveyedComponent = z.strictObject({
   component: name.nullable(),
+  activity: name.nullable().optional(),
   activations: count,
   failedActivations: count,
   nativeElapsedMs: z.number().nonnegative().nullable(),
   activationsWithoutUsage: count,
+  cache: cacheUsage.optional(),
+  transitions: z.array(transition).optional(),
   tokens: z.strictObject({ input: usage, cachedInput: usage, output: usage }),
   handoffs: count,
   repairs: count,
@@ -71,6 +88,7 @@ type Observation = {
   researchResponseRepair?: unknown;
   directorResponseRepair?: unknown;
   plannerResponseRepair?: unknown;
+  reflectionRepair?: unknown;
 };
 
 /** Derive project survey signals from explicit scopes and observed activation identities. */
@@ -82,14 +100,14 @@ export function summarizeComponents(events: readonly JournalEvent[], selection: 
 
 /** Resolve event attribution and accumulate signals within a selected project history window. */
 class Survey {
-  private readonly entries = new Map<string | null, ComponentMeasurements>();
+  private readonly entries = new Map<string, ComponentMeasurements>();
   private readonly callers = new Map<number, Actor>();
   private readonly active = new Map<string, ComponentMeasurements | undefined>();
 
   /** Bind the requested actor and journal selection. */
   constructor(private readonly selection: Selection) {}
 
-  /** Return one measurement row per component with observations. */
+  /** Return one row per observed component or component and activity. */
   view() {
     return [...this.entries.values()].map((entry) => entry.snapshot());
   }
@@ -125,7 +143,11 @@ class Survey {
       this.active.set(nativeStarted.activation, measurement);
       measurement?.activation(frame);
     }
-    if (include && nativeEvent?.event?.type === 'turn.completed')
+    if (
+      include &&
+      nativeEvent &&
+      ['turn.completed', 'thread.model'].includes(nativeEvent.event?.type ?? '')
+    )
       this.active.get(nativeEvent.activation)?.activation(frame);
     if (nativeFinished) {
       if (include) this.active.get(nativeFinished.activation)?.activation(frame);
@@ -155,10 +177,11 @@ class Survey {
   private entry(component?: string, activity?: string) {
     if (this.selection.component && this.selection.component !== component) return;
     if (this.selection.activity && this.selection.activity !== activity) return;
-    const key = component ?? null;
+    const group = this.selection.groupBy === 'activity' ? (activity ?? null) : undefined;
+    const key = JSON.stringify([component, group]);
     const existing = this.entries.get(key);
     if (existing) return existing;
-    const entry = new ComponentMeasurements(key);
+    const entry = new ComponentMeasurements(component ?? null, group);
     this.entries.set(key, entry);
     return entry;
   }
@@ -172,7 +195,8 @@ function responseRepair(record: Observation) {
     record.reviewerCitationRepair ||
     record.researchResponseRepair ||
     record.directorResponseRepair ||
-    record.plannerResponseRepair
+    record.plannerResponseRepair ||
+    record.reflectionRepair
   );
 }
 
@@ -194,7 +218,10 @@ class ComponentMeasurements {
   private repairs = 0;
 
   /** Name the attributable component, if the observation recorded one. */
-  constructor(private readonly component: string | null) {}
+  constructor(
+    private readonly component: string | null,
+    private readonly activity?: string | null,
+  ) {}
 
   /** Use canonical provider accounting and cite the latest measured activation. */
   activation(frame: JournalEvent) {
@@ -245,21 +272,18 @@ class ComponentMeasurements {
 
   /** Report measured totals with explicit missing usage. */
   snapshot(): z.output<typeof surveyedComponent> {
-    const { usage, profiles } = this.native.snapshot();
-    const sum = (
-      key:
-        | 'activations'
-        | 'failedActivations'
-        | 'finishedActivations'
-        | 'durationMs'
-        | 'activationsWithoutUsage',
-    ) => profiles.reduce((total, profile) => total + profile[key], 0);
+    const { usage, profiles, cache, transitions } = this.native.snapshot();
+    const sum = (key: ProfileCounter) =>
+      profiles.reduce((total, profile) => total + profile[key], 0);
     return {
       component: this.component,
+      ...(this.activity !== undefined && { activity: this.activity }),
       activations: sum('activations'),
       failedActivations: sum('failedActivations'),
       nativeElapsedMs: sum('finishedActivations') ? sum('durationMs') : null,
       activationsWithoutUsage: sum('activationsWithoutUsage'),
+      cache,
+      transitions,
       tokens: {
         input: usage.input_tokens,
         cachedInput: usage.cached_input_tokens,
@@ -273,3 +297,10 @@ class ComponentMeasurements {
     };
   }
 }
+
+type ProfileCounter =
+  | 'activations'
+  | 'failedActivations'
+  | 'finishedActivations'
+  | 'durationMs'
+  | 'activationsWithoutUsage';

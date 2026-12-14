@@ -141,12 +141,14 @@ activities:
   reflection:
     role: reflector
     profile: gpt-luna
+    conversation: reflection
     instructions: ''
     operations: [read-execution-history, read-file, list-files]
     standards: []
   research:
     role: researcher
     profile: gpt-astra
+    conversation: research
     purpose: "Investigate a concrete guidance-discovery, instruction-precedence or skill-reference uncertainty."
     instructions: |-
       Investigate a concrete guidance-discovery, instruction-precedence or skill-reference uncertainty. Read Manager's public contract, the applicable directives and skill metadata, their referenced resources, and the actual harness discovery environment. Distinguish a source captured by Architecture from a directive Codex normally discovers; duplicating both into request.input is not the default correction.
@@ -161,6 +163,7 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Write the accepted guidance change in its canonical directive, project-owned skill or referenced resource, using the guidance-maintenance procedure. Explain the decision the instruction governs, its scope and the path a reader follows to the authoritative charter, contract, architecture. Remove stale duplicate rules instead of layering contradictory reminders.
 
@@ -180,6 +183,7 @@ activities:
   testing:
     role: designer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Exercise Manager's public guidance resolution with explicit temporary projects and scopes. Include root and nested directives, valid skill metadata, relative referenced resources, missing files, conflicting metadata, deterministic order and a scope that must not receive another scope's guidance. Use distinct source identities to establish reproducible capture rather than reading the mutable working tree after the fact.
 
@@ -211,6 +215,7 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Implement the accepted guidance resolution or validation through Manager's existing public service. Resolve from the supplied source and scope with deterministic identities, complete contents and meaningful findings. Preserve ordinary harness discovery for directives and skills; do not add a parallel skill-selection engine or hardcode ArcNexus policies into the generic Agent builder.
 
@@ -243,6 +248,7 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Read the changed directives, skills and all declared resources as an agent would encounter them. Check scope, authority, precedence, canonical links and agreement with the selected component activities. A concise redirect is useful only if its target exists and states the actual decision. Look for duplicate rules, stale frozen-source guidance, hidden caps and a project-specific policy exported into generic runtime behavior.
 

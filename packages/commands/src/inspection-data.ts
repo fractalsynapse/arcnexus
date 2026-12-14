@@ -8,6 +8,7 @@ const inspection = z.strictObject({
   actor: z.string(),
   component: z.string(),
   activity: z.string(),
+  conversation: z.string().optional(),
   placeholders: z.array(z.string()),
   request: modelRequest,
 });

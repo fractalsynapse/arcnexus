@@ -73,12 +73,14 @@ activities:
   reflection:
     role: reflector
     profile: gpt-luna
+    conversation: reflection
     instructions: ''
     operations: [read-execution-history, read-file, list-files]
     standards: []
   research:
     role: researcher
     profile: gpt-astra
+    conversation: research
     purpose: "Investigate the named HTTP uncertainty from the registered request entry through authentication, Platform scope and the relevant Data or Commands operation."
     instructions: |-
       Investigate the named HTTP uncertainty from the registered request entry
@@ -103,6 +105,7 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Explain the public HTTP behavior affected by the assignment before its
       implementation changes. Describe authentication, project selection,
@@ -127,6 +130,7 @@ activities:
   testing:
     role: designer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Build the regression through real Cordis registration and the HTTP entry
       used by callers. Supply explicit authenticated identities, distinguishable
@@ -153,6 +157,7 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Implement the accepted HTTP change at its actual transport boundary.
       Reuse Data declarations and Platform authentication and project resolution.
@@ -179,6 +184,7 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Trace the changed request through the production HTTP registration,
       authenticated scope, public service call and response. Compare OpenAPI

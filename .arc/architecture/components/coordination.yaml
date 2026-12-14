@@ -388,12 +388,14 @@ activities:
   reflection:
     role: reflector
     profile: gpt-luna
+    conversation: reflection
     instructions: ''
     operations: [read-execution-history, read-file, list-files]
     standards: []
   research:
     role: researcher
     profile: gpt-astra
+    conversation: research
     purpose: "Investigate the actual durability, admission or recovery ambiguity in the retained journal."
     instructions: |-
       Investigate the actual durability, admission or recovery ambiguity in the retained journal. Read the Coordination public interface, schema and writer ownership, then follow the relevant Workflow or Execution caller. Distinguish a task identity, refinement sequence, round, phase, activation, event sequence, approval and external effect; a convenient shared string is not proof they are interchangeable.
@@ -408,6 +410,7 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Describe the existing store's authoritative identities and transitions for the accepted outcome. Explain which host component writes each record and how a foreground refinement writer is shared by sequential phase and task sessions without nested competing admission. Separate retained facts from derived views; reports must not become a second source of task or approval truth.
 
@@ -427,6 +430,7 @@ activities:
   testing:
     role: designer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Exercise the real Coordination persistence boundary with explicit temporary database and project identities. Close and reopen the store around the operation being tested; an in-memory fake cannot establish crash recovery or writer release. Test one project writer across sequential refinement/phase/task sessions, rejection of a competing writer, and safe cleanup without deleting retained facts.
 
@@ -463,6 +467,7 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Extend the existing Coordination database and public writer operations only for the accepted durability requirement. Keep one canonical sequence of retained events and identities; derive reports from it rather than maintaining a competing mutable projection. Share the admitted foreground writer with sequential children through the existing ownership seam, and release it through normal cleanup.
 
@@ -500,6 +505,7 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Trace every new durable field to its authoritative writer and every read to the actual retained record. Look for duplicate state stores, parent/child admission contention, completion acknowledged before persistence and a report built solely from the current process. Inspect real close/reopen assertions, including the child-complete parent-interrupted interval and multiple attempts with distinct evidence.
 

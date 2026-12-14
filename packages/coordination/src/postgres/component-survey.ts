@@ -16,8 +16,8 @@ const events = `
     AND (
       event ?| ARRAY['nativeStarted','nativeFinished','check','projectRequest','architectureAssessment',
                      'architectureResponseRepair','reviewerResponseRepair','reviewerCitationRepair',
-                     'researchResponseRepair','directorResponseRepair','plannerResponseRepair']
-      OR event#>>'{nativeEvent,event,type}'='turn.completed'
+                     'researchResponseRepair','directorResponseRepair','plannerResponseRepair','reflectionRepair']
+      OR event#>>'{nativeEvent,event,type}' IN ('turn.completed','thread.model')
       OR event#>>'{activation,outcome,kind}'='repair'
     )
   ORDER BY e.id

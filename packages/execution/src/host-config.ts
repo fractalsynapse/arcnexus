@@ -22,6 +22,8 @@ import { git } from './git.js';
 
 export interface HostConfig {
   capture: Capture;
+  planning?: import('../../workflow/src/index.js').TaskInput['planning'];
+  guide?: string;
   common: string;
   executable: string;
   harness?: CodexHarness;

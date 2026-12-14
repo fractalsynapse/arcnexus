@@ -63,12 +63,14 @@ activities:
   reflection:
     role: reflector
     profile: gpt-luna
+    conversation: reflection
     instructions: ''
     operations: [read-execution-history, read-file, list-files]
     standards: []
   research:
     role: researcher
     profile: gpt-astra
+    conversation: research
     purpose: "Resolve the named registration, schema, authorization or invocation-parity uncertainty from Data's public service."
     instructions: |-
       Resolve the named registration, schema, authorization or invocation-parity
@@ -93,6 +95,7 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Describe the public registration and invocation contract for its actual
       producer and adapter consumers. Explain supported operations, input/output
@@ -117,6 +120,7 @@ activities:
   testing:
     role: designer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Register explicit resources through the real Data Cordis plugin and call
       the resulting service. Use distinct scopes and distinguishable values so
@@ -143,6 +147,7 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Implement the accepted shared registration, authorization or validation
       behavior in Data's canonical public path. Preserve one registered owner
@@ -168,6 +173,7 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Inspect the public registration lifecycle and compare discovery, typed
       invocation and runtime invocation for the changed behavior. Follow access

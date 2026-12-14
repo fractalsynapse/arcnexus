@@ -295,6 +295,7 @@ export interface WorkflowServices {
   execution: {
     round?(directory: string, namespace?: string): GoalRound;
     applyGuide?(session: TaskSession, id: string, signal: AbortSignal): Promise<void>;
+    guideReview?(session: TaskSession, id: string): Plan | undefined;
     observeGoal?(session: TaskSession, signal: AbortSignal): StandingGoalEvidence;
     prepare?(session: TaskSession, issue: string, signal: AbortSignal): Promise<void>;
     refreshStaging?(

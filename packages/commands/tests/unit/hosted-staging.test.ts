@@ -97,7 +97,7 @@ async function workflowFixture(t: TestContext) {
       contributorMaintainer: 'maintainer',
     })),
   );
-  return { context, submit, replay, stagingHead, current, prior };
+  return { context, requests, submit, replay, stagingHead, current, prior };
 }
 
 const persist: WorkflowRequests['submit'] = async (_caller, id, request, revision) => ({
@@ -111,4 +111,33 @@ const persist: WorkflowRequests['submit'] = async (_caller, id, request, revisio
   outcome: null,
   version: '0',
   parallel: false,
+});
+
+test('retain historical Architect and strategy requests without admitting or retrying them', async (t) => {
+  const { context, requests, prior, submit } = await workflowFixture(t);
+  const scope = { principal: 'fixture', project: 'project' };
+  const caller = { remote: 'https://github.com/example/project.git', principal: scope.principal };
+  const evidence = { receipt: randomUUID(), execution: 'a'.repeat(64) };
+  const inputs = [
+    { command: 'architecture_update', evidence },
+    { command: 'architecture_update', feedback: 'Review', evidence },
+    { command: 'task_run', goal: 'Investigate', strategy: true },
+  ];
+  const entries = await Promise.all(
+    inputs.map(async (request) => ({
+      ...(await persist(caller, randomUUID(), request, prior)),
+      state: 'finished' as const,
+    })),
+  );
+  t.mock.method(requests, 'list', async () => entries);
+  const invoke = (operation: string, input: unknown) =>
+    context.data.invoke(scope, 'workflow-requests', operation, input);
+  assert.deepEqual(await invoke('list', {}), { entries });
+  for (const entry of entries) {
+    t.mock.method(requests, 'read', async () => entry);
+    assert.deepEqual(await invoke('read', { id: entry.id }), { ...entry, retryable: false });
+    await assert.rejects(invoke('retry', { id: entry.id }), /historical/);
+    await assert.rejects(invoke('create', { id: randomUUID(), request: entry.request }));
+  }
+  assert.equal(submit.mock.callCount(), 0);
 });

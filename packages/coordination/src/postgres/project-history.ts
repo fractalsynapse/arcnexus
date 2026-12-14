@@ -1,3 +1,7 @@
+import {
+  historySelections as selections,
+  historyTypes as types,
+} from '../../../architecture/src/index.js';
 import type { Context } from 'cordis';
 import type { Client } from 'pg';
 import { z } from 'zod';
@@ -6,6 +10,7 @@ import { comparableAssessmentSelection, measuredAssessment } from '../assessment
 import { componentSurvey, surveySelection } from '../component-survey.js';
 import { readStoredArtifact, type HistoryDatabase } from './artifacts.js';
 import { readComparableAssessment } from './assessment-comparison.js';
+import { readScorecard } from './architect-scorecard.js';
 import { readComponentSurvey } from './component-survey.js';
 import { executionJournal, projectJournals } from './retired-discovery.js';
 import {
@@ -14,40 +19,24 @@ import {
   readProjectFindings,
 } from './project-findings.js';
 
-const types = {
-  receipt: 'Command receipt, current state, captured revision and landed commit.',
-  outcome: 'Latest recorded outcome per execution, including completed and failed runs.',
-  check: 'Recorded check results and staging checks.',
-  handoff: 'Recorded requests, replies, and escalations.',
-  proposal: 'Recorded architecture drafts, improvement proposals, and decisions.',
-  activity: 'Recorded model activations, configuration, and completion.',
-  artifact: 'Stored evidence discoverable by name and readable by execution and sequence.',
-  reflection: 'Pending, failed, or completed Reflection observations.',
-} as const;
-
-const kind = z.enum(Object.keys(types) as (keyof typeof types)[]);
-const sequence = z.string().regex(/^[1-9][0-9]*$/);
-const search = z.strictObject({
-  kind,
-  query: z.string().trim().min(1).optional(),
-  execution: z.string().min(1).optional(),
-  after: sequence.optional(),
-  through: sequence.optional(),
-});
-const observationSelection = z.strictObject({ execution: z.string().min(1), sequence });
-const artifactSelection = observationSelection.extend({
-  offset: z.string().regex(/^\d+$/).optional(),
-  length: z.string().regex(/^\d+$/).optional(),
-  encoding: z.enum(['utf8', 'base64']).optional(),
-});
-const selections = {
-  search,
-  findings: findingsSelection,
-  survey: surveySelection,
-  'comparable-assessment': comparableAssessmentSelection,
-  observation: observationSelection,
-  artifact: artifactSelection,
+/** Preserve full-text matching and search oversized records without dropping their contents. */
+export const historySearchMigration = {
+  id: 'coordination/history-search',
+  sql: `
+    CREATE FUNCTION arcnexus_coordination.history_matches(document text, query text)
+    RETURNS boolean LANGUAGE plpgsql IMMUTABLE STRICT AS $$
+    BEGIN
+      RETURN to_tsvector('simple', document) @@ websearch_to_tsquery('simple', query);
+    EXCEPTION WHEN program_limit_exceeded THEN
+      RETURN strpos(lower(document), lower(query)) > 0;
+    END;
+    $$;
+  `,
 };
+
+const { search, observation: observationSelection, artifact: artifactSelection } = selections;
+const kind = search.shape.kind;
+const sequence = observationSelection.shape.sequence;
 const catalog = dataOperation(
   z.strictObject({}),
   z.strictObject({
@@ -113,20 +102,20 @@ const receipts = `
 
 const observations = `
   WITH matched AS (
-    SELECT r.project AS journal, r.task_id AS execution, e.id, e.recorded_at AS timestamp, field.key, field.value
+    SELECT r.project AS journal, r.task_id AS execution, e.id, e.recorded_at AS timestamp,
+      field.key, field.value, stored.reference, stored.text_content, stored.contents
     FROM arcnexus_coordination.runs r
     JOIN arcnexus_coordination.events e ON e.project=r.project AND e.run=r.id
     CROSS JOIN LATERAL (
       SELECT k AS key, e.content::jsonb->k AS value
       FROM jsonb_array_elements_text($6::jsonb) AS k WHERE e.content::jsonb ? k LIMIT 1
     ) field
+    LEFT JOIN arcnexus_coordination.artifacts stored ON field.key='artifact'
+      AND stored.project=$1 AND stored.execution=r.task_id AND stored.reference=field.value#>>'{}'
     WHERE r.project IN ${projectJournals} AND r.task_id IS NOT NULL
       AND ($2::text IS NULL OR r.task_id=$2)
       AND ($4::bigint IS NULL OR e.id<=$4)
-      AND (field.key<>'artifact' OR EXISTS (
-        SELECT 1 FROM arcnexus_coordination.artifacts a
-        WHERE a.project=$1 AND a.execution=r.task_id AND a.reference=field.value#>>'{}'
-      ))
+      AND (field.key<>'artifact' OR stored.reference IS NOT NULL)
   ), ranked AS (
     SELECT matched.*, row_number() OVER (
       PARTITION BY execution ORDER BY (journal=$1) DESC, id DESC
@@ -140,13 +129,10 @@ const observations = `
   FROM ranked
   WHERE ($3::bigint IS NULL OR id>$3)
     AND (key<>'outcome' OR newest=1)
-    AND ($5::text IS NULL OR to_tsvector('simple', value::text) @@ websearch_to_tsquery('simple', $5)
-      OR (key='artifact' AND EXISTS (
-        SELECT 1 FROM arcnexus_coordination.artifacts a
-        WHERE a.project=$1 AND a.execution=ranked.execution AND a.reference=value#>>'{}'
-          AND to_tsvector('simple', CASE WHEN a.text_content THEN convert_from(a.contents,'UTF8') END)
-            @@ websearch_to_tsquery('simple', $5)
-      )))
+    AND ($5::text IS NULL OR CASE WHEN key='artifact' THEN
+      strpos(lower(regexp_replace(reference, '^.*/', '')), lower($5)) > 0
+      OR CASE WHEN text_content THEN strpos(lower(convert_from(contents,'UTF8')), lower($5)) > 0 ELSE false END
+    ELSE arcnexus_coordination.history_matches(value::text, $5) END)
   ORDER BY id DESC
 `;
 
@@ -176,6 +162,11 @@ export function historyOperations(database: HistoryDatabase, resolve: Resolve) {
     ),
     survey: dataOperation(surveySelection, componentSurvey, async (scope, input) =>
       readComponentSurvey(database, await resolve(scope), input),
+    ),
+    scorecard: dataOperation(
+      selections.scorecard,
+      z.object({ version: z.literal(1), execution: z.string() }).passthrough(),
+      async (scope, { execution }) => readScorecard(database, await resolve(scope), execution),
     ),
     'comparable-assessment': dataOperation(
       comparableAssessmentSelection,

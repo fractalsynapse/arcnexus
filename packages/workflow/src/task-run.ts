@@ -1,3 +1,4 @@
+import { withResponseCorrections, withStewardContribution } from '../../execution/src/index.js';
 import {
   decodeAdmittedDirectorResponse,
   DirectorResponseError,
@@ -26,6 +27,10 @@ import {
   assessCandidate,
   plannerCorrection,
   requestPlan,
+  initialPlan,
+  planningInput,
+  type PlanningContext,
+  guideRejection,
   prepareTaskWorkspace,
   answerTaskQuestion,
   reviewKey,
@@ -57,7 +62,9 @@ import {
 /** Advance a task against its retained decisions and position. */
 export class TaskRun {
   readonly evidence: string[] = [];
+  private readonly context: PlanningContext;
   private plan?: Plan;
+  private guideReview = false;
   private standing?: StandingGoalEvidence;
   private readonly publication: TaskPublication;
   private correction?: {
@@ -82,6 +89,7 @@ export class TaskRun {
     private readonly signal: AbortSignal,
     private readonly input: TaskInput,
   ) {
+    this.context = { services, session, input, signal };
     this.publication = new TaskPublication(
       services,
       session,
@@ -109,7 +117,9 @@ export class TaskRun {
       if (before !== this.plan) this.session.record({ plan: this.plan });
       const milestone = this.plan.milestones[this.completed];
       if (milestone) {
-        const interrupted = await this.executeMilestone(milestone);
+        const interrupted = await withStewardContribution(milestone, () =>
+          this.executeMilestone(milestone),
+        );
         if (interrupted) return interrupted;
         continue;
       }
@@ -123,14 +133,13 @@ export class TaskRun {
     const saved = this.session.history?.() ?? [];
     const recorded = saved.findLast((event) => 'assessment' in event)?.assessment;
     if (recorded && this.input.planning !== 'exploration') return recorded;
-    this.plan = saved.findLast((event) => 'plan' in event)?.plan;
-    const setup = () => prepareTaskWorkspace(this.services, this.session, this.input, this.signal);
-    if (this.input.guide || this.input.contributor) await setup();
+    ({ plan: this.plan, guideReview: this.guideReview } = await initialPlan(this.context));
     if (!this.plan) {
       const planning = await this.startPlanning();
       if (planning) return planning;
     }
-    if (!this.input.guide && !this.input.contributor) await setup();
+    if (!this.input.guide && !this.input.contributor)
+      await prepareTaskWorkspace(this.services, this.session, this.input, this.signal);
     const held = await this.restore();
     if (held || this.plan!.milestones[this.completed]) return held;
     try {
@@ -143,18 +152,7 @@ export class TaskRun {
   /** Assess the standing goal against staging before admitting work. */
   private async startPlanning() {
     if (this.input.planning) return this.requestPlanner(this.input.planning);
-    if (this.input.standing) {
-      if (!this.services.execution.observeGoal)
-        throw new Error('Standing goal assessment is unavailable in this build');
-      this.standing = this.services.execution.observeGoal(this.session, this.signal);
-    }
-    this.report({
-      phase: 'planning',
-      message: this.standing
-        ? 'Director is assessing the standing goal'
-        : 'Director is planning the goal',
-      evidence: this.standing ? [this.standing.revision] : undefined,
-    });
+    this.standing = planningInput(this.context, this.report.bind(this));
     return this.acceptPlan(() =>
       this.services.direction.plan(this.session, this.signal, this.standing),
     );
@@ -231,17 +229,15 @@ export class TaskRun {
   }
 
   /** Repair distinct validation findings with Direction and hold an unchanged repeated finding. */
-  private async planResponse(
+  private planResponse(
     propose: () => Promise<unknown>,
     reason?: RevisionFeedback,
     context = reason,
   ): Promise<DirectionResult | Interrupted> {
-    return recoverPlanResponse(
-      propose,
-      (response) => this.validateProposal(response, reason),
-      (diagnostic) => this.repairPlan(diagnostic, context),
-      this.signal,
-      this.evidence,
+    const validate = (response: unknown) => this.validateProposal(response, reason);
+    const repair = (diagnostic: string) => this.repairPlan(diagnostic, context);
+    return withResponseCorrections(() =>
+      recoverPlanResponse(propose, validate, repair, this.signal, this.evidence),
     );
   }
 
@@ -454,6 +450,7 @@ export class TaskRun {
 
   /** Rewind a proven owner or ask Direction to sequence a candidate-wide correction. */
   private repairChecks(failure: CandidateCheckFailure) {
+    if (this.guideReview) return stopped('blocked', failure.reason, failure.evidence);
     const plan = this.plan!;
     const local = !this.planningMode && candidateRepair(this.session.capture, plan, failure);
     if (local) return this.repair(local.activation, local.target);
@@ -471,6 +468,7 @@ export class TaskRun {
     }: Pick<StagingRepairRequired, 'identity' | 'message' | 'evidence' | 'findings'>,
     stagingCorrection?: StagingCorrection,
   ) {
+    if (this.guideReview) return stopped('blocked', message, evidence);
     if (this.session.history?.().some((event) => 'plan' in event && event[kind] === identity))
       return stopped('blocked', message, evidence);
     this.correction = { kind, identity, stagingCorrection };
@@ -488,6 +486,7 @@ export class TaskRun {
     candidate: Candidate,
     findings: Extract<Feedback, { kind: 'rejection' }>['findings'],
   ) {
+    if (this.guideReview) return guideRejection(findings);
     this.rejectedReviews.add(reviewKey(candidate));
     this.report({
       phase: 'verification',

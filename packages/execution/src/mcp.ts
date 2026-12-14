@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
@@ -11,18 +12,37 @@ import type { readToolFile } from './tool-files.js';
 type Binding = AgentInspection['request']['options']['tools'][number];
 type Arguments = Record<string, unknown>;
 
+const invocation = z.strictObject({
+  name: z.string(),
+  arguments: z.record(z.string(), z.unknown()),
+});
+const relayTools = [
+  {
+    name: 'activity-tools',
+    description: 'Current activity operation names, descriptions and argument schemas.',
+    inputSchema: { type: 'object' as const, additionalProperties: false },
+  },
+  {
+    name: 'activity-call',
+    description: 'Invoke one current operation by name with its arguments from activity-tools.',
+    inputSchema: { ...z.toJSONSchema(invocation), type: 'object' as const },
+  },
+];
+
 export interface McpObservation {
   call: string;
   phase: 'started' | 'completed' | 'refused';
   args?: Arguments;
   result?: unknown;
   durationMs?: number;
+  readPath?: string;
 }
 
 /** Expose only the tool bindings captured for one native activation. */
 export class LocalMcp {
   private readonly validator = new AjvJsonSchemaValidator();
-  private readonly path = `/${randomUUID()}`;
+  private relay = false;
+  private path = `/${randomUUID()}`;
   private readonly listener = createServer(
     (request, response) => void this.serve(request, response),
   );
@@ -47,7 +67,9 @@ export class LocalMcp {
   }
 
   /** Bind to loopback or the receipt-local socket exposed to the trusted launcher. */
-  async start(directory?: string) {
+  async start(directory?: string, path?: string, relay = false) {
+    this.relay = relay;
+    if (directory && path) this.path = path;
     const socketPath = directory && managedToolPath(directory, this.path);
     await new Promise<void>((resolve, reject) => {
       this.listener.once('error', reject);
@@ -84,9 +106,11 @@ export class LocalMcp {
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
     });
-    server.setRequestHandler(ListToolsRequestSchema, () => this.listTools());
+    server.setRequestHandler(ListToolsRequestSchema, () =>
+      this.relay ? { tools: relayTools } : this.listTools(),
+    );
     server.setRequestHandler(CallToolRequestSchema, ({ params }) => {
-      const result = this.pending.then(() => this.call(params.name, params.arguments ?? {}));
+      const result = this.pending.then(() => this.dispatch(params.name, params.arguments ?? {}));
       this.pending = result.catch(() => {});
       return result;
     });
@@ -121,22 +145,34 @@ export class LocalMcp {
     return chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : undefined;
   }
 
+  /** Codex retains discovery for a thread. Resolve each operation against this turn alone. */
+  private async dispatch(name: string, args: Arguments) {
+    if (!this.relay) return this.call(name, args);
+    if (name === 'activity-tools' && !Object.keys(args).length)
+      return { content: [{ type: 'text' as const, text: JSON.stringify(this.listTools()) }] };
+    const parsed = invocation.safeParse(args);
+    if (name !== 'activity-call')
+      return this.call(name, args, 'Invalid activity endpoint or arguments');
+    if (!parsed.success) return this.call(name, args, parsed.error.message);
+    return this.call(parsed.data.name, parsed.data.arguments);
+  }
+
   /** Refuse unmapped tools and invalid input before dispatch and retain their diagnostics. */
-  private async call(name: string, args: Arguments) {
+  private async call(name: string, args: Arguments, refusal?: string) {
     const call = randomUUID();
     const start = performance.now();
     try {
       this.observe(name, undefined, { call, phase: 'started', args });
-      const binding = this.bindings.get(name);
-      if (!binding) throw new Error(`Operation ${name} is not mapped to this activity`);
+      const binding = refusal ? undefined : this.bindings.get(name);
+      if (!binding) throw new Error(refusal ?? `Operation ${name} is not mapped to this activity`);
       const validation = binding.validate(args);
       if (!validation.valid) throw new Error(validation.errorMessage);
-      const result = await this.invoke(binding.tool, validation.data);
-      const response = toolResponse(binding.tool, result);
+      const response = toolResponse(binding.tool, await this.invoke(binding.tool, validation.data));
       this.observe(name, undefined, {
         call,
         phase: 'completed',
         result: response,
+        readPath: response.structuredContent?.path,
         durationMs: performance.now() - start,
       });
       return response;

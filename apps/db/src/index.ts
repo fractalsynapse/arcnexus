@@ -25,12 +25,14 @@ import {
   runtimeAdoptionMigration,
   nativeMergeReceiptMigration,
   adoptPlanRuntime,
+  adoptArchitectRuntime,
   workflowContinuationMigration,
   workflowAnswersMigration,
   documentationDiscoveryMigration,
   retireDocumentationDiscoveryMigration,
   journalNotificationMigration,
   evidenceArtifactsMigration,
+  historySearchMigration,
   importHostedArtifacts,
 } from '../../../packages/coordination/src/index.js';
 import { migrate, verifyMigrations } from './migrations.js';
@@ -61,6 +63,7 @@ const modelMigrations = [
   runtimeAdoptionMigration,
   nativeMergeReceiptMigration,
   evidenceArtifactsMigration,
+  historySearchMigration,
 ];
 
 /** Refuse runtime schema mismatches before admitting requests. */
@@ -75,6 +78,7 @@ declare module 'cordis' {
       cutover(storage: string, remote: string): ReturnType<typeof cutoverSqliteJournal>;
       importEvidence(storage: string, remote: string): ReturnType<typeof importHostedArtifacts>;
       rehearseImport(storage: string, remote: string): ReturnType<typeof importSqliteJournal>;
+      adoptArchitectRuntime: Context['databaseSetup']['adoptPlanRuntime'];
       adoptPlanRuntime(
         remote: string,
         staging: string,
@@ -95,6 +99,8 @@ export function databaseSetupPlugin(database: Client) {
         importEvidence: (storage, remote) => importHostedArtifacts(database, storage, remote),
         rehearseImport: (storage: string, remote: string) =>
           importSqliteJournal(database, storage, remote),
+        adoptArchitectRuntime: (remote, staging, approved) =>
+          adoptArchitectRuntime(database, remote, staging, approved),
         adoptPlanRuntime: (remote, staging, approved) =>
           adoptPlanRuntime(database, remote, staging, approved),
       });

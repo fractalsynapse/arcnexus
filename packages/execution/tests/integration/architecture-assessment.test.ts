@@ -118,9 +118,8 @@ test('Architect retains broad coverage and exact follow-up evidence on a no-chan
   const fixture = new AssessmentFixture(t);
   const { parent } = fixture;
   const findings = recordedComparison(parent);
-  const coverage = [
-    { component: 'architecture', assessment: 'Checked retained fixture verification' },
-  ];
+  const citation = fixture.noChange().evidence;
+  const coverage = [{ component: 'architecture', assessment: 'Checked', source: citation }];
   const calls = assessOptimization(t, fixture, findings, coverage);
   assert.equal((await fixture.assess()).kind, 'no-change');
   assert.equal(calls.mock.callCount(), 2);
@@ -386,3 +385,116 @@ function assertFailedCaller(fixture: ArchitectVerificationFixture, task: HostTas
     'the accountable Architect must receive the actual failed check log',
   );
 }
+
+test('Architect corrects quote and watch path in the retained assessment', async (t) => {
+  const fixture = new AssessmentFixture(t);
+  const finding = implementationFinding(fixture, 'architecture');
+  const original = {
+    ...fixture.noChange(),
+    optimization: {
+      coverage: [{ component: 'architecture', assessment: 'checked contract' }],
+      findings: [
+        {
+          ...finding,
+          source: [{ ...finding.source[0], quote: 'inexact' }],
+          watchPaths: ['packages'],
+        },
+      ],
+    },
+  };
+  const attempts = mockCorrections(t, fixture, original);
+  assert.equal((await fixture.assess()).kind, 'no-change');
+  assert.equal(attempts(), 3);
+  assert.equal(original.optimization.findings[0]!.source[0]!.quote, 'inexact');
+  assert.deepEqual(recordedImplementationInputs(fixture.parent), [
+    { 'fixture-implementation': { 'contract.md': textDigest(fixture.original) } },
+  ]);
+  fixture.parent.cleanup();
+});
+
+function mockCorrections(
+  t: TestContext,
+  fixture: AssessmentFixture,
+  original: { summary: string; optimization: { findings: { source: { quote: string }[] }[] } },
+) {
+  let attempt = 0;
+  t.mock.method(
+    fixture.parent,
+    'activate',
+    async (...[, , data]: Parameters<HostTask['activate']>) => {
+      if (!attempt++) return original;
+      const { previousResponse } = data.assignment as { previousResponse: typeof original };
+      assert.equal(previousResponse.summary, original.summary);
+      const corrected = previousResponse.optimization.findings[0]!;
+      const quote = fixture.noChange().evidence[0]!.quote;
+      if (attempt === 2) return correction(['source', 0, 'quote'], quote);
+      assert.equal(corrected.source[0]!.quote, quote);
+      return correction(['watchPaths', 0], 'contract.md');
+    },
+  );
+  return () => attempt;
+}
+
+function correction(field: (string | number)[], value: string) {
+  return {
+    kind: 'correction',
+    replacements: [{ path: ['optimization', 'findings', 0, ...field], value }],
+  };
+}
+
+test('Architect exposes no assignment template and rejects attempted Director work', async (t) => {
+  const fixture = new AssessmentFixture(t);
+  let calls = 0;
+  t.mock.method(
+    fixture.parent,
+    'activate',
+    async (...[, , input]: Parameters<HostTask['activate']>) => {
+      const data = input.assignment as { response: { proposal: object }; responseRepair?: string };
+      assert.equal('assignments' in data.response.proposal, false);
+      if (!calls++)
+        return {
+          kind: 'proposal',
+          purpose: 'Engineering',
+          consequences: [],
+          implementation: [],
+          changes: [],
+          assignments: [{ owner: 'other' }],
+        };
+      assert.match(data.responseRepair!, /Director/);
+      return fixture.noChange();
+    },
+  );
+  assert.equal((await fixture.assess()).kind, 'no-change');
+  assert.equal(calls, 2);
+  fixture.parent.cleanup();
+});
+
+test('a missing operation requires an actual gap and reaches approval without assignments', async (t) => {
+  const fixture = new AssessmentFixture(t);
+  const { parent } = fixture;
+  Object.assign(parent.capture, { operations: { existing: { id: 'existing' } } });
+  const missingOperation = {
+    id: 'upgrade-probe',
+    need: 'Verify receipt continuity for the next activity revision',
+    acceptance: 'Read the same receipt after upgrade',
+  };
+  let calls = 0;
+  t.mock.method(parent, 'activate', async (...[, , input]: Parameters<HostTask['activate']>) => {
+    const data = input.assignment as { responseRepair?: string };
+    if (calls++) assert.match(data.responseRepair!, /already declared: existing/);
+    return {
+      kind: 'proposal',
+      purpose: 'Observe upgrade continuity',
+      consequences: ['Make continuity measurable'],
+      changes: [],
+      missingOperation: calls === 1 ? { ...missingOperation, id: 'existing' } : missingOperation,
+    };
+  });
+  parent.ask = async () => 'approve';
+  const result = await fixture.assess();
+  assert(result.kind === 'approved');
+  assert.equal(calls, 2);
+  assert.deepEqual(result.proposal.implementation, [JSON.stringify(missingOperation)]);
+  assert.equal(result.proposal.assignments, undefined);
+  parent.cleanup();
+});

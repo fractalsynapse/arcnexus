@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import test from 'node:test';
 import type { Client as Postgres } from 'pg';
 import { hostedProjectCoordination, Journal } from '../../../../packages/coordination/src/index.js';
@@ -37,7 +37,7 @@ test(
       architectureDecision: { id: batch, action: 'approve' },
     });
     await verifyMergedFinding(record, read);
-    await verifyImprovementMetrics(readArchitectMetrics);
+    await verifyImprovementMetrics(readArchitectMetrics, get);
     await recordObservedEffect(record);
     assert.equal((await read('?key=repeated-check')).findings[0].status, 'improved');
     const unresolved = await read('?status=unresolved');
@@ -118,20 +118,29 @@ async function verifyMergedFinding(record: RecordImprovement, read: FindingReade
   ]);
 }
 
-async function verifyImprovementMetrics(readArchitectMetrics: Read) {
+async function verifyImprovementMetrics(readArchitectMetrics: Read, get: Read) {
   const metrics = await readArchitectMetrics(improvementExecution);
   assert.equal(metrics.status, 200);
-  const { optimization, usage } = await metrics.json();
+  const { optimization, usage, scorecard } = await metrics.json();
+  assert.equal(scorecard?.version, 1);
+  assert.equal(scorecard.assessment.decisions, 1);
+  assert.equal(scorecard.delivery.verifiedFiles, null);
+  assert.equal(scorecard.updating.uncachedInput, null);
+  const history = await get('/scorecard?execution=' + improvementExecution);
+  assert.equal(history.status, 200);
+  assert.deepEqual(await history.json(), scorecard);
   assert.deepEqual(
     [
       optimization.componentsAssessed,
+      optimization.componentsCited,
+      optimization.landedFindings,
       optimization.projectComponents,
       optimization.independentFindings,
       optimization.addressedFindings,
       optimization.proposedGuideFiles,
       optimization.landedGuideFiles,
     ],
-    [1, 3, 1, 1, 1, 1],
+    [1, 0, 1, 3, 1, 1, 1, 1],
   );
   assert.equal(usage.input_tokens.reported, null);
 }
@@ -177,7 +186,7 @@ test(
   },
 );
 
-async function verifyStoredArtifact(get: Read, repository: string) {
+async function storeArtifacts(repository: string) {
   const coordination = hostedProjectCoordination({
     project: repository,
     worker: 'fixture-evidence-writer',
@@ -187,19 +196,45 @@ async function verifyStoredArtifact(get: Read, repository: string) {
   assert.ok(writer instanceof Journal);
   const reference = '/worker-no-longer-present/fixture-check.log';
   const registration = writer.record({ artifact: reference });
-  await captureArtifact(writer, reference);
+  const largeReference = '/worker-no-longer-present/retained-transcript.log';
+  const largeRegistration = writer.record({ artifact: largeReference });
+  const large = Buffer.from(
+    Array.from({ length: 100_000 }, (_, index) =>
+      createHash('sha256').update(String(index)).digest('hex'),
+    ).join(' ') + ' checkpoint proof at the end',
+  );
+  await captureArtifact(writer, [
+    [reference, Buffer.from('postgres checkpoint proof')],
+    [largeReference, large],
+  ]);
+  return { writer, registration, largeRegistration, large };
+}
+
+async function verifyStoredArtifact(get: Read, repository: string) {
+  const { writer, registration, largeRegistration, large } = await storeArtifacts(repository);
   const read = await get('/artifacts/' + registration.sequence + '?execution=' + writer.taskID);
   assert.equal(read.status, 200);
   const data = await read.json();
   assert.equal(Buffer.from(data.base64, 'base64').toString(), 'postgres checkpoint proof');
   const found = await get('/search?kind=artifact&query=checkpoint');
   assert.equal(found.status, 200);
-  assert.equal((await found.json()).entries[0]?.sequence, registration.sequence);
+  assert.deepEqual(
+    (await found.json()).entries.map(({ sequence }: { sequence: string }) => sequence),
+    [largeRegistration.sequence, registration.sequence],
+  );
+  const named = await get('/search?kind=artifact&query=TRANSCRIPT.LOG');
+  assert.equal(named.status, 200);
+  assert.equal((await named.json()).entries[0]?.sequence, largeRegistration.sequence);
+  const original = await get(
+    '/artifacts/' + largeRegistration.sequence + '?execution=' + writer.taskID,
+  );
+  assert.equal(original.status, 200);
+  assert.deepEqual(Buffer.from((await original.json()).base64, 'base64'), large);
 }
 
-async function captureArtifact(writer: Journal, reference: string) {
+async function captureArtifact(writer: Journal, entries: readonly (readonly [string, Buffer])[]) {
   try {
-    writer.retainArtifact(reference, Buffer.from('postgres checkpoint proof'));
+    for (const [reference, contents] of entries) writer.retainArtifact(reference, contents);
     const catalog = (await writer.projectHistory?.('catalog', {})) as { types: { kind: string }[] };
     assert.ok(catalog.types.some(({ kind }) => kind === 'artifact'));
     writer.finish({ kind: 'satisfied' });
@@ -268,14 +303,7 @@ async function verifyReceiptSearch(get: Read, client: Client, receipt: string) {
   assert.deepEqual(viaMcp.structuredContent, found);
 }
 
-async function recordReceipt(
-  database: Postgres,
-  repository: string,
-  principal: string,
-  execution: string,
-  revision: string,
-) {
-  const id = randomUUID();
+async function admitHistory(database: Postgres, repository: string) {
   await database.query(
     `WITH source AS (
        INSERT INTO arcnexus_coordination.sqlite_imports (project,digest)
@@ -285,6 +313,17 @@ async function recordReceipt(
      SELECT project,'fixture','{}' FROM source`,
     [repository],
   );
+}
+
+async function recordReceipt(
+  database: Postgres,
+  repository: string,
+  principal: string,
+  execution: string,
+  revision: string,
+) {
+  const id = randomUUID();
+  await admitHistory(database, repository);
   const request = { command: 'architecture_update', feedback: 'fixture' };
   const outcome = { kind: 'merged', commit };
   await database.query(
@@ -295,3 +334,77 @@ async function recordReceipt(
   );
   return id;
 }
+
+test(
+  'a related open finding keeps its own decision when the guide lands',
+  { skip: !hostedDatabase },
+  async (t) => {
+    const { get, client, repository } = await historyGateway(t);
+    const read = findingsReader(get);
+    const record = improvementWriter(repository);
+    await recordRelatedDecisions(record);
+    const outstanding = await read('?key=missing-handoff');
+    assert.equal(outstanding.findings[0].status, 'open');
+    assert.equal(outstanding.findings[0].landing, undefined);
+    assert.equal(outstanding.findings[0].latestReview, undefined);
+    const landed = (await read('?key=repeat-check-alias')).findings[0];
+    assert.equal(landed.key, 'repeated-check');
+    assert.equal(landed.status, 'awaiting-effect');
+    const mcp = await client.callTool({
+      name: 'list_project_findings',
+      arguments: { key: 'missing-handoff' },
+    });
+    assert.deepEqual(mcp.structuredContent, outstanding);
+  },
+);
+
+async function recordRelatedDecisions(record: RecordImprovement) {
+  const assessment = approvedAssessment();
+  const { architectureOptimization: report } = assessment;
+  const open = {
+    key: 'missing-handoff',
+    components: ['execution'],
+    decision: 'open',
+    reason: 'A separate amendment is pending',
+    relatedKeys: ['repeated-check', 'repeat-check-alias'],
+  };
+  await record(1, {
+    ...assessment,
+    architectureOptimization: { ...report, findings: [...report.findings, open] },
+  });
+  await record(2, {
+    architectureDelivery: batch,
+    architectureDecision: { id: batch, action: 'approve' },
+  });
+  await record(3, { outcome: { kind: 'merged', commit } });
+}
+
+test(
+  'Architect records its scorecard before any reader and exposes it through Host and MCP',
+  { skip: !hostedDatabase },
+  async (t) => {
+    const { repository, client, database } = await historyGateway(t);
+    await admitHistory(database, repository);
+    const store = hostedProjectCoordination({
+      project: repository,
+      worker: 'scorecard-writer',
+      connectionString: hostedDatabase!,
+    });
+    const writer = store.admit(repository, 'Architecture scorecard');
+    assert(writer instanceof Journal);
+    t.after(() => writer.close());
+    writer.record(approvedAssessment());
+    const { observation } = writer.finish({
+      kind: 'blocked',
+      reason: 'Review architecture proposal.',
+    });
+    const { architectureScorecard: card } = observation as {
+      architectureScorecard?: { reviewPending: boolean };
+    };
+    assert.equal(card?.reviewPending, true);
+    const input = { execution: writer.taskID };
+    assert.deepEqual(await writer.projectHistory?.('scorecard', input), card);
+    const result = await client.callTool({ name: 'read_architect_scorecard', arguments: input });
+    assert.deepEqual(result.structuredContent, card);
+  },
+);

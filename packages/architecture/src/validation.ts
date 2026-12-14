@@ -13,6 +13,7 @@ export function validateCapture(capture: Capture) {
   validateOwnership(capture);
   validateActivityFlows(capture);
   stagingOperations(capture);
+  if (capture.project.checks?.guide) landedOperations(capture, 'guide');
   landedOperations(capture, 'production');
   for (const component of team.list(capture.components)) {
     assert(component.purpose?.trim(), `Missing purpose: ${component.id}`);
@@ -109,9 +110,10 @@ export function stagingOperations(capture: Capture) {
 export type LandedCheckPolicy = 'staging' | 'production';
 
 /** Reuse the same confined operation rules for both landed check policies. */
-export function landedOperations(capture: Capture, policy: LandedCheckPolicy) {
+export function landedOperations(capture: Capture, policy: LandedCheckPolicy | 'guide') {
   const field = 'checks.' + policy;
   const ids = capture.project.checks?.[policy] ?? [];
+  if (policy === 'guide') assert(ids.length, field + ': empty guide policy');
   assert.equal(new Set(ids).size, ids.length, field + ': duplicate operations');
   for (const id of ids) {
     assert(Object.hasOwn(capture.operations, id), `${field}: unknown operation ${id}`);

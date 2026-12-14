@@ -102,3 +102,30 @@ function discoverSuites(directory: string, pattern: string, components: readonly
 }
 export { readServerEvents } from './server-events.js';
 export { fileDigest } from './file-digest.js';
+
+type Replacement = { before: string; after: string };
+
+/** Resolve each unique anchor in the original bytes, then copy untouched spans exactly once. */
+export function replaceOnce(
+  input: string,
+  change: Replacement | readonly Replacement[],
+  path: string,
+) {
+  const changes = 'before' in change ? [change] : change;
+  const spans = changes
+    .map(({ before, after }) => {
+      const start = input.indexOf(before);
+      if (!before || start < 0 || start !== input.lastIndexOf(before))
+        throw new Error(`Exact replacement must match once: ${path}`);
+      return { start, end: start + before.length, after };
+    })
+    .sort((a, b) => a.start - b.start);
+  let cursor = 0;
+  const parts: string[] = [];
+  for (const { start, end, after } of spans) {
+    if (start < cursor) throw new Error(`Overlapping replacements: ${path}`);
+    parts.push(input.slice(cursor, start), after);
+    cursor = end;
+  }
+  return parts.join('') + input.slice(cursor);
+}

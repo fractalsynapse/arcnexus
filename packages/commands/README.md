@@ -6,6 +6,9 @@ refinement and observation behavior. [Workflow](../workflow/contract.md) owns
 sequencing and durable lifecycle state; [Agent](../agent/contract.md) owns
 inspection and activation preparation.
 
+Receipt reads preserve historical Architect evidence references and strategy-only
+Run selections. The active command schema still governs creation and retry.
+
 ## Public boundary and exact round counts
 
 The public entry is [src/index.ts](src/index.ts). It registers

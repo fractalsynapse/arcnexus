@@ -374,12 +374,14 @@ activities:
   reflection:
     role: reflector
     profile: gpt-luna
+    conversation: reflection
     instructions: ''
     operations: [read-execution-history, read-file, list-files]
     standards: []
   research:
     role: researcher
     profile: gpt-astra
+    conversation: research
     purpose: "Investigate a concrete uncertainty about the Agent public boundary: how the selected actor receives context, which observations or operations it needs, or how an installed provider exposes the relevant behavior."
     instructions: |-
       Investigate a concrete uncertainty about the Agent public boundary: how the selected actor receives context, which observations or operations it needs, or how an installed provider exposes the relevant behavior. Start from the accepted component contract and actual request and activation paths. Distinguish the generic Agent interface from provider transport and from this repository's project guidance. Read relevant retained reports before doing fresh external research.
@@ -396,6 +398,7 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Document the accepted Agent behavior before changing its implementation. Explain the actor's identity, complete component purpose, selected activity, observations, constraints and allowed operations as one public view. Show how inspection and activation use Architecture's single request builder and how the actual provider receives that request. Preserve the architect's accepted single-string format rather than proposing another channel as a prerequisite.
 
@@ -419,6 +422,7 @@ activities:
   testing:
     role: designer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Translate the accepted Agent milestone into assertions through its public inspect and activate boundary. Cover the actual actor selection, complete request, invocation options and selected operation set rather than mirroring a private helper. Include Director, ordinary steward and independent Reviewer with explicit fixture components, roles, profiles, standards and source. A type cast that omits fields production reads is not a valid fixture.
 
@@ -454,6 +458,7 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Implement the smallest accepted change to the Agent public interface or lifecycle forwarding. Begin with the actual public consumer path and the current meaningful regression. Keep Architecture as the sole resolver and request builder, Team as the ownership source, Workflow as the sequence owner and Execution as the effect boundary. Reuse existing public types instead of creating another actor model or provider wrapper.
 
@@ -490,6 +495,7 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Assess the Agent contribution against the accepted milestone, current candidate diff and actual applicable observations. Trace the public inspect and activation path rather than trusting the implementing steward's summary. Check that all actor types use the shared interface and builder, the single-string prompt remains complete and selected, and no private provider prompt or competing durable state appeared.
 

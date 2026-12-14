@@ -1,3 +1,4 @@
+import { readScorecard } from './architect-scorecard.js';
 import { frequencies, toolCountsSchema } from './tool-frequency.js';
 import type { Context } from 'cordis';
 import type { Client } from 'pg';
@@ -92,7 +93,7 @@ function projections(
       file: executionFileRead(load, phase, readers),
       ...(phase === 'run' && { files: executionFilesRead(load, readers) }),
     }),
-    ...measurementReads(load, phase),
+    ...measurementReads(load, phase, database, remoteFor),
   };
 }
 
@@ -137,7 +138,12 @@ function agentResponseRead(load: LoadExecution) {
   );
 }
 
-function measurementReads(load: LoadExecution, phase: ExecutionPhase) {
+function measurementReads(
+  load: LoadExecution,
+  phase: ExecutionPhase,
+  database: Client,
+  remoteFor: (scope: DataScope) => Promise<string>,
+) {
   return {
     'tool-counts': dataOperation(selection, toolCountsSchema, async (scope, { execution }) =>
       frequencies((await load(scope, execution)).events),
@@ -149,7 +155,10 @@ function measurementReads(load: LoadExecution, phase: ExecutionPhase) {
       const { events, retained } = await load(scope, execution);
       return {
         ...measured(events, execution),
-        ...(phase === 'architect' && { optimization: measureOptimization(retained, execution) }),
+        ...(phase === 'architect' && {
+          optimization: measureOptimization(retained, execution),
+          scorecard: await readScorecard(database, await remoteFor(scope), execution, retained),
+        }),
       };
     }),
   };

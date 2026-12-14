@@ -1,24 +1,15 @@
+import { historySelections } from '../../architecture/src/index.js';
 import { z } from 'zod';
 import {
   findingDecision,
   findingKey,
   findingReference,
-  findingSequence,
   type ImprovementRecord,
 } from '../../architecture/src/improvement.js';
 import { surveyedComponent } from './component-survey.js';
 
 const name = z.string().min(1);
-export const comparableAssessmentSelection = z.strictObject({
-  component: name,
-  activity: name,
-  revision: name,
-  profile: name,
-  model: name,
-  reasoning: name,
-  execution: name,
-  before: findingSequence,
-});
+export const comparableAssessmentSelection = historySelections['comparable-assessment'];
 
 export const assessmentSummary = findingReference.extend({
   revision: name,

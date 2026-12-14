@@ -1,7 +1,9 @@
+import { historySelections } from '../../../architecture/src/index.js';
 import { z } from 'zod';
 import {
   effectComparison,
   findingDecision,
+  proposalCitation,
   findingKey,
   findingReference,
   followUp,
@@ -13,8 +15,9 @@ import { textDigest } from '../../../foundation/src/index.js';
 import type { HistoryDatabase } from './artifacts.js';
 import { projectJournals } from './retired-discovery.js';
 
-const status = z.enum(['open', 'awaiting-effect', 'improved']);
-const attention = z.enum(['guide', 'implementation', 'effect']);
+export const findingsSelection = historySelections.findings;
+const status = findingsSelection.shape.status.unwrap().exclude(['unresolved']);
+const attention = findingsSelection.shape.attention.unwrap();
 const implementation = findingReference.extend({
   finding: implementationDecision,
   revision: z.string(),
@@ -26,13 +29,6 @@ const guideReview = z.object({
   id: z.string(),
   action: z.enum(['approve', 'decline', 'revise']),
 });
-export const findingsSelection = z.strictObject({
-  key: findingKey.optional(),
-  component: z.string().min(1).optional(),
-  status: z.enum(['unresolved', ...status.options]).optional(),
-  attention: attention.optional(),
-});
-
 const summary = z.strictObject({
   key: findingKey,
   summary: z.string(),
@@ -57,7 +53,7 @@ export const projectFindingsResult = z.strictObject({ findings: z.array(summary)
 /** Apply changes visible in the steward's captured Git tree to its findings view. */
 export function capturedFindings(
   value: unknown,
-  source: { paths: readonly string[]; read(path: string): string },
+  source: { revision?: string; paths: readonly string[]; read(path: string): string },
   attention: z.output<typeof findingsSelection>['attention'],
 ) {
   const { findings } = projectFindingsResult.parse(value);
@@ -65,6 +61,7 @@ export function capturedFindings(
   const paths = new Set(source.paths);
   for (const finding of findings) {
     if (finding.attention !== 'implementation' || !finding.implementation) continue;
+    if (source.revision === finding.implementation.revision) continue;
     const changedPaths = Object.entries(finding.implementation.inputs).flatMap(([path, prior]) => {
       if (!digests.has(path))
         digests.set(path, paths.has(path) ? textDigest(source.read(path)) : null);
@@ -89,7 +86,7 @@ const storedProposal = z.object({
   improvement: z.string(),
   success: z.string().optional(),
   comparison: followUp.optional(),
-  observations: z.array(findingReference.shape.sequence).optional(),
+  observations: z.array(proposalCitation).optional(),
 });
 
 type Source = z.output<typeof findingReference>;
@@ -160,14 +157,29 @@ export async function readProjectFindings(
   };
 }
 
+/** Distinct decisions in one assessment must stay distinct even through indirect aliases. */
 function relatedKeys(records: readonly OptimizationEvent[]) {
+  const decisions = new Map<string, Set<ImprovementRecord>>();
+  for (const { optimization } of records) {
+    if (!optimization) continue;
+    for (const { key } of optimization.findings) {
+      const assessments = decisions.get(key) ?? new Set<ImprovementRecord>();
+      assessments.add(optimization);
+      decisions.set(key, assessments);
+    }
+  }
   const related = new Map<string, string>();
   for (const { optimization } of records)
     for (const { key, relatedKeys } of optimization?.findings ?? [])
       for (const alias of relatedKeys ?? []) {
         const destination = canonicalKey(related, key);
         const source = canonicalKey(related, alias);
-        if (source !== destination) related.set(source, destination);
+        if (source === destination) continue;
+        const target = decisions.get(destination)!;
+        const incoming = decisions.get(source);
+        if (incoming && [...incoming].some((record) => target.has(record))) continue;
+        for (const record of incoming ?? []) target.add(record);
+        related.set(source, destination);
       }
   return related;
 }
@@ -314,7 +326,9 @@ function recordProposal(
 }
 
 function hasNewEvidence(proposal: z.output<typeof storedProposal>, after: string) {
-  return proposal.observations?.some((sequence) => BigInt(sequence) > BigInt(after));
+  return proposal.observations?.some(
+    (ref) => BigInt(typeof ref === 'string' ? ref : ref.sequence) > BigInt(after),
+  );
 }
 
 function recordDecision(
@@ -335,6 +349,8 @@ function recordDecision(
       inputs: implementationInputs?.[decision.key] ?? {},
     });
   if (decision.decision === 'open') {
+    finding.implementation = undefined;
+    finding.summary = decision.reason;
     finding.status = 'open';
     finding.effect = undefined;
   }

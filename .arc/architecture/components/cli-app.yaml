@@ -121,12 +121,14 @@ activities:
   reflection:
     role: reflector
     profile: gpt-luna
+    conversation: reflection
     instructions: ''
     operations: [read-execution-history, read-file, list-files]
     standards: []
   research:
     role: researcher
     profile: gpt-astra
+    conversation: research
     purpose: "Investigate the CLI adapter only where the current assignment exposes an uncertain terminal or composition behavior."
     instructions: |-
       Investigate the CLI adapter only where the current assignment exposes an uncertain terminal or composition behavior. Read the CLI contract and the actual parser, renderer, question adapter and entry-point tests before consulting external material. Trace how a terminal argument becomes a Commands request and how one observer record becomes human output or JSONL. Establish which behavior belongs to this gateway and which belongs to Commands or Workflow; research must not become a reason to move the lifecycle into the app.
@@ -139,6 +141,7 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Document the user-visible terminal behavior before changing its implementation. Start from the locked CLI contract and the selected milestone, preserving the distinction between delivered commands and approved but unfinished surfaces. Show the exact positional arguments, allowed general --json placements, stdout/stderr behavior, exit meanings, cancellation and resumable question behavior for the affected command. Both inspect selectors remain required; Director and Reviewer examples must resolve their actual component bindings.
 
@@ -158,6 +161,7 @@ activities:
   testing:
     role: designer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Establish the terminal contract with class-based public scenarios that exercise the affected parser or built entry point at the level the claim requires. Cover both permitted --json placements and refusal of duplicate, misplaced, missing or extra arguments before task admission. Inspect must require component and activity, support Director and Reviewer aliases, render the exact request.input bytes with its header, and produce one JSON object in JSON mode without activating a model.
 
@@ -189,6 +193,7 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Keep the Cordis app as the terminal gateway. Parse and validate input, resolve the working project, call the public Commands service, and translate the shared observer and typed result into terminal output. Reuse the same SDK operation for in-process callers and the CLI. Do not place task sequencing, architecture approval state, recovery routing, Git worktrees or provider delivery decisions in a parser branch.
 
@@ -221,6 +226,7 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Review the app as a user and as a transport adapter. Compare the documented examples, parser decisions, actual Commands calls, event rendering and terminal result against the CLI contract. Read the real changed code and tests; an assertion that a callback was installed is not evidence that a built subprocess streams, cancels or exits correctly. Verify inspect's two required selectors, Director/Reviewer access, unchanged request.input parity and explicit placeholders.
 

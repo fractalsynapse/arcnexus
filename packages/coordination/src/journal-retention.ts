@@ -1,5 +1,8 @@
+import type { Journal } from './index.js';
+import { architectScorecard } from './architect-scorecard.js';
+import { descendantEvents } from './journal-queries.js';
 import type { JournalStore } from './journal-store.js';
-import type { RetainedRun } from './journal-types.js';
+import type { JournalEvent, RetainedRun } from './journal-types.js';
 
 /** Preserve honest terminal observations for a departed writer and its unfinished descendants. */
 export function retire(database: JournalStore, run: number) {
@@ -43,4 +46,59 @@ export function retained(database: JournalStore, task: string): RetainedRun | un
     .all(task)
     .map(({ content }) => JSON.parse(String(content)));
   return { run: Number(attempt.id), events };
+}
+
+/** Store one immutable observation with its assigned database identity. */
+export function append(
+  database: JournalStore,
+  journal: Journal,
+  event: unknown,
+  timestamp = new Date().toISOString(),
+) {
+  const content = JSON.stringify(event);
+  const result = database
+    .prepare('INSERT INTO events (run, content, recorded_at) VALUES (?, ?, ?)')
+    .run(journal.run, content, timestamp);
+  return {
+    sequence: String(result.lastInsertRowid),
+    run: journal.run,
+    taskID: journal.taskID,
+    goalID: journal.goalID,
+    parent: journal.parent,
+    timestamp,
+    observation: JSON.parse(content) as unknown,
+  } satisfies JournalEvent;
+}
+
+/** Project the pending terminal observation in order before the database allocates its cursor. */
+export function finishEvent(
+  database: JournalStore,
+  journal: Journal,
+  outcome: unknown,
+  architecture: boolean,
+) {
+  if (!architecture && !journal.retained?.events.some(isArchitecture))
+    return append(database, journal, { outcome });
+  const timestamp = new Date().toISOString();
+  const events = descendantEvents(database, journal.taskID);
+  const sequence = String(BigInt(events.at(-1)?.sequence ?? 0) + 1n);
+  events.push({
+    sequence,
+    timestamp,
+    taskID: journal.taskID,
+    goalID: journal.goalID,
+    run: journal.run,
+    observation: { outcome },
+  });
+  return append(
+    database,
+    journal,
+    { outcome, architectureScorecard: architectScorecard(events, journal.taskID) },
+    timestamp,
+  );
+}
+
+/** Identify the phase without relying on a project-specific activity name. */
+export function isArchitecture(e: unknown) {
+  return e !== null && typeof e === 'object' && 'architectureExecution' in e;
 }

@@ -255,7 +255,7 @@ function recordAcceptedScope(task: HostTask, records: CollaborationRecords) {
   const issue = records.retained('issue')[0];
   const plan = taskPlan(task);
   if (!plan || !issue) return;
-  const scope = workScope(task, plan, approvedGuide(task, 'issue-progress')?.proposal);
+  const scope = workScope(task, plan, approvedGuide(task, 'verified-history')?.proposal);
   const criteria = acceptanceRecord(task, plan);
   if (issue.fields.scope === scope && issue.fields.criteria === criteria) return;
   const intake = issue.fields.verification?.includes(planPending);

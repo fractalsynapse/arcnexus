@@ -65,12 +65,14 @@ activities:
   reflection:
     role: reflector
     profile: gpt-luna
+    conversation: reflection
     instructions: ''
     operations: [read-execution-history, read-file, list-files]
     standards: []
   research:
     role: researcher
     profile: gpt-astra
+    conversation: research
     purpose: "Resolve the specific enrollment, transition, authentication or presence question through Capacity's public service and actual consumers."
     instructions: |-
       Resolve the specific enrollment, transition, authentication or presence
@@ -95,6 +97,7 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Document the accepted provider lifecycle and the operator decision it
       supports. Explain issuing and claiming an enrollment code, the resulting
@@ -119,6 +122,7 @@ activities:
   testing:
     role: designer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Exercise enrollment and provider transitions through the public service
       with isolated persistence. Use different operators and distinguishable
@@ -145,6 +149,7 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Change the canonical Capacity service and owner-authored schema for the
       accepted lifecycle outcome. Preserve atomic enrollment consumption and
@@ -170,6 +175,7 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Follow each changed provider transition from the public call to persisted
       state and presence. Verify operator isolation, secret handling and the

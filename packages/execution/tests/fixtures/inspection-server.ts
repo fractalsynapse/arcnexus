@@ -16,15 +16,19 @@ export class InspectionServer implements AppServerPort {
   private url = '';
   private notify?: (event: AppServerNotification) => void;
 
+  /** Allow a managed socket probe in place of the default loopback discovery. */
+  constructor(private readonly socketProbe?: (url: string) => Promise<void>) {}
+
   /** Retain complete protocol parameters and drive an isolated completed turn. */
   async request(method: string, params: any): Promise<unknown> {
     this.calls.push({ method, params });
     if (method === 'thread/start') {
       this.url = params.config.mcp_servers.arcnexus.url;
-      return { thread: { id: 'inspection-thread' } };
+      return { thread: { id: 'inspection-thread' }, model: params.model };
     }
     if (method === 'turn/start') {
-      await this.probe(params.input[0].text);
+      if (this.socketProbe) await this.socketProbe(this.url);
+      else await this.probe(params.input[0].text);
       this.publish('item/completed', {
         item: {
           id: 'answer',
@@ -34,7 +38,7 @@ export class InspectionServer implements AppServerPort {
         },
       });
       this.publish('turn/completed', { turn: { id: 'inspection-turn', status: 'completed' } });
-      return { turn: { id: 'inspection-turn' } };
+      return { turn: { id: 'inspection-turn' }, model: params.model };
     }
     return {};
   }

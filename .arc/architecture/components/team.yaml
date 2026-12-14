@@ -379,12 +379,14 @@ activities:
   reflection:
     role: reflector
     profile: gpt-luna
+    conversation: reflection
     instructions: ''
     operations: [read-execution-history, read-file, list-files]
     standards: []
   research:
     role: researcher
     profile: gpt-astra
+    conversation: research
     purpose: "Investigate the actual Agent registry, selection or ownership question in the assignment."
     instructions: |-
       Investigate the actual Agent registry, selection or ownership question in the assignment. Read Team's public interface and the captured component records, then trace the caller that asks for prioritized stewards or an owner of a resource. Distinguish component identity, agent binding, activity availability and file ownership; one cannot substitute for another.
@@ -399,6 +401,7 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Describe Team as the canonical collection and discovery interface for agents, not a second component catalog maintained beside Architecture. Show how a captured component produces the available steward, special actor bindings, selectable activities and ownership decisions needed by Direction, Workflow and Execution. Keep goal text independent of those identities so changes in layout do not invalidate aspirations.
 
@@ -418,6 +421,7 @@ activities:
   testing:
     role: designer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Exercise the Team public interface using explicit, small component catalogs rather than the real repository's fixed roster. Include project, app and plugin records, Director and Reviewer bindings, missing activity mappings, deterministic filtered order, and legitimate components without a test suite. Adding or renaming a fixture component should not require updating a hardcoded expected production team.
 
@@ -449,6 +453,7 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Keep Team as the single public seam for steward discovery, filtering, ordering and ownership. Derive its records from the accepted Architecture capture and reuse the Agent bindings rather than rebuilding a separate catalog inside a caller. Return source identity and meaningful diagnostics so Direction and checked-edit confinement agree on who can perform the work.
 
@@ -481,6 +486,7 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Trace registry and ownership decisions through the actual consumers. Confirm that Team is authoritative for available agents and resource attribution, that no second caller-side catalog has survived, and that selection does not depend on a fixed number of stewards. Inspect collision tests and path handling for similar-prefix roots and an unmanaged file; successful selection alone does not prove refusal safety.
 

@@ -7,6 +7,7 @@ import {
   type Capture,
   type LandedCheckPolicy,
 } from '../../architecture/src/index.js';
+import { guideChecks } from './guide-checks.js';
 import { git } from './git.js';
 import type { HostTask } from './index.js';
 import { runCheck, type CheckContext } from './run-check.js';
@@ -26,8 +27,17 @@ export async function retainCommit(task: HostTask, commit: string, signal: Abort
 }
 
 /** Resolve policy at the reviewed staging parent so a candidate cannot choose its own checks. */
-export async function stagingAuthority(task: HostTask, parent: string, signal: AbortSignal) {
-  return landedCheckAuthority(task, parent, signal, 'staging');
+export async function stagingAuthority(
+  task: HostTask,
+  parent: string,
+  signal: AbortSignal,
+  tree?: string,
+) {
+  const authority = await landedCheckAuthority(task, parent, signal, 'staging');
+  const guide = tree && guideChecks(task, authority, tree);
+  if (!guide) return authority;
+  const project = authority.project;
+  return { ...authority, project: { ...project, checks: { ...project.checks!, staging: guide } } };
 }
 
 /** Load the immutable policy citation selected by the trusted delivery caller. */

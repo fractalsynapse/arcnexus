@@ -56,3 +56,25 @@ class McpScenario {
 test('EX-26: MCP observes complete call/result pairs and correlated refusals', async (t) => {
   await new McpScenario(t).run();
 });
+
+test('a contribution relay advertises the current grants and refuses a previous activity operation', async (t) => {
+  const scenario = new McpScenario(t);
+  const address = await scenario.host.start(undefined, undefined, true);
+  await scenario.client.connect(new StreamableHTTPClientTransport(new URL(address)));
+  const invoke = (name: string) =>
+    scenario.client.callTool({
+      name: 'activity-call',
+      arguments: { name, arguments: { path: '.' } },
+    });
+  const catalog = await scenario.client.callTool({ name: 'activity-tools', arguments: {} });
+  assert.match(JSON.stringify(catalog.content), /list-files/);
+  assert.doesNotMatch(JSON.stringify(catalog.content), /checked-edit/);
+  const malformed = await scenario.client.callTool({
+    name: 'activity-call',
+    arguments: { name: 'list-files' },
+  });
+  assert.equal(malformed.isError, true);
+  assert.equal(scenario.observations.at(-1)?.phase, 'refused');
+  assert.equal((await invoke('checked-edit')).isError, true);
+  assert.equal(Boolean((await invoke('list-files')).isError), false);
+});

@@ -64,12 +64,14 @@ activities:
   reflection:
     role: reflector
     profile: gpt-luna
+    conversation: reflection
     instructions: ''
     operations: [read-execution-history, read-file, list-files]
     standards: []
   research:
     role: researcher
     profile: gpt-astra
+    conversation: research
     purpose: "Resolve the named enrollment, local configuration, assignment, container reconciliation or packaging uncertainty through the Launcher entry and its public Capacity and Host consumers."
     instructions: |-
       Resolve the named enrollment, local configuration, assignment, container
@@ -93,6 +95,7 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Document the operator path affected by acceptance: configuration,
       enrollment, admission, connection, approved assignment, Host startup or
@@ -116,6 +119,7 @@ activities:
   testing:
     role: designer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Exercise the public executable or exported application seam with isolated
       configuration and credential locations. Use distinguishable trusted local
@@ -141,6 +145,7 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Implement the accepted Launcher behavior through its existing executable,
       local assignment model and runtime adapter. Reuse Capacity enrollment and
@@ -166,6 +171,7 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Follow the changed executable path from configuration and enrollment to
       trusted assignment resolution and actual launch or reuse. Inspect secret

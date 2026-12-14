@@ -194,6 +194,7 @@ test(
     assert.equal(response.status, 200);
     const result: unknown = await response.json();
     assert.deepEqual(result, JSON.parse(expected));
+    assert.equal(JSON.parse(expected).conversation, 'testing');
     assert.deepEqual(await platformCli(t, platform.context, project.id, root, token), result);
   },
 );

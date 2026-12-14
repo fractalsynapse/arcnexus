@@ -79,7 +79,7 @@ export function validateVerdict(plan: Plan, candidate: Candidate, verdict: Verdi
     throw new Error('Reviewer rejection must name known criteria, owners and evidence');
 }
 
-export { verify } from './native.js';
+export { verify, verificationChecks } from './native.js';
 
 export { verificationIdentity } from './identity.js';
 

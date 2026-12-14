@@ -1,3 +1,4 @@
+import { withResponseCorrections } from './correction-turns.js';
 import { team } from '../../team/src/index.js';
 import { InvalidAgentResponse, type Agent } from '../../agent/src/index.js';
 import {
@@ -77,9 +78,10 @@ export async function steward(
   const before = task.evidence.length;
   const scope = { owner: milestone.owner, activity };
   const correction = task.pendingCheck(scope);
-  const result = await requestSteward(task, agent, milestone, scope, signal).catch(
-    (error: unknown) => stewardQuestionOutcome(task, milestone, error, signal),
-  );
+  const result = await withResponseCorrections(
+    () => requestSteward(task, agent, milestone, scope, signal),
+    milestone,
+  ).catch((error: unknown) => stewardQuestionOutcome(task, milestone, error, signal));
   const outcome =
     result.kind === 'completed'
       ? await completeSteward(task, milestone, scope, result, correction, signal, before)

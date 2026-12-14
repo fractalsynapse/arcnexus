@@ -12,6 +12,10 @@ exact file contents, including any registry digest amendment, before human revie
 Approval binds those exact bytes and intent. Unknown approval remains pending;
 changed proposals and baselines require renewed review.
 
+A Markdown standard remains prose when it shares a directory with its YAML
+definition. Validate the definitions and their referenced documents together
+against the complete proposed catalog before review.
+
 After approval, Direction plans prerequisite implementation through the ordinary
 steward lifecycle. The host applies the approved guide batch to that same candidate
 before assembled verification and independent review. Model checked edits cannot
@@ -243,3 +247,26 @@ retained its intended red and passing results, repaired one caller response and
 resumed after a controlled logging correction through one PR. Its staging merge
 `1ebec5bd` passed the [Staging workflow](https://github.com/fractalsynapse/arcnexus/actions/runs/44660298873).
 This establishes the index delivery, not the complete refinement qualification.
+
+### Activity conversations
+
+A model activity may declare `conversation: engineering` or another catalog
+identifier. Inspection exposes that name. Equal names let the same contribution
+return to a parked thread, including after another group or supplier uses the
+worker. A group name has no meaning across owners, assignments or task sessions.
+Omitting it preserves the earlier compatible consecutive-turn behavior.
+Host activities have no conversation.
+
+The profile remains an activity selection. The managed Launcher applies the
+approved model and effort and checks App Server settings before dispatch.
+A reported reroute invalidates the turn. This verifies protocol settings, not
+an independent attestation of the backend. Each turn rebinds the current
+operations and answer schema. Changing workspace, capture, goal, acceptance
+or thread-wide search mode requires a fresh request. A replacement worker
+recovers from the normal checkpoint without depending on retained threads.
+
+Reflection stays terminal and read-only. Giving it the same conversation as
+its source enables reuse. Native web search is fixed at thread creation, so
+sharing a name with Reflection disables native search throughout that group.
+The shipped declarations keep Reflection separate while mixed-model economics
+are evaluated. Independent review is scoped separately from producer work.

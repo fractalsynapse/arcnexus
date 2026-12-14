@@ -4,6 +4,40 @@
 
 ### Workflow reliability
 
+- Send changed context on shared activity turns while preserving the full request on fresh threads (#842).
+
+- Group managed turns by activity conversation, verify model changes and expose transition usage to Architect (#842).
+
+- Continue compatible steward activities on one managed Codex thread with current activity grants. Report first-inference and overall cache utilization separately in execution measurements, project surveys and Architect scorecards (#842).
+
+- Reuse the managed Codex conversation for compatible same-activity response corrections and account for usage per turn (#842).
+
+- Report Architecture Update scorecards across retries, review, verified delivery and Reflection through project history and execution metrics (#842).
+
+- Preserve approved purpose during read-only recovery and label assessed findings separately from evidence of new discoveries (#842).
+
+- Check guide obligations before investigating queued findings in unguided Architect assessments (#842).
+
+- Accept Reflection citations from the current turn and recover stopped Architect receipts on an approved Host after a verified landing (#842).
+
+- Preserve separate Architect decisions when linked findings have different delivery outcomes (#842).
+
+- Keep earlier Architect evidence and Run strategy receipts readable without enabling obsolete command inputs for submission or retry (#842).
+
+- Validate Markdown standards as documents when Architect revises adjacent YAML definitions (#842).
+
+- Record the App Server model at thread creation and refuse a missing or different identity before inference (#842).
+
+- Use captured guide checks for Plan records and exactly approved architecture updates. Mixed candidates retain full engineering checks (#842).
+
+- Break project surveys down by activity, include Reflection corrections and surface reopened guide findings without rereading an unchanged capture (#842).
+
+- Route exact architecture guides to independent review, reserve engineering assignments for Director, support checked guide replacements and search retained large transcripts (#842).
+
+- Keep comparative Reflection proposals across corrections and worker loss. Architect can correct a retained report and compare earlier revisions (#842).
+
+- Restore the self-development goal and select the admitted GPT-6.2 Sol and Astra profiles while retaining earlier model identities (#842).
+
 - Verify approved producer checkpoints before consumer work, return retained Director answers without reopening a gate, and recover released Hosts after binding changes. Isolated Compose checks can use a verified read-only predecessor build (#809).
 
 - Reserve task Compose networks before Host admission and retain retryable receipts for assembled test stack startup failures (#809).

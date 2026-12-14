@@ -1,4 +1,5 @@
 # ArcNexus needs a change in strategy
+Current [recovery plan and preserved goal](plans/recovery.md). The status below describes the original review.
 
 I went back through the original objectives, the benchmark, the historical experiments, the current staging source, the component specifications, and the actual PostgreSQL records from the isolated experiments.
 
@@ -40,7 +41,7 @@ The problem is that we have not yet demonstrated that our decomposition of work 
 
 The direct benchmark used controlled workers for parts of its staging proof, and the interactive App Server verification came afterward. It therefore does not establish equivalent end-to-end qualification. It does establish that the underlying engineering work is tractable within a dramatically shorter period.
 
-[Original benchmark](</home/adrian/.local/state/arcnexus/reference-benchmark-809-810/benchmark-report.md>) · [Interactive verification](</home/adrian/.local/state/arcnexus/reference-benchmark-809-810/interactive-app-server-report.md>) · [Latest experiment](</home/adrian/.local/state/arcnexus/842-unguided-84754466.nl3e5Jkj/results.md>)
+Original benchmark (`reference-benchmark-809-810/benchmark-report.md`) · Interactive verification (`reference-benchmark-809-810/interactive-app-server-report.md`) · Latest experiment (`842-unguided-84754466.nl3e5Jkj/results.md`)
 
 ### We are getting worse at optimization
 
@@ -157,7 +158,7 @@ Approximately 59% of the combined specification size is component purpose text.
 
 Many of these purposes read like comprehensive design documents, implementation histories, operating manuals and acceptance specifications combined.
 
-For example, [Coordination's specification](</home/adrian/Projects/arcnexus/.arc/architecture/components/coordination.yaml>) begins by describing sequential execution and the SQLite store. Its [locked contract](</home/adrian/Projects/arcnexus/packages/coordination/contract.md>) also governs hosted PostgreSQL execution, distributed claims, leases, staging integration and recovery.
+For example, [Coordination's specification](../.arc/architecture/components/coordination.yaml) begins by describing sequential execution and the SQLite store. Its [locked contract](../packages/coordination/contract.md) also governs hosted PostgreSQL execution, distributed claims, leases, staging integration and recovery.
 
 The distinction between those environments matters enormously for prioritized concurrency.
 
@@ -183,7 +184,7 @@ There are 29 separately authored documentation instructions, 29 testing instruct
 
 Architect is currently instructed through its TypeScript response builder to return complete file contents for guide changes.
 
-[Architecture response builder](</home/adrian/Projects/arcnexus/packages/architecture/src/assignment.ts#L54>) · [Proposal preparation](</home/adrian/Projects/arcnexus/packages/architecture/src/decode-proposal.ts#L260>)
+[Architecture response builder](../packages/architecture/src/assignment.ts#L54) · [Proposal preparation](../packages/architecture/src/decode-proposal.ts#L260)
 
 Think about what this means economically.
 
@@ -239,7 +240,7 @@ The latest experiment illustrates this.
 
 These response sizes are retained payload measurements. They do not establish precisely how much the provider consumed.
 
-The current [project-history tool](</home/adrian/Projects/arcnexus/packages/architecture/src/tools.ts#L33>) also advertises an open-ended input object, while the individual actions enforce more specific schemas elsewhere.
+The current [project-history tool](../packages/architecture/src/tools.ts#L33) also advertises an open-ended input object, while the individual actions enforce more specific schemas elsewhere.
 
 We are asking the model to discover how to ask questions before it can investigate the underlying problem.
 
@@ -298,9 +299,9 @@ Both rejected proposals used observations from the current and previous executio
 
 The Host supplied the comparative information and subsequently refused the previous execution's citation.
 
-The implementation is visible in [reflection.ts](</home/adrian/Projects/arcnexus/packages/execution/src/reflection.ts#L116>).
+The implementation is visible in [reflection.ts](../packages/execution/src/reflection.ts#L116).
 
-The [shared Reflector instructions](</home/adrian/Projects/arcnexus/.arc/architecture/roles/reflector.yaml>) also require local sequence identifiers, despite the comparison capability encouraging historical investigation.
+The [shared Reflector instructions](../.arc/architecture/roles/reflector.yaml) also require local sequence identifiers, despite the comparison capability encouraging historical investigation.
 
 This is exactly the kind of integration defect our isolated tests should have caught.
 
@@ -432,7 +433,7 @@ I confirmed that the latest experiment actually used GPT-6.1 Sol for Architect a
 
 Earlier experiments used GPT-6.2 Sol.
 
-[Execution profiles](</home/adrian/Projects/arcnexus/.arc/architecture/execution-profiles>)
+[Execution profiles](../.arc/architecture/execution-profiles)
 
 We changed the model during the comparison without maintaining a consistent experimental baseline.
 
@@ -442,7 +443,7 @@ That does not explain all our problems, but it makes the comparisons less reliab
 
 The saved goal explicitly requires Database to own migrations.
 
-The current staging [DB application specification](</home/adrian/Projects/arcnexus/.arc/architecture/components/db-app.yaml>) describes a DB application that applies migrations authored by the model owners.
+The current staging [DB application specification](../.arc/architecture/components/db-app.yaml) describes a DB application that applies migrations authored by the model owners.
 
 These are different architectures.
 
@@ -454,7 +455,7 @@ We need to reconcile which architectural improvements from the previous isolated
 
 ### Architect and Director responsibilities remain insufficiently separated
 
-I also found that the current [TypeScript Architect response builder](</home/adrian/Projects/arcnexus/packages/architecture/src/assignment.ts#L74>) still provides explicit instructions for constructing assignments, sequencing suppliers and defining implementation targets.
+I also found that the current [TypeScript Architect response builder](../packages/architecture/src/assignment.ts#L74) still provides explicit instructions for constructing assignments, sequencing suppliers and defining implementation targets.
 
 This is particularly concerning given our previous discussions.
 

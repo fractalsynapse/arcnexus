@@ -1,3 +1,5 @@
+import { historySelections } from './history-selection.js';
+import { repositorySelection } from './repository-query.js';
 import { z } from 'zod';
 import { humanQuestionInput } from './browser.js';
 
@@ -26,29 +28,15 @@ const definitions = {
     ['path'],
   ),
   list: tool('List one project directory. Use . for the project root.', { path: string }, ['path']),
-  history: tool('Read recorded observations from the current execution by sequence range.', {
-    after: { type: 'string', pattern: '^[1-9][0-9]*$' },
-    through: { type: 'string', pattern: '^[1-9][0-9]*$' },
-  }),
-  projectHistory: tool(
-    'Discover and read project history through the project Data resource.',
+  history: tool(
+    'List observation fields or read exact events using a sequence range or detail full.',
     {
-      action: {
-        type: 'string',
-        enum: [
-          'catalog',
-          'search',
-          'findings',
-          'survey',
-          'comparable-assessment',
-          'observation',
-          'artifact',
-        ],
-      },
-      input: { type: 'object', additionalProperties: true },
+      detail: { type: 'string', enum: ['full'] },
+      after: { type: 'string', pattern: '^[1-9][0-9]*$' },
+      through: { type: 'string', pattern: '^[1-9][0-9]*$' },
     },
-    ['action'],
   ),
+  projectHistory: historyTool(),
   edit: tool(
     'Apply and retain a checked edit to exactly one owned file. To replace a whole file supply path, expected current hash and actual replacement content; omit transform. Use null expected for creation and null content for deletion. A literal transform.replace needs one nonempty unique before anchor and its after text; empty anchors are refused. Source content must not acquire extra JSON escaping.',
     {
@@ -146,4 +134,30 @@ export function isAssessmentOperation(operation: Parameters<typeof isReadOnlyOpe
     isReadOnlyOperation(operation) ||
     (!operation.command && ['question', 'research'].includes(operation.tool ?? ''))
   );
+}
+
+/** Generate each action and its permitted arguments from the Data SDK request definitions. */
+function historyTool(): ReturnType<typeof tool> {
+  const actions = {
+    catalog: z.strictObject({}),
+    ...historySelections,
+    repository: repositorySelection,
+  };
+  const name = 'comparable-assessment';
+  const variants = Object.entries(actions).map(([action, schema]) => {
+    const shape = action === name ? historySelections[name].partial() : schema;
+    const input = z.toJSONSchema(shape, { target: 'draft-7' });
+    delete input.$schema;
+    return {
+      properties: { action: { const: action }, input },
+      required: shape.safeParse({}).success ? ['action'] : ['action', 'input'],
+    };
+  });
+  const binding = tool(
+    'Read project history or search the captured repository. Comparison defaults to the current actor and revision.',
+    { action: { type: 'string', enum: Object.keys(actions) }, input: { type: 'object' } },
+    ['action'],
+  );
+  const inputSchema = { ...binding.inputSchema, oneOf: variants };
+  return { ...binding, inputSchema };
 }

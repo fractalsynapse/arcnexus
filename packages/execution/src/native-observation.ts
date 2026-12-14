@@ -2,6 +2,7 @@ import type { AgentInspection, TaskContext } from '../../architecture/src/index.
 import type { HostTask } from './index.js';
 import type { CodexObservation } from './codex-events.js';
 import { codexExecHarness } from './codex.js';
+import type { CodexHarness } from './codex-harness.js';
 import { git } from './git.js';
 
 /** Correlate one real provider invocation with its complete request, events and measured duration. */
@@ -56,10 +57,15 @@ export class NativeObservation {
   }
 
   /** Run the provider once and retain its terminal measurement even when execution fails. */
-  async run(schema: string | undefined, url: string, signal: AbortSignal) {
+  async run(
+    schema: string | undefined,
+    url: string,
+    signal: AbortSignal,
+    harness: CodexHarness = this.task.config.harness ?? codexExecHarness,
+  ) {
     let failure: unknown;
     try {
-      return await (this.task.config.harness ?? codexExecHarness).activate({
+      return await harness.activate({
         executable: this.task.config.executable,
         view: this.view,
         log: this.activation,
@@ -97,11 +103,25 @@ function eventMetadata(event: unknown) {
   const value = event as {
     type?: unknown;
     usage?: unknown;
+    firstInference?: unknown;
+    threadId?: string;
+    ordinal?: number;
+    previousModel?: string;
+    model?: string;
+    requested?: string;
     item?: NativeItem;
   };
   return {
     type: value.type,
     usage: value.usage,
+    firstInference: value.firstInference,
+    ...(value.type === 'thread.model' && {
+      threadId: value.threadId,
+      ordinal: value.ordinal,
+      previousModel: value.previousModel,
+      model: value.model,
+      requested: value.requested,
+    }),
     ...(value.item ? { item: itemMetadata(value.item) } : {}),
   };
 }
@@ -134,6 +154,7 @@ function itemMetadata(item: NativeItem) {
 function actorAttribution(task: HostTask, view: AgentInspection) {
   return {
     role: view.actor,
+    conversation: view.conversation,
     component: view.component,
     activity: view.activity,
     profile: task.capture.components[view.component]?.activities[view.activity]?.profile,

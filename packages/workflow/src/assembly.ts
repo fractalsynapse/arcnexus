@@ -202,3 +202,56 @@ export async function answerTaskQuestion(
     ? { kind: 'answer' as const, question: question.question, answer, evidence: question.evidence }
     : stopped('blocked', question.question, question.evidence);
 }
+
+/** Retain a direct guide review across publication recovery without creating assignments. */
+export interface PlanningContext {
+  services: WorkflowServices;
+  session: TaskSession;
+  input: TaskInput;
+  signal: AbortSignal;
+}
+export async function initialPlan({ services, session, input, signal }: PlanningContext) {
+  const plan = session.history?.().findLast((event) => 'plan' in event)?.plan;
+  if (input.guide || input.contributor)
+    await prepareTaskWorkspace(services, session, input, signal);
+  const guide = input.guide && services.execution.guideReview?.(session, input.guide);
+  if (!guide || plan?.milestones.some(({ steps }) => steps.length))
+    return { plan, guideReview: false };
+  if (!plan)
+    session.record({
+      plan: guide,
+      position: { completed: guide.milestones.length, activities: {} },
+    });
+  return { plan: plan ?? guide, guideReview: true };
+}
+
+/** Keep a rejected exact guide at its approval boundary. */
+export function guideRejection(
+  findings: Extract<
+    import('../../direction/src/index.js').Feedback,
+    { kind: 'rejection' }
+  >['findings'],
+) {
+  return stopped(
+    'blocked',
+    'Independent review rejected the exact approved guide.',
+    findings.flatMap(({ evidence }) => evidence),
+  );
+}
+
+/** Resolve Director assessment inputs and report the corresponding planning mode. */
+export function planningInput(
+  { input, services, session, signal }: PlanningContext,
+  report: (event: Observation) => void,
+) {
+  const observe = services.execution.observeGoal;
+  if (input.standing && !observe)
+    throw new Error('Standing goal assessment is unavailable in this build');
+  const standing = input.standing ? services.execution.observeGoal!(session, signal) : undefined;
+  report({
+    phase: 'planning',
+    message: standing ? 'Director is assessing the standing goal' : 'Director is planning the goal',
+    evidence: standing ? [standing.revision] : undefined,
+  });
+  return standing;
+}

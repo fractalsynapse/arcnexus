@@ -64,12 +64,14 @@ activities:
   reflection:
     role: reflector
     profile: gpt-luna
+    conversation: reflection
     instructions: ''
     operations: [read-execution-history, read-file, list-files]
     standards: []
   research:
     role: researcher
     profile: gpt-astra
+    conversation: research
     purpose: "Investigate the named project identity, verification, refresh or retirement uncertainty through Catalog's public service and Data registration."
     instructions: |-
       Investigate the named project identity, verification, refresh or retirement
@@ -94,6 +96,7 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Explain how an operator imports, selects, probes, refreshes and retires a
       verified project. Describe the stable ID and pinned revision visible to
@@ -116,6 +119,7 @@ activities:
   testing:
     role: designer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Exercise the public Catalog service and resource using isolated persisted
       state and an explicit verifier. Give different operators distinguishable
@@ -142,6 +146,7 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Implement the accepted change in the canonical Catalog service, schema
       and Data registration. Delegate repository verification through its public
@@ -167,6 +172,7 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Compare the changed public catalog behavior with persisted identity and
       the trusted verifier result. Inspect operator isolation, exact revision

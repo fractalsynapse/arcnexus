@@ -121,7 +121,7 @@ function component(
     owns: [path],
     activityFlow: { sequence: id === 'work' ? [phase] : [], requested: ['research'] },
     activities: {
-      [phase]: binding,
+      [phase]: { ...binding, conversation: phase },
       research: {
         ...binding,
         purpose: 'Supply scoped fixture evidence.',

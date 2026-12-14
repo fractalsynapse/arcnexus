@@ -1,3 +1,4 @@
+import { approvedGuide } from './architecture-edits.js';
 import { collaborationResumeContext } from './task-records.js';
 import { rmSync } from 'node:fs';
 import type { Agent } from '../../agent/src/index.js';
@@ -15,6 +16,7 @@ import { Clarifications } from './clarifications.js';
 import { ActivationTools } from './activation-tools.js';
 import { LocalMcp } from './mcp.js';
 import { compactedActivityContext, retainedEvidence } from './context-evidence.js';
+import { correctionTurn } from './correction-turns.js';
 import { NativeObservation } from './native-observation.js';
 
 type ActivityData = Omit<TaskContext, 'worktree'>;
@@ -103,7 +105,7 @@ function actorInvoker(
 function invocationContext(task: HostTask, current: ActivityData, observed?: number): TaskContext {
   const context = {
     ...current,
-    goal: activationGoal(task, current.goal),
+    goal: activationGoal(task, current),
     worktree: task.worktree ?? task.capture.source.root,
   };
   const retained = completedRoundContext(task, context.assignment);
@@ -153,11 +155,9 @@ function completedRoundContext(task: HostTask, assignment: unknown) {
 }
 
 /** Scope an actor's instructions without changing the task's canonical retry identity. */
-function activationGoal(task: HostTask, goal?: string) {
-  const approved = task.guide;
-  return approved
-    ? `Implement and deliver the exact human-approved architecture batch and its prerequisites.\n\n${approved.proposal.purpose}`
-    : (goal ?? task.goal);
+function activationGoal(task: HostTask, { readOnly, goal }: ActivityData) {
+  const approved = readOnly ? approvedGuide(task, 'verified-history') : task.guide;
+  return approved?.proposal.purpose ?? goal ?? task.goal;
 }
 
 /** Store a host-generated response schema next to the protected transcript. */
@@ -173,19 +173,23 @@ async function invokeCodex(
     : undefined;
   const actions = new ActivationTools(task, view, input, signal);
   if (actions.requestedHandoff) return actions.finish(undefined);
+  const turn = await correctionTurn(task, view, input);
   const server = localTools(task, view, actions);
-  const url = await server.start(task.config.harness?.mcpSocketDirectory);
+  let reply: unknown;
   try {
-    const observation = new NativeObservation(task, view, input);
+    const url = await server.start(task.config.harness?.mcpSocketDirectory, turn.path, turn.relay);
+    const observation = new NativeObservation(task, turn.view, input);
     actions.activation = observation.activation;
-    const reply = await observation.run(schema, url, signal);
-    return actions.finish(reply);
+    reply = await observation.run(schema, url, signal, turn.conversation);
   } catch (error) {
     if (!signal.aborted && actions.requestedHandoff) return actions.finish(undefined);
+    // Delivery to the thread is uncertain. A later activation needs a complete baseline.
+    await turn.discard?.();
     throw error;
   } finally {
     await server.close();
   }
+  return actions.finish(reply);
 }
 
 /** Stamp each tool observation with the native activation identity. */
@@ -209,6 +213,7 @@ function localTools(task: HostTask, view: AgentInspection, actions: ActivationTo
             call: event?.call,
             phase: event?.phase,
             durationMs: event?.durationMs,
+            readPath: event?.readPath,
             source,
           },
         },

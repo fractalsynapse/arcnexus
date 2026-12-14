@@ -1,4 +1,5 @@
 # First delivery and qualification
+See the [recovery plan and feature acceptance](recovery.md) for the isolated trials.
 
 Build the host CLI in observable increments. Use the applicable [locked scenarios](../interface/README.md)
 for each slice. Bootstrap through the normal repository workflow until ArcNexus can

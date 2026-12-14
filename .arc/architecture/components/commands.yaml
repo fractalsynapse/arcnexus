@@ -400,12 +400,14 @@ activities:
   reflection:
     role: reflector
     profile: gpt-luna
+    conversation: reflection
     instructions: ''
     operations: [read-execution-history, read-file, list-files]
     standards: []
   research:
     role: researcher
     profile: gpt-astra
+    conversation: research
     purpose: "Trace the shared application call relevant to the assignment, starting at the Commands contract and actual in-process consumer."
     instructions: |-
       Trace the shared application call relevant to the assignment, starting at the Commands contract and actual in-process consumer. Identify the request, observer, question callback, cancellation signal and typed outcome that a gateway needs. Distinguish reusable application semantics from parsing, terminal formatting and Workflow's execution lifecycle. The research question should name a real ambiguity rather than assume that an HTTP, MCP or SDK framework is required.
@@ -420,6 +422,7 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Describe the transport-neutral SDK behavior for the accepted outcome: arguments, validation before admission, structured observations, asynchronous questions, cancellation and terminal result. Use actual exported types and public methods rather than a CLI command string as the interface. Explain which plugin performs the lifecycle so future gateways can reuse the same application behavior without translating a terminal transcript.
 
@@ -439,6 +442,7 @@ activities:
   testing:
     role: designer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Write class-based scenarios against the public Commands service with explicit application dependencies. Exercise an in-process caller without a terminal so the test would fail if parsing, stdout or process exit leaked into the SDK. Assert actual structured inputs delivered to the responsible plugin, ordered observer records, complete question/answer forwarding, cancellation and the terminal outcome.
 
@@ -470,6 +474,7 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Expose the accepted application behavior through the existing Commands public service and trusted dependency injection. Normalize transport-independent inputs once, delegate lifecycle work to the responsible plugin, and return its typed observations and result without a parallel state machine. Preserve the same service for the CLI and future MCP or OpenAPI gateways. Do not introduce terminal parsing, process-wide output, Git commands or provider credentials in this package.
 
@@ -502,6 +507,7 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Review the public call graph from an in-process Commands client to each responsible plugin. Verify that the SDK remains usable without stdin, stdout, process exit or a CLI parser, and that the real app composition installs the same handlers used by the tests. An exported type or mocked callback alone does not establish an available capability.
 

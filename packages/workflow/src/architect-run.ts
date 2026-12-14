@@ -27,9 +27,7 @@ export class ArchitectRun {
     continuation?: TaskInput['continuation'],
   ): Promise<TaskOutcome> {
     const task = hostTask(this.session);
-    const pending = task
-      .observations<{ architectureDelivery?: string }>()
-      .findLast(({ architectureDelivery }) => architectureDelivery)?.architectureDelivery;
+    const pending = pendingDelivery(task);
     if (
       continuation &&
       (task.taskID !== continuation.execution || pending !== continuation.proposal)
@@ -39,7 +37,9 @@ export class ArchitectRun {
         reason: 'The exact approved delivery checkpoint is unavailable.',
         evidence: [],
       };
-    task.note({ architectureExecution: { revision: task.capture.source.revision } });
+    const revision = task.capture.source.revision;
+    const architect = task.capture.project.architect;
+    task.note({ architectureExecution: { revision, architect } });
     if (pending) return this.deliver(pending);
     if (!this.services.architecture) throw new Error('Architecture assessment is unavailable');
     this.observer.progress({
@@ -90,4 +90,9 @@ export class ArchitectRun {
       guide: id,
     });
   }
+}
+
+function pendingDelivery(task: ReturnType<typeof hostTask>) {
+  const deliveries = task.observations<{ architectureDelivery?: string }>();
+  return deliveries.findLast((e) => e.architectureDelivery)?.architectureDelivery;
 }

@@ -62,12 +62,14 @@ activities:
   reflection:
     role: reflector
     profile: gpt-luna
+    conversation: reflection
     instructions: ''
     operations: [read-execution-history, read-file, list-files]
     standards: []
   research:
     role: researcher
     profile: gpt-astra
+    conversation: research
     purpose: "Investigate the named MCP discovery, schema, result, scope or cursor uncertainty through the registered server and Data operation it invokes."
     instructions: |-
       Investigate the named MCP discovery, schema, result, scope or cursor
@@ -91,6 +93,7 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Explain the accepted operator MCP behavior from the client's perspective:
       authenticated project session, available tools, declared arguments,
@@ -113,6 +116,7 @@ activities:
   testing:
     role: designer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Exercise list and call behavior through the registered MCP protocol server
       backed by real Data registrations. Supply explicit principals and projects
@@ -138,6 +142,7 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Implement the accepted protocol change through MCP's existing server and
       trusted Platform session. Reuse Data schemas and invocation for resource
@@ -162,6 +167,7 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Compare tool discovery with the actual runtime dispatch and result
       construction. Follow authenticated session scope to the owner operation.

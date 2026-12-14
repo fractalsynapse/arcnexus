@@ -5,7 +5,7 @@ import { configureRuntimeRoles } from './runtime-roles.js';
 import { databaseSetupPlugin, verifyPlatformDatabase } from './index.js';
 
 import { databaseArchives } from './archive.js';
-import { adoptPlanRuntimeCommand } from './plan-runtime-command.js';
+import { adoptRuntimeCommand } from './plan-runtime-command.js';
 
 const [command, project, storage] = process.argv.slice(2);
 if (command === 'backup' || command === 'restore') {
@@ -29,7 +29,7 @@ async function projectDatabase() {
       );
     } else
       throw new Error(
-        'Use migrate, rehearse-import <project> <storage>, import-evidence <project> <storage>, cutover <project> <storage>, or adopt-plan-runtime <checkout> <approval.json>',
+        'Use migrate, rehearse-import <project> <storage>, import-evidence <project> <storage>, cutover <project> <storage>, adopt-plan-runtime or adopt-architect-runtime <checkout> <approval.json>',
       );
   } finally {
     await database.end();
@@ -61,7 +61,8 @@ async function projectCommand(
   project: string,
   storage: string,
 ) {
-  if (command === 'adopt-plan-runtime') return adoptPlanRuntimeCommand(setup, project, storage);
+  if (command === 'adopt-plan-runtime' || command === 'adopt-architect-runtime')
+    return adoptRuntimeCommand(command, setup, project, storage);
   const { remote } = new Architecture().capture(project).source;
   if (command === 'import-evidence' && process.env.ARC_ISOLATED_REVIEW === '1')
     return setup.importEvidence(storage, remote);

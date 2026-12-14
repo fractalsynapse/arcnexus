@@ -2,7 +2,7 @@ import { AgentActivityHold, InvalidAgentResponse, type Agent } from '../../agent
 import { resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import type { Plan } from '../../direction/src/index.js';
-import { hostTask, retainedEvidence } from '../../execution/src/index.js';
+import { withResponseCorrections, hostTask, retainedEvidence } from '../../execution/src/index.js';
 import { validateVerdict, type Candidate, type Verdict } from '../../verification/src/index.js';
 import type { TaskSession } from '../../workflow/src/index.js';
 
@@ -26,7 +26,9 @@ export async function assess(
   const task = hostTask(session);
   const selection = task.capture.project.verifier;
   const data = assessmentInput(task, plan, candidate, checks);
-  const verdict = await reviewWithCitationRepair(task, agent, data, plan, candidate, signal);
+  const verdict = await withResponseCorrections(() =>
+    reviewWithCitationRepair(task, agent, data, plan, candidate, signal),
+  );
   const research = task.researchEvidence(selection, data);
   return research.length ? { ...verdict, research } : verdict;
 }
@@ -38,9 +40,11 @@ function assessmentInput(
   candidate: Candidate,
   checks: unknown,
 ) {
+  const evidence = retainedEvidence(task, candidate.evidence);
   return {
     assignment: {
       ...responseShape(candidate, checks),
+      citableEvidence: evidence.filter((path) => task.evidence.includes(path)),
       ownerChecks: task.ownerReviewChecks(),
       publicationFailure: task
         .observations<{ publicationCheckFailure?: unknown }>()
@@ -50,7 +54,7 @@ function assessmentInput(
     acceptance: plan.milestones.flatMap(({ owner, criteria }) =>
       criteria.map((criterion) => ({ owner, ...criterion })),
     ),
-    evidence: retainedEvidence(task, candidate.evidence),
+    evidence,
   };
 }
 

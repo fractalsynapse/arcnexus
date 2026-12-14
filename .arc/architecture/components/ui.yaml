@@ -65,12 +65,14 @@ activities:
   reflection:
     role: reflector
     profile: gpt-luna
+    conversation: reflection
     instructions: ''
     operations: [read-execution-history, read-file, list-files]
     standards: []
   research:
     role: researcher
     profile: gpt-astra
+    conversation: research
     purpose: "Investigate the named registry, display, layout, theme or interaction uncertainty through UI's public exports and actual browser consumer."
     instructions: |-
       Investigate the named registry, display, layout, theme or interaction
@@ -95,6 +97,7 @@ activities:
   documentation:
     role: technical-writer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Explain the reusable public behavior affected by the assignment: workspace
       or display contribution, layout, shared control, theme or application
@@ -118,6 +121,7 @@ activities:
   testing:
     role: designer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Design regressions against UI's public registry, binding or exported
       component responsibility. Use distinguishable workspaces, displays and
@@ -143,6 +147,7 @@ activities:
   implementation:
     role: systems-engineer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Implement the accepted reusable browser behavior through UI's public
       components and registry. Reuse canonical layout definitions, controls,
@@ -168,6 +173,7 @@ activities:
   review:
     role: self-reviewer
     profile: gpt-sol
+    conversation: engineering
     instructions: |-
       Inspect the changed reusable component and actual consumers together.
       Verify shared implementation, registry lifecycle, theme/layout reuse and

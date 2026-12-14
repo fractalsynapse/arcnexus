@@ -26,11 +26,23 @@ const tools: Record<string, { resource: string; operation: string; description: 
     description:
       'Read grouped project findings, their latest decisions, verified landings and observed effects.',
   },
+  read_architect_scorecard: {
+    resource: 'project-history',
+    operation: 'scorecard',
+    description:
+      'Read the retained Architecture Update scorecard including all attempts, verified delivery and Reflection.',
+  },
+  compare_project_assessment: {
+    resource: 'project-history',
+    operation: 'comparable-assessment',
+    description:
+      'Read a previous completed assessment and effort by revision relation and actor settings.',
+  },
   survey_project_activity: {
     resource: 'project-history',
     operation: 'survey',
     description:
-      'Survey attributable handoffs, repairs, verification, provider use and no-change assessments by component.',
+      'Survey attributable handoffs, repairs, verification, provider use and no-change assessments by component or activity.',
   },
   read_project_observation: {
     resource: 'project-history',
