@@ -79,15 +79,26 @@ class CheckScenario {
     return base;
   }
 
-  /** Reopen the canonical journal with explicit captured authority and bound provider. */
-  private admit() {
-    const capture = {
+  /** Model independent review with no native checks before the simulated provider failure. */
+  private capture() {
+    return {
       source: { root: this.root, revision: this.authority, remote },
-      project: { delivery: { baseBranch: 'staging', protectedBranch: 'main' } },
+      project: {
+        delivery: { baseBranch: 'staging', protectedBranch: 'main' },
+        verifier: { component: 'reviewer', activity: 'assessment' },
+      },
       operations: {},
       contracts: [],
-      components: { work: { id: 'work', owns: ['baseline'] } },
+      components: {
+        work: { id: 'work', owns: ['baseline'] },
+        reviewer: { id: 'reviewer', owns: [], activities: { assessment: { verification: [] } } },
+      },
     } as unknown as Capture;
+  }
+
+  /** Reopen the canonical journal with explicit captured authority and bound provider. */
+  private admit() {
+    const capture = this.capture();
     const journal = this.coordination.admit(remote, 'Deliver the fixture');
     assert('close' in journal);
     const task = new HostTask(
@@ -186,7 +197,7 @@ class CheckScenario {
 
   /** Require the full provider body and immutable candidate identity in retained evidence. */
   private assertFailure(error: unknown, candidate: Candidate) {
-    assert.ok(error instanceof PublicationCheckFailure);
+    assert.ok(error instanceof PublicationCheckFailure, String(error));
     assert.equal(error.candidate, candidate.digest);
     assert.equal(readFileSync(error.evidence[0]!, 'utf8'), log);
     const observation = error.evidence[1];
