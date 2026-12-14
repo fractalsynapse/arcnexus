@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Show Architect Reflection the approved guide diff and merged commit. Keep superseded draft edits in history without treating them as active findings (#842).
+
 - Trace supplier activity outcomes across retries, find checks by owner and distinguish stored evidence matches by name or content (#842).
 
 - Preserve the requesting steward’s shared conversation when Direction adds a supplier after the request (#846).

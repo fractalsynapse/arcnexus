@@ -71,7 +71,35 @@ test('Architect Reflection can compare the retained assessment with prior record
   );
 });
 
-function recordComparison(t: TestContext, parent: HostTask) {
+test('Architect Reflection receives the exact merged change only for the approved delivery', async (t) => {
+  for (const delivered of ['approved', 'unrelated']) {
+    const { parent } = new ArchitectureFixture(t, false);
+    bindReflection(parent);
+    const { sequence, previous } = recordComparison(t, parent, true);
+    parent.note({
+      architectureDecision: {
+        id: 'approved',
+        baseline: parent.capture.source.revision,
+        action: 'approve',
+      },
+    });
+    parent.note({ architectureDelivery: delivered });
+    parent.note({ reflectionOutcome: { kind: 'merged', commit: 'landed' } });
+    const call = mockComparison(t, parent, sequence, previous);
+    await reflect(parent, new Agent(new Architecture()), 'merged', new AbortController().signal);
+    const assignment = call.mock.calls[0]!.arguments[2].assignment as {
+      optimizationComparison: { current: { delivery?: { commit: string; diff: string } } };
+    };
+    const delivery = assignment.optimizationComparison.current.delivery;
+    if (delivered === 'unrelated') assert.equal(delivery, undefined);
+    else {
+      assert.equal(delivery?.commit, 'landed');
+      assert.match(delivery.diff, /-prior\n\+updated\n$/);
+    }
+  }
+});
+
+function recordComparison(t: TestContext, parent: HostTask, proposed = false) {
   const actor = {
     component: 'architecture',
     activity: 'updating',
@@ -91,10 +119,26 @@ function recordComparison(t: TestContext, parent: HostTask) {
     coverage: [],
     findings: [],
   };
-  parent.note({ architectureOptimization: report });
+  parent.note(proposed ? proposedAssessment(report) : { architectureOptimization: report });
   const sequence = parent.journal.timeline().at(-1)!.sequence;
   const selection = { ...actor, revision: report.revision, before, execution: parent.taskID };
   return { sequence, previous: mockPrior(t, parent, selection) };
+}
+
+function proposedAssessment(report: { revision: string }) {
+  const path = '.arc/architecture/reviewer.yaml';
+  const proposal = {
+    id: 'approved',
+    baseline: report.revision,
+    files: [{ path, before: 'prior\n', content: 'updated\n' }],
+    purpose: 'Update',
+    consequences: [],
+    implementation: [],
+  };
+  return {
+    architectureOptimization: { ...report, proposal: { id: proposal.id, paths: [path] } },
+    architectureProposal: { proposal },
+  };
 }
 
 function mockPrior(t: TestContext, parent: HostTask, expected: object) {

@@ -95,3 +95,26 @@ export function authoredProposal(id: string, key: string, component: string, seq
 
 export const commit = 'f'.repeat(40);
 export type Read = (path: string) => Promise<Response>;
+
+export function approvedAssessment() {
+  return {
+    architectureExecution: { revision: commit },
+    architectureOptimization: {
+      mode: 'general',
+      revision: commit,
+      componentCount: 3,
+      coverage: [{ component: 'reviewer', assessment: 'Observed a repeat' }],
+      findings: [
+        {
+          key: 'repeated-check',
+          components: ['reviewer'],
+          relatedKeys: ['repeat-check-alias'],
+          decision: 'address',
+          reason: 'Reuse the check',
+          paths: ['.arc/architecture/reviewer.yaml'],
+        },
+      ],
+      proposal: { id: batch, paths: ['.arc/architecture/reviewer.yaml'] },
+    },
+  };
+}

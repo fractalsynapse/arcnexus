@@ -4,6 +4,8 @@ import { capturedFindings } from '../../../../packages/coordination/src/index.js
 import { textDigest } from '../../../../packages/foundation/src/index.js';
 import { append, hostedDatabase } from '../fixtures/hosted-platform.js';
 import {
+  approvedAssessment,
+  batch,
   authoredProposal,
   citation,
   commit,
@@ -287,4 +289,45 @@ async function recordTransition(record: (id: number, detail: object) => Promise<
       event: { type: 'thread.model', ordinal: 2, previousModel: 'luna', model: 'sol' },
     },
   });
+}
+
+test(
+  'a revision retires draft edits without erasing independent findings',
+  { skip: !hostedDatabase },
+  async (t) => {
+    const { get, repository } = await historyGateway(t);
+    const read = findingsReader(get);
+    const record = improvementWriter(repository);
+    await record(1, { architectureOptimization: withdrawnDraft() });
+    await record(2, { architectureDecision: { id: 'draft', action: 'revise' } });
+    await record(3, approvedAssessment());
+    await record(4, {
+      architectureDecision: { id: batch, action: 'approve' },
+      architectureDelivery: batch,
+    });
+    await record(5, { outcome: { kind: 'merged', commit } });
+    const { findings } = await read('?status=unresolved');
+    assert.deepEqual(
+      findings.map(({ key, status }: { key: string; status: string }) => [key, status]),
+      [
+        ['repeated-check', 'awaiting-effect'],
+        ['separate', 'open'],
+      ],
+    );
+  },
+);
+
+function withdrawnDraft() {
+  const draft = approvedAssessment().architectureOptimization;
+  draft.proposal.id = 'draft';
+  draft.findings[0]!.key = 'old-key';
+  draft.findings[0]!.relatedKeys = ['old-alias'];
+  const open = {
+    key: 'separate',
+    decision: 'open',
+    components: ['reviewer'],
+    reason: 'Independent gap',
+  };
+  const initial = [...draft.findings, open];
+  return { ...draft, findings: initial };
 }

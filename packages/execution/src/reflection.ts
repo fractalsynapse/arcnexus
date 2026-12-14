@@ -85,7 +85,7 @@ async function reflectionContext(
   { contribution, origin, outcome, activity: reflector }: Input,
 ) {
   const { component, activity, milestone } = origin;
-  const optimizationComparison = await reflectionAssessment(task, origin, reflector);
+  const optimizationComparison = await reflectionAssessment(task, origin, reflector, outcome);
   return {
     goal: task.goal,
     readOnly: true,

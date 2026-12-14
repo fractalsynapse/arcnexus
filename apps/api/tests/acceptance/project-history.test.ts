@@ -6,6 +6,7 @@ import type { Client as Postgres } from 'pg';
 import { hostedProjectCoordination, Journal } from '../../../../packages/coordination/src/index.js';
 import { append, hostedDatabase } from '../fixtures/hosted-platform.js';
 import {
+  approvedAssessment,
   authoredProposal,
   batch,
   citation,
@@ -71,29 +72,6 @@ async function recordFindingInputs(foreign: string, record: RecordImprovement) {
     { stewardProposals: [authoredProposal('outside', 'foreign-only', 'execution')] },
     foreign,
   );
-}
-
-function approvedAssessment() {
-  return {
-    architectureExecution: { revision: commit },
-    architectureOptimization: {
-      mode: 'general',
-      revision: commit,
-      componentCount: 3,
-      coverage: [{ component: 'reviewer', assessment: 'Observed a repeat' }],
-      findings: [
-        {
-          key: 'repeated-check',
-          components: ['reviewer'],
-          relatedKeys: ['repeat-check-alias'],
-          decision: 'address',
-          reason: 'Reuse the check',
-          paths: ['.arc/architecture/reviewer.yaml'],
-        },
-      ],
-      proposal: { id: batch, paths: ['.arc/architecture/reviewer.yaml'] },
-    },
-  };
 }
 
 async function verifyMergedFinding(record: RecordImprovement, read: FindingReader) {
