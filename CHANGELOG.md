@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Trace supplier activity outcomes across retries, find checks by owner and distinguish stored evidence matches by name or content (#842).
+
 - Preserve the requesting steward’s shared conversation when Direction adds a supplier after the request (#846).
 
 - Send changed context on shared activity turns while preserving the full request on fresh threads (#842).

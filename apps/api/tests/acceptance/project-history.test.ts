@@ -218,12 +218,16 @@ async function verifyStoredArtifact(get: Read, repository: string) {
   assert.equal(Buffer.from(data.base64, 'base64').toString(), 'postgres checkpoint proof');
   const found = await get('/search?kind=artifact&query=checkpoint');
   assert.equal(found.status, 200);
+  const contentMatches = (await found.clone().json()).entries;
+  assert.equal(contentMatches[1].matchedBy, 'content');
+  assert.equal(contentMatches[1].digest, data.digest);
   assert.deepEqual(
     (await found.json()).entries.map(({ sequence }: { sequence: string }) => sequence),
     [largeRegistration.sequence, registration.sequence],
   );
   const named = await get('/search?kind=artifact&query=TRANSCRIPT.LOG');
   assert.equal(named.status, 200);
+  assert.equal((await named.clone().json()).entries[0].matchedBy, 'name');
   assert.equal((await named.json()).entries[0]?.sequence, largeRegistration.sequence);
   const original = await get(
     '/artifacts/' + largeRegistration.sequence + '?execution=' + writer.taskID,
@@ -408,3 +412,61 @@ test(
     assert.deepEqual(result.structuredContent, card);
   },
 );
+
+test(
+  'history links supplier outcomes and the original activity across a restart',
+  { skip: !hostedDatabase },
+  async (t) => {
+    const { get, client, repository } = await historyGateway(t);
+    await recordHandoff(repository);
+    const search = async (args: Record<string, string>) => {
+      const data = await (await get('/search?' + new URLSearchParams(args))).json();
+      const result = await client.callTool({ name: 'search_project_history', arguments: args });
+      assert.deepEqual(result.structuredContent, data);
+      return data.entries;
+    };
+    const entries = await search({ kind: 'handoff' });
+    assert.deepEqual(
+      entries.map((entry: { sequence: string }) => entry.sequence),
+      ['8', '6', '5', '3', '2'],
+    );
+    assert.match(entries[1].summary, /database.*review.*completed/);
+    assert.match(entries[2].summary, /database.*review.*repair/);
+    assert.match(entries[0].summary, /coordination.*testing.*completed/);
+    assert.deepEqual(
+      await search({ kind: 'handoff', execution: 'paired', after: '5', through: '7' }),
+      [entries[1]],
+    );
+    const original = await get('/observations/' + entries[1].sequence + '?execution=paired');
+    assert.equal((await original.json()).observation.activation.owner, 'database');
+    const [check] = await search({ kind: 'check', query: 'coordination', execution: 'paired' });
+    assert.match(check.summary, /coordination.*implementation.*owner-tests.*0/);
+  },
+);
+
+async function recordHandoff(repository: string) {
+  const producer = { owner: 'coordination', milestone: 'source', step: 'testing' };
+  const supplier = { owner: 'database', milestone: 'schema' };
+  const request = { kind: 'supplier', ...supplier };
+  const record = (seq: number, detail: object, run = 1, execution = 'paired') =>
+    append(repository, execution, seq, 'handoff', detail, run, 0);
+  const activity = (
+    seq: number,
+    actor: typeof producer,
+    kind: string,
+    run = 1,
+    execution = 'paired',
+  ) => record(seq, { activation: { ...actor, outcome: { kind } } }, run, execution);
+  const review = { ...supplier, step: 'review' };
+  await activity(1, review, 'completed');
+  await record(2, { projectRequest: request });
+  await record(3, { activation: { ...producer, outcome: request } });
+  await activity(4, { ...review, milestone: 'unrelated' }, 'completed');
+  await activity(5, review, 'repair');
+  await activity(6, review, 'completed', 2);
+  await activity(7, review, 'completed', 3, 'other');
+  await activity(8, producer, 'completed', 2);
+  await activity(9, { ...producer, step: 'implementation' }, 'completed', 2);
+  const scope = { owner: producer.owner, activity: 'implementation' };
+  await record(10, { check: { id: 'owner-tests', status: 0 }, scope }, 2);
+}
