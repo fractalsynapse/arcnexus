@@ -94,8 +94,7 @@ export class ActivationTools {
       ({ projectRequest }) => projectRequest?.scope === this.scope,
     );
     const request = events[index]?.projectRequest;
-    if (!request || selfLinkedSupplier(request, this.milestone) || this.requestDiagnostic(request))
-      return;
+    if (!request || selfLinkedSupplier(request, this.milestone)) return;
     const handled = events
       .slice(index + 1)
       .some(({ clarification, researchRequest, activation, projectReply }) => {
@@ -114,7 +113,7 @@ export class ActivationTools {
           activation.outcome.kind === request.kind
         );
       });
-    if (!handled) return request;
+    if (!handled && !this.requestDiagnostic(request)) return request;
   }
 
   /** Dispatch only the handler selected by the already validated captured binding. */
