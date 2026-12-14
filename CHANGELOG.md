@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Keep hosted Git checkpoint confirmations independent of slow history panel reads (#848).
+
 - Preserve the requesting steward’s shared conversation when Direction adds a supplier after the request (#846).
 
 - Send changed context on shared activity turns while preserving the full request on fresh threads (#842).
