@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Preserve whitespace-only context lines in multiline evidence sent to new activity conversations (#842).
+
 - Show Architect Reflection the approved guide diff and merged commit. Keep superseded draft edits in history without treating them as active findings (#842).
 
 - Trace supplier activity outcomes across retries, find checks by owner and distinguish stored evidence matches by name or content (#842).
