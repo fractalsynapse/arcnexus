@@ -26,24 +26,30 @@ type Fix = z.output<typeof fix>;
 type Entry = ImprovementAssessment['coverage'][number];
 
 /** Retain the actor's explicit component scope and exact cited preimages. */
-function evidence(items: Fix[]) {
-  const coverage = new Map<string, Entry>();
+function evidence(items: Fix[], entries: Entry[] = []) {
+  const coverage = new Map(entries.map((entry) => [entry.component, entry]));
   for (const { assessment, edits, observations } of items) {
     for (const { component, path, before } of edits) {
-      const entry: Entry = coverage.get(component) ?? { component, assessment, source: [] };
+      let entry = coverage.get(component);
+      if (!entry) {
+        entry = { component, assessment };
+        entries.push(entry);
+        coverage.set(component, entry);
+      }
       if (entry.assessment !== assessment && !entry.assessment.split('\n').includes(assessment))
         entry.assessment += '\n' + assessment;
-      entry.source!.push({ path, quote: before });
+      const source = (entry.source ??= []);
+      if (!source.some((s) => s.path === path && s.quote === before))
+        source.push({ path, quote: before });
       if (observations)
         for (const ref of observations) {
           const refs = (entry.observations ??= []);
           if (!refs.some((r) => r.execution === ref.execution && r.sequence === ref.sequence))
             refs.push(ref);
         }
-      coverage.set(component, entry);
     }
   }
-  return [...coverage.values()];
+  return entries;
 }
 
 /** Group disjoint replacements once per file for the existing checked transformer. */
@@ -87,7 +93,7 @@ export function expandProposal(value: Record<string, unknown>) {
     ...rest,
     changes: changes(items),
     optimization: {
-      coverage: [...(optimization?.coverage ?? []), ...evidence(items)],
+      coverage: evidence(items, optimization?.coverage),
       findings: [...(optimization?.findings ?? []), ...items.map(addressed)],
     },
   };

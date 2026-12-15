@@ -33,7 +33,9 @@ function compact(fixture: AssessmentFixture) {
 test('compact fixes reach the same exact approval and retain grounded report evidence', async (t) => {
   const fixture = new AssessmentFixture(t);
   const { parent } = fixture;
-  const reply = compact(fixture);
+  const source = [{ path: 'contract.md', quote: 'SERVICE-1' }];
+  const coverage = [{ component: 'architecture', assessment: 'Original evidence', source }];
+  const reply = { ...compact(fixture), optimization: { coverage, findings: [] } };
   t.mock.method(parent, 'activate', async () => reply);
   parent.ask = async () => 'approve';
   const result = await fixture.assess();
@@ -46,8 +48,8 @@ test('compact fixes reach the same exact approval and retain grounded report evi
     coverage: [
       {
         component: 'architecture',
-        assessment: 'Missing service invariant',
-        source: [{ path: 'contract.md', quote: reply.fixes[0]!.edits[0]!.before }],
+        assessment: 'Original evidence\nMissing service invariant',
+        source: [...source, { path: 'contract.md', quote: reply.fixes[0]!.edits[0]!.before }],
       },
     ],
     findings: [
