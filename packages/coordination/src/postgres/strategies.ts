@@ -22,7 +22,7 @@ const statement = `
  CROSS JOIN LATERAL (SELECT e.content::jsonb AS event) AS parsed
  WHERE r.project IN ${projectJournals} AND r.task_id IS NOT NULL AND ($2::text IS NULL OR r.task_id=$2)
  AND (event ?| ARRAY['plan','assignmentActivity','phase','check','projectRequest','verdict','outcome','activation','candidateCheckFailure','nativeStarted','nativeFinished']
- OR event#>>'{nativeEvent,event,type}'='turn.completed')
+ OR event#>>'{nativeEvent,event,type}' IN ('turn.completed','thread.model'))
  ORDER BY e.id`;
 
 /** Return separate recorded examples, never treat an unexecuted plan as successful work. */
@@ -53,10 +53,7 @@ function history(execution: string, events: JournalEvent[], input: Selection) {
   const selected = ({ owner, contribution }: { owner: string; contribution?: string }) =>
     (!input.component || input.component === owner) &&
     (!input.contribution || input.contribution === contribution);
-  const plans = events.flatMap(({ observation, sequence }) => {
-    const plan = planned.safeParse(observation).data?.plan;
-    return plan ? [{ sequence, milestones: plan.milestones }] : [];
-  });
+  const plans = recordedPlans(events);
   const plan = plans.at(-1)?.milestones.filter(selected) ?? [];
   const { analysis, delivery, outcome, measurements, through } = executionEconomics(
     events,
@@ -79,4 +76,11 @@ function history(execution: string, events: JournalEvent[], input: Selection) {
     ),
     executionTokens: { input_tokens, cached_input_tokens, output_tokens },
   };
+}
+
+function recordedPlans(events: JournalEvent[]) {
+  return events.flatMap(({ observation, sequence }) => {
+    const plan = planned.safeParse(observation).data?.plan;
+    return plan ? [{ sequence, milestones: plan.milestones }] : [];
+  });
 }

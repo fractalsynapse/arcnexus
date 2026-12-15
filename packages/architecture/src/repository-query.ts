@@ -10,7 +10,7 @@ import { impact, bindings } from './guide-impact.js';
 export function queryRepository(capture: Capture, input: unknown) {
   const query = repositorySelection.parse(input);
   const { source, components } = capture;
-  const revision = source.revision;
+  const { revision } = source;
   if ('impact' in query) return { revision, ...impact(capture, query.impact) };
   if ('bindings' in query) return { revision, bindings: bindings(capture, query.bindings) };
   if ('structure' in query) return { revision, ...structure(capture) };
@@ -28,10 +28,7 @@ export function queryRepository(capture: Capture, input: unknown) {
     return { revision, value: standard, text: source.read(standard.document) };
   }
   if ('file' in query) return compareFile(capture, query.file, query.revision);
-  const grouped = (item: z.infer<typeof excerpts>) => ({
-    revision,
-    files: search(capture, item.paths, item.terms, item.excerpts),
-  });
+  const grouped = (item: z.infer<typeof excerpts>) => group(capture, item);
   if ('searches' in query) return { revision, results: query.searches.map(grouped) };
   if ('excerpts' in query) return grouped(query);
   const terms = 'terms' in query ? query.terms : query.text ? [query.text] : [];
@@ -152,5 +149,12 @@ function compareFile({ source }: Capture, file: string, previous: string) {
     previous,
     before: history.read(previous),
     after: source.read(file),
+  };
+}
+
+function group(capture: Capture, item: z.infer<typeof excerpts>) {
+  return {
+    revision: capture.source.revision,
+    files: search(capture, item.paths, item.terms, item.excerpts),
   };
 }

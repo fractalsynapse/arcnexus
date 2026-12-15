@@ -17,9 +17,7 @@ export function bindings(capture: Capture, query: z.output<typeof bindingSelecti
       if (query.component && component !== query.component) return [];
       const paths: Record<string, string[] | undefined> = {
         default: flow?.sequence,
-        ...Object.fromEntries(
-          Object.entries(flow?.sequences ?? {}).map(([key, v]) => [key, v.sequence]),
-        ),
+        ...namedSequences(flow),
       };
       return Object.entries(activities)
         .filter(([id]) => !query.activity || id === query.activity)
@@ -124,4 +122,10 @@ export function impact(capture: Capture, edits: { path: string; before: string; 
       .filter((c) => c.stage === 'locked')
       .map(({ id, file, owner }) => ({ id, file, owner })),
   };
+}
+
+function namedSequences(flow: Capture['components'][string]['activityFlow']) {
+  return Object.fromEntries(
+    Object.entries(flow?.sequences ?? {}).map(([key, v]) => [key, v.sequence]),
+  );
 }

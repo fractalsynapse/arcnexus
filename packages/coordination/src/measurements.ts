@@ -317,7 +317,7 @@ function emptyUsage(): Usage {
 }
 
 /** Compute totals from per-profile observations instead of maintaining a duplicate mutable aggregate. */
-function totalUsage(values: readonly Usage[]): Usage {
+export function totalUsage(values: readonly Usage[]): Usage {
   const result = emptyUsage();
   for (const value of values)
     for (const field of usageFields) {

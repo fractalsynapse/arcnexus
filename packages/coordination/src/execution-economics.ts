@@ -1,13 +1,14 @@
 import { checkMatches } from '../../foundation/src/index.js';
 import type { JournalEvent } from './journal-types.js';
 import { addChangedPaths, type CandidateEdits } from './execution-resources.js';
-import { RunMeasurements } from './measurements.js';
+import { RunMeasurements, totalUsage } from './measurements.js';
 
 type Assignment = { owner: string; activity: string; milestone: string; contribution?: string };
 type Point = Pick<JournalEvent, 'sequence' | 'timestamp'>;
 type Segment = Assignment & {
   checks: Check[];
   reused: number;
+  usage?: ReturnType<typeof totalUsage>;
   previous?: Point;
   start: Point;
   end?: Point;
@@ -61,7 +62,9 @@ function assignment(event: Event): Assignment | undefined {
 
 /** Wall intervals are inclusive of nested checks. Missing timestamps remain unknown. */
 function elapsed(a: Point | undefined, b: Point | undefined) {
-  return a?.timestamp && b?.timestamp ? Date.parse(b.timestamp) - Date.parse(a.timestamp) : null;
+  if (!a?.timestamp || !b?.timestamp) return null;
+  const duration = Date.parse(b.timestamp) - Date.parse(a.timestamp);
+  return duration >= 0 ? duration : null;
 }
 
 /** Project one observed serial execution path. Similar checks never authorize evidence reuse. */
@@ -69,10 +72,8 @@ export function executionEconomics(events: readonly JournalEvent[], execution: s
   const path = new ExecutionPath();
   const totals = new RunMeasurements();
   for (const frame of events) {
-    const { sequence, timestamp } = frame;
     totals.accept(frame.taskID === execution ? { ...frame, parent: undefined } : frame);
-    if (frame.taskID === execution && frame.observation)
-      path.accept(frame.observation as Event, { sequence, timestamp });
+    if (frame.taskID === execution && frame.observation) path.accept(frame);
   }
   const end = events.at(-1);
   const measurements = totals.snapshot(end?.timestamp ? Date.parse(end.timestamp) : 0);
@@ -98,6 +99,7 @@ class ExecutionPath {
   private readonly delivery = new DeliveryEvidence();
   private readonly latest = new Map<string, Point>();
   private current?: Segment;
+  private meter?: RunMeasurements;
   private firstEdit?: Point;
   private lastEdit?: Point;
   private firstExpectedFailure?: Point;
@@ -105,7 +107,9 @@ class ExecutionPath {
   private reused = 0;
 
   /** Observe only root events after project-scoped timeline selection. */
-  accept(event: Event, point: Point) {
+  accept(frame: JournalEvent) {
+    const event = frame.observation as Event;
+    const point = { sequence: frame.sequence, timestamp: frame.timestamp };
     this.delivery.observe(event, point);
     const next = assignment(event);
     if (event.phase && this.phases.at(-1)?.phase !== event.phase)
@@ -116,6 +120,12 @@ class ExecutionPath {
       this.current = undefined;
     }
     if (next) this.begin(next, point);
+    if (this.current) this.meter?.accept(frame);
+    this.record(event, point);
+  }
+
+  /** Track causal events against the activity active after any transition. */
+  private record(event: Event, point: Point) {
     if (event.projectRequest?.kind === 'supplier')
       this.suppliers.push({
         request: point,
@@ -149,7 +159,11 @@ class ExecutionPath {
       start: point,
       ...(prior && { previous: prior }),
     };
-    this.segments.push(this.current);
+    const segment = this.current;
+    this.meter = new RunMeasurements((_, usage) => {
+      segment.usage = usage;
+    });
+    this.segments.push(segment);
     for (const wait of this.suppliers)
       if (!wait.returned && wait.caller === next.milestone) {
         wait.returned = point;
@@ -186,17 +200,8 @@ class ExecutionPath {
 
   /** Preserve actual references and avoid adding check time to elapsed time. */
   view(start?: Point, end?: Point) {
-    const {
-      outcome,
-      files,
-      firstEdit,
-      firstExpectedFailure,
-      segments,
-      suppliers,
-      checks,
-      reused,
-      phases,
-    } = this;
+    const { outcome, files, firstEdit, firstExpectedFailure, segments, suppliers, checks, reused } =
+      this;
     return {
       outcome,
       delivery: this.delivery.summary(start),
@@ -210,9 +215,9 @@ class ExecutionPath {
       suppliers,
       checks,
       reused,
-      phases: phases.map((item, index) => ({
+      phases: this.phases.map((item, index) => ({
         ...item,
-        elapsedMs: elapsed(item.start, phases[index + 1]?.start ?? end),
+        elapsedMs: elapsed(item.start, this.phases[index + 1]?.start ?? end),
       })),
     };
   }
@@ -286,6 +291,7 @@ function contributions(segments: Segment[]) {
       milestone,
       contribution,
       start,
+      usage: totalUsage(group.flatMap((s) => (s.usage ? [s.usage] : []))),
       activeMs: sumKnown(group.map((s) => s.elapsedMs)),
       verification: verification(
         group.flatMap((s) => s.checks),

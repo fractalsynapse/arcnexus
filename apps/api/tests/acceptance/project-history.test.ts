@@ -44,10 +44,8 @@ test(
     assert.equal((await read('?key=repeated-check')).findings[0].lifecycle.state, 'demonstrated');
     assert.equal((await read('?key=repeated-check')).findings[0].status, 'improved');
     const unresolved = await read('?status=unresolved');
-    assert.deepEqual(
-      unresolved.findings.map(({ key }: { key: string }) => key),
-      ['missing-handoff'],
-    );
+    const keys = unresolved.findings.map(({ key }: { key: string }) => key);
+    assert.deepEqual(keys, ['missing-handoff']);
     const mcp = await client.callTool({
       name: 'list_project_findings',
       arguments: { status: 'unresolved' },

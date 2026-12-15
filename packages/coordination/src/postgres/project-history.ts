@@ -195,11 +195,7 @@ export function historyOperations(database: HistoryDatabase, resolve: Resolve) {
     survey: dataOperation(surveySelection, componentSurvey, async (scope, input) =>
       readComponentSurvey(database, await resolve(scope), input),
     ),
-    strategies: dataOperation(
-      selections.strategies,
-      z.strictObject({ executions: z.array(z.object({ execution: z.string() }).passthrough()) }),
-      async (scope, input) => readStrategies(database, await resolve(scope), input),
-    ),
+    strategies: strategiesOperation(database, resolve),
     economics: economicsOperation(database, resolve),
     scorecard: scorecardOperation(database, resolve),
     'comparable-assessment': dataOperation(
@@ -320,5 +316,13 @@ function scorecardOperation(database: HistoryDatabase, resolve: Resolve) {
     selections.scorecard,
     z.object({ version: z.literal(1), execution: z.string() }).passthrough(),
     async (scope, { execution }) => readScorecard(database, await resolve(scope), execution),
+  );
+}
+
+function strategiesOperation(database: HistoryDatabase, resolve: Resolve) {
+  return dataOperation(
+    selections.strategies,
+    z.strictObject({ executions: z.array(z.object({ execution: z.string() }).passthrough()) }),
+    async (scope, input) => readStrategies(database, await resolve(scope), input),
   );
 }

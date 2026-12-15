@@ -174,14 +174,11 @@ test(
     assert.equal(body.analysis.contributions[1].milestone, 'schema');
     assert.equal(body.analysis.criticalPath.length, 3);
     assert.equal(body.measurements, undefined);
-    assert(
-      (
-        await client.callTool({
-          name: 'read_execution_economics',
-          arguments: { ...args, against: 'missing' },
-        })
-      ).isError,
-    );
+    const denied = await client.callTool({
+      name: 'read_execution_economics',
+      arguments: { ...args, against: 'missing' },
+    });
+    assert(denied.isError);
   },
 );
 
@@ -190,19 +187,8 @@ test(
   { skip: !hostedDatabase },
   async (t) => {
     const { repository, client, get } = await historyGateway(t);
-    const selected = {
-      owner: 'producer',
-      contribution: 'integrated',
-      id: 'behavior',
-      dependsOn: [],
-    };
+    const { selected, events } = strategyExample();
     const execution = 'planned';
-    const events = [
-      { plan: { milestones: [selected] } },
-      { assignmentActivity: { ...selected, activity: 'implementation', milestone: selected.id } },
-      { check: { id: 'compile', durationMs: 15, status: 0 } },
-      { outcome: { kind: 'cancelled' } },
-    ];
     await recordEvents(repository, execution, events);
     const args = { component: 'producer', contribution: 'integrated' };
     const result = await client.callTool({ name: 'read_contribution_history', arguments: args });
@@ -214,7 +200,13 @@ test(
         execution,
         outcome: 'cancelled',
         plan: [selected],
-        contributions: [{ milestone: 'behavior', verification: { workMs: 15 } }],
+        contributions: [
+          {
+            milestone: 'behavior',
+            usage: { input_tokens: { reported: 72 } },
+            verification: { workMs: 15 },
+          },
+        ],
       },
     ]);
     assert.deepEqual((await (await get('/strategies?component=unknown')).json()).executions, []);
@@ -241,3 +233,34 @@ test(
     assert.equal((await get(path + '&field=missing')).status, 409);
   },
 );
+
+function strategyExample() {
+  const selected = {
+    owner: 'producer',
+    contribution: 'integrated',
+    id: 'behavior',
+    dependsOn: [],
+  };
+  const events = [
+    { plan: { milestones: [selected] } },
+    { assignmentActivity: { ...selected, activity: 'implementation', milestone: selected.id } },
+    {
+      nativeStarted: {
+        activation: 'a',
+        component: 'producer',
+        activity: 'implementation',
+        profile: 'test',
+      },
+    },
+    {
+      nativeEvent: {
+        activation: 'a',
+        event: { type: 'turn.completed', usage: { input_tokens: 72 } },
+      },
+    },
+    { nativeFinished: { activation: 'a', durationMs: 12 } },
+    { check: { id: 'compile', durationMs: 15, status: 0 } },
+    { outcome: { kind: 'cancelled' } },
+  ];
+  return { selected, events };
+}
