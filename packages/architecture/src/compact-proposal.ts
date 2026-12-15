@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { replacement } from './decode-proposal.js';
+import { replacement } from './repository-selection.js';
 import {
   findingKey,
   findingReference,
@@ -49,14 +49,14 @@ function evidence(items: Fix[], entries: Entry[] = []) {
 }
 
 /** Group disjoint replacements once per file for the existing checked transformer. */
-function changes(items: Fix[]) {
+/** Share checked transformation grouping with the prospective impact query. */
+export function guideChanges(edits: { path: string; before: string; after: string }[]) {
   const files = new Map<string, { before: string; after: string }[]>();
-  for (const { edits } of items)
-    for (const { path, before, after } of edits) {
-      const list = files.get(path) ?? [];
-      list.push({ before, after });
-      files.set(path, list);
-    }
+  for (const { path, before, after } of edits) {
+    const list = files.get(path) ?? [];
+    list.push({ before, after });
+    files.set(path, list);
+  }
   return Array.from(files, ([path, replace]) => ({
     path,
     expected: 'baseline',
@@ -87,7 +87,7 @@ export function expandProposal(value: Record<string, unknown>) {
   const { fixes: _fixes, ...rest } = value;
   return {
     ...rest,
-    changes: changes(items),
+    changes: guideChanges(items.flatMap((item) => item.edits)),
     optimization: {
       coverage: evidence(items, optimization?.coverage),
       findings: [...(optimization?.findings ?? []), ...items.map(addressed)],

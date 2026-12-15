@@ -5,9 +5,15 @@ import { WorkflowRequests } from '../../../../packages/coordination/src/index.js
 import { historyGateway, admitHistory } from '../fixtures/project-history.js';
 import { append, hostedDatabase } from '../fixtures/hosted-platform.js';
 export const suite = { owner: 'api-app', level: 'acceptance', tags: ['postgresql'] } as const;
-async function recordEvents(repository: string, execution: string, events: object[]) {
+async function recordEvents(
+  repository: string,
+  execution: string,
+  events: object[],
+  offset = 0,
+  run = 1,
+) {
   for (const [i, event] of events.entries())
-    await append(repository, execution, i + 1, 'event', event);
+    await append(repository, execution, offset + i + 1, 'event', event, run, 0);
 }
 function example() {
   const producer = { owner: 'producer', activity: 'testing', milestone: 'behavior' };
@@ -140,5 +146,98 @@ test(
     const args = { execution, groupBy: 'activity' };
     const reply = await client.callTool({ name: 'survey_project_activity', arguments: args });
     assert.deepEqual(reply.structuredContent, result);
+  },
+);
+
+test(
+  'compact economics compare actual serial work across scoped executions',
+  { skip: !hostedDatabase },
+  async (t) => {
+    const { repository, client, get } = await historyGateway(t);
+    await recordEvents(repository, 'old', example(), 11, 2);
+    const current = [
+      ...example().slice(0, -1),
+      { verdict: { kind: 'accepted' } },
+      { outcome: { kind: 'merged', commit: 'landed' } },
+    ];
+    await recordEvents(repository, 'now', current);
+    const args = { execution: 'now', against: 'old', summary: true };
+    const result = await client.callTool({ name: 'read_execution_economics', arguments: args });
+    assert(!result.isError, JSON.stringify(result.content));
+    const body = await (await get('/economics?execution=now&against=old&summary=true')).json();
+    assert.deepEqual(result.structuredContent, body);
+    assert.equal(body.comparison.outcome.kind, 'cancelled');
+    assert.equal(body.analysis.lastEdit.sequence, '2');
+    assert.equal(body.analysis.verification.repeatedMs, 11);
+    assert.equal(body.analysis.verification.executions, 3);
+    assert.equal(body.analysis.contributions[0].returns, 1);
+    assert.equal(body.analysis.contributions[1].milestone, 'schema');
+    assert.equal(body.analysis.criticalPath.length, 3);
+    assert.equal(body.measurements, undefined);
+    assert(
+      (
+        await client.callTool({
+          name: 'read_execution_economics',
+          arguments: { ...args, against: 'missing' },
+        })
+      ).isError,
+    );
+  },
+);
+
+test(
+  'strategy history distinguishes contribution selection from observed activity cost',
+  { skip: !hostedDatabase },
+  async (t) => {
+    const { repository, client, get } = await historyGateway(t);
+    const selected = {
+      owner: 'producer',
+      contribution: 'integrated',
+      id: 'behavior',
+      dependsOn: [],
+    };
+    const execution = 'planned';
+    const events = [
+      { plan: { milestones: [selected] } },
+      { assignmentActivity: { ...selected, activity: 'implementation', milestone: selected.id } },
+      { check: { id: 'compile', durationMs: 15, status: 0 } },
+      { outcome: { kind: 'cancelled' } },
+    ];
+    await recordEvents(repository, execution, events);
+    const args = { component: 'producer', contribution: 'integrated' };
+    const result = await client.callTool({ name: 'read_contribution_history', arguments: args });
+    assert(!result.isError, JSON.stringify(result.content));
+    const body = await (await get('/strategies?component=producer&contribution=integrated')).json();
+    assert.deepEqual(result.structuredContent, body);
+    assert.partialDeepStrictEqual(body.executions, [
+      {
+        execution,
+        outcome: 'cancelled',
+        plan: [selected],
+        contributions: [{ milestone: 'behavior', verification: { workMs: 15 } }],
+      },
+    ]);
+    assert.deepEqual((await (await get('/strategies?component=unknown')).json()).executions, []);
+  },
+);
+
+test(
+  'a named observation field is inexpensive and leaves the original available',
+  { skip: !hostedDatabase },
+  async (t) => {
+    const { repository, get, client } = await historyGateway(t);
+    const execution = 'history';
+    const check = { id: 'verify', status: 0 };
+    await append(repository, execution, 1, 'event', { check, other: 'unrelated payload' });
+    const path = '/observations/1?execution=' + execution;
+    const result = await (await get(path + '&field=check')).json();
+    assert.deepEqual(result.observation, { check });
+    const reply = await client.callTool({
+      name: 'read_project_observation',
+      arguments: { execution, sequence: '1', field: 'check' },
+    });
+    assert.deepEqual(reply.structuredContent, result);
+    assert.equal((await (await get(path)).json()).observation.other, 'unrelated payload');
+    assert.equal((await get(path + '&field=missing')).status, 409);
   },
 );

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { team } from '../../../team/src/index.js';
-import { validateCapture, type Capture } from '../../src/index.js';
+import { queryRepository, validateCapture, type Capture } from '../../src/index.js';
 import { OwnershipProject, collisionPaths, uncoveredPaths } from './ownership-project.js';
 
 export const suite = { owner: 'architecture', level: 'integration', tags: ['regression'] } as const;
@@ -97,4 +97,37 @@ test('ARC-20 rejects a missing feedback activity before admission', (t) => {
     () => validateCapture({ ...capture, project: { ...capture.project, architect } }),
     /zeta\/absent/,
   );
+});
+
+test('prospective role edits expose all consumers and displaced text without changing authority', (t) => {
+  const { capture: original } = new OwnershipProject(t);
+  const capture = {
+    ...original,
+    project: { ...original.project, architect: { component: 'zeta', activity: 'testing' } },
+  };
+  const path = '.arc/architecture/roles/steward.yaml';
+  const before = 'Inspect the project.';
+  const after = 'Inspect the approved project.';
+  const preview = queryRepository(capture, { impact: [{ path, before, after }] });
+  assert('affected' in preview && preview.affected && typeof preview.affected === 'object');
+  assert.deepEqual(Object.keys(preview.affected).sort(), [
+    'alpha/testing',
+    'beta/maintenance',
+    'zeta/testing',
+  ]);
+  assert.match(JSON.stringify(preview), /Inspect the project\./);
+  assert.match(JSON.stringify(preview), /Inspect the approved project\./);
+  assert.equal(capture.roles.steward?.purpose, before);
+  assert.throws(() =>
+    queryRepository(capture, { impact: [{ path, before: 'missing text', after }] }),
+  );
+});
+test('binding audit compares declared grants with requested capabilities', (t) => {
+  const { capture } = new OwnershipProject(t);
+  const answer = queryRepository(capture, {
+    bindings: { component: 'beta', operations: ['read-file', 'absent'] },
+  });
+  assert.partialDeepStrictEqual(answer, {
+    bindings: [{ activity: 'maintenance', missing: ['absent'] }],
+  });
 });

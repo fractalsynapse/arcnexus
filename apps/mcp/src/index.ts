@@ -26,6 +26,11 @@ const tools: Record<string, { resource: string; operation: string; description: 
     description:
       'Read grouped project findings, their latest decisions, verified landings and observed effects.',
   },
+  read_contribution_history: {
+    resource: 'project-history',
+    operation: 'strategies',
+    description: 'Compare historical assignments, contribution costs, verification and outcomes.',
+  },
   read_execution_economics: {
     resource: 'project-history',
     operation: 'economics',

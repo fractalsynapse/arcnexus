@@ -29,6 +29,28 @@ const guideReview = z.object({
   id: z.string(),
   action: z.enum(['approve', 'decline', 'revise']),
 });
+const adoption = findingReference.extend({
+  commit: z.string(),
+  proposal: z.string(),
+  decision: z.string(),
+  paths: z.array(z.string()),
+  effect: effectComparison.optional(),
+});
+const lifecycle = z.strictObject({
+  state: z.enum([
+    'proposed',
+    'reviewed',
+    'awaiting-comparison',
+    'demonstrated',
+    'contradicted',
+    'inconclusive',
+    'reopened',
+    'classified',
+  ]),
+  adoptions: z.number().int().nonnegative(),
+  superseded: z.number().int().nonnegative(),
+  history: z.array(adoption).optional(),
+});
 const summary = z.strictObject({
   key: findingKey,
   summary: z.string(),
@@ -36,6 +58,7 @@ const summary = z.strictObject({
   components: z.array(z.string()),
   status,
   attention: attention.optional(),
+  lifecycle: lifecycle.optional(),
   proposalCount: z.number().int().nonnegative(),
   latestProposal: findingReference
     .extend({ id: z.string(), comparison: followUp.optional(), success: z.string().optional() })
@@ -91,6 +114,7 @@ const storedProposal = z.object({
 
 type Source = z.output<typeof findingReference>;
 type Finding = Omit<z.output<typeof summary>, 'components' | 'proposalCount'> & {
+  adoptions: z.output<typeof adoption>[];
   components: Set<string>;
   proposals: Map<string, Source & { id: string }>;
 };
@@ -143,7 +167,8 @@ export async function readProjectFindings(
     findings: [...findings.values()]
       .filter((finding) => matches(finding, selection))
       .sort((a, b) => a.key.localeCompare(b.key))
-      .map(({ components, proposals, ...finding }) => ({
+      .map(({ components, proposals, adoptions, ...finding }) => ({
+        lifecycle: progress(finding, adoptions, !!input.key),
         ...finding,
         relatedKeys: finding.relatedKeys.sort(),
         components: [...components].sort(),
@@ -256,6 +281,7 @@ function recordDeliveryProgress({ row, reference, related, findings, history }: 
     findings,
     related,
     { ...reference, commit: row.commit },
+    id,
     batches.get(batchKey(execution, id)) ?? [],
   );
   deliveries.delete(execution);
@@ -276,11 +302,14 @@ function recordLanding(
   findings: Map<string, Finding>,
   related: ReadonlyMap<string, string>,
   landing: NonNullable<Finding['landing']>,
+  proposal: string,
   batch: ImprovementRecord['findings'],
 ) {
-  for (const { key, reason, decision } of batch) {
-    if (decision !== 'address') continue;
+  for (const item of batch) {
+    if (item.decision !== 'address') continue;
+    const { key, reason, paths } = item;
     const finding = getFinding(findings, canonicalKey(related, key), reason);
+    finding.adoptions.push({ ...landing, proposal, decision: reason, paths });
     finding.landing = landing;
     finding.status = 'awaiting-effect';
     finding.effect = undefined;
@@ -306,6 +335,7 @@ function getFinding(findings: Map<string, Finding>, key: string, summary: string
     relatedKeys: [],
     status: 'open',
     components: new Set(),
+    adoptions: [],
     proposals: new Map(),
   };
   findings.set(key, finding);
@@ -383,6 +413,8 @@ function recordEffect(finding: Finding, comparison: z.output<typeof effectCompar
   )
     return;
   finding.effect = comparison;
+  const adopted = finding.adoptions.at(-1);
+  if (adopted) adopted.effect = comparison;
   finding.status = comparison.result === 'improved' ? 'improved' : 'open';
 }
 
@@ -415,4 +447,26 @@ function matches(
     (!status ||
       (status === 'unresolved' ? finding.status !== 'improved' : finding.status === status))
   );
+}
+
+type Stage = Pick<Finding, 'effect' | 'status' | 'latestReview' | 'latestDecision' | 'landing'>;
+
+function effectState(item: Stage): z.output<typeof lifecycle>['state'] {
+  if (item.status === 'improved') return 'demonstrated';
+  if (item.status === 'awaiting-effect') return 'awaiting-comparison';
+  if (item.effect?.result === 'regressed') return 'contradicted';
+  if (item.effect?.result === 'unchanged') return 'inconclusive';
+  if (item.landing) return 'reopened';
+  if (item.latestReview) return 'reviewed';
+  return item.latestDecision ? 'classified' : 'proposed';
+}
+
+/** Preserve the exact landed decision even when a later observation replaces latestDecision. */
+function progress(item: Stage, history: Finding['adoptions'], include: boolean) {
+  return {
+    state: effectState(item),
+    adoptions: history.length,
+    superseded: Math.max(0, history.length - 1),
+    ...(include && { history }),
+  };
 }

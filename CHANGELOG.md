@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Preview guide changes across their consumers, compare measured contribution paths and trace adopted decisions through later outcomes (#842).
+
 - Simplify steward guidance, expose repeated instructions and measure execution repairs, tool refusals and independent acceptance. Estimate delivery cost from complete usage and approved profile pricing when supplied. Offer integrated work with separate review for settled Coordination and Database changes (#842).
 
 - Batch independent repository searches and expand concise Architect fixes into exact edits and evidence before review (#842).

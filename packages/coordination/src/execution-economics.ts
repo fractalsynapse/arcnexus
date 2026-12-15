@@ -1,10 +1,13 @@
 import { checkMatches } from '../../foundation/src/index.js';
 import type { JournalEvent } from './journal-types.js';
+import { addChangedPaths, type CandidateEdits } from './execution-resources.js';
 import { RunMeasurements } from './measurements.js';
 
 type Assignment = { owner: string; activity: string; milestone: string; contribution?: string };
 type Point = Pick<JournalEvent, 'sequence' | 'timestamp'>;
 type Segment = Assignment & {
+  checks: Check[];
+  reused: number;
   previous?: Point;
   start: Point;
   end?: Point;
@@ -23,7 +26,8 @@ type Check = Point & {
   status: number | null | 'not-applicable';
   comparableTo?: Point;
 };
-type Event = {
+type Event = CandidateEdits & {
+  editReceipt?: { before?: string; after?: string };
   activation?: { outcome?: { kind?: string } };
   verdict?: { kind: string };
   candidateCheckFailure?: unknown;
@@ -32,7 +36,7 @@ type Event = {
   message?: string;
   assignmentActivity?: Assignment;
   projectRequest?: { kind: string; milestone?: string };
-  editReceipt?: { before: string; after: string; path: string };
+
   scope?: { expected?: 'pass' | 'fail'; owner?: string; activity?: string };
   check?: Check & {
     source?: string;
@@ -79,6 +83,7 @@ export function executionEconomics(events: readonly JournalEvent[], execution: s
     measurements,
     costPerDeliveryUsd: view.delivery.merged ? measurements.cost.estimate : null,
     ...view,
+    analysis: analysis(view, end),
   };
 }
 
@@ -91,8 +96,10 @@ class ExecutionPath {
   private readonly matches = new Map<string, Point>();
   private readonly files = new Set<string>();
   private readonly delivery = new DeliveryEvidence();
+  private readonly latest = new Map<string, Point>();
   private current?: Segment;
   private firstEdit?: Point;
+  private lastEdit?: Point;
   private firstExpectedFailure?: Point;
   private outcome?: Event['outcome'];
   private reused = 0;
@@ -115,9 +122,16 @@ class ExecutionPath {
         caller: this.current?.milestone,
         milestone: event.projectRequest.milestone,
       });
-    if (event.editReceipt && event.editReceipt.before !== event.editReceipt.after) {
+    const paths = new Set<string>();
+    if (
+      event.editReceipt?.before === undefined ||
+      event.editReceipt.before !== event.editReceipt.after
+    )
+      addChangedPaths(paths, event);
+    if (paths.size) {
       this.firstEdit ??= point;
-      this.files.add(event.editReceipt.path);
+      this.lastEdit = point;
+      for (const path of paths) this.files.add(path);
     }
     if (event.outcome) this.outcome = { kind: event.outcome.kind, reason: event.outcome.reason };
     if (event.check) this.check(event, point);
@@ -125,11 +139,16 @@ class ExecutionPath {
 
   /** Close supplier waits at the first return to their actual caller. */
   private begin(next: Assignment, point: Point) {
-    const prior = this.segments.findLast(
-      (s) =>
-        s.owner === next.owner && s.milestone === next.milestone && s.activity === next.activity,
-    );
-    this.current = { ...next, start: point, ...(prior && { previous: prior.start }) };
+    const key = JSON.stringify([next.owner, next.milestone, next.activity]);
+    const prior = this.latest.get(key);
+    this.latest.set(key, point);
+    this.current = {
+      ...next,
+      checks: [],
+      reused: 0,
+      start: point,
+      ...(prior && { previous: prior }),
+    };
     this.segments.push(this.current);
     for (const wait of this.suppliers)
       if (!wait.returned && wait.caller === next.milestone) {
@@ -143,6 +162,7 @@ class ExecutionPath {
     const check = event.check!;
     if (event.reusedFrom) {
       this.reused++;
+      if (this.current) this.current.reused++;
       return;
     }
     if (event.scope?.expected === 'fail' && checkMatches(check, 'fail'))
@@ -160,6 +180,7 @@ class ExecutionPath {
       status,
       comparableTo: key ? this.matches.get(key) : undefined,
     });
+    this.current?.checks.push(this.checks.at(-1)!);
     if (key) this.matches.set(key, point);
   }
 
@@ -181,6 +202,7 @@ class ExecutionPath {
       delivery: this.delivery.summary(start),
       files: [...files],
       firstEdit,
+      lastEdit: this.lastEdit,
       firstExpectedFailure,
       timeToFirstEditMs: elapsed(start, firstEdit),
       timeToExpectedFailureMs: elapsed(start, firstExpectedFailure),
@@ -237,4 +259,100 @@ class DeliveryEvidence {
       timeToMergeMs: elapsed(start, this.merged),
     };
   }
+}
+
+type PathView = ReturnType<ExecutionPath['view']>;
+
+function sumKnown(values: (number | undefined | null)[]) {
+  return values.reduce<number | null>(
+    (total, value) => (total === null || value == null ? null : total + value),
+    0,
+  );
+}
+
+/** Contributions can interleave. Sum disjoint active intervals, excluding supplier gaps. */
+function contributions(segments: Segment[]) {
+  const groups = new Map<string, Segment[]>();
+  for (const s of segments) {
+    const key = JSON.stringify([s.owner, s.milestone, s.contribution]);
+    const group = groups.get(key) ?? [];
+    group.push(s);
+    groups.set(key, group);
+  }
+  return Array.from(groups.values(), (group) => {
+    const { owner, milestone, contribution, start } = group[0]!;
+    return {
+      owner,
+      milestone,
+      contribution,
+      start,
+      activeMs: sumKnown(group.map((s) => s.elapsedMs)),
+      verification: verification(
+        group.flatMap((s) => s.checks),
+        group.reduce((n, s) => n + s.reused, 0),
+      ),
+      returns: group.filter((s) => s.previous).length,
+      activities: group.map((s) => s.activity),
+    };
+  });
+}
+
+function verification(checks: Check[], reused: number) {
+  const repeated = checks.filter((check) => check.comparableTo);
+  return {
+    executions: checks.length,
+    reused,
+    workMs: sumKnown(checks.map((c) => c.durationMs)),
+    repeatedMs: sumKnown(repeated.map((c) => c.durationMs)),
+    repeated,
+  };
+}
+
+/** Serial activity spans form the observed critical path. Phase, check and wait views overlap it. */
+function analysis(view: PathView, end?: Point) {
+  const { segments, checks, reused, delivery, lastEdit, suppliers, phases } = view;
+  const path = segments.map((s) => ({ ...s, elapsedMs: s.elapsedMs ?? elapsed(s.start, end) }));
+  return {
+    lastEdit,
+    afterEditToAcceptanceMs: elapsed(lastEdit, delivery.firstAcceptance),
+    afterEditToMergeMs: elapsed(lastEdit, delivery.merged),
+    criticalPath: path.map(({ checks, reused, ...s }) => ({
+      ...s,
+      verification: verification(checks, reused),
+    })),
+    contributions: contributions(path),
+    verification: verification(checks, reused),
+    phases,
+    suppliers,
+    activeMs: sumKnown(path.map((s) => s.elapsedMs)),
+  };
+}
+
+/** Keep comparable outcomes and references while omitting full check and model inventories. */
+export function economicSummary(value: ReturnType<typeof executionEconomics>) {
+  const {
+    execution,
+    through,
+    measurements,
+    analysis,
+    outcome,
+    delivery,
+    timeToFirstEditMs,
+    timeToExpectedFailureMs,
+  } = value;
+  const { wallElapsedMs, processingElapsedMs, usage, cost } = measurements;
+  return {
+    execution,
+    through,
+    outcome,
+    delivery,
+    timeToFirstEditMs,
+    timeToExpectedFailureMs,
+    analysis,
+    wallElapsedMs,
+    processingElapsedMs,
+    usage,
+    cost,
+    filesChanged: value.files.length,
+  };
 }

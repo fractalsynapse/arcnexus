@@ -3,46 +3,16 @@ import { z } from 'zod';
 import { team } from '../../team/src/index.js';
 import type { Activity, Capture } from './catalog.js';
 
-const name = z.string().min(1);
-const alternatives = z.array(name).nonempty();
-const excerpts = z
-  .strictObject({
-    paths: alternatives,
-    terms: alternatives,
-    excerpts: z.enum(['lines', 'paragraphs']),
-  })
-  .describe('Group literal matches by captured path and starting line');
-export const repositorySelection = z.union([
-  z
-    .strictObject({ structure: z.literal(true) })
-    .describe('Purpose and activity bytes, shared roles and recurring paragraphs by location'),
-  excerpts,
-  z.strictObject({ searches: z.array(excerpts).nonempty() }),
-  z
-    .strictObject({ activities: z.literal(true) })
-    .describe('Grouped activity bindings and sequences across the capture'),
-  z
-    .strictObject({ path: name.optional(), terms: alternatives })
-    .describe('Lines containing any literal term'),
-  z
-    .strictObject({ path: name.optional(), text: name.optional() })
-    .refine((value) => value.path || value.text, 'Supply path or text'),
-  z.strictObject({
-    since: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/),
-    path: name.optional(),
-  }),
-  z.strictObject({ component: name, activity: name.optional() }),
-  z.strictObject({ operation: name }),
-  z.strictObject({ role: name }),
-  z.strictObject({ standard: name }),
-  z.strictObject({ file: name, revision: name }),
-]);
+import { repositorySelection, type excerpts } from './repository-selection.js';
+import { impact, bindings } from './guide-impact.js';
 
 /** Resolve recorded catalog definitions and tracked source even with no hosted journal. */
 export function queryRepository(capture: Capture, input: unknown) {
   const query = repositorySelection.parse(input);
   const { source, components } = capture;
   const revision = source.revision;
+  if ('impact' in query) return { revision, ...impact(capture, query.impact) };
+  if ('bindings' in query) return { revision, bindings: bindings(capture, query.bindings) };
   if ('structure' in query) return { revision, ...structure(capture) };
   if ('activities' in query) return { revision, ...activityInventory(capture) };
   if ('since' in query) return changedFiles(capture, query);

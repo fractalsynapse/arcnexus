@@ -25,7 +25,8 @@ export function validateProposalCatalog(capture: Capture, files: readonly Conten
   }
 }
 
-function overlay({ source }: Capture, files: readonly ContentPatch[]) {
+/** Read candidate definitions without changing the active tree or its authority. */
+export function overlay({ source }: Capture, files: readonly ContentPatch[]): Capture['source'] {
   const changes = new Map(files.map(({ path, content }) => [path, content]));
   const paths = [...new Set([...source.paths, ...changes.keys()])].filter(
     (path) => changes.get(path) !== null,

@@ -261,6 +261,7 @@ function project(events: Frame[], execution: string, paths: Map<string, string>)
     attempts: new Set(root.map((e) => e.run)).size,
     assessmentSequence: report?.sequence ?? null,
     assessment: assessment(record),
+    adoption: adoption(record, verified),
     timing: timing(root, verified),
     updating: updatingMetrics(root, marker?.architect, execution, paths),
     receipt: accounting(events, execution, now),
@@ -304,5 +305,18 @@ function delivery(record?: ImprovementRecord, verified?: Frame) {
     verifiedFiles: verified ? new Set(record?.proposal?.paths).size : null,
     commit: verified?.observation.protectedStagingVerified?.commit ?? null,
     sequence: verified?.sequence ?? null,
+  };
+}
+
+/** Count verified addressed decisions separately from drafts or subsequent behavioral proof. */
+function adoption(record: ImprovementRecord | undefined, verified: Frame | undefined) {
+  const addressed = record?.findings.filter((f) => f.decision === 'address') ?? [];
+  return {
+    proposed: addressed.map((f) => f.key),
+    verified: verified ? addressed.map((f) => f.key) : [],
+    effects:
+      record?.findings.flatMap((f) =>
+        f.decision === 'observe' ? [{ key: f.key, ...f.comparison }] : [],
+      ) ?? [],
   };
 }

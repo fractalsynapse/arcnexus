@@ -1,5 +1,5 @@
 import { historySelections } from './history-selection.js';
-import { repositorySelection } from './repository-query.js';
+import { repositorySelection } from './repository-selection.js';
 import { z } from 'zod';
 import { humanQuestionInput } from './browser.js';
 

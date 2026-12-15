@@ -317,3 +317,11 @@ input. Prices cannot represent subscriptions, separate cache writes or tiered bi
 A receipt estimate includes failed and corrected work. Delivery cost is available
 only with a confirmed merge and complete priced usage. No defaults or retroactive
 rates apply. A profile change requires the normal architecture approval.
+
+### Delivery analysis
+
+Use economics for a serial execution timeline, repeated comparable checks,
+supplier waits, contribution choices and the interval after the last edit.
+Compare another scoped execution explicitly. Nested checks and supplier spans
+overlap work and must never be added to wall time. Project findings retain
+adoption and subsequent effect evidence separately from proposal counts.
