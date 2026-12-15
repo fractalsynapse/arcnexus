@@ -33,6 +33,10 @@ operationParameters:
     test-service: postgres
 activityFlow:
   sequence: [documentation, testing, implementation, review]
+  sequences:
+    migration:
+      purpose: A bounded additive migration with settled acceptance and existing setup. Testing records intent first. Use the default for engine, fixture, cutover or unresolved contract changes.
+      sequence: [testing, implementation, review]
   requested: [research]
   reflection: reflection
 activities:
@@ -72,6 +76,10 @@ activities:
     profile: gpt-sol
     conversation: engineering
     instructions: |-
+      When Testing opens the migration contribution, first record intent,
+      compatibility and acceptance in Database documentation before editing
+      tests. Correct that intent here if it needs revision. Preserve the
+      pre-change public failure and the separate final owner gate.
       Use the approved Compose test service and verify that native migration
       cases execute against PostgreSQL. Exercise fresh setup, a real predecessor
       with retained records and an unfinished workflow, readiness and repeat
@@ -81,20 +89,10 @@ activities:
       evidence for inadmissible state. Retain intended behavioral red separately
       from quality checks. For extraction, preserve characterization evidence.
 
-      When a consumer regression needs the same PostgreSQL predecessor, settle
-      the shared fixture boundary and applicable checks before authoring either
-      predecessor regression. Identify the isolated PostgreSQL connection and
-      verified predecessor build as distinct inputs. Run the verified build's setup
-      entry against that same isolated database through the shared fixture before
-      seeding retained state. Record the setup invocation and the downstream
-      public assertion it enabled. Provisioning the build alone leaves setup
-      unproven. In the supplier result, cite the declared check that provisions
-      both inputs and the retained provenance, setup and assertion evidence.
-      Reuse the Database-owned public test entry for shared predecessor setup
-      and retained-state capture. Compose model seeding and reads through the
-      owning public interfaces. Keep migration assertions in Database and
-      consumer behavior assertions with their owners. If the public test entry
-      needs a contribution, use Direction's supplier sequence.
+      Use the shared operating protocol for predecessor setup. Cite setup,
+      build provenance, ledger and retained-state assertions in the supplier
+      response. Consumers own public behavior assertions. Database owns
+      migration compatibility and the isolated fixture.
     operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-build, owner-tests, test-stack-up, test-stack-status, test-stack-logs, test-stack-restart, test-stack-down, escalate]
     standards: [readable-typescript, agent-operating-protocol]
     verification: [owner-format, owner-lint, repository-build]

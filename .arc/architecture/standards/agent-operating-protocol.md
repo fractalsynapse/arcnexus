@@ -200,7 +200,15 @@ erase a failed required-pass observation.
 
 For a PostgreSQL predecessor change, inspect the current checked public query,
 fixture and resolved native selection before running the Testing regression.
-Use the verified predecessor setup and select the public case that reaches the
+Use Database’s `isolatedPostgresPlugin(t)` and the DB app public entry
+(`apps/db/src/index.ts`). On the empty `context.isolatedPostgres.database`
+connection, await `context.use(databasePredecessorPlugin(client))`.
+Retain context.databasePredecessor.build and .ledger. Seed through the public
+model entry and upgrade the same database with candidate setup. Keep the
+unfinished receipt and ledger for comparison. Inspect apps/db/tests/integration/predecessor.test.ts
+for the executable example. Request setup changes from the DB app only if
+the existing entry cannot meet a named requirement. Database owns migrations.
+Select the public case that reaches the
 required database failure before the migration. Keep assertions that need the
 supplier's schema for the applicable later check, including candidate-schema
 coverage in ordinary PostgreSQL CI. Check that the predecessor input enables

@@ -11,6 +11,7 @@ args:
   - parameter: selectors
 cwd: .
 network: false
+parallelWith: repository-tests
 testStack:
   action: exec
   serviceParameter: test-service
