@@ -360,3 +360,52 @@ test('Reflection can cite a history lookup recorded during its own turn', async 
     parent.observations<{ stewardProposals?: unknown[] }>().some((x) => x.stewardProposals?.length),
   );
 });
+
+const landing = { commit: 'landed', parent: 'base', tree: 'tree', target: 'staging' };
+const verified = { protectedStagingVerified: { ...landing, host: [] } };
+const merged = { reflectionOutcome: { kind: 'merged', commit: landing.commit } };
+
+async function landingReflection(t: TestContext, events: Record<string, unknown>[]) {
+  const { parent } = new ArchitectureFixture(t, false);
+  bindReflection(parent);
+  parent.note({
+    nativeStarted: { component: 'architecture', activity: 'updating', activation: 'origin' },
+  });
+  for (const event of events) parent.note(event);
+  const call = t.mock.method(
+    parent,
+    'activate',
+    async (..._args: Parameters<HostTask['activate']>) => ({
+      summary: 'The change was already covered at staging commit base.',
+      proposals: [],
+    }),
+  );
+  await reflect(parent, new Agent(new Architecture()), 'merged', new AbortController().signal);
+  const input = call.mock.calls[0]!.arguments[2].assignment as { verifiedLanding?: unknown };
+  const record = parent
+    .observations<{ reflection?: typeof input }>()
+    .findLast((event) => event.reflection)?.reflection;
+  assert.ok(record);
+  assert.deepEqual(record.verifiedLanding, input.verifiedLanding);
+  return { parent, input };
+}
+
+test('Reflection binds the verified landing separately from its parent and generated summary', async (t) => {
+  const { parent, input } = await landingReflection(t, [verified, merged]);
+  const proof = parent.journal
+    .timeline()
+    .find((event) => (event.observation as typeof verified).protectedStagingVerified)!;
+  assert.deepEqual(input.verifiedLanding, {
+    ...landing,
+    sequence: proof.sequence,
+    execution: parent.taskID,
+  });
+});
+
+test('Reflection excludes missing, unrelated and out-of-order landing proof', async (t) => {
+  const other = { reflectionOutcome: { kind: 'merged', commit: 'other' } };
+  for (const events of [[merged], [verified], [verified, other], [merged, verified]]) {
+    const { input } = await landingReflection(t, events);
+    assert.equal(input.verifiedLanding, undefined);
+  }
+});

@@ -9,7 +9,11 @@ import {
 import type { Plan } from '../../direction/src/index.js';
 import { textDigest } from '../../foundation/src/index.js';
 import type { HostTask } from './index.js';
-import { reflectionAssessment, type Contribution } from './reflection-assessment.js';
+import {
+  reflectionAssessment,
+  verifiedLanding,
+  type Contribution,
+} from './reflection-assessment.js';
 
 const reflection = z.strictObject({
   summary: z.string().trim().min(1),
@@ -97,6 +101,7 @@ async function reflectionContext(
       origin,
       outcome,
       execution: task.taskID,
+      verifiedLanding: verifiedLanding(task, outcome),
       ...(optimizationComparison && { optimizationComparison }),
     },
   };
@@ -118,10 +123,11 @@ function recordReflection(
   task: HostTask,
   origin: Contribution,
   result: z.output<typeof reflection>,
+  landing: ReturnType<typeof verifiedLanding>,
 ) {
   task.note({
     reflectionCompleted: origin.activation,
-    reflection: { summary: result.summary, origin },
+    reflection: { summary: result.summary, origin, verifiedLanding: landing },
     stewardProposals: result.proposals.map((proposal) => ({
       ...proposal,
       id: textDigest(JSON.stringify([task.taskID, origin.activation, proposal])),
@@ -241,7 +247,8 @@ async function collect(task: HostTask, agent: Agent, input: Input, signal: Abort
     pending = undefined;
     const validate = proposalValidator(task, input, context.assignment.optimizationComparison);
     const result = await validateReply(reply, accepted, validate);
-    if ('summary' in result) return recordReflection(task, origin, result);
+    if ('summary' in result)
+      return recordReflection(task, origin, result, context.assignment.verifiedLanding);
     const { rejected } = result;
     repair = { activation: origin.activation, accepted: [...accepted.values()], rejected };
     task.note({ reflectionRepair: repair });

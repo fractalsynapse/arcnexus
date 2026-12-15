@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Distinguish the verified landing from its parent in Reflection inputs and records (#842).
+
 - Return unknown supplier IDs to the caller with the planned links before scheduling another contribution for the same owner (#842).
 
 - Show the original and revised Director plans in project history searches for supplier handoffs (#842).

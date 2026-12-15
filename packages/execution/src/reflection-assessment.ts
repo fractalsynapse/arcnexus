@@ -5,6 +5,7 @@ import {
   summarizeAssessment,
   summarizeComponents,
   type JournalEvent,
+  type StagingLanding,
 } from '../../coordination/src/index.js';
 import type { HostTask } from './index.js';
 
@@ -70,11 +71,28 @@ function recordedAssessment(events: readonly JournalEvent[], origin: Contributio
 }
 
 type DeliveryEvent = {
+  protectedStagingVerified?: StagingLanding;
   architectureProposal?: { proposal: ArchitectureProposal };
   architectureDecision?: { id: string; baseline: string; action: string };
   architectureDelivery?: string;
   reflectionOutcome?: { kind: string; commit?: string };
 };
+
+/** Attribute only the verified result of this execution, never its approval baseline. */
+export function verifiedLanding(task: HostTask, outcome: string) {
+  if (outcome !== 'merged') return;
+  const events = task.journal.timeline().filter((event) => event.taskID === task.taskID);
+  const recorded = (event: JournalEvent) => event.observation as DeliveryEvent | null;
+  const end = events.findLastIndex((event) => recorded(event)?.reflectionOutcome);
+  if (end < 0) return;
+  const result = recorded(events[end]!)!.reflectionOutcome!;
+  if (result.kind !== 'merged' || !result.commit) return;
+  const proof = events.slice(0, end).findLast((event) => recorded(event)?.protectedStagingVerified);
+  if (!proof) return;
+  const { commit, parent, tree, target } = recorded(proof)!.protectedStagingVerified!;
+  if (commit !== result.commit) return;
+  return { execution: proof.taskID, sequence: proof.sequence, commit, parent, tree, target };
+}
 
 function deliveryFrames(events: readonly JournalEvent[], frame: JournalEvent) {
   const tail = events.slice(events.indexOf(frame) + 1).filter((e) => e.taskID === frame.taskID);

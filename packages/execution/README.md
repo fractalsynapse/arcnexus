@@ -4,6 +4,14 @@ Execution activates scoped stewards, applies checked edits and supervises declar
 operations in one task worktree. Its public obligations are in the
 [locked contract](contract.md).
 
+## Verified delivery in Reflection
+
+For a merged contribution the Host supplies the full verified landing commit,
+its parent, tree and target with the original journal reference. The proof must
+precede the matching merged outcome in the same execution. Earlier approvals,
+candidate revisions and partial publication records cannot establish a landing.
+The Host retains this attribution separately from the generated summary.
+
 ## Inspection and activation parity
 
 The [inspection parity intent](docs/inspection-parity.md) records the exact request,
