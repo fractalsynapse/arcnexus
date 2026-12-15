@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Show the original and revised Director plans in project history searches for supplier handoffs (#842).
+
 - Include current supplier milestone and criterion IDs in steward assignments so existing work can be linked directly (#842).
 
 - Close managed tool connections after each response so a shared conversation can change activities without writing to a closed listener (#842).

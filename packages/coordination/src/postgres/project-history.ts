@@ -79,7 +79,7 @@ const observationRecord = reference
 const fields = {
   outcome: ['outcome'],
   check: ['check', 'stagingCheck'],
-  handoff: ['projectRequest', 'projectReply', 'escalation', 'activation'],
+  handoff: ['projectRequest', 'projectReply', 'escalation', 'activation', 'plan'],
   proposal: [
     'architectureProposal',
     'architectureDecision',
@@ -106,7 +106,13 @@ const receipts = `
 `;
 
 // Resolve both ends before applying the caller's lower cursor or text filter.
-const participatingActivity = `
+const participatingHandoff = `
+    AND (key <> 'plan' OR EXISTS (
+      SELECT 1 FROM matched m
+      WHERE m.journal=ranked.journal AND m.execution=ranked.execution
+        AND ((m.key='projectRequest' AND m.value->>'kind'='supplier')
+          OR (m.key='activation' AND m.value#>>'{outcome,kind}'='supplier'))
+    ))
     AND (key <> 'activation' OR EXISTS (
       SELECT 1 FROM matched m
       WHERE m.journal=ranked.journal AND m.execution=ranked.execution
@@ -154,6 +160,10 @@ const observations = ({ kind, query }: z.output<typeof search>) => `
     COALESCE(
       CASE WHEN key='activation' THEN concat_ws(' ',value->>'owner',value->>'milestone',
         value->>'step',value#>>'{outcome,kind}',value#>>'{outcome,owner}',value#>>'{outcome,milestone}')
+      WHEN key='plan' THEN concat_ws(' ', 'plan', (
+        SELECT string_agg(concat_ws('/', item->>'owner', item->>'id'), ' ' ORDER BY ordinal)
+        FROM jsonb_array_elements(value->'milestones') WITH ORDINALITY AS ms(item, ordinal)
+      ))
       WHEN key='check' THEN concat_ws(' ',value#>>'{scope,owner}',value#>>'{scope,activity}',
         value->>'id',value->>'status') END,
       value->>'kind', value->>'id', value->>'component', value->>'reason',
@@ -162,7 +172,7 @@ const observations = ({ kind, query }: z.output<typeof search>) => `
   FROM ranked
   WHERE ($3::bigint IS NULL OR id>$3)
     AND (key<>'outcome' OR newest=1)
-    ${kind === 'handoff' ? participatingActivity : ''}
+    ${kind === 'handoff' ? participatingHandoff : ''}
     AND ($5::text IS NULL OR CASE WHEN key='artifact' THEN
       named OR CASE WHEN text_content THEN strpos(lower(convert_from(contents,'UTF8')), lower($5)) > 0 ELSE false END
     ELSE arcnexus_coordination.history_matches(value::text, $5) END)

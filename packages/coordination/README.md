@@ -282,7 +282,9 @@ their respective acceptance.
 
 ## Following a supplier request in project history
 
-Search for `handoff` on the original execution. Follow the supplier decision,
+Search for `handoff` on the original execution. For executions with supplier
+requests, compare the recorded plans by sequence to identify which milestones
+were added, retained or reordered. Follow the supplier decision,
 the requested milestone's activity outcomes and the requesting activity's
 subsequent outcomes by execution and sequence. The original request and replies
 remain available. These events describe the work observed, including repairs.

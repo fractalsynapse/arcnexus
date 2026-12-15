@@ -397,12 +397,7 @@ test(
   async (t) => {
     const { get, client, repository } = await historyGateway(t);
     await recordHandoff(repository);
-    const search = async (args: Record<string, string>) => {
-      const data = await (await get('/search?' + new URLSearchParams(args))).json();
-      const result = await client.callTool({ name: 'search_project_history', arguments: args });
-      assert.deepEqual(result.structuredContent, data);
-      return data.entries;
-    };
+    const search = historySearch(get, client);
     const entries = await search({ kind: 'handoff' });
     assert.deepEqual(
       entries.map((entry: { sequence: string }) => entry.sequence),
@@ -421,6 +416,50 @@ test(
     assert.match(check.summary, /coordination.*implementation.*owner-tests.*0/);
   },
 );
+
+test(
+  'handoff search exposes both sides of a supplier plan change',
+  { skip: !hostedDatabase },
+  async (t) => {
+    const { get, client, repository } = await historyGateway(t);
+    const producer = { id: 'caller', owner: 'coordination' };
+    const supplier = { id: 'schema', owner: 'database' };
+    const plan = (milestones: (typeof producer)[]) => ({ plan: { milestones } });
+    const before = plan([producer, supplier]);
+    const after = plan([supplier, { ...supplier, id: 'reply' }, producer]);
+    await append(repository, 'paired', 1, 'before', before, 1, 0);
+    await append(repository, 'other', 2, 'unrelated', before, 2, 0);
+    await append(repository, 'paired', 3, 'request', {
+      projectRequest: { kind: 'supplier', owner: 'database', milestone: 'reply' },
+    });
+    await append(repository, 'paired', 4, 'after', after, 3, 0);
+    const search = historySearch(get, client);
+    const entries = await search({ kind: 'handoff' });
+    assert.match(entries[0].summary, /database\/schema database\/reply coordination\/caller/);
+    assert.deepEqual(await search({ kind: 'handoff', query: 'reply', after: '3' }), [entries[0]]);
+    assert.deepEqual(
+      entries.map((entry: { sequence: string }) => entry.sequence),
+      ['4', '3', '1'],
+    );
+    for (const [index, expected] of [
+      [0, after],
+      [2, before],
+    ] as const) {
+      const response = await get('/observations/' + entries[index].sequence + '?execution=paired');
+      assert.deepEqual((await response.json()).observation.plan, expected.plan);
+    }
+  },
+);
+
+/** Compare both public transports for the same project history query. */
+function historySearch(get: Read, client: Client) {
+  return async (args: Record<string, string>) => {
+    const data = await (await get('/search?' + new URLSearchParams(args))).json();
+    const result = await client.callTool({ name: 'search_project_history', arguments: args });
+    assert.deepEqual(result.structuredContent, data);
+    return data.entries;
+  };
+}
 
 async function recordHandoff(repository: string) {
   const producer = { owner: 'coordination', milestone: 'source', step: 'testing' };
