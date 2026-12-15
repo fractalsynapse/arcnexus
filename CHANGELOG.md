@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Close managed tool connections after each response so a shared conversation can change activities without writing to a closed listener (#842).
+
 - Separate expected negative checks from verification failures and surface the recorded reason and return activity for a steward repair in project surveys (#842).
 
 - Preserve whitespace-only context lines in multiline evidence sent to new activity conversations (#842).

@@ -24,7 +24,10 @@ function invoke(directory: string, url: string, name: string, args: object = {})
   return new Promise<{ isError?: boolean; content: { text: string }[] }>((resolve, reject) => {
     const rpc = request({ socketPath, path, method: 'POST', headers }, (response) => {
       text(response)
-        .then((body) => resolve(JSON.parse(body).result))
+        .then((body) => {
+          assert.equal(response.headers.connection, 'close');
+          resolve(JSON.parse(body).result);
+        })
         .catch(reject);
     });
     rpc.on('error', reject);

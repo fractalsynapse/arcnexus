@@ -31,6 +31,10 @@ checked edit tells the requesting steward which path was refused and who owns
 it. A refusal grants no authority. The steward can correct its request or
 request a contribution through the existing Direction path.
 
+A managed conversation can retain its tool endpoint across activities. Each
+relay response must retire its HTTP connection so the next request reaches
+the current activity's listener even when the endpoint path stays the same.
+
 The task journal retains each clarification with its requesting actor and
 position. The same activation resumes with the exact answer. Reopening the task
 reads the retained answer before calling the actor and preserves the candidate
