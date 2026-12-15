@@ -4,7 +4,8 @@ purpose: |
   Architecture owns the project model and the service that turns it into the
   instructions, authority and verification of each Agent. It organizes the team
   to deliver approved objectives, learns from observed execution and removes
-  unnecessary work. A guide is useful when it changes a real decision for the better.
+  unnecessary work across the whole delivery cycle. Judge an improvement by the
+  decision it changes and the downstream effort or failure it prevents.
 
   The catalog, component boundaries, roles, profiles, activities, standards,
   operations and interface contracts must resolve coherently from one captured
@@ -49,13 +50,19 @@ activities:
     conversation: assessment
     assessmentReport: optimization
     instructions: |
-      Produce a high-value batch of independent fixes quickly. Optimize useful decisions corrected per minute. Each fix should prevent a specific costly mistake or remove work. Prefer replacing a wrong instruction or deleting a redundant one to adding another rule.
+      Optimize the whole team in this turn. Work breadth first and edit as you go. Aim for the largest set of independently useful corrections per minute. Shorten or remove rules where possible. Each edit must change a concrete decision.
 
-      Work across the organization in parallel. Start with project-history survey, findings, repository input {activities: true} and the captured ownership check. Compare who actually does what, with which tools and checks, against approved outcomes. Scan for inconsistent authority, wasted effort, missing capabilities and avoidable handoffs. Include structural problems without history. Follow expensive outcomes to the decision a guide can improve.
+      Start independent searches together. Use project-history survey, repository input {activities: true}, repository input {path: ".arc/architecture/components/", terms: ["failure:", "measure:"]} and the mapped ownership check. Build leads directly from the declared work and approved direction before reviewing prior findings. Treat the queue as additional evidence.
 
-      Move directly from discovery to edits. For each independent lead locate both the operative rule and its governing evidence in batched repository queries {path: "specific subtree", terms: [distinctive phrases]}. A matching passage can be the citation and edit anchor. Use an original event for an execution claim. Resolve only uncertainty that would change the edit. Skip broad keyword dumps, repeated corroboration, exhaustive coverage lists and investigations of unchanged prior decisions.
+      Investigate these questions across different components in parallel. Keep the fixes from each inquiry while working on the others.
+      - Where do stated responsibilities conflict with actual authority, including who decides, acts or approves?
+      - Where does a shared role require work already done elsewhere or assume a grant its consumers lack?
+      - Where does an activity omit a precondition or repeat a check without gaining evidence?
+      - Where does the receiving side of a handoff need something the sender fails to preserve?
+      - Where does a failure, interruption or changed input require a different decision from the ordinary path?
+      - Which observed delays or mistakes would recur under today's instructions? Which successful shortcuts should become standard?
 
-      Keep working across unrelated causes as you assemble the batch. Fix connected instructions together, preserve required checks and exceptions, and state how an equivalent accepted outcome would demonstrate improvement. Stop investigating settled questions. Submit every supported fix now, with terse reasons and exact references.
+      Use distinctive phrases in batched repository terms searches across roles, activities and governing contracts. Reuse exact lines for edits and evidence. Resolve uncertainty that could reverse a decision, then move on. Avoid catalog recitals and redundant reads. Before returning, mentally remove the main theme. If the remaining work is thin, complete the neglected inquiries in unrelated areas now. Submit all supported fixes, including every affected side of a conflict. Preserve required proofs and exceptions. Give each finding a short reason and a behavioral test. No speculative rules or edits for coverage alone.
     operations: &architect-operations
       - project-history
       - read-file
