@@ -377,3 +377,8 @@ component and milestone. Each entry identifies the activity, diagnostic,
 rejected attempt and repair event. The following attempt is linked when
 available. A retry alone does not establish success. The retained assessment
 or final outcome establishes disposition. Full responses stay in the journal.
+
+A steward assignment carries the selected contribution, observed cursor,
+applicable recheck and response fields. Standing repair and completion
+procedures come from the captured standard. The execution service enforces
+the actual expected result regardless of the text in a candidate guide.

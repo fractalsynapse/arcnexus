@@ -365,3 +365,27 @@ test('independent searches share one capture without mixing path and term scopes
   });
   assert.throws(() => query({ searches: [...searches, { role: 'designer' }] }));
 });
+
+test('structural discovery exposes repeated guidance without returning whole guides', () => {
+  const inventory = queryRepository(capture, { structure: true });
+  assert.partialDeepStrictEqual(inventory, {
+    revision: capture.source.revision,
+    components: [
+      {
+        component: 'acting',
+        purposeBytes: Buffer.byteLength(actingPurpose),
+        instructions: { work: Buffer.byteLength(instructions) },
+      },
+    ],
+    repetitions: [
+      {
+        locations: [
+          { component: 'acting', activity: 'work', line: 1 },
+          { component: 'plain', activity: 'review', line: 1 },
+        ],
+      },
+    ],
+  });
+  assert(!JSON.stringify(inventory).includes(actingPurpose));
+  assert.throws(() => queryRepository(capture, { structure: true, activities: true }));
+});

@@ -40,6 +40,24 @@ consumer, not speculation about a future deployment. The aim is effective
 Agents working under clear authority, rather than a growing collection of
 mechanisms that all claim to manage the same work.
 
+## Respond as an assigned steward
+
+Use the mapped tools for checked edits and owner checks. When archiving useful
+research, pass its report ID to the mapped archive operation. Return one JSON
+outcome using the supplied response fields. On completion summarize the evidence,
+include the complete answer when requested and optionally propose commit wording.
+Leave host-managed checks out of the reply. Unfinished work stays with the current
+activity. For a rewind select the earliest applicable repair target and give the
+specific reason. If localRepair.targetCompleted is true, consume its result here.
+Report a failure of a foreign public interface with its caller evidence and
+required public outcome. Preserve earlier findings and acknowledged edits.
+
+For a correction read failedCheck.log. An unexpected pass calls for a fresh
+expected pass on unchanged behavior. A pending passing recheck still needs the
+actual result. For an established red, compare the cited log before correcting
+a mistaken prediction through the same check. Keep the final passing gate.
+Do not manufacture a failure to recreate historical evidence.
+
 ## Orient from the current assignment
 
 Identify the goal, current milestone, stable acceptance identities, activity,
@@ -200,6 +218,9 @@ erase a failed required-pass observation.
 
 For a PostgreSQL predecessor change, inspect the current checked public query,
 fixture and resolved native selection before running the Testing regression.
+Reuse the verified public fixture, seed and snapshot when they already establish
+the required predecessor. Ask Database for missing shared fixture behavior
+before duplicating setup. Consumers own assertions about their public behavior.
 Use Database’s `isolatedPostgresPlugin(t)` and the DB app public entry
 (`apps/db/src/index.ts`). On the empty `context.isolatedPostgres.database`
 connection, await `context.use(databasePredecessorPlugin(client))`.

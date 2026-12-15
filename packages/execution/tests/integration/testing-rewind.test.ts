@@ -12,7 +12,8 @@ test('rewound Testing sees prior completion and real original red without changi
   assert.deepEqual(context.previouslyCompletedActivities, ['testing', 'implementation']);
   assert.equal(context.retainedTesting.redLog, fixture.red);
   assert.equal(context.retainedTesting.completedImplementation, true);
-  assert.match(context.repair, /characterize with expected pass/);
+  assert.equal(context.repair, undefined);
+  assert.equal(context.response.repair.kind, 'repair');
 });
 
 test('Testing recovers original red and green evidence after both scratch files disappear', async (t) => {
@@ -88,9 +89,7 @@ test('unexpected-pass context tells Implementation to correct its prediction wit
   fixture.observation('implementation', 'fail', 0);
   const context = await fixture.context();
   assert.equal(context.failedCheck.status, 0);
-  assert.match(context.correction, /actual check passed/);
-  assert.match(context.correction, /expected pass/);
-  assert.doesNotMatch(context.correction, /original expectation/);
+  assert.deepEqual(context.correction, { required: 'pass', unexpectedPass: true });
 });
 
 test('a correction still requires a passing result when current inputs fail', async (t) => {
@@ -114,7 +113,7 @@ test('interruption after expectation correction retains the required passing rec
   await fixture.restart();
   fixture.interrupted = false;
   const context = await fixture.context();
-  assert.match(context.correction, /passing recheck remains pending/);
+  assert.deepEqual(context.correction, { required: 'pass', recheckPending: true });
   assert.equal(fixture.task.pendingCheck(fixture.scope), undefined);
 });
 
@@ -175,7 +174,7 @@ test('interrupted established-red correction retains its actual negative recheck
   await fixture.restart();
   fixture.interrupted = false;
   const context = await fixture.context();
-  assert.match(context.correction, /established red/);
+  assert.equal(context.correction.establishedRed, fixture.red);
   assert.equal(fixture.task.pendingCheck(fixture.scope), undefined);
 });
 

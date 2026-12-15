@@ -25,8 +25,8 @@ test('the actual steward correction request explicitly sequences accepted unfini
   assert(
     scenario.requests.at(-1)!.request.options.tools.some(({ name }) => name === 'request-supplier'),
   );
-  assert.match(String(assignment.correction), /preserve earlier findings and acknowledged edits/);
-  assert.match(String(assignment.instructions), /Report a failure of a foreign public interface/);
+  assert.partialDeepStrictEqual(assignment.correction, { required: 'pass' });
+  assert(!Object.hasOwn(assignment, 'instructions'));
   assert.match(
     scenario.requests.at(-1)!.request.input,
     /needed change to a public contract owned by another\s+component/,

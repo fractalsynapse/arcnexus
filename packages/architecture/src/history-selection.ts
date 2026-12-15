@@ -65,7 +65,7 @@ export const historySelections = {
   economics: z
     .strictObject({ execution: name })
     .describe(
-      'Observed delivery path, assignments, supplier waits, first edit, expected failure, comparable checks and usage',
+      'Observed delivery path, assignments, supplier waits, first edit, expected failure, comparable checks, independent first-pass acceptance, repairs, escalations, time to merge and profile usage',
     ),
   scorecard: z.strictObject({ execution: name }),
   'comparable-assessment': comparableAssessmentSelection,

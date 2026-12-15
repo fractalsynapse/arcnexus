@@ -52,7 +52,7 @@ activities:
     instructions: |
       Optimize the whole team in this turn. Work breadth first and draft exact replacements as you go. Aim for the largest set of independently useful corrections per minute. Shorten or remove rules where possible. Each edit must change a concrete decision.
 
-      Start together with project-history survey, repository {activities: true}, repository {excerpts: lines, paths: [".arc/architecture/components/"], terms: ["failure:", "measure:"]} and the mapped ownership check. Form independent leads from architecture before weighing findings {attention: guide}. Check original outcomes by survey reference when relevant.
+      Start together with project-history survey, repository {activities: true}, repository {structure: true}, repository {excerpts: lines, paths: [".arc/architecture/components/"], terms: ["failure:", "measure:"]} and the mapped ownership check. Form independent leads from architecture before weighing findings {attention: guide}. Use structure to compare duplicated instructions and disproportionate context even without history. Compare costly engineering executions through economics, including repairs and independent acceptance. Trace decisive claims to original events. Evaluate earlier changes against comparable work, retain uncertainty when inputs differ and revise ineffective rules.
 
       Investigate these questions across different components in parallel. Keep the fixes from each inquiry while working on the others.
       - Where do stated responsibilities conflict with actual authority, including who decides, acts or approves?
@@ -152,7 +152,7 @@ activities:
     instructions: |
       Implement the accepted behavior through the existing public resolver. Keep one representation of captured source, resolved instructions and tool bindings across inspection and activation. Preserve explicit empty values and source attribution. Validate relationships, handlers and typed invocation before granting access.
 
-      Use checked edits within current ownership. Protected changes require exact Host application. Adopt only a verified approved revision at a permitted boundary, revalidating affected pending work and preserving historical activations. Reproduce the prior failure against the correction, run the affected owner checks and retain the result. Repair local errors here. Escalate an unmet dependency with the missing outcome and evidence.
+      Use checked edits within current ownership. Protected changes require exact Host application. Supply implementation and handler evidence to the trusted Host. Only the Host can adopt a validated approved revision between activities and revalidate pending work. Reproduce the prior failure against the correction, run the affected owner checks and retain the result. Repair local errors here. Escalate an unmet dependency with the missing outcome and evidence.
     operations:
       - read-file
       - list-files
