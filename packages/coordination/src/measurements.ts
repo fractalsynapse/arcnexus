@@ -172,6 +172,19 @@ export class RunMeasurements {
 
   /** Attribute each activation to the exact alias, resolved model and reasoning configuration. */
   private start(start: NonNullable<NativeRecord['nativeStarted']>, at: number | null, run: number) {
+    const record = this.resolveProfile(start);
+    record.activations++;
+    this.active.set(start.activation, {
+      run,
+      profile: record,
+      conversation: start.conversation,
+      startedAt: at,
+      usageObserved: false,
+    });
+  }
+
+  /** Keep observations with different approved rates separate, even under the same alias. */
+  private resolveProfile(start: NonNullable<NativeRecord['nativeStarted']>) {
     const { profile = null, model = null, reasoning = null } = start;
     const rates = profilePricing.safeParse(start.pricing).data;
     const pricing = rates?.model === model ? rates : undefined;
@@ -194,14 +207,7 @@ export class RunMeasurements {
       };
       this.profiles.set(key, record);
     }
-    record.activations++;
-    this.active.set(start.activation, {
-      run,
-      profile: record,
-      conversation: start.conversation,
-      startedAt: at,
-      usageObserved: false,
-    });
+    return record;
   }
 
   /** Attribute only confirmed turns. A null predecessor means a new thread. */
