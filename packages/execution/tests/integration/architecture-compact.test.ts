@@ -102,12 +102,10 @@ test('compact fixes cannot override explicit changes or bypass component validat
     }
     return responses[attempts++];
   });
-  parent.ask = async () => {
-    assert.equal(attempts, responses.length);
-    return 'approve';
-  };
+  parent.ask = async () => 'approve';
   const result = await fixture.assess();
   assert(result.kind === 'approved');
+  assert.equal(attempts, responses.length);
   assert.equal(result.proposal.id, fixture.proposal.id);
   parent.cleanup();
 });
