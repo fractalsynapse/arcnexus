@@ -10,6 +10,9 @@ import { comparableAssessmentSelection, measuredAssessment } from '../assessment
 import { componentSurvey, surveySelection } from '../component-survey.js';
 import { readStoredArtifact, type HistoryDatabase } from './artifacts.js';
 import { readComparableAssessment } from './assessment-comparison.js';
+import { executionEconomics } from '../execution-economics.js';
+import { readImportedTimeline } from './read-timeline.js';
+import { workflowRequestStore } from './workflow-run-lanes.js';
 import { readScorecard } from './architect-scorecard.js';
 import { readComponentSurvey } from './component-survey.js';
 import { executionJournal, projectJournals } from './retired-discovery.js';
@@ -206,11 +209,8 @@ export function historyOperations(database: HistoryDatabase, resolve: Resolve) {
     survey: dataOperation(surveySelection, componentSurvey, async (scope, input) =>
       readComponentSurvey(database, await resolve(scope), input),
     ),
-    scorecard: dataOperation(
-      selections.scorecard,
-      z.object({ version: z.literal(1), execution: z.string() }).passthrough(),
-      async (scope, { execution }) => readScorecard(database, await resolve(scope), execution),
-    ),
+    economics: economicsOperation(database, resolve),
+    scorecard: scorecardOperation(database, resolve),
     'comparable-assessment': dataOperation(
       comparableAssessmentSelection,
       measuredAssessment.nullable(),
@@ -283,4 +283,34 @@ async function readObservation(
   );
   if (!rows[0]) throw new Error('Project observation is unavailable');
   return rows[0];
+}
+
+function economicsOperation(database: HistoryDatabase, resolve: Resolve) {
+  return dataOperation(
+    selections.economics,
+    z.object({ execution: z.string() }).passthrough(),
+    async (scope, { execution }) => {
+      const project = await resolve(scope);
+      if (!project) throw new Error('Project unavailable');
+      const { events } = await readImportedTimeline(database, project, execution);
+      if (!events.some((frame) => frame.taskID === execution))
+        throw new Error('Execution unavailable');
+      const { rows } = await database.query<{ reason: string }>(
+        `SELECT outcome->>'operatorReason' AS reason FROM ${workflowRequestStore} WHERE project=$1 AND execution=$2 AND cancellation AND outcome ? 'operatorReason' ORDER BY ordinal DESC`,
+        [project, execution],
+      );
+      return {
+        ...executionEconomics(events, execution),
+        operatorReasons: rows.map((row) => row.reason),
+      };
+    },
+  );
+}
+
+function scorecardOperation(database: HistoryDatabase, resolve: Resolve) {
+  return dataOperation(
+    selections.scorecard,
+    z.object({ version: z.literal(1), execution: z.string() }).passthrough(),
+    async (scope, { execution }) => readScorecard(database, await resolve(scope), execution),
+  );
 }

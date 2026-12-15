@@ -2,14 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { Agent } from '../../../agent/src/index.js';
-import { ArchitectureFixture } from '../fixtures/architecture.js';
+import type { Agent } from '../../../agent/src/index.js';
+import { AssessmentFixture } from '../fixtures/assessment.js';
 import type { HostTask } from '../../src/index.js';
-import {
-  Architecture,
-  architectInvocation,
-  architectBinding,
-} from '../../../architecture/src/index.js';
+import { architectInvocation, architectBinding } from '../../../architecture/src/index.js';
 import { textDigest } from '../../../foundation/src/index.js';
 import { decodeCodexAnswer } from '../../src/codex.js';
 import type { CheckResult } from '../../src/check.js';
@@ -18,31 +14,6 @@ import { ArchitectVerificationFixture, audit } from '../fixtures/architect-verif
 export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
 
 const signal = new AbortController().signal;
-
-/** Exercise the public Architecture assessment with real journals and a deterministic actor response. */
-class AssessmentFixture extends ArchitectureFixture {
-  readonly architecture = new Architecture();
-  readonly agent = new Agent(this.architecture);
-
-  /** Start without a pending proposal so each scenario exercises real assessment admission. */
-  constructor(t: TestContext) {
-    super(t, false);
-  }
-
-  /** Return cited source whose original bytes are part of this explicit generic capture. */
-  noChange() {
-    return {
-      kind: 'no-change',
-      summary: 'The declared requirement is aligned.',
-      evidence: [{ path: 'contract.md', quote: '| SERVICE-1 | Original requirement |' }],
-    };
-  }
-
-  /** Use the public application operation with the actual admitted host task. */
-  assess() {
-    return this.architecture.propose(this.agent, this.parent, undefined, signal);
-  }
-}
 
 test('Architect repairs an invalid no-change citation in the same caller without Direction', async (t) => {
   const fixture = new AssessmentFixture(t);

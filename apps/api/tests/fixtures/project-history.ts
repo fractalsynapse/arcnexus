@@ -6,8 +6,8 @@ import { operatorMcpHttp, operatorMcpPlugin } from '../../../mcp/src/index.js';
 import { apiPlugin, serveApi } from '../../src/index.js';
 import { append, hostedFixture } from './hosted-platform.js';
 
-export async function historyGateway(t: TestContext) {
-  const { token, platform, repository, database } = await hostedFixture(t);
+export async function historyGateway(t: TestContext, hosted = false) {
+  const { token, platform, repository, database } = await hostedFixture(t, false, false, hosted);
   const headers = { authorization: 'Bearer ' + token };
   const scope = await platform.authenticate(
     new Request('http://arc.test/', { headers }),
@@ -117,4 +117,19 @@ export function approvedAssessment() {
       proposal: { id: batch, paths: ['.arc/architecture/reviewer.yaml'] },
     },
   };
+}
+
+export async function admitHistory(
+  database: Awaited<ReturnType<typeof hostedFixture>>['database'],
+  repository: string,
+) {
+  await database.query(
+    `WITH source AS (
+       INSERT INTO arcnexus_coordination.sqlite_imports (project,digest)
+       VALUES ($1,'fixture') RETURNING project
+     )
+     INSERT INTO arcnexus_coordination.hosted_projects (project,digest,receipt)
+     SELECT project,'fixture','{}' FROM source`,
+    [repository],
+  );
 }

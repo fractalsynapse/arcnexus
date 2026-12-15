@@ -6,6 +6,7 @@ import type { Client as Postgres } from 'pg';
 import { hostedProjectCoordination, Journal } from '../../../../packages/coordination/src/index.js';
 import { append, hostedDatabase } from '../fixtures/hosted-platform.js';
 import {
+  admitHistory,
   approvedAssessment,
   authoredProposal,
   batch,
@@ -283,18 +284,6 @@ async function verifyReceiptSearch(get: Read, client: Client, receipt: string) {
     arguments: { kind: 'receipt', query: 'fixture' },
   });
   assert.deepEqual(viaMcp.structuredContent, found);
-}
-
-async function admitHistory(database: Postgres, repository: string) {
-  await database.query(
-    `WITH source AS (
-       INSERT INTO arcnexus_coordination.sqlite_imports (project,digest)
-       VALUES ($1,'fixture') RETURNING project
-     )
-     INSERT INTO arcnexus_coordination.hosted_projects (project,digest,receipt)
-     SELECT project,'fixture','{}' FROM source`,
-    [repository],
-  );
 }
 
 async function recordReceipt(

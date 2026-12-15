@@ -62,6 +62,11 @@ export const historySelections = {
   search,
   findings: findingsSelection,
   survey: surveySelection,
+  economics: z
+    .strictObject({ execution: name })
+    .describe(
+      'Observed delivery path, assignments, supplier waits, first edit, expected failure, comparable checks and usage',
+    ),
   scorecard: z.strictObject({ execution: name }),
   'comparable-assessment': comparableAssessmentSelection,
   observation: observationSelection,

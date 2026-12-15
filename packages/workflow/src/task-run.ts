@@ -46,6 +46,7 @@ import {
 } from './plan-escalation.js';
 import { adoptedActivityPlan, startAssignmentActivity } from './adopted-activity-plan.js';
 import {
+  assignmentStart,
   stopped,
   type ActivityCheckpoint,
   type Interrupted,
@@ -401,7 +402,7 @@ export class TaskRun {
 
   /** Report the selected activity before starting the next scoped Agent activation. */
   private activate(milestone: Milestone, activity: Milestone['steps'][number]['activity']) {
-    this.report({ phase: 'activity', message: `${milestone.owner}/${activity} (${milestone.id})` });
+    this.report(assignmentStart(milestone, activity));
     if (this.planningMode) return this.services.planner!.apply(this.session, this.signal);
     return startAssignmentActivity(this.services, this.session, milestone, activity, this.signal);
   }

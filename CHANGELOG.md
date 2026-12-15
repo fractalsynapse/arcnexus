@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Expose observed execution timing, supplier waits, check repetition and operator stop rationale through project history (#842).
+
 - Keep the selected Architect activity through revisions and approvals, and distinguish feedback assessments in execution history (#842).
 
 - Distinguish the verified landing from its parent in Reflection inputs and records (#842).
