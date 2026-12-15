@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Support named complete contribution sequences with captured activity and assignment validation (#842).
+
 - Expose observed execution timing, supplier waits, check repetition and operator stop rationale through project history (#842).
 
 - Keep the selected Architect activity through revisions and approvals, and distinguish feedback assessments in execution history (#842).

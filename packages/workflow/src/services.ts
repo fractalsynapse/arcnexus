@@ -419,7 +419,12 @@ export interface WorkflowServices {
 export function assignmentStart(milestone: Milestone, activity: string): Observation {
   return {
     phase: 'activity',
-    assignmentActivity: { owner: milestone.owner, activity, milestone: milestone.id },
+    assignmentActivity: {
+      owner: milestone.owner,
+      activity,
+      milestone: milestone.id,
+      contribution: milestone.contribution,
+    },
     message: `${milestone.owner}/${activity} (${milestone.id})`,
   };
 }

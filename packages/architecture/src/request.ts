@@ -338,6 +338,7 @@ function componentIndex(capture: Capture, current: string) {
         {
           source: definitionPath('components', id),
           ...(summary === undefined ? {} : { summary }),
+          ...(activityFlow?.sequences && { contributions: activityFlow.sequences }),
           ...(activityFlow && { acceptsAssignments: activityFlow.sequence.length > 0 }),
         },
       ]),

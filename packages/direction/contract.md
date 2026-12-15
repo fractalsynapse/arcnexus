@@ -87,7 +87,7 @@ separate from intent and planned verification.
 
 | ID | Observation |
 | --- | --- |
-| DI-1 | A goal requiring engineering work produces a Focus and an ordered plan of milestones, each with one owner and stable acceptance IDs. The host binds each complete owner sequence. A Director reply that selects, omits or reorders sequence activities is refused. |
+| DI-1 | A goal requiring engineering work produces a Focus and an ordered plan of milestones, each with one owner and stable acceptance IDs. Director may name a captured contribution type for the owner. The host binds its complete sequence or the complete default when omitted. Unknown types and changes to a started assignment’s type are refused. A Director reply that selects, omits or reorders sequence activities is refused. |
 | DI-2 | Planning writes no source change and starts no issue branch or task worktree. An explicit Director inbox request can run read-only research using its mapped component and resume planning with the report. A plan without a request runs no research activation. |
 | DI-3 | A goal naming work for an owner that does not exist emits a `component` proposal milestone and a gate awaiting the architect, not a milestone assigned to a guessed owner. |
 | DI-4 | A milestone whose work spans two owners is refused at validation with both owners named. |

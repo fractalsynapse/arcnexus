@@ -36,8 +36,8 @@ An absent activity is unavailable. A partial mapping or unresolved reference is 
 validation finding. Neither activities nor their fields inherit project defaults.
 Each component chooses its own activity IDs and explicitly declares
 `activityFlow.sequence` and `activityFlow.requested` as references to its own
-definitions. Sequence order is binding for a new engineering assignment. An
-empty sequence makes the component unavailable for engineering assignments.
+definitions. Optional `activityFlow.sequences` maps contribution names to a purpose and a complete ordered sequence of declared activities. Named sequences may share activities with each other and the default, but cannot repeat an activity internally or include requested or Reflection activities. Sequence order is binding for a new engineering assignment. An
+empty default sequence makes the component unavailable for engineering assignments.
 Requested activities serve separate authorized inbox work. Each declares a
 purpose describing the decision it can inform and the evidence it returns.
 Resolve available requested activities and their invocation from the requester
@@ -229,4 +229,4 @@ select provider credentials or grant itself network or release authority.
 | ARC-28 | The initial Architect gate covers its exact guide changes and any missing-operation outcome, never assignments. Each steward receives a separate exact protected-batch gate during its assignment. Foreign or forged owner evidence, registry disagreement, an unowned path or a collision blocks the affected gate. |
 | ARC-29 | Host application validates the owning steward evidence, that batch’s human approval and its preimages against the current checkpoint. A different owner’s approval or stale draft grants no write. Matching records permit only the exact approved files and derived registry delta for that stage. |
 | ARC-30 | Guide, staging and production operation references resolve offline through a common validator. An invalid reference names its catalog field, and a candidate-side edit cannot change the policy used for its own verification. |
-| ARC-31 | The catalog and Architect File agree on ordered assignment, requested activity membership, and the terminal Reflection binding. Unknown IDs, duplicate membership and missing bindings are rejected. Components declare different activity IDs, orders and requested activities using the same schema. |
+| ARC-31 | The catalog and Architect File agree on ordered assignment, requested activity membership, and the terminal Reflection binding. Unknown IDs, duplicate membership within a sequence, conflicting activity categories and missing bindings are rejected. Components declare different activity IDs, orders and requested activities using the same schema. |

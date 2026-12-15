@@ -41,8 +41,12 @@ export function validateActivityFlows(capture: Capture) {
   for (const component of Object.values(capture.components)) {
     const result = definitionSchemas.components.safeParse(component);
     assert(result.success, `${component.id}: ${result.error?.message}`);
-    const { sequence, requested, reflection } = result.data.activityFlow;
-    const assigned = new Set([...sequence, ...requested]);
+    const { sequence, requested, reflection, sequences } = result.data.activityFlow;
+    const assigned = new Set([
+      ...sequence,
+      ...Object.values(sequences ?? {}).flatMap((item) => item.sequence),
+      ...requested,
+    ]);
     if (reflection) assigned.add(validateReflection(capture, component.id, reflection, bound));
     for (const activity of Object.keys(component.activities)) {
       const scope = `${component.id}/${activity}`;

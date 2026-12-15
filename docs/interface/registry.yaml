@@ -372,7 +372,8 @@ contracts:
     file: packages/architecture/contract.md
     owner: architecture
     stage: locked
-    digest: 7297ecc1d71acae2adef57ec6056f6847a8202afac0c7e16952607b0054ea511
+    digest: e57b3cc5abbfb655622e7972e58f9b186dd1c9fece65dd970c899b9df3f5d801
+    namedSequenceApprovalRecord: Exact issue 842 amendments and matching digests against 0d611843 approved by Adrian Webb in Codex chat on 2026-12-15.
     dependsOn:
       - arcnexus/project
       - arcnexus/foundation
@@ -846,7 +847,8 @@ contracts:
     file: packages/direction/contract.md
     owner: direction
     stage: locked
-    digest: 64724d80dce809940d23e9f1dcc4ce8d836e08860a0868bcf3329130a6cdc198
+    digest: 94243a2806814e5d5628dfee0a817397c0a0bd57bebfe287b5af874fa7fa1812
+    namedSequenceApprovalRecord: Exact issue 842 amendments and matching digests against 0d611843 approved by Adrian Webb in Codex chat on 2026-12-15.
     dependsOn:
       - arcnexus/project
       - arcnexus/architecture-model
@@ -1506,7 +1508,8 @@ contracts:
       - arcnexus/coordination
       - arcnexus/verification
       - arcnexus/delivery
-    digest: 8917bfa778239f0c2bc39b799a4c72a8a10cdc2a4aae948299c763325804278f
+    digest: 6b0d51987caa57aa0498edfe0e835ae4ee72c4221bc97c93858cad5dad11ac93
+    namedSequenceApprovalRecord: Exact issue 842 amendments and matching digests against 0d611843 approved by Adrian Webb in Codex chat on 2026-12-15.
     scenarios: 19
     portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
       Codex chat on 2026-12-01 for #774. Codex is authorized to apply the reviewed patch.'
