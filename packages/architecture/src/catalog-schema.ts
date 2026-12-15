@@ -159,6 +159,8 @@ export const definitionSchemas = {
     cwd: text.optional(),
     network: z.boolean().optional(),
     applicability: z.enum(operationApplicability).optional(),
+    parallelWith: id.optional(),
+    reuseOwnerBuild: z.boolean().optional(),
     testStack: z
       .union([
         z.strictObject({ action: z.enum(['up', 'status', 'logs', 'down']) }),
