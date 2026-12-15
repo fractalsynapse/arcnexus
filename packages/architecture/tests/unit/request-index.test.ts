@@ -3,6 +3,7 @@ import test from 'node:test';
 import { parse } from 'yaml';
 import {
   Architecture,
+  queryRepository,
   requestedActivity,
   stewardSelection,
   type Capture,
@@ -296,4 +297,30 @@ test('fresh activity input preserves blank diff context between indented and lon
   const { request } = new Architecture().request(capture, selection, { assignment: { diff } });
   const task = request.input.split('Goal: <goal>\n\n')[1]!.split('\n\n## ')[0]!;
   assert.equal(parse(task).assignment.diff, diff);
+});
+
+test('captured activity inventory distinguishes bindings without embedding all instructions', () => {
+  const result = queryRepository(capture, { activities: true });
+  assert.partialDeepStrictEqual(result, {
+    revision: capture.source.revision,
+    bindings: [{ activity: 'work', role: 'designer', profile: 'standard', components: ['acting'] }],
+  });
+  assert.doesNotMatch(JSON.stringify(result), /Foreign activity instructions/);
+});
+
+test('batched literal search preserves unique lines, scope and captured owners', () => {
+  const source = {
+    ...capture.source,
+    paths: ['acting/one', 'other/two'],
+    read: () => 'one two\nthree\none',
+  };
+  const query = { path: 'acting/', terms: ['one', 'two'] };
+  assert.deepEqual(queryRepository({ ...capture, source }, query), {
+    revision: source.revision,
+    matches: [
+      { path: 'acting/one', line: 1, text: 'one two', owners: ['acting'] },
+      { path: 'acting/one', line: 3, text: 'one', owners: ['acting'] },
+    ],
+  });
+  assert.throws(() => queryRepository(capture, { ...query, text: 'bad' }));
 });

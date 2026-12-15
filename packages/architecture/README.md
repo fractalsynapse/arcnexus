@@ -279,3 +279,17 @@ and current owners at the immutable capture, including deleted paths. Renames
 appear as removal and addition. Inspect the relevant public entries, checks
 and guides before deciding whether an earlier workaround remains necessary.
 Divergent or unavailable history is an evidence gap, never an empty comparison.
+
+### Inspect activity bindings and propose a batch
+
+The repository query accepts `{ activities: true }` to group identical activity
+bindings and sequences by component. This is a discovery index. Use the resolved
+request to check an actor's effective authority. A path search with `terms`
+returns each matching line once across literal alternatives. Both queries use
+the captured Git revision and work without execution history.
+
+An Architect transform can bind the whole batch with the exact Git `baseline`
+and `expected: "baseline"` on each anchored edit. The Host resolves original
+bytes from that immutable revision and still requires unique, disjoint matches
+and the same approval identity. Individual SHA-256 preimages remain supported
+and mismatches always fail. Protected steward edits retain their existing rules.

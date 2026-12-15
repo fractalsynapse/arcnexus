@@ -1,9 +1,15 @@
 import { z } from 'zod';
 import { team } from '../../team/src/index.js';
-import type { Capture } from './catalog.js';
+import type { Activity, Capture } from './catalog.js';
 
 const name = z.string().min(1);
 export const repositorySelection = z.union([
+  z
+    .strictObject({ activities: z.literal(true) })
+    .describe('Grouped activity bindings and sequences across the capture'),
+  z
+    .strictObject({ path: name.optional(), terms: z.array(name).nonempty() })
+    .describe('Lines containing any literal term'),
   z
     .strictObject({ path: name.optional(), text: name.optional() })
     .refine((value) => value.path || value.text, 'Supply path or text'),
@@ -23,6 +29,7 @@ export function queryRepository(capture: Capture, input: unknown) {
   const query = repositorySelection.parse(input);
   const { source, components } = capture;
   const revision = source.revision;
+  if ('activities' in query) return { revision, ...activityInventory(capture) };
   if ('since' in query) return changedFiles(capture, query);
   if ('component' in query) {
     const component = definition(components, query.component);
@@ -35,17 +42,15 @@ export function queryRepository(capture: Capture, input: unknown) {
     const standard = definition(capture.standards, query.standard);
     return { revision, value: standard, text: source.read(standard.document) };
   }
-  if ('file' in query) {
-    const history = source.fileHistory?.(query.file);
-    if (!history) throw Error('Captured file history unavailable');
-    return {
-      revision,
-      previous: query.revision,
-      before: history.read(query.revision),
-      after: source.read(query.file),
-    };
-  }
-  return { revision, matches: search(capture, query.path, query.text) };
+  if ('file' in query) return compareFile(capture, query.file, query.revision);
+  return {
+    revision,
+    matches: search(
+      capture,
+      query.path,
+      'terms' in query ? query.terms : query.text ? [query.text] : [],
+    ),
+  };
 }
 
 function definition<T>(catalog: Readonly<Record<string, T>>, key: string): T {
@@ -65,21 +70,26 @@ function consumers({ components }: Capture, operation: string) {
   );
 }
 
-function search({ components, source }: Capture, filter?: string, text?: string) {
+function search({ components, source }: Capture, filter: string | undefined, terms: string[]) {
   const members = team.list(components);
   const matches: { path: string; owners: string[]; line?: number; text?: string }[] = [];
-  const hits = text ? source.containing?.(text) : undefined;
-  for (const path of hits ?? source.files ?? source.paths) {
+  const hits =
+    terms.length && source.containing
+      ? new Set(terms.flatMap((term) => source.containing!(term)))
+      : undefined;
+  for (const path of source.files ?? source.paths) {
+    if (hits && !hits.has(path)) continue;
     if (filter && !path.includes(filter)) continue;
     const owners = team.owners(members, path).map((member) => member.id);
-    if (!text) {
+    if (!terms.length) {
       matches.push({ path, owners });
       continue;
     }
     const content = source.read(path);
     if (content.includes('\0')) continue;
     for (const [index, value] of content.split('\n').entries())
-      if (value.includes(text)) matches.push({ path, owners, line: index + 1, text: value });
+      if (terms.some((term) => value.includes(term)))
+        matches.push({ path, owners, line: index + 1, text: value });
   }
   return matches;
 }
@@ -96,4 +106,47 @@ function changedFiles({ source, components }: Capture, query: { since: string; p
       owners: team.owners(members, change.path).map((member) => member.id),
     }));
   return { revision, previous: query.since, changes };
+}
+
+/** Fold only equal declarations. Preserve operation parameters and sequence order. */
+function groupBindings<T extends object>(entries: { component: string; value: T }[]) {
+  const groups = new Map<string, T & { components: string[] }>();
+  for (const { component, value } of entries) {
+    const key = JSON.stringify(value);
+    const group = groups.get(key);
+    if (group) group.components.push(component);
+    else groups.set(key, { ...value, components: [component] });
+  }
+  return [...groups.values()];
+}
+
+function activityInventory({ components }: Capture) {
+  const entries = Object.entries(components);
+  const flows = entries.map(([component, { activityFlow }]) => ({
+    component,
+    value: { flow: activityFlow ?? null },
+  }));
+  const bindings = entries.flatMap(([component, member]) =>
+    Object.entries(member.activities).map(([activity, definition]) => ({
+      component,
+      value: binding(activity, definition),
+    })),
+  );
+  return { sequences: groupBindings(flows), bindings: groupBindings(bindings) };
+}
+
+function binding(activity: string, definition: Activity) {
+  const { role, profile, executor, conversation, operations, standards, verification } = definition;
+  return { activity, role, profile, executor, conversation, operations, standards, verification };
+}
+
+function compareFile({ source }: Capture, file: string, previous: string) {
+  const history = source.fileHistory?.(file);
+  if (!history) throw Error('Captured file history unavailable');
+  return {
+    revision: source.revision,
+    previous,
+    before: history.read(previous),
+    after: source.read(file),
+  };
 }

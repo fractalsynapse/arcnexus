@@ -67,6 +67,7 @@ function responseShape() {
     },
     proposal: {
       kind: 'proposal',
+      baseline: 'exact captured Git revision',
       purpose: 'Concise outcome specific enough for a tracking issue title',
       consequences: ['Effects and tradeoffs'],
       missingOperation: {
@@ -78,7 +79,7 @@ function responseShape() {
         { path: 'guide path', content: 'UTF-8 content or null for deletion' },
         {
           path: 'guide path',
-          expected: 'SHA-256',
+          expected: 'baseline',
           transform: { replace: [{ before: 'unique anchor', after: 'replacement' }] },
         },
       ],
