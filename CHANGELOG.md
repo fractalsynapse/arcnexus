@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Return unknown supplier IDs to the caller with the planned links before scheduling another contribution for the same owner (#842).
+
 - Show the original and revised Director plans in project history searches for supplier handoffs (#842).
 
 - Include current supplier milestone and criterion IDs in steward assignments so existing work can be linked directly (#842).

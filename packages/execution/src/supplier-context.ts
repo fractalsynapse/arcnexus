@@ -38,6 +38,11 @@ export function supplierContext(events: readonly TaskEvent[], milestone: string)
   };
 }
 
+/** Preserve exact accepted identities in both activation context and tool diagnostics. */
+export function supplierLink({ id, owner, criteria }: Milestone) {
+  return { milestone: id, owner, criteria: criteria.map((criterion) => criterion.id) };
+}
+
 /** Use the scheduled request as the canonical copy of an identical originating finding. */
 export function supplierAssignment(
   events: readonly TaskEvent[],
@@ -52,11 +57,7 @@ export function supplierAssignment(
     ...context,
     supplierLinks: plan?.milestones
       .filter(({ owner }) => owner !== milestone.owner)
-      .map(({ id, owner, criteria }) => ({
-        milestone: id,
-        owner,
-        criteria: criteria.map((criterion) => criterion.id),
-      })),
+      .map(supplierLink),
     finding: requests?.some((request) => isDeepStrictEqual(request, finding)) ? undefined : finding,
     answerRequired: supplierAnswerRequired(events, milestone, activity, requests),
   };

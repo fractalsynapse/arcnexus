@@ -13,6 +13,8 @@ import {
 import { archiveResearch } from './research-archive.js';
 import { saveCheckpoint } from './checkpoint.js';
 import { InvalidCodexResponse } from './codex.js';
+import { supplierLink } from './supplier-context.js';
+import { taskPlan } from './task-records.js';
 import { supplierLinkDiagnostic } from '../../direction/src/index.js';
 import { capturedFindings, findingsSelection } from '../../coordination/src/index.js';
 import { selfLinkedSupplier, type ActivityCheckpoint } from '../../workflow/src/index.js';
@@ -318,7 +320,7 @@ export class ActivationTools {
           ? this.researchFields(args)
           : kind === 'escalation'
             ? escalationFields(args)
-            : requestStrings(args, kind);
+            : this.supplierFields(args);
     const request = { ...fields, kind };
     if (selfLinkedSupplier(request, this.milestone))
       throw new Error(
@@ -334,6 +336,24 @@ export class ActivationTools {
     };
   }
 
+  /** Resolve ambiguity before acknowledgement without reinterpreting historical requests. */
+  private supplierFields(args: Record<string, unknown>) {
+    requestStrings(args, 'supplier');
+    const { distinctOutcome, ...request } = args;
+    const milestones = taskPlan(this.task)?.milestones ?? [];
+    const linked = milestones.some(({ id }) => id === request.milestone);
+    const planned = milestones.filter(({ owner }) => owner === request.owner);
+    if (linked && distinctOutcome)
+      throw new Error('An existing milestone cannot also specify distinctOutcome.');
+    if (planned.length && !linked && !distinctOutcome)
+      throw new Error(
+        `Unknown supplier milestone ${request.milestone}. Accepted links: ${JSON.stringify(planned.map(supplierLink))}. A new milestone for this owner requires distinctOutcome.`,
+      );
+    return distinctOutcome
+      ? { ...request, reason: [request.reason, distinctOutcome].join('\n\n') }
+      : request;
+  }
+
   /** Validate the target before recording an acknowledged inbox handoff. */
   private researchFields(args: Record<string, unknown>) {
     const fields = researchFields(args);
@@ -346,7 +366,7 @@ export class ActivationTools {
     if (request.kind === 'escalation')
       return escalationCriterionDiagnostic(request, this.acceptance);
     if (request.kind !== 'supplier') return;
-    const plan = this.task.history().findLast((event) => 'plan' in event)?.plan;
+    const plan = taskPlan(this.task);
     return supplierLinkDiagnostic(plan, { ...request, requester: this.milestone });
   }
 

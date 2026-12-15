@@ -100,7 +100,12 @@ holds before another identical automatic attempt.
 The Host supplies the current plan's other-owner milestone IDs and their
 criterion IDs together in the steward assignment. This lets the caller link an
 existing supplier even when its work record shows only the criterion text.
-The plan remains authoritative for validating the link.
+The plan remains authoritative for validating the link. On a fresh supplier
+call, an unknown ID for an already assigned owner returns the accepted IDs
+and criteria to the caller before acknowledgement. A genuinely new request
+for that owner identifies its distinct outcome. The Host preserves that
+outcome in the reason sent to Direction. Replaying an acknowledged handoff
+does not impose a new requirement on its original request.
 
 Checked supplier contributions also change the task's check inputs. After that
 contribution, a remaining failure returns to the original caller for local repair;
