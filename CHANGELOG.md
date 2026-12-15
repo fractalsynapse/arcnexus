@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Batch independent repository searches and expand concise Architect fixes into exact edits and evidence before review (#842).
+
 - Compare matching lines or complete paragraphs across captured files in one repository query, with exact starting lines and ownership (#842).
 
 - Let Architect compare activity bindings and search for several terms together, then bind checked edits to the captured Git revision (#842).

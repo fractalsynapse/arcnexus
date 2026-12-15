@@ -350,3 +350,18 @@ test('grouped searches preserve exact lines and contiguous passages across selec
   }
   assert.throws(() => get('summary'));
 });
+
+test('independent searches share one capture without mixing path and term scopes', () => {
+  const source = { ...capture.source, paths: ['acting/a', 'other/b'], read: () => 'red\nblue' };
+  const searches = [
+    { paths: ['acting/'], terms: ['red'], excerpts: 'lines' },
+    { paths: ['other/'], terms: ['blue'], excerpts: 'paragraphs' },
+    { paths: ['absent'], terms: ['red'], excerpts: 'lines' },
+  ];
+  const query = (input: object) => queryRepository({ ...capture, source }, input);
+  assert.deepEqual(query({ searches }), {
+    revision: source.revision,
+    results: searches.map(query),
+  });
+  assert.throws(() => query({ searches: [...searches, { role: 'designer' }] }));
+});

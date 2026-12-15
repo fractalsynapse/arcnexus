@@ -302,3 +302,20 @@ those hits. Overlapping terms and paths do not repeat evidence. Existing flat
 searches and access to the full captured files remain available.
 The Git source searches alternatives together in the pinned tree. Captures with
 only a single-term search retain their original lookup behavior.
+
+### Group independent reads and proposal evidence
+
+The captured repository query accepts `searches` with independent grouped
+excerpt requests. Results follow request order. Each search retains its own
+path and term scope. No limit or implicit selection is applied.
+
+A revision-bound proposal may use `fixes` instead of repeating the same
+paths, assessments and edit anchors in changes, coverage and findings. Each
+fix names the decision, its reason and follow-up test and explicitly identifies
+the component and source of each replacement. The decoder groups replacements
+by file and citations by component. Full reports remain available for other
+decisions and extra evidence. The original model reply remains the correction
+target. The same proposal, citation and approval validators run after expansion.
+Explicit coverage and finding entries keep their original indexes for correction.
+Derived entries follow them.
+When a fix and additional evidence assess the same component, retain both under its original entry. Duplicate explicit records remain invalid.

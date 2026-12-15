@@ -13,6 +13,7 @@ const excerpts = z
   .describe('Group literal matches by captured path and starting line');
 export const repositorySelection = z.union([
   excerpts,
+  z.strictObject({ searches: z.array(excerpts).nonempty() }),
   z
     .strictObject({ activities: z.literal(true) })
     .describe('Grouped activity bindings and sequences across the capture'),
@@ -52,8 +53,12 @@ export function queryRepository(capture: Capture, input: unknown) {
     return { revision, value: standard, text: source.read(standard.document) };
   }
   if ('file' in query) return compareFile(capture, query.file, query.revision);
-  if ('excerpts' in query)
-    return { revision, files: search(capture, query.paths, query.terms, query.excerpts) };
+  const grouped = (item: z.infer<typeof excerpts>) => ({
+    revision,
+    files: search(capture, item.paths, item.terms, item.excerpts),
+  });
+  if ('searches' in query) return { revision, results: query.searches.map(grouped) };
+  if ('excerpts' in query) return grouped(query);
   const terms = 'terms' in query ? query.terms : query.text ? [query.text] : [];
   const files = search(capture, query.path ? [query.path] : [], terms, 'lines');
   return { revision, matches: files.flatMap(flatMatches) };
