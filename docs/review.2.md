@@ -1,6 +1,6 @@
 # ArcNexus architectural review — Round 2
 
-I went back through the original [review](</home/adrian/Projects/arcnexus/docs/review.md>), the current implementation, the three latest Architect assessments, their actual model interactions, and the historical Coordination–Database engineering experiment.
+I went back through the original [review](review.md), the current implementation, the three latest Architect assessments, their actual model interactions, and the historical Coordination–Database engineering experiment.
 
 My assessment has changed since the original review.
 
@@ -38,7 +38,7 @@ The last three ratings reflect demonstrated outcomes. We have made substantial i
 
 This is the most important issue I found in the current architecture.
 
-Look at the opening instructions in the current [Architecture component](</home/adrian/Projects/arcnexus/.arc/architecture/components/architecture.yaml#L53>).
+Look at the opening instructions in the current [Architecture component](../.arc/architecture/components/architecture.yaml#L53).
 
 > Optimize the whole team in this turn. Work breadth first and draft exact replacements as you go. Aim for the largest set of independently useful corrections per minute.
 
@@ -79,7 +79,7 @@ They received the same execution record, including:
 | Independent acceptance | Never reached |
 | Verified delivery | Never reached |
 
-[Original engineering report](</home/adrian/.local/state/arcnexus/842-recovery/after-d2e84403/verified-reflection/trial-h/report.md>)
+Original engineering report (local evidence) `/home/adrian/.local/state/arcnexus/842-recovery/after-d2e84403/verified-reflection/trial-h/report.md`
 
 The information is available. Architect is obtaining it.
 
@@ -283,7 +283,7 @@ It requires establishing whether a particular organizational change actually cau
 
 ### Evidence
 
-The current [Architect scorecard](</home/adrian/Projects/arcnexus/packages/coordination/src/architect-scorecard.ts#L145>) records useful measurements including:
+The current [Architect scorecard](../packages/coordination/src/architect-scorecard.ts#L145) records useful measurements including:
 
 - Components assessed.
 - Components citing guides.

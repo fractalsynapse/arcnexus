@@ -327,3 +327,10 @@ activity instruction sizes in UTF-8 bytes and locate repeated paragraphs across
 purposes, roles and activities. Locations use resolved field names and one-based
 lines within the field. Inspect those sources before concluding that repeated
 wording has the same obligations. This view needs no execution history.
+
+### Preview guidance changes
+
+The read-only repository query accepts `impact` with exact baseline replacements
+and returns changed guidance, bindings and affected activities before approval.
+Use `bindings` to compare a component's named paths and actual grants. These
+observations confer no authority and do not establish semantic equivalence.

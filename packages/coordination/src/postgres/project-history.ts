@@ -1,3 +1,4 @@
+import { readStrategies } from './strategies.js';
 import {
   historySelections as selections,
   historyTypes as types,
@@ -10,7 +11,7 @@ import { comparableAssessmentSelection, measuredAssessment } from '../assessment
 import { componentSurvey, surveySelection } from '../component-survey.js';
 import { readStoredArtifact, type HistoryDatabase } from './artifacts.js';
 import { readComparableAssessment } from './assessment-comparison.js';
-import { executionEconomics } from '../execution-economics.js';
+import { executionEconomics, economicSummary } from '../execution-economics.js';
 import { readImportedTimeline } from './read-timeline.js';
 import { workflowRequestStore } from './workflow-run-lanes.js';
 import { readScorecard } from './architect-scorecard.js';
@@ -194,6 +195,7 @@ export function historyOperations(database: HistoryDatabase, resolve: Resolve) {
     survey: dataOperation(surveySelection, componentSurvey, async (scope, input) =>
       readComponentSurvey(database, await resolve(scope), input),
     ),
+    strategies: strategiesOperation(database, resolve),
     economics: economicsOperation(database, resolve),
     scorecard: scorecardOperation(database, resolve),
     'comparable-assessment': dataOperation(
@@ -256,15 +258,17 @@ async function searchHistory(
 async function readObservation(
   database: HistoryDatabase,
   project: string | undefined,
-  input: { execution: string; sequence: string },
+  input: z.output<typeof observationSelection>,
 ) {
   const { rows } = await database.query<z.output<typeof observationRecord>>(
     `SELECT r.task_id AS execution, e.id::text AS sequence,
-            e.recorded_at AS timestamp, e.content::jsonb AS observation
+            e.recorded_at AS timestamp,
+            CASE WHEN $4::text IS NULL THEN e.content::jsonb
+              ELSE jsonb_build_object($4::text,e.content::jsonb->$4::text) END AS observation
      FROM arcnexus_coordination.events e
      JOIN arcnexus_coordination.runs r ON r.project=e.project AND r.id=e.run
-     WHERE e.project=(${executionJournal}) AND r.task_id=$2 AND e.id=$3`,
-    [project ?? null, input.execution, input.sequence],
+     WHERE e.project=(${executionJournal}) AND r.task_id=$2 AND e.id=$3 AND ($4::text IS NULL OR e.content::jsonb ? $4::text)`,
+    [project ?? null, input.execution, input.sequence, input.field ?? null],
   );
   if (!rows[0]) throw new Error('Project observation is unavailable');
   return rows[0];
@@ -274,22 +278,37 @@ function economicsOperation(database: HistoryDatabase, resolve: Resolve) {
   return dataOperation(
     selections.economics,
     z.object({ execution: z.string() }).passthrough(),
-    async (scope, { execution }) => {
+    async (scope, { execution, against, summary }) => {
       const project = await resolve(scope);
       if (!project) throw new Error('Project unavailable');
-      const { events } = await readImportedTimeline(database, project, execution);
-      if (!events.some((frame) => frame.taskID === execution))
-        throw new Error('Execution unavailable');
-      const { rows } = await database.query<{ reason: string }>(
-        `SELECT outcome->>'operatorReason' AS reason FROM ${workflowRequestStore} WHERE project=$1 AND execution=$2 AND cancellation AND outcome ? 'operatorReason' ORDER BY ordinal DESC`,
-        [project, execution],
-      );
+      const current = await scopedEconomics(database, project, execution);
+      const comparison = against ? await scopedEconomics(database, project, against) : undefined;
+      const compact = summary === true || summary === 'true';
       return {
-        ...executionEconomics(events, execution),
-        operatorReasons: rows.map((row) => row.reason),
+        ...(compact ? economicSummary(current) : current),
+        operatorReasons: current.operatorReasons,
+        ...(comparison && {
+          comparison: {
+            ...economicSummary(comparison),
+            operatorReasons: comparison.operatorReasons,
+          },
+        }),
       };
     },
   );
+}
+
+async function scopedEconomics(database: HistoryDatabase, project: string, execution: string) {
+  const { events } = await readImportedTimeline(database, project, execution);
+  if (!events.some((frame) => frame.taskID === execution)) throw new Error('Execution unavailable');
+  const { rows } = await database.query<{ reason: string }>(
+    `SELECT outcome->>'operatorReason' AS reason FROM ${workflowRequestStore} WHERE project=$1 AND execution=$2 AND cancellation AND outcome ? 'operatorReason' ORDER BY ordinal DESC`,
+    [project, execution],
+  );
+  return {
+    ...executionEconomics(events, execution),
+    operatorReasons: rows.map((row) => row.reason),
+  };
 }
 
 function scorecardOperation(database: HistoryDatabase, resolve: Resolve) {
@@ -297,5 +316,13 @@ function scorecardOperation(database: HistoryDatabase, resolve: Resolve) {
     selections.scorecard,
     z.object({ version: z.literal(1), execution: z.string() }).passthrough(),
     async (scope, { execution }) => readScorecard(database, await resolve(scope), execution),
+  );
+}
+
+function strategiesOperation(database: HistoryDatabase, resolve: Resolve) {
+  return dataOperation(
+    selections.strategies,
+    z.strictObject({ executions: z.array(z.object({ execution: z.string() }).passthrough()) }),
+    async (scope, input) => readStrategies(database, await resolve(scope), input),
   );
 }

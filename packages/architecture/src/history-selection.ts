@@ -52,8 +52,12 @@ const search = z.strictObject({
   after: sequence.optional(),
   through: sequence.optional(),
 });
-const observationSelection = findingReference;
-const artifactSelection = observationSelection.extend({
+const observationSelection = findingReference.extend({
+  field: name
+    .optional()
+    .describe('Read only this top-level field. Omit to retrieve the original observation.'),
+});
+const artifactSelection = findingReference.extend({
   offset: z.string().regex(/^\d+$/).optional(),
   length: z.string().regex(/^\d+$/).optional(),
   encoding: z.enum(['utf8', 'base64']).optional(),
@@ -62,10 +66,23 @@ export const historySelections = {
   search,
   findings: findingsSelection,
   survey: surveySelection,
-  economics: z
-    .strictObject({ execution: name })
+  strategies: z
+    .strictObject({
+      component: name.optional(),
+      contribution: name.optional(),
+      execution: name.optional(),
+    })
     .describe(
-      'Observed delivery path, assignments, supplier waits, first edit, expected failure, comparable checks, independent first-pass acceptance, repairs, escalations, time to merge and profile usage',
+      'Selected assignments, declared dependencies and observed contribution costs. Filter by component, execution or named contribution.',
+    ),
+  economics: z
+    .strictObject({
+      execution: name,
+      against: name.optional(),
+      summary: z.union([z.boolean(), z.enum(['true', 'false'])]).optional(),
+    })
+    .describe(
+      'Execution path, contribution effort, check repeats and delivery. Use summary:true for decisions and against for a second execution.',
     ),
   scorecard: z.strictObject({ execution: name }),
   'comparable-assessment': comparableAssessmentSelection,

@@ -30,3 +30,8 @@ The [native request scenarios](tests/integration/native-revision.test.ts) inspec
 the shared Agent request and exercise Workflow rejection and response repair.
 The [reconstruction scenarios](tests/unit/pending-reconstruction.test.ts) cover
 partial milestones, original acceptance, supplier scheduling and cursor validity.
+
+Use project history to compare prior contribution choices and observed work by
+owner before sequencing a new assignment. A historical duration is an observation,
+never an execution limit. Scope, required checks and reuse eligibility still
+come from the captured catalog and the Host's exact input verification.

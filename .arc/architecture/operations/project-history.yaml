@@ -1,5 +1,5 @@
 id: project-history
-purpose: Discover retained project history, component activity signals, grouped findings, comparable assessments, and original evidence through Data SDK. The repository action accepts since (full ancestor commit) and optional path to list changed paths, change kinds and current owners.
+purpose: Compare contribution strategies and execution effort, trace adopted findings to measured effects, inspect selected observation fields, and preview proposed guidance against captured activity bindings. Original observations remain available by execution and sequence.
 kind: tool
 category: project-tool
 tool: projectHistory

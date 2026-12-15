@@ -41,12 +41,11 @@ test(
     await verifyMergedFinding(record, read);
     await verifyImprovementMetrics(readArchitectMetrics, get);
     await recordObservedEffect(record);
+    assert.equal((await read('?key=repeated-check')).findings[0].lifecycle.state, 'demonstrated');
     assert.equal((await read('?key=repeated-check')).findings[0].status, 'improved');
     const unresolved = await read('?status=unresolved');
-    assert.deepEqual(
-      unresolved.findings.map(({ key }: { key: string }) => key),
-      ['missing-handoff'],
-    );
+    const keys = unresolved.findings.map(({ key }: { key: string }) => key);
+    assert.deepEqual(keys, ['missing-handoff']);
     const mcp = await client.callTool({
       name: 'list_project_findings',
       arguments: { status: 'unresolved' },
@@ -90,6 +89,7 @@ async function verifyMergedFinding(record: RecordImprovement, read: FindingReade
   await record(6, { outcome: { kind: 'merged', commit } });
   const landed = (await read('?key=repeated-check')).findings[0];
   assert.equal(landed.status, 'awaiting-effect');
+  assert.equal(landed.lifecycle.state, 'awaiting-comparison');
   assert.deepEqual(landed.landing, { ...citation(6), commit });
   assert.deepEqual(landed.proposalSources, [
     { ...citation(1), id: 'a' },
@@ -321,6 +321,7 @@ test(
     const landed = (await read('?key=repeat-check-alias')).findings[0];
     assert.equal(landed.key, 'repeated-check');
     assert.equal(landed.status, 'awaiting-effect');
+    assert.equal(landed.lifecycle.state, 'awaiting-comparison');
     const mcp = await client.callTool({
       name: 'list_project_findings',
       arguments: { key: 'missing-handoff' },

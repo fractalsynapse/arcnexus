@@ -15,6 +15,7 @@ owns:
   - docs/charter.md
   - docs/dev.md
   - docs/review.md
+  - docs/review.2.md
   - docs/plans
   - .arc/research/project
 activityFlow:

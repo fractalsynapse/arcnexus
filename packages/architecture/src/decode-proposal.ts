@@ -1,3 +1,4 @@
+import { replacement } from './repository-selection.js';
 import { replaceOnce, textDigest } from '../../foundation/src/index.js';
 import { z } from 'zod';
 import { isDeepStrictEqual } from 'node:util';
@@ -272,7 +273,8 @@ function applyGuideTransform(path: string, before: string, value: unknown) {
 }
 
 /** Validate the complete path set before reading captured guide contents or deriving registry edits. */
-function proposalFiles(
+/** Bind a complete edit batch to the original authorized paths and exact preimages. */
+export function proposalFiles(
   capture: Capture,
   { changes, baseline }: Record<string, unknown>,
   authority: Capture,
@@ -314,7 +316,6 @@ function strings(value: unknown, path: string) {
   return value.map((entry, index) => meaningful(entry, `${path}[${index}]`));
 }
 
-export const replacement = z.strictObject({ before: z.string().min(1), after: z.string() });
 const guideTransform = z.strictObject({
   replace: z.union([replacement, z.array(replacement).nonempty()]),
 });

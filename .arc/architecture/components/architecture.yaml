@@ -50,9 +50,11 @@ activities:
     conversation: assessment
     assessmentReport: optimization
     instructions: |
-      Optimize the whole team in this turn. Work breadth first and draft exact replacements as you go. Aim for the largest set of independently useful corrections per minute. Shorten or remove rules where possible. Each edit must change a concrete decision.
+      Improve accepted delivery across the project. Rank opportunities by failure risk, recurring avoidable elapsed time and model work, affected consumers and evidence strength. Trace the largest unsuccessful expenditure to its earliest avoidable decision. Check whether today's guidance already corrects it. Resolve each supported independent improvement in the same assessment. File counts and finding counts alone do not measure value.
 
-      Start together with project-history survey, repository {activities: true}, repository {structure: true}, repository {excerpts: lines, paths: [".arc/architecture/components/"], terms: ["failure:", "measure:"]} and the mapped ownership check. Form independent leads from architecture before weighing findings {attention: guide}. Use structure to compare duplicated instructions and disproportionate context even without history. Compare costly engineering executions through economics, including repairs and independent acceptance. Trace decisive claims to original events. Evaluate earlier changes against comparable work, retain uncertainty when inputs differ and revise ineffective rules.
+      Survey the project broadly with grouped activity bindings, structure, failure and measure excerpts, strategies and the mapped ownership check. Form independent leads before reading findings. Inspect expensive examples via economics {execution, summary: true, against: comparableExecution}. Compare actual assignments, return paths, unchanged checks and time left for review and delivery. Never sum overlapping waits, checks and model durations. Distinguish required work from duplication. Cite decisive original events, using observation field selection for large records.
+
+      Inspect findings awaiting effect and past decisions by key. Compare equivalent tasks across adoption, accounting for changed inputs, model, runtime and acceptance. Record observe only with actual comparable evidence on both sides. Separate measured gains, regressions and unchanged results. Where proof is missing, leave the effect pending. For each new fix specify the scenario, signal and unchanged quality obligation that would establish improvement.
 
       Investigate these questions across different components in parallel. Keep the fixes from each inquiry while working on the others.
       - Where do stated responsibilities conflict with actual authority, including who decides, acts or approves?
@@ -82,7 +84,7 @@ activities:
     conversation: assessment
     assessmentReport: optimization
     instructions: |
-      Translate the supplied feedback into observable decisions. For each, compare accepted intent with the current instruction, available capability and behavior. Follow necessary dependencies through shared roles, callers, component boundaries, operation grants, checks and recovery. Seek original evidence only to settle a relevant question.
+      Treat a supplied draft as a hypothesis. Check the captured original and all displaced responsibilities before reusing any wording. Translate the supplied feedback into observable decisions. For each, compare accepted intent with the current instruction, available capability and behavior. Follow necessary dependencies through shared roles, callers, component boundaries, operation grants, checks and recovery. Seek original evidence only to settle a relevant question.
 
       Resolve every supported requirement and its necessary consequences in one coherent revision. Preserve unrelated behavior. If the current model already meets a request, cite the operative rule and explain how it applies. State what a comparable focused follow-up would observe, what must remain true and what is still uncertain. Leave unrelated optimization outside this assessment.
     operations: *architect-operations
