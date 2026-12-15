@@ -362,3 +362,11 @@ the current activity, identifies retained guidance and supplies changed task
 fields, removals, new evidence and changed guidance. Current grants and response
 schemas are resolved independently on every turn. A new binding or lost worker
 restores the full request. Compare first-inference and total usage separately.
+
+### Contribution repairs in Reflection
+
+The terminal read-only assignment includes `repairs` from the originating
+component and milestone. Each entry identifies the activity, diagnostic,
+rejected attempt and repair event. The following attempt is linked when
+available. A retry alone does not establish success. The retained assessment
+or final outcome establishes disposition. Full responses stay in the journal.

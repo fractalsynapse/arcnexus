@@ -409,3 +409,32 @@ test('Reflection excludes missing, unrelated and out-of-order landing proof', as
     assert.equal(input.verifiedLanding, undefined);
   }
 });
+
+test('Reflection links a rejected response to its retry without importing another contribution', async (t) => {
+  const { parent } = new ArchitectureFixture(t, false);
+  bindReflection(parent);
+  const actor = { component: 'architecture', activity: 'updating' };
+  const note = (observation: Record<string, unknown>) => {
+    parent.note(observation);
+    return { execution: parent.taskID, sequence: parent.journal.timeline().at(-1)!.sequence };
+  };
+  note({ nativeStarted: { ...actor, milestone: 'other', activation: 'foreign' } });
+  note({ architectureResponseRepair: 'unrelated' });
+  const attempt = note({ nativeStarted: { ...actor, activation: 'first' } });
+  const diagnostic = 'Invalid catalog entry in fixture';
+  const repair = note({
+    architectureResponseRepair: diagnostic,
+    previousResponse: { summary: 'full rejected content' },
+  });
+  const retry = note({ nativeStarted: { ...actor, activation: 'second' } });
+  const call = t.mock.method(parent, 'activate', async () => ({
+    summary: 'Reviewed correction',
+    proposals: [],
+  }));
+  await reflect(parent, new Agent(new Architecture()), 'planned', new AbortController().signal);
+  const input = call.mock.calls.at(-1)!.arguments[2]!.assignment as { repairs: unknown };
+  assert.deepEqual(input.repairs, [
+    { activity: actor.activity, diagnostic, attempt, repair, retry },
+  ]);
+  assert.doesNotMatch(JSON.stringify(input.repairs), /full rejected content/);
+});

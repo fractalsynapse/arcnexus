@@ -1,3 +1,4 @@
+import { contributionRepairs } from './reflection-repairs.js';
 import { withResponseCorrections } from './correction-turns.js';
 import { z } from 'zod';
 import type { Agent } from '../../agent/src/index.js';
@@ -101,6 +102,7 @@ async function reflectionContext(
       origin,
       outcome,
       execution: task.taskID,
+      repairs: contributionRepairs(task.journal.timeline(), origin),
       verifiedLanding: verifiedLanding(task, outcome),
       ...(optimizationComparison && { optimizationComparison }),
     },

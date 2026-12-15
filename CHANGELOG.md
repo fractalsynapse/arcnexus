@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Link rejected attempts and retries in Reflection, and compare alternative activity sequences against retained delivery evidence (#842).
+
 - Compare tracked paths since a prior execution, reuse verified PostgreSQL setup and scope migration contributions and independent checks to the work required (#842).
 
 - Centralize all 26 PostgreSQL migrations under Database ownership and preserve their exact ledger identities. Separate unguided Architect optimization from feedback-driven revisions and strengthen evidence-based Reflection (#842).
