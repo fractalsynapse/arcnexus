@@ -1,3 +1,4 @@
+import { architectInvocation } from '../../architecture/src/index.js';
 import type { RuntimeImage } from '../../foundation/src/runtime-image.js';
 import type { GitHubCredential, WorkCheckpointPublisher } from '../../collaboration/src/index.js';
 import { validateActivityFlows, type Architecture } from '../../architecture/src/index.js';
@@ -178,7 +179,7 @@ export class Execution {
   async applyGuide(session: TaskSession, id: string, signal: AbortSignal) {
     const task = hostTask(session);
     await refreshArchitecture(task, id, signal);
-    const selection = task.capture.project.architect;
+    const selection = architectInvocation(task).architect;
     if (selection) await requireActivityVerification(task, selection, signal);
   }
 

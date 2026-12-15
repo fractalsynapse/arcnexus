@@ -1,5 +1,6 @@
+import { architectInvocation } from './architect-binding.js';
 import { z } from 'zod';
-import type { Capture } from './catalog.js';
+import type { HostTask } from '../../execution/src/index.js';
 
 const text = z.string().trim().min(1);
 export const findingKey = text.regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
@@ -80,8 +81,9 @@ export type EffectComparison = z.output<typeof effectComparison>;
 export type FindingReference = z.output<typeof findingReference>;
 
 /** Honor the declared assessment output contract at the captured actor binding. */
-export function requiresOptimization({ project, components }: Capture) {
-  const actor = project.architect;
+export function requiresOptimization(task: HostTask, feedback?: string) {
+  const { components } = task.capture;
+  const actor = architectInvocation(task, feedback).architect;
   return (
     !!actor &&
     components[actor.component]?.activities[actor.activity]?.assessmentReport === 'optimization'

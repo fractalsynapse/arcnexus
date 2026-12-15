@@ -21,6 +21,7 @@ export { projectCatalogPath, type Activity } from './catalog.js';
 export { openProject, ProjectRevisionUnavailable, type ProjectSource } from './source.js';
 
 export type { ActivitySelection, Capture, TaskContext };
+export { architectBinding, architectInvocation } from './architect-binding.js';
 export { activityActor, stewardSelection } from './activity.js';
 export { revisionCitation, type RevisionCitation } from './revision-citation.js';
 export { canResearch, requestedActivity, researchDirectory } from './research.js';

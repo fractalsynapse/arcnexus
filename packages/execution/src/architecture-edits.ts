@@ -1,3 +1,4 @@
+import { architectInvocation } from '../../architecture/src/index.js';
 import {
   architectureGate,
   architectureIdentity,
@@ -48,7 +49,7 @@ export function approvedArchitecture(task: HostTask, id: string, usage?: Histori
   if (!parent || !record || task.journal.parent !== parent.journal.run)
     throw new Error('Architecture delivery requires its admitted approval parent');
   const proposal = record.proposal;
-  const selection = parent.capture.project.architect;
+  const selection = architectInvocation(parent).architect;
   if (!selection || proposal.contribution || proposal.id !== architectureIdentity(proposal))
     throw new Error('The exact architecture proposal changed');
   const receipt = approvedReceipt(parent, selection, proposal);

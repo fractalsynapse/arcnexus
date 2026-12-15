@@ -40,7 +40,22 @@ export function validateActivityFlows(capture: Capture) {
   const { director, verifier, architect, planner, delivery } = capture.project;
   assert(director && verifier, 'Project Director and independent Reviewer need explicit bindings');
   const bound = new Set([validateBinding(capture, director), validateBinding(capture, verifier)]);
-  if (architect) bound.add(validateBinding(capture, architect));
+  if (architect) {
+    bound.add(validateBinding(capture, architect));
+    if (architect.feedbackActivity !== undefined) {
+      assert.equal(
+        typeof architect.feedbackActivity,
+        'string',
+        'Invalid Architect feedback activity',
+      );
+      bound.add(
+        validateBinding(capture, {
+          component: architect.component,
+          activity: architect.feedbackActivity,
+        }),
+      );
+    }
+  }
   if (planner) bound.add(validateBinding(capture, planner));
   if (delivery?.integrationActivity)
     bound.add(validateBinding(capture, delivery.integrationActivity, 'host'));

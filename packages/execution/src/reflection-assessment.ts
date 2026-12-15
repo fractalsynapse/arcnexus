@@ -31,7 +31,7 @@ export async function reflectionAssessment(
   const reflector = task.capture.components[component]?.activities[activity];
   if (
     architect?.component !== component ||
-    architect.activity !== origin.activity ||
+    (architect.activity !== origin.activity && architect.feedbackActivity !== origin.activity) ||
     !reflector?.operations?.includes('project-history')
   )
     return;

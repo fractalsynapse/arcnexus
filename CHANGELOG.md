@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Keep the selected Architect activity through revisions and approvals, and distinguish feedback assessments in execution history (#842).
+
 - Distinguish the verified landing from its parent in Reflection inputs and records (#842).
 
 - Return unknown supplier IDs to the caller with the planned links before scheduling another contribution for the same owner (#842).

@@ -1,3 +1,4 @@
+import { architectInvocation } from './architect-binding.js';
 import { AgentActivityHold, InvalidAgentResponse, type Agent } from '../../agent/src/index.js';
 import {
   withResponseCorrections,
@@ -33,7 +34,7 @@ export class ArchitectureAssessment {
     private readonly feedback: string | undefined,
     private readonly signal: AbortSignal,
   ) {
-    const selection = task.capture.project.architect;
+    const selection = architectInvocation(task, feedback).architect;
     if (!selection)
       throw new Error('Architecture updates require an explicit project architect binding');
     this.selection = selection;
@@ -201,7 +202,7 @@ export class ArchitectureAssessment {
     if (
       (value.kind === 'no-change' || value.kind === 'proposal') &&
       value.optimization === undefined &&
-      requiresOptimization(this.task.capture)
+      requiresOptimization(this.task, this.feedback)
     )
       throw new ArchitectureResponseError(
         'The captured Architect activity requires a structured optimization report',
