@@ -293,3 +293,12 @@ and `expected: "baseline"` on each anchored edit. The Host resolves original
 bytes from that immutable revision and still requires unique, disjoint matches
 and the same approval identity. Individual SHA-256 preimages remain supported
 and mismatches always fail. Protected steward edits retain their existing rules.
+
+For comparisons across guides, pass `{ paths, terms, excerpts: "lines" }` to
+the repository query. Paths and terms are arrays of literal alternatives.
+Results group original text by captured file and starting line. Choose
+`"paragraphs"` to include the complete blank-line-delimited passages containing
+those hits. Overlapping terms and paths do not repeat evidence. Existing flat
+searches and access to the full captured files remain available.
+The Git source searches alternatives together in the pinned tree. Captures with
+only a single-term search retain their original lookup behavior.

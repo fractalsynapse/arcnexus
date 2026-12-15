@@ -324,3 +324,29 @@ test('batched literal search preserves unique lines, scope and captured owners',
   });
   assert.throws(() => queryRepository(capture, { ...query, text: 'bad' }));
 });
+
+test('grouped searches preserve exact lines and contiguous passages across selected files', () => {
+  const source = {
+    ...capture.source,
+    paths: ['acting/one', 'other/two', 'excluded'],
+    read: (path: string) => {
+      assert.notEqual(path, 'excluded');
+      return 'context\n  match here\nend\n\nunrelated\n\nmatch again\n';
+    },
+  };
+  const query = { paths: ['acting/', 'one', 'other/'], terms: ['match', 'here'] };
+  const get = (excerpts: string) => queryRepository({ ...capture, source }, { ...query, excerpts });
+  for (const [kind, excerpts] of Object.entries({
+    lines: { 2: '  match here', 7: 'match again' },
+    paragraphs: { 1: 'context\n  match here\nend', 7: 'match again' },
+  })) {
+    assert.deepEqual(get(kind), {
+      revision: source.revision,
+      files: [
+        { path: 'acting/one', owners: ['acting'], excerpts },
+        { path: 'other/two', owners: ['other'], excerpts },
+      ],
+    });
+  }
+  assert.throws(() => get('summary'));
+});

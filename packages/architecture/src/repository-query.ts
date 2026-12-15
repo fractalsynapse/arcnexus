@@ -3,12 +3,21 @@ import { team } from '../../team/src/index.js';
 import type { Activity, Capture } from './catalog.js';
 
 const name = z.string().min(1);
+const alternatives = z.array(name).nonempty();
+const excerpts = z
+  .strictObject({
+    paths: alternatives,
+    terms: alternatives,
+    excerpts: z.enum(['lines', 'paragraphs']),
+  })
+  .describe('Group literal matches by captured path and starting line');
 export const repositorySelection = z.union([
+  excerpts,
   z
     .strictObject({ activities: z.literal(true) })
     .describe('Grouped activity bindings and sequences across the capture'),
   z
-    .strictObject({ path: name.optional(), terms: z.array(name).nonempty() })
+    .strictObject({ path: name.optional(), terms: alternatives })
     .describe('Lines containing any literal term'),
   z
     .strictObject({ path: name.optional(), text: name.optional() })
@@ -43,14 +52,18 @@ export function queryRepository(capture: Capture, input: unknown) {
     return { revision, value: standard, text: source.read(standard.document) };
   }
   if ('file' in query) return compareFile(capture, query.file, query.revision);
-  return {
-    revision,
-    matches: search(
-      capture,
-      query.path,
-      'terms' in query ? query.terms : query.text ? [query.text] : [],
-    ),
-  };
+  if ('excerpts' in query)
+    return { revision, files: search(capture, query.paths, query.terms, query.excerpts) };
+  const terms = 'terms' in query ? query.terms : query.text ? [query.text] : [];
+  const files = search(capture, query.path ? [query.path] : [], terms, 'lines');
+  return { revision, matches: files.flatMap(flatMatches) };
+}
+
+function flatMatches({ path, owners, excerpts }: ReturnType<typeof search>[number]) {
+  const file = { path, owners };
+  return excerpts
+    ? Object.entries(excerpts).map(([line, text]) => ({ ...file, line: Number(line), text }))
+    : [file];
 }
 
 function definition<T>(catalog: Readonly<Record<string, T>>, key: string): T {
@@ -70,28 +83,39 @@ function consumers({ components }: Capture, operation: string) {
   );
 }
 
-function search({ components, source }: Capture, filter: string | undefined, terms: string[]) {
+type Mode = z.infer<typeof excerpts>['excerpts'];
+
+function search({ components, source }: Capture, filters: string[], terms: string[], mode: Mode) {
   const members = team.list(components);
-  const matches: { path: string; owners: string[]; line?: number; text?: string }[] = [];
-  const hits =
-    terms.length && source.containing
-      ? new Set(terms.flatMap((term) => source.containing!(term)))
-      : undefined;
-  for (const path of source.files ?? source.paths) {
-    if (hits && !hits.has(path)) continue;
-    if (filter && !path.includes(filter)) continue;
+  const candidates = terms.length
+    ? (source.containingAny?.(terms) ??
+      (source.containing && terms.flatMap((term) => source.containing!(term))))
+    : undefined;
+  const hits = candidates && new Set(candidates);
+  return (source.files ?? source.paths).flatMap((path) => {
+    if (hits && !hits.has(path)) return [];
+    if (filters.length && !filters.some((filter) => path.includes(filter))) return [];
+    const excerpts = terms.length ? matchingText(source.read(path), terms, mode) : undefined;
+    if (excerpts && !Object.keys(excerpts).length) return [];
     const owners = team.owners(members, path).map((member) => member.id);
-    if (!terms.length) {
-      matches.push({ path, owners });
-      continue;
-    }
-    const content = source.read(path);
-    if (content.includes('\0')) continue;
-    for (const [index, value] of content.split('\n').entries())
-      if (terms.some((term) => value.includes(term)))
-        matches.push({ path, owners, line: index + 1, text: value });
+    return [{ path, owners, excerpts }];
+  });
+}
+
+function matchingText(content: string, terms: string[], mode: Mode) {
+  const result: Record<number, string> = {};
+  if (content.includes('\0')) return result;
+  const lines = content.split('\n');
+  let start = 0;
+  let matched = false;
+  for (const [index, line] of lines.entries()) {
+    matched ||= terms.some((term) => line.includes(term));
+    if (mode === 'paragraphs' && lines[index + 1]?.trim() && line.trim()) continue;
+    if (matched) result[start + 1] = lines.slice(start, index + 1).join('\n');
+    start = index + 1;
+    matched = false;
   }
-  return matches;
+  return result;
 }
 
 function changedFiles({ source, components }: Capture, query: { since: string; path?: string }) {

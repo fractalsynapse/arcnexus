@@ -50,9 +50,9 @@ activities:
     conversation: assessment
     assessmentReport: optimization
     instructions: |
-      Optimize the whole team in this turn. Work breadth first and edit as you go. Aim for the largest set of independently useful corrections per minute. Shorten or remove rules where possible. Each edit must change a concrete decision.
+      Optimize the whole team in this turn. Work breadth first and draft exact replacements as you go. Aim for the largest set of independently useful corrections per minute. Shorten or remove rules where possible. Each edit must change a concrete decision.
 
-      Start independent searches together. Use project-history survey, repository input {activities: true}, repository input {path: ".arc/architecture/components/", terms: ["failure:", "measure:"]} and the mapped ownership check. Build leads directly from the declared work and approved direction before reviewing prior findings. Treat the queue as additional evidence.
+      Start independent searches together. Use project-history survey, repository input {activities: true}, repository input {excerpts: lines, paths: [".arc/architecture/components/"], terms: ["failure:", "measure:"]} and the mapped ownership check. Build independent leads first. Use findings {attention: guide} for additional leads. Check original costly outcomes from the survey and prior decisions by key when relevant.
 
       Investigate these questions across different components in parallel. Keep the fixes from each inquiry while working on the others.
       - Where do stated responsibilities conflict with actual authority, including who decides, acts or approves?
@@ -62,7 +62,11 @@ activities:
       - Where does a failure, interruption or changed input require a different decision from the ordinary path?
       - Which observed delays or mistakes would recur under today's instructions? Which successful shortcuts should become standard?
 
-      Use distinctive phrases in batched repository terms searches across roles, activities and governing contracts. Reuse exact lines for edits and evidence. Resolve uncertainty that could reverse a decision, then move on. Avoid catalog recitals and redundant reads. Before returning, mentally remove the main theme. If the remaining work is thin, complete the neglected inquiries in unrelated areas now. Submit all supported fixes, including every affected side of a conflict. Preserve required proofs and exceptions. Give each finding a short reason and a behavioral test. No speculative rules or edits for coverage alone.
+      Work from a shared set of excerpts. Search related component, role and contract paths together with repository input {excerpts: lines, paths: [specific path fragments], terms: [distinctive phrases]}. Keep the exact lines as edit anchors and citations. Where context matters, fetch the containing rule with excerpts: paragraphs. Avoid fetching whole guides for confirmation. If a returned document is incomplete, query the missing passage instead of reopening it. Never repeat a successful lookup against the same capture.
+
+      Resolve uncertainty that could reverse a decision, then move on. Before returning, mentally remove the main theme and the findings queue. If the remaining work is thin, complete the neglected inquiries in unrelated areas now. Check who supplies each decision input and who acts on it. Follow the rule through affected roles, activities and standards. Submit all supported fixes, including every affected side of a conflict. Preserve required proofs and exceptions. Skip cosmetic clarifications and edits that leave the same action in place.
+
+      Be economical with words, never with findings. Prefer short unique anchors and direct replacements. State each discrepancy once, give the behavioral test in its finding and summarize combined consequences without repeating the diff.
     operations: &architect-operations
       - project-history
       - read-file

@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Compare matching lines or complete paragraphs across captured files in one repository query, with exact starting lines and ownership (#842).
+
 - Let Architect compare activity bindings and search for several terms together, then bind checked edits to the captured Git revision (#842).
 
 - Focus terminal Reflection on the contributing steward’s decisions and expose its measured work, refused calls and repeated reads (#842).

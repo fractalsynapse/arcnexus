@@ -7,6 +7,7 @@ export interface ProjectSource extends GuidanceSource {
   readonly remote: string;
   readonly files?: readonly string[];
   changedSince?(commit: string): readonly { path: string; kind: string }[];
+  containingAny?(terms: readonly string[]): readonly string[];
   containing?(literal: string): readonly string[];
   fileHistory?(path: string): FileHistory;
   fileDates?(directory: string): ReadonlyMap<string, string>;
@@ -31,6 +32,13 @@ export function openProject(directory: string, requested = 'HEAD'): ProjectSourc
     paths.filter((_, index) => /^100(?:644|755) blob /.test(entries[index]!)),
   );
   const byPath = new Set(paths);
+  const containingAny = (terms: readonly string[]) => {
+    if (!terms.length) return [];
+    const patterns = terms.flatMap((term) => ['-e', term]);
+    const matches = git(root, 'grep', '-I', '-F', '-l', '-z', ...patterns, revision, '--');
+    const names = new Set(matches.split('\0'));
+    return files.filter((path) => names.has(revision + ':' + path));
+  };
   return Object.freeze({
     root,
     revision,
@@ -38,12 +46,8 @@ export function openProject(directory: string, requested = 'HEAD'): ProjectSourc
     paths,
     files,
     changedSince: (commit: string) => changedPaths(root, revision, commit),
-    /** Search the pinned Git tree once before loading matching files. */
-    containing(literal: string) {
-      const matches = git(root, 'grep', '-I', '-F', '-l', '-z', '-e', literal, revision, '--');
-      const names = new Set(matches.split('\0'));
-      return files.filter((path) => names.has(revision + ':' + path));
-    },
+    containingAny,
+    containing: (literal: string) => containingAny([literal]),
     ...capturedFiles(root, revision, byPath),
   });
 }
