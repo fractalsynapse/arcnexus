@@ -179,3 +179,45 @@ test('a model switch charges the confirmed transition once and exposes its first
   assert.equal(transition?.cache.overall.input, 100);
   assert.equal(result.usage.input_tokens.reported, 100);
 });
+
+test('CO-25: estimate complete priced work including corrections at each captured rate', () => {
+  const s = new MeasurementScenario();
+  function turn(
+    activation: string,
+    model: string,
+    output: number,
+    tokens: Partial<typeof usage>,
+    scenario = s,
+  ) {
+    const pricing = { basis: 'test schedule', model: 'a', input: 2, cachedInput: 1, output };
+    scenario.feed({ nativeStarted: { activation, model, pricing } }, 100);
+    scenario.feed(
+      {
+        nativeEvent: {
+          activation,
+          kind: 'event',
+          event: { type: 'turn.completed', usage: tokens },
+        },
+      },
+      110,
+    );
+    scenario.feed(
+      {
+        nativeFinished: {
+          activation,
+          durationMs: 10,
+          ...(activation === 'one' ? { failure: 'retry' } : {}),
+        },
+      },
+      111,
+    );
+    return scenario.projection.snapshot();
+  }
+  assert.equal(turn('one', 'a', 4, usage).cost.estimate, 0.0002);
+  const total = turn('two', 'a', 9, usage);
+  assert.equal(total.profiles.length, 2);
+  assert.equal(total.cost.estimate, 0.0005);
+  assert.match(JSON.stringify(total.cost), /test schedule/);
+  assert.equal(turn('three', 'a', 9, { input_tokens: 1, output_tokens: 0 }).cost.estimate, null);
+  assert.equal(turn('other', 'b', 9, usage, new MeasurementScenario()).cost.estimate, null);
+});

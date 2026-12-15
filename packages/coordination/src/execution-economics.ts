@@ -71,11 +71,14 @@ export function executionEconomics(events: readonly JournalEvent[], execution: s
       path.accept(frame.observation as Event, { sequence, timestamp });
   }
   const end = events.at(-1);
+  const measurements = totals.snapshot(end?.timestamp ? Date.parse(end.timestamp) : 0);
+  const view = path.view(events[0], end);
   return {
     execution,
     through: end?.sequence,
-    measurements: totals.snapshot(end?.timestamp ? Date.parse(end.timestamp) : 0),
-    ...path.view(events[0], end),
+    measurements,
+    costPerDeliveryUsd: view.delivery.merged ? measurements.cost.estimate : null,
+    ...view,
   };
 }
 
@@ -204,6 +207,7 @@ class DeliveryEvidence {
   private checkFailures = 0;
   private stagingCorrections = 0;
 
+  /** Count rework and retain the first assembled verdict and publication evidence. */
   observe(event: Event, point: Point) {
     const action = event.activation?.outcome?.kind;
     if (action === 'repair') this.repairs++;
@@ -218,9 +222,17 @@ class DeliveryEvidence {
       this.merged = { ...point, commit: event.outcome.commit };
   }
 
+  /** Derive separate review and landing times from the receipt start. */
   summary(start?: Point) {
     return {
-      ...this,
+      firstPass: this.firstPass,
+      firstAcceptance: this.firstAcceptance,
+      merged: this.merged,
+      repairs: this.repairs,
+      escalations: this.escalations,
+      rejections: this.rejections,
+      checkFailures: this.checkFailures,
+      stagingCorrections: this.stagingCorrections,
       timeToAcceptanceMs: elapsed(start, this.firstAcceptance),
       timeToMergeMs: elapsed(start, this.merged),
     };

@@ -308,3 +308,12 @@ Survey rows include completed activities, edited paths and refused operations
 attributed to the recorded actor. Follow the original event references before
 interpreting a refusal or repeated work. A return to the same assignment is
 observable even if it has no new edit. A return alone does not establish waste.
+
+A captured execution profile may declare verified flat token pricing for its exact model.
+Use the source and effective date in `pricing.basis`, the matching `pricing.model` and
+USD rates per million tokens in `input`, `cachedInput` and `output`. Only use this
+for inclusive input and output counts with cached input billed separately within
+input. Prices cannot represent subscriptions, separate cache writes or tiered billing.
+A receipt estimate includes failed and corrected work. Delivery cost is available
+only with a confirmed merge and complete priced usage. No defaults or retroactive
+rates apply. A profile change requires the normal architecture approval.

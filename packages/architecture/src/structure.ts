@@ -2,8 +2,7 @@ import type { Capture } from './catalog.js';
 
 type Location = { component: string; activity?: string } | { role: string; instruction?: number };
 
-/** Index whole paragraphs by content without echoing the guide into the prompt. */
-export function structure({ components, roles }: Capture) {
+function paragraphIndex() {
   const passages = new Map<string, (Location & { line: number })[]>();
   function measure(text: string, location: Location) {
     let line = 1;
@@ -21,6 +20,12 @@ export function structure({ components, roles }: Capture) {
     }
     return Buffer.byteLength(text);
   }
+  return { measure, passages };
+}
+
+/** Index whole paragraphs by content without echoing the guide into the prompt. */
+export function structure({ components, roles }: Capture) {
+  const { measure, passages } = paragraphIndex();
   const inventory = Object.values(components).map(({ id: component, purpose, activities }) => ({
     component,
     purposeBytes: measure(purpose, { component }),

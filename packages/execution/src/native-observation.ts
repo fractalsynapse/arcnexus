@@ -152,12 +152,15 @@ function itemMetadata(item: NativeItem) {
 
 /** Name the actual selected profile and model without duplicating the complete retained request. */
 function actorAttribution(task: HostTask, view: AgentInspection) {
+  const profile = task.capture.components[view.component]?.activities[view.activity]?.profile;
+  const pricing = profile ? task.capture.profiles?.[profile]?.pricing : undefined;
   return {
     role: view.actor,
     conversation: view.conversation,
     component: view.component,
     activity: view.activity,
-    profile: task.capture.components[view.component]?.activities[view.activity]?.profile,
+    profile,
+    ...(pricing && pricing.model === view.request.options.model ? { pricing } : {}),
     model: view.request.options.model,
     reasoning: view.request.options.modelReasoningEffort,
     inputBytes: Buffer.byteLength(view.request.input, 'utf8'),

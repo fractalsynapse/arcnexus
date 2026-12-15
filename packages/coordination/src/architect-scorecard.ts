@@ -73,6 +73,7 @@ function summarize(snapshot: ReturnType<RunMeasurements['snapshot']>) {
       activations,
     })),
     cost: cost.estimate,
+    ...(cost.basis ? { costBasis: cost.basis } : {}),
   };
 }
 

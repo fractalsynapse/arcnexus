@@ -6,6 +6,12 @@ purpose: |
   the admitted scope, distinguishing independent executions from project-exclusive
   reservations. Recovery preserves sibling state, child completion, exact approvals and
   acknowledged effects. Database alone owns PostgreSQL schema evolution.
+  For a hosted Journal admitted against an isolated PostgreSQL fixture,
+  register `fixture.beforeDrop(() => journal.close())` as soon as admission
+  returns the Journal. The Journal opens its own worker session through the
+  fixture URL. Close it without settling the workflow receipt or finishing
+  the journal, so the retained running receipt, cursor and events remain
+  available for continuity assertions.
 objectives:
   - measure: Reopening the project store yields the last committed position.
 constraints:
@@ -73,13 +79,6 @@ activities:
       Build distinct attempts with separate findings, complete answers, usage, terminal outcomes and event sequences. Assert that recovery sees all applicable history, neither only the first timeline nor only the resumed observer. Cover a successful child retained before the parent cursor advances, a pending exact proposal and approval, an acknowledged checkpoint, and uncertain provider state. Distinguish duplicate replay from a recorded reuse observation.
 
       Before writing a PostgreSQL upgrade regression shared with Database, identify the public journal and workflow assertions that ordinary PostgreSQL CI can exercise on the candidate schema and the retained-state assertions that require a verified predecessor build. Follow the shared operating protocol for DB app predecessor setup on the Database fixture. Check the actual inputs and test selection in both the isolated owner run and staging CI before choosing the applicability guard. Gate the predecessor-dependent case on the complete fixture, including the verified predecessor input as well as the database connection. Keep candidate-schema assertions applicable in ordinary PostgreSQL CI and obtain evidence that the predecessor case executes under the full fixture. Assert journal and workflow behavior through Coordination's public entry.
-
-      For a hosted Journal admitted against an isolated PostgreSQL fixture,
-      register `fixture.beforeDrop(() => journal.close())` as soon as admission
-      returns the Journal. The Journal opens its own worker session through the
-      fixture URL. Close it without settling the workflow receipt or finishing
-      the journal, so the retained running receipt, cursor and events remain
-      available for continuity assertions.
 
       Use the actual typed public records and test retention of historical failures. Do not let a repeated generic summary satisfy an assertion that claims complete finding reuse. Invoke the public owner regression to establish the meaningful red and repair fixture or schema setup errors locally. Never mutate the real retained task database as a test convenience.
     operations:

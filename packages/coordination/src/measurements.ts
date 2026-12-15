@@ -1,3 +1,4 @@
+import { profilePricing } from '../../architecture/src/index.js';
 import type { JournalEvent } from './index.js';
 
 const usageFields = [
@@ -14,6 +15,7 @@ type Usage = Record<UsageField, { reported: number | null; missingTurns: number 
 type Cache = ReturnType<typeof emptyCache>;
 
 interface Profile {
+  pricing?: ReturnType<typeof profilePricing.parse>;
   cache: { firstInference: Cache; overall: Cache };
   profile: string | null;
   model: string | null;
@@ -50,6 +52,7 @@ interface Activation {
 
 interface NativeRecord {
   nativeStarted?: {
+    pricing?: unknown;
     activation: string;
     conversation?: string;
     profile?: string;
@@ -154,7 +157,7 @@ export class RunMeasurements {
         cache: cacheSummary([entry]),
       })),
       historicalUnmeasuredActivations: this.historicalUnmeasuredActivations,
-      cost: { estimate: null, reason: 'No verified pricing or billing basis was supplied' },
+      cost: estimateCost(profiles, this.historicalUnmeasuredActivations),
       profiles,
     };
   }
@@ -170,13 +173,16 @@ export class RunMeasurements {
   /** Attribute each activation to the exact alias, resolved model and reasoning configuration. */
   private start(start: NonNullable<NativeRecord['nativeStarted']>, at: number | null, run: number) {
     const { profile = null, model = null, reasoning = null } = start;
-    const key = JSON.stringify([profile, model, reasoning]);
+    const rates = profilePricing.safeParse(start.pricing).data;
+    const pricing = rates?.model === model ? rates : undefined;
+    const key = JSON.stringify([profile, model, reasoning, pricing]);
     let record = this.profiles.get(key);
     if (!record) {
       record = {
         profile,
         model,
         reasoning,
+        ...(pricing ? { pricing } : {}),
         activations: 0,
         finishedActivations: 0,
         failedActivations: 0,
@@ -286,6 +292,7 @@ export class RunMeasurements {
     const observedElapsedMs = profile.durationMs + running;
     return {
       ...profile,
+      estimatedUsd: pricedUsage(profile),
       cache: cacheSummary([profile]),
       usage: totalUsage([profile.usage]),
       activeActivations: active.length,
@@ -357,4 +364,46 @@ function cacheSummary(profiles: Pick<Profile, 'cache'>[]) {
     return { ...total, utilization: total.input ? total.cached / total.input : null };
   }
   return { firstInference: sum('firstInference'), overall: sum('overall') };
+}
+
+/** Bill cached input once and leave reasoning within output. Refuse partial observations. */
+function pricedUsage(profile: Profile) {
+  const { pricing, usage, activationsWithoutUsage, finishedActivations, activations } = profile;
+  const {
+    input_tokens: i,
+    cached_input_tokens: c,
+    output_tokens: o,
+    cache_write_input_tokens: w,
+  } = usage;
+  if (
+    !pricing ||
+    activationsWithoutUsage ||
+    finishedActivations !== activations ||
+    w.reported ||
+    i.missingTurns ||
+    c.missingTurns ||
+    o.missingTurns ||
+    i.reported === null ||
+    c.reported === null ||
+    o.reported === null ||
+    c.reported > i.reported
+  )
+    return null;
+  const usd =
+    ((i.reported - c.reported) * pricing.input +
+      c.reported * pricing.cachedInput +
+      o.reported * pricing.output) /
+    1e6;
+  return Number.isFinite(usd) ? usd : null;
+}
+
+/** Include failed work and retain each effective basis alongside the receipt estimate. */
+function estimateCost(profiles: (Profile & { estimatedUsd: number | null })[], historical: number) {
+  if (historical || !profiles.length || profiles.some((p) => p.estimatedUsd === null))
+    return { estimate: null, reason: 'Incomplete usage or no applicable verified pricing basis' };
+  return {
+    estimate: profiles.reduce((sum, p) => sum + p.estimatedUsd!, 0),
+    reason: 'Estimated USD from captured profile pricing',
+    basis: profiles.map((p) => p.pricing),
+  };
 }

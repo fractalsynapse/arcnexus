@@ -5,6 +5,10 @@ import { WorkflowRequests } from '../../../../packages/coordination/src/index.js
 import { historyGateway, admitHistory } from '../fixtures/project-history.js';
 import { append, hostedDatabase } from '../fixtures/hosted-platform.js';
 export const suite = { owner: 'api-app', level: 'acceptance', tags: ['postgresql'] } as const;
+async function recordEvents(repository: string, execution: string, events: object[]) {
+  for (const [i, event] of events.entries())
+    await append(repository, execution, i + 1, 'event', event);
+}
 function example() {
   const producer = { owner: 'producer', activity: 'testing', milestone: 'behavior' };
   const check = { id: 'fixture', status: 0, durationMs: 11 };
@@ -28,8 +32,7 @@ test(
   async (t) => {
     const { repository, client, get } = await historyGateway(t);
     const execution = 'engineering';
-    for (const [i, event] of example().entries())
-      await append(repository, execution, i + 1, 'event', event);
+    await recordEvents(repository, execution, example());
     const response = await get('/economics?execution=' + execution);
     assert.equal(response.status, 200);
     const value = await response.json();
@@ -89,8 +92,7 @@ test(
       { verdict: { kind: 'accepted' } },
       { outcome: { kind: 'merged', commit: 'landed' } },
     ];
-    for (const [i, event] of events.entries())
-      await append(repository, execution, i + 1, 'event', event);
+    await recordEvents(repository, execution, events);
     const result = await (await get('/economics?execution=' + execution)).json();
     assert.partialDeepStrictEqual(result.delivery, {
       firstPass: false,
@@ -124,8 +126,7 @@ test(
       { editReceipt },
       { activation: { owner: 'producer', step: 'testing', outcome: { kind: 'completed' } } },
     ];
-    for (const [i, event] of events.entries())
-      await append(repository, execution, i + 1, 'event', event);
+    await recordEvents(repository, execution, events);
     const result = await (await get('/survey?execution=' + execution + '&groupBy=activity')).json();
     assert.partialDeepStrictEqual(result.components, [
       {
@@ -136,14 +137,8 @@ test(
       },
     ]);
     assert(!JSON.stringify(result).includes('private reason'));
-    assert.deepEqual(
-      (
-        await client.callTool({
-          name: 'survey_project_activity',
-          arguments: { execution, groupBy: 'activity' },
-        })
-      ).structuredContent,
-      result,
-    );
+    const args = { execution, groupBy: 'activity' };
+    const reply = await client.callTool({ name: 'survey_project_activity', arguments: args });
+    assert.deepEqual(reply.structuredContent, result);
   },
 );

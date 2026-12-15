@@ -99,3 +99,5 @@ export {
   validateCapture,
   type LandedCheckPolicy,
 } from './validation.js';
+
+export { profilePricing } from './catalog-schema.js';

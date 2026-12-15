@@ -4,6 +4,15 @@ import type { ArchitectureFamily } from './file-draft.js';
 import { modelCapability } from './profile-capabilities.js';
 
 const text = z.string();
+const rate = z.number().nonnegative();
+/** Bind flat USD per million token rates to an approved source and model. */
+export const profilePricing = z.strictObject({
+  model: text.trim().min(1),
+  basis: text.trim().min(1),
+  input: rate,
+  cachedInput: rate,
+  output: rate,
+});
 const lines = z.array(text);
 const id = text.regex(/^[a-z0-9][a-z0-9-]*$/);
 export const projectChecks = z.looseObject({
@@ -174,9 +183,16 @@ export const definitionSchemas = {
       model: text,
       reasoning: text,
       webSearch: text,
+      pricing: profilePricing.optional(),
       operationCategories: lines,
     })
-    .superRefine(({ model, reasoning, webSearch }, refinement) => {
+    .superRefine(({ model, reasoning, webSearch, pricing }, refinement) => {
+      if (pricing && pricing.model !== model)
+        refinement.addIssue({
+          code: 'custom',
+          path: ['pricing', 'model'],
+          message: 'Pricing must match the selected model',
+        });
       const capability = modelCapability(model);
       if (!capability) {
         refinement.addIssue({
