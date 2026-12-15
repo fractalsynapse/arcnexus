@@ -133,10 +133,7 @@ export async function readProjectFindings(
 ) {
   if (!project) throw new Error('Project history is unavailable');
   const { rows } = await database.query<Record>(improvementEvents, [project]);
-  const records = rows.map((row) => ({
-    ...row,
-    optimization: improvementRecord.safeParse(row.assessment).data,
-  }));
+  const records = activeDecisions(rows);
   const related = relatedKeys(records);
   const findings = collectFindings(records, related);
   for (const [alias] of related)
@@ -155,6 +152,26 @@ export async function readProjectFindings(
         ...(input.key && { proposalSources: [...proposals.values()] }),
       })),
   };
+}
+
+/** A revision withdraws this draft's proposed edits, not independent findings or steward evidence. */
+function activeDecisions(rows: Record[]): OptimizationEvent[] {
+  const revised = new Set<string>();
+  for (const row of rows) {
+    const choice = guideReview.safeParse(row.review).data;
+    if (!choice) continue;
+    const key = batchKey(row.execution, choice.id);
+    if (choice.action === 'revise') revised.add(key);
+    else revised.delete(key);
+  }
+  return rows.map((row) => {
+    const optimization = improvementRecord.safeParse(row.assessment).data;
+    if (optimization?.proposal && revised.has(batchKey(row.execution, optimization.proposal.id)))
+      optimization.findings = optimization.findings.filter(
+        (finding) => finding.decision !== 'address',
+      );
+    return { ...row, optimization };
+  });
 }
 
 /** Distinct decisions in one assessment must stay distinct even through indirect aliases. */

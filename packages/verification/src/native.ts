@@ -3,6 +3,8 @@ import type { Plan } from '../../direction/src/index.js';
 import {
   activityVerificationIDs,
   candidateChecks,
+  orderedChecks,
+  candidateAuthority,
   checkFailureSignature,
   checkMatches,
   hostTask,
@@ -50,14 +52,16 @@ export function verificationChecks(task: HostTask, tree: string) {
 /** Execute exactly the checklist that Delivery will compare against the verdict. */
 async function runChecks(task: HostTask, signal: AbortSignal, tree: string) {
   const requests = verificationChecks(task, tree);
-  const checks: VerifiedCheck[] = [];
-  for (const request of requests) {
-    const result = await task.check(request.id, signal, request.scope);
-    signal.throwIfAborted();
-    checks.push(result);
-    if (unavailable(result) || (request.scope && !checkMatches(result))) break;
-  }
-  return checks;
+  return orderedChecks(
+    candidateAuthority(task),
+    requests,
+    async (request) => {
+      const result = await task.check(request.id, signal, request.scope);
+      signal.throwIfAborted();
+      return result;
+    },
+    (result, request) => unavailable(result) || Boolean(request.scope && !checkMatches(result)),
+  );
 }
 
 /** Route actual command failures separately from missing or invalid evidence. */

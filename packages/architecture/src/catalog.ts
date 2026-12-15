@@ -30,7 +30,7 @@ export interface Project {
   checks?: z.infer<typeof projectChecks>;
   director: Binding;
   verifier: Binding;
-  architect?: Binding;
+  architect?: Binding & { feedbackActivity?: string };
   planner?: Binding;
 }
 

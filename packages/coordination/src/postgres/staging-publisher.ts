@@ -10,20 +10,6 @@ import {
 } from '../../../collaboration/src/index.js';
 import { stagingBarriers } from './staging-barrier.js';
 
-/** Keep a single publisher dispatch on the existing durable staging effect. */
-export const stagingPublisherMigration = {
-  id: 'coordination/protected-staging-dispatch',
-  sql: `ALTER TABLE arcnexus_coordination.pending_staging
-    ADD COLUMN publisher_dispatched boolean NOT NULL DEFAULT false;`,
-};
-
-/** Hold provider acknowledgment evidence on the unresolved, exact native dispatch. */
-export const nativeMergeReceiptMigration = {
-  id: 'coordination/native-merge-receipt',
-  sql: `ALTER TABLE arcnexus_coordination.pending_staging
-    ADD COLUMN native_dispatch jsonb;`,
-};
-
 const claimStatement = `WITH RECURSIVE ownership AS (
        SELECT id,parent_id,task_id,project,lease,request_id FROM arcnexus_coordination.runs
        WHERE id=$3 AND project=$1 AND request_id=$2 AND active=1

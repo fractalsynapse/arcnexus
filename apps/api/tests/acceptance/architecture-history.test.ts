@@ -4,6 +4,8 @@ import { capturedFindings } from '../../../../packages/coordination/src/index.js
 import { textDigest } from '../../../../packages/foundation/src/index.js';
 import { append, hostedDatabase } from '../fixtures/hosted-platform.js';
 import {
+  approvedAssessment,
+  batch,
   authoredProposal,
   citation,
   commit,
@@ -47,6 +49,57 @@ test(
     assert.deepEqual(mcp.structuredContent, survey);
   },
 );
+
+test(
+  'project survey separates expected failures and exposes the repair target through MCP',
+  { skip: !hostedDatabase },
+  async (t) => {
+    const { get, client, repository } = await historyGateway(t);
+    const record = improvementWriter(repository);
+    const reason = await recordSurveyChecks(record);
+    const survey = await (await get('/survey?component=coordination')).json();
+    const [row] = survey.components;
+    assert.deepEqual(row.verification, {
+      executed: 3,
+      failed: 2,
+      expectedFailures: 1,
+      reused: 1,
+      unavailable: 2,
+      elapsedMs: 15,
+    });
+    assert.deepEqual(row.evidence.failedCheck, citation(2));
+    assert.deepEqual(row.evidence.expectedFailure, citation(3));
+    assert.deepEqual(row.evidence.repair, citation(8));
+    assert.deepEqual(row.latestRepair, { reason, activity: 'testing' });
+    assert.equal(row.repairs, 1);
+    const mcp = await client.callTool({
+      name: 'survey_project_activity',
+      arguments: { component: 'coordination' },
+    });
+    assert.deepEqual(mcp.structuredContent, survey);
+  },
+);
+
+async function recordSurveyChecks(record: ReturnType<typeof improvementWriter>) {
+  const scope = { owner: 'coordination', activity: 'testing', expected: 'fail' };
+  const check = { id: 'owner-tests', status: 1, durationMs: 5 };
+  await record(1, { check, scope: { ...scope, expected: 'pass' } });
+  await record(2, { check: { ...check, status: 0 }, scope });
+  await record(3, { check, scope });
+  await record(4, { check, scope, reusedFrom: 'previous' });
+  await record(5, { check: { ...check, diagnostic: 'fixture missing' }, scope });
+  await record(6, { check: { ...check, providerFailure: 'offline' }, scope });
+  await record(7, { check: { ...check, status: 'not-applicable' }, scope });
+  const reason = 'The fixture requires the predecessor even in ordinary CI.';
+  await record(8, {
+    activation: {
+      owner: 'coordination',
+      step: 'review',
+      outcome: { kind: 'repair', activity: 'testing', reason },
+    },
+  });
+  return reason;
+}
 
 async function recordSurveyEvidence(repository: string) {
   const record = (sequence: number, detail: object, remote = repository) =>
@@ -287,4 +340,45 @@ async function recordTransition(record: (id: number, detail: object) => Promise<
       event: { type: 'thread.model', ordinal: 2, previousModel: 'luna', model: 'sol' },
     },
   });
+}
+
+test(
+  'a revision retires draft edits without erasing independent findings',
+  { skip: !hostedDatabase },
+  async (t) => {
+    const { get, repository } = await historyGateway(t);
+    const read = findingsReader(get);
+    const record = improvementWriter(repository);
+    await record(1, { architectureOptimization: withdrawnDraft() });
+    await record(2, { architectureDecision: { id: 'draft', action: 'revise' } });
+    await record(3, approvedAssessment());
+    await record(4, {
+      architectureDecision: { id: batch, action: 'approve' },
+      architectureDelivery: batch,
+    });
+    await record(5, { outcome: { kind: 'merged', commit } });
+    const { findings } = await read('?status=unresolved');
+    assert.deepEqual(
+      findings.map(({ key, status }: { key: string; status: string }) => [key, status]),
+      [
+        ['repeated-check', 'awaiting-effect'],
+        ['separate', 'open'],
+      ],
+    );
+  },
+);
+
+function withdrawnDraft() {
+  const draft = approvedAssessment().architectureOptimization;
+  draft.proposal.id = 'draft';
+  draft.findings[0]!.key = 'old-key';
+  draft.findings[0]!.relatedKeys = ['old-alias'];
+  const open = {
+    key: 'separate',
+    decision: 'open',
+    components: ['reviewer'],
+    reason: 'Independent gap',
+  };
+  const initial = [...draft.findings, open];
+  return { ...draft, findings: initial };
 }

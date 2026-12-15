@@ -89,3 +89,12 @@ test('ARC-7/ARC-16: unchanged capture diagnostics and definitions remain identic
     assert.ok(Object.isFrozen(component.owns));
   }
 });
+
+test('ARC-20 rejects a missing feedback activity before admission', (t) => {
+  const { capture } = new OwnershipProject(t, 'unique');
+  const architect = { ...capture.project.director, feedbackActivity: 'absent' };
+  assert.throws(
+    () => validateCapture({ ...capture, project: { ...capture.project, architect } }),
+    /zeta\/absent/,
+  );
+});

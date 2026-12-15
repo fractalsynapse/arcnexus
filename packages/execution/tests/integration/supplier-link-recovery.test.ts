@@ -87,7 +87,7 @@ class SupplierLinkScenario {
   }
 
   /** Open the real mapped supplier boundary; a refusal must not become an acknowledged request. */
-  async mcp() {
+  async mcp(distinct = false) {
     const actions = new ActivationTools(this.task, selection, input, this.signal);
     const binding = operationTool('request-supplier', 'supplier');
     const host = new LocalMcp(
@@ -99,7 +99,7 @@ class SupplierLinkScenario {
     try {
       await client.connect(new StreamableHTTPClientTransport(new URL(await host.start())));
       await this.reject(client, binding.name, actions);
-      await this.correct(client, binding.name, actions);
+      await this.correct(client, binding.name, actions, distinct);
     } finally {
       await client.close();
       await host.close();
@@ -111,18 +111,30 @@ class SupplierLinkScenario {
     const rejected = await client.callTool({ name, arguments: contribution });
     assert(rejected.isError, 'A mismatched accepted link must return a caller error');
     assert.match(JSON.stringify(rejected.content), /accepted-owner-work.*owner.*other/);
+    const unknown = await client.callTool({
+      name,
+      arguments: { ...contribution, milestone: 'supplier-reply' },
+    });
+    assert(unknown.isError, 'An unknown ID must not create a redundant supplier sequence');
+    assert.match(JSON.stringify(unknown.content), /supplier-reply.*supplier.*distinctOutcome/);
     assert(!actions.requestedHandoff);
     assert(!this.task.observations<any>().some(({ projectRequest }) => projectRequest));
   }
 
   /** Correct the refused link in the same tool session without changing ownership or criteria. */
-  private async correct(client: Client, name: string, actions: ActivationTools) {
+  private async correct(client: Client, name: string, actions: ActivationTools, distinct: boolean) {
+    const milestone = distinct ? 'independent' : 'supplier';
+    const distinctOutcome = 'Add an independent interface';
+    const args = { ...contribution, milestone, ...(distinct && { distinctOutcome }) };
     const accepted = await client.callTool({
       name,
-      arguments: { ...contribution, milestone: 'supplier' },
+      arguments: args,
     });
     assert(!accepted.isError);
-    assert.deepEqual(actions.finish({}), { ...request, milestone: 'supplier' });
+    const reply = actions.finish({}) as typeof request;
+    assert.equal(reply.milestone, milestone);
+    if (distinct) assert(reply.reason.includes(distinctOutcome));
+    else assert.deepEqual(reply, { ...request, milestone });
     assert.equal(
       this.task.observations<any>().filter(({ projectRequest }) => projectRequest).length,
       1,
@@ -332,6 +344,10 @@ test('local MCP refuses a mismatched supplier link and accepts its caller correc
   await new SupplierLinkScenario(t).mcp();
 });
 
+test('local MCP accepts distinct work for an owner with an existing assignment', async (t) => {
+  await new SupplierLinkScenario(t).mcp(true);
+});
+
 test('a structured supplier mismatch repairs in the calling steward with the exact diagnostic', async (t) => {
   await new SupplierLinkScenario(t).structured();
 });
@@ -352,6 +368,33 @@ for (const boundary of ['acknowledgment', 'activation'] as const) {
     await scenario.resume();
   });
 }
+
+test('a steward can link the current supplier before its first handoff', async (t) => {
+  const { task } = new SupplierLinkScenario(t);
+  const requester = plan.milestones[1]!;
+  const supplier = { ...plan.milestones[2]!, id: 'other-migration', intent: 'Upgrade' };
+  task.record({ plan: { ...plan, milestones: [requester, supplier] } });
+  t.mock.method(task, 'activate', async (_agent: Agent, _selection: unknown, data: TaskContext) => {
+    const { supplierLinks } = data.assignment as {
+      supplierLinks: { milestone: string; owner: string; criteria: string[] }[];
+    };
+    assert.deepEqual(supplierLinks, [
+      { milestone: 'other-migration', owner: 'other', criteria: ['supplier'] },
+    ]);
+    const link = supplierLinks[0]!;
+    return { ...request, milestone: link.milestone, criterion: link.criteria[0] };
+  });
+  const result = await steward(
+    new Agent(new Architecture()),
+    task,
+    requester,
+    'implementation',
+    new AbortController().signal,
+  );
+  assert.equal(result.kind, 'supplier');
+  assert.equal(result.milestone, 'other-migration');
+  assert.equal(result.criterion, 'supplier');
+});
 
 /** Replay the request, Director revision and reply in journal order. */
 function suppliedTask(t: TestContext, preassigned: boolean) {

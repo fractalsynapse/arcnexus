@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { reusableCheck } from '../../src/check-cache.js';
+import { reusableCheck, checkInput } from '../../src/check-cache.js';
 import { CheckCacheFixture, fixtureOperation } from '../fixtures/check-cache.js';
 
 export const suite = {
@@ -172,4 +172,16 @@ test('a cancelled request cannot reuse an otherwise valid observation', async (t
   await assert.rejects(fixture.task.check('fixture-check', controller.signal, fixture.scope), {
     name: 'AbortError',
   });
+});
+
+test('the same owner can reuse an opted-in build across activities only for identical inputs', (t) => {
+  const fixture = new CheckCacheFixture(t);
+  fixture.restart({ ...fixtureOperation, reuseOwnerBuild: true });
+  const result = fixture.observe();
+  const scope = { ...fixture.scope, activity: 'testing' };
+  const input = checkInput(fixture.task, 'fixture-check', scope);
+  assert.deepEqual(reusableCheck(fixture.task.observations(), input), result);
+  assert.notEqual(input, checkInput(fixture.task, 'fixture-check', { ...scope, expected: 'fail' }));
+  fixture.change();
+  assert.notEqual(input, fixture.input());
 });

@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { ActivityCheckpoint, TaskEvent } from '../../workflow/src/index.js';
-import { supplierLinkDiagnostic, type Milestone } from '../../direction/src/index.js';
+import { supplierLinkDiagnostic, type Milestone, type Plan } from '../../direction/src/index.js';
 import type { HostTask } from './index.js';
 import type { correctionFinding } from './correction.js';
 
@@ -38,9 +38,15 @@ export function supplierContext(events: readonly TaskEvent[], milestone: string)
   };
 }
 
+/** Preserve exact accepted identities in both activation context and tool diagnostics. */
+export function supplierLink({ id, owner, criteria }: Milestone) {
+  return { milestone: id, owner, criteria: criteria.map((criterion) => criterion.id) };
+}
+
 /** Use the scheduled request as the canonical copy of an identical originating finding. */
 export function supplierAssignment(
   events: readonly TaskEvent[],
+  plan: Plan | undefined,
   milestone: Milestone,
   activity: string,
   finding: ReturnType<typeof correctionFinding>,
@@ -49,6 +55,9 @@ export function supplierAssignment(
   const requests = context.supplierRequests;
   return {
     ...context,
+    supplierLinks: plan?.milestones
+      .filter(({ owner }) => owner !== milestone.owner)
+      .map(supplierLink),
     finding: requests?.some((request) => isDeepStrictEqual(request, finding)) ? undefined : finding,
     answerRequired: supplierAnswerRequired(events, milestone, activity, requests),
   };

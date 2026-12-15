@@ -1,3 +1,4 @@
+import { architectInvocation } from './architect-binding.js';
 import type { HostTask } from '../../execution/src/index.js';
 import { textDigest } from '../../foundation/src/index.js';
 import {
@@ -20,7 +21,7 @@ export async function checkedOptimization(
   proposal?: ArchitectureProposal,
 ): Promise<ImprovementRecord | undefined> {
   if (value === undefined) return;
-  const schema = requiresOptimization(task.capture)
+  const schema = requiresOptimization(task, feedback)
     ? requiredImprovementAssessment
     : improvementAssessment;
   const parsed = schema.safeParse(value);
@@ -31,7 +32,7 @@ export async function checkedOptimization(
   const implementationInputs = await validateFindings(task, parsed.data.findings, paths);
   return {
     ...parsed.data,
-    mode: feedback?.trim() ? 'focused' : 'general',
+    mode: architectInvocation(task, feedback).mode,
     revision: task.capture.source.revision,
     componentCount: Object.keys(task.capture.components).length,
     ...(proposal && { proposal: { id: proposal.id, paths } }),

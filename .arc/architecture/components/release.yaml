@@ -3,7 +3,7 @@ kind: plugin
 purpose: |
   Release owns the repository infrastructure and authored information needed to prepare, verify and explain delivery beyond ordinary engineering. Its scope includes the release package, GitHub workflows, repository ignore policy, changelog and release documentation. These responsibilities change together when the project changes how it validates or packages a release. The component keeps that process coherent while preserving the distinction between a verified staging increment and an actual production release. Its purpose is trustworthy release preparation, not automatic authority over protected branches or published identities.
 
-  The locked contract in packages/release/contract.md states the production boundary. Production release remains outside the first CLI runtime. A task's staging integration cannot be reported as a release, and the runtime refuses protected main merges, tags, publication and deployment. A maintainer's explicitly authorized repository operation is a separate scoped action; it does not silently install a generic runtime release capability. The component's name does not confer permission that its activity mappings and host policy do not grant.
+  The locked contract in packages/release/contract.md states the production boundary. Trusted release services may observe maintainer-authorized production changes under the locked contract. A task's staging integration cannot be reported as a release, and the runtime refuses protected main merges, tags, publication and deployment. A maintainer's explicitly authorized repository operation is a separate scoped action; it does not silently install a generic runtime release capability. The component's name does not confer permission that its activity mappings and host policy do not grant.
 
   Agents and teams remain the conceptual model. The Release steward is an agent with selected research, documentation, testing, implementation and self-review activities. It maintains the infrastructure through the same confined engineering path as other stewards. The host-only Delivery release activity is a different responsibility: integrating an accepted task into staging. Neither should be confused with a model autonomously publishing production. Clear names and source links should make that distinction visible to a human and to the Director selecting work.
 
@@ -105,7 +105,13 @@ purpose: |
 
   Consider staging advancing after a release PR was opened. The candidate's commit range, included issues and check evidence may need refresh. A release description written for the earlier head cannot remain a complete account of the later candidate. Update the actual scope and retain partial acceptance honestly. Do not close an issue merely because a related file appears in the range; its promised behavior may still be unqualified.
 
-  Consider Production CI failing after a main merge even though the staging PR was green. The actual merge commit and environment are the relevant observation. Preserve the failure and diagnose the responsible boundary rather than retagging an earlier green commit without authorization. A release tag must identify the revision the human intends to publish, and a published tag cannot be moved to erase the discrepancy.
+  For a confirmed failed production check, retain the actual release identity,
+  affected commit or artifact, failed check, complete evidence and original goal.
+  Follow the Release contract's RE-21 recovery path. Reconcile retries and restarts
+  against the existing incident before admission, and hand off correction through
+  the normal task service at production-outage priority. Keep the affected target's
+  promotion hold and immutable published identities until Release observes the
+  separately authorized corrective release and its passing production checks.
 
   Consider a tag that already exists but has no GitHub release. Publication can use the authorized existing identity and prepared notes, but success requires observing the live release and the triggered workflow. The existence of the tag is only the starting fact. The report should say which record is live, which run completed and which source revision it represents. A generated notes file alone is not publication.
 

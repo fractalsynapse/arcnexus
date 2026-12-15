@@ -1,3 +1,4 @@
+import { architectInvocation } from '../../architecture/src/index.js';
 import { architectInbox } from './architect-inbox.js';
 import { hostTask } from '../../execution/src/index.js';
 import type { ArchitectureDraft } from '../../architecture/src/file-draft.js';
@@ -38,8 +39,7 @@ export class ArchitectRun {
         evidence: [],
       };
     const revision = task.capture.source.revision;
-    const architect = task.capture.project.architect;
-    task.note({ architectureExecution: { revision, architect } });
+    task.note({ architectureExecution: { revision, ...architectInvocation(task, feedback) } });
     if (pending) return this.deliver(pending);
     if (!this.services.architecture) throw new Error('Architecture assessment is unavailable');
     this.observer.progress({

@@ -42,6 +42,12 @@ export interface TaskInput {
 }
 
 export interface Observation {
+  assignmentActivity?: {
+    owner: string;
+    activity: string;
+    milestone: string;
+    contribution?: string;
+  };
   phase: 'planning' | 'activity' | 'verification' | 'delivery' | 'question';
   message: string;
   evidence?: readonly string[];
@@ -406,5 +412,19 @@ export interface WorkflowServices {
       verdict: Extract<Verdict, { kind: 'accepted' }>,
       signal: AbortSignal,
     ): Promise<TaskOutcome>;
+  };
+}
+
+/** Bind timing to a stable milestone without parsing progress text. */
+export function assignmentStart(milestone: Milestone, activity: string): Observation {
+  return {
+    phase: 'activity',
+    assignmentActivity: {
+      owner: milestone.owner,
+      activity,
+      milestone: milestone.id,
+      contribution: milestone.contribution,
+    },
+    message: `${milestone.owner}/${activity} (${milestone.id})`,
   };
 }

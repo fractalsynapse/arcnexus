@@ -26,11 +26,11 @@ purpose: |
   boundary underneath those mappings, rather than replacing them with a second
   conceptual model based on raw provider sessions or command-line invocations.
 
-  ArcNexus initially executes sequentially on host hardware. A task contributes to
-  one issue-linked branch, and each attempt has a fresh task worktree reconstructed
-  from retained checkpoints. This is a deliberate foundation for understandable
-  recovery and ownership. It is not an invitation to add concurrency, containers,
-  hierarchical schedulers or worktree pools in anticipation of future requirements.
+  Follow the Execution contract's per-execution claim and isolation rules. A task
+  contributes to one issue-linked branch and each attempt reconstructs its task
+  worktree from retained checkpoints. When independent hosted tasks overlap, keep
+  their writable resources and provider sessions isolated. On claim loss, scope
+  recovery and cleanup to the affected execution.
   Future providers and environments should replace an actual interface when a
   demonstrated need justifies that change. Existing apps call transport-neutral
   services. A CLI, MCP gateway or API gateway should not need to reproduce worktree

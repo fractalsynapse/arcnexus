@@ -279,3 +279,18 @@ parent acknowledgement. They must also retain exact decisions, outcomes and
 historical observations for subsequent assessments. Documentation records intent;
 deterministic evidence and the separate production refinement streak establish
 their respective acceptance.
+
+## Following a supplier request in project history
+
+Search for `handoff` on the original execution. For executions with supplier
+requests, compare the recorded plans by sequence to identify which milestones
+were added, retained or reordered. Follow the supplier decision,
+the requested milestone's activity outcomes and the requesting activity's
+subsequent outcomes by execution and sequence. The original request and replies
+remain available. These events describe the work observed, including repairs.
+A supplier review does not establish assembled acceptance.
+
+Search `check` by owner or activity for the actual check and exit status. For an
+unlanded candidate, search `artifact` by file name or literal text and retrieve
+the matching bytes by execution and sequence. The stored digest identifies
+the complete artifact even if the worker used a generic log name.

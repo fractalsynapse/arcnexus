@@ -338,6 +338,7 @@ function componentIndex(capture: Capture, current: string) {
         {
           source: definitionPath('components', id),
           ...(summary === undefined ? {} : { summary }),
+          ...(activityFlow?.sequences && { contributions: activityFlow.sequences }),
           ...(activityFlow && { acceptsAssignments: activityFlow.sequence.length > 0 }),
         },
       ]),
@@ -346,7 +347,7 @@ function componentIndex(capture: Capture, current: string) {
 
 /** Use YAML block scalars for multiline values in structured context. */
 function renderData(content: unknown) {
-  return stringify(content).trimEnd();
+  return stringify(content, { blockQuote: 'literal' }).trimEnd();
 }
 
 /** Mark the extent of verbatim authored content even when it contains headings. */

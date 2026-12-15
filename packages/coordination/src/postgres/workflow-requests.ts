@@ -12,6 +12,7 @@ import type { ClaimedReceipt, WorkflowGate, WorkflowReceipt } from './workflow-r
 
 export type { WorkflowGate, WorkflowReceipt } from './workflow-receipt-types.js';
 
+const retainedReason = `CASE WHEN outcome ? 'operatorReason' THEN jsonb_build_object('operatorReason',outcome->>'operatorReason') ELSE '{}'::jsonb END`;
 const cancelledOutcome = { kind: 'cancelled', reason: 'Cancelled by operator', evidence: [] };
 
 type Caller = { remote: string; principal: string };
@@ -257,12 +258,12 @@ export class WorkflowRequests {
   }
 
   /** Request cancellation while retaining the canonical active run's ownership. */
-  async cancel(caller: Caller, id: string) {
-    const cancelled = JSON.stringify(cancelledOutcome);
+  async cancel(caller: Caller, id: string, operatorReason?: string) {
+    const cancelled = JSON.stringify({ ...cancelledOutcome, operatorReason });
     const { rows } = await this.database.query<WorkflowReceipt>(
       `UPDATE ${store}
        SET cancellation=true,state=CASE WHEN state='running' THEN state ELSE 'finished' END,
-           outcome=CASE WHEN state='running' THEN outcome ELSE $4::jsonb END,
+           outcome=CASE WHEN state='running' THEN CASE WHEN $4::jsonb ? 'operatorReason' THEN COALESCE(outcome,'{}'::jsonb) || jsonb_build_object('operatorReason',$4::jsonb->>'operatorReason') ELSE outcome END ELSE $4::jsonb END,
            gate=CASE WHEN state='running' THEN gate ELSE NULL END,
            reply=CASE WHEN state='running' THEN reply ELSE NULL END
        WHERE project=$1 AND principal=$2 AND id=$3 AND state <> 'finished' RETURNING ${columns}`,
@@ -336,7 +337,7 @@ export class WorkflowRequests {
     await this.database.query(
       `UPDATE ${store}
        SET worker=NULL,state=CASE WHEN cancellation THEN 'finished' ELSE 'queued' END,
-           outcome=CASE WHEN cancellation THEN $4::jsonb ELSE outcome END,
+           outcome=CASE WHEN cancellation THEN $4::jsonb || ${retainedReason} ELSE outcome END,
            gate=CASE WHEN cancellation THEN NULL ELSE gate END,
            reply=CASE WHEN cancellation THEN NULL ELSE reply END
        WHERE project=$1 AND worker=$2 AND id=$3 AND state='running'`,
@@ -372,7 +373,7 @@ export class WorkflowRequests {
   /** Retain the exact gate for a held result or close a terminal request. */
   async settle(owner: Worker, id: string, outcome: unknown, gate?: WorkflowGate) {
     const result = await this.database.query(
-      `UPDATE ${store} SET state=$4,outcome=$5::jsonb,gate=$6::jsonb,worker=NULL,reply=NULL
+      `UPDATE ${store} SET state=$4,outcome=CASE WHEN cancellation THEN $5::jsonb || ${retainedReason} ELSE $5::jsonb END,gate=$6::jsonb,worker=NULL,reply=NULL
        WHERE project=$1 AND worker=$2 AND id=$3 AND state='running'`,
       [
         owner.remote,

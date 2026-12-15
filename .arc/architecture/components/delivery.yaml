@@ -25,7 +25,7 @@ purpose: |
 
   The provider supplies actual head, check, review and merge facts. Delivery interprets them under host authorization. It must not manufacture a passed status from an empty response, infer review approval from a model self-review, or use a stale check result from another head. The exact current candidate must remain the one that was verified when the provider is asked to merge.
 
-  After a successful merge, record the returned merge identity once. A later invocation of an already merged candidate should report that retained fact, not publish a second change. The identity must come from the provider's actual result or reconciled observation, not a guessed hash or the latest staging head. Staging may advance again after the task; that does not alter the task's historical merge identity.
+  Reconcile dispatch against its retained intent. Confirm that the observed landing has the reviewed tree and expected target head as its sole parent and is on staging or in its verified ancestry. Record that identity once and resume its required checks after interruption. Keep the repository and target publication barrier from confirmed landing until verification passes. Pending or unavailable checks retain the checkpoint. A confirmed failure returns exact evidence to Workflow for Direction on the originating task. Only a reviewed corrective candidate linked to that failure may publish through the barrier. See the locked Delivery contract for reconciliation and corrective publication.
 
   Checks, review and holds
 
@@ -49,7 +49,7 @@ purpose: |
 
   Publication-discovered engineering defects
 
-  Delivery cannot repair code while publishing. When publication reveals a candidate defect, it returns the complete failure to Workflow, which routes it to the accountable steward. The steward repairs the earliest affected activity within the existing milestone when possible. Ordinary same-owner correction does not invoke Direction or create a new milestone merely because CI found it late.
+  Before a confirmed landing, return an attributable candidate defect to Workflow for accountable engineering repair. For a required check failure on a confirmed landing, follow the post-landing route above and in the locked Delivery contract.
 
   Affected downstream activities and verification refresh after the repair. Evidence whose inputs remain unchanged can be retained, but an independent verdict on the old candidate does not automatically cover the new tree. The new accepted candidate re-enters this same Delivery path with the existing issue and PR identity. This preserves useful progress without weakening acceptance.
 
@@ -61,7 +61,7 @@ purpose: |
 
   Delivery receives repository, target branch and operation authorization from the trusted host. The model cannot select an arbitrary provider or credential, redirect publication to another repository or convert staging authority into main authority. Collaboration performs provider operations under that policy and returns complete facts. Delivery does not expose secrets in a prompt or diagnostic.
 
-  Main merges, tags, GitHub releases and deployments are outside this plugin's current runtime responsibility. A staging merge closes an engineering task, not a production-release claim. Release maintains repository workflows and documentation, while a maintainer controls production under the current contract. A human-authorized manual maintenance action does not silently change generic runtime behavior.
+  Main merges, tags, GitHub releases and deployments are outside this plugin's current runtime responsibility. An engineering task reaches verified staging after required checks pass on its exact landing. Release maintains repository workflows and documentation, while a maintainer controls production under the current contract. A human-authorized manual maintenance action does not silently change generic runtime behavior.
 
   Protected architecture changes use the narrow approved host capability and exact proposal identity in the Architect phase. Delivery can publish an accepted candidate containing such an approved batch only after the ordinary validation and independent review requirements are met. It cannot apply protected bytes itself or interpret a PR's existence as approval. Candidate changes cannot grant their own permission.
 
@@ -178,9 +178,9 @@ activities:
     profile: gpt-sol
     conversation: engineering
     instructions: |-
-      Document the accepted candidate-publication boundary using the actual production assembled record. Explain the engineering base retained as publication parent, the accepted architecture source, candidate digest, independent verdict and final verified head. Show why these identities differ and why an assignment-shaped fixture cannot prove the production record is handled correctly.
+      Document the accepted candidate-publication boundary using the actual production assembled record. Identify the retained engineering base, architecture source, candidate digest, independent verdict, reviewed head and expected staging parent. Explain when each is bound and how the observed landing is verified against the reviewed tree and expected staging parent.
 
-      Describe one staging PR, actual CI and configured review observation, expected-head merge and storage of the returned merge identity. A checkpoint push is not candidate acceptance. Pending checks remain pending; an unavailable external prerequisite is a named hold. Uncertain effects are observed before retry, preserving the existing issue and PR. A publication-discovered defect returns to accountable engineering repair with affected checks and independent review refreshed.
+      Describe the stable work and review records, the fenced merge intent, reconciliation, and verification on the exact landing. Show how a pre-landing defect returns to accountable repair, how pending or unavailable staging checks retain the checkpoint, and how confirmed failed staging checks follow the locked contract's corrective path.
 
       Keep implementation, verification and delivery responsibility separate without creating another status store. Delivery cannot edit or accept its own candidate, approve a PR, bypass checks or merge main. Document current behavior and evidence links honestly, and keep release and simulation capabilities deferred.
     operations:
@@ -202,7 +202,7 @@ activities:
 
       Use an isolated provider to model one PR, pending CI/review, unavailable prerequisites, a successful verified-head merge and an uncertain push/PR/merge response. Reopen retained state and observe the existing effect before retry; assert one issue/PR and one recorded merge identity. A repeated invocation of an already merged candidate must report the retained fact, not publish again.
 
-      Exercise publication-discovered engineering failure through the public return path: preserve the PR, repair the accountable contribution, refresh affected checks and independent verdict, then update publication. Distinguish these deterministic assertions from a real GitHub delivery. Establish the meaningful red, repair fixtures locally and run mapped checks without weakening required external gates.
+      Exercise the public return paths for a candidate defect before landing and for a confirmed failed required check after landing. For the latter, reopen the retained landing without another Git write, assert the publication barrier rejects unrelated publication, and link the same task's reviewed corrective candidate to the failure. Verify barrier release after the corrective landing's required checks pass. Distinguish isolated provider evidence from live staging delivery.
     operations:
       - read-file
       - list-files
@@ -230,11 +230,11 @@ activities:
     profile: gpt-sol
     conversation: engineering
     instructions: |-
-      Keep Delivery as the sole final staging publication path for an independently accepted assembled candidate. Validate its digest, scope, retained engineering base and verdict before any effect. Use Collaboration for provider facts and verified-head merge, recording actual identities once. Execution's intermediate checkpoint commits do not authorize publication.
+      Keep Delivery as the sole staging publication path for independently accepted assembled candidates. Use Collaboration for review and provider facts. Bind the reviewed source and tree, expected target head and applicable authority and evidence to the retained dispatch intent under the repository-scoped fence. Dispatch through the admitted repository merge adapter and apply the locked Delivery contract's landing verification and publication barrier. Execution checkpoints supply retained work for that path.
 
       Before retrying an uncertain effect, observe the retained issue, branch, PR and provider state. Preserve pending and unavailable distinctions, complete diagnostics and the current PR identity. Do not open another PR because a response was lost or infer a merge from a push. Never edit the candidate, accept work, approve a review, bypass configured checks or merge main.
 
-      When publication exposes an engineering defect, return the actual diagnostic to Workflow for accountable local repair. Changed work must refresh affected checks and independent acceptance before this same path publishes again. Correct owned production-record adapters and recovery fixtures locally through mapped operations. Remove superseded status reconstruction rather than adding a second delivery orchestrator.
+      Use the locked Delivery contract's pre-landing and post-landing failure routes. Preserve the exact diagnostic and refresh affected checks and independent acceptance for changed candidates. Correct owned production-record adapters and recovery fixtures through mapped operations and reuse the existing delivery state.
     operations:
       - read-file
       - list-files
@@ -284,10 +284,10 @@ activities:
     instructions: |-
       Execute this activity only as the trusted host delivery procedure; it has no model profile, model prompt or model-facing operations. Receive the assembled candidate and independent accepting verdict, verify exact candidate identity and retained engineering base, and observe the existing task publication before making an effect. A checkpoint alone is not authorization.
 
-      Publish or reuse the one staging PR through Collaboration under host repository/branch policy. Observe actual required checks and configured review on the exact current head. Pending results retain the delivery position. An unavailable prerequisite retains a named hold. If a request's outcome is unknown, inspect the provider before replay; if the verified candidate is already merged, return the recorded merge identity.
+      Reuse the stable work and review records and observe applicable checks and configured review on the exact head. Follow the locked Delivery contract's fenced dispatch and reconciliation procedure. Pending results retain the delivery position and unavailable prerequisites retain a named hold. When reconciliation confirms a landing, continue its required staging checks from the retained publication barrier.
 
-      When a provider check exposes an engineering defect, return the full diagnostic to Workflow. The accountable steward repairs it, affected assembled checks and independent review refresh, and this host procedure resumes with the same issue/PR. Do not mutate an accepted tree while publishing, accept its own work, approve a PR, bypass a gate, merge main, tag, publish a production release or deploy.
+      Return provider check failures to Workflow with their exact phase, identity, diagnostic and evidence. Use the locked Delivery contract's corrective publication path for a confirmed failed required staging check. Retain the original landing and review, and link a corrective review when the original cannot represent the new head. Restrict this procedure to authorized staging publication.
 
-      Record the provider's actual merge identity and complete evidence before reporting success. Preserve uncertain observations, failure history and checkpoints on a hold or interruption; normal Execution cleanup remains responsible for the worktree.
+      Report verified staging after the reconciled landing and its required staging checks pass. Preserve uncertain observations, failure history and checkpoints on a hold or interruption; normal Execution cleanup remains responsible for the worktree.
     operations: []
     standards: []

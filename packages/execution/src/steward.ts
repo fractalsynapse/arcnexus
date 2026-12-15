@@ -38,6 +38,7 @@ import {
   StewardResponseError,
   type StewardResult,
 } from './steward-response.js';
+import { taskPlan } from './task-records.js';
 import { retainedSupplierRepair, supplierAssignment } from './supplier-context.js';
 import { stewardProgress } from './steward-progress.js';
 import { retainedTesting } from './testing-rewind.js';
@@ -356,7 +357,7 @@ async function stewardAssignment(
 ) {
   const history = task.history();
   const finding = correctionFinding(history, milestone);
-  const suppliers = supplierAssignment(history, milestone, scope.activity, finding);
+  const suppliers = supplierAssignment(history, taskPlan(task), milestone, scope.activity, finding);
   const failedCheck = task.pendingCheck(scope);
   const from = milestone.steps.findIndex(({ activity }) => activity === scope.activity);
   return {
@@ -447,13 +448,10 @@ function validateActivityTransition(
   scope: StewardScope,
   result: StewardResult,
 ) {
-  const diagnostic = supplierLinkDiagnostic(
-    task.history().findLast((event) => 'plan' in event)?.plan,
-    {
-      ...result,
-      requester: milestone.id,
-    },
-  );
+  const diagnostic = supplierLinkDiagnostic(taskPlan(task), {
+    ...result,
+    requester: milestone.id,
+  });
   if (diagnostic) throw new StewardResponseError(diagnostic);
   if (result.kind === 'completed' && milestone.intent !== undefined && !result.summary)
     throw new StewardResponseError('Summarize this activity and the evidence for its result.');

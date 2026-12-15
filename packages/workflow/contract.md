@@ -19,7 +19,7 @@ new milestone and passes outcomes back to their owning services.
 
 `run(input, observer, signal)` drives the canonical admitted task lifecycle.
 It invokes the Director initially, binds and records each accepted assignment's
-complete component sequence, and executes it in order starting at its first
+complete component sequence (default or selected named contribution), and executes it in order starting at its first
 activity. An activity with no changes returns an evidence-backed no-change
 outcome and still passes its required verification before advancement. A configured
 host milestone checkpoint follows the same position rules. The assembled acceptance checklist must pass before
@@ -197,7 +197,7 @@ update is pending.
 
 | ID | Observation |
 | --- | --- |
-| WFL-1 | Commands submits a task, and Workflow invokes the Director, executes each assigned component sequence in full, then invokes the final Reviewer and authorized host integration through their existing boundaries. |
+| WFL-1 | Commands submits a task, and Workflow invokes the Director, preserves each selected contribution and its complete captured sequence across interruptions and supplier returns, executes it in full, then invokes the final Reviewer and authorized host integration through their existing boundaries. |
 | WFL-2 | A supplier request or rejected verdict goes to Direction. The recorded revised plan controls what Workflow executes next. |
 | WFL-3 | A competing goal cannot enter a standalone or exclusive lane, or acquire an active logical task identity. Cancellation retains progress and evidence for the addressed invocation through the existing Execution and Coordination services. |
 | WFL-4 | Inspecting an actor and activity creates no admitted task, workflow state or activation. |

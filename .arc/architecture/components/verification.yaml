@@ -368,7 +368,15 @@ purpose: |
   the independent Reviewer never acquires candidate write or publication scope.
 
   Measure check duration, repeated unchanged work, evidence size, response repairs,
-  assessment time and actual profile usage. Keep provider token subsets separate
+  assessment time and actual profile usage. For comparable owner exercises, join
+  original check observations to direct tool calls and Host completion records.
+  Compare by owner, activity, operation, resolved input and environment. Count and
+  time actual executions by initiator, count retained reuse separately and report
+  unknown attribution explicitly. Track optional diagnostic calls and repeated
+  required passes on matching inputs independently. Record intended public reds,
+  final required passes, independent verdicts and publication results alongside
+  the savings. Attribute a nested build to its enclosing check unless separately
+  timed, and keep summed check durations distinct from activity wall time. Keep provider token subsets separate
   and missing usage or pricing unknown. A complete evidence bundle can be large
   and useful; measurements should reveal irrelevant duplication without trimming
   its substance. The cheapest meaningful assertion and a clearer activity

@@ -25,6 +25,12 @@ export function checkInput(
   if (command.stack) return;
   const revision = cleanRevision(worktree);
   if (!revision) return;
+  const operation = task.capture.operations[id];
+  const shared =
+    operation?.category === 'build' &&
+    operation.reuseOwnerBuild === true &&
+    scope?.expected !== 'fail' &&
+    scope?.owner !== task.capture.project.verifier?.component;
   const input = {
     revision,
     authority: task.capture.source.revision,
@@ -33,7 +39,7 @@ export function checkInput(
     args: command.args,
     parameters: command.parameters,
     cwd: relative(worktree, command.cwd),
-    scope: [scope?.owner, scope?.activity, scope?.expected ?? 'pass'],
+    scope: [scope?.owner, shared ? null : scope?.activity, scope?.expected ?? 'pass'],
     environment: environmentIdentity(task, command.executable, command.cwd, dependencies),
   };
   return createHash('sha256').update(JSON.stringify(input)).digest('hex');

@@ -1,3 +1,4 @@
+import { orderedChecks } from './check-order.js';
 import { taskRepository } from './repository.js';
 import { existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
@@ -70,9 +71,11 @@ export async function verifyLandedChecks(
   const root = await retainCommit(task, commit, signal);
   return inCheckCheckout(task, root, commit, policy, async (worktree) => {
     const context = landedContext(task, capture, commit, worktree, policy);
-    const results = [];
-    for (const id of ids) results.push(await runCheck(context, id, signal));
-    return results;
+    return orderedChecks(
+      capture,
+      ids.map((id) => ({ id })),
+      ({ id }) => runCheck(context, id, signal),
+    );
   });
 }
 

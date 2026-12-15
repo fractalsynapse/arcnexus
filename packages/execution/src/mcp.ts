@@ -43,9 +43,11 @@ export class LocalMcp {
   private readonly validator = new AjvJsonSchemaValidator();
   private relay = false;
   private path = `/${randomUUID()}`;
-  private readonly listener = createServer(
-    (request, response) => void this.serve(request, response),
-  );
+  private readonly listener = createServer((request, response) => {
+    // The next turn can bind a new listener at the same relay path.
+    if (this.relay) response.shouldKeepAlive = false;
+    void this.serve(request, response);
+  });
   private readonly bindings;
   private pending: Promise<unknown> = Promise.resolve();
 

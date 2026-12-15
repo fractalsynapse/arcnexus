@@ -32,11 +32,14 @@ const comparableAssessmentSelection = z.strictObject({
 export const historyTypes = {
   receipt: 'Command receipt, current state, captured revision and landed commit.',
   outcome: 'Latest recorded outcome per execution, including completed and failed runs.',
-  check: 'Recorded check results and staging checks.',
-  handoff: 'Recorded requests, replies, and escalations.',
+  check:
+    'Recorded check results with available owner, activity and exit status, plus staging checks.',
+  handoff:
+    'Requests, replies, escalations, supplier decisions and related activity outcomes across attempts.',
   proposal: 'Recorded architecture drafts, improvement proposals, and decisions.',
   activity: 'Recorded model activations, configuration, and completion.',
-  artifact: 'Stored evidence discoverable by name and readable by execution and sequence.',
+  artifact:
+    'Search stored evidence by filename or literal text, including unlanded work. Results identify matching names or content and the full artifact digest. Read by execution and sequence.',
   reflection: 'Pending, failed, or completed Reflection observations.',
 } as const;
 
@@ -59,6 +62,11 @@ export const historySelections = {
   search,
   findings: findingsSelection,
   survey: surveySelection,
+  economics: z
+    .strictObject({ execution: name })
+    .describe(
+      'Observed delivery path, assignments, supplier waits, first edit, expected failure, comparable checks and usage',
+    ),
   scorecard: z.strictObject({ execution: name }),
   'comparable-assessment': comparableAssessmentSelection,
   observation: observationSelection,

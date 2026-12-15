@@ -289,3 +289,11 @@ test('continued evidence preserves every changed location for each exact path', 
     },
   ]);
 });
+
+test('fresh activity input preserves blank diff context between indented and long lines', () => {
+  const diff = '--- a/file\n old text\n \n- old\n+ ' + instructions.trimEnd() + '\n';
+  const selection = { component: 'acting', activity: 'work' };
+  const { request } = new Architecture().request(capture, selection, { assignment: { diff } });
+  const task = request.input.split('Goal: <goal>\n\n')[1]!.split('\n\n## ')[0]!;
+  assert.equal(parse(task).assignment.diff, diff);
+});

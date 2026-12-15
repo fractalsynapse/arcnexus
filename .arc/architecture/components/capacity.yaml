@@ -38,11 +38,12 @@ purpose: |
   project writer. Capacity's provider decision is a prerequisite for those
   services, not a substitute for their project and candidate authority.
 
-  The steward maintains the public service, persistence schema and transition
-  behavior within this component. Database setup applies owner-authored
-  migrations. Changes to API enrollment transport, launcher storage or Host
-  execution remain contributions by those accountable owners. Public interfaces
-  carry the necessary state without exposing credential material.
+  The steward maintains the public service, provider records, runtime queries
+  and transition behavior within this component. Request PostgreSQL schema
+  evolution from Database through Direction's supplier path. Changes to API
+  enrollment transport, launcher storage or Host execution remain contributions
+  by those accountable owners. Public interfaces carry the necessary state
+  without exposing credential material.
 
   Characteristic failures include duplicate code consumption, an operator acting
   on another operator's registration, revoked credentials remaining usable and
@@ -151,11 +152,14 @@ activities:
     profile: gpt-sol
     conversation: engineering
     instructions: |-
-      Change the canonical Capacity service and owner-authored schema for the
-      accepted lifecycle outcome. Preserve atomic enrollment consumption and
-      operator-scoped transitions. Retain only secret digests in persistence and
-      expose credential material solely through the intended enrollment return
-      path. Do not broaden the public provider projection to simplify a consumer.
+      Change the canonical Capacity service for the accepted lifecycle outcome.
+      For PostgreSQL schema evolution, use the Database supplier path with the
+      required transition behavior, predecessor compatibility and a check
+      through Capacity's public service. Preserve atomic enrollment consumption
+      and operator-scoped transitions. Retain only secret digests in persistence
+      and expose credential material solely through the intended enrollment
+      return path. Do not broaden the public provider projection to simplify a
+      consumer.
 
       Keep presence subordinate to durable admission. Recheck actual state where
       authentication or connection depends on it, and ensure revocation affects
@@ -164,11 +168,11 @@ activities:
       registry, task scheduler or credential store.
 
       Obtain the applicable mapped checks and inspect the public transition
-      evidence. Correct owned fixtures and schema failures locally. A required
-      API, Launcher or Platform change is a concrete supplier contribution with
-      its actual owner. Report provider lifecycle evidence without presenting
-      it as proof of Host confinement, successful project admission or production
-      launcher availability.
+      evidence. Correct owned fixtures and runtime persistence failures locally.
+      A required API, Launcher or Platform change is a concrete supplier
+      contribution with its actual owner. Report provider lifecycle evidence
+      without presenting it as proof of Host confinement, successful project
+      admission or production launcher availability.
     operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, escalate]
     standards: [readable-typescript, agent-operating-protocol]
     verification: [owner-format, owner-lint, repository-types, repository-build, owner-tests]

@@ -37,18 +37,16 @@ export function validateCapture(capture: Capture) {
 
 /** Require explicit sequences and available actor bindings before new live work is admitted. */
 export function validateActivityFlows(capture: Capture) {
-  const { director, verifier, architect, planner, delivery } = capture.project;
-  assert(director && verifier, 'Project Director and independent Reviewer need explicit bindings');
-  const bound = new Set([validateBinding(capture, director), validateBinding(capture, verifier)]);
-  if (architect) bound.add(validateBinding(capture, architect));
-  if (planner) bound.add(validateBinding(capture, planner));
-  if (delivery?.integrationActivity)
-    bound.add(validateBinding(capture, delivery.integrationActivity, 'host'));
+  const bound = actorBindings(capture);
   for (const component of Object.values(capture.components)) {
     const result = definitionSchemas.components.safeParse(component);
     assert(result.success, `${component.id}: ${result.error?.message}`);
-    const { sequence, requested, reflection } = result.data.activityFlow;
-    const assigned = new Set([...sequence, ...requested]);
+    const { sequence, requested, reflection, sequences } = result.data.activityFlow;
+    const assigned = new Set([
+      ...sequence,
+      ...Object.values(sequences ?? {}).flatMap((item) => item.sequence),
+      ...requested,
+    ]);
     if (reflection) assigned.add(validateReflection(capture, component.id, reflection, bound));
     for (const activity of Object.keys(component.activities)) {
       const scope = `${component.id}/${activity}`;
@@ -130,4 +128,30 @@ export function landedOperations(capture: Capture, policy: LandedCheckPolicy | '
 function validateOwnership(capture: Capture) {
   const findings = ownershipFindings(capture.components, capture.source.paths);
   if (findings.length) throw new Error(ownershipDiagnostic(findings));
+}
+
+function actorBindings(capture: Capture) {
+  const { director, verifier, architect, planner, delivery } = capture.project;
+  assert(director && verifier, 'Project Director and independent Reviewer need explicit bindings');
+  const bound = new Set([validateBinding(capture, director), validateBinding(capture, verifier)]);
+  if (architect) {
+    bound.add(validateBinding(capture, architect));
+    if (architect.feedbackActivity !== undefined) {
+      assert.equal(
+        typeof architect.feedbackActivity,
+        'string',
+        'Invalid Architect feedback activity',
+      );
+      bound.add(
+        validateBinding(capture, {
+          component: architect.component,
+          activity: architect.feedbackActivity,
+        }),
+      );
+    }
+  }
+  if (planner) bound.add(validateBinding(capture, planner));
+  if (delivery?.integrationActivity)
+    bound.add(validateBinding(capture, delivery.integrationActivity, 'host'));
+  return bound;
 }

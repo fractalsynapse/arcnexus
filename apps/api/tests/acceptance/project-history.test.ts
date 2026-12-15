@@ -6,6 +6,8 @@ import type { Client as Postgres } from 'pg';
 import { hostedProjectCoordination, Journal } from '../../../../packages/coordination/src/index.js';
 import { append, hostedDatabase } from '../fixtures/hosted-platform.js';
 import {
+  admitHistory,
+  approvedAssessment,
   authoredProposal,
   batch,
   citation,
@@ -71,29 +73,6 @@ async function recordFindingInputs(foreign: string, record: RecordImprovement) {
     { stewardProposals: [authoredProposal('outside', 'foreign-only', 'execution')] },
     foreign,
   );
-}
-
-function approvedAssessment() {
-  return {
-    architectureExecution: { revision: commit },
-    architectureOptimization: {
-      mode: 'general',
-      revision: commit,
-      componentCount: 3,
-      coverage: [{ component: 'reviewer', assessment: 'Observed a repeat' }],
-      findings: [
-        {
-          key: 'repeated-check',
-          components: ['reviewer'],
-          relatedKeys: ['repeat-check-alias'],
-          decision: 'address',
-          reason: 'Reuse the check',
-          paths: ['.arc/architecture/reviewer.yaml'],
-        },
-      ],
-      proposal: { id: batch, paths: ['.arc/architecture/reviewer.yaml'] },
-    },
-  };
 }
 
 async function verifyMergedFinding(record: RecordImprovement, read: FindingReader) {
@@ -218,12 +197,16 @@ async function verifyStoredArtifact(get: Read, repository: string) {
   assert.equal(Buffer.from(data.base64, 'base64').toString(), 'postgres checkpoint proof');
   const found = await get('/search?kind=artifact&query=checkpoint');
   assert.equal(found.status, 200);
+  const contentMatches = (await found.clone().json()).entries;
+  assert.equal(contentMatches[1].matchedBy, 'content');
+  assert.equal(contentMatches[1].digest, data.digest);
   assert.deepEqual(
     (await found.json()).entries.map(({ sequence }: { sequence: string }) => sequence),
     [largeRegistration.sequence, registration.sequence],
   );
   const named = await get('/search?kind=artifact&query=TRANSCRIPT.LOG');
   assert.equal(named.status, 200);
+  assert.equal((await named.clone().json()).entries[0].matchedBy, 'name');
   assert.equal((await named.json()).entries[0]?.sequence, largeRegistration.sequence);
   const original = await get(
     '/artifacts/' + largeRegistration.sequence + '?execution=' + writer.taskID,
@@ -301,18 +284,6 @@ async function verifyReceiptSearch(get: Read, client: Client, receipt: string) {
     arguments: { kind: 'receipt', query: 'fixture' },
   });
   assert.deepEqual(viaMcp.structuredContent, found);
-}
-
-async function admitHistory(database: Postgres, repository: string) {
-  await database.query(
-    `WITH source AS (
-       INSERT INTO arcnexus_coordination.sqlite_imports (project,digest)
-       VALUES ($1,'fixture') RETURNING project
-     )
-     INSERT INTO arcnexus_coordination.hosted_projects (project,digest,receipt)
-     SELECT project,'fixture','{}' FROM source`,
-    [repository],
-  );
 }
 
 async function recordReceipt(
@@ -408,3 +379,100 @@ test(
     assert.deepEqual(result.structuredContent, card);
   },
 );
+
+test(
+  'history links supplier outcomes and the original activity across a restart',
+  { skip: !hostedDatabase },
+  async (t) => {
+    const { get, client, repository } = await historyGateway(t);
+    await recordHandoff(repository);
+    const search = historySearch(get, client);
+    const entries = await search({ kind: 'handoff' });
+    assert.deepEqual(
+      entries.map((entry: { sequence: string }) => entry.sequence),
+      ['8', '6', '5', '3', '2'],
+    );
+    assert.match(entries[1].summary, /database.*review.*completed/);
+    assert.match(entries[2].summary, /database.*review.*repair/);
+    assert.match(entries[0].summary, /coordination.*testing.*completed/);
+    assert.deepEqual(
+      await search({ kind: 'handoff', execution: 'paired', after: '5', through: '7' }),
+      [entries[1]],
+    );
+    const original = await get('/observations/' + entries[1].sequence + '?execution=paired');
+    assert.equal((await original.json()).observation.activation.owner, 'database');
+    const [check] = await search({ kind: 'check', query: 'coordination', execution: 'paired' });
+    assert.match(check.summary, /coordination.*implementation.*owner-tests.*0/);
+  },
+);
+
+test(
+  'handoff search exposes both sides of a supplier plan change',
+  { skip: !hostedDatabase },
+  async (t) => {
+    const { get, client, repository } = await historyGateway(t);
+    const producer = { id: 'caller', owner: 'coordination' };
+    const supplier = { id: 'schema', owner: 'database' };
+    const plan = (milestones: (typeof producer)[]) => ({ plan: { milestones } });
+    const before = plan([producer, supplier]);
+    const after = plan([supplier, { ...supplier, id: 'reply' }, producer]);
+    await append(repository, 'paired', 1, 'before', before, 1, 0);
+    await append(repository, 'other', 2, 'unrelated', before, 2, 0);
+    await append(repository, 'paired', 3, 'request', {
+      projectRequest: { kind: 'supplier', owner: 'database', milestone: 'reply' },
+    });
+    await append(repository, 'paired', 4, 'after', after, 3, 0);
+    const search = historySearch(get, client);
+    const entries = await search({ kind: 'handoff' });
+    assert.match(entries[0].summary, /database\/schema database\/reply coordination\/caller/);
+    assert.deepEqual(await search({ kind: 'handoff', query: 'reply', after: '3' }), [entries[0]]);
+    assert.deepEqual(
+      entries.map((entry: { sequence: string }) => entry.sequence),
+      ['4', '3', '1'],
+    );
+    for (const [index, expected] of [
+      [0, after],
+      [2, before],
+    ] as const) {
+      const response = await get('/observations/' + entries[index].sequence + '?execution=paired');
+      assert.deepEqual((await response.json()).observation.plan, expected.plan);
+    }
+  },
+);
+
+/** Compare both public transports for the same project history query. */
+function historySearch(get: Read, client: Client) {
+  return async (args: Record<string, string>) => {
+    const data = await (await get('/search?' + new URLSearchParams(args))).json();
+    const result = await client.callTool({ name: 'search_project_history', arguments: args });
+    assert.deepEqual(result.structuredContent, data);
+    return data.entries;
+  };
+}
+
+async function recordHandoff(repository: string) {
+  const producer = { owner: 'coordination', milestone: 'source', step: 'testing' };
+  const supplier = { owner: 'database', milestone: 'schema' };
+  const request = { kind: 'supplier', ...supplier };
+  const record = (seq: number, detail: object, run = 1, execution = 'paired') =>
+    append(repository, execution, seq, 'handoff', detail, run, 0);
+  const activity = (
+    seq: number,
+    actor: typeof producer,
+    kind: string,
+    run = 1,
+    execution = 'paired',
+  ) => record(seq, { activation: { ...actor, outcome: { kind } } }, run, execution);
+  const review = { ...supplier, step: 'review' };
+  await activity(1, review, 'completed');
+  await record(2, { projectRequest: request });
+  await record(3, { activation: { ...producer, outcome: request } });
+  await activity(4, { ...review, milestone: 'unrelated' }, 'completed');
+  await activity(5, review, 'repair');
+  await activity(6, review, 'completed', 2);
+  await activity(7, review, 'completed', 3, 'other');
+  await activity(8, producer, 'completed', 2);
+  await activity(9, { ...producer, step: 'implementation' }, 'completed', 2);
+  const scope = { owner: producer.owner, activity: 'implementation' };
+  await record(10, { check: { id: 'owner-tests', status: 0 }, scope }, 2);
+}

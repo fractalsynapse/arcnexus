@@ -6,24 +6,6 @@ import type { TimelineChanges } from '../timeline-feed.js';
 
 const channel = 'arcnexus_journal_events';
 
-export const journalNotificationMigration = {
-  id: 'coordination/journal-notifications',
-  sql: `
-    CREATE FUNCTION arcnexus_coordination.notify_events() RETURNS trigger
-    LANGUAGE plpgsql SET search_path = pg_catalog
-    AS $$
-    BEGIN
-      PERFORM pg_notify('${channel}', encode(sha256(convert_to(project, 'UTF8')), 'hex'))
-      FROM (SELECT DISTINCT project FROM inserted) affected;
-      RETURN NULL;
-    END
-    $$;
-    CREATE TRIGGER notify_events AFTER INSERT ON arcnexus_coordination.events
-    REFERENCING NEW TABLE AS inserted FOR EACH STATEMENT
-    EXECUTE FUNCTION arcnexus_coordination.notify_events();
-  `,
-};
-
 /** Subscribe before replay. PostgreSQL emits notices only when the writer commits. */
 export function postgresTimelineChanges(
   database: Client,

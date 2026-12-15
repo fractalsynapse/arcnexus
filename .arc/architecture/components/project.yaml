@@ -17,7 +17,7 @@ purpose: |
   ArcNexus aims to develop software through scoped Agents under human architectural
   guidance, including developing itself through the same working lifecycle. The
   project began with costly complexity that obscured whether ordinary engineering
-  could finish. Its current direction favors sequential host execution, explicit
+  could finish. Its current direction favors ordered work within each run, explicit
   component ownership, pluggable public interfaces, shared application services and
   observable acceptance. Project guidance should keep that purpose easy to find
   and relate each current increment to useful self-development rather than allowing
@@ -84,9 +84,8 @@ purpose: |
 
   Public service responsibilities are Cordis plugins, and each keeps its interface,
   implementation, tests, documentation and owner-specific tooling together. The
-  CLI app adapts terminal behavior and composes trusted services. Commands remains
-  transport-neutral so future MCP or OpenAPI gateways can reuse the application
-  lifecycle. Shared root material is justified by a real cross-project consumer.
+  CLI app adapts terminal behavior and composes trusted services. Refer readers
+  to the Commands component for the shared application lifecycle and its callers. Shared root material is justified by a real cross-project consumer.
   Explain that layout by responsibility; do not treat a directory convention as
   permission to invent another owner map.
 
@@ -98,10 +97,10 @@ purpose: |
   and Architect govern the higher-level guide assessments. Project documents should
   make those seams easy to follow without duplicating their implementation.
 
-  The first system runs on host hardware with the approved sequential lane and
-  normal GitHub delivery. Future concurrency, containers, clustered hosting, alternate
-  gateways and richer release automation are separate capabilities. They should
-  grow from demonstrated use of the working foundation. A high-level overview may
+  The Project contract defines standalone and hosted admission. Describe both
+  modes and distinguish approved behavior from demonstrated delivery. Broader
+  deployment and release capabilities should grow from demonstrated use of the
+  working foundation. A high-level overview may
   name deferred possibilities, but must not make them prerequisites to the current
   MVP or imply they already exist. The architecture should remain extensible through
   real replaceable interfaces and minimal necessary code.
@@ -494,7 +493,7 @@ activities:
     instructions: |-
       Review project information for a coherent, truthful path from purpose to implementation and acceptance. Follow links to the actual contracts, specifications and evidence. A merged PR or a passing local test must not become a claim of production release or completed continuous qualification. Mark deferred and held outcomes explicitly.
 
-      Look for goals with owner assignments or results, generated plans treated as authority, stale checklists, duplicate orchestration guidance and Project taking responsibilities that belong to specialized plugins. Verify the active user boundaries, including the requested stop for review before further live tests. Earlier failed attempts must remain visible and cannot count toward a clean streak.
+      Look for goals with owner assignments or results, generated plans treated as authority, stale checklists, duplicate orchestration guidance and Project taking responsibilities that belong to specialized plugins. Verify the current operator instructions and any approval, review or testing hold recorded for this work. Earlier failed attempts must remain visible and cannot count toward a clean streak.
 
       Return a concrete documentation, validation or implementation finding to the earliest applicable local activity. Escalate genuinely changed high-level direction instead of editing it under a progress update. This read-only self-review does not approve guides, deliver to main or assert live success without observed evidence. Keep the final account concise enough to show exactly what remains.
     operations:

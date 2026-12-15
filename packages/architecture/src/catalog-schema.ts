@@ -56,6 +56,9 @@ export const componentOwnership = definition.extend({ owns: lines });
 /** One component owns both its ordered assignments and separately requested activities. */
 export const componentActivityFlow = z.strictObject({
   sequence: z.array(id),
+  sequences: z
+    .record(id, z.strictObject({ purpose: text.trim().min(1), sequence: z.array(id).nonempty() }))
+    .optional(),
   requested: z.array(id),
   reflection: id.optional(),
 });
@@ -113,6 +116,7 @@ const currentComponent = component
   })
   .superRefine(({ activityFlow, activities }, context) => {
     const seen = new Set<string>();
+    validateContributions(activityFlow, activities, context);
     for (const field of ['sequence', 'requested'] as const) {
       for (const [index, name] of activityFlow[field].entries()) {
         const entry = Object.hasOwn(activities, name) ? activities[name] : undefined;
@@ -155,6 +159,8 @@ export const definitionSchemas = {
     cwd: text.optional(),
     network: z.boolean().optional(),
     applicability: z.enum(operationApplicability).optional(),
+    parallelWith: id.optional(),
+    reuseOwnerBuild: z.boolean().optional(),
     testStack: z
       .union([
         z.strictObject({ action: z.enum(['up', 'status', 'logs', 'down']) }),
@@ -208,4 +214,26 @@ export function definitionIssues(family: ArchitectureFamily, expected: string, c
   if (!result.success)
     return result.error.issues.map(({ path, message }) => path.join('.') + ': ' + message);
   return result.data.id === expected ? [] : ['id: expected ' + expected];
+}
+
+/** Check membership separately for each named contribution, allowing shared activities. */
+function validateContributions(
+  activityFlow: ComponentActivityFlow,
+  activities: object,
+  context: z.RefinementCtx,
+) {
+  for (const [type, flow] of Object.entries(activityFlow.sequences ?? {})) {
+    const members = new Set(activityFlow.requested);
+    if (activityFlow.reflection) members.add(activityFlow.reflection);
+    for (const [index, name] of flow.sequence.entries()) {
+      const path = ['activityFlow', 'sequences', type, 'sequence', index];
+      if (!activityFlow.sequence.length || !Object.hasOwn(activities, name) || members.has(name))
+        context.addIssue({
+          code: 'custom',
+          path,
+          message: 'Unavailable or repeated contribution activity ' + name,
+        });
+      members.add(name);
+    }
+  }
 }

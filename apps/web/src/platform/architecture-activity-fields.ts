@@ -62,6 +62,8 @@ export function ArchitectureActivityFields({
     activities.includes(id)
       ? activitySection(fields, id, group, participation)
       : h('p', { key: id, className: 'arc-form-hint' }, 'Unknown activity ', h('code', null, id));
+  if (read.success && read.data.sequences)
+    return namedActivities(read.data.sequences, activities, section);
   const flow = read.success
     ? read.data
     : !fields.document.has('activityFlow') && fields.update && emptyFlow;
@@ -179,5 +181,23 @@ function participationField(
     options: sections,
     onChange: (target) =>
       update('activityFlow', changeActivityParticipation(document, activity, target)),
+  });
+}
+
+/** Display each declared contribution and preserve shared activity definitions. */
+function namedActivities(
+  sequences: NonNullable<ComponentActivityFlow['sequences']>,
+  activities: string[],
+  section: ActivitySection,
+) {
+  return h(FormSection, {
+    title: 'Activities',
+    children: [
+      ...Object.entries(sequences).map(([id, entry]) =>
+        hint(id + ' — ' + entry.purpose + ' · ' + entry.sequence.join(' → '), id),
+      ),
+      hint('Edit named contribution membership in Raw.', 'named-flow'),
+      ...activities.map((id) => section(id)),
+    ],
   });
 }

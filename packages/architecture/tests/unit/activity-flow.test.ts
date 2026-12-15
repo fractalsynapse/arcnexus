@@ -74,3 +74,16 @@ test('the catalog rejects malformed conversation names and Host conversation bin
     /conversation/,
   );
 });
+
+test('ARC-31 named contributions may share assignment activities but never requested or Reflection grants', () => {
+  const named = (sequence: string[]) =>
+    issues({
+      activityFlow: {
+        ...component.activityFlow,
+        ...{ sequences: { supplier: { purpose: 'Publish a fixture', sequence } } },
+      },
+    });
+  assert.deepEqual(named(['change']), []);
+  for (const values of [['inspect', 'inspect'], ['investigate'], ['missing'], []])
+    assert.ok(named(values).length);
+});

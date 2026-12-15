@@ -1,6 +1,7 @@
 import { historySelections } from '../../architecture/src/index.js';
 import { z } from 'zod';
 import { findingReference } from '../../architecture/src/improvement.js';
+import { checkMatches } from '../../foundation/src/index.js';
 import type { JournalEvent } from './journal-types.js';
 import { RunMeasurements } from './measurements.js';
 
@@ -35,6 +36,7 @@ const evidence = z.strictObject({
   handoff: findingReference.optional(),
   check: findingReference.optional(),
   failedCheck: findingReference.optional(),
+  expectedFailure: findingReference.optional(),
 });
 
 export const surveyedComponent = z.strictObject({
@@ -49,10 +51,12 @@ export const surveyedComponent = z.strictObject({
   tokens: z.strictObject({ input: usage, cachedInput: usage, output: usage }),
   handoffs: count,
   repairs: count,
+  latestRepair: z.strictObject({ reason: z.string(), activity: name.optional() }).optional(),
   noChangeAssessments: count,
   verification: z.strictObject({
     executed: count,
     failed: count,
+    expectedFailures: count.optional(),
     unavailable: count,
     reused: count,
     elapsedMs: z.number().nonnegative().nullable(),
@@ -67,6 +71,8 @@ type Verification = z.output<typeof surveyedComponent.shape.verification>;
 
 type Actor = { component: string; activity: string };
 
+type RepairOutcome = { kind?: string; reason?: string; activity?: string };
+
 type Observation = {
   nativeStarted?: Actor & { activation: string };
   nativeEvent?: { activation: string; event?: { type?: string } };
@@ -74,14 +80,19 @@ type Observation = {
   check?: {
     status: number | null | 'not-applicable';
     durationMs?: number;
+    diagnostic?: string;
     prerequisite?: string;
     providerFailure?: string;
   };
-  scope?: { owner?: string; activity?: string };
+  scope?: { owner?: string; activity?: string; expected?: 'pass' | 'fail' };
   reusedFrom?: string;
   projectRequest?: { kind?: string };
   architectureAssessment?: unknown;
-  activation?: { owner?: string; step?: string; outcome?: { kind?: string } };
+  activation?: {
+    owner?: string;
+    step?: string;
+    outcome?: RepairOutcome;
+  };
   architectureResponseRepair?: unknown;
   reviewerResponseRepair?: unknown;
   reviewerCitationRepair?: unknown;
@@ -169,6 +180,7 @@ class Survey {
       const actor = record.activation;
       this.entry(actor?.owner ?? caller?.component, actor?.step ?? caller?.activity)?.repair(
         reference,
+        actor?.outcome,
       );
     }
   }
@@ -210,12 +222,14 @@ class ComponentMeasurements {
   private readonly verification: Verification = {
     executed: 0,
     failed: 0,
+    expectedFailures: 0,
     unavailable: 0,
     reused: 0,
     elapsedMs: null,
   };
   private handoffs = 0;
   private repairs = 0;
+  private latestRepair?: z.output<typeof surveyedComponent.shape.latestRepair>;
 
   /** Name the attributable component, if the observation recorded one. */
   constructor(
@@ -232,7 +246,7 @@ class ComponentMeasurements {
   }
 
   /** Separate verification executions, reuse and unavailable checks. */
-  check({ check, reusedFrom }: Observation, reference: Reference) {
+  check({ check, scope, reusedFrom }: Observation, reference: Reference) {
     if (!check || check.status === 'not-applicable') return;
     const group = this.verification;
     this.evidence.check = reference;
@@ -240,15 +254,18 @@ class ComponentMeasurements {
       group.reused++;
       return;
     }
-    if (check.status === null || check.prerequisite || check.providerFailure) {
+    if (check.status === null || check.diagnostic || check.prerequisite || check.providerFailure) {
       group.unavailable++;
       return;
     }
     group.executed++;
     if (check.durationMs !== undefined) group.elapsedMs = (group.elapsedMs ?? 0) + check.durationMs;
-    if (check.status !== 0) {
+    if (!checkMatches(check, scope?.expected)) {
       group.failed++;
       this.evidence.failedCheck = reference;
+    } else if (scope?.expected === 'fail') {
+      group.expectedFailures = (group.expectedFailures ?? 0) + 1;
+      this.evidence.expectedFailure = reference;
     }
   }
 
@@ -265,9 +282,12 @@ class ComponentMeasurements {
   }
 
   /** Record a repair without attributing it to the recipient of the later response. */
-  repair(reference: Reference) {
+  repair(reference: Reference, outcome?: RepairOutcome) {
     this.repairs++;
     this.evidence.repair = reference;
+    this.latestRepair = outcome?.reason
+      ? { reason: outcome.reason, activity: outcome.activity }
+      : undefined;
   }
 
   /** Report measured totals with explicit missing usage. */
@@ -291,6 +311,7 @@ class ComponentMeasurements {
       },
       handoffs: this.handoffs,
       repairs: this.repairs,
+      ...(this.latestRepair && { latestRepair: this.latestRepair }),
       noChangeAssessments: this.noChanges.size,
       verification: this.verification,
       evidence: this.evidence,

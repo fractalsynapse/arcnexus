@@ -26,6 +26,7 @@ verifier:
 architect:
   component: architecture
   activity: updating
+  feedbackActivity: refining
 planner:
   component: planner
   activity: planning

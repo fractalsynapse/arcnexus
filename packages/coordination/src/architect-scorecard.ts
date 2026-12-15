@@ -7,7 +7,7 @@ import { RunMeasurements } from './measurements.js';
 type Actor = { activity: string; component: string };
 type Origin = { origin: { activation: string } };
 type RecordFields = {
-  architectureExecution?: { revision: string; architect?: Actor };
+  architectureExecution?: { revision: string; architect?: Actor; mode?: string };
   architectureOptimization?: unknown;
   architectureDecision?: { id: string; action: string; baseline: string };
   architectureDelivery?: string;
@@ -253,6 +253,8 @@ function project(events: Frame[], execution: string, paths: Map<string, string>)
     execution,
     revision: record?.revision ?? marker?.revision ?? null,
     images: images(events),
+    actor: marker?.architect ?? null,
+    mode: marker?.mode ?? record?.mode ?? null,
     outcome: result?.kind ?? null,
     reviewPending: reviewWait(result),
     attempts: new Set(root.map((e) => e.run)).size,

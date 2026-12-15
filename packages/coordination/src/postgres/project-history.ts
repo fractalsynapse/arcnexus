@@ -10,6 +10,9 @@ import { comparableAssessmentSelection, measuredAssessment } from '../assessment
 import { componentSurvey, surveySelection } from '../component-survey.js';
 import { readStoredArtifact, type HistoryDatabase } from './artifacts.js';
 import { readComparableAssessment } from './assessment-comparison.js';
+import { executionEconomics } from '../execution-economics.js';
+import { readImportedTimeline } from './read-timeline.js';
+import { workflowRequestStore } from './workflow-run-lanes.js';
 import { readScorecard } from './architect-scorecard.js';
 import { readComponentSurvey } from './component-survey.js';
 import { executionJournal, projectJournals } from './retired-discovery.js';
@@ -18,21 +21,6 @@ import {
   projectFindingsResult,
   readProjectFindings,
 } from './project-findings.js';
-
-/** Preserve full-text matching and search oversized records without dropping their contents. */
-export const historySearchMigration = {
-  id: 'coordination/history-search',
-  sql: `
-    CREATE FUNCTION arcnexus_coordination.history_matches(document text, query text)
-    RETURNS boolean LANGUAGE plpgsql IMMUTABLE STRICT AS $$
-    BEGIN
-      RETURN to_tsvector('simple', document) @@ websearch_to_tsquery('simple', query);
-    EXCEPTION WHEN program_limit_exceeded THEN
-      RETURN strpos(lower(document), lower(query)) > 0;
-    END;
-    $$;
-  `,
-};
 
 const { search, observation: observationSelection, artifact: artifactSelection } = selections;
 const kind = search.shape.kind;
@@ -67,6 +55,11 @@ const reference = z.strictObject({
   summary: z.string(),
 });
 
+const artifactMatch = reference.extend({
+  digest: z.string(),
+  matchedBy: z.enum(['name', 'content']).optional(),
+});
+
 const observationRecord = reference
   .omit({ summary: true })
   .extend({ observation: z.record(z.string(), z.unknown()) });
@@ -74,7 +67,7 @@ const observationRecord = reference
 const fields = {
   outcome: ['outcome'],
   check: ['check', 'stagingCheck'],
-  handoff: ['projectRequest', 'projectReply', 'escalation'],
+  handoff: ['projectRequest', 'projectReply', 'escalation', 'activation', 'plan'],
   proposal: [
     'architectureProposal',
     'architectureDecision',
@@ -100,14 +93,37 @@ const receipts = `
   ORDER BY ordinal DESC
 `;
 
-const observations = `
+// Resolve both ends before applying the caller's lower cursor or text filter.
+const participatingHandoff = `
+    AND (key <> 'plan' OR EXISTS (
+      SELECT 1 FROM matched m
+      WHERE m.journal=ranked.journal AND m.execution=ranked.execution
+        AND ((m.key='projectRequest' AND m.value->>'kind'='supplier')
+          OR (m.key='activation' AND m.value#>>'{outcome,kind}'='supplier'))
+    ))
+    AND (key <> 'activation' OR EXISTS (
+      SELECT 1 FROM matched m
+      WHERE m.journal=ranked.journal AND m.execution=ranked.execution
+        AND m.key='activation' AND m.value#>>'{outcome,kind}'='supplier' AND m.id<=ranked.id
+        AND (
+          (m.value#>>'{outcome,milestone}'=ranked.value->>'milestone'
+            AND m.value#>>'{outcome,owner}'=ranked.value->>'owner')
+          OR (m.value->>'milestone'=ranked.value->>'milestone'
+            AND m.value->>'owner'=ranked.value->>'owner' AND m.value->>'step'=ranked.value->>'step')
+        )
+    ))`;
+
+const historyRecords = `
   WITH matched AS (
     SELECT r.project AS journal, r.task_id AS execution, e.id, e.recorded_at AS timestamp,
-      field.key, field.value, stored.reference, stored.text_content, stored.contents
+      field.key, field.value, stored.text_content, stored.contents, stored.digest,
+      regexp_replace(stored.reference, '^.*/', '') AS filename
     FROM arcnexus_coordination.runs r
     JOIN arcnexus_coordination.events e ON e.project=r.project AND e.run=r.id
     CROSS JOIN LATERAL (
-      SELECT k AS key, e.content::jsonb->k AS value
+      SELECT k AS key, CASE WHEN k='check' AND e.content::jsonb ? 'scope'
+        THEN (e.content::jsonb->k) || jsonb_build_object('scope',e.content::jsonb->'scope')
+        ELSE e.content::jsonb->k END AS value
       FROM jsonb_array_elements_text($6::jsonb) AS k WHERE e.content::jsonb ? k LIMIT 1
     ) field
     LEFT JOIN arcnexus_coordination.artifacts stored ON field.key='artifact'
@@ -117,21 +133,36 @@ const observations = `
       AND ($4::bigint IS NULL OR e.id<=$4)
       AND (field.key<>'artifact' OR stored.reference IS NOT NULL)
   ), ranked AS (
-    SELECT matched.*, row_number() OVER (
+    SELECT matched.*, strpos(lower(filename), lower($5)) > 0 AS named, row_number() OVER (
       PARTITION BY execution ORDER BY (journal=$1) DESC, id DESC
     ) AS newest
     FROM matched
   )
+`;
+
+const observations = ({ kind, query }: z.output<typeof search>) => `
+  ${historyRecords}
   SELECT execution, id::text AS sequence, timestamp,
-    COALESCE(value->>'kind', value->>'id', value->>'component', value->>'reason',
+    ${kind === 'artifact' ? 'digest,' : ''}
+    ${kind === 'artifact' && query ? `CASE WHEN named THEN 'name' ELSE 'content' END AS "matchedBy",` : ''}
+    COALESCE(
+      CASE WHEN key='activation' THEN concat_ws(' ',value->>'owner',value->>'milestone',
+        value->>'step',value#>>'{outcome,kind}',value#>>'{outcome,owner}',value#>>'{outcome,milestone}')
+      WHEN key='plan' THEN concat_ws(' ', 'plan', (
+        SELECT string_agg(concat_ws('/', item->>'owner', item->>'id'), ' ' ORDER BY ordinal)
+        FROM jsonb_array_elements(value->'milestones') WITH ORDINALITY AS ms(item, ordinal)
+      ))
+      WHEN key='check' THEN concat_ws(' ',value#>>'{scope,owner}',value#>>'{scope,activity}',
+        value->>'id',value->>'status') END,
+      value->>'kind', value->>'id', value->>'component', value->>'reason',
              value#>>'{proposal,purpose}',
-             CASE WHEN key='artifact' THEN regexp_replace(value#>>'{}', '^.*/', '') END, key) AS summary
+             filename, key) AS summary
   FROM ranked
   WHERE ($3::bigint IS NULL OR id>$3)
     AND (key<>'outcome' OR newest=1)
+    ${kind === 'handoff' ? participatingHandoff : ''}
     AND ($5::text IS NULL OR CASE WHEN key='artifact' THEN
-      strpos(lower(regexp_replace(reference, '^.*/', '')), lower($5)) > 0
-      OR CASE WHEN text_content THEN strpos(lower(convert_from(contents,'UTF8')), lower($5)) > 0 ELSE false END
+      named OR CASE WHEN text_content THEN strpos(lower(convert_from(contents,'UTF8')), lower($5)) > 0 ELSE false END
     ELSE arcnexus_coordination.history_matches(value::text, $5) END)
   ORDER BY id DESC
 `;
@@ -154,7 +185,7 @@ export function historyOperations(database: HistoryDatabase, resolve: Resolve) {
     catalog,
     search: dataOperation(
       search,
-      z.strictObject({ entries: z.array(z.union([receipt, reference])) }),
+      z.strictObject({ entries: z.array(z.union([receipt, artifactMatch, reference])) }),
       async (scope, input) => searchHistory(database, await resolve(scope), input),
     ),
     findings: dataOperation(findingsSelection, projectFindingsResult, async (scope, input) =>
@@ -163,11 +194,8 @@ export function historyOperations(database: HistoryDatabase, resolve: Resolve) {
     survey: dataOperation(surveySelection, componentSurvey, async (scope, input) =>
       readComponentSurvey(database, await resolve(scope), input),
     ),
-    scorecard: dataOperation(
-      selections.scorecard,
-      z.object({ version: z.literal(1), execution: z.string() }).passthrough(),
-      async (scope, { execution }) => readScorecard(database, await resolve(scope), execution),
-    ),
+    economics: economicsOperation(database, resolve),
+    scorecard: scorecardOperation(database, resolve),
     'comparable-assessment': dataOperation(
       comparableAssessmentSelection,
       measuredAssessment.nullable(),
@@ -218,7 +246,7 @@ async function searchHistory(
   const result =
     input.kind === 'receipt'
       ? await database.query<z.output<typeof receipt>>(receipts, values)
-      : await database.query<z.output<typeof reference>>(observations, [
+      : await database.query<z.output<typeof reference>>(observations(input), [
           ...values,
           JSON.stringify(fields[input.kind]),
         ]);
@@ -240,4 +268,34 @@ async function readObservation(
   );
   if (!rows[0]) throw new Error('Project observation is unavailable');
   return rows[0];
+}
+
+function economicsOperation(database: HistoryDatabase, resolve: Resolve) {
+  return dataOperation(
+    selections.economics,
+    z.object({ execution: z.string() }).passthrough(),
+    async (scope, { execution }) => {
+      const project = await resolve(scope);
+      if (!project) throw new Error('Project unavailable');
+      const { events } = await readImportedTimeline(database, project, execution);
+      if (!events.some((frame) => frame.taskID === execution))
+        throw new Error('Execution unavailable');
+      const { rows } = await database.query<{ reason: string }>(
+        `SELECT outcome->>'operatorReason' AS reason FROM ${workflowRequestStore} WHERE project=$1 AND execution=$2 AND cancellation AND outcome ? 'operatorReason' ORDER BY ordinal DESC`,
+        [project, execution],
+      );
+      return {
+        ...executionEconomics(events, execution),
+        operatorReasons: rows.map((row) => row.reason),
+      };
+    },
+  );
+}
+
+function scorecardOperation(database: HistoryDatabase, resolve: Resolve) {
+  return dataOperation(
+    selections.scorecard,
+    z.object({ version: z.literal(1), execution: z.string() }).passthrough(),
+    async (scope, { execution }) => readScorecard(database, await resolve(scope), execution),
+  );
 }

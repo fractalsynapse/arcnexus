@@ -1,6 +1,123 @@
-import { workflowReceiptChannel } from './workflow-receipts-schema.js';
+const workflowReceiptChannel = 'arcnexus_workflow_receipts';
 
-/** Admit independent hosted goals and retain project-wide exclusivity for guide workflows. */
+export const workflowRequestsMigration = {
+  id: 'coordination/workflow-requests',
+  sql: `
+    CREATE TABLE arcnexus_coordination.workflow_requests (
+      id uuid PRIMARY KEY,
+      project text NOT NULL REFERENCES arcnexus_coordination.hosted_projects(project),
+      principal text NOT NULL,
+      request jsonb NOT NULL,
+      revision text NOT NULL,
+      state text NOT NULL CHECK (state IN ('queued','running','waiting','finished')),
+      worker text,
+      execution text,
+      gate jsonb,
+      reply text,
+      outcome jsonb,
+      cancellation boolean NOT NULL DEFAULT false
+    );
+    CREATE UNIQUE INDEX workflow_request_active ON arcnexus_coordination.workflow_requests (project)
+      WHERE state <> 'finished';
+    CREATE FUNCTION arcnexus_coordination.notify_workflow_request() RETURNS trigger
+    LANGUAGE plpgsql SET search_path = pg_catalog AS $$
+    BEGIN
+      IF NEW.state = 'queued' OR NEW.cancellation THEN
+        PERFORM pg_notify('arcnexus_workflow_requests', encode(sha256(convert_to(NEW.project, 'UTF8')), 'hex'));
+      END IF;
+      RETURN NULL;
+    END
+    $$;
+    CREATE TRIGGER notify_workflow_request AFTER INSERT OR UPDATE
+      ON arcnexus_coordination.workflow_requests
+      FOR EACH ROW EXECUTE FUNCTION arcnexus_coordination.notify_workflow_request();
+  `,
+};
+
+export const workflowDocumentationMigration = {
+  id: 'coordination/workflow-documentation-directories',
+  sql: `ALTER TABLE arcnexus_coordination.workflow_requests ADD COLUMN documentation_directories jsonb;`,
+};
+
+export const workflowReceiptsMigration = {
+  id: 'coordination/workflow-receipts',
+  sql: `
+    ALTER TABLE arcnexus_coordination.workflow_requests
+      ADD COLUMN ordinal bigint GENERATED ALWAYS AS IDENTITY;
+    CREATE INDEX workflow_request_current
+      ON arcnexus_coordination.workflow_requests (project,principal,ordinal DESC);
+    CREATE FUNCTION arcnexus_coordination.notify_workflow_receipt() RETURNS trigger
+    LANGUAGE plpgsql SET search_path = pg_catalog AS $$
+    BEGIN
+      PERFORM pg_notify('${workflowReceiptChannel}', encode(sha256(convert_to(NEW.project, 'UTF8')), 'hex'));
+      RETURN NULL;
+    END
+    $$;
+    CREATE TRIGGER notify_workflow_receipt AFTER INSERT OR UPDATE
+      ON arcnexus_coordination.workflow_requests
+      FOR EACH ROW EXECUTE FUNCTION arcnexus_coordination.notify_workflow_receipt();
+  `,
+};
+
+export const workflowRuntimeMigration = {
+  id: 'coordination/workflow-runtime',
+  sql: 'ALTER TABLE arcnexus_coordination.workflow_requests ADD COLUMN runtime jsonb',
+};
+
+export const documentationDiscoveryMigration = {
+  id: 'coordination/documentation-discovery',
+  sql: `
+    ALTER TABLE arcnexus_coordination.workflow_requests
+      ADD COLUMN documentation_only boolean NOT NULL DEFAULT false,
+      ADD COLUMN hosted_project text GENERATED ALWAYS AS (
+        CASE WHEN NOT documentation_only THEN project ELSE NULL END
+      ) STORED REFERENCES arcnexus_coordination.hosted_projects(project),
+      DROP CONSTRAINT workflow_requests_project_fkey,
+      ADD CONSTRAINT documentation_request CHECK (
+        NOT documentation_only OR COALESCE(
+          request->>'command' = 'task_plan' AND request->>'mode' = 'recommend-objectives'
+            AND NOT request ?| ARRAY['objective', 'draft'], false
+        )
+      );
+    ALTER TABLE arcnexus_coordination.runs
+      ADD COLUMN documentation_only boolean NOT NULL
+        DEFAULT COALESCE(current_setting('arcnexus.documentation_only', true), 'off') = 'on';
+  `,
+};
+
+export const retireDocumentationDiscoveryMigration = {
+  id: 'coordination/retire-documentation-discovery',
+  sql: `
+    UPDATE arcnexus_coordination.workflow_requests
+    SET state='finished', cancellation=true,
+        outcome='{"kind":"cancelled","reason":"Draft-only Plan was retired.","evidence":[]}'::jsonb
+    WHERE documentation_only AND state <> 'finished';
+    UPDATE arcnexus_coordination.runs SET active=0
+    WHERE documentation_only AND active=1;
+  `,
+};
+
+export const workflowContinuationMigration = {
+  id: 'coordination/workflow-continuation',
+  sql: `
+    ALTER TABLE arcnexus_coordination.workflow_requests ADD COLUMN continuation jsonb;
+    CREATE UNIQUE INDEX workflow_one_retry_per_receipt ON arcnexus_coordination.workflow_requests ((continuation->>'source'))
+      WHERE continuation IS NOT NULL;
+  `,
+};
+
+export const workflowAnswersMigration = {
+  id: 'coordination/workflow-answers',
+  sql: `
+    ALTER TABLE arcnexus_coordination.workflow_requests
+      ADD COLUMN answers jsonb NOT NULL DEFAULT '{}'::jsonb;
+    UPDATE arcnexus_coordination.workflow_requests
+       SET answers=jsonb_build_object(gate->>'id',reply)
+       WHERE NOT documentation_only AND gate->'review'->>'kind'='architecture'
+         AND gate->>'id' IS NOT NULL AND reply IS NOT NULL;
+  `,
+};
+
 export const hostedParallelMigration = {
   id: 'coordination/hosted-independent-tasks',
   sql: `
@@ -125,14 +242,3 @@ export const hostedParallelMigration = {
     END $$;
   `,
 };
-
-export {
-  nativeMergeReceiptMigration,
-  retainedGitMergeObservation,
-  retainGitMergeAcknowledgment,
-  claimGitStagingDispatch,
-  stagingPublisherMigration,
-} from './staging-publisher.js';
-export { exclusiveStagingMigration, goalStagingMigration } from './exclusive-staging-schema.js';
-
-export { allowsGitWorkCheckpoint } from './work-checkpoint.js';

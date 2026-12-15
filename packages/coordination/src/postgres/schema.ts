@@ -1,33 +1,3 @@
-/** This schema lives with Coordination and preserves its existing journal identities. */
-export const coordinationMigration = {
-  id: 'coordination/initial',
-  sql: `
-    CREATE SCHEMA arcnexus_coordination;
-    CREATE TABLE arcnexus_coordination.runs (
-      project text NOT NULL, id bigint NOT NULL, goal_id text NOT NULL,
-      task_id text, goal text NOT NULL, active integer NOT NULL CHECK (active IN (0, 1)),
-      lease text, parent_id bigint,
-      PRIMARY KEY (project, id),
-      FOREIGN KEY (project, parent_id) REFERENCES arcnexus_coordination.runs (project, id)
-        DEFERRABLE INITIALLY DEFERRED
-    );
-    CREATE TABLE arcnexus_coordination.rounds (
-      project text NOT NULL, id bigint NOT NULL, inventory text NOT NULL,
-      finished integer NOT NULL, namespace text NOT NULL,
-      PRIMARY KEY (project, id)
-    );
-    CREATE TABLE arcnexus_coordination.events (
-      project text NOT NULL, id bigint NOT NULL, run bigint NOT NULL,
-      content text NOT NULL, recorded_at text,
-      PRIMARY KEY (project, id),
-      FOREIGN KEY (project, run) REFERENCES arcnexus_coordination.runs (project, id)
-    );
-    CREATE TABLE arcnexus_coordination.sqlite_imports (
-      project text PRIMARY KEY, digest text NOT NULL
-    );
-  `,
-};
-
 export const journalSchema = {
   runs: {
     projection:

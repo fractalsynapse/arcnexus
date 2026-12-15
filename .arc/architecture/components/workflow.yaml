@@ -9,9 +9,9 @@ purpose: |
   useful engineering work, independent assessment and observed staging delivery.
   It also composes goal planning, architecture assessment and standing-goal execution
   into continuous refinement. Its consumers submit structured input and receive
-  typed observations and outcomes through the Commands SDK. The CLI is a transport
-  adapter for that service, and future gateways should use the same lifecycle
-  instead of building their own agent loop.
+  typed observations and outcomes. The CLI uses the Commands SDK, and HTTP and
+  operator MCP use the platform gateway. Workflow owns lifecycle decisions
+  shared by these entry points.
 
   The component exists to make the seams between Agents reliable. Direction chooses
   the plan, component stewards perform their explicitly selected activities, Execution
@@ -281,10 +281,13 @@ purpose: |
   Delivery owns uncertain publication. If a push, PR request, CI observation or
   merge response is interrupted, the responsible path observes the existing effect
   before retrying. Workflow retains the issue, branch, candidate and PR relationship;
-  it does not create a new goal to avoid ambiguity. A publication-discovered
-  engineering defect returns to the accountable steward, then affected verification
-  is refreshed before publication continues. Delivery never edits its accepted
-  candidate as a shortcut.
+  it does not create a new goal to avoid ambiguity. Before landing, an
+  attributable engineering defect returns to accountable repair with affected
+  verification refreshed. After a confirmed landing, a pending or unavailable
+  required check retains the delivery position. A confirmed failed staging check
+  returns through Direction on the originating task with the exact landing,
+  policy, check and evidence. Resume through Delivery's scoped corrective path,
+  preserving the original landing and failure observations.
 
   Terminal outcomes have domain meaning. A verified single-goal staging merge is
   different from a justified no-change planning assessment, a satisfied standing

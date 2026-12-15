@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { git } from '../../src/git.js';
-import { verifyLandedChecks } from '../../src/index.js';
+import { verifyLandedChecks, orderedChecks } from '../../src/index.js';
 import type { LandedCheckPolicy } from '../../../architecture/src/index.js';
 import { CheckCacheFixture, fixtureOperation } from '../fixtures/check-cache.js';
 
@@ -68,3 +68,32 @@ for (const policy of ['staging', 'production'] as const)
       );
     },
   );
+
+test('independent provider verification starts alongside confined verification but preserves evidence order', async (t) => {
+  const { task } = new CheckCacheFixture(t);
+  const local = 'fixture-check';
+  const stack = {
+    ...fixtureOperation,
+    id: 'service',
+    parallelWith: local,
+    testStack: { action: 'exec' as const, serviceParameter: 'service' },
+  };
+  const capture = { ...task.capture, operations: { ...task.capture.operations, service: stack } };
+  const requests = [local, 'service', local].map((id) => ({ id }));
+  const order: string[] = [];
+  const evidence = await orderedChecks(capture, requests, async ({ id }) => {
+    order.push(id);
+    await Promise.resolve();
+    order.push('done ' + id);
+    return id;
+  });
+  assert.deepEqual(order, [
+    local,
+    'service',
+    'done ' + local,
+    'done service',
+    local,
+    'done ' + local,
+  ]);
+  assert.deepEqual(evidence, [local, 'service', local]);
+});

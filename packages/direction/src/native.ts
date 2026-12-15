@@ -41,6 +41,7 @@ const milestoneIdentity = {
 
 const plannedAssignment = {
   ...milestoneIdentity,
+  contribution: 'optional declared contribution name, omitted for the default sequence',
   intent: 'observable work for this accountable owner',
   dependsOn: ['earlier milestone id, or use an empty array'],
 };

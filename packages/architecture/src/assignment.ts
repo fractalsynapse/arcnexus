@@ -18,7 +18,7 @@ export function architectAssignment(
   previousResponse?: unknown,
 ) {
   const root = task.capture.project.knowledgeRoot ?? '.arc';
-  const required = requiresOptimization(task.capture);
+  const required = requiresOptimization(task, feedback);
   const schema = required ? requiredImprovementAssessment : improvementAssessment;
   return {
     milestone: 'Architecture assessment',

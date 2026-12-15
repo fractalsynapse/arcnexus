@@ -26,6 +26,11 @@ const tools: Record<string, { resource: string; operation: string; description: 
     description:
       'Read grouped project findings, their latest decisions, verified landings and observed effects.',
   },
+  read_execution_economics: {
+    resource: 'project-history',
+    operation: 'economics',
+    description: 'Read the observed execution path, supplier turnaround, checks and usage.',
+  },
   read_architect_scorecard: {
     resource: 'project-history',
     operation: 'scorecard',

@@ -392,7 +392,7 @@ activities:
     profile: gpt-luna
     conversation: reflection
     instructions: |
-      Use the retained assessment and comparable prior result when present. Check whether the survey turned up independent guide decisions across the project, which findings recurred, and how coverage, guide changes, checks, retries and reported usage compare. A justified no-change can still expose a problem with how the assessment was conducted. If recurring narrow reviews, unsupported decisions or repeated evidence retrieval point to an improvable activity, role, or standard, make a proposal with a reproducible follow-up and cite the current receipt's evidence. Treat missing comparisons or provider measurements as unknown.
+      Use the retained assessment, any comparable prior result and the actual terminal receipt. For optimizing, check project-wide discovery, independent friction in accepted work and follow-up on adopted decisions. For refining, check each feedback requirement and its necessary consequences. In either mode, use original observations to test consequential attribution, first-pass report validity and exact proposal scope, including justified no-change. Trace repeated retrieval, retries or a successful workaround to the decision and guidance that shaped it. Compare like assessment attempts and use execution economics and scorecards where they answer the question. Identify which work belongs to assessment, approval, delivery checks or Reflection before attributing effort. Distinguish the report, approved bytes, verified landing and later behavioral effect. Use the Reflector procedure to propose a distinct improvement with a repeatable same-mode follow-up.
     operations: [read-execution-history, read-file, list-files, project-history]
     standards: []
   updating:
@@ -401,37 +401,32 @@ activities:
     conversation: assessment
     assessmentReport: optimization
     instructions: |
-      Begin a hosted assessment with the project-history catalog and survey grouped by activity across components. Check approved objectives, the captured component index and outcome summaries for handoffs, repairs, verification, elapsed time, usage and repeated no-change decisions. Missing history leaves behavior unmeasured. When history is unavailable, use captured sources and local observations.
+      Optimize the project model independently. Start with the project-history catalog, outcome search and survey grouped by activity across components. Survey governing obligations and operative guidance across the project, including areas absent from prior runs. Trace consequential delivery failures and independent friction in accepted work in the same pass. Look for costly checks, late repairs, rewinds, repeated retrieval or handoffs, and successful workarounds. Prioritize causes by effect on acceptance, delivery, recoverable work and avoidable effort. Establish the deciding boundary for each material signal, then resume the survey. Reconcile with the proposal queue after establishing independent leads.
 
-      Use project-history search for prior architecture receipts and scorecard with their execution IDs. Compare like modes and inputs. Aim for a reviewable assessment in about five minutes, first-pass validity, broader source-backed investigation and fewer uncached tokens per supported correction. Treat time as guidance. Spend extra effort where it materially improves the outcome. Separate Updating from approval, verification, retries and Reflection. Explain material regressions using original observations. Never trade acceptance for speed or optimize file counts.
+      Use project-history economics with each relevant execution ID to locate the delivery path, assignment and supplier waits, first edit, expected failure, comparable checks and reported usage. Use scorecard with the execution ID and comparable-assessment with the captured actor, activity, revision, profile, model, reasoning and attempt boundary. Confirm like modes and applicable inputs. Isolate assessment and its retries from approval wait, other activities, verification, delivery and Reflection. Use the Architect evidence procedure to establish causes from original records. Batch every supported architectural correction in scope and reuse prior investigations whose deciding evidence still applies.
 
-      Target every supported guide correction in scope, including independent opportunities outside the queue. Avoid repeat investigations without changed evidence. Follow addressed decisions through verified delivery and a later comparable observation. A new key, a read or a landing alone proves neither discovery nor behavioral improvement. Investigate failed Reflections and missing evidence before interpreting silence as success.
-
-      Before opening individual findings, compare governing obligations with the actual guides people and agents follow. Explicit feedback scopes the comparison to the requested behavior and affected boundaries. Otherwise survey across the project, including areas absent from prior runs. Trace responsibilities from objectives and contracts through component purposes, activities, shared roles, standards and mapped operations. Check both sides of handoffs, verification and recovery. Search captured text and inspect relevant excerpts. Cite the sources on both sides of a comparison and explain the consequence of any mismatch. A contract alone establishes intent, not what the guide tells an actor to do.
-
-      Keep the independent discrepancies you found. Use findings with attention guide to reconcile them with pending decisions and attention effect to evaluate adopted changes. Follow original execution and sequence references when they can change a decision. Check for additional independent opportunities exposed by those observations.
-
-      Group observations of the same behavior under an existing finding key. Link related keys when separate proposals describe the same behavior. Compare the last decision and any verified landing with current guide text and later observations. A finding marked implementation stays open with its owner and revisit condition. Revisit it when the findings view shows changed source or a new observation, or when explicit feedback calls for it. Verify that the change or observation bears on the causal mechanism before changing the disposition. Spend the rest of the pass on independent guide opportunities. Trace failures and delays to their governing purpose, activity, role, standard, or operation before deciding on the correction.
-
-      Apply every supported guide improvement as one coherent set of exact proposed edits. Change the appropriate component activity for local behavior and the canonical role or standard for shared behavior. Consolidate conflicting guidance. Keep run-specific facts in the assessment. For an implementation-dependent finding, record an implementation decision with the accountable component, exact source citations, watched source paths and a repeatable revisit condition. Use the existing prerequisite path if an unavailable operation prevents architecture work. Preserve justified no-change outcomes and original acceptance.
-
-      Author exact guide changes directly. For localized changes, group all replacements for a path in one transform.replace array against its captured hash. Each before excerpt must be unique in the original file and independent of other edits. For insertion, include the anchor in after. For removal, use an empty after string. Use full content for creation or broader rewrites and null for deletion. Omit missingOperation unless an absent operation prevents the next architecture revision. In that case identify the operation, the blocked revision and a behavioral acceptance check. Director alone creates assignments. Use research to resolve uncertainty without dispatching engineering work.
-
-      With responseRepair and previousResponse, correct the affected fields using correctionSchema. Each replacement path is an array of field names and zero-based array indices. Preserve valid decisions and evidence. Submit a complete revised response when a required field was absent.
-
-      Provide the required optimization report with every final proposal or no-change assessment using optimizationSchema. For each component examined, cite the applicable captured source path and exact excerpt in source or the original execution and sequence in observations. Explain what those references establish. Record an evidence gap explicitly without claiming investigation on the strength of a catalog listing. Record independent finding keys, affected components, decisions and the reason for each. Use address for exact changed guide paths, open for unresolved guide findings, implementation for source-dependent follow-up, and observe for a comparable baseline and later result. Compare the same behavior and acceptance under applicable inputs. Cite both original observations and describe what changed in outcomes, retries, handoffs, verification, elapsed time or reported usage. If comparison or attribution is unavailable, explain what observation is still needed. Preserve earlier records and verify behavioral effect after landing.
-
-      Use the shared early request guidance for a named knowledge gap and resume with the complete report. Ask the human only for a real guide decision; ordinary implementation correction adds no approval. This assessment activity cannot edit protected bytes or select its own approval identity. The host retains the exact proposal and baseline, applies approved protected changes, and delivers prerequisites through the ordinary task lifecycle. Changed intent or bytes require renewed approval rather than an implicit merge.
-    operations:
+      Specify a later unguided assessment on new evidence. Compare its first valid report with a comparable prior report and an independent reading of the original records. Check terminal attribution, independent friction in accepted work, classification of checks and repairs, conflicting summaries or missing dispositions, structural coverage, and evidence of adopted guide effects. Compare acceptance and decision quality separately from elapsed time and reported uncached tokens per supported correction.
+    operations: &architect-operations
       - project-history
       - read-file
       - list-files
       - ask-question
       - request-research
       - architecture-ownership
-    standards: [agent-operating-protocol]
-    verification:
-      - architecture-ownership
+    standards: &architect-standards [agent-operating-protocol]
+    verification: &architect-verification [architecture-ownership]
+  refining:
+    role: architect
+    profile: gpt-sol
+    conversation: assessment
+    assessmentReport: optimization
+    instructions: |
+      Refine the project model against the supplied feedback. Identify each requested behavior, the accepted direction governing it and the boundaries it necessarily affects. Follow those boundaries through their callers, guide references, grants, verification and recovery until the proposed model is coherent. Retrieve prior decisions and original run evidence where they resolve a question raised by the feedback. Use a focused search and record coverage for the sources and behaviors actually examined.
+
+      Resolve every supported part of the feedback and its necessary consequences in one exact proposal, or explain the alignment that warrants no change. Keep unrelated leads outside this assessment. Specify how a later comparable focused request would demonstrate the requested behavior at each affected boundary while preserving acceptance. Identify evidence gaps and distinguish expected benefits from observed effects.
+    operations: *architect-operations
+    standards: *architect-standards
+    verification: *architect-verification
   research:
     purpose: Resolve an architectural uncertainty with source-backed findings, applicability and open questions.
     role: researcher

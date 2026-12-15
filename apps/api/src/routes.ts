@@ -36,14 +36,14 @@ const executionReads = [
 
 export const routes: readonly Route[] = [
   { path: '/history', resource: 'project-history', operation: 'catalog', query: [] },
-  ...(['findings', 'survey', 'scorecard', 'comparable-assessment', 'search'] as const).map(
-    (operation) => ({
-      path: '/history/' + operation,
-      resource: 'project-history',
-      operation,
-      query: Object.keys(historySelections[operation].shape),
-    }),
-  ),
+  ...(
+    ['findings', 'survey', 'economics', 'scorecard', 'comparable-assessment', 'search'] as const
+  ).map((operation) => ({
+    path: '/history/' + operation,
+    resource: 'project-history',
+    operation,
+    query: Object.keys(historySelections[operation].shape),
+  })),
   ...(['observation', 'artifact'] as const).map((operation) => ({
     path: '/history/' + operation + 's/{sequence}',
     resource: 'project-history',

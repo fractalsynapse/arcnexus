@@ -4,6 +4,36 @@
 
 ### Workflow reliability
 
+- Centralize all 26 PostgreSQL migrations under Database ownership and preserve their exact ledger identities. Separate unguided Architect optimization from feedback-driven revisions and strengthen evidence-based Reflection (#842).
+
+- Expose the verified predecessor setup and original ledger on a caller-owned disposable PostgreSQL connection (#842).
+
+- Allow declared independent Compose checks to overlap confined checks and opt in to unchanged same-owner build evidence across activities (#842).
+
+- Support named complete contribution sequences with captured activity and assignment validation (#842).
+
+- Expose observed execution timing, supplier waits, check repetition and operator stop rationale through project history (#842).
+
+- Keep the selected Architect activity through revisions and approvals, and distinguish feedback assessments in execution history (#842).
+
+- Distinguish the verified landing from its parent in Reflection inputs and records (#842).
+
+- Return unknown supplier IDs to the caller with the planned links before scheduling another contribution for the same owner (#842).
+
+- Show the original and revised Director plans in project history searches for supplier handoffs (#842).
+
+- Include current supplier milestone and criterion IDs in steward assignments so existing work can be linked directly (#842).
+
+- Close managed tool connections after each response so a shared conversation can change activities without writing to a closed listener (#842).
+
+- Separate expected negative checks from verification failures and surface the recorded reason and return activity for a steward repair in project surveys (#842).
+
+- Preserve whitespace-only context lines in multiline evidence sent to new activity conversations (#842).
+
+- Show Architect Reflection the approved guide diff and merged commit. Keep superseded draft edits in history without treating them as active findings (#842).
+
+- Trace supplier activity outcomes across retries, find checks by owner and distinguish stored evidence matches by name or content (#842).
+
 - Preserve the requesting steward’s shared conversation when Direction adds a supplier after the request (#846).
 
 - Send changed context on shared activity turns while preserving the full request on fresh threads (#842).

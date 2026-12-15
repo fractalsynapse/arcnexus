@@ -17,11 +17,13 @@ purpose: |
   Web supplies transport and binding lifecycle without admitting a native task,
   launching a model or creating another workflow store in the browser shell.
 
-  Project selection, captured revision and execution identity must remain attached
-  to the data each workspace displays. Switching projects closes obsolete
-  subscriptions and prevents late responses from replacing current state.
-  Enabled displays own their request lifecycle; rearranging presentation must
-  preserve useful shared requests and cursors without fetching disabled content.
+  Scope display requests and subscriptions to the selected project, execution,
+  revision and authorization context. Share equivalent requests within that
+  context. When it changes, release obsolete subscriptions and discard late
+  responses from the previous context. Moving or resizing a display preserves
+  its applicable request and cursor. Disabling it releases its interest and
+  closes resources when no consumer remains. Keep loading, empty and failure
+  states local to the display so unrelated displays remain usable.
 
   ## Make command and review states usable
 
