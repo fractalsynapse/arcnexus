@@ -353,6 +353,33 @@ for (const boundary of ['acknowledgment', 'activation'] as const) {
   });
 }
 
+test('a steward can link the current supplier before its first handoff', async (t) => {
+  const { task } = new SupplierLinkScenario(t);
+  const requester = plan.milestones[1]!;
+  const supplier = { ...plan.milestones[2]!, id: 'other-migration', intent: 'Upgrade' };
+  task.record({ plan: { ...plan, milestones: [requester, supplier] } });
+  t.mock.method(task, 'activate', async (_agent: Agent, _selection: unknown, data: TaskContext) => {
+    const { supplierLinks } = data.assignment as {
+      supplierLinks: { milestone: string; owner: string; criteria: string[] }[];
+    };
+    assert.deepEqual(supplierLinks, [
+      { milestone: 'other-migration', owner: 'other', criteria: ['supplier'] },
+    ]);
+    const link = supplierLinks[0]!;
+    return { ...request, milestone: link.milestone, criterion: link.criteria[0] };
+  });
+  const result = await steward(
+    new Agent(new Architecture()),
+    task,
+    requester,
+    'implementation',
+    new AbortController().signal,
+  );
+  assert.equal(result.kind, 'supplier');
+  assert.equal(result.milestone, 'other-migration');
+  assert.equal(result.criterion, 'supplier');
+});
+
 /** Replay the request, Director revision and reply in journal order. */
 function suppliedTask(t: TestContext, preassigned: boolean) {
   const requester = plan.milestones[1]!;

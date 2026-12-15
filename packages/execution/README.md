@@ -96,6 +96,12 @@ milestone and engineering criteria stay unchanged. The host reruns the unresolve
 check even when the next response requests no checks. A distinct failure can
 continue local correction; repeating the same diagnostic without changed inputs
 holds before another identical automatic attempt.
+
+The Host supplies the current plan's other-owner milestone IDs and their
+criterion IDs together in the steward assignment. This lets the caller link an
+existing supplier even when its work record shows only the criterion text.
+The plan remains authoritative for validating the link.
+
 Checked supplier contributions also change the task's check inputs. After that
 contribution, a remaining failure returns to the original caller for local repair;
 the supplier's ownership never grants the caller permission to edit its files.
