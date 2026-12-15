@@ -410,10 +410,7 @@ test('Reflection excludes missing, unrelated and out-of-order landing proof', as
   }
 });
 
-test('Reflection links a rejected response to its retry without importing another contribution', async (t) => {
-  const { parent } = new ArchitectureFixture(t, false);
-  bindReflection(parent);
-  const actor = { component: 'architecture', activity: 'updating' };
+function recordRepair(parent: HostTask, actor: { component: string; activity: string }) {
   const note = (observation: Record<string, unknown>) => {
     parent.note(observation);
     return { execution: parent.taskID, sequence: parent.journal.timeline().at(-1)!.sequence };
@@ -421,20 +418,83 @@ test('Reflection links a rejected response to its retry without importing anothe
   note({ nativeStarted: { ...actor, milestone: 'other', activation: 'foreign' } });
   note({ architectureResponseRepair: 'unrelated' });
   const attempt = note({ nativeStarted: { ...actor, activation: 'first' } });
+  note({ nativeFinished: { activation: 'first', durationMs: 510 } });
   const diagnostic = 'Invalid catalog entry in fixture';
   const repair = note({
     architectureResponseRepair: diagnostic,
     previousResponse: { summary: 'full rejected content' },
   });
   const retry = note({ nativeStarted: { ...actor, activation: 'second' } });
+  return { attempt, repair, retry, diagnostic };
+}
+
+test('Reflection links repairs and scopes execution costs to the contribution', async (t) => {
+  const { parent } = new ArchitectureFixture(t, false);
+  bindReflection(parent);
+  const actor = { component: 'architecture', activity: 'updating' };
+  const { attempt, diagnostic, repair, retry } = recordRepair(parent, actor);
+  const operations = recordOperations(parent, actor);
   const call = t.mock.method(parent, 'activate', async () => ({
-    summary: 'Reviewed correction',
+    summary: 'Identified repetition',
     proposals: [],
   }));
   await reflect(parent, new Agent(new Architecture()), 'planned', new AbortController().signal);
-  const input = call.mock.calls.at(-1)!.arguments[2]!.assignment as { repairs: unknown };
+  const input = call.mock.calls.at(-1)!.arguments[2]!.assignment as {
+    repairs: unknown;
+    originalGoal: string;
+    executionProfile: unknown[];
+  };
+  assert.doesNotMatch(JSON.stringify(input.executionProfile), /unused payload/);
+  assert.equal(input.originalGoal, parent.goal);
+  assert.equal(input.executionProfile.length, 1);
   assert.deepEqual(input.repairs, [
     { activity: actor.activity, diagnostic, attempt, repair, retry },
   ]);
   assert.doesNotMatch(JSON.stringify(input.repairs), /full rejected content/);
+  verifyOperations(input.executionProfile[0], operations);
 });
+
+function verifyOperations(
+  profile: unknown,
+  { first, last, request, sequence }: ReturnType<typeof recordOperations>,
+) {
+  assert.partialDeepStrictEqual(profile, {
+    activity: 'updating',
+    activations: 2,
+    nativeElapsedMs: 510,
+    completed: { 'read-file': 2 },
+    repeatedReads: [{ path: 'guide.yaml', sequences: [first, last] }],
+    refusals: [
+      {
+        name: 'lookup',
+        request,
+        sequence,
+        reason: 'Unavailable',
+        arguments: { action: 'survey', input: { execution: 'other-run' } },
+      },
+    ],
+  });
+}
+
+function recordOperations(parent: HostTask, actor: { component: string; activity: string }) {
+  const note = (fields: Record<string, unknown>) => {
+    parent.note({ operation: { ...actor, ...fields } });
+    return parent.journal.timeline().at(-1)!.sequence;
+  };
+  const read = { phase: 'completed', name: 'read-file', readPath: 'guide.yaml' };
+  const first = note(read);
+  note({ ...read, component: 'other' });
+  const last = note(read);
+  const source = parent.store(
+    'mcp-observation.json',
+    JSON.stringify({
+      name: 'lookup',
+      call: 'a',
+      phase: 'started',
+      args: { action: 'survey', input: { execution: 'other-run', text: 'unused payload' } },
+    }),
+  );
+  const request = note({ name: 'lookup', call: 'a', phase: 'started', source });
+  const sequence = note({ name: 'lookup', call: 'a', phase: 'refused', refusal: 'Unavailable' });
+  return { first, last, request, sequence };
+}

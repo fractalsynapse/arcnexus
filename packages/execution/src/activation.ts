@@ -90,6 +90,11 @@ function actorInvoker(
       selection.component === original.component && selection.activity === original.activity;
     const current = caller && invoked && refresh ? await refresh(input) : input;
     const context = invocationContext(task, current, invoked ? observed : undefined);
+    const component = task.capture.components[selection.component];
+    if (component?.activityFlow?.reflection === selection.activity) {
+      const role = component.activities[selection.activity]?.role;
+      if (role) context.goal = task.capture.roles[role]?.purpose ?? context.goal;
+    }
     observed = task.evidence.length;
     if (caller) invoked = true;
     const reply = await agent.activate(

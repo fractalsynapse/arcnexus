@@ -1,375 +1,21 @@
 id: architecture
 kind: plugin
 purpose: |
-  # Architecture component purpose
+  Architecture owns the project model and the service that turns it into the
+  instructions, authority and verification of each Agent. It organizes the team
+  to deliver approved objectives, learns from observed execution and removes
+  unnecessary work. A guide is useful when it changes a real decision for the better.
 
-  ## Turn human direction into one coherent operating model
+  The catalog, component boundaries, roles, profiles, activities, standards,
+  operations and interface contracts must resolve coherently from one captured
+  revision. Inspection and activation must agree on the complete request and
+  its provenance. The public Cordis service validates ownership and references,
+  preserves explicit empty values and rejects unsupported bindings.
 
-  Architecture maintains the human-guided model that tells ArcNexus what its Agents
-  are for, how components compose and which operations each activity may use. Its
-  product service resolves that model, validates its relationships and assembles the
-  single complete request used by inspection and activation. Its component steward
-  maintains the catalog, interface records and architectural explanations under the
-  architect's authority. These responsibilities belong together because a declaration,
-  its resolved meaning and the context an actor receives must agree.
-
-  The architecture is an integrated data structure rather than a collection of
-  unrelated prompt fragments. Project identity and bindings, components, roles,
-  profiles, operations, standards, ownership, verification and contract authority
-  refer to each other. An activity with excellent prose but an unavailable operation
-  cannot complete its work. A valid operation attached to the wrong profile can
-  pass a superficial file check and fail at activation. Architecture must expose
-  those relationships early and deterministically, with a diagnostic that identifies
-  the actual source of the inconsistency.
-
-  Agent and Team are the conceptual center of this model. An Agent combines a
-  component's purpose and selected activity with its observations and capabilities.
-  Team exposes the eligible members and canonical ownership decisions. Architecture
-  supplies the approved definitions those services use. It should be possible to
-  inspect one actor, understand its complete operating procedure and follow its
-  relationships to the rest of the team without reconstructing several competing
-  catalogs or reading every activity in the repository.
-
-  The word model has two meanings in this system and must remain clear. The
-  architectural model is the resolved project data described here. A provider model
-  is the language model selected by an execution profile. Architecture resolves the
-  profile and preserves its identity, but the two concepts are not interchangeable.
-  An architectural update can change instructions or operation bindings without
-  changing the provider. Token measurements do not authorize a cheaper profile,
-  and a provider's capacity does not justify adding an arbitrary architectural cap.
-
-  ## Public responsibilities and consumers
-
-  Capture resolves a project from a directory and committed source revision. It
-  verifies the declared canonical repository identity, reads the registry and
-  accepted definitions, validates locked content and returns a stable source for
-  resolution. A caller should be able to name the actual revision and reproduce
-  its definitions. Capture must not silently contact an upstream service, consult
-  an unrelated working tree or interpret a convenient local file as approved
-  authority. Credentials and executable host composition have their own trusted
-  boundaries.
-
-  Request preparation resolves a component and explicit activity, including special
-  Director and Reviewer selectors, then assembles the complete selected context.
-  Agent inspection, Commands and actual activation consume that same builder.
-  The existing request remains one input string with source-attributed sections and
-  separate invocation options. The purpose and activity text form the actor's
-  operating instructions; task values and observations retain their own provenance
-  within that string. No second private provider prompt should replace what a
-  human inspected.
-
-  Validation checks meaningful relationships as well as syntactic shape. Component
-  identity must match its definition, required activity references must resolve,
-  ownership must be complete and unambiguous, locked digests must match and mapped
-  operation categories must be compatible with their profiles. Explicit empty
-  collections remain empty. Host-only activities retain their own executor and no
-  model profile. A missing mapping is a finding to report, rather than a reason
-  to inherit an activity or silently drop an unavailable capability.
-
-  Architecture assessment evaluates accepted objectives and goals, current guides,
-  implementation and relevant prior observations. It returns a justified no-change
-  assessment or a reviewable exact proposal with purpose, consequences and any
-  required implementation. Workflow places that assessment inside the Architect
-  phase, and Commands provides a transport-neutral gateway. The Architecture Agent
-  can investigate and ask optional research questions; it cannot approve itself or
-  write protected source through an ordinary model edit.
-
-  Execution consumes resolved operations, ownership and guidance when activating an
-  actor or validating an approved model transition. Verification consumes the
-  candidate's applicable authority and checks. Foundation supplies shared tooling
-  and low-level utilities, while its specification entry and Architecture validation
-  must agree about declared relationships. Direction and Planner read the same
-  accepted structure for different decisions. Architecture should make those
-  consumers consistent through public services rather than by copying internal
-  parsers into every plugin.
-
-  ## Resolve explicit definitions without inventing authority
-
-  Project-level defaults may supply missing non-activity properties only where the
-  accepted property permits inheritance. Ownership and authority remain explicit.
-  Each component authors its own activity map, and the mapping selects its role,
-  profile, instructions, operations and standards. A missing activity is unavailable.
-  An empty list contributes nothing. These rules keep a human's omission or explicit
-  restriction meaningful instead of allowing a generic default to create capability.
-
-  Permitted objects merge recursively through one rule. Explicit scalars and arrays
-  replace defaults, including false values and empty arrays. Concatenating operation
-  lists or treating an empty list as absent can silently broaden grants. Preserve
-  the provenance of effective values so inspection and diagnostics can explain
-  where a default or override came from. Avoid a new expression language, implicit
-  policy engine or project-specific merge exception when simple declared data can
-  represent the intended configuration.
-
-  Roles provide standing guidance and responsibilities; they own no files or
-  commands. Profiles select provider settings and permitted operation categories.
-  Operations declare actual handler or executable behavior. Standards reference
-  complete authored material selected for the activity. Components define ownership
-  and purpose. Keep each fact at its source and reuse it by reference. An activity's
-  long instructions can explain how to use a capability without redefining its
-  command, schema or permission in conflicting prose.
-
-  Complete definitions remain readable from the captured source. The active request
-  includes the acting component's full purpose and selected activity procedure, with
-  relevant role and standards. Other components appear in a compact index with
-  identity, source reference and any explicitly authored short summary. This avoids
-  duplicating every expanded purpose while preserving discovery. Do not manufacture
-  a summary by cutting off a purpose, omit needed selected text or impose a content
-  ceiling to make assembly easier.
-
-  Source-backed instruction documents can make substantial procedures maintainable
-  when the approved representation supports them. Their selection must be explicit,
-  their content complete and their provenance preserved. They remain architectural
-  guidance, covered by the same proposal and adoption boundary as inline text.
-  There is no reason to add recursive templating, excerpt selectors or another
-  prompt store for ordinary file composition. The architect reviews the complete
-  result, and the runtime continues using one request builder.
-
-  ## Reusable operations and immediate verification
-
-  Operation definitions describe the executable act and its parameters, prerequisites,
-  working directory, network policy, confinement and model-facing schema where
-  applicable. A declaration must correspond to an available implemented handler or
-  command before activation. Approving a name is not installing its behavior.
-  Architecture validation should identify an unavailable binding before an Agent
-  spends an activity trying to invoke it. The resulting refusal must preserve the
-  source and precise field that needs correction.
-
-  Typed parameters let components reuse an operation for different test strategies
-  and other legitimate configuration. Resolve declared defaults, explicit component
-  values and activity binding overrides in order. Keep authoritative host identity
-  values distinct from permitted invocation parameters. A test selector can choose
-  declared tags, level or paths only when the underlying command supports that API.
-  The same resolved values must appear in inspection, execution and evidence identity.
-
-  Interpolate parameter values into executable arguments as data. A scalar remains
-  an argument, while an array expands to argument entries. Literal metacharacters
-  must not become shell syntax. Unknown parameters, invalid types and attempts to
-  rewrite executable identity or expand confinement are findings, not opportunities
-  for permissive coercion. Keeping this resolver canonical prevents a check from
-  meaning one thing in a preview and another when the host executes it.
-
-  Activity verification references its resolved operation bindings rather than
-  copying their configuration. Testing can retain an identified expected-red
-  observation separately from required passing format, lint, types and build.
-  Implementation obtains applicable current passing checks. An owner without a
-  behavioral suite remains valid, and suite absence does not waive the other
-  operations. The host's assembled checks remain independent requirements. Prose
-  and declarations should make those distinctions clear before self-review finds
-  an avoidable deterministic failure.
-
-  Check reuse depends on actual effective inputs and environment. A changed
-  parameter, source, authority or dependency can invalidate the affected observation.
-  Unknown coverage calls for a fresh conservative check rather than a speculative
-  dependency-analysis framework. Architecture supplies the resolved identity and
-  declared applicability; Execution records the actual observation. Foundation
-  provides reusable selection and tool behavior. Avoid turning architecture
-  assessment into a continuous owner-by-owner dependency approval service.
-
-  ## Architectural change is a reviewable guide decision
-
-  The Architecture Agent studies the accepted direction and actual implementation
-  together with prior execution findings. It should identify a concrete useful gap,
-  explain its consequences and propose the smallest coherent correction. A justified
-  no-change result is valuable when existing guides fit. Repeated execution is
-  not a reason to invent architectural edits, and a noisy log is not automatically
-  evidence that another layer or plugin is required. Prefer fixing the responsible
-  existing declaration or simplifying an unnecessary mechanism.
-
-  An exact proposal binds its baseline, intent, consequences and resulting guide
-  bytes. The host materializes checked transformations and derives any required
-  registry changes from the contract changes and includes those exact bytes before
-  asking for approval. Stages and prior history remain consistent. A model-supplied
-  digest or an edited candidate registry cannot make a contract accepted. The human
-  must be able to review the actual change, not a vague promise that the host will
-  fill in important details later.
-
-  Human approval binds the exact proposal and baseline. Absent or unknown approval
-  preserves a pending decision. Decline leaves accepted authority intact. Changed
-  intent or bytes require renewed review, and a moved baseline requires explicit
-  reconciliation rather than silently rebasing protected edits. Preserve the
-  verbatim decision and all earlier failed observations in the existing journal.
-  Implementation repair within accepted intent can continue without creating an
-  additional human gate for routine engineering.
-
-  Ordinary checked editing refuses protected source even when the Architecture
-  steward owns its directory. Ownership and authority are different conditions.
-  The steward can prepare a proposal in its ordinary owned documents, but the
-  trusted host applies exact approved bytes through its narrowly scoped capability.
-  That capability validates the proposal, approval, original digests and intended
-  result together. It is not a model tool or a general privileged file writer.
-  The separation prevents an architecture-editing Agent from approving its own rules.
-
-  Architecture must keep the human's guides separate from generated plans and
-  learning. Planner owns durable objectives and owner-free goals. Direction generates
-  the task sequence. Reviewer derives evidence-linked lessons. Those records can
-  inform an architectural assessment without becoming immediate authority. A useful
-  lesson becomes a durable standard only through the architect's accepted guide
-  change. A goal remains an aspiration and measure, not a storage location for
-  passing check logs or current component assignments.
-
-  ## Missing operations
-
-  The sole engineering prerequisite for an architecture update is a missing
-  operation that blocks the next architecture revision. Architect defines its
-  need and observable result. Director uses the approved checkpoint to plan
-  that work. Ordinary engineering findings remain available to a separate
-  Task Run. Guide-only changes go directly to independent review after the
-  Host applies and verifies the approved bytes.
-
-  Approved protected bytes and their required implementation form one coherent
-  candidate. Availability and acceptance remain different. The host can validate
-  that a handler exists and safely adopt an exactly approved model at an activity
-  boundary, while the combined candidate still needs independent assessment and
-  staging delivery. A passing declaration check cannot stand in for a real native
-  observation, and an accepted design cannot turn simulated output into delivered
-  provider behavior.
-
-  After accepted prerequisite delivery, the following Run phase captures the
-  accepted architecture for its work. It must not continue against an obsolete
-  catalog merely because an earlier phase started with it. At the same time, a
-  task's original acceptance and historical evidence retain their identities.
-  Architecture supplies the resolved new model; Workflow owns phase progression,
-  Execution owns actual session enforcement and Coordination retains the transition.
-  These services share one lifecycle and store.
-
-  ## Evolve safely during a run
-
-  Architecture is actively evolving under human guidance. The host reloads the
-  integrated model at new admission and after an applied approved update at a safe
-  activity boundary. Finish or cancel an in-flight activation before changing what
-  the next one receives. Context, Team, operation parameters, MCP grants and
-  verification must advance together. A partly updated model can be worse than an
-  explicit hold because it makes the actor reason under contradictory capabilities.
-
-  Revalidate pending work and retained checkpoints against the new authority.
-  Preserve original acceptance, complete answers, successful edit receipts and
-  failed observations. Compare actual ownership and affected operation identity,
-  then refresh evidence whose relevant inputs changed. Retain unaffected observations
-  when they still apply. An incompatible transition should produce a precise
-  architectural finding instead of dropping work, widening permissions or silently
-  continuing against an unsupported operation.
-
-  Runtime adoption needs its own trusted validation and actual identity record.
-  Candidate source cannot replace the host composition merely because its catalog
-  declares a new plugin or provider. A validated updated runtime can be adopted at
-  a safe boundary through the approved lifecycle; keeping an old supervisor frozen
-  forever is not the objective. Architecture must describe the trusted composition
-  and its available services without introducing an alternate runtime manager or
-  uncontrolled plugin installation path.
-
-  Restart preserves the transition's causality. The old proposal baseline identifies
-  what was approved, the engineering base defines the contribution, the active model
-  governs the next actor and the candidate identifies what was assessed. Do not
-  collapse those meanings into one mutable revision field. A recovered approved
-  change must recognize its acknowledged protected writes, retain its exact receipt
-  and avoid duplicate publication. Tests should exercise real committed sources
-  and the existing journal rather than constructing unrelated strings that merely
-  look like those identities.
-
-  ## Evidence and characteristic failure modes
-
-  A declaration can be syntactically valid while its activity is unusable. A profile
-  category mismatch, missing standard source, unknown handler or unavailable command
-  must be caught through the same resolved meaning used by activation. Offline
-  validation and inspect should agree. Fix the canonical responsible validation
-  path and keep the diagnostic's component, activity, operation and profile context.
-  Do not broaden the profile or skip the binding just to make validation pass.
-
-  Prompt drift is another boundary failure. A request can include all component
-  activities instead of the selected one, duplicate foreign purposes or lose source
-  labels during serialization. Long content must remain complete, and explicit
-  empty task values must not be replaced by invented placeholders. Verify the
-  rendered and structured inspect forms and actual adapter input for identical
-  inputs. A substring assertion that passes because a serializer wrapped text does
-  not prove full preservation or proper selection.
-
-  Approval drift is especially dangerous. A proposal may have changed after review,
-  a registry may omit prior history or a current candidate may claim a human receipt
-  from another baseline. Test absent, declined, forged, changed and stale decisions
-  through the public proposal/application boundary. Keep negative observations
-  readable. Correctly refusing an invalid approval is a successful boundary check;
-  it is not a reason to weaken the guard to keep a live task moving.
-
-  Instruction quality also belongs to this component's stewardship. A sentence that
-  names an activity without teaching its decisions leaves agents to rediscover
-  operations, fixture shapes and recovery routes. Author detailed component-specific
-  procedures, reuse shared protocols once and inspect the complete resolved prompt.
-  Use observed mistakes as concrete cases, including a test waiting for its own
-  future implementation, a wrong-owner write after a successful edit and an answer
-  lost during nested repair. Length supports useful detail but never proves quality
-  by itself.
-
-  ## Measures and continuous learning
-
-  For example, a component may need the same test operation to select different
-  declared tags in Testing and Implementation. The operation definition supplies
-  the parameter type and default; each explicit binding supplies its permitted
-  override. Inspection should show those different argv values, Execution should
-  run them literally and reuse must distinguish them. A source fixture with an
-  empty override should preserve that empty collection. These observations prove
-  the reusable architectural mechanism without adding separate command implementations
-  or a hardcoded rule for today's component names.
-
-  Consider an approved update that adds a quality operation before its real command
-  exists. Approval establishes human intent but not executable availability. The
-  Architect phase must deliver the required command support and exact guide change
-  through their owners, then validate the combined result. The next activity can
-  use the operation only after the recorded adoption boundary. A refusal that
-  identifies the missing executable is useful feedback; silently substituting a
-  different check would conceal the gap and invalidate the acceptance claim.
-
-  Consider instead a long purpose document changed in an ordinary candidate edit.
-  Its useful prose does not make it approved instruction authority. The active
-  capture and request remain unchanged, the protected source boundary refuses an
-  unauthorized write and a legitimate revision follows the exact proposal route.
-  After approved application, a fresh request must include the complete new text
-  with its source, while the previous activation's retained request still contains
-  the actual older text. This is observable guided evolution, preserving both
-  adaptability and evidence honesty without freezing the whole project.
-
-  Architectural tests should make each of those distinctions visible at the public
-  boundary. A fake capture with a missing field can hide the very behavior being
-  claimed; a realistic committed fixture supplies the actual registry and source
-  relationships. Keep deterministic resolution evidence distinct from real confined
-  operation evidence and live self-development. The final refinement report links
-  them instead of treating any one category as a universal substitute.
-  Every report distinguishes proposed guidance, applied authority and demonstrated
-  behavior, so an approved design is never presented as a working implementation.
-
-  Success means the accepted catalog resolves coherently, invalid relationships fail
-  before activation, inspection matches execution and exact approved updates reach
-  the next legitimate activity without losing work. A person can identify where
-  each purpose, instruction, operation value and acceptance obligation came from.
-  The Architect phase can deliver useful approved guide refinement together with
-  working prerequisites and supply that accepted model to subsequent work.
-
-  Measure the time and profile usage spent reaching those outcomes. Repeated
-  assessments that reconstruct the same obsolete proposal, copy bulky history or
-  send local technical failures back through Direction reveal opportunities for
-  simplification. Preserve complete reports and diagnostics while keeping the
-  assessment focused on relevant findings and readable references. Missing usage
-  and unverified monetary cost remain unknown. Measurement does not authorize
-  budgets, automatic profile changes or content limits.
-
-  The component purposes and activity instructions are executable operating guidance
-  for the team's Agents, and assessing their effectiveness is a standing Architecture
-  responsibility. Compare what the accepted objectives and goals require with what
-  the actual requests told each actor to do and what the run shows it did. Repeated
-  shallow tests, invalid supplier links and wasteful evidence fixtures are reasons
-  to inspect the responsible purpose, activity, shared role and standard together.
-  Distinguish a missing or misleading instruction from an ignored adequate one, an
-  unavailable operation and a missing host invariant. Improve the canonical source
-  with a concrete decision procedure or relevant example and propose enforcement
-  when correctness cannot depend on agent compliance. Preserve complete evidence
-  and assess the next run's behavior before claiming an instruction fixed the problem.
-
-  Later assessments should consume previous round findings and evaluate whether
-  an accepted change improved real behavior. Compare useful delivery, local repair,
-  fixture validity, redundant checks, request sizes and elapsed effort. Record
-  lessons as observations and propose durable guide changes only when warranted.
-  The desired architecture is a simple extensible foundation that helps the team
-  complete its work, with each addition justified by a demonstrated responsibility
-  and each superseded mechanism removed when the direct path replaces it.
+  Architect proposes exact guide changes. Human approval and verified Host
+  adoption govern their use between activities. Preserve the original acceptance,
+  evidence and authority of prior work. Planner sets objectives and goals,
+  Director plans engineering and Reviewer judges the assembled outcome.
 objectives:
   - measure: A clean catalog validates and repeated captures of a revision agree.
 constraints:
@@ -389,10 +35,12 @@ activityFlow:
 activities:
   reflection:
     role: reflector
-    profile: gpt-luna
+    profile: gpt-sol
     conversation: reflection
     instructions: |
-      Use the retained assessment, any comparable prior result and the actual terminal receipt. For optimizing, independently compare the largest recoverable effort in the evidence with the decisions actually made. Check the proposed alternative against the actual activity sequence, costs and obligations. If the comparison was missing or an easier fix displaced a higher-impact one, identify the missing decision rule and propose a test of it. For refining, check each feedback requirement and its necessary consequences. In either mode, use original observations to test consequential attribution, first-pass report validity and exact proposal scope, including justified no-change. Trace repeated retrieval, retries or a successful workaround to the decision and guidance that shaped it. Compare like assessment attempts and use execution economics and scorecards where they answer the question. Identify which work belongs to assessment, approval, delivery checks or Reflection before attributing effort. Distinguish the report, approved bytes, verified landing and later behavioral effect. Use the Reflector procedure to propose a distinct improvement with a repeatable same-mode follow-up.
+      Examine your own assessment process. Begin with your search and authoring decisions, independently of the subject of the proposal. Compare executionProfile with the findings that changed a decision. Report coverage only from coveredComponents. componentCount describes the whole catalog. Which inquiries settled an uncertainty, which repeated known information, and where did you stop at a symptom? Trace the strongest example to an original call or attempted response.
+
+      For updating, test whether the investigation followed high-cost work and examined independent opportunities or spent effort collecting coverage. For refining, trace effort to the requested decisions and required dependencies. Inspect repairs for avoidable first-pass errors. Use the applicable assessment instructions and a comparable prior attempt when available. Check the proposed rule against the actual instructions and available inputs of the next assessment. The terminal executionProfile belongs to Reflection alone. Identify a better decision for the next assessment and a same-mode test that preserves or increases useful findings. Leave measurement of the delivered change to a later assessment.
     operations: [read-execution-history, read-file, list-files, project-history]
     standards: []
   updating:
@@ -401,19 +49,21 @@ activities:
     conversation: assessment
     assessmentReport: optimization
     instructions: |
-      Start from accepted outcomes. Use the history catalog, outcome search and activity survey to compare unsuccessful delivery with accepted work. Trace the governing guides across the project, including responsibilities absent from history. Establish independent leads before consulting the proposal queue.
+      Your unit of work is a project-wide improvement pass. Optimize accepted results per unit of time and compute. A single topic can require many files. That still leaves unrelated problems to discover. Keep a working list of independent decisions and evidence gaps across the following investigations. Finish discovery across the project before investing in detailed edits or choosing a proposal title.
 
-      Reconstruct the delivery path from economics and original events. Separate useful engineering from repeated work, prerequisite setup, verification, waiting and recovery. Nested checks and supplier intervals overlap their parent activities. Rank opportunities by acceptance at risk and recoverable elapsed time, then uncached input. Distinguish measured duration from a possible saving. Explain the disposition of the largest avoidable burden even when the terminal event or a reporting defect is easier to fix.
+      Inspect the organization directly. Start from the catalog, activity flows and shared sources. Use repository searches across component files to locate inconsistent boundaries, duplicated instructions, expensive activity sequences, unavailable tools and checks invoked before their result can be useful. Follow a shared rule into its consumers and examine responsibilities absent from the run history. Distinguish catalog discovery from actual examination.
 
-      For each material cost, ask what work could disappear, run independently or use accepted evidence today. Compare the execution's source with this capture using project-history repository input {since: <full earlier commit>}. Inspect changed public entries, operation definitions, schemas, callers and tests relevant to the work. When histories differ or the comparison is empty, search current capabilities by responsibility. Check whether the actual activity can discover and use them. An old implementation classification is a lead, not a current constraint.
+      Inspect execution independently. Use history catalog, survey, outcomes and economics to compare stalled and accepted work. Locate avoidable effort both within a steward's decisions and across the delivery path. Look for an alternative that can remove work even when everyone followed the current procedure. Inspect your own prior assessment effort as part of this investigation.
 
-      Compare activity compositions for consequential work even when the existing sequence is correct. Reconstruct the actual owner, sequence, conversation boundaries, checks, outputs and waits. Contrast it with the least expensive viable alternative using the captured catalog and supported mechanisms. Consider removing a redundant assignment, combining related decisions, moving a prerequisite or reusing a verified result. Trace which owner would do each remaining step and where intent, regression, independent review, recovery and acceptance would still be proved.
+      Only then reconcile these leads with earlier proposals and decisions. Keep working on unrelated opportunities when a lead needs implementation or a protected amendment. An existing instruction is not proof that actors receive, understand or follow it. Examine the effective activity and its competing guidance before deciding to wait for another run.
 
-      Record the comparison in the relevant finding or assessment summary. Identify the work that would disappear, cost that would move elsewhere, uncertainty and an observable test on equivalent inputs. If the alternative is supported, author the complete guide change, including how Director can select it. Otherwise name the specific obligation or missing evidence that favors retaining the current design. Existing instructions alone are insufficient evidence of efficiency.
+      Trace a costly path through economics and original events. Separate useful work from preparation, investigation, checks, retries, supplier waits and publication. Count nested intervals once. Compare elapsed effort and uncached input per accepted outcome. Examine what the actor actually saw at the point it could have chosen differently. Prioritize acceptance risk and recoverable work over easy reporting fixes.
 
-      Trace the decision that incurred the cost to the smallest responsible guide. State what a future actor will do differently, which checks and authority remain mandatory and what observation would disprove the expected benefit. Resolve all supported independent changes together. If a high-impact gap remains, cite the specific missing fact or capability. Reconcile prior decisions with the landed files before proposing anything again.
+      For each material opportunity, design the least costly viable alternative. Ask which assignment, activation, lookup or check could disappear, share context, run independently or reuse verified evidence. Compare actual and proposed owners, prerequisites, sequences and conversations. Account for displaced work. Preserve intent, the right failing regression, scoped verification, recovery, self-review and independent acceptance. Check the current public capability and its consumers before concluding implementation is necessary. Use repository with since set to a prior full commit when inputs changed. If unavailable, search by responsibility.
 
-      Use scorecard and comparable-assessment for equivalent modes and inputs. Compare first-pass validity, accepted effects, time and uncached tokens separately from approval waits and Reflection. Verify later effects against original evidence. Do not infer improvement from a proposal, file count or coverage alone.
+      Reconcile findings with attention guide and attention effect. Reopen a settled issue when relevant evidence, approval or affected source changed. Test whether a change landed and later altered behavior under equivalent acceptance, model, fixture and runtime. Compare like modes with comparable-assessment. Separate first-pass validity, approval waits and Reflection. Name confounding differences. Never turn effort into claimed savings without a follow-up.
+
+      Before returning, check the working list for omissions. If all edits share one cause, revisit the strongest unrelated structural and execution leads. Check whether a smaller change at a different decision point would still help. Include the distinct changes under one outcome-oriented purpose. Where the evidence supports retaining a procedure, explain the alternative and the evidence against it. Resolve all substantiated guide changes together, including the selection rule that makes each alternative usable. For each material deferral identify the exact obligation or missing fact. Specify a repeatable comparison, a quality safeguard and what would disprove the expected gain. Stop gathering evidence when it cannot change a decision.
     operations: &architect-operations
       - project-history
       - read-file
@@ -421,7 +71,7 @@ activities:
       - ask-question
       - request-research
       - architecture-ownership
-    standards: &architect-standards [agent-operating-protocol]
+    standards: &architect-standards []
     verification: &architect-verification [architecture-ownership]
   refining:
     role: architect
@@ -429,9 +79,9 @@ activities:
     conversation: assessment
     assessmentReport: optimization
     instructions: |
-      Refine the project model against the supplied feedback. Identify each requested behavior, the accepted direction governing it and the boundaries it necessarily affects. Follow those boundaries through their callers, guide references, grants, verification and recovery until the proposed model is coherent. Retrieve prior decisions and original run evidence where they resolve a question raised by the feedback. Use a focused search and record coverage for the sources and behaviors actually examined.
+      Translate the supplied feedback into observable decisions. For each, compare accepted intent with the current instruction, available capability and behavior. Follow necessary dependencies through shared roles, callers, component boundaries, operation grants, checks and recovery. Seek original evidence only to settle a relevant question.
 
-      Resolve every supported part of the feedback and its necessary consequences in one exact proposal, or explain the alignment that warrants no change. Keep unrelated leads outside this assessment. Specify how a later comparable focused request would demonstrate the requested behavior at each affected boundary while preserving acceptance. Identify evidence gaps and distinguish expected benefits from observed effects.
+      Resolve every supported requirement and its necessary consequences in one coherent revision. Preserve unrelated behavior. If the current model already meets a request, cite the operative rule and explain how it applies. State what a comparable focused follow-up would observe, what must remain true and what is still uncertain. Leave unrelated optimization outside this assessment.
     operations: *architect-operations
     standards: *architect-standards
     verification: *architect-verification
@@ -441,11 +91,7 @@ activities:
     profile: gpt-astra
     conversation: research
     instructions: |
-      Investigate the architectural uncertainty named by the caller using the actual component interfaces and their consumers. Read the relevant capture, operation binding, standard and evidence references as one model. Determine whether the issue is an incorrect declaration, unavailable implementation, inconsistent source adoption or an ineffective activity instruction before recommending a new abstraction.
-
-      When external information matters, distinguish current primary documentation from a local experiment and record versions and relevant configuration. Read prior reports first. A Cordis composition question should be grounded in the checked-out examples and actual API, not assumed framework behavior. Do not invent a quantitative cap, provider restriction or frozen-supervisor requirement.
-
-      Return complete findings, source references, applicability, alternatives and unresolved questions to the requesting activity. Research remains read-only and cannot approve a contract, edit the registry, install an operation or activate a proposed owner. Recommend the smallest integrated change consistent with the accepted model, with a concrete way to verify its declaration and implementation agree.
+      Resolve the caller's named uncertainty. Inspect prior reports, captured interfaces and actual consumers first. For an external dependency use current primary evidence with version and configuration. Separate documented support from observed behavior. Return the supported decision, applicability, exact sources and remaining uncertainty to the requester. Do not expand the inquiry into general design work.
     operations:
       - read-file
       - list-files
@@ -455,11 +101,7 @@ activities:
     profile: gpt-sol
     conversation: engineering
     instructions: |
-      Inspect the assignment against the relevant guides, objectives, goals and contracts. When those sources already cover the work, record the exact references and why no change is needed. Otherwise document the accepted architectural intent using the canonical component, role, operation, standard or public-interface source that owns it. Explain purpose, inputs, authority, outputs, recovery, adoption and verification at the changed boundary. Preserve stages accurately: proposed remains proposed unless a recorded human decision changes it. Never rewrite a locked contract or registry to match current code.
-
-      Keep each instruction authored once. Component purpose describes responsibility; the selected activity supplies its specific method; the role supplies shared method; selected standards carry shared requirements. The existing single request string resolves those sources with labels. Do not introduce duplicate purpose files, an additional loader, provider channels or source-reference syntax for text that existing YAML can express.
-
-      Describe typed operation defaults and overrides from the actual schema, including which activity verification uses them and how availability is checked. Keep objectives and goals aspirational and owner-independent; put observations in learning or external evidence storage. If a change crosses a locked obligation, prepare the exact reviewable proposal and wait for recorded authority rather than silently changing bytes under an implementation milestone.
+      Record the accepted intent before engineering. Trace the affected contract, capture input, public consumer and observable outcome, including refusal, recovery and adoption where affected. Update the canonical owner document or cite the existing wording that suffices. Distinguish proposed from approved behavior. Keep procedure in the applicable activity and shared requirements in their canonical role or standard. Identify any protected amendment for exact review.
     operations:
       - read-file
       - list-files
@@ -475,11 +117,9 @@ activities:
     profile: gpt-sol
     conversation: engineering
     instructions: |
-      Test the assembled Architecture public boundary with small explicit project sources. Cover deterministic merge and inheritance, explicit empty lists, component types, activity selection, role/standard resolution, typed operation overrides, verification applicability, missing handlers and invalid references. Resolve Director and Reviewer through their actual bindings, and ensure selecting one activity does not pull every unrelated activity into the request.
+      Prove the changed decision at the public Architecture boundary with a realistic committed fixture and actual registry. Capture expected input, observable result and failure cause. Run the relevant owner check before implementation and confirm the assertion fails for the intended reason. Repair setup errors first.
 
-      Use distinct before/after captures to test approved host adoption between activations. The old activation must retain its recorded authority and original acceptance; the next activation must consume the new accepted model. Exercise exact proposal bytes, baseline mismatch, declined or pending decisions, protected checked-edit refusal and registry identity without granting the model a host capability. A changed proposal cannot inherit an earlier approval.
-
-      For prompt work, inspect the actual complete request string and invocation options, preserving single-string parity and ordinary harness guidance discovery. Measure authored and resolved text without imposing a new runtime threshold. Invalid YAML, missing fixture files or a fake registry hash are setup errors, not useful behavioral reds. Run declared checks and retain public-boundary observations; static validity alone does not establish better agent decisions.
+      Exercise the affected success and refusal paths. For guidance inspect the complete Agent request, options, provenance and mapped tools. For authority changes distinguish stale, missing and exact approval and test the subsequent activity while preserving prior evidence. Record the failing observation and the matching verification to repeat.
     operations:
       - read-file
       - list-files
@@ -507,11 +147,9 @@ activities:
     profile: gpt-sol
     conversation: engineering
     instructions: |
-      Implement capture, validation, resolution and accepted-source adoption through the existing Architecture service. Treat the model as one integrated structure with declared inheritance and typed bindings, while keeping provenance for each resolved value. Reload at run start and after an approved host adoption boundary. Do not freeze every later activity to stale declarations or let candidate edits authorize their own adoption.
+      Implement the accepted behavior through the existing public resolver. Keep one representation of captured source, resolved instructions and tool bindings across inspection and activation. Preserve explicit empty values and source attribution. Validate relationships, handlers and typed invocation before granting access.
 
-      Preserve the existing Agent request builder and single input representation for purpose, selected activity, role and standards. Expand complete sources without arbitrary truncation or a second loader. Validate operation handlers, parameters, ownership, contracts and completion checks together; a newly approved declaration with unavailable code must not become callable. Explicit empty values retain their defined meaning rather than being accidentally filled by truthiness fallback.
-
-      Use narrow host application for protected changes under exact recorded approval. Model checked-edit remains unable to alter locked contracts or the registry. Correct parser, resolver, fixture and formatting failures locally through mapped operations. Remove obsolete authority projections and duplicate expansion paths where the accepted change replaces them. Escalate changed architectural intent or another owner's missing prerequisite with concrete evidence, preserving all prior observations.
+      Use checked edits within current ownership. Protected changes require exact Host application. Adopt only a verified approved revision at a permitted boundary, revalidating affected pending work and preserving historical activations. Reproduce the prior failure against the correction, run the affected owner checks and retain the result. Repair local errors here. Escalate an unmet dependency with the missing outcome and evidence.
     operations:
       - read-file
       - list-files
@@ -540,11 +178,9 @@ activities:
     profile: gpt-sol
     conversation: engineering
     instructions: |
-      Review the complete architectural diff and its resolved effect on actual Agent requests and tool availability. Verify provenance, inheritance, explicit overrides, stage accuracy, handler installation and operation verification together. A passing YAML parser does not prove that the request uses the intended selected activity or that an approved declaration has an implementation.
+      Trace the assembled change from authored bytes through the captured model to the actual Agent request and observable behavior. Compare the original red and corrected result. Verify affected ownership, grants, approval identity, adoption boundary and preservation of acceptance. Look for duplicate guidance, obsolete paths, hidden limits and declarations without handlers.
 
-      Inspect exact proposal and approval tests, protected-byte refusal, baseline reconciliation and safe adoption between activations. Check that no candidate change grants permission, weakens original acceptance, rewrites failed evidence or changes an in-flight request. Look for duplicate authored prompts, new schema machinery without a requirement, hidden quantitative caps and stale references to frozen authority or provider channels.
-
-      This self-review is not architectural approval and cannot apply protected bytes. Route a local resolver or fixture defect to the earliest applicable Architecture activity. Escalate genuinely different guide intent for one exact human review; ordinary implementation repair remains within accepted authority. State the actual static, deterministic, native and live evidence separately and leave unproved adoption or agent improvement explicitly open.
+      Reuse applicable evidence. Return defects to the earliest affected owner activity with the failing observation. Separate deterministic, confined and live evidence. State untested effects. Self-review grants no approval and cannot replace independent review.
     operations:
       - read-file
       - list-files

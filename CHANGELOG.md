@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Focus terminal Reflection on the contributing steward’s decisions and expose its measured work, refused calls and repeated reads (#842).
+
 - Link rejected attempts and retries in Reflection, and compare alternative activity sequences against retained delivery evidence (#842).
 
 - Compare tracked paths since a prior execution, reuse verified PostgreSQL setup and scope migration contributions and independent checks to the work required (#842).

@@ -391,9 +391,10 @@ activityFlow:
 activities:
   reflection:
     role: reflector
-    profile: gpt-luna
+    profile: gpt-sol
     conversation: reflection
-    instructions: ''
+    instructions: |
+      Examine how you reached the independent verdict. Trace your evidence requests to the uncertainties they resolved. Identify work you could have avoided by using the supplied bundle, a source identity or a more precise lookup. Check whether you missed a decisive failure or repeated an owner's work without improving independence. Preserve independent scrutiny of every acceptance criterion. Propose a change to the review procedure when supported.
     operations: [read-execution-history, read-file, list-files, project-history]
     standards: []
   research:

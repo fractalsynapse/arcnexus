@@ -365,6 +365,13 @@ restores the full request. Compare first-inference and total usage separately.
 
 ### Contribution repairs in Reflection
 
+The Host takes the terminal goal from the declared Reflection role. The original
+task remains available as `assignment.originalGoal`. Each `executionProfile` row
+summarizes the contributing activity, measured usage, completed calls, refused
+requests and repeated read paths within its run and milestone. Sequences point
+to the original journal. Repeated paths can refer to different bytes or offsets.
+Use the corresponding observations to establish whether reuse was possible.
+
 The terminal read-only assignment includes `repairs` from the originating
 component and milestone. Each entry identifies the activity, diagnostic,
 rejected attempt and repair event. The following attempt is linked when
