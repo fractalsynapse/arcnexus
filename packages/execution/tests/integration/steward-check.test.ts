@@ -92,11 +92,11 @@ class CheckTask {
     const correction = Boolean((data.assignment as { failedCheck?: unknown }).failedCheck);
     this.calls.push(correction ? id : 'original');
     if (correction) {
-      assert.match(
-        JSON.stringify(data.assignment),
-        /read-only filesystem.*mapped checked-edit MCP tool/,
-      );
-      assert.match(JSON.stringify(data.assignment), /"status":1/);
+      assert.partialDeepStrictEqual(data.assignment, {
+        failedCheck: { id: 'owner-tests', status: 1 },
+        correction: { required: 'pass' },
+        response: { completed: { kind: 'completed' }, repair: { kind: 'repair' } },
+      });
       assert(contextEvidence(this.task, data).includes(this.failureLog));
       const current = readFileSync(this.file, 'utf8');
       const expected = createHash('sha256').update(current).digest('hex');

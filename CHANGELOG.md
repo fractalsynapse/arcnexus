@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Simplify steward guidance, expose repeated instructions and measure execution repairs, tool refusals and independent acceptance. Estimate delivery cost from complete usage and approved profile pricing when supplied. Offer integrated work with separate review for settled Coordination and Database changes (#842).
+
 - Batch independent repository searches and expand concise Architect fixes into exact edits and evidence before review (#842).
 
 - Compare matching lines or complete paragraphs across captured files in one repository query, with exact starting lines and ownership (#842).

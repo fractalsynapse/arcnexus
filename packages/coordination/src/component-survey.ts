@@ -1,3 +1,4 @@
+import { candidateEdited, addChangedPaths, type CandidateEdits } from './execution-resources.js';
 import { historySelections } from '../../architecture/src/index.js';
 import { z } from 'zod';
 import { findingReference } from '../../architecture/src/improvement.js';
@@ -49,6 +50,11 @@ export const surveyedComponent = z.strictObject({
   cache: cacheUsage.optional(),
   transitions: z.array(transition).optional(),
   tokens: z.strictObject({ input: usage, cachedInput: usage, output: usage }),
+  completions: count.optional(),
+  changedFiles: count.optional(),
+  refusals: z
+    .array(z.strictObject({ operation: name, count, latest: findingReference }))
+    .optional(),
   handoffs: count,
   repairs: count,
   latestRepair: z.strictObject({ reason: z.string(), activity: name.optional() }).optional(),
@@ -73,7 +79,8 @@ type Actor = { component: string; activity: string };
 
 type RepairOutcome = { kind?: string; reason?: string; activity?: string };
 
-type Observation = {
+type Observation = CandidateEdits & {
+  operation?: Actor & { phase?: string; name: string };
   nativeStarted?: Actor & { activation: string };
   nativeEvent?: { activation: string; event?: { type?: string } };
   nativeFinished?: { activation: string };
@@ -170,6 +177,15 @@ class Survey {
   private recordSignals(frame: JournalEvent, record: Observation) {
     const caller = this.callers.get(frame.run);
     const reference = { execution: frame.taskID, sequence: frame.sequence };
+    const { operation, activation } = record;
+    if (operation?.phase === 'refused' && operation.name)
+      this.entry(operation.component, operation.activity)?.refused(operation.name, reference);
+    if (activation?.outcome?.kind === 'completed')
+      this.entry(activation.owner, activation.step)?.completed();
+    if (candidateEdited(record))
+      this.entry(record.owner ?? caller?.component, record.activity ?? caller?.activity)?.changed(
+        record,
+      );
     if (record.check)
       this.entry(record.scope?.owner, record.scope?.activity)?.check(record, reference);
     if (record.projectRequest && record.projectRequest.kind !== 'question')
@@ -227,6 +243,12 @@ class ComponentMeasurements {
     reused: 0,
     elapsedMs: null,
   };
+  private readonly refusedOperations = new Map<
+    string,
+    { operation: string; count: number; latest: Reference }
+  >();
+  private readonly paths = new Set<string>();
+  private completions = 0;
   private handoffs = 0;
   private repairs = 0;
   private latestRepair?: z.output<typeof surveyedComponent.shape.latestRepair>;
@@ -236,6 +258,22 @@ class ComponentMeasurements {
     private readonly component: string | null,
     private readonly activity?: string | null,
   ) {}
+
+  /** Count completed activity reports independently of final review. */
+  completed() {
+    this.completions++;
+  }
+
+  /** Count distinct changed paths in the selected window. */
+  changed(record: CandidateEdits) {
+    addChangedPaths(this.paths, record);
+  }
+
+  /** Keep original diagnostics available by reference only. */
+  refused(operation: string, latest: Reference) {
+    const count = (this.refusedOperations.get(operation)?.count ?? 0) + 1;
+    this.refusedOperations.set(operation, { operation, count, latest });
+  }
 
   /** Use canonical provider accounting and cite the latest measured activation. */
   activation(frame: JournalEvent) {
@@ -309,6 +347,9 @@ class ComponentMeasurements {
         cachedInput: usage.cached_input_tokens,
         output: usage.output_tokens,
       },
+      changedFiles: this.paths.size,
+      completions: this.completions,
+      refusals: [...this.refusedOperations.values()],
       handoffs: this.handoffs,
       repairs: this.repairs,
       ...(this.latestRepair && { latestRepair: this.latestRepair }),

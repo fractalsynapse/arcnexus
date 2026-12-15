@@ -294,3 +294,26 @@ Search `check` by owner or activity for the actual check and exit status. For an
 unlanded candidate, search `artifact` by file name or literal text and retrieve
 the matching bytes by execution and sequence. The stored digest identifies
 the complete artifact even if the worker used a generic log name.
+
+### Engineering outcome economics
+
+The project history economics operation distinguishes the first independent
+assessment, repairs, escalation, eventual acceptance and a recorded merge.
+Compare equivalent executions using their actual profile mix, inclusive elapsed
+time and all reported usage including retries. A satisfied unchanged tree is
+separate from a merged change. An earlier acceptance does not erase rejection
+or imply delivery. Keep absent billing evidence unknown.
+
+Survey rows include completed activities, edited paths and refused operations
+attributed to the recorded actor. Follow the original event references before
+interpreting a refusal or repeated work. A return to the same assignment is
+observable even if it has no new edit. A return alone does not establish waste.
+
+A captured execution profile may declare verified flat token pricing for its exact model.
+Use the source and effective date in `pricing.basis`, the matching `pricing.model` and
+USD rates per million tokens in `input`, `cachedInput` and `output`. Only use this
+for inclusive input and output counts with cached input billed separately within
+input. Prices cannot represent subscriptions, separate cache writes or tiered billing.
+A receipt estimate includes failed and corrected work. Delivery cost is available
+only with a confirmed merge and complete priced usage. No defaults or retroactive
+rates apply. A profile change requires the normal architecture approval.

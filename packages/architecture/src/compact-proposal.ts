@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { replacement } from './decode-proposal.js';
 import {
   findingKey,
   findingReference,
@@ -8,17 +9,12 @@ import {
 import { ArchitectureResponseError } from './proposal.js';
 
 const text = z.string().trim().min(1);
-const replacement = z.strictObject({
-  component: text,
-  path: text,
-  before: z.string().min(1),
-  after: z.string(),
-});
+const scopedEdit = replacement.extend({ component: text, path: text });
 const fix = z.strictObject({
   key: findingKey,
   assessment: text,
   test: text,
-  edits: z.array(replacement).nonempty(),
+  edits: z.array(scopedEdit).nonempty(),
   observations: z.array(findingReference).nonempty().optional(),
 });
 export const fixes = z.array(fix).nonempty();

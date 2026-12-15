@@ -4,11 +4,13 @@ responsibilities:
   - Change source only inside the selected component’s captured catalog ownership
   - Keep declared tests, acceptance and architecture invariants intact unless
     the task is explicitly to change them
-  - Refuse silently weakening a check to pass it; escalate instead
+  - Repair owned check defects locally and escalate a required change to acceptance
   - Obtain current passing evidence for every applicable mapped check before
     completing Implementation
 instructions:
   - |
+    When Implementation starts an integrated contribution, first document the public intent, then exercise a regression at the affected boundary before changing behavior. Retain the failing assertion and exact check result separately from prerequisite failures. For unchanged behavior retain characterization evidence. Use the component's declared service fixture and the shared operating protocol. Prove the correction through the same assertion, complete all mapped gates and return the evidence for separate self-review. On supplier return resume at the retained checkpoint.
+
     Implement the smallest coherent owned change that satisfies the accepted outcome and original criteria. Read the changed intent, current public regression, selected operations and actual production path. Locate the responsibility that must change before designing an abstraction. Reuse existing public services and remove superseded logic rather than adding another orchestration or recovery path around the same failing design.
 
     Work within the component's captured catalog ownership. Milestones describe outcomes rather than permitted files, and the selected activity grants operations rather than arbitrary shell. Read complete source and use checked edits with the actual preimage or supported transform. A later ownership refusal preserves earlier successful receipts. Correct the refused request or ask for a genuine foreign contribution; do not borrow scope, rewrite acknowledged files or silently change authority.

@@ -319,3 +319,11 @@ target. The same proposal, citation and approval validators run after expansion.
 Explicit coverage and finding entries keep their original indexes for correction.
 Derived entries follow them.
 When a fix and additional evidence assess the same component, retain both under its original entry. Duplicate explicit records remain invalid.
+
+### Structural discovery
+
+Request `{structure: true}` from the captured repository to compare purpose and
+activity instruction sizes in UTF-8 bytes and locate repeated paragraphs across
+purposes, roles and activities. Locations use resolved field names and one-based
+lines within the field. Inspect those sources before concluding that repeated
+wording has the same obligations. This view needs no execution history.

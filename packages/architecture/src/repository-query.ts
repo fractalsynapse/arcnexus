@@ -1,3 +1,4 @@
+import { structure } from './structure.js';
 import { z } from 'zod';
 import { team } from '../../team/src/index.js';
 import type { Activity, Capture } from './catalog.js';
@@ -12,6 +13,9 @@ const excerpts = z
   })
   .describe('Group literal matches by captured path and starting line');
 export const repositorySelection = z.union([
+  z
+    .strictObject({ structure: z.literal(true) })
+    .describe('Purpose and activity bytes, shared roles and recurring paragraphs by location'),
   excerpts,
   z.strictObject({ searches: z.array(excerpts).nonempty() }),
   z
@@ -39,6 +43,7 @@ export function queryRepository(capture: Capture, input: unknown) {
   const query = repositorySelection.parse(input);
   const { source, components } = capture;
   const revision = source.revision;
+  if ('structure' in query) return { revision, ...structure(capture) };
   if ('activities' in query) return { revision, ...activityInventory(capture) };
   if ('since' in query) return changedFiles(capture, query);
   if ('component' in query) {

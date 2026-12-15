@@ -78,7 +78,10 @@ test('Steward context bounds historical references while every original observat
     readToolFile(scenario.task, scenario.originals[349]!, 0).text,
     'Actual observation 349',
   );
-  assert.match((input.assignment as { instructions: string }).instructions, /unfinished/i);
+  assert(!Object.hasOwn(input.assignment as object, 'instructions'));
+  assert.partialDeepStrictEqual(input.assignment, {
+    response: { completed: { kind: 'completed' }, repair: { kind: 'repair' } },
+  });
 });
 
 test('evidence indexes are immutable, reused unchanged and never recursively indexed', async (t) => {

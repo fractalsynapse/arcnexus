@@ -18,7 +18,9 @@ const events = `
                      'architectureResponseRepair','reviewerResponseRepair','reviewerCitationRepair',
                      'researchResponseRepair','directorResponseRepair','plannerResponseRepair','reflectionRepair']
       OR event#>>'{nativeEvent,event,type}' IN ('turn.completed','thread.model')
-      OR event#>>'{activation,outcome,kind}'='repair'
+      OR event#>>'{activation,outcome,kind}' IN ('repair','completed')
+      OR event#>>'{operation,phase}'='refused'
+      OR event ?| ARRAY['editReceipt','architectureWrite','plannerEdits','edits']
     )
   ORDER BY e.id
 `;

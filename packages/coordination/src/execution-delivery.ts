@@ -2,7 +2,7 @@ import {
   candidateEdited,
   executionObservations,
   recordedPullReference,
-  recordedStewardEdits,
+  addChangedPaths,
   type CandidateEdits,
   type ExecutionPhase,
 } from './execution-resources.js';
@@ -65,18 +65,6 @@ function deliveryFacts(record: Evidence, prior: DeliveryFacts): DeliveryFacts {
     pull:
       publication && observedPull(record, publication, sameCandidate ? retained.pull : undefined),
   };
-}
-
-function addChangedPaths(changed: Set<string>, record: Evidence) {
-  const { editReceipt, architectureWrite, plannerEdits } = record;
-  for (const edit of [
-    editReceipt,
-    architectureWrite,
-    ...(plannerEdits?.edits ?? []),
-    ...recordedStewardEdits(record),
-  ]) {
-    if (edit?.path) changed.add(edit.path);
-  }
 }
 
 function observedPull(record: Evidence, publication: Publication, prior?: Pull): Pull | undefined {

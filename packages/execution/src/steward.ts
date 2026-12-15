@@ -49,20 +49,14 @@ import { checkedCorrectionProgress } from './hold-progress.js';
 import { operationID } from '../../architecture/src/index.js';
 import { approvedAssignment, requireAdoptedBindings } from './guided-work.js';
 
-const correctionInstruction =
-  'Read failedCheck.log and preserve earlier findings and acknowledged edits. Fix owned defects within the assignment. Use the routing guidance for a public contract change or a failed public boundary owned by another component. Resume with affected checks after any contribution. The host preserves the original expectation and required verification.';
-
-/** Distinguish a caller's mistaken prediction from an actual failing required-pass operation. */
-function checkRepairInstruction(task: HostTask, scope: StewardScope, failed: StewardCheckFailure) {
-  if (failed.diagnostic) return correctionInstruction;
-  const redLog = establishedTestingRed(task, scope, failed);
-  if (redLog)
-    return `Read failedCheck.log and established red ${redLog ?? failed.log}. If your passing prediction was mistaken, call the same check with expected fail. The host requires matching actual negative evidence under the same milestone and a fresh recheck. Finish Testing's checklist; Implementation and assembled checks must still pass. Do not ask for a forward local rewind or weaken acceptance.`;
-  if (failed.expected === 'fail' && failed.status === 0)
-    return 'Read failedCheck.log: the actual check passed while you predicted failure. If that prediction was mistaken for this activity, call the same check with expected pass. The host retains the original request/result and requires a current passing recheck. Do not break working code or manufacture a failing assertion. If a relevant new negative regression is required by the goal, retain its actual evidence. Captured acceptance is unchanged.';
-  if (failed.status === 0)
-    return 'A current passing recheck remains pending after an interrupted prediction correction. The earlier pass is retained as evidence; it does not establish a code defect. Run the same check with expected pass, or allow the host to reconcile that required recheck. Captured acceptance is unchanged.';
-  return correctionInstruction;
+/** Expose recorded check facts without assigning a repair procedure to the actor. */
+function correctionState(task: HostTask, scope: StewardScope, failed: StewardCheckFailure) {
+  if (!failed.diagnostic && failed.status === 0)
+    return failed.expected === 'fail'
+      ? { required: 'pass', unexpectedPass: true }
+      : { required: 'pass', recheckPending: true };
+  const establishedRed = failed.diagnostic ? undefined : establishedTestingRed(task, scope, failed);
+  return { required: failed.expected, ...(establishedRed && { establishedRed }) };
 }
 
 /** Run one Steward Agent activity and perform only the checked actions it requested. */
@@ -339,13 +333,7 @@ function stewardContinuation(
 function archiveContext(task: ReturnType<typeof hostTask>, scope: StewardScope) {
   if (scope.activity === 'review') return {};
   const reports = pendingResearch(task, scope.owner);
-  return {
-    researchArchive: {
-      instructions:
-        'Use archive-research with the report ID to retain a reusable report through a single checked edit.',
-      reports,
-    },
-  };
+  return reports.length ? { researchArchive: { reports } } : {};
 }
 
 /** Attach the recorded reason a correction was scheduled, alongside any required recheck. */
@@ -362,6 +350,7 @@ async function stewardAssignment(
   const from = milestone.steps.findIndex(({ activity }) => activity === scope.activity);
   return {
     intent: milestone.intent,
+    contribution: milestone.contribution,
     escalation: escalationDecision(history, milestone.id, scope.activity),
     repairTargets: localRepairTargets(task.capture, milestone, from - 1),
     approvedAssignment: approvedAssignment(task, milestone),
@@ -373,7 +362,7 @@ async function stewardAssignment(
     inbox: task.inbox,
     answerRequired: task.inbox?.owner === milestone.owner || suppliers.answerRequired,
     failedCheck,
-    correction: failedCheck ? checkRepairInstruction(task, scope, failedCheck) : undefined,
+    correction: failedCheck ? correctionState(task, scope, failedCheck) : undefined,
     ...(await correctionChecks(task, scope, finding, signal)),
   };
 }
@@ -404,10 +393,15 @@ async function correctionChecks(
 /** Describe the bounded steward responses carried by the task prompt. */
 function responseShape(formatter: boolean) {
   return {
-    repair:
-      'Repair tool and check failures within this milestone. Return kind repair only to rewind to an earlier activity from repairTargets, with the exact reason. Continue current-activity corrections directly with mapped tools. Choose the earliest affected activity from the captured rewind targets and explain what it can correct. If localRepair is present, read its diagnostic. When targetCompleted is true, that target already finished; continue the current activity using its results. Completed Testing with a satisfied expected-fail check is valid retained red evidence. A rewind does not require reproducing it against the implemented candidate. For behavior-preserving corrections, characterize with expected pass. If you mistakenly predicted failure but the actual check passed, correct the prediction with expected pass through the same tool. The host retains the original observation and requires a current passing recheck; this neither invents red nor changes goal acceptance. Add new red only for a relevant new behavioral regression. completedActivities comes from the host cursor. Absence of localRepair is normal initially. Follow the routing section for requested activities, escalation and public contract delegation. Return blocked only for an unavailable prerequisite, not for an ordinary repairable defect.',
-    instructions:
-      'Unfinished assigned work is not a blocked outcome: continue the current activity with mapped operations until its checklist is met. Request optional research for missing knowledge. Do not return blocked or a self-repair merely as a progress report. Historical evidence is supplied through a complete readable index; use mapped read-file to retrieve complete relevant observations. Current diagnostics and accepted criteria are authoritative. Use the mapped local MCP tools for project reads, checked edits and owner checks. The read-only filesystem is deliberate. Make authorized changes through the mapped checked-edit MCP tool even when direct writes are unavailable. Attempt that operation for an owned path before reporting that edits are blocked, and report any exact refusal. A successful edit is already recorded. Mapped checks execute during the MCP call and return their actual status and log. Read that result, correct an ordinary defect locally and recheck without weakening a required-pass check. These tools govern this activation; authored product code may use declared public APIs. Put any narration in summary. Optionally supply commitMessage with subject and body describing the actual scoped changes and their purpose. Omit checks from your reply. If another edit is refused, correct the call or use the captured routing guidance. Report a failure of a foreign public interface without proposing internal changes to that component. End with one JSON object with kind completed and a summary citing the evidence. Explain a valid no-change result. For a local rewind, return kind repair with an activity from repairTargets and its reason. For a handoff, use the mapped tool and end this activation. Return kind blocked only for an actually unavailable prerequisite. Include answer in a completed response when answering a supplier question. Read retained evidence with read-file. Checks in currentChecks are host-managed. Preserve accepted work when correcting a diagnostic. Only the host performs assembled verification and delivery.',
+    response: {
+      completed: {
+        kind: 'completed',
+        summary: 'string',
+        answer: 'string if requested',
+        commitMessage: { subject: 'string', body: 'string' },
+      },
+      repair: { kind: 'repair', activity: 'repairTargets member', reason: 'string' },
+    },
     requests: { formatAvailable: formatter },
   };
 }

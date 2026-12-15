@@ -4,7 +4,12 @@ import { RunMeasurements } from './measurements.js';
 
 type Assignment = { owner: string; activity: string; milestone: string; contribution?: string };
 type Point = Pick<JournalEvent, 'sequence' | 'timestamp'>;
-type Segment = Assignment & { start: Point; end?: Point; elapsedMs?: number | null };
+type Segment = Assignment & {
+  previous?: Point;
+  start: Point;
+  end?: Point;
+  elapsedMs?: number | null;
+};
 type Supplier = {
   request: Point;
   caller?: string;
@@ -19,6 +24,10 @@ type Check = Point & {
   comparableTo?: Point;
 };
 type Event = {
+  activation?: { outcome?: { kind?: string } };
+  verdict?: { kind: string };
+  candidateCheckFailure?: unknown;
+  stagingCorrection?: unknown;
   phase?: string;
   message?: string;
   assignmentActivity?: Assignment;
@@ -35,7 +44,7 @@ type Event = {
   };
   reusedFrom?: string;
   checkInput?: string;
-  outcome?: { kind: string; reason?: string };
+  outcome?: { kind: string; reason?: string; commit?: string };
 };
 
 /** Historical progress predates structured attribution. Never infer ownership from tool output. */
@@ -62,11 +71,14 @@ export function executionEconomics(events: readonly JournalEvent[], execution: s
       path.accept(frame.observation as Event, { sequence, timestamp });
   }
   const end = events.at(-1);
+  const measurements = totals.snapshot(end?.timestamp ? Date.parse(end.timestamp) : 0);
+  const view = path.view(events[0], end);
   return {
     execution,
     through: end?.sequence,
-    measurements: totals.snapshot(end?.timestamp ? Date.parse(end.timestamp) : 0),
-    ...path.view(events[0], end),
+    measurements,
+    costPerDeliveryUsd: view.delivery.merged ? measurements.cost.estimate : null,
+    ...view,
   };
 }
 
@@ -78,6 +90,7 @@ class ExecutionPath {
   private readonly phases: { phase: string; start: Point }[] = [];
   private readonly matches = new Map<string, Point>();
   private readonly files = new Set<string>();
+  private readonly delivery = new DeliveryEvidence();
   private current?: Segment;
   private firstEdit?: Point;
   private firstExpectedFailure?: Point;
@@ -86,6 +99,7 @@ class ExecutionPath {
 
   /** Observe only root events after project-scoped timeline selection. */
   accept(event: Event, point: Point) {
+    this.delivery.observe(event, point);
     const next = assignment(event);
     if (event.phase && this.phases.at(-1)?.phase !== event.phase)
       this.phases.push({ phase: event.phase, start: point });
@@ -111,7 +125,11 @@ class ExecutionPath {
 
   /** Close supplier waits at the first return to their actual caller. */
   private begin(next: Assignment, point: Point) {
-    this.current = { ...next, start: point };
+    const prior = this.segments.findLast(
+      (s) =>
+        s.owner === next.owner && s.milestone === next.milestone && s.activity === next.activity,
+    );
+    this.current = { ...next, start: point, ...(prior && { previous: prior.start }) };
     this.segments.push(this.current);
     for (const wait of this.suppliers)
       if (!wait.returned && wait.caller === next.milestone) {
@@ -160,6 +178,7 @@ class ExecutionPath {
     } = this;
     return {
       outcome,
+      delivery: this.delivery.summary(start),
       files: [...files],
       firstEdit,
       firstExpectedFailure,
@@ -173,6 +192,49 @@ class ExecutionPath {
         ...item,
         elapsedMs: elapsed(item.start, phases[index + 1]?.start ?? end),
       })),
+    };
+  }
+}
+
+/** Separate independent review from actual publication and later staging rework. */
+class DeliveryEvidence {
+  private firstPass: boolean | null = null;
+  private firstAcceptance?: Point;
+  private merged?: Point & { commit: string };
+  private repairs = 0;
+  private escalations = 0;
+  private rejections = 0;
+  private checkFailures = 0;
+  private stagingCorrections = 0;
+
+  /** Count rework and retain the first assembled verdict and publication evidence. */
+  observe(event: Event, point: Point) {
+    const action = event.activation?.outcome?.kind;
+    if (action === 'repair') this.repairs++;
+    if (action === 'escalation') this.escalations++;
+    if (event.stagingCorrection) this.stagingCorrections++;
+    if (event.candidateCheckFailure) this.checkFailures++;
+    if (event.verdict?.kind === 'rejected') this.rejections++;
+    if (event.verdict || event.candidateCheckFailure)
+      this.firstPass ??= event.verdict?.kind === 'accepted';
+    if (event.verdict?.kind === 'accepted') this.firstAcceptance ??= point;
+    if (event.outcome?.kind === 'merged' && event.outcome.commit)
+      this.merged = { ...point, commit: event.outcome.commit };
+  }
+
+  /** Derive separate review and landing times from the receipt start. */
+  summary(start?: Point) {
+    return {
+      firstPass: this.firstPass,
+      firstAcceptance: this.firstAcceptance,
+      merged: this.merged,
+      repairs: this.repairs,
+      escalations: this.escalations,
+      rejections: this.rejections,
+      checkFailures: this.checkFailures,
+      stagingCorrections: this.stagingCorrections,
+      timeToAcceptanceMs: elapsed(start, this.firstAcceptance),
+      timeToMergeMs: elapsed(start, this.merged),
     };
   }
 }

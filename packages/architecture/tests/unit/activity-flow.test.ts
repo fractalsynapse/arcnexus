@@ -87,3 +87,24 @@ test('ARC-31 named contributions may share assignment activities but never reque
   for (const values of [['inspect', 'inspect'], ['investigate'], ['missing'], []])
     assert.ok(named(values).length);
 });
+
+test('flat pricing must identify the selected model and its source', () => {
+  const profile = {
+    id: 'test',
+    model: 'gpt-6.2-astra',
+    reasoning: 'medium',
+    webSearch: 'live',
+    operationCategories: [],
+  };
+  const pricing = { model: profile.model, basis: 'fixture', input: 1, cachedInput: 0, output: 2 };
+  const validate = (changes: object) =>
+    definitionIssues(
+      'execution-profiles',
+      profile.id,
+      stringify({ ...profile, pricing: { ...pricing, ...changes } }),
+    );
+  assert.deepEqual(validate({}), []);
+  assert.match(validate({ model: 'other' }).join(), /pricing.model/);
+  assert.match(validate({ basis: ' ' }).join(), /pricing.basis/);
+  assert.match(validate({ input: -1 }).join(), /pricing.input/);
+});
