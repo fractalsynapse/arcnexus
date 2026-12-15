@@ -87,8 +87,8 @@ export function expandProposal(value: Record<string, unknown>) {
     ...rest,
     changes: changes(items),
     optimization: {
-      coverage: [...evidence(items), ...(optimization?.coverage ?? [])],
-      findings: [...items.map(addressed), ...(optimization?.findings ?? [])],
+      coverage: [...(optimization?.coverage ?? []), ...evidence(items)],
+      findings: [...(optimization?.findings ?? []), ...items.map(addressed)],
     },
   };
 }

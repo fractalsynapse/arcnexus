@@ -316,3 +316,5 @@ the component and source of each replacement. The decoder groups replacements
 by file and citations by component. Full reports remain available for other
 decisions and extra evidence. The original model reply remains the correction
 target. The same proposal, citation and approval validators run after expansion.
+Explicit coverage and finding entries keep their original indexes for correction.
+Derived entries follow them.

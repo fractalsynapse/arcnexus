@@ -86,11 +86,18 @@ test('compact fixes cannot override explicit changes or bypass component validat
   const invalid = compact(fixture);
   invalid.fixes[0]!.edits[0]!.component = 'unknown-owner';
   const valid = compact(fixture);
-  const responses = [{ ...valid, changes: [] }, invalid, valid];
+  const source = [{ path: 'contract.md', quote: 'the Original requirement' }];
+  const coverage = [{ component: 'architecture', assessment: 'Check wording', source }];
+  const extra = { ...valid, optimization: { coverage, findings: [] } };
+  const responses = [{ ...valid, changes: [] }, invalid, extra, valid];
   let attempts = 0;
   t.mock.method(parent, 'activate', async (...[, , input]: Parameters<HostTask['activate']>) => {
     if (attempts) {
-      const { previousResponse } = input.assignment as { previousResponse: unknown };
+      const { previousResponse, responseRepair } = input.assignment as {
+        previousResponse: unknown;
+        responseRepair: string;
+      };
+      if (attempts === 3) assert.match(responseRepair, /coverage\[0\]: Citation excerpt/);
       assert.deepEqual(previousResponse, responses[attempts - 1]);
     }
     return responses[attempts++];
