@@ -287,7 +287,7 @@ test('DI-1: the native Director receives the assignment shape and the Host adds 
   assert.equal('revision' in supplied, false);
   assert.equal('question' in supplied, false);
   const fields = Object.keys(supplied.plan.plan.milestones[0]!).sort();
-  assert.deepEqual(fields, ['criteria', 'dependsOn', 'id', 'intent', 'owner']);
+  assert.deepEqual(fields, ['contribution', 'criteria', 'dependsOn', 'id', 'intent', 'owner']);
 });
 test('the actual native request omits completed work and reconstructs its partial pending milestone', async (t) => {
   const fixture = new NativeRevision(t);
