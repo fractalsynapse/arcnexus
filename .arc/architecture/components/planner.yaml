@@ -272,7 +272,9 @@ purpose: |
   a component can become obsolete when architecture changes. A goal that describes
   only a current implementation can preserve accidental constraints. Review proposed
   text for its actual meaning and measures. Keep source and observation citations
-  in the planning report, where later assessments can evaluate them honestly.
+  in the planning report. For a verified-run rating, preserve the selected check,
+  review criterion or delivery observation with the run ID and evaluated revision
+  using the citation forms in packages/planner/README.md.
 
   Evidence inflation is another risk. A test file's existence is not an observed
   pass, and a passing unit suite is not a live workflow. A citation to a goal's
@@ -423,7 +425,7 @@ activities:
     profile: gpt-sol
     conversation: engineering
     instructions: |-
-      Test the real Planner service with documentation in different repository layouts and with captured objective and goal fixtures. Exercise exploration without a human objective, explicit objective capture with verbatim original text, clarification and full answer reuse, conflict comparison, priority changes, deletion, no-change and malformed response repair. Assert the actual raw Planner fields instead of a fabricated kind discriminator.
+      Test the real Planner service with documentation in different repository layouts and with captured objective and goal fixtures. Exercise exploration without a human objective, explicit objective capture with verbatim original text, clarification and full answer reuse, conflict comparison, priority changes, deletion, no-change and malformed response repair. Assert the actual raw Planner fields. For verified goal ratings, use distinguishable check, review and delivery observations and assert that each selected observation survives into the readable report with its run ID and evaluated revision.
 
       Include an exploration regression that fails if an internal refinement description is saved as a human objective. Reopen retained state and confirm a completed assessment is reused only for its actual identity, while a new round still invokes Planner. Use distinct prior and resumed findings so an unchanged generic summary cannot satisfy evidence-consumption assertions.
 

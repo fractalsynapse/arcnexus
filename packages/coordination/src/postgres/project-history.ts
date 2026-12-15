@@ -22,21 +22,6 @@ import {
   readProjectFindings,
 } from './project-findings.js';
 
-/** Preserve full-text matching and search oversized records without dropping their contents. */
-export const historySearchMigration = {
-  id: 'coordination/history-search',
-  sql: `
-    CREATE FUNCTION arcnexus_coordination.history_matches(document text, query text)
-    RETURNS boolean LANGUAGE plpgsql IMMUTABLE STRICT AS $$
-    BEGIN
-      RETURN to_tsvector('simple', document) @@ websearch_to_tsquery('simple', query);
-    EXCEPTION WHEN program_limit_exceeded THEN
-      RETURN strpos(lower(document), lower(query)) > 0;
-    END;
-    $$;
-  `,
-};
-
 const { search, observation: observationSelection, artifact: artifactSelection } = selections;
 const kind = search.shape.kind;
 const sequence = observationSelection.shape.sequence;

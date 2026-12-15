@@ -165,9 +165,11 @@ purpose: |
   Use exact authorized evidence references. A filesystem path can have task and
   run provenance that matters to the host's evidence scope. Rewriting it with a
   guessed relative depth, normalizing away its identity or substituting a similarly
-  named report can make a valid-looking citation unusable. Read the actual allowed
-  reference or artifact and preserve its identity in the response. The goal is
-  traceability to what was observed, not cosmetic consistency of path formatting.
+  named report can make a valid-looking citation unusable. Select verdict paths
+  from the retained evidence list supplied for this candidate. Use journal and
+  execution identifiers to locate observations. Cite the authorized retained
+  artifact path that contains the supporting observation. If the list supplies
+  no artifact for a claim, identify the missing evidence in the assessment.
 
   When citation validation fails, the exact diagnostic returns to the same
   assessment. Preserve the candidate, criteria, check observations and substantive
@@ -392,7 +394,7 @@ activities:
     profile: gpt-luna
     conversation: reflection
     instructions: ''
-    operations: [read-execution-history, read-file, list-files]
+    operations: [read-execution-history, read-file, list-files, project-history]
     standards: []
   research:
     role: researcher

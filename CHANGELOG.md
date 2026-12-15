@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Centralize all 26 PostgreSQL migrations under Database ownership and preserve their exact ledger identities. Separate unguided Architect optimization from feedback-driven revisions and strengthen evidence-based Reflection (#842).
+
 - Expose the verified predecessor setup and original ledger on a caller-owned disposable PostgreSQL connection (#842).
 
 - Allow declared independent Compose checks to overlap confined checks and opt in to unchanged same-owner build evidence across activities (#842).

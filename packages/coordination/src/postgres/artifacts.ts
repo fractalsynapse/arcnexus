@@ -7,22 +7,6 @@ export interface HistoryDatabase {
   ): Promise<{ rows: Row[] }>;
 }
 
-/** Store immutable run artifacts independently of the worker's filesystem. */
-export const evidenceArtifactsMigration = {
-  id: 'coordination/evidence-artifacts',
-  sql: `
-    CREATE TABLE arcnexus_coordination.artifacts (
-      project text NOT NULL,
-      reference text NOT NULL,
-      execution text NOT NULL,
-      digest text NOT NULL,
-      contents bytea NOT NULL,
-      text_content boolean NOT NULL,
-      PRIMARY KEY (project, reference)
-    );
-  `,
-};
-
 export const insertArtifact = `
   INSERT INTO arcnexus_coordination.artifacts (project,reference,execution,digest,contents,text_content)
   VALUES ($1,$2,$3,$4,decode($5,'base64'),$6::boolean)

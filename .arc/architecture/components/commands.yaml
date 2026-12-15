@@ -8,9 +8,9 @@ purpose: |
   Commands exposes the shared application SDK through which gateways inspect
   Agents, run engineering tasks, assess goals, update architecture and drive
   continuous refinement. It accepts structured inputs, forwards observations and
-  questions, honors cancellation and returns typed outcomes. The CLI uses this
-  interface today; future MCP and OpenAPI gateways should use the same application
-  services when those surfaces are in scope. Terminal syntax is one adapter's
+  questions, honors cancellation and returns typed outcomes. The terminal CLI uses
+  this SDK, and HTTP and operator MCP workflow actions reach Commands through the
+  platform gateway. Terminal syntax is one adapter's
   concern, not the definition of the application.
 
   The component exists to keep the real workflow independent of its current
@@ -476,7 +476,7 @@ activities:
     profile: gpt-sol
     conversation: engineering
     instructions: |-
-      Expose the accepted application behavior through the existing Commands public service and trusted dependency injection. Normalize transport-independent inputs once, delegate lifecycle work to the responsible plugin, and return its typed observations and result without a parallel state machine. Preserve the same service for the CLI and future MCP or OpenAPI gateways. Do not introduce terminal parsing, process-wide output, Git commands or provider credentials in this package.
+      Expose the accepted application behavior through the existing Commands public service and trusted dependency injection. Normalize transport-independent inputs once, delegate lifecycle work to the responsible plugin, and return its typed observations and result without a parallel state machine. Preserve the shared workflow behavior described in the component purpose. Do not introduce terminal parsing, process-wide output, Git commands or provider credentials in this package.
 
       Use the shared Agent/Architecture builder for inspect and pass the selected component/activity explicitly. Forward complete questions and answers, the cancellation signal, observer events and failure diagnostics. Durable phase, task and approval identity belongs to Coordination through Workflow; Commands must not create its own cursor or approval interpretation. Do not turn a missing result into a success or a downstream pending state into an immediate retry loop.
 

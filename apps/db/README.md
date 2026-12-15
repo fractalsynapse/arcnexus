@@ -1,4 +1,31 @@
-# Isolated PostgreSQL archives
+# PostgreSQL maintenance
+
+## PostgreSQL setup and readiness
+
+Run `migrate` against the intended PostgreSQL deployment with the setup
+account and trusted deployment secret files. The DB CLI reports
+`Database migrations verified` after migration and runtime role provisioning
+succeed. Before admitting work, API, MCP and Host use the DB app's read-only
+readiness check with their own runtime access. Keep services stopped if
+readiness fails and retain the exact diagnostic.
+
+The approved ownership transfer routes setup and readiness through the
+[Database migration service](../../packages/database/contract.md). Its contract
+defines the canonical series, replay and digest refusal. The DB app retains
+the operator commands and deployment role provisioning.
+
+For journal migration, identify the source project and SQLite journal storage
+and the intended PostgreSQL deployment. Use the
+[isolated import commands](../api/README.md) to rehearse the copy and verify
+retained observations and registered evidence. Preserve the SQLite source and
+record the exact diagnostic if verification fails. Quiesce the SQLite writer
+before cutover, which verifies the import and establishes the write fence.
+An isolated rehearsal establishes import compatibility. Resuming an unfinished
+workflow requires a separate observation through the public workflow routes.
+See [Coordination](../../packages/coordination/contract.md) for the journal
+and cutover rules.
+
+## Isolated PostgreSQL archives
 
 Use the [gateway review stack](../api/README.md) and a dedicated database.
 Stop API, MCP and project Hosts before capturing the database and its
@@ -19,7 +46,9 @@ this image. See [PostgreSQL dump](https://www.postgresql.org/docs/18/app-pgdump.
 and [PostgreSQL restore](https://www.postgresql.org/docs/18/app-pgrestore.html).
 
 Restore into a newly created empty database using the same snapshot ID.
-Restore validates the archive checksum and the platform migration series.
+Restore refuses a mismatched snapshot ID or archive checksum and verifies the
+restored migration ledger. Preserve the source and retain the exact failure
+if restore or verification fails.
 Use a trusted archive from your own deployment. Run `migrate` with the
 deployment's own secret files to grant runtime roles. Restore the matching
 Host snapshots at their original mount paths before starting the gateways

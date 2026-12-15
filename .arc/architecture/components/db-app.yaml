@@ -5,11 +5,11 @@ purpose: |
 
   ## Prepare and recover stores without redefining their models
 
-  DB owns the operator entry points that apply trusted owner-authored PostgreSQL
-  migrations and verify imported or restored platform stores. It composes the
-  schema contributions of the model owners, records their applied identity and
-  reports whether the deployment is ready. It does not define those owners'
-  domain records or create an alternate execution journal.
+  DB owns the operator entry points that prepare PostgreSQL and verify imported
+  or restored platform stores. Setup applies the canonical migration series
+  through the public Database Cordis service. The DB app's
+  `verifyPlatformDatabase` facade delegates migration verification to Database
+  and exposes the readiness result to runtime callers.
 
   Setup uses its designated migration authority. Runtime gateways and Hosts use
   their own narrower database roles. A repeated setup recognizes already applied
@@ -33,17 +33,18 @@ purpose: |
   Credentials remain separate and runtime privileges are reapplied from trusted
   deployment secret files.
 
-  Coordination owns observation schema, journal transactions and writer rules.
-  Other model owners supply their migrations and verification semantics. Host
-  owns native state and resumption. DB coordinates maintenance through those
-  public boundaries; its operator procedures must not replace an approval,
-  discard a retained checkpoint or repair a journal by inventing new records.
+  Coordination owns journal records, runtime transactions and writer rules.
+  Other model owners retain their domain records, runtime operations and model
+  verification semantics. Host owns native state and resumption. DB coordinates
+  maintenance through those public boundaries; its operator procedures must not
+  replace an approval, discard a retained checkpoint or repair a journal by
+  inventing new records.
 
-  The steward maintains DB commands, composition, documentation and app-local
-  regressions. A model migration defect requires its owner's contribution. A
-  maintenance-command defect belongs here. Keep this distinction visible in
-  diagnostics so an operator can identify the real missing prerequisite without
-  granting runtime services setup privileges.
+  The steward maintains DB commands, composition, deployment role provisioning,
+  documentation and app-local regressions. Route a migration defect to Database
+  through Direction and correct a maintenance-command defect here. Keep the
+  responsible boundary visible in diagnostics so an operator can identify the
+  missing prerequisite without granting runtime services setup privileges.
 
   Characteristic failures include accepting an archive with altered bytes,
   restoring against mismatched Host state, losing artifact references and
@@ -107,8 +108,8 @@ activities:
       Write the operator procedure for the accepted maintenance behavior,
       distinguishing migration, rehearsal, cutover, backup and restore. State
       required source and target identity, quiescence, trusted credentials,
-      verification and the observation that establishes readiness. Link model
-      schema rules to their owners instead of copying migration policy.
+      verification and the observation that establishes readiness. Link the
+      migration contract to Database and domain rules to their model owners.
 
       Explain the decisions on failure: preserve the source, retain the exact
       diagnostic, refuse mismatched archive or snapshot identity and keep runtime
@@ -119,8 +120,8 @@ activities:
       Record changed intent before command behavior changes. Validate examples
       against actual public arguments and owner interfaces without touching live
       stores. Keep secret files and setup authority out of sample payloads.
-      Distinguish an isolated rehearsal from a resumed real workflow and request
-      owner-authored schema documentation when its meaning must change.
+      Distinguish an isolated rehearsal from a resumed real workflow and route
+      changes to migration documentation through Database.
     operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, escalate]
     standards: [agent-operating-protocol]
   testing:
@@ -143,9 +144,10 @@ activities:
 
       Observe a meaningful behavioral red separately from invalid setup and
       required passing quality operations. Keep copy verification, cutover and
-      successful workflow resumption as distinct claims. A missing model schema
-      or verifier is concrete supplier work; do not repair it by inventing domain
-      rows or weakening verification in the DB fixture.
+      successful workflow resumption as distinct claims. Route missing migration
+      behavior to Database and missing model verification to its model owner.
+      Keep the historical interface checkpoint's producer and supplier lifecycle
+      coverage using the public Database migration fixture on isolated PostgreSQL.
     operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, test-stack-up, test-stack-status, test-stack-logs, test-stack-restart, test-stack-down, escalate]
     standards: [readable-typescript, agent-operating-protocol]
     verification: [owner-format, owner-lint, repository-types, repository-build]
@@ -154,11 +156,11 @@ activities:
     profile: gpt-sol
     conversation: engineering
     instructions: |-
-      Implement the accepted maintenance behavior by composing trusted migration
-      and verification services from their owners. Preserve migration identity
-      checks, serialized setup and repeat recognition. Keep setup privileges
-      separate from runtime roles and do not redefine a model schema to make
-      an import or restore command convenient.
+      Implement the accepted maintenance behavior through Database's public
+      migration and verification service and the relevant domain services.
+      Preserve migration identity checks, serialized setup and repeat
+      recognition. Keep setup privileges separate from runtime roles and
+      preserve the DB app readiness facade for runtime callers.
 
       Preserve exact source and copied evidence through rehearsal. Apply cutover
       only through its accepted public fence and readiness semantics. For backup
@@ -168,8 +170,8 @@ activities:
       and project source.
 
       Correct owned command, argument and fixture defects locally and obtain
-      applicable mapped checks. Request an owner migration or journal correction
-      when that is the actual dependency. Report maintenance evidence with its
+      applicable mapped checks. Request migration corrections from Database and
+      journal corrections from Coordination. Report maintenance evidence with its
       real scope, including any unavailable native prerequisite. A successful
       isolated restore does not itself establish resumed execution, independent
       acceptance or production readiness.
@@ -181,11 +183,11 @@ activities:
     profile: gpt-sol
     conversation: engineering
     instructions: |-
-      Trace the changed maintenance command through owner migrations,
-      verification and its actual readiness result. Inspect source preservation,
-      migration history, archive validation, Host snapshot pairing and runtime
-      privilege separation. Confirm that copying data cannot silently authorize
-      a new writer or bypass project admission.
+      Trace the changed maintenance command through the public Database migration
+      and verification service and the app's readiness facade. Inspect source
+      preservation, migration history, archive validation, Host snapshot pairing
+      and runtime privilege separation. Confirm that copying data cannot silently
+      authorize a new writer or bypass project admission.
 
       Review exact retained records and artifact assertions. Reject evidence
       based solely on equal counts, a generic success message or a mocked

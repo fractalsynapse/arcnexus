@@ -147,8 +147,9 @@ purpose: |
 
   ## Keep ordinary correction with its caller
 
-  Direction is invoked initially, on explicit escalation and after final independent
-  rejection. Ordinary tool failures, stale hashes, formatting, lint, type errors,
+  Direction handles initial planning, explicit escalation and final independent
+  rejection. Workflow also invokes Direction for a confirmed failed required
+  staging check on the originating task under the Delivery contract. Ordinary tool failures, stale hashes, formatting, lint, type errors,
   owned assertion failures and self-review findings return locally. The accountable
   activity reads the exact diagnostic, corrects owned work and obtains the affected
   observation. If an earlier activity must change, Workflow records a rewind inside
@@ -181,12 +182,15 @@ purpose: |
 
   ## Sequence supplier work and preserve the answer
 
-  A supplier request links an existing accepted contribution when it asks for
-  that same work. Direction preserves its owner and criteria and places required
-  work before the requester resumes. A distinct necessary contribution can become
-  a new accountable milestone. The request supplies its reason, question and
-  relationship to original acceptance. Reusing work means consuming its actual
-  completed result, not merely adding another dependency label to the plan.
+  Read the accepted plan and match a supplier request by accountable owner,
+  required observable result and accepted criteria. Check the stated milestone
+  identity against that match. When a different or missing identity still points
+  to covered work, use the existing assignment and preserve its owner and
+  criteria. Place pending supplier work before the requester resumes and attach
+  the evidence and reply obligation to that contribution. A new milestone needs
+  a distinct necessary result outside the accepted work. If the work has already
+  finished, use its actual applicable result and return the complete answer to
+  the original requester.
 
   The requester must receive the complete supplier answer. A link to an issue or
   a conversational acknowledgment cannot settle a technical question whose conditions

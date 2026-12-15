@@ -1,7 +1,7 @@
 id: collaboration
 kind: plugin
 purpose: |
-  Collaboration is the provider boundary through which ArcNexus's trusted host interacts with external engineering systems. The initial composed provider is GitHub. The plugin exposes tracking, linked comments, pull-request creation and observation, remote head inspection, check and review facts, and merge requests against a verified head. Its purpose is to make those effects explicit, attributable and recoverable without giving an agent credentials or embedding provider-specific calls throughout the workflow. A useful provider adapter returns what actually happened, including what remains uncertain or unavailable.
+  Collaboration exposes the independently selectable Git repository, repository merge, work tracking, change review and checks services defined by its locked contract. Trusted bindings select repository scope, adapters and credentials. Stable work and review identities can come from a forge or the existing ArcNexus records. Adapters report actual effects and unresolved observations through the service that owns them.
 
   Agents and teams remain the conceptual model. An agent can identify that it needs tracking, checkpointing or publication, but its selected activity does not thereby acquire upstream authority. Direction, Execution and Delivery call Collaboration through trusted host services under the accepted architecture. The provider interface separates an engineering intention from the external API that realizes it. This separation lets the application choose a provider at composition and lets tests supply an isolated implementation through the same seam.
 
@@ -35,7 +35,7 @@ purpose: |
 
   The adapter can reuse request construction and response decoding across operations where they genuinely share meaning. It should not maintain a separate mutable workflow status or replay queue to compensate for a caller that lost its cursor. Coordination is the durable lifecycle store; provider records are external facts. Keeping one canonical local record and observing upstream effects is simpler than maintaining competing projections that disagree after a crash.
 
-  The merge seam is particularly sensitive. Host authorization names the allowed repository and target branch, and the consumer supplies the exact verified head. The provider must inspect or submit that expected head according to its actual API semantics and refuse mismatch before asking for an unauthorized merge. The returned commit must come from the provider's observed result. A guessed merge hash, latest staging head or commit authored locally is not the same evidence.
+  The repository merge service prepares, dispatches and reconciles the exact retained intent under the caller's bound authority. Use the locked Collaboration contract for conditional target updates, the imported-source comparison, and native GitHub writer policy. Return the adapter's actual observation with its bound identities so Delivery or Release can apply its own acceptance policy.
 
   Authority and security
 
@@ -180,7 +180,7 @@ activities:
     instructions: |-
       Exercise the public provider seam with explicit repositories, authorized operations and stable remote identities. Model a successful response, an unavailable operation, an authentication or permission refusal, a pending CI/review observation, a head mismatch and a mutation whose response is lost after the remote effect. The important assertions are the returned facts and absence of an unauthorized or duplicate effect, not merely the number of internal helper calls.
 
-      Use fixture providers that cannot reach live upstream credentials or network mutation. Separately cover the production adapter's request construction, result decoding, error preservation and version-dependent native behavior through the declared execution path. A fake merge returning a plausible hash proves neither GitHub permission nor a real staging integration. Include the exact verified head in merge assertions and reject a moved head before requesting the merge.
+      Use isolated fixtures for the selected public service. For merge, exercise the retained intent, moved target, required imported-source comparison and uncertain dispatch through the applicable adapter. Assert that reconciliation observes the existing effect without dispatching again. Exercise native adapter policy and request behavior through the declared execution path when claiming native evidence.
 
       Build fixture records from the actual public response shapes, including nullable or pending fields and distinct issue, branch, PR and merge identities. Do not flatten every provider failure into not-found. Establish a meaningful failing regression at the boundary being changed, repair any setup or fixture defects locally, and run applicable mapped checks. Retain the precise observed request and response artifacts where the scenario requires them.
     operations:

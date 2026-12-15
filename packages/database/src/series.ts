@@ -1,0 +1,65 @@
+import {
+  coordinationMigration,
+  journalNotificationMigration,
+  hostedCoordinationMigration,
+  hostSessionMigration,
+  evidenceArtifactsMigration,
+  historySearchMigration,
+} from './journal.js';
+import {
+  workflowRequestsMigration,
+  workflowDocumentationMigration,
+  workflowReceiptsMigration,
+  workflowRuntimeMigration,
+  documentationDiscoveryMigration,
+  retireDocumentationDiscoveryMigration,
+  workflowContinuationMigration,
+  workflowAnswersMigration,
+  hostedParallelMigration,
+} from './workflow.js';
+import {
+  capacityMigration,
+  catalogMigration,
+  projectDocumentationMigration,
+  uiPreferencesMigration,
+} from './models.js';
+import {
+  stagingPublisherMigration,
+  exclusiveStagingMigration,
+  contributorReceiptMigration,
+  goalStagingMigration,
+  landedStagingMigration,
+  runtimeAdoptionMigration,
+  nativeMergeReceiptMigration,
+} from './staging.js';
+
+export const migrations = Object.freeze(
+  [
+    coordinationMigration,
+    journalNotificationMigration,
+    hostedCoordinationMigration,
+    hostSessionMigration,
+    workflowRequestsMigration,
+    workflowDocumentationMigration,
+    workflowReceiptsMigration,
+    workflowRuntimeMigration,
+    documentationDiscoveryMigration,
+    retireDocumentationDiscoveryMigration,
+    capacityMigration,
+    catalogMigration,
+    projectDocumentationMigration,
+    uiPreferencesMigration,
+    workflowContinuationMigration,
+    workflowAnswersMigration,
+    hostedParallelMigration,
+    stagingPublisherMigration,
+    exclusiveStagingMigration,
+    contributorReceiptMigration,
+    goalStagingMigration,
+    landedStagingMigration,
+    runtimeAdoptionMigration,
+    nativeMergeReceiptMigration,
+    evidenceArtifactsMigration,
+    historySearchMigration,
+  ].map((migration) => Object.freeze(migration)),
+);

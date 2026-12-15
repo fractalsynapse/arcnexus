@@ -1,6 +1,9 @@
 id: repository-types
 purpose: >
   Type-check project source, tests, fixtures and tooling without emitting build output.
+  Where the activity requires repository-build and leaves this operation optional,
+  use it for targeted compile diagnostics when needed. The required build already
+  checks the same TypeScript project.
 kind: command
 tool: check
 category: build

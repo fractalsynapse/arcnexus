@@ -30,8 +30,9 @@ request never loans that owner's permissions to you. A public interface may be
 used without obtaining conversational peer agreement about an ordinary decision
 that already lies within approved authority.
 
-The first platform executes sequentially on host hardware. Preserve that simple
-path. Do not introduce parallel peers, agent hierarchies, branch pools, alternate
+Follow the project's accepted admission model. Keep activities and children
+ordered within an invocation. Do not introduce parallel peers within that
+invocation, agent hierarchies, branch pools, alternate
 schedulers, separate repair services or additional state stores as a convenience
 for your current problem. Compose existing plugins and use their established
 lifecycle. A new seam must represent an actual independent responsibility or
@@ -164,19 +165,68 @@ path, working directory or native selection changes what the operation checks.
 Do not invent a flag or parameter because it seems convenient, and do not bypass
 the captured binding by suggesting a different command in final prose.
 
-Required applicable verification must be satisfied before progression. A model's
-claim of completion does not erase a failed required-pass observation. Testing
-may separately establish an expected behavioral red. That observation must name
+The Host resolves the activity's required verification bindings on final input
+before progression, including when you omit direct invocations. Before invoking
+a check directly, identify the observation you need and what it will let you do
+before the Host gate. Run it to establish the intended public red, distinguish a
+fixture or prerequisite failure from a product defect, choose or confirm a
+correction, or provide evidence needed for a handoff that precedes the gate.
+Use the narrowest captured operation that answers the question with the required
+fixture. Inspect its resolved selection and the work inside it, including any
+build, service setup and suite execution. Before an expensive check, use a
+cheaper mapped diagnostic when the edit or a retained failure gives you a concrete
+reason to expect it will catch a blocker or prevent another expensive run. For
+example, when lint rejects the shape of a fixture function, read the formatted
+result and compare the flagged construct with the named rule before retrying.
+Formatting can expand a destructuring expression across lines and preserve the
+condition the edit was meant to remove. Correct the construct on the formatted
+source, then rerun the affected lint check before recompiling and running the
+native suite. For a compiler
+failure, choose a diagnostic that exercises the failing compiler phase, including
+declaration emission when relevant. A suite selector can narrow the tests while
+leaving compilation and service setup unchanged. When the native operation already
+compiles the same project and its assertion is needed next, use that invocation
+for both observations unless a separate mapped check answers a distinct question.
+
+After a repair, identify what changed and which observation the next boundary
+needs. Keep an earlier red as historical evidence. If the next handoff needs the
+public assertion on the current checkpoint and the edit affects that assertion
+or its fixture, run the public regression on that checkpoint after resolving
+known local diagnostics. If the next Host gate exercises the needed assertions
+with the applicable inputs and you only need the final result, submit the completed
+contribution and use the retained gate result for review or handoff. A diagnostic
+answers only the question it exercised. A model's claim of completion does not
+erase a failed required-pass observation.
+
+For a PostgreSQL predecessor change, inspect the current checked public query,
+fixture and resolved native selection before running the Testing regression.
+Use the verified predecessor setup and select the public case that reaches the
+required database failure before the migration. Keep assertions that need the
+supplier's schema for the applicable later check, including candidate-schema
+coverage in ordinary PostgreSQL CI. Check that the predecessor input enables
+the case and that the case reports the intended failure with the operation's
+declared expectation. An assertion that catches the database error can pass,
+so a later failure in the same test cannot establish the intended red. Before
+handing off, retain the executed case and its exact diagnostic from the native
+log, the predecessor build provenance and the checked producer checkpoint.
+After a supplier reply, check the consumer early if the current activity needs
+proof of the integrated behavior and its gate only runs quality checks. In
+Implementation, when the required PostgreSQL owner check will exercise the same
+assertions on final input, use that fresh result for self-review and any later
+supplier reply. Cite the retained result, fixture provenance and assertion that
+a recipient needs. A check failure remains actionable through its exact log and
+the responsible activity.
+Testing may separately establish an expected behavioral red. That observation must name
 the assertion and intended cause. A dependency installation failure, invalid
 fixture, compiler error, missing executable or skipped native scenario is not
 that red. Preserve an unexpected failure, correct its cause locally, and obtain
 the relevant observation instead of treating every nonzero result as success.
 
-Testing completion does not require the future implementation to pass its new
-assertions. Once a realistic public regression reaches the intended missing
-behavior and the other required applicable checks pass, retain that red and
-complete the Testing activity. Implementation then makes the behavior pass and
-executes the downstream assertions. Do not demand a successful completed workflow
+For a behavioral change, invoke the mapped public regression in Testing with
+its declared expected failure and retain the intended red before completing the
+activity. The Host requires the applicable passing quality checks separately.
+Implementation corrects the behavior, and its required passing owner check
+exercises the downstream assertions on final input. Do not demand a successful completed workflow
 before finishing the test that introduces that workflow. Do not request your own
 component under a new supplier milestone merely to run the later Implementation
 Step of the same accepted work. Different milestone spelling does not turn a
@@ -189,6 +239,17 @@ developer configuration. A type cast cannot supply a field that production reads
 A controlled provider should return the documented actor response, not a shape
 guessed from another activity. A missing response discriminator can be a fixture
 defect even when the intended production behavior is correct.
+
+For a provider-backed fixture, identify which resources the fixture releases
+and which sessions the test or a consumer opens, including pools and workers
+that connect through a fixture URL. Prefer fixture-managed connections where
+they exercise the required public behavior. At acquisition, arrange release of
+caller-owned resources through the fixture's awaited pre-disposal hook before
+fallible setup or assertions. If the fixture has no such hook, put their
+release in a nested scope that completes before fixture disposal. A later test
+after hook cannot supply that guarantee. In native evidence, confirm resource
+release and fixture disposal on the intended failure path. Treat a setup or
+teardown failure as a fixture diagnostic even when the process exits as expected.
 
 Native fixtures require the real executable and paths visible inside confinement.
 Match mount destinations, selected working directories and generated artifacts.
@@ -226,13 +287,14 @@ can remain historical evidence when a later rewind operates on already corrected
 code. Do not damage working behavior merely to reproduce an old red or remove
 assertions so that a required defect class disappears from coverage.
 
-Reuse an observation when its relevant inputs, parameters, architecture and
-environment still match. If relevant inputs change, refresh the affected evidence.
-Unknown applicability calls for a conservative check, not an invented guarantee.
-Do not rerun an unchanged expensive operation only because a new activation began.
-Conversely, do not cite an earlier pass for a changed candidate. The host maintains
-actual check identity and mandatory assembled checks; your explanation should
-make that applicability intelligible without creating a second cache or store.
+Use retained observations when their relevant inputs, parameters, architecture
+and environment still match the question. Refresh affected evidence when those
+inputs change or applicability is unknown. For stateful service checks, compare
+the service and image, fixture and predecessor provenance, setup and relevant
+initial state as well as the command and source. Matching source or image digests
+alone cannot establish equivalent database state. The Host maintains actual
+check identity, required fresh executions and mandatory assembled checks. A prior
+log can inform diagnosis while a required fresh run remains due.
 
 ## Repair at the nearest responsible activity
 
@@ -295,9 +357,24 @@ authoritative decision to the human. Routine choices and corrections stay within
 the accepted assignment. An unanswered decision remains pending.
 
 Delegate a needed foreign public contract change through the owning component.
-Resolve the owner with Team, name the contract and expected observable change,
-and cite affected acceptance and evidence. Link accepted work only when it has
-the same owner and covers the same need. Otherwise state a distinct contribution.
+Resolve the owner with Team and state the public contract, needed observable
+result, blocked requester criterion and supporting evidence.
+
+Before calling `request-supplier`, inspect `assignment.supplierLinks` for that
+owner. Use the accepted criterion descriptions available in the assignment or
+linked evidence to confirm which result the supplier is already assigned to
+produce. Copy the matching link's exact `owner` and `milestone`, and pass the
+covering supplier criterion ID as `criterion`. Keep the blocked requester
+criterion and any additional applicable criteria in the reason. Include the
+required evidence and complete reply in the same request for the covered work.
+
+When the operation refuses a link, use its diagnostic and the accepted
+assignment to resolve the ambiguity and correct the arguments in the current
+activity. Suspend only after acknowledgment. Request a new milestone for a
+needed result outside accepted work. If the owner already has an accepted
+assignment, use `distinctOutcome` to explain the uncovered result and why that
+assignment cannot supply it.
+
 The owning steward controls internal design and implementation. Report a failure
 of an existing public contract as an observation for owner routing. The request
 grants no new capability and the original acceptance remains in force.

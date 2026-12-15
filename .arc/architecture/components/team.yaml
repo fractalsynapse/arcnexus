@@ -276,13 +276,9 @@ purpose: |
   public capability that serves a real consumer rather than building a general
   team-management framework in anticipation of hypothetical organizations.
 
-  If the platform later introduces concurrency or distributed execution, the
-  architecture must explicitly direct the new lifecycle and its authority. Team
-  can remain the membership and accountability view; it need not pre-build locks,
-  capacity quotas or work assignment machinery today. The current sequential host
-  model is already sufficient to develop useful self-directed applications. Keep
-  the conceptual seam clean so future replacement is possible without imposing
-  today's speculative complexity on every caller.
+  Team supplies the same membership and ownership view to each admitted run.
+  Use the captured model for that run. Coordination owns admission and leases.
+  Direction owns the ordered assignments within a run.
 
   ## Characteristic failure cases
 
@@ -407,7 +403,7 @@ activities:
 
       Document deterministic prioritization and filtering using actual supported inputs. Explain collision and unmanaged-resource findings with source references, including what a caller must do when no owner or several owners match. Broad read access is not write authority. A Team answer cannot grant another steward's files through an inbox request or override a checked-edit refusal.
 
-      Link source definitions and public consumers rather than copying the whole catalog into documentation. Clarify when a newly approved component becomes available: its handler, mappings and validation must be installed and adopted, not merely declared in a plan. Preserve the current sequential model and do not add parallel scheduling or a new team-state database.
+      Link source definitions and public consumers rather than copying the whole catalog into documentation. Clarify when a newly approved component becomes available: its handler, mappings and validation must be installed and adopted, not merely declared in a plan. Keep scheduling and admission with their owning services.
     operations:
       - read-file
       - list-files

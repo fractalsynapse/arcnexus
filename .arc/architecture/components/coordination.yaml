@@ -7,11 +7,17 @@ purpose: |
 
   Coordination owns the durable journal and project writer that make ArcNexus
   execution recoverable. It persists accepted plan content, position, questions,
-  answers, requests, attribution, outcomes and evidence references in the existing
-  SQLite store for the verified project. Its consumers need a reliable answer to
+  answers, requests, attribution, outcomes and evidence references in the
+  authoritative store for the verified project. Standalone operation uses SQLite.
+  Hosted operation uses PostgreSQL after the verified cutover. Its consumers need a reliable answer to
   what has been accepted, what actually happened and where the next legitimate
   activity begins. That answer must survive a process exit without requiring an
   operator to reconstruct state or invent a separate recovery procedure.
+
+  Coordination also owns the PostgreSQL journal's runtime records, queries,
+  transactions and writer rules. Request PostgreSQL schema evolution from
+  Database through Direction's supplier path. Verify the affected Coordination
+  behavior through its public entry against the upgraded schema.
 
   The component exists because provider processes, local worktrees and foreground
   commands are temporary, while acknowledged effects and human decisions must
@@ -45,13 +51,12 @@ purpose: |
   authored code and documents, while the live database and bulk execution artifacts
   remain outside maintained source. Credentials are not project records.
 
-  The first system has a sequential project lane. A foreground invocation owns
-  the existing writer, and competing live admission is refused with the relevant
-  active identity. There is no extra queue row, parallel worker admission or
-  second lock service. Admission and ownership must stay coherent while the
-  invocation moves between planning, architecture assessment, goal work, approval
-  dialogue and publication. An apparently idle transition is not permission for
-  another foreground process to enter.
+  Standalone SQLite uses the sequential project writer. For hosted PostgreSQL,
+  follow the locked Coordination contract's distinction between standalone hosted
+  tasks with execution-scoped fenced leases and project-exclusive invocations.
+  Keep the exclusive reservation through approval waits and child completion.
+  Recover the affected execution under the same authority and reconcile uncertain
+  effects after fence loss.
 
   Sequential child sessions share their ancestor's writer. A phase can need normal
   task implementation inside Architect, and refinement contains phase and goal
@@ -104,8 +109,8 @@ purpose: |
   the existing journal and round storage, not duplicated JSON scheduler state.
 
   Run captures its approved priority-ordered inventory after Plan and Architect.
-  That exact inventory survives an interrupted Run, while a later fresh round
-  can capture accepted changes. Standalone goal rounds and refinement use distinct
+  That exact inventory survives an interrupted Run, while a later fresh round can
+  capture accepted changes. Standalone goal rounds and refinement use distinct
   inventory identities within the same mechanism so one cannot consume another's
   unfinished record. A completed goal outcome remains associated with its actual
   inventory entry and evaluated revision, not merely the current filename.
@@ -137,9 +142,9 @@ purpose: |
   Plans are structured agent-authored content retained by the host. The committed
   plan file is a deterministic render of that state. A manual edit to the render
   does not become an accepted plan revision; the next render should expose or
-  replace the disagreement from canonical state. This keeps reviewable plan diffs
-  without making an editable Markdown file a second source of sequence, owner
-  permissions or acceptance.
+  replace the disagreement from canonical state. This keeps reviewable plan
+  diffs without making an editable Markdown file a second source of sequence,
+  owner permissions or acceptance.
 
   Terminal recording must be honest and singular for the actual attempt. A
   cancelled invocation has one terminal outcome, with its last committed position
@@ -174,10 +179,10 @@ purpose: |
 
   Local rewinds preserve both prior completion and current obligation. A target
   activity can have finished earlier and need fresh work now, while its original
-  red or answer remains useful historical evidence. Persist the rewind before
-  the next activation, retain the full originating finding alongside later
-  diagnostics and keep current unresolved check expectations discoverable. Do not
-  collapse that meaning into a boolean that loses why the activity is running again.
+  red or answer remains useful historical evidence. Persist the rewind before the
+  next activation, retain the full originating finding alongside later diagnostics
+  and keep current unresolved check expectations discoverable. Do not collapse
+  that meaning into a boolean that loses why the activity is running again.
 
   Uncertain external effects require observation before replay. A remote push, issue,
   PR or merge may exist even when the local call returned no response. Delivery
@@ -257,18 +262,19 @@ purpose: |
   of maintaining a second mutable total that can drift during restart.
 
   Provider input, cached input, cache-write, output and reasoning fields have
-  their own semantics. Subset fields must not be added twice, and missing usage
-  is unknown rather than zero. Prompt and artifact bytes are separate measurements
+  their own semantics. Subset fields must not be added twice, and missing usage is
+  unknown rather than zero. Prompt and artifact bytes are separate measurements
   from actual provider tokens. A retained activation without a finish observation
   must remain incomplete; historical replay must not leave it accumulating a
   live stopwatch forever or invent an end duration from unrelated later events.
 
   Wall time differs from inclusive nested activity and tool intervals. Approval
   waiting, checks, model work, handoffs and publication can overlap in their
-  recorded scopes. Expose enough provenance for analysis to distinguish them
-  without adding every inclusive interval into an impossible total. Refresh live
-  measurements from ongoing observations, not only after the provider finishes,
-  so the operator can see actual effort while a long activity is still running.
+  recorded scopes. Expose enough provenance for analysis, then keep the aggregate
+  meaningful without adding every inclusive interval into an impossible total.
+  Refresh live measurements from ongoing observations, not only after the
+  provider finishes, so the operator can see actual effort while a long activity
+  is still running.
 
   Monetary estimates require a verified dated price or configured billing basis.
   Keep that identity with the estimate and distinguish it from billed cost or
@@ -300,11 +306,11 @@ purpose: |
   invalidate a claim that the normal lifecycle recovered itself.
 
   Consider a foreground refinement invocation with sequential Planner, Architect
-  and goal sessions. Competing admission must remain refused while the parent
-  is active, including after one child finishes. An unanswered exact approval
+  and goal sessions. Competing admission must remain refused while the parent is
+  active, including after one child finishes. An unanswered exact approval
   proposal remains intact across restart, and completed earlier phases are not
   repeated. A later fresh invocation must get a new logical cycle rather than
-  consume an old completed inventory because its goal text matched.
+  consume an old completed inventory because the goal text matched.
 
   Consider a timeline read performed by an Agent through local MCP. Its full
   content remains a readable tool artifact, while recording that tool call adds
@@ -412,7 +418,7 @@ activities:
     profile: gpt-sol
     conversation: engineering
     instructions: |-
-      Describe the existing store's authoritative identities and transitions for the accepted outcome. Explain which host component writes each record and how a foreground refinement writer is shared by sequential phase and task sessions without nested competing admission. Separate retained facts from derived views; reports must not become a second source of task or approval truth.
+      Identify the authoritative store and admission mode for the accepted outcome. For hosted work, show whether the request acquires an execution-scoped claim or a project-exclusive reservation, what a waiting request retains, and which execution may resume after interruption. For sequential child sessions, explain what the parent retains through child completion. Describe the derived reports using those retained identities.
 
       Document crash boundaries in concrete terms: proposal retained before a question, answer recorded before resumption, edit acknowledged after its checkpoint, child completion stored before parent advancement, and external effect uncertainty reconciled before replay. Preserve issue, branch, PR, answer and activity identities across attempts. A run that is held or failed remains so in historical evidence even after later recovery succeeds.
 
@@ -432,11 +438,20 @@ activities:
     profile: gpt-sol
     conversation: engineering
     instructions: |-
-      Exercise the real Coordination persistence boundary with explicit temporary database and project identities. Close and reopen the store around the operation being tested; an in-memory fake cannot establish crash recovery or writer release. Test one project writer across sequential refinement/phase/task sessions, rejection of a competing writer, and safe cleanup without deleting retained facts.
+      Exercise the real Coordination persistence boundary with explicit temporary database and project identities. Close and reopen the store around the operation being tested; an in-memory fake cannot establish crash recovery or writer release. For standalone SQLite, test the sequential project writer. For hosted PostgreSQL, exercise the applicable CO-21 and CO-26 cases through the public boundary. Distinguish rejection of a conflicting reservation or duplicate claim from overlap between separately admitted tasks. Assert that fence loss and recovery preserve sibling state and that child completion preserves its ancestor's reservation.
 
       Build distinct attempts with separate findings, complete answers, usage, terminal outcomes and event sequences. Assert that recovery sees all applicable history, neither only the first timeline nor only the resumed observer. Cover a successful child retained before the parent cursor advances, a pending exact proposal and approval, an acknowledged checkpoint, and uncertain provider state. Distinguish duplicate replay from a recorded reuse observation.
 
-      Use the actual typed public records and test retention of historical failures. Do not let a repeated generic summary satisfy an assertion that claims complete finding reuse. Establish the meaningful red, repair fixture/schema setup errors locally and run applicable mapped checks. Never mutate the real retained task database as a test convenience.
+      Before writing a PostgreSQL upgrade regression shared with Database, identify the public journal and workflow assertions that ordinary PostgreSQL CI can exercise on the candidate schema and the retained-state assertions that require a verified predecessor build. Use Database's public test entry for predecessor setup. Check the actual inputs and test selection in both the isolated owner run and staging CI before choosing the applicability guard. Gate the predecessor-dependent case on the complete fixture, including the verified predecessor input as well as the database connection. Keep candidate-schema assertions applicable in ordinary PostgreSQL CI and obtain evidence that the predecessor case executes under the full fixture. If that entry is insufficient, name the needed fixture behavior, predecessor input and required execution in the Database supplier request. Assert journal and workflow behavior through Coordination's public entry.
+
+      For a hosted Journal admitted against an isolated PostgreSQL fixture,
+      register `fixture.beforeDrop(() => journal.close())` as soon as admission
+      returns the Journal. The Journal opens its own worker session through the
+      fixture URL. Close it without settling the workflow receipt or finishing
+      the journal, so the retained running receipt, cursor and events remain
+      available for continuity assertions.
+
+      Use the actual typed public records and test retention of historical failures. Do not let a repeated generic summary satisfy an assertion that claims complete finding reuse. Invoke the public owner regression to establish the meaningful red and repair fixture or schema setup errors locally. Never mutate the real retained task database as a test convenience.
     operations:
       - read-file
       - list-files
@@ -447,7 +462,6 @@ activities:
       - request-supplier
       - owner-format
       - owner-lint
-      - repository-types
       - repository-build
       - owner-tests
       - test-stack-up
@@ -462,18 +476,19 @@ activities:
     verification:
       - owner-format
       - owner-lint
-      - repository-types
       - repository-build
   implementation:
     role: systems-engineer
     profile: gpt-sol
     conversation: engineering
     instructions: |-
-      Extend the existing Coordination database and public writer operations only for the accepted durability requirement. Keep one canonical sequence of retained events and identities; derive reports from it rather than maintaining a competing mutable projection. Share the admitted foreground writer with sequential children through the existing ownership seam, and release it through normal cleanup.
+      Extend the existing Coordination database and public writer operations only for the accepted durability requirement. Keep one canonical sequence of retained events and identities; derive reports from it rather than maintaining a competing mutable projection. Share the admitted invocation's writer with its sequential children through the existing ownership seam. Keep execution leases scoped to the claimed execution and release only the authority owned by the completing invocation.
 
       Persist position and acknowledged effects before returning the receipt that allows a caller to continue. Reopen must reconstruct pending decisions, completed children, answers and checkpoint identities without inventing success or replaying effects blindly. Preserve historical records and distinguish source attempt from resumed attempt. Deduplicate only by the actual stable event identity; never discard different findings because their summaries match.
 
       Use transactions and validation at the existing boundaries rather than adding a new scheduler, lock file or recovery framework. Correct owned tests, schema adapters and fixtures locally, including during Implementation when no earlier Testing target exists. A consumer's sequencing defect belongs to that owner; request the concrete public contribution instead of embedding Workflow policy in the store. Keep all generated state in application storage outside the repository.
+
+      For PostgreSQL schema evolution, use the Database supplier path with the required journal behavior, predecessor compatibility and a check through Coordination's public entry. Exercise affected transaction overlaps with separate connections on isolated PostgreSQL using the supplied migration.
     operations:
       - read-file
       - list-files
@@ -484,7 +499,6 @@ activities:
       - request-supplier
       - owner-format
       - owner-lint
-      - repository-types
       - repository-build
       - owner-tests
       - test-stack-up
@@ -499,7 +513,6 @@ activities:
     verification:
       - owner-format
       - owner-lint
-      - repository-types
       - repository-build
       - owner-tests
   review:

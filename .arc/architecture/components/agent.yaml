@@ -58,8 +58,8 @@ purpose: |
   show those unavailable values honestly. A guessed assignment or invented evidence
   would make the preview misleading. Repeated inspection of the same source and
   inputs should agree, and invalid selections should produce precise diagnostics
-  without creating state or making a model call. The CLI is a consumer of this
-  service, alongside any future gateway using the same Commands SDK.
+  without creating state or making a model call. Commands delegates inspection to
+  this service for callers that expose Agent inspection.
 
   Activation uses that same resolved view for one admitted task activity. It passes
   the prepared request and cancellation signal to the execution boundary, surfaces

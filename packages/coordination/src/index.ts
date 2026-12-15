@@ -10,7 +10,6 @@ export type {
   StagingCorrectionBasis,
   StagingLanding,
 } from './staging-integration.js';
-export { landedStagingMigration } from './postgres/staging-barrier.js';
 export { StagingIntegrationUnavailable, type StagingIntegration };
 import { journalPath } from './journal-path.js';
 import {
@@ -34,42 +33,29 @@ export {
   importedCoordinationDataPlugin,
   type ResolveJournalProject,
 } from './data.js';
-export { coordinationMigration } from './postgres/schema.js';
-export { journalNotificationMigration, postgresTimelineChanges } from './postgres/follow.js';
+export { postgresTimelineChanges } from './postgres/follow.js';
 export { importSqliteJournal } from './postgres/import.js';
 export { readImportedTimeline } from './postgres/read-timeline.js';
 export { hasExecutionRevision } from './postgres/execution-records.js';
 export { executionDataPlugin } from './postgres/execution-data.js';
-export { historySearchMigration, projectHistoryDataPlugin } from './postgres/project-history.js';
+export { projectHistoryDataPlugin } from './postgres/project-history.js';
 export { capturedFindings, findingsSelection } from './postgres/project-findings.js';
 export { summarizeComponents } from './component-survey.js';
 export { summarizeAssessment } from './assessment-comparison.js';
-export { evidenceArtifactsMigration } from './postgres/artifacts.js';
 export { retainedEvidenceText } from './postgres/host-evidence.js';
 export { reconcileHosted } from './postgres/reconcile.js';
 export {
-  documentationDiscoveryMigration,
-  retireDocumentationDiscoveryMigration,
-} from './postgres/documentation-schema.js';
-export * from './postgres/parallel-schema.js';
-export { contributorReceiptMigration } from './postgres/contributor-receipt-schema.js';
-export { hostedCoordinationMigration } from './postgres/hosted-schema.js';
-export { hostSessionMigration } from './postgres/session-schema.js';
-export { workflowRuntimeMigration } from './postgres/workflow-runtime-schema.js';
-export { runtimeAdoptionMigration } from './postgres/runtime-adoption-schema.js';
+  retainedGitMergeObservation,
+  retainGitMergeAcknowledgment,
+  claimGitStagingDispatch,
+} from './postgres/staging-publisher.js';
+export { allowsGitWorkCheckpoint } from './postgres/work-checkpoint.js';
 export {
   adoptPlanRuntime,
   planRuntimeApproval,
   adoptArchitectRuntime,
   architectRuntimeApproval,
 } from './postgres/runtime-adoption.js';
-export { workflowReceiptsMigration } from './postgres/workflow-receipts-schema.js';
-export {
-  workflowRequestsMigration,
-  workflowDocumentationMigration,
-  workflowContinuationMigration,
-  workflowAnswersMigration,
-} from './postgres/workflow-requests-schema.js';
 export type { ArchitectureContinuation } from './architecture-continuation.js';
 export {
   operationEvidenceDataPlugin,
