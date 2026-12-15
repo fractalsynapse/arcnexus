@@ -1,3 +1,4 @@
+import { fixes } from './compact-proposal.js';
 import type { Capture } from './catalog.js';
 import { prepareArchitectureProposal } from './decode-proposal.js';
 import { ArchitectureResponseError } from './proposal.js';
@@ -65,6 +66,7 @@ function responseShape() {
       summary: 'Explain alignment with accepted direction and findings',
       evidence: [{ path: 'captured path', quote: 'exact source excerpt' }],
     },
+    fixesInsteadOfChanges: z.toJSONSchema(fixes),
     proposal: {
       kind: 'proposal',
       baseline: 'exact captured Git revision',

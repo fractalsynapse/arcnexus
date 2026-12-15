@@ -1,3 +1,4 @@
+import { expandProposal } from './compact-proposal.js';
 import { architectInvocation } from './architect-binding.js';
 import { AgentActivityHold, InvalidAgentResponse, type Agent } from '../../agent/src/index.js';
 import {
@@ -178,7 +179,7 @@ export class ArchitectureAssessment {
   ) {
     if (!reply || typeof reply !== 'object')
       throw new ArchitectureResponseError('Architect response must be an object');
-    const value = reply as Record<string, unknown>;
+    const value = expandProposal(reply as Record<string, unknown>);
     this.requireReport(value);
     if (value.kind === 'no-change') return this.noChange(value, feedback);
     if (value.kind === 'supplier') return this.supplier(value, data);
