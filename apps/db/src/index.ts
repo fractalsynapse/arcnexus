@@ -1,3 +1,4 @@
+export { databasePredecessorPlugin } from './predecessor.js';
 import type { Context } from 'cordis';
 import type { Client } from 'pg';
 import { capacityMigration } from '../../../packages/capacity/src/index.js';

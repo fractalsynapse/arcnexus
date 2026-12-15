@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Expose the verified predecessor setup and original ledger on a caller-owned disposable PostgreSQL connection (#842).
+
 - Allow declared independent Compose checks to overlap confined checks and opt in to unchanged same-owner build evidence across activities (#842).
 
 - Support named complete contribution sequences with captured activity and assignment validation (#842).

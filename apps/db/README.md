@@ -58,3 +58,13 @@ writers or pending publication effects. Adoption records the change and
 leaves the receipt stopped. Configure the Launcher for the replacement,
 then Retry the same receipt. Its original approval still governs the exact
 guide content. A new edit requires a new approval.
+
+## Isolated predecessor checks
+
+Use `databasePredecessorPlugin(client)` from the DB app on an empty disposable
+database. The Launcher supplies the verified read-only predecessor build through
+`ARC_TEST_PREDECESSOR`. The plugin initializes and verifies that version and
+retains the intake ledger and build identity in `context.databasePredecessor`.
+Keep the same connection for public seed operations and subsequent candidate
+setup. The caller owns cleanup. Missing provenance or an existing ledger is an
+error. Ordinary candidate-only checks can use `databaseSetupPlugin` directly.
