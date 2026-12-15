@@ -270,3 +270,12 @@ its source enables reuse. Native web search is fixed at thread creation, so
 sharing a name with Reflection disables native search throughout that group.
 The shipped declarations keep Reflection separate while mixed-model economics
 are evaluated. Independent review is scoped separately from producer work.
+
+### Compare a run with current capabilities
+
+The project-history repository query accepts `{ since: <full ancestor commit> }`
+and an optional `path` substring. Return changed tracked paths, change kinds
+and current owners at the immutable capture, including deleted paths. Renames
+appear as removal and addition. Inspect the relevant public entries, checks
+and guides before deciding whether an earlier workaround remains necessary.
+Divergent or unavailable history is an evidence gap, never an empty comparison.

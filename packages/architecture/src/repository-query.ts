@@ -7,6 +7,10 @@ export const repositorySelection = z.union([
   z
     .strictObject({ path: name.optional(), text: name.optional() })
     .refine((value) => value.path || value.text, 'Supply path or text'),
+  z.strictObject({
+    since: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/),
+    path: name.optional(),
+  }),
   z.strictObject({ component: name, activity: name.optional() }),
   z.strictObject({ operation: name }),
   z.strictObject({ role: name }),
@@ -19,6 +23,7 @@ export function queryRepository(capture: Capture, input: unknown) {
   const query = repositorySelection.parse(input);
   const { source, components } = capture;
   const revision = source.revision;
+  if ('since' in query) return changedFiles(capture, query);
   if ('component' in query) {
     const component = definition(components, query.component);
     const value = query.activity ? definition(component.activities, query.activity) : component;
@@ -77,4 +82,18 @@ function search({ components, source }: Capture, filter?: string, text?: string)
       if (value.includes(text)) matches.push({ path, owners, line: index + 1, text: value });
   }
   return matches;
+}
+
+function changedFiles({ source, components }: Capture, query: { since: string; path?: string }) {
+  const revision = source.revision;
+  if (!source.changedSince) throw Error('Captured revision comparison unavailable');
+  const members = team.list(components);
+  const changes = source
+    .changedSince(query.since)
+    .filter(({ path }) => !query.path || path.includes(query.path))
+    .map((change) => ({
+      ...change,
+      owners: team.owners(members, change.path).map((member) => member.id),
+    }));
+  return { revision, previous: query.since, changes };
 }

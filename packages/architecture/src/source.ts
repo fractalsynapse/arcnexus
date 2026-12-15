@@ -6,6 +6,7 @@ export interface ProjectSource extends GuidanceSource {
   readonly revision: string;
   readonly remote: string;
   readonly files?: readonly string[];
+  changedSince?(commit: string): readonly { path: string; kind: string }[];
   containing?(literal: string): readonly string[];
   fileHistory?(path: string): FileHistory;
   fileDates?(directory: string): ReadonlyMap<string, string>;
@@ -36,6 +37,7 @@ export function openProject(directory: string, requested = 'HEAD'): ProjectSourc
     remote,
     paths,
     files,
+    changedSince: (commit: string) => changedPaths(root, revision, commit),
     /** Search the pinned Git tree once before loading matching files. */
     containing(literal: string) {
       const matches = git(root, 'grep', '-I', '-F', '-l', '-z', '-e', literal, revision, '--');
@@ -129,4 +131,26 @@ function capturedFiles(root: string, revision: string, byPath: ReadonlySet<strin
     },
     fileDates: (directory: string) => capturedFileDates(root, revision, directory),
   };
+}
+
+/** Compare only commits reachable from the captured tree. Never consult mutable HEAD. */
+function changedPaths(root: string, revision: string, commit: string) {
+  if (git(root, 'merge-base', revision, commit).trim() !== commit)
+    throw new ProjectRevisionUnavailable(
+      'Comparison requires an ancestor of the captured revision',
+    );
+  const changes = git(
+    root,
+    'diff',
+    '--name-status',
+    '--no-renames',
+    '-z',
+    commit,
+    revision,
+    '--',
+  ).split('\0');
+  const paths = [];
+  for (let index = 0; changes[index]; index += 2)
+    paths.push({ kind: changes[index]!, path: changes[index + 1]! });
+  return paths;
 }
