@@ -270,3 +270,35 @@ its source enables reuse. Native web search is fixed at thread creation, so
 sharing a name with Reflection disables native search throughout that group.
 The shipped declarations keep Reflection separate while mixed-model economics
 are evaluated. Independent review is scoped separately from producer work.
+
+### Compare a run with current capabilities
+
+The project-history repository query accepts `{ since: <full ancestor commit> }`
+and an optional `path` substring. Return changed tracked paths, change kinds
+and current owners at the immutable capture, including deleted paths. Renames
+appear as removal and addition. Inspect the relevant public entries, checks
+and guides before deciding whether an earlier workaround remains necessary.
+Divergent or unavailable history is an evidence gap, never an empty comparison.
+
+### Inspect activity bindings and propose a batch
+
+The repository query accepts `{ activities: true }` to group identical activity
+bindings and sequences by component. This is a discovery index. Use the resolved
+request to check an actor's effective authority. A path search with `terms`
+returns each matching line once across literal alternatives. Both queries use
+the captured Git revision and work without execution history.
+
+An Architect transform can bind the whole batch with the exact Git `baseline`
+and `expected: "baseline"` on each anchored edit. The Host resolves original
+bytes from that immutable revision and still requires unique, disjoint matches
+and the same approval identity. Individual SHA-256 preimages remain supported
+and mismatches always fail. Protected steward edits retain their existing rules.
+
+For comparisons across guides, pass `{ paths, terms, excerpts: "lines" }` to
+the repository query. Paths and terms are arrays of literal alternatives.
+Results group original text by captured file and starting line. Choose
+`"paragraphs"` to include the complete blank-line-delimited passages containing
+those hits. Overlapping terms and paths do not repeat evidence. Existing flat
+searches and access to the full captured files remain available.
+The Git source searches alternatives together in the pinned tree. Captures with
+only a single-term search retain their original lookup behavior.

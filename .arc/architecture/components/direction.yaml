@@ -518,6 +518,8 @@ activities:
     instructions: |-
       For an approved missing operation, use the committed workspace and the original need and acceptance to create the engineering assignments. Resolve owners through Team, order suppliers before consumers and preserve each applicable protected-file approval. Honor the exact bound assignments when resuming an older approved batch.
 
+      For PostgreSQL upgrades, check the existing DB app predecessor setup and Database fixture before scheduling any fixture work. Keep migration changes with Database. Separate a real missing capability from the consumer's use of the existing service.
+
       Bind every measure to an observable result and identify its responsible boundary. Include necessary services, migration registration and verification dependencies. Under standingGoal, assess each measure at the supplied revision. Cite exact source excerpts and any applicable verified run, including the operation or reviewed criterion that demonstrates the behavior. When requiresRun is true, cite the matching verified run. Plan uncovered checks if source or a passing suite leaves a measure unproven.
 
       Follow the response schema for this invocation. For a historical milestone with steps, include the remaining steps from its cursor, marking inactive steps with an empty checklist and an inapplicable reason. New assignments use intent and dependsOn wherever offered. Keep independent review and publication out of engineering criteria. For an inbox question, request a complete read-only answer from the specified owner.

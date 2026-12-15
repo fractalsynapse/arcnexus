@@ -6,6 +6,8 @@ export interface ProjectSource extends GuidanceSource {
   readonly revision: string;
   readonly remote: string;
   readonly files?: readonly string[];
+  changedSince?(commit: string): readonly { path: string; kind: string }[];
+  containingAny?(terms: readonly string[]): readonly string[];
   containing?(literal: string): readonly string[];
   fileHistory?(path: string): FileHistory;
   fileDates?(directory: string): ReadonlyMap<string, string>;
@@ -30,18 +32,22 @@ export function openProject(directory: string, requested = 'HEAD'): ProjectSourc
     paths.filter((_, index) => /^100(?:644|755) blob /.test(entries[index]!)),
   );
   const byPath = new Set(paths);
+  const containingAny = (terms: readonly string[]) => {
+    if (!terms.length) return [];
+    const patterns = terms.flatMap((term) => ['-e', term]);
+    const matches = git(root, 'grep', '-I', '-F', '-l', '-z', ...patterns, revision, '--');
+    const names = new Set(matches.split('\0'));
+    return files.filter((path) => names.has(revision + ':' + path));
+  };
   return Object.freeze({
     root,
     revision,
     remote,
     paths,
     files,
-    /** Search the pinned Git tree once before loading matching files. */
-    containing(literal: string) {
-      const matches = git(root, 'grep', '-I', '-F', '-l', '-z', '-e', literal, revision, '--');
-      const names = new Set(matches.split('\0'));
-      return files.filter((path) => names.has(revision + ':' + path));
-    },
+    changedSince: (commit: string) => changedPaths(root, revision, commit),
+    containingAny,
+    containing: (literal: string) => containingAny([literal]),
     ...capturedFiles(root, revision, byPath),
   });
 }
@@ -129,4 +135,26 @@ function capturedFiles(root: string, revision: string, byPath: ReadonlySet<strin
     },
     fileDates: (directory: string) => capturedFileDates(root, revision, directory),
   };
+}
+
+/** Compare only commits reachable from the captured tree. Never consult mutable HEAD. */
+function changedPaths(root: string, revision: string, commit: string) {
+  if (git(root, 'merge-base', revision, commit).trim() !== commit)
+    throw new ProjectRevisionUnavailable(
+      'Comparison requires an ancestor of the captured revision',
+    );
+  const changes = git(
+    root,
+    'diff',
+    '--name-status',
+    '--no-renames',
+    '-z',
+    commit,
+    revision,
+    '--',
+  ).split('\0');
+  const paths = [];
+  for (let index = 0; changes[index]; index += 2)
+    paths.push({ kind: changes[index]!, path: changes[index + 1]! });
+  return paths;
 }

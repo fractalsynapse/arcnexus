@@ -63,6 +63,12 @@ test('capture follows file history across successive category moves', (t) => {
   fixture.git('mv', 'delivery/objective.md', 'delivery/recovery/retained.md');
   fixture.git('commit', '-qm', 'Refine objective category');
   const final = openProject(fixture.root);
+  assert.deepEqual(moved.changedSince!(original.revision), [
+    { kind: 'A', path: 'delivery/objective.md' },
+    { kind: 'D', path: 'source.txt' },
+  ]);
+  assert.deepEqual(moved.changedSince!(moved.revision), []);
+  assert.throws(() => moved.changedSince!(final.revision), /ancestor/);
   const history = final.fileHistory!('delivery/recovery/retained.md');
   assert.deepEqual(
     history.revisions.map(({ revision }) => revision),

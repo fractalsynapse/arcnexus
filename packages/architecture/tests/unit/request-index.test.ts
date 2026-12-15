@@ -3,6 +3,7 @@ import test from 'node:test';
 import { parse } from 'yaml';
 import {
   Architecture,
+  queryRepository,
   requestedActivity,
   stewardSelection,
   type Capture,
@@ -296,4 +297,56 @@ test('fresh activity input preserves blank diff context between indented and lon
   const { request } = new Architecture().request(capture, selection, { assignment: { diff } });
   const task = request.input.split('Goal: <goal>\n\n')[1]!.split('\n\n## ')[0]!;
   assert.equal(parse(task).assignment.diff, diff);
+});
+
+test('captured activity inventory distinguishes bindings without embedding all instructions', () => {
+  const result = queryRepository(capture, { activities: true });
+  assert.partialDeepStrictEqual(result, {
+    revision: capture.source.revision,
+    bindings: [{ activity: 'work', role: 'designer', profile: 'standard', components: ['acting'] }],
+  });
+  assert.doesNotMatch(JSON.stringify(result), /Foreign activity instructions/);
+});
+
+test('batched literal search preserves unique lines, scope and captured owners', () => {
+  const source = {
+    ...capture.source,
+    paths: ['acting/one', 'other/two'],
+    read: () => 'one two\nthree\none',
+  };
+  const query = { path: 'acting/', terms: ['one', 'two'] };
+  assert.deepEqual(queryRepository({ ...capture, source }, query), {
+    revision: source.revision,
+    matches: [
+      { path: 'acting/one', line: 1, text: 'one two', owners: ['acting'] },
+      { path: 'acting/one', line: 3, text: 'one', owners: ['acting'] },
+    ],
+  });
+  assert.throws(() => queryRepository(capture, { ...query, text: 'bad' }));
+});
+
+test('grouped searches preserve exact lines and contiguous passages across selected files', () => {
+  const source = {
+    ...capture.source,
+    paths: ['acting/one', 'other/two', 'excluded'],
+    read: (path: string) => {
+      assert.notEqual(path, 'excluded');
+      return 'context\n  match here\nend\n\nunrelated\n\nmatch again\n';
+    },
+  };
+  const query = { paths: ['acting/', 'one', 'other/'], terms: ['match', 'here'] };
+  const get = (excerpts: string) => queryRepository({ ...capture, source }, { ...query, excerpts });
+  for (const [kind, excerpts] of Object.entries({
+    lines: { 2: '  match here', 7: 'match again' },
+    paragraphs: { 1: 'context\n  match here\nend', 7: 'match again' },
+  })) {
+    assert.deepEqual(get(kind), {
+      revision: source.revision,
+      files: [
+        { path: 'acting/one', owners: ['acting'], excerpts },
+        { path: 'other/two', owners: ['other'], excerpts },
+      ],
+    });
+  }
+  assert.throws(() => get('summary'));
 });

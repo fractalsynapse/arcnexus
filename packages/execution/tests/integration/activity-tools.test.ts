@@ -281,6 +281,13 @@ test('project discovery searches captured sources without hosted history and ide
     revision: 'fixture',
     matches: [{ path: 'guide.md', owners: ['fixture'], line: 2, text: 'Find me' }],
   });
+  const since = 'a'.repeat(40);
+  assert.deepEqual(await search({ since, path: 'guide' }), {
+    revision: 'fixture',
+    previous: since,
+    changes: [{ path: 'guide.md', kind: 'M', owners: ['fixture'] }],
+  });
+  await assert.rejects(search({ since: 'HEAD' }));
   assert.deepEqual(await search({ operation: 'owner-tests' }), {
     revision: 'fixture',
     consumers: [{ component: 'fixture', activity: 'testing' }],
@@ -322,6 +329,7 @@ test('captured history grants describe and enforce the selected Data arguments',
     true,
   );
   assert.equal(validate({ action: 'repository', input: { role: 'reflector' } }).valid, true);
+  assert.equal(validate({ action: 'repository', input: { since: 'a'.repeat(40) } }).valid, true);
   assert.equal(validate({ action: 'comparable-assessment' }).valid, true);
   assert.equal(validate({ action: 'scorecard' }).valid, false);
   assert.equal(validate({ action: 'scorecard', input: { execution: 'prior' } }).valid, true);
@@ -359,7 +367,15 @@ test('comparison uses the caller identity and cursor when invoked without argume
 function repositoryTools() {
   const capture = {
     ...testingCapture,
-    source: { revision: 'fixture', paths: ['guide.md'], read: () => 'Header\nFind me' },
+    source: {
+      revision: 'fixture',
+      paths: ['guide.md'],
+      read: () => 'Header\nFind me',
+      changedSince: () => [
+        { path: 'guide.md', kind: 'M' },
+        { path: 'removed', kind: 'D' },
+      ],
+    },
     components: {
       fixture: {
         id: 'fixture',

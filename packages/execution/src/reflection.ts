@@ -1,3 +1,4 @@
+import { contributionHistory } from './reflection-repairs.js';
 import { withResponseCorrections } from './correction-turns.js';
 import { z } from 'zod';
 import type { Agent } from '../../agent/src/index.js';
@@ -101,6 +102,10 @@ async function reflectionContext(
       origin,
       outcome,
       execution: task.taskID,
+      originalGoal: task.goal,
+      ...contributionHistory(task.journal.timeline(), origin, (ref) =>
+        task.journal.readArtifact(ref),
+      ),
       verifiedLanding: verifiedLanding(task, outcome),
       ...(optimizationComparison && { optimizationComparison }),
     },

@@ -38,7 +38,7 @@ export function prepareArchitectureProposal(
     ...proposalBody(reply, feedback, capture.source.revision),
     assignments: scope ? undefined : assignmentsFor(authority, reply.assignments),
     contribution: scope?.contribution,
-    files: proposalFiles(capture, reply.changes, authority, scope?.contribution.owner),
+    files: proposalFiles(capture, reply, authority, scope?.contribution.owner),
   };
   if (prerequisite) body.implementation = [prerequisite];
   else validatePrerequisites(body);
@@ -261,10 +261,26 @@ function assignmentActivityIssues(capture: Capture, item: Assignment) {
   return diagnostics;
 }
 
+function applyGuideTransform(path: string, before: string, value: unknown) {
+  const parsed = guideTransform.safeParse(value);
+  if (!parsed.success) throw new ArchitectureResponseError(parsed.error.message);
+  try {
+    return replaceOnce(before, parsed.data.replace, path);
+  } catch (error) {
+    throw new ArchitectureResponseError((error as Error).message);
+  }
+}
+
 /** Validate the complete path set before reading captured guide contents or deriving registry edits. */
-function proposalFiles(capture: Capture, changes: unknown, authority: Capture, owner?: string) {
+function proposalFiles(
+  capture: Capture,
+  { changes, baseline }: Record<string, unknown>,
+  authority: Capture,
+  owner?: string,
+) {
   if (!Array.isArray(changes))
     throw new ArchitectureResponseError('changes: expected an array of exact guide contents');
+  const captured = owner === undefined && !!baseline && baseline === capture.source.revision;
   const files = changes.map((value, index) => {
     if (!value || typeof value !== 'object')
       throw new ArchitectureResponseError(`changes[${index}]: expected an object`);
@@ -275,15 +291,10 @@ function proposalFiles(capture: Capture, changes: unknown, authority: Capture, o
     if ('content' in entry)
       throw new ArchitectureResponseError('Supply transform or content, not both');
     const patch = architecturePatch(capture, path, null, authority, owner);
-    if (patch.before === null || textDigest(patch.before) !== entry.expected)
+    const bound = captured && entry.expected === 'baseline';
+    if (patch.before === null || (!bound && textDigest(patch.before) !== entry.expected))
       throw new ArchitectureResponseError('Edit baseline mismatch: ' + path);
-    const parsed = guideTransform.safeParse(entry.transform);
-    if (!parsed.success) throw new ArchitectureResponseError(parsed.error.message);
-    try {
-      return { ...patch, content: replaceOnce(patch.before, parsed.data.replace, path) };
-    } catch (error) {
-      throw new ArchitectureResponseError((error as Error).message);
-    }
+    return { ...patch, content: applyGuideTransform(path, patch.before, entry.transform) };
   });
   if (new Set(files.map(({ path }) => path)).size !== files.length)
     throw new ArchitectureResponseError('changes: duplicate architecture path');

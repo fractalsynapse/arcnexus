@@ -4,6 +4,7 @@ purpose: >
 kind: command
 tool: check
 category: build
+reuseOwnerBuild: true
 command: npm
 args:
 - run

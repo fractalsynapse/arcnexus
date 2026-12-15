@@ -258,3 +258,22 @@ test('Architect batches independent anchors across files against the original ca
   );
   assert.throws(() => propose([]));
 });
+
+test('an exact batch revision binds anchored edits without repeating file hashes', () => {
+  const { capture, request } = new ProposalFixture();
+  const edit = {
+    path: request.changes[0]!.path,
+    expected: 'baseline',
+    transform: { replace: { before: original, after: changed } },
+  };
+  const batch = { ...request, baseline: capture.source.revision, changes: [edit] };
+  const prepare = (values: object) => prepareArchitectureProposal(capture, { ...batch, ...values });
+  assert.deepEqual(prepare({}), prepareArchitectureProposal(capture, request));
+  assert.throws(() => prepare({ baseline: 'other' }), /baseline/);
+  assert.throws(() => prepare({ baseline: undefined }), /baseline/);
+  assert.throws(() => prepare({ changes: [{ ...edit, expected: 'wrong' }] }), /baseline/);
+  assert.throws(
+    () => prepare({ changes: [{ ...edit, transform: { replace: { before: '|', after: '!' } } }] }),
+    /match once/,
+  );
+});

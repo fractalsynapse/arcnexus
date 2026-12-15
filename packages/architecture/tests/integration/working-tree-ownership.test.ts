@@ -184,3 +184,17 @@ test('a standard can bind adjacent Markdown without treating prose as a definiti
   assert.equal(propose('guide').files.find((file) => file.path === path)?.content, content);
   assert.throws(() => propose('wrong'), /id: expected guide/);
 });
+
+test('a pinned source finds literal alternatives together independent of worktree changes', (t) => {
+  const project = new OwnershipProject(t);
+  const source = openProject(project.root);
+  const terms = ['zeta', 'beta', 'absent literal'];
+  const expected = new Set(terms.flatMap((term) => source.containing!(term)));
+  assert.ok(expected.size);
+  prepareCandidate(project);
+  assert.deepEqual(
+    source.containingAny!(terms),
+    source.files!.filter((path) => expected.has(path)),
+  );
+  assert.deepEqual(source.containingAny!([]), []);
+});
