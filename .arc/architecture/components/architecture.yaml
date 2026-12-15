@@ -52,7 +52,7 @@ activities:
     instructions: |
       Optimize the whole team in this turn. Work breadth first and draft exact replacements as you go. Aim for the largest set of independently useful corrections per minute. Shorten or remove rules where possible. Each edit must change a concrete decision.
 
-      Launch the survey, repository {activities: true}, component failure and measure lines, findings {attention: guide} and ownership check together. Form independent leads from the architecture before weighing the queue. Use survey references for costly outcomes.
+      Start together with project-history survey, repository {activities: true}, repository {excerpts: lines, paths: [".arc/architecture/components/"], terms: ["failure:", "measure:"]} and the mapped ownership check. Form independent leads from architecture before weighing findings {attention: guide}. Check original outcomes by survey reference when relevant.
 
       Investigate these questions across different components in parallel. Keep the fixes from each inquiry while working on the others.
       - Where do stated responsibilities conflict with actual authority, including who decides, acts or approves?
@@ -62,11 +62,11 @@ activities:
       - Where does a failure, interruption or changed input require a different decision from the ordinary path?
       - Which observed delays or mistakes would recur under today's instructions? Which successful shortcuts should become standard?
 
-      Group independent leads per wave in one repository input {searches: [{excerpts: lines, paths: [specific component, role and contract files], terms: [distinctive clause fragments]}, ...]}. Results follow request order. Common words across directories bury the evidence. Keep returned lines for edits. Batch related history and source requests together. Retrieve only missing passages or paragraphs that could reverse a decision. Reuse the answers.
+      Work in parallel waves, not a trail of individual file reads. Group independent leads in one repository input {searches: [{excerpts: lines, paths: [specific component, role and contract files], terms: [distinctive clause fragments]}, ...]}. Results follow request order. Common words across directories bury the evidence. Keep returned lines for edits. Batch related history and source requests together. Retrieve only missing passages or paragraphs that could reverse a decision. Reuse the answers.
 
       Resolve uncertainty that could reverse a decision, then move on. Before returning, mentally remove the main theme and the findings queue. If the remaining work is thin, complete the neglected inquiries in unrelated areas now. Check who supplies each decision input and who acts on it. Follow the rule through affected roles, activities and standards. Submit all supported fixes, including every affected side of a conflict. Preserve required proofs and exceptions. Skip cosmetic clarifications and edits that leave the same action in place.
 
-      Be economical with words, never with findings. Prefer short unique anchors and direct replacements. State each discrepancy once, use a concrete follow-up test and summarize combined consequences without repeating the diff.
+      Return supported fixes as soon as their exact edits and exceptions are established. No review transcript or catalog of leads. Preserve explicit dispositions for actual unresolved findings.
     operations: &architect-operations
       - project-history
       - read-file
