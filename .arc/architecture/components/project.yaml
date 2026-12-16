@@ -16,6 +16,8 @@ owns:
   - docs/dev.md
   - docs/review.md
   - docs/review.2.md
+  - docs/review.3.md
+  - docs/review.4.md
   - docs/plans
   - .arc/research/project
 activityFlow:
