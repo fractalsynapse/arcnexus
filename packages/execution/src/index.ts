@@ -496,3 +496,4 @@ export { landedCheckAuthority, stagingAuthority, verifyLandedChecks } from './la
 export { orderedChecks } from './check-order.js';
 export { candidateChecks, candidateAuthority } from './guide-checks.js';
 export * from './task-records.js';
+export { confinedBash } from './bash.js';
