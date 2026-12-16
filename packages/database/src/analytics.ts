@@ -1,0 +1,54 @@
+/** Bind journal visibility to a provisioned login, independent of query text and session settings. */
+export const analyticalViewsMigration = {
+  id: 'database/analytical-views',
+  sql: `
+    CREATE SCHEMA arcnexus_analytics;
+    CREATE TABLE arcnexus_analytics.principals (
+      role_id oid PRIMARY KEY,
+      project text NOT NULL
+    );
+    CREATE VIEW arcnexus_analytics.identity WITH (security_barrier) AS
+      SELECT project FROM arcnexus_analytics.principals WHERE role_id = session_user::regrole::oid;
+    CREATE VIEW arcnexus_analytics.executions WITH (security_barrier) AS
+      SELECT r.id AS run, r.task_id AS execution, r.parent_id AS parent,
+             r.goal_id, r.goal, r.active
+      FROM arcnexus_coordination.runs r
+      JOIN arcnexus_analytics.principals p USING (project)
+      WHERE p.role_id = session_user::regrole::oid;
+    CREATE VIEW arcnexus_analytics.observations WITH (security_barrier) AS
+      SELECT e.id AS sequence, e.run, e.recorded_at, e.content::jsonb AS event
+      FROM arcnexus_coordination.events e
+      JOIN arcnexus_analytics.principals p USING (project)
+      WHERE p.role_id = session_user::regrole::oid;
+    CREATE VIEW arcnexus_analytics.evidence WITH (security_barrier) AS
+      SELECT a.reference, a.execution, a.digest, a.contents, a.text_content
+      FROM arcnexus_coordination.artifacts a
+      JOIN arcnexus_analytics.principals p USING (project)
+      WHERE p.role_id = session_user::regrole::oid;
+    CREATE VIEW arcnexus_analytics.activities WITH (security_barrier) AS
+      SELECT a.run, a.sequence, a.recorded_at,
+             a.event#>>'{nativeStarted,activation}' AS activation,
+             a.event#>>'{nativeStarted,component}' AS component,
+             a.event#>>'{nativeStarted,activity}' AS activity,
+             a.event#>>'{nativeStarted,profile}' AS profile,
+             f.sequence AS finished_sequence,
+             (f.event#>>'{nativeFinished,durationMs}')::numeric AS elapsed_ms,
+             f.event#>>'{nativeFinished,failure}' AS failure
+      FROM arcnexus_analytics.observations a
+      LEFT JOIN arcnexus_analytics.observations f
+        ON f.run=a.run AND f.event#>>'{nativeFinished,activation}'=a.event#>>'{nativeStarted,activation}'
+      WHERE a.event ? 'nativeStarted';
+    CREATE VIEW arcnexus_analytics.verification WITH (security_barrier) AS
+      SELECT run, sequence, recorded_at, event#>>'{check,command}' AS command,
+             event#>'{check,args}' AS arguments, event#>>'{check,status}' AS status,
+             event#>>'{check,log}' AS log, event->'checkInput' AS inputs,
+             (event#>>'{check,durationMs}')::numeric AS duration_ms,
+             event ? 'reusedFrom' AS reused
+      FROM arcnexus_analytics.observations WHERE event ? 'check';
+    COMMENT ON VIEW arcnexus_analytics.activities IS 'Captured agent starts with optional completion evidence';
+    COMMENT ON VIEW arcnexus_analytics.executions IS 'Recorded project runs and their parents';
+    COMMENT ON VIEW arcnexus_analytics.observations IS 'Original journal events ordered by sequence';
+    COMMENT ON VIEW arcnexus_analytics.evidence IS 'Retained execution artifacts with original digests';
+    COMMENT ON VIEW arcnexus_analytics.verification IS 'Observed commands including reused results';
+  `,
+};

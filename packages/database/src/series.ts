@@ -1,3 +1,4 @@
+import { analyticalViewsMigration } from './analytics.js';
 import {
   coordinationMigration,
   journalNotificationMigration,
@@ -61,5 +62,6 @@ export const migrations = Object.freeze(
     nativeMergeReceiptMigration,
     evidenceArtifactsMigration,
     historySearchMigration,
+    analyticalViewsMigration,
   ].map((migration) => Object.freeze(migration)),
 );

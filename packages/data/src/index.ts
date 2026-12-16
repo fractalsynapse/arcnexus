@@ -1,3 +1,5 @@
+import type { Client } from 'pg';
+import { discoverRelations, readAnalytics } from './postgres.js';
 import { analyticsEndpoint, type Relation } from './analytics.js';
 import type { ParserAdapter } from '../../foundation/src/index.js';
 export type { Relation } from './analytics.js';
@@ -35,6 +37,13 @@ export class Data {
 
   /** Receive the trusted authorization policy used by every adapter. */
   constructor(private readonly authorize: AuthorizeData) {}
+
+  /** Bind a dedicated restricted database connection to the authenticated activation. */
+  async postgres(scope: DataScope, client: Client) {
+    const project = scope.project;
+    const catalog = await discoverRelations(client, project);
+    return this.analytics(scope, catalog, (sql) => readAnalytics(client, project, sql));
+  }
 
   /** Filter the captured analytical catalog with the same principal policy as other Data reads. */
   async analytics(scope: DataScope, catalog: readonly Relation[], read: ParserAdapter) {

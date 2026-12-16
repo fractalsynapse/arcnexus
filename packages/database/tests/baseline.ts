@@ -136,4 +136,10 @@ export const migrationFingerprints = [
     bytes: 365,
     digest: 'c86c2f4a92e3f7db352fd6032db396724970cbb2fc08b745a71754fa39f53ecc',
   },
+  // Additions after the immutable transfer baseline.
+  {
+    id: 'database/analytical-views',
+    bytes: 3085,
+    digest: '5ec8e00642cf34f2a8acda9295f15a13bb7e8213c7b0560abde59317b61a8ced',
+  },
 ];

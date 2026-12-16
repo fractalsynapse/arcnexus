@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 import { readSecret } from '../../../packages/platform/src/index.js';
 
@@ -76,5 +77,44 @@ export async function configureRuntimeRoles(database: Client) {
   } catch (error) {
     await database.query('ROLLBACK');
     throw error;
+  }
+}
+
+/** Provision a distinct login for an approved project and view set using setup privileges. */
+export async function provisionAnalyst(
+  database: Client,
+  project: string,
+  relations: readonly string[],
+) {
+  const user = 'analyst_' + randomUUID().replaceAll('-', '');
+  const password = randomUUID();
+  await database.query('BEGIN');
+  try {
+    await database.query(`CREATE ROLE ${user} LOGIN NOINHERIT PASSWORD '${password}'`);
+    await database.query(`ALTER ROLE ${user} SET default_transaction_read_only=on`);
+    await database.query(
+      'INSERT INTO arcnexus_analytics.principals(role_id,project) VALUES ($1::regrole::oid,$2)',
+      [user, project],
+    );
+    await database.query('GRANT USAGE ON SCHEMA arcnexus_analytics TO ' + user);
+    await grantViews(database, user, relations);
+    await database.query('COMMIT');
+    return { user, password };
+  } catch (error) {
+    await database.query('ROLLBACK');
+    throw error;
+  }
+}
+
+async function grantViews(database: Client, user: string, relations: readonly string[]) {
+  for (const name of ['identity', ...relations]) {
+    const available = await database.query(
+      "SELECT 1 FROM pg_views WHERE schemaname='arcnexus_analytics' AND viewname=$1",
+      [name],
+    );
+    if (!available.rowCount) throw new Error('Unknown analytical view: ' + name);
+    await database.query(
+      'GRANT SELECT ON arcnexus_analytics.' + database.escapeIdentifier(name) + ' TO ' + user,
+    );
   }
 }
