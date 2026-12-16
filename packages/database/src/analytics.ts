@@ -52,3 +52,21 @@ export const analyticalViewsMigration = {
     COMMENT ON VIEW arcnexus_analytics.verification IS 'Observed commands including reused results';
   `,
 };
+
+/** A resumed task may span runs. The dedicated login fixes its durable execution identity. */
+export const executionHistoryMigration = {
+  id: 'database/execution-history',
+  sql: `
+    ALTER TABLE arcnexus_analytics.principals ADD COLUMN execution text;
+    CREATE OR REPLACE VIEW arcnexus_analytics.identity WITH (security_barrier) AS
+      SELECT project, execution FROM arcnexus_analytics.principals
+      WHERE role_id = session_user::regrole::oid;
+    CREATE VIEW arcnexus_analytics.execution_history WITH (security_barrier) AS
+      SELECT o.sequence, o.run, r.execution, r.goal_id, r.parent, o.recorded_at, o.event
+      FROM arcnexus_analytics.observations o
+      JOIN arcnexus_analytics.executions r USING (run)
+      JOIN arcnexus_analytics.identity i ON i.execution = r.execution;
+    COMMENT ON VIEW arcnexus_analytics.execution_history IS
+      'Journal of the assigned execution, including earlier runs resumed under the same task';
+  `,
+};

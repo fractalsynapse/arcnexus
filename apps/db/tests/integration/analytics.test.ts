@@ -115,3 +115,37 @@ test(
     await assert.rejects(sql('SELECT * FROM observations'), /unavailable/);
   },
 );
+
+test(
+  'DATA-1 execution history follows the same task through resume and excludes sibling tasks',
+  { skip: !isolatedPostgresUrl },
+  async (t) => {
+    const relations = ['execution_history'];
+    const { database, context, client } = await reader(t, relations, 'current');
+    await database.query(`INSERT INTO arcnexus_coordination.runs(project,id,task_id,goal_id,goal,active)
+ VALUES ('a',1,'current','g','start',0),('a',2,'current','g','resume',0),('a',3,'other','g','sibling',0),('b',1,'current','g','foreign',0);
+ INSERT INTO arcnexus_coordination.events(project,id,run,content)
+ SELECT project,id,id,json_build_object('stage',goal)::text FROM arcnexus_coordination.runs`);
+    await context.use(dataPlugin(() => true));
+    const scope = { project: 'a', principal: 'reflection' };
+    await assert.rejects(context.data.postgres(scope, client), /authority/);
+    await assert.rejects(
+      context.data.postgres({ ...scope, execution: 'other' }, client),
+      /authority/,
+    );
+    const admitted = { ...scope, execution: 'current' };
+    const query = await context.data.postgres(admitted, client, relations);
+    const result = await query({
+      action: 'sql',
+      exec: 'SELECT event FROM execution_history ORDER BY sequence',
+    });
+    assert.deepEqual(result, [{ event: { stage: 'start' } }, { event: { stage: 'resume' } }]);
+    await assert.rejects(
+      client.query('SELECT * FROM arcnexus_analytics.observations'),
+      /permission denied/,
+    );
+    const setup = context.databaseSetup;
+    await assert.rejects(setup.analyst('a', relations), /execution/i);
+    await assert.rejects(setup.analyst('a', ['observations'], 'current'), /execution/i);
+  },
+);

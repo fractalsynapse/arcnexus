@@ -40,15 +40,15 @@ export class Data {
 
   /** Bind a dedicated restricted database connection to the authenticated activation. */
   async postgres(scope: DataScope, client: Client, requested?: readonly string[]) {
-    const project = scope.project;
-    const catalog = await discoverRelations(client, project);
+    const identity = { ...scope };
+    const catalog = await discoverRelations(client, identity);
     if (
       requested &&
       (catalog.some((r) => !requested.includes(r.name)) ||
         requested.some((name) => !catalog.some((r) => r.name === name)))
     )
       throw new Error('Analytical login differs from activity grants');
-    return this.analytics(scope, catalog, (sql) => readAnalytics(client, project, sql));
+    return this.analytics(scope, catalog, (sql) => readAnalytics(client, identity, sql));
   }
 
   /** Filter the captured analytical catalog with the same principal policy as other Data reads. */

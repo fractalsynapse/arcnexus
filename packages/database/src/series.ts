@@ -1,5 +1,5 @@
 import { analyticalHistoryMigration } from './analytical-history.js';
-import { analyticalViewsMigration } from './analytics.js';
+import { analyticalViewsMigration, executionHistoryMigration } from './analytics.js';
 import {
   coordinationMigration,
   journalNotificationMigration,
@@ -65,5 +65,6 @@ export const migrations = Object.freeze(
     historySearchMigration,
     analyticalViewsMigration,
     analyticalHistoryMigration,
+    executionHistoryMigration,
   ].map((migration) => Object.freeze(migration)),
 );

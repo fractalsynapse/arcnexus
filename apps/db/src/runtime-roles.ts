@@ -91,18 +91,28 @@ export async function provisionAnalyst(
   database: Client,
   project: string,
   relations: readonly string[],
+  execution?: string,
 ) {
+  const views = [...new Set(relations)];
+  const history = 'execution_history';
+  const scoped = views.includes(history);
+  if (
+    execution === undefined
+      ? scoped
+      : !execution?.trim() || !scoped || views.some((name) => name !== history)
+  )
+    throw new Error('Execution history requires a dedicated execution-scoped login');
   const user = 'analyst_' + randomUUID().replaceAll('-', '');
   const password = randomUUID();
   await roleChange(database, async () => {
     await database.query(`CREATE ROLE ${user} LOGIN NOINHERIT PASSWORD '${password}'`);
     await database.query(`ALTER ROLE ${user} SET default_transaction_read_only=on`);
     await database.query(
-      'INSERT INTO arcnexus_analytics.principals(role_id,project) VALUES ($1::regrole::oid,$2)',
-      [user, project],
+      'INSERT INTO arcnexus_analytics.principals(role_id,project,execution) VALUES ($1::regrole::oid,$2,$3)',
+      [user, project, execution],
     );
     await database.query('GRANT USAGE ON SCHEMA arcnexus_analytics TO ' + user);
-    await grantViews(database, user, relations);
+    await grantViews(database, user, views);
   });
   return { user, password };
 }

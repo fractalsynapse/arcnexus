@@ -1,3 +1,4 @@
+import type { DataScope } from './operation.js';
 import type { Client } from 'pg';
 import type { Relation } from './analytics.js';
 
@@ -11,16 +12,20 @@ const discovery = `
  GROUP BY c.oid ORDER BY c.relname`;
 
 /** Reject a mismatched login before exposing metadata or issuing an agent query. */
-async function verifyProject(client: Client, project: string) {
-  const { rows } = await client.query(`SELECT project FROM arcnexus_analytics.identity
+async function verifyScope(client: Client, scope: DataScope) {
+  const { rows } = await client.query(`SELECT project, execution FROM arcnexus_analytics.identity
  WHERE session_user=current_user AND current_setting('default_transaction_read_only')='on'`);
-  if (rows.length !== 1 || rows[0].project !== project)
+  if (
+    rows.length !== 1 ||
+    rows[0].project !== scope.project ||
+    rows[0].execution !== (scope.execution ?? null)
+  )
     throw new Error('Analytical project authority unavailable');
 }
 
 /** Discover logical fields through the authenticated login's own catalog visibility. */
-export async function discoverRelations(client: Client, project: string) {
-  await verifyProject(client, project);
+export async function discoverRelations(client: Client, scope: DataScope) {
+  await verifyScope(client, scope);
   const { rows } = await client.query<Omit<Relation, 'relationships'>>(discovery);
   return rows.map((row) => ({
     ...row,
@@ -37,11 +42,11 @@ export async function discoverRelations(client: Client, project: string) {
 }
 
 /** Execute an admitted statement on a dedicated restricted connection and discard session changes. */
-export async function readAnalytics(client: Client, project: string, text: string) {
+export async function readAnalytics(client: Client, scope: DataScope, text: string) {
   await client.query('BEGIN READ ONLY');
   try {
     await client.query('SET LOCAL search_path = pg_catalog, arcnexus_analytics');
-    await verifyProject(client, project);
+    await verifyScope(client, scope);
     const statement = { text, queryMode: 'extended' };
     return (await client.query(statement)).rows;
   } finally {

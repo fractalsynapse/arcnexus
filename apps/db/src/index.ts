@@ -23,7 +23,11 @@ declare module 'cordis' {
     databaseSetup: {
       migrate(): Promise<void>;
       retireAnalyst(user: string): Promise<void>;
-      analyst(project: string, relations: readonly string[]): ReturnType<typeof provisionAnalyst>;
+      analyst(
+        project: string,
+        relations: readonly string[],
+        execution?: string,
+      ): ReturnType<typeof provisionAnalyst>;
       cutover(storage: string, remote: string): ReturnType<typeof cutoverSqliteJournal>;
       importEvidence(storage: string, remote: string): ReturnType<typeof importHostedArtifacts>;
       adoptArchitectRuntime: Context['databaseSetup']['adoptPlanRuntime'];
@@ -49,7 +53,8 @@ export function databaseSetupPlugin(database: Client) {
           scope.provide('databaseSetup', {
             migrate: () => scope.database.apply(),
             retireAnalyst: (user) => retireAnalyst(database, user),
-            analyst: (project, relations) => provisionAnalyst(database, project, relations),
+            analyst: (project, relations, execution) =>
+              provisionAnalyst(database, project, relations, execution),
             cutover: (storage, remote) => cutoverSqliteJournal(database, storage, remote),
             importEvidence: (storage, remote) => importHostedArtifacts(database, storage, remote),
             adoptArchitectRuntime: (remote, staging, approved) =>
