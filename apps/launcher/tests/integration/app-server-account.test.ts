@@ -1,4 +1,6 @@
-import { nativeActivity } from '../../../../packages/architecture/tests/fixtures/activity.js';
+import { setup, cleanup, type Fixture } from '../../../db/tests/fixtures/hosted-analyst.js';
+import { analyticalDatabase } from '../../../db/tests/fixtures/analyst.js';
+import { hostedToolsPlugin } from '../../../host/src/index.js';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -9,15 +11,11 @@ import test, { type TestContext } from 'node:test';
 import { z } from 'zod';
 
 import { Context } from 'cordis';
-import { databaseSetupPlugin } from '../../../db/src/index.js';
+import { isolatedPostgresUrl } from '../../../../packages/database/src/index.js';
 import {
-  isolatedPostgresPlugin,
-  isolatedPostgresUrl,
-} from '../../../../packages/database/src/index.js';
-import { nativeProjectTools } from '../../../../packages/execution/src/index.js';
-import { shellPlugin } from '../../../../packages/shell/src/index.js';
-import { dataPlugin } from '../../../../packages/data/src/index.js';
-import { type AgentInspection } from '../../../../packages/architecture/src/index.js';
+  architecturePlugin,
+  type AgentInspection,
+} from '../../../../packages/architecture/src/index.js';
 import {
   AppServerConnection,
   AppServerHarness,
@@ -265,29 +263,11 @@ test(
   'EX-16 managed workers recover their own marker using only shell and data',
   { skip: !configured || !isolatedPostgresUrl || process.env.ARCNEXUS_NATIVE_TESTS !== '1' },
   async (t) => {
-    const context = new Context();
-    await context.use(isolatedPostgresPlugin(t));
+    const context = await analyticalDatabase(t);
     const { database } = context.isolatedPostgres;
-    await context.use(databaseSetupPlugin(database));
-    await context.databaseSetup.migrate();
-    await context.use(shellPlugin);
-    await context.use(dataPlugin(({ scope }) => scope.project === scope.principal));
-    const markers = new Map<string, string>();
-    for (const id of ids) {
-      const right = randomUUID();
-      markers.set(id, right);
-      await database.query(
-        "INSERT INTO arcnexus_coordination.runs(project,id,goal_id,goal,active) VALUES ($1,1,'g','fixture',0)",
-        [id],
-      );
-      await database.query(
-        'INSERT INTO arcnexus_coordination.events(project,id,run,content) VALUES ($1,1,1,$2)',
-        [id, JSON.stringify({ nativeStarted: { component: right, activity: 'proof' } })],
-      );
-    }
     await withWorkers(t, async (fixture) => {
       const outcomes = await Promise.allSettled(
-        ids.map((id) => projectTurn(t, fixture, context, id, markers.get(id)!)),
+        ids.map((id) => assignedTurn(t, fixture, context, id)),
       );
       for (const result of outcomes) if (result.status === 'rejected') throw result.reason;
     });
@@ -298,15 +278,37 @@ test(
 const projectPrompt =
   'Use shell with action bash and exec cat left.txt for the first half. Use data with action sql and exec SELECT component FROM activities for the second. Return both halves concatenated without spaces in marker.';
 
+async function assignedTurn(t: TestContext, fixture: LiveFixture, context: Context, id: string) {
+  const f = await setup(t, { commands: ['cat'], resources: ['activities'] }, context);
+  try {
+    const { owner, requests, database } = f;
+    const right = randomUUID();
+    await database.query(
+      "INSERT INTO arcnexus_coordination.runs(project,id,goal_id,goal,active) VALUES ($1,1,'g','fixture',0)",
+      [owner.remote],
+    );
+    await database.query(
+      'INSERT INTO arcnexus_coordination.events(project,id,run,content) VALUES ($1,1,1,$2)',
+      [owner.remote, JSON.stringify({ nativeStarted: { component: right, activity: 'proof' } })],
+    );
+    assert.ok(await requests.claim(owner));
+    await requests.bind(owner, owner.request, id);
+    await projectTurn(t, fixture, f, id, right);
+    await requests.settle(owner, owner.request, { kind: 'satisfied' });
+  } finally {
+    await cleanup(f);
+  }
+}
+
 async function projectTurn(
   t: TestContext,
   fixture: LiveFixture,
-  context: Context,
+  f: Fixture,
   id: string,
   right: string,
 ) {
   const { account, bridge, work, image, model } = fixture;
-  const { workspace, left, tools, calls } = await projectEndpoint(t, context, work, id);
+  const { workspace, left, tools, calls } = await projectEndpoint(t, f, work, id);
   try {
     const { lease, relay } = await registerEnvironment(t, bridge, image, id, workspace);
     const port = assertToolConnection(account.connection, relay, ['data', 'shell']);
@@ -326,24 +328,24 @@ async function projectTurn(
 }
 
 /** Only the tool snapshot holds the first marker. The model workspace cannot read it directly. */
-async function projectEndpoint(t: TestContext, context: Context, work: string, id: string) {
-  const workspace = join(work, id),
-    snapshot = join(work, id + '-snapshot');
+async function projectEndpoint(
+  t: TestContext,
+  { owner, host, selection }: Fixture,
+  work: string,
+  id: string,
+) {
+  const workspace = join(work, id);
   mkdirSync(workspace);
-  mkdirSync(snapshot);
+  const directory = selection.authority.source.root;
   const left = randomUUID();
-  writeFileSync(join(snapshot, 'left.txt'), left);
+  writeFileSync(join(directory, 'left.txt'), left);
   const calls = new Set<string>();
-  const runtime = {
-    workspace: snapshot,
-    signal: t.signal,
-    scope: { project: id, principal: id },
-    openAnalyst: context.databaseSetup.openAnalyst,
-  };
-  const tools = await nativeProjectTools(
-    context,
-    nativeActivity(t, { commands: ['cat'], resources: ['activities'] }),
-    runtime,
+  const context = new Context();
+  await context.use(architecturePlugin);
+  await context.use(hostedToolsPlugin(host, { ...owner, directory }));
+  const tools = await context.hostedTools.activate(
+    selection,
+    { worktree: directory, signal: t.signal },
     (name, _, event) => {
       if (event?.phase === 'completed') calls.add(name);
     },

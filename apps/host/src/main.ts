@@ -23,7 +23,7 @@ import { readSecret } from '../../../packages/platform/src/index.js';
 import { hostedReady, runtimeImageSchema } from '../../../packages/foundation/src/runtime-image.js';
 import { teamPlugin } from '../../../packages/team/src/index.js';
 import { verifyPlatformDatabase } from '../../db/src/index.js';
-import { hostedHostPlugin, serveHostedRequests } from './index.js';
+import { hostedToolsPlugin, hostedHostPlugin, serveHostedRequests } from './index.js';
 import { hostedStagingPublisher } from './staging-publisher.js';
 import { configureHostGit } from './github-binding.js';
 import { prepareCodexBinding } from './codex-binding.js';
@@ -91,14 +91,25 @@ function trustedManagedBinding() {
 
 type HostAssignment = ReturnType<typeof assignedProject> & { merge?: RepositoryMergeBinding };
 
-async function hostContext(
+async function hostServices(
+  database: Client,
   assignment: HostAssignment,
-  requests: WorkflowRequests,
   managed: ReturnType<typeof appServerHarnessPlugin>,
 ) {
   const context = new Context();
   for (const dependency of [teamPlugin, architecturePlugin, agentPlugin, managed])
     await context.use(dependency);
+  await context.use(hostedToolsPlugin(database, assignment));
+  return context;
+}
+
+async function hostContext(
+  database: Client,
+  assignment: HostAssignment,
+  requests: WorkflowRequests,
+  managed: ReturnType<typeof appServerHarnessPlugin>,
+) {
+  const context = await hostServices(database, assignment, managed);
   const { remote, storage, worker, runtime, connectionString, request, publisher } = assignment;
   const exclusivePublication = Boolean(
     publisher && !assignment.parallel && (await requests.protectsExclusivePublication(assignment)),
@@ -155,7 +166,7 @@ async function serve(
     if (process.pid === 1)
       await requests.recover(assignment, (worker) => worker === assignment.worker);
     const signal = AbortSignal.any([managed, controller.signal]);
-    await runHostLoop(assignment, requests, harness, signal);
+    await runHostLoop(database, assignment, requests, harness, signal);
   } finally {
     process.off('SIGINT', stop);
     process.off('SIGTERM', stop);
@@ -165,12 +176,13 @@ async function serve(
 
 /** Start only after native services are composed, retaining the exact publisher capability. */
 async function runHostLoop(
+  database: Client,
   assignment: HostAssignment,
   requests: WorkflowRequests,
   harness: ReturnType<typeof appServerHarnessPlugin>,
   signal: AbortSignal,
 ) {
-  const { commands, publisher } = await hostContext(assignment, requests, harness);
+  const { commands, publisher } = await hostContext(database, assignment, requests, harness);
   const contributorPublication = Boolean(publisher && assignment.parallel);
   console.log(hostedReady);
   await serveHostedRequests(requests, commands, { ...assignment, contributorPublication }, signal);

@@ -1,4 +1,8 @@
-import { stackCommands } from './test-stack.js';
+import { mkdtempSync, rmSync, realpathSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { git } from './git.js';
+import { writeSnapshot, stackCommands } from './test-stack.js';
 import { commandChecks } from './command-checks.js';
 import type { CommandService } from './command-channel.js';
 import type { Client } from 'pg';
@@ -60,8 +64,16 @@ export async function projectTools(
 function serve(
   endpoints: Record<'shell' | 'data', (args: unknown) => Promise<unknown>>,
   observe: Observe,
+  validate?: () => Promise<void>,
 ) {
-  const host = new LocalMcp(tools, (tool, args) => endpoints[tool.handler](args), observe);
+  const host = new LocalMcp(
+    tools,
+    async (tool, args) => {
+      await validate?.();
+      return endpoints[tool.handler](args);
+    },
+    observe,
+  );
   return {
     start: (directory?: string, path?: string) => host.start(directory, path),
     close: () => host.close(),
@@ -82,24 +94,106 @@ interface NativeRuntime {
   ) => Promise<{ client: Client; close(): Promise<void> }>;
 }
 
-/** Admit an exported workspace and a dedicated login before opening a project MCP listener. */
-export async function nativeProjectTools(
-  context: Context,
-  { authority, component, activity }: ActivitySelection & { authority: ActivityAuthority },
-  runtime: NativeRuntime,
-  observe: Observe,
+type Selection = ActivitySelection & { authority: ActivityAuthority };
+type Binding = Omit<NativeRuntime, 'workspace'> & { validate?: () => Promise<void> };
+type ClaimedRuntime = Binding & { worktree: string; validate: () => Promise<void> };
+
+function prepareBash(
+  { authority, component, activity }: Selection,
+  runtime: NativeRuntime & Pick<Binding, 'validate'>,
 ) {
   const { grants, scripts } = authority.inspect(component, activity);
-  const scope = Object.freeze({ ...runtime.scope });
-  const bash = await confinedBash({
+  const services = activityServices(grants, runtime);
+  return confinedBash({
     workspace: runtime.workspace,
     signal: runtime.signal,
     version: grants.bash,
     source: authority.source,
     executables: grants.shell.commands,
-    services: activityServices(grants, runtime),
+    services: runtime.validate ? authorizedServices(services, runtime.validate) : services,
     scripts,
   });
+}
+
+/** Admit an exported workspace and a dedicated login before opening a project MCP listener. */
+export async function nativeProjectTools(
+  context: Context,
+  selection: Selection,
+  runtime: NativeRuntime,
+  observe: Observe,
+) {
+  const bash = await prepareBash(selection, runtime);
+  return endpoint(context, selection, runtime, bash, observe);
+}
+
+function assertRepository(worktree: string, root: string) {
+  const repository = (root: string) =>
+    realpathSync(git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir'));
+  if (
+    repository(worktree) !== repository(root) ||
+    git(worktree, 'rev-parse', '--show-toplevel') !== worktree
+  )
+    throw new Error('Workspace differs from assigned repository');
+}
+
+/** A claimed activity can see only a fresh export of its assigned repository. */
+export async function claimedProjectTools(
+  context: Context,
+  selection: Selection,
+  runtime: ClaimedRuntime,
+  observe: Observe,
+) {
+  const { worktree } = runtime;
+  assertRepository(worktree, selection.authority.source.root);
+  const run = async (input?: string) => {
+    runtime.signal.throwIfAborted();
+    const workspace = mkdtempSync(join(tmpdir(), 'arc-shell-'));
+    try {
+      const { digest } = writeSnapshot(worktree, workspace);
+      const checks = snapshotChecks(runtime, digest, selection.authority.source.revision);
+      const bash = await prepareBash(selection, { ...runtime, workspace, checks });
+      await runtime.validate();
+      if (input !== undefined) return await bash(input);
+    } finally {
+      rmSync(workspace, { recursive: true, force: true });
+    }
+  };
+  await run();
+  return endpoint(context, selection, runtime, run, observe);
+}
+
+function snapshotChecks(runtime: ClaimedRuntime, source: string, authority: string) {
+  const checks = runtime.checks;
+  if (!checks) return;
+  return {
+    ...checks,
+    inputs: (command: string) => ({ ...checks.inputs(command), source, authority }),
+  };
+}
+
+function authorizedServices(
+  input: ReadonlyMap<string, CommandService>,
+  validate: () => Promise<void>,
+) {
+  const services = new Map<string, CommandService>();
+  for (const [name, service] of input) {
+    services.set(name, async (args) => {
+      await validate();
+      return service(args);
+    });
+  }
+  return services;
+}
+
+async function endpoint(
+  context: Context,
+  { authority, component, activity }: Selection,
+  runtime: Binding,
+  bash: ParserAdapter,
+  observe: Observe,
+) {
+  const { grants } = authority.inspect(component, activity);
+  const scope = Object.freeze({ ...runtime.scope });
   const shell = context.shell.bind(grants.shell, bash);
   const lease = await acquire(scope, grants.resources, runtime.openAnalyst);
   try {
@@ -107,7 +201,11 @@ export async function nativeProjectTools(
       ? await context.data.postgres(scope, lease.client, grants.resources)
       : context.data.emptyAnalytics();
     runtime.signal.throwIfAborted();
-    return new ActivityEndpoint(serve({ shell, data }, observe), runtime.signal, lease);
+    return new ActivityEndpoint(
+      serve({ shell, data }, observe, runtime.validate),
+      runtime.signal,
+      lease,
+    );
   } catch (error) {
     await lease?.close();
     throw error;

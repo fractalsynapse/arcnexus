@@ -69,7 +69,7 @@ async function observeStack(task: StackCheck, command: Command, signal: AbortSig
     if (stack.action !== 'up' && !('service' in stack))
       return await sendStack(testStackSocket, { action: stack.action }, signal);
     directory = mkdtempSync(join(storage, 'stack-source-'));
-    const source = writeSnapshot(task.worktree, directory);
+    const source = writeSnapshot(task.worktree, directory, true);
     const input = sourcedOperation(task.worktree, command, source);
     return await sendStack(testStackSocket, input, signal);
   } catch (error) {
@@ -100,7 +100,7 @@ function sourcedOperation(
 }
 
 /** Export only Git-visible candidate bytes. The provider receives no .git or ignored environment. */
-function writeSnapshot(worktree: string, directory: string) {
+export function writeSnapshot(worktree: string, directory: string, shared = false) {
   const digest = createHash('sha256');
   const selected = git(worktree, 'ls-files', '-z', '--cached', '--others', '--exclude-standard');
   for (const path of [...new Set(selected.split('\0').filter(Boolean))].sort()) {
@@ -116,7 +116,7 @@ function writeSnapshot(worktree: string, directory: string) {
     mkdirSync(dirname(destination), { recursive: true });
     writeFileSync(destination, bytes, { mode, flag: 'wx' });
   }
-  chmodSync(directory, 0o755);
+  if (shared) chmodSync(directory, 0o755);
   return { directory: basename(directory), digest: digest.digest('hex') };
 }
 
