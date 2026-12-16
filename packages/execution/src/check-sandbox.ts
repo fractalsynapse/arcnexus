@@ -10,6 +10,8 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 
+export const guestWorkspace = '/workspace';
+
 /** Expose system binaries and staged inputs without writable source or host credentials. */
 export function checkMounts(
   worktree: string,
@@ -17,14 +19,15 @@ export function checkMounts(
   dependencies?: string,
   writable = false,
 ) {
-  const args = [...environment, '--overlay-src', worktree, '--tmp-overlay', worktree];
+  const target = common ? worktree : guestWorkspace;
+  const args = [...environment, '--overlay-src', worktree, '--tmp-overlay', target];
   if (common) {
     args.push('--ro-bind', common, common);
     const bindings = join(common, 'arcnexus');
     if (existsSync(bindings)) args.push('--tmpfs', bindings);
   } else args.push(...namespacePolicy());
   if (dependencies && existsSync(dependencies))
-    args.push(writable ? '--bind' : '--ro-bind', dependencies, join(worktree, 'node_modules'));
+    args.push(writable ? '--bind' : '--ro-bind', dependencies, join(target, 'node_modules'));
   return args;
 }
 

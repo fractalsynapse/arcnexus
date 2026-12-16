@@ -28,6 +28,7 @@ export const stackObservation = z.strictObject({
   status: z.int().nullable(),
   output: z.string(),
   diagnostic: z.string().optional(),
+  serviceCwd: z.string().startsWith('/').optional(),
   providerFailure: z.literal('test-stack').optional(),
   source: z.string().optional(),
   images: z.record(z.string(), z.string()).optional(),

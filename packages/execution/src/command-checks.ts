@@ -5,6 +5,7 @@ import type { resolveCapabilities } from '../../architecture/src/index.js';
 import { textDigest } from '../../foundation/src/index.js';
 import type { CommandService } from './command-channel.js';
 import { runStackCheck } from './test-stack.js';
+import { guestWorkspace } from './check-sandbox.js';
 import { runConfinedCheck } from './check.js';
 
 const keys = [
@@ -79,7 +80,8 @@ export function commandChecks(
 
 /** Only the trusted process exit and retained log may satisfy the Host's checklist. */
 async function observe(runtime: CheckRuntime, command: string, service?: string) {
-  const { workspace: cwd, dependencies, signal } = runtime;
+  const { workspace: worktree, dependencies, signal } = runtime;
+  const cwd = service ? '' : guestWorkspace;
   const capture = () => ({
     inputs: runtime.inputs(command),
     expected: runtime.expected?.(command),
@@ -87,7 +89,7 @@ async function observe(runtime: CheckRuntime, command: string, service?: string)
   const policy = structuredClone(capture());
   const [executable, ...args] = command.split(' ');
   const log = runtime.log();
-  const request = { worktree: cwd, cwd, dependencies, signal, executable: executable!, args, log };
+  const request = { worktree, cwd, dependencies, signal, executable: executable!, args, log };
   const start = performance.now();
   const result = await runCheck(request, runtime.stack, service).catch((error) => {
     const durationMs = performance.now() - start;
@@ -122,9 +124,20 @@ async function runCheck(
     stack: { action: 'exec' as const, service },
   };
   const result = await runStackCheck(task, [executable, ...args].join(' '), command, log, signal);
-  const { source, images, status, durationMs, diagnostic } = result;
+  return managedExit(result, service);
+}
+
+/** A confirmed service exit needs the provider's workdir and immutable image evidence. */
+function managedExit(result: Awaited<ReturnType<typeof runStackCheck>>, service: string) {
+  const { source, images, status, durationMs, diagnostic, serviceCwd, log } = result;
   const stdout = readFileSync(log, 'utf8');
-  if (typeof status !== 'number' || !source || !images?.[service] || result.providerFailure)
+  if (
+    typeof status !== 'number' ||
+    !serviceCwd ||
+    !source ||
+    !images?.[service] ||
+    result.providerFailure
+  )
     return {
       stdout,
       stderr: '',
@@ -132,5 +145,13 @@ async function runCheck(
       durationMs,
       diagnostic: diagnostic ?? 'Incomplete Compose evidence',
     };
-  return { stdout, stderr: '', status, durationMs, diagnostic, stack: { service, source, images } };
+  return {
+    stdout,
+    stderr: '',
+    status,
+    durationMs,
+    diagnostic,
+    cwd: serviceCwd,
+    stack: { service, source, images },
+  };
 }

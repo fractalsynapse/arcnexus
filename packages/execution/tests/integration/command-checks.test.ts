@@ -99,6 +99,21 @@ test(
   },
 );
 
+test('VI-1 equivalent exports preserve the actual check directory', native, async (t) => {
+  const first = await fixture(t, 'pwd');
+  const next = await fixture(t, 'pwd');
+  assert.notEqual(first.workspace, next.workspace);
+  for (const snapshot of [first, next]) {
+    const result = await snapshot.run('npm test');
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim().split('\n').at(-1), snapshot.events[0]!.cwd);
+  }
+  const required = next.events[0]!;
+  assert.equal(applicableCommand(required, first.events), first.events[0]);
+  assert.equal(required.cwd, '/workspace');
+  assert.equal(applicableCommand({ ...required, cwd: '/tmp' }, first.events), undefined);
+});
+
 test('VI-1 trusted evidence binds the log and all applicable identities', native, async (t) => {
   const { run, events, identities } = await fixture(t, 'echo verified');
   const shell = await run('npm test');

@@ -197,6 +197,7 @@ async function verifyService(
   assert.match(result.stdout, /PONG/);
   const event = events[0]!;
   assert.equal(event.stack?.service, 'cache');
+  assert.equal(event.cwd, '/data');
   assert.ok(event.stack.source);
   assert.ok(event.stack.images.cache);
   assert.equal(applicableCommand(event, events), event);

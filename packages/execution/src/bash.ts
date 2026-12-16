@@ -1,6 +1,6 @@
 import { validateScriptGrants } from '../../shell/src/index.js';
 import type { ProjectSource } from '../../architecture/src/index.js';
-import { namespacePolicy } from './check-sandbox.js';
+import { guestWorkspace, namespacePolicy } from './check-sandbox.js';
 import { bindCommands, commandChannel, type CommandService } from './command-channel.js';
 import { stageScripts, type ProjectScript } from './project-scripts.js';
 import { accessSync, constants, existsSync } from 'node:fs';
@@ -91,9 +91,9 @@ function workspaceArguments(workspace: string) {
   return [
     '--ro-bind',
     workspace,
-    '/workspace',
+    guestWorkspace,
     '--chdir',
-    '/workspace',
+    guestWorkspace,
     '--remount-ro',
     '/',
     '/usr/bin/bash',

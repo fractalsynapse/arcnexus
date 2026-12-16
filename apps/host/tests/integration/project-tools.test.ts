@@ -3,6 +3,8 @@ import { fileURLToPath } from 'node:url';
 import { architecturePlugin } from '../../../../packages/architecture/src/index.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { CommandObservation } from '../../../../packages/execution/src/index.js';
+import { applicableCommand } from '../../../../packages/verification/src/index.js';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Context } from 'cordis';
@@ -23,7 +25,7 @@ test(
   'EX-16 Host binds Bash and SQL to the same claim and loses both on recovery',
   { skip },
   async (t) => {
-    const f = await setup(t, { commands: ['cat'], resources: ['execution_history'] });
+    const f = await setup(t, activity);
     try {
       const context = new Context();
       await context.use(architecturePlugin);
@@ -32,18 +34,16 @@ test(
       await requests.bind(owner, owner.request, 'assigned');
       const directory = selection.authority.source.root;
       await context.use(app.hostedToolsPlugin(host, { ...owner, directory }));
-      const runtime = { signal: t.signal, worktree: directory };
+      const { events, checks } = observations(directory);
+      const runtime = { signal: t.signal, worktree: directory, checks };
       const endpoint = await context.hostedTools.activate(selection, runtime, () => {});
       const model = new Client({ name: 'host', version: '1' });
       try {
         await model.connect(new StreamableHTTPClientTransport(new URL(await endpoint.start())));
         await inspect(model, f);
+        await verify(model, directory, events);
         await requests.recover(owner, () => true);
-        for (const name of ['shell', 'data']) {
-          const result = await model.callTool({ name, arguments: { action: 'index' } });
-          assert.equal(result.isError, true);
-          assert.match(JSON.stringify(result.content), /claim/);
-        }
+        await verifyRevocation(model);
       } finally {
         await model.close();
         await endpoint.close();
@@ -53,6 +53,58 @@ test(
     }
   },
 );
+
+async function verifyRevocation(model: Client) {
+  for (const name of ['shell', 'data']) {
+    const result = await model.callTool({ name, arguments: { action: 'index' } });
+    assert.equal(result.isError, true);
+    assert.match(JSON.stringify(result.content), /claim/);
+  }
+}
+
+const activity = {
+  commands: ['cat', 'npm test'],
+  verification: ['npm test'],
+  resources: ['execution_history'],
+};
+
+function observations(directory: string) {
+  const events: CommandObservation[] = [];
+  const inputs = {
+    authority: 'untrusted',
+    source: 'untrusted',
+    runtime: 'host',
+    parser: 'bash',
+    services: 'none',
+    dependencies: 'none',
+    scripts: 'none',
+  };
+  const checks = {
+    inputs: () => inputs,
+    log: () => join(directory, '.git', 'observation-' + events.length),
+    retain: (event: CommandObservation) => events.push(event),
+  };
+  return { events, checks };
+}
+
+async function verify(model: Client, directory: string, events: CommandObservation[]) {
+  const pkg = { name: 'test', scripts: { test: 'cat plan.md' } };
+  writeFileSync(join(directory, 'package.json'), JSON.stringify(pkg));
+  for (const value of ['original', 'original', 'changed']) {
+    writeFileSync(join(directory, 'plan.md'), value);
+    const result = await model.callTool({
+      name: 'shell',
+      arguments: { action: 'bash', exec: 'npm test' },
+    });
+    assert.match(JSON.stringify(result.content), new RegExp(value));
+  }
+  assert.equal(events.length, 3);
+  const [first, second, changed] = events;
+  assert.notEqual(first!.inputs.authority, 'untrusted');
+  assert.equal(applicableCommand(second!, [first!]), first);
+  assert.equal(applicableCommand(changed!, [first!, second!]), undefined);
+  assert.equal(applicableCommand(changed!, events), changed);
+}
 
 async function inspect(model: Client, { selection }: Fixture) {
   const worktree = selection.authority.source.root;
