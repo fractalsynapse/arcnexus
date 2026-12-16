@@ -11,19 +11,27 @@ const suites = testInventory(owner, selection);
 console.log(`Running ${suites.length} test suite(s)${owner ? ` for ${owner}` : ''}`);
 for (const { file, owner, level } of suites) console.log(`  ${owner} ${level} ${file}`);
 
-const files = suites.map(({ file }) => file);
 const environment = selection.environment();
-if (selection.requireComplete) {
-  if (selection.native !== undefined)
-    process.env.ARCNEXUS_NATIVE_TESTS = environment.ARCNEXUS_NATIVE_TESTS;
-  await requireComplete(files);
-} else {
-  const result = spawnSync(process.execPath, ['--test', ...files], {
-    stdio: 'inherit',
-    env: environment,
-  });
-  if (result.error) throw result.error;
-  process.exitCode = result.status ?? 1;
+if (selection.requireComplete && selection.native !== undefined)
+  process.env.ARCNEXUS_NATIVE_TESTS = environment.ARCNEXUS_NATIVE_TESTS;
+
+// Compose network creation can interrupt Chromium module loads even on loopback.
+const isolate = suites.some(({ tags }) => tags.includes('compose'));
+const browser: string[] = [],
+  other: string[] = [];
+for (const { file, tags } of suites)
+  (isolate && tags.includes('browser') ? browser : other).push(file);
+for (const files of [browser, other]) {
+  if (!files.length) continue;
+  if (selection.requireComplete) await requireComplete(files);
+  else {
+    const result = spawnSync(process.execPath, ['--test', ...files], {
+      stdio: 'inherit',
+      env: environment,
+    });
+    if (result.error) throw result.error;
+    if (result.status !== 0) process.exitCode = result.status ?? 1;
+  }
 }
 
 /** Keep a required verification gate red when a selected suite cannot exercise its cases. */
