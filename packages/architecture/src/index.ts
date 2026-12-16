@@ -101,3 +101,4 @@ export {
 } from './validation.js';
 
 export { profilePricing } from './catalog-schema.js';
+export { resolveCapabilities } from './capabilities.js';

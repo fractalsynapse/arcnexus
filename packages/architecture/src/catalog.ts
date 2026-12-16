@@ -149,7 +149,7 @@ export function load<T extends Definition>(
 }
 
 /** Keep captured definitions immutable across resolution and request assembly. */
-function freeze<T>(value: T): T {
+export function freeze<T>(value: T): T {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
     Object.freeze(value);
     for (const entry of Object.values(value)) freeze(entry);

@@ -21,13 +21,16 @@ function literal(word: Word) {
   return word.parts.length === 1 && part?.type === 'Lit' ? part.value : undefined;
 }
 
+/** Require an unambiguous static command prefix before matching executable words. */
+export function commandPrefix(command: string) {
+  if (!/^[\w.:-]+(?:[ \t]+[\w.:-]+)*$/.test(command))
+    throw new Error('Invalid command prefix: ' + command);
+  return command.split(/[ \t]+/);
+}
+
 /** Inspect nested calls as well as top-level statements before entering the confined runtime. */
 export function bashAdapter(grants: ShellGrants, run: ParserAdapter): ParserAdapter {
-  const prefixes = [...grants.commands, ...grants.scripts].map((command) => {
-    if (!/^[\w.:-]+(?:[ \t]+[\w.:-]+)*$/.test(command))
-      throw new Error('Invalid command prefix: ' + command);
-    return command.split(/[ \t]+/);
-  });
+  const prefixes = [...grants.commands, ...grants.scripts].map(commandPrefix);
   return async (source) => {
     const program = await parse(source);
     walk(program, (node) => {
