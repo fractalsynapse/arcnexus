@@ -6,7 +6,11 @@ import { stackServiceName } from '../../foundation/src/runtime-image.js';
 const name = z.string().trim().nonempty();
 const names = z.array(name);
 const checks = z.array(
-  z.union([name, z.strictObject({ command: name, service: stackServiceName })]),
+  z.union([
+    name,
+    z.strictObject({ command: name, service: stackServiceName }),
+    z.strictObject({ command: name, git: z.literal('inventory') }),
+  ]),
 );
 const commands = z.strictObject({ commands: names.optional(), include: names.optional() });
 const environment = z.strictObject({
@@ -73,14 +77,17 @@ function contextualWords(command: string, owner: string) {
   });
 }
 
-function exactCommand(command: string, owner: string, prefixes: string[][]) {
+function exactCommand(command: string, owner: string, prefixes: string[][], seen: Set<string>) {
   const words = contextualWords(command, owner);
   if (
     words.some((word) => !/^[-\w.:/@=+]+$/.test(word)) ||
     !prefixes.some((prefix) => prefix.every((word, i) => words[i] === word))
   )
     throw new Error('Unavailable verification command: ' + command);
-  return words.join(' ');
+  const exact = words.join(' ');
+  if (seen.has(exact)) throw new Error('Duplicate verification command: ' + exact);
+  seen.add(exact);
+  return exact;
 }
 
 function restartBinding(grants: string[], services: string[], restartService?: string) {
@@ -92,22 +99,20 @@ function restartBinding(grants: string[], services: string[], restartService?: s
   return restartService ? { restartService } : {};
 }
 
+type Activity = z.infer<typeof activityCapabilities>;
+
 /** Require each verification command to match a resolved prefix on whole words. */
-function resolveChecks(
-  activity: z.infer<typeof activityCapabilities>,
-  grants: string[],
-  owner: string,
-  services: string[] = [],
-) {
+function resolveChecks(activity: Activity, grants: string[], owner: string, services: string[]) {
   const prefixes = grants.map(commandPrefix);
   const seen = new Set<string>();
   const targets = new Map<string, string>();
+  const inventoryChecks: string[] = [];
   function resolve(entry: z.infer<typeof checks>[number]) {
     const command = typeof entry === 'string' ? entry : entry.command;
-    const exact = exactCommand(command, owner, prefixes);
-    if (seen.has(exact)) throw new Error('Duplicate verification command: ' + exact);
-    seen.add(exact);
-    if (typeof entry !== 'string') {
+    const exact = exactCommand(command, owner, prefixes, seen);
+    if (typeof entry === 'string') return exact;
+    if ('git' in entry) inventoryChecks.push(exact);
+    else {
       if (!services.includes(entry.service))
         throw new Error('Unavailable check service: ' + entry.service);
       targets.set(exact, entry.service);
@@ -120,6 +125,7 @@ function resolveChecks(
     verification,
     ...restartBinding(grants, services, activity.shell.restartService),
     ...(optionalChecks && { optionalChecks }),
+    ...(inventoryChecks.length ? { inventoryChecks } : {}),
     ...(targets.size ? { checkServices: Object.fromEntries(targets) } : {}),
   };
 }
@@ -132,7 +138,7 @@ export function resolveCapabilities(input: unknown, mapping: unknown, owner: str
 
 export function resolveParsed(
   { environments, groups, resources }: z.output<typeof capabilityCatalog>,
-  activity: z.output<typeof activityCapabilities>,
+  activity: Activity,
   owner: string,
 ) {
   const { environment: name } = activity;
@@ -153,7 +159,7 @@ export function resolveParsed(
   validateScriptGrants(scripts, commands);
   const resolved = [...commands, ...scripts];
   if (new Set(resolved).size !== resolved.length) throw new Error('Duplicate resolved command');
-  const checklist = resolveChecks(activity, resolved, owner, runtime.services);
+  const checklist = resolveChecks(activity, resolved, owner, runtime.services ?? []);
   return freeze({
     bash: runtime.bash,
     shell: { environment: name, commands, scripts, ...checklist },

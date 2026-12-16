@@ -71,6 +71,7 @@ export async function check(
 }
 
 type ConfinedCheck = {
+  inventory?: string;
   worktree: string;
   common?: string;
   dependencies?: string;
@@ -92,6 +93,7 @@ export async function runConfinedCheck(input: ConfinedCheck): Promise<ConfinedRe
   const { worktree, common, dependencies, executable, args, cwd, log, signal } = input;
   const start = performance.now();
   const mounts = checkMounts(worktree, common, dependencies);
+  if (input.inventory) mounts.push('--ro-bind', input.inventory, join(cwd, '.git'));
   const invocation = [
     confinedExitPolicy,
     '3',

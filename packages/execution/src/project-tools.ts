@@ -150,7 +150,7 @@ export async function claimedProjectTools(
     const workspace = mkdtempSync(join(tmpdir(), 'arc-shell-'));
     try {
       const { digest } = writeSnapshot(worktree, workspace);
-      const checks = snapshotChecks(runtime, digest, selection.authority.source.revision);
+      const checks = snapshotChecks(runtime, digest, selection.authority);
       const stack = snapshotStack(runtime, digest);
       const bash = await prepareBash(selection, { ...runtime, workspace, checks, stack });
       await runtime.validate();
@@ -175,12 +175,17 @@ function snapshotStack({ stack, worktree }: ClaimedRuntime, expectedSource: stri
   };
 }
 
-function snapshotChecks(runtime: ClaimedRuntime, source: string, authority: string) {
+function snapshotChecks(runtime: ClaimedRuntime, source: string, authority: ActivityAuthority) {
   const checks = runtime.checks;
   if (!checks) return;
   return {
     ...checks,
-    inputs: (command: string) => ({ ...checks.inputs(command), source, authority }),
+    repository: { worktree: runtime.worktree, authority },
+    inputs: (command: string) => ({
+      ...checks.inputs(command),
+      source,
+      authority: authority.source.revision,
+    }),
   };
 }
 

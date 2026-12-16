@@ -11,7 +11,7 @@ interface Options {
   verification?: string[];
   bash?: string;
   services?: string[];
-  optionalChecks?: { command: string; service: string }[];
+  optionalChecks?: ({ command: string; service: string } | { command: string; git: 'inventory' })[];
   restartService?: string;
 }
 

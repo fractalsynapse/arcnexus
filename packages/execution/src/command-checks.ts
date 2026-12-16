@@ -1,3 +1,4 @@
+import { withInventory, type RepositoryInventory, type CheckInventory } from './check-inventory.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -17,13 +18,14 @@ const keys = [
   'scripts',
   'services',
 ] as const;
-type Inputs = Record<(typeof keys)[number], string>;
+type Inputs = Record<(typeof keys)[number], string> & { inventory?: string };
 
 /** Partial runtime, scope or source identities never establish evidence equivalence. */
 export function completeInputs(inputs: Inputs) {
   return keys.every((key) => typeof inputs?.[key] === 'string' && inputs[key].trim());
 }
 interface CheckRuntime {
+  repository?: RepositoryInventory;
   workspace: string;
   dependencies?: string;
   stack?: Parameters<typeof runStackCheck>[0];
@@ -77,6 +79,8 @@ export function commandChecks(grants: Grants, runtime: CheckRuntime) {
   const { commands, checkServices } = grants.shell;
   const targets = new Map(Object.entries(checkServices ?? {}));
   const permitted = checkList(grants.shell);
+  const inventory = new Set(grants.shell.inventoryChecks);
+  if (inventory.size && !runtime.repository) throw new Error('Missing Git inventory provider');
   if (checkServices && (!runtime.stack?.config.testStackSocket || !runtime.stack.worktree))
     throw new Error('Missing receipt Compose provider for managed checks');
   if (existsSync(join(runtime.workspace, '.git')))
@@ -92,6 +96,7 @@ export function commandChecks(grants: Grants, runtime: CheckRuntime) {
       const argv = [...prefix.split(/\s+/), ...args];
       const command = allowed.find((item) => isDeepStrictEqual(item.split(' '), argv));
       if (!command) throw new Error('Arguments differ from the captured verification command');
+      if (inventory.has(command)) return inventoryCheck(runtime, command);
       return observe(runtime, command, targets.get(command));
     });
   }
@@ -100,20 +105,44 @@ export function commandChecks(grants: Grants, runtime: CheckRuntime) {
   return services;
 }
 
-/** Only the trusted process exit and retained log may satisfy the Host's checklist. */
-async function observe(runtime: CheckRuntime, command: string, service?: string) {
+type ObservationRuntime = CheckRuntime & { inventory?: CheckInventory };
+
+function inventoryCheck(runtime: CheckRuntime, command: string) {
+  return withInventory(runtime.repository!, runtime.signal, (inventory) =>
+    observe({ ...runtime, inventory }, command),
+  );
+}
+
+function capturePolicy(runtime: ObservationRuntime, command: string, current = false) {
+  const inputs = { ...runtime.inputs(command) };
+  const { inventory } = runtime;
+  if (inventory) inputs.inventory = current ? inventory.current() : inventory.digest;
+  return { inputs, expected: runtime.expected?.(command) };
+}
+
+function requestFor(runtime: ObservationRuntime, command: string, cwd: string) {
   const { workspace: worktree, dependencies, signal } = runtime;
-  const cwd = service ? '' : guestWorkspace;
-  const capture = () => ({
-    inputs: runtime.inputs(command),
-    expected: runtime.expected?.(command),
-  });
-  const policy = structuredClone(capture());
   const [executable, ...args] = command.split(' ');
-  const log = runtime.log();
-  const request = { worktree, cwd, dependencies, signal, executable: executable!, args, log };
+  return {
+    worktree,
+    cwd,
+    dependencies,
+    signal,
+    executable: executable!,
+    args,
+    log: runtime.log(),
+    inventory: runtime.inventory?.directory,
+  };
+}
+
+/** Only the trusted process exit and retained log may satisfy the Host's checklist. */
+async function observe(runtime: ObservationRuntime, command: string, service?: string) {
+  const cwd = service ? '' : guestWorkspace;
+  const policy = structuredClone(capturePolicy(runtime, command));
+  const input = requestFor(runtime, command, cwd);
+  const { signal, log } = input;
   const start = performance.now();
-  const result = await runCheck(request, runtime.stack, service).catch((error) => {
+  const result = await runCheck(input, runtime.stack, service).catch((error) => {
     const durationMs = performance.now() - start;
     const diagnostic = signal.aborted ? 'Verification interrupted' : String(error);
     const digest = existsSync(log) ? textDigest(readFileSync(log, 'utf8')) : '';
@@ -122,9 +151,13 @@ async function observe(runtime: CheckRuntime, command: string, service?: string)
   });
   const { stdout, stderr, ...exit } = result;
   const digest = textDigest(readFileSync(log, 'utf8'));
-  const diagnostic = isDeepStrictEqual(policy, capture())
-    ? exit.diagnostic
-    : 'Check inputs changed during execution';
+  let diagnostic = exit.diagnostic;
+  try {
+    if (!isDeepStrictEqual(policy, capturePolicy(runtime, command, true)))
+      diagnostic = 'Check inputs changed during execution';
+  } catch (error) {
+    diagnostic = 'Unavailable check inputs: ' + String(error);
+  }
   runtime.retain({ command, cwd, ...policy, log, digest, ...exit, diagnostic });
   if (diagnostic || result.status === null) throw new Error(diagnostic ?? 'Missing command exit');
   return { stdout, stderr, status: result.status };

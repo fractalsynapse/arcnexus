@@ -1,11 +1,11 @@
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { architecturePlugin } from '../../../../packages/architecture/src/index.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { CommandObservation } from '../../../../packages/execution/src/index.js';
 import { applicableCommand } from '../../../../packages/verification/src/index.js';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Context } from 'cordis';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -34,6 +34,7 @@ test(
         await model.connect(new StreamableHTTPClientTransport(new URL(await endpoint.start())));
         await inspect(model, f);
         await verify(model, directory, events);
+        await verifyInventory(model, f, events);
         drift();
         await verifyDrift(model, events);
         await assert.rejects(bind(join(directory, 'other')), /Compose worktree/);
@@ -80,7 +81,10 @@ const activity = {
   commands: ['cat', 'git diff', 'npm test'],
   verification: ['npm test'],
   services: ['tests'],
-  optionalChecks: [{ command: 'npm test -- hosted', service: 'tests' }],
+  optionalChecks: [
+    { command: 'npm test -- hosted', service: 'tests' },
+    { command: 'npm test -- inventory', git: 'inventory' as const },
+  ],
   resources: ['execution_history'],
 };
 
@@ -113,11 +117,50 @@ function observations(directory: string) {
   };
 }
 
+function bash(model: Client, exec: string) {
+  return model.callTool({ name: 'shell', arguments: { action: 'bash', exec } });
+}
+
+const inventoryScript = [
+  'set -e',
+  'test ! -e .git/observation-0',
+  'test ! -e .git/objects/info/alternates',
+  'test ! -w .git/config',
+  'git rev-parse --verify HEAD^{commit}',
+  'git config --get remote.origin.url',
+  'git ls-files --cached --others --exclude-standard',
+].join('\n');
+
+async function verifyInventory(
+  model: Client,
+  { selection }: Fixture,
+  events: CommandObservation[],
+) {
+  const { root, revision, remote } = selection.authority.source;
+  const pkg = { name: 'test', scripts: { test: 'sh verify.sh' } };
+  writeFileSync(join(root, 'package.json'), JSON.stringify(pkg));
+  writeFileSync(join(root, 'verify.sh'), inventoryScript);
+  const check = () => bash(model, 'npm test -- inventory');
+  await check();
+  const event = events.at(-1)!;
+  const log = readFileSync(event.log, 'utf8');
+  assert.equal(event.command, 'npm test -- inventory');
+  assert.equal(event.status, 0, log);
+  for (const value of [revision, remote, 'plan.md', 'verify.sh'])
+    assert.ok(log.includes(value), log);
+  assert.ok(!log.includes('private'));
+  assert.ok(event.inputs.inventory);
+  execFileSync('git', ['add', 'verify.sh'], { cwd: root });
+  await check();
+  const staged = events.at(-1)!;
+  assert.equal(staged.status, 0);
+  assert.equal(staged.inputs.source, event.inputs.source);
+  assert.notEqual(staged.inputs.inventory, event.inputs.inventory);
+  assert.equal(applicableCommand(staged, [event]), undefined);
+}
+
 async function verifyDrift(model: Client, events: CommandObservation[]) {
-  await model.callTool({
-    name: 'shell',
-    arguments: { action: 'bash', exec: 'npm test -- hosted' },
-  });
+  await bash(model, 'npm test -- hosted');
   const last = events.at(-1)!;
   assert.equal(last.command, 'npm test -- hosted');
   assert.equal(last.status, null);
@@ -126,14 +169,11 @@ async function verifyDrift(model: Client, events: CommandObservation[]) {
 }
 
 async function verify(model: Client, directory: string, events: CommandObservation[]) {
-  const pkg = { name: 'test', scripts: { test: 'cat plan.md' } };
+  const pkg = { name: 'test', scripts: { test: 'test ! -e .git && cat plan.md' } };
   writeFileSync(join(directory, 'package.json'), JSON.stringify(pkg));
   for (const value of ['original', 'original', 'changed']) {
     writeFileSync(join(directory, 'plan.md'), value);
-    const result = await model.callTool({
-      name: 'shell',
-      arguments: { action: 'bash', exec: 'git diff --stat && npm test' },
-    });
+    const result = await bash(model, 'git diff --stat && npm test');
     assert.match(JSON.stringify(result.content), /plan\.md/);
     assert.match(JSON.stringify(result.content), new RegExp(value));
   }
@@ -151,8 +191,6 @@ async function inspect(model: Client, { selection }: Fixture) {
     (await model.listTools()).tools.map((tool) => tool.name),
     ['shell', 'data'],
   );
-  const bash = (exec: string) =>
-    model.callTool({ name: 'shell', arguments: { action: 'bash', exec } });
   const sql = await model.callTool({
     name: 'data',
     arguments: { action: 'sql', exec: 'SELECT * FROM execution_history' },
@@ -162,13 +200,13 @@ async function inspect(model: Client, { selection }: Fixture) {
   writeFileSync(join(worktree, 'private'), 'hidden');
   for (const value of ['first', 'second']) {
     writeFileSync(join(worktree, 'plan.md'), value);
-    const result = await bash('cat plan.md');
+    const result = await bash(model, 'cat plan.md');
     assert.deepEqual(result.content, [
       { type: 'text', text: JSON.stringify({ status: 0, stdout: value, stderr: '' }) },
     ]);
   }
   for (const path of ['.git/config', 'private']) {
-    const result = await bash('cat ' + path);
+    const result = await bash(model, 'cat ' + path);
     assert.match(JSON.stringify(result.content), /No such file/);
   }
 }
