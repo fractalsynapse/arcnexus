@@ -31,15 +31,15 @@ import { readToolFile } from './tool-files.js';
 import { HostArtifacts } from './host-artifacts.js';
 import { approvedGuide, recoverArchitectureWrites } from './architecture-edits.js';
 import { boundContributor, prepareContributor } from './contributor-import.js';
+export { stackCommands } from './test-stack.js';
 export {
   withResponseCorrections,
   withStewardContribution,
   withTaskConversations,
 } from './correction-turns.js';
-export { Execution, boundContributor, prepareContributor };
+export { Execution, Clarifications, boundContributor, prepareContributor };
 export { verifyCheckSandbox } from './check-sandbox.js';
 export { type CheckedEdit, editFingerprint } from './edits.js';
-export { Clarifications };
 export { reconcileCheckpoint, saveCheckpoint } from './checkpoint.js';
 export { citesVerifiedRun, verifiedGoalRun, type VerifiedGoalRun } from './goal-evidence.js';
 export { applicationStorage } from './host-config.js';

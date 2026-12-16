@@ -1,6 +1,7 @@
+import * as execution from '../../../../packages/execution/src/index.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fixtureImages, ComposeScenario } from '../fixtures/test-stack.js';
@@ -80,3 +81,36 @@ async function refusedManifest(first: ComposeScenario) {
   assert.equal(refused.status, null);
   assert.match(refused.diagnostic ?? '', /privileged/);
 }
+
+test(
+  'SH-2 scoped Bash manages only its receipt stack and the captured restart service',
+  { skip: !Object.values(fixtureImages).every(Boolean) },
+  async (t) => {
+    const task = new ComposeScenario(t);
+    execFileSync('/usr/bin/git', ['init', '-q', task.worktree]);
+    await task.broker.listen(task.control);
+    const services = execution.stackCommands(task.task, t.signal, 'cache');
+    const workspace = join(task.storage, 'public');
+    mkdirSync(workspace);
+    const version = execFileSync('/usr/bin/bash', ['-c', 'printf %s "$BASH_VERSION"'], {
+      encoding: 'utf8',
+    });
+    const run = await execution.confinedBash({
+      signal: t.signal,
+      version,
+      workspace,
+      executables: ['node', ...services.keys()],
+      services,
+    });
+    const up = await run('arc-stack up');
+    assert.equal(up.status, 0, up.stderr);
+    const status = await run('arc-stack status');
+    assert.match(status.stdout, /cache/);
+    assert.notEqual((await run('arc-stack restart db')).status, 0);
+    const restart = await run('arc-stack restart');
+    assert.equal(restart.status, 0, restart.stderr);
+    const down = await run('arc-stack down');
+    assert.equal(down.status, 0, down.stderr);
+    await task.assertStopped();
+  },
+);
