@@ -1,3 +1,4 @@
+export { hostedAnalystPlugin } from './hosted-analyst.js';
 import { openAnalyst, provisionAnalyst, retireAnalyst } from './runtime-roles.js';
 import { Context } from 'cordis';
 export { databasePredecessorPlugin } from './predecessor.js';
@@ -9,7 +10,7 @@ import {
   cutoverSqliteJournal,
   importSqliteJournal,
 } from '../../../packages/coordination/src/index.js';
-import { databasePlugin } from '../../../packages/database/src/index.js';
+import { grantAnalystHost, databasePlugin } from '../../../packages/database/src/index.js';
 
 /** Refuse runtime schema mismatches before admitting requests. */
 export async function verifyPlatformDatabase(database: Client) {
@@ -22,6 +23,7 @@ declare module 'cordis' {
   interface Context {
     databaseSetup: {
       migrate(): Promise<void>;
+      grantAnalystHost(role: string): Promise<void>;
       retireAnalyst(user: string): Promise<void>;
       openAnalyst(
         project: string,
@@ -57,6 +59,7 @@ export function databaseSetupPlugin(database: Client) {
         apply(scope: Context) {
           scope.provide('databaseSetup', {
             migrate: () => scope.database.apply(),
+            grantAnalystHost: (role) => grantAnalystHost(database, role),
             retireAnalyst: (user) => retireAnalyst(database, user),
             openAnalyst: (project, relations, execution) =>
               openAnalyst(database, project, relations, execution),

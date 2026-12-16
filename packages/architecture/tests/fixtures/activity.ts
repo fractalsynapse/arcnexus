@@ -24,8 +24,8 @@ export const mapping = {
 };
 
 /** Give native consumers real immutable Git authority with the installed Bash identity. */
-export function nativeActivity(t: TestContext, options: Options) {
-  const project = new OwnershipProject(t);
+export function nativeActivity(t: TestContext, options: Options, remote?: string) {
+  const project = new OwnershipProject(t, 'unique', remote);
   const bash = execFileSync('/usr/bin/bash', ['-c', 'printf %s "$BASH_VERSION"'], {
     encoding: 'utf8',
   });

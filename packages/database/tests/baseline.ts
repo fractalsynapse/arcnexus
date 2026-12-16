@@ -152,4 +152,9 @@ export const migrationFingerprints = [
     bytes: 770,
     digest: '3b745aaac5078816c7bd2f040173ff72122b22b8c645039f5d17d0dfd17fbd02',
   },
+  {
+    id: 'database/analyst-leases',
+    bytes: 4799,
+    digest: 'd4a54124bbf86be00693610d5c83b64a9ec2c230e91b531a635fa5eda3e91018',
+  },
 ];

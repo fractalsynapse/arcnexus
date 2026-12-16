@@ -38,14 +38,14 @@ export class OwnershipProject {
   };
 
   /** Commit an isolated catalog and capture it through Architecture's public service. */
-  constructor(t: TestContext, scenario: Scenario = 'unique') {
+  constructor(
+    t: TestContext,
+    scenario: Scenario = 'unique',
+    private readonly remote = 'https://example.com/ownership.git',
+  ) {
     t.after(() => rmSync(this.root, { recursive: true, force: true }));
     execFileSync('git', ['init', '-q'], this.options);
-    execFileSync(
-      'git',
-      ['remote', 'add', 'origin', 'https://example.com/ownership.git'],
-      this.options,
-    );
+    execFileSync('git', ['remote', 'add', 'origin', this.remote], this.options);
     this.writeAuthority();
     this.writeComponents(scenario === 'collisions' || scenario === 'mixed');
     for (const path of ['src/alpha/unique.ts', 'src/beta/unique.ts', 'src/zeta/unique.ts'])
@@ -67,7 +67,7 @@ export class OwnershipProject {
     this.write('plan.md', '# Plan\n\nUse the captured owners.\n');
     this.yaml('.arc/architecture/project.yaml', {
       id: 'ownership',
-      remote: 'https://example.com/ownership.git',
+      remote: this.remote,
       contractRegistry: '.arc/contracts.yaml',
       planTemplate: 'plan.md',
       director: { component: 'zeta', activity: 'testing' },

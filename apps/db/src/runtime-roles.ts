@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { grantAnalystHost } from '../../../packages/database/src/index.js';
 import { Client } from 'pg';
 import { readSecret } from '../../../packages/platform/src/index.js';
 
@@ -60,6 +60,7 @@ async function setPassword(database: Client, role: Role, password: string) {
   );
   await database.query('ALTER ROLE ' + role + ' LOGIN PASSWORD ' + rows[0]!.password);
   await database.query(roles[role].grants);
+  if (role === 'arc_host') await grantAnalystHost(database, role);
 }
 
 /** Provision named runtime roles under one isolated setup transaction. */
@@ -106,68 +107,29 @@ export async function provisionAnalyst(
   relations: readonly string[],
   execution?: string,
 ) {
-  const views = [...new Set(relations)];
-  const history = 'execution_history';
-  const scoped = views.includes(history);
-  if (
-    execution === undefined
-      ? scoped
-      : !execution?.trim() || !scoped || views.some((name) => name !== history)
-  )
-    throw new Error('Execution history requires a dedicated execution-scoped login');
-  const user = 'analyst_' + randomUUID().replaceAll('-', '');
-  const password = randomUUID();
-  await roleChange(database, async () => {
-    await database.query(`CREATE ROLE ${user} LOGIN NOINHERIT PASSWORD '${password}'`);
-    await database.query(`ALTER ROLE ${user} SET default_transaction_read_only=on`);
-    await database.query(
-      'INSERT INTO arcnexus_analytics.principals(role_id,project,execution) VALUES ($1::regrole::oid,$2,$3)',
-      [user, project, execution],
-    );
-    await database.query('GRANT USAGE ON SCHEMA arcnexus_analytics TO ' + user);
-    await grantViews(database, user, views);
-  });
-  return { user, password };
+  const result = await database.query<AnalystLogin>(
+    'SELECT * FROM arcnexus_analytics.allocate_reader($1,$2,$3,NULL)',
+    [project, execution, [...new Set(relations)]],
+  );
+  return result.rows[0]!;
 }
 
-/** Revoke only mapped analytical grants. Unexpected dependencies prevent removal. */
+export interface AnalystLogin {
+  user: string;
+  password: string;
+}
+
 export async function retireAnalyst(database: Client, user: string) {
-  if (!/^analyst_[a-f0-9]+$/.test(user)) throw new Error('Invalid analyst');
-  await roleChange(database, async () => {
-    const result = await database.query(
-      'DELETE FROM arcnexus_analytics.principals WHERE role_id=to_regrole($1)::oid',
-      [user],
-    );
-    if (!result.rowCount) return;
-    const role = database.escapeIdentifier(user);
-    await database.query('REVOKE SELECT ON ALL TABLES IN SCHEMA arcnexus_analytics FROM ' + role);
-    await database.query('REVOKE USAGE ON SCHEMA arcnexus_analytics FROM ' + role);
-    await database.query('DROP ROLE ' + role);
-  });
+  await database.query('SELECT arcnexus_analytics.retire_reader($1,NULL)', [user]);
 }
 
-async function grantViews(database: Client, user: string, relations: readonly string[]) {
-  for (const name of ['identity', ...relations]) {
-    const available = await database.query(
-      "SELECT 1 FROM pg_views WHERE schemaname='arcnexus_analytics' AND viewname=$1",
-      [name],
-    );
-    if (!available.rowCount) throw new Error('Unknown analytical view: ' + name);
-    await database.query(
-      'GRANT SELECT ON arcnexus_analytics.' + database.escapeIdentifier(name) + ' TO ' + user,
-    );
-  }
-}
-
-/** Keep provisioning credentials on the setup side and return only the dedicated reader. */
-export async function openAnalyst(
+/** Never propagate the credentials of the connection that requested the lease. */
+export async function connectAnalyst(
   database: Client,
-  project: string,
-  relations: readonly string[],
-  execution?: string,
+  login: AnalystLogin,
+  retire: () => Promise<void>,
 ) {
   const { host, port, ssl } = database;
-  const login = await provisionAnalyst(database, project, relations, execution);
   let client: Client | undefined;
   let closing: Promise<void> | undefined;
   const close = () =>
@@ -175,7 +137,7 @@ export async function openAnalyst(
       try {
         await client?.end();
       } finally {
-        await retireAnalyst(database, login.user);
+        await retire();
       }
     })());
   try {
@@ -189,4 +151,14 @@ export async function openAnalyst(
     await close();
     throw error;
   }
+}
+
+export async function openAnalyst(
+  database: Client,
+  project: string,
+  relations: readonly string[],
+  execution?: string,
+) {
+  const login = await provisionAnalyst(database, project, relations, execution);
+  return connectAnalyst(database, login, () => retireAnalyst(database, login.user));
 }

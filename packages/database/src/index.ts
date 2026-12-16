@@ -1,3 +1,4 @@
+export { grantAnalystHost } from './analyst-lease.js';
 import type { Context } from 'cordis';
 import type { Client } from 'pg';
 import { textDigest } from '../../foundation/src/index.js';
