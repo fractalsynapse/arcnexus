@@ -151,7 +151,8 @@ export async function claimedProjectTools(
     try {
       const { digest } = writeSnapshot(worktree, workspace);
       const checks = snapshotChecks(runtime, digest, selection.authority.source.revision);
-      const bash = await prepareBash(selection, { ...runtime, workspace, checks });
+      const stack = snapshotStack(runtime, digest);
+      const bash = await prepareBash(selection, { ...runtime, workspace, checks, stack });
       await runtime.validate();
       if (input !== undefined) return await bash(input);
     } finally {
@@ -160,6 +161,18 @@ export async function claimedProjectTools(
   };
   await run();
   return endpoint(context, selection, runtime, run, observe);
+}
+
+function snapshotStack({ stack, worktree }: ClaimedRuntime, expectedSource: string) {
+  if (!stack) return;
+  if (stack.worktree !== worktree) throw new Error('Compose worktree differs from Shell workspace');
+  return {
+    worktree: stack.worktree,
+    config: stack.config,
+    expectedSource,
+    artifact: stack.artifact.bind(stack),
+    note: stack.note.bind(stack),
+  };
 }
 
 function snapshotChecks(runtime: ClaimedRuntime, source: string, authority: string) {

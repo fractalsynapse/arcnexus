@@ -27,21 +27,16 @@ test(
   async (t) => {
     const f = await setup(t, activity);
     try {
-      const context = new Context();
-      await context.use(architecturePlugin);
-      const { owner, requests, host, selection } = f;
-      await requests.claim(owner);
-      await requests.bind(owner, owner.request, 'assigned');
-      const directory = selection.authority.source.root;
-      await context.use(app.hostedToolsPlugin(host, { ...owner, directory }));
-      const { events, checks } = observations(directory);
-      const runtime = { signal: t.signal, worktree: directory, checks };
-      const endpoint = await context.hostedTools.activate(selection, runtime, () => {});
+      const { requests, owner } = f;
+      const { endpoint, directory, events, bind, drift } = await activate(f, t.signal);
       const model = new Client({ name: 'host', version: '1' });
       try {
         await model.connect(new StreamableHTTPClientTransport(new URL(await endpoint.start())));
         await inspect(model, f);
         await verify(model, directory, events);
+        drift();
+        await verifyDrift(model, events);
+        await assert.rejects(bind(join(directory, 'other')), /Compose worktree/);
         await requests.recover(owner, () => true);
         await verifyRevocation(model);
       } finally {
@@ -54,6 +49,25 @@ test(
   },
 );
 
+async function activate({ owner, requests, host, selection }: Fixture, signal: AbortSignal) {
+  const context = new Context();
+  await context.use(architecturePlugin);
+  await requests.claim(owner);
+  await requests.bind(owner, owner.request, 'assigned');
+  const directory = selection.authority.source.root;
+  await context.use(app.hostedToolsPlugin(host, { ...owner, directory }));
+  const { events, checks, drift } = observations(directory);
+  const storage = join(directory, '.git');
+  const config = { storage, testStackSocket: join(storage, 'absent.sock') };
+  const bind = (worktree: string) => {
+    const stack = { worktree, config, note: () => assert.fail(), artifact: () => assert.fail() };
+    const runtime = { signal, worktree: directory, checks, stack };
+    return context.hostedTools.activate(selection, runtime, () => {});
+  };
+  const endpoint = await bind(directory);
+  return { endpoint, directory, events, bind, drift };
+}
+
 async function verifyRevocation(model: Client) {
   for (const name of ['shell', 'data']) {
     const result = await model.callTool({ name, arguments: { action: 'index' } });
@@ -65,6 +79,8 @@ async function verifyRevocation(model: Client) {
 const activity = {
   commands: ['cat', 'npm test'],
   verification: ['npm test'],
+  services: ['tests'],
+  optionalChecks: [{ command: 'npm test -- hosted', service: 'tests' }],
   resources: ['execution_history'],
 };
 
@@ -79,12 +95,34 @@ function observations(directory: string) {
     dependencies: 'none',
     scripts: 'none',
   };
+  let changeSource = false;
   const checks = {
     inputs: () => inputs,
-    log: () => join(directory, '.git', 'observation-' + events.length),
+    log: () => {
+      if (changeSource) writeFileSync(join(directory, 'plan.md'), 'drift');
+      return join(directory, '.git', 'observation-' + events.length);
+    },
     retain: (event: CommandObservation) => events.push(event),
   };
-  return { events, checks };
+  return {
+    events,
+    checks,
+    drift: () => {
+      changeSource = true;
+    },
+  };
+}
+
+async function verifyDrift(model: Client, events: CommandObservation[]) {
+  await model.callTool({
+    name: 'shell',
+    arguments: { action: 'bash', exec: 'npm test -- hosted' },
+  });
+  const last = events.at(-1)!;
+  assert.equal(last.command, 'npm test -- hosted');
+  assert.equal(last.status, null);
+  assert.match(last.diagnostic ?? '', /snapshot changed/);
+  assert.equal(applicableCommand(last, events), undefined);
 }
 
 async function verify(model: Client, directory: string, events: CommandObservation[]) {

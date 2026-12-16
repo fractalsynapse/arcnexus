@@ -21,7 +21,12 @@ import type { CheckResult, checkCommand } from './check.js';
 import type { HostTask } from './index.js';
 
 type StackShell = ReturnType<typeof resolveCapabilities>['shell'];
-type StackCheck = Pick<HostTask, 'config' | 'worktree'>;
+interface StackCheck {
+  worktree?: string;
+  config: Pick<HostTask['config'], 'storage' | 'testStackSocket'>;
+  expectedSource?: string;
+}
+type ManagedStack = StackCheck & Pick<HostTask, 'artifact' | 'note'>;
 type Command = Pick<ReturnType<typeof checkCommand>, 'stack' | 'executable' | 'args' | 'cwd'>;
 
 /** Verify the trusted provider binding before adopting a Compose operation. */
@@ -70,6 +75,8 @@ async function observeStack(task: StackCheck, command: Command, signal: AbortSig
       return await sendStack(testStackSocket, { action: stack.action }, signal);
     directory = mkdtempSync(join(storage, 'stack-source-'));
     const source = writeSnapshot(task.worktree, directory, true);
+    if (task.expectedSource !== undefined && source.digest !== task.expectedSource)
+      throw new Error('Compose snapshot changed since Shell admission');
     const input = sourcedOperation(task.worktree, command, source);
     return await sendStack(testStackSocket, input, signal);
   } catch (error) {
@@ -154,7 +161,7 @@ async function stackResponse(reply: IncomingMessage) {
 }
 
 /** Provide lifecycle clients bound to the Host receipt. No client can select a socket or service. */
-export function stackCommands(shell: StackShell, signal: AbortSignal, task?: HostTask) {
+export function stackCommands(shell: StackShell, signal: AbortSignal, task?: ManagedStack) {
   const services = new Map<string, CommandService>();
   if (!shell.commands.some((command) => command.split(' ')[0] === 'arc-stack')) return services;
   if (!task?.config.testStackSocket) throw new Error('No managed Compose provider');
