@@ -137,12 +137,12 @@ function confirmedCheckExit(status: number | null, records = '') {
 }
 
 /** Probe the resolved executable inside the same filesystem and PATH used by operation checks. */
-export async function validateCheckExecutable(
+export async function validateCheckExecutable<Log extends string | undefined>(
   command: Pick<ReturnType<typeof checkCommand>, 'executable' | 'cwd'>,
   worktree: string,
-  common: string,
-  dependencies: string,
-  log: string,
+  common: string | undefined,
+  dependencies: string | undefined,
+  log: Log,
   signal: AbortSignal,
 ) {
   const args = [

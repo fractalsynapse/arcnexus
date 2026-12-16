@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { git } from './git.js';
 import { writeSnapshot, stackCommands } from './test-stack.js';
-import { commandChecks } from './command-checks.js';
+import { commandChecks, admitChecks } from './command-checks.js';
 import type { CommandService } from './command-channel.js';
 import type { Client } from 'pg';
 import { confinedBash } from './bash.js';
@@ -98,12 +98,12 @@ type Selection = ActivitySelection & { authority: ActivityAuthority };
 type Binding = Omit<NativeRuntime, 'workspace'> & { validate?: () => Promise<void> };
 type ClaimedRuntime = Binding & { worktree: string; validate: () => Promise<void> };
 
-function prepareBash(
+async function prepareBash(
   { authority, component, activity }: Selection,
   runtime: NativeRuntime & Pick<Binding, 'validate'>,
 ) {
   const { grants, scripts } = authority.inspect(component, activity);
-  const services = activityServices(grants, runtime);
+  const services = await activityServices(grants, runtime);
   return confinedBash({
     workspace: runtime.workspace,
     signal: runtime.signal,
@@ -236,7 +236,7 @@ async function acquire(
 }
 
 /** A service cannot replace the Host check runner or grant checks outside the captured activity. */
-function activityServices(grants: Grants, runtime: NativeRuntime) {
+async function activityServices(grants: Grants, runtime: NativeRuntime) {
   const { checks, signal, workspace, stack } = runtime;
   const services = new Map(runtime.services);
   for (const name of services.keys())
@@ -246,7 +246,9 @@ function activityServices(grants: Grants, runtime: NativeRuntime) {
     services.set(name, service);
   if (!grants.shell.verification.length && !grants.shell.optionalChecks?.length) return services;
   if (!checks) throw new Error('Missing Host verification context');
-  const authorized = commandChecks(grants, { ...checks, signal, workspace, stack });
+  const context = { ...checks, signal, workspace, stack };
+  const authorized = commandChecks(grants, context);
+  await admitChecks(grants, context);
   for (const [prefix, service] of authorized) {
     if (services.has(prefix)) throw new Error('Conflicting verification service: ' + prefix);
     services.set(prefix, service);

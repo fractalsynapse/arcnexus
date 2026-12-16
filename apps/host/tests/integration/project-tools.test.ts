@@ -213,3 +213,14 @@ function crash(f: Fixture) {
   });
   assert.equal(child.signal, 'SIGKILL', child.stderr);
 }
+
+test('ARC-25 Host refuses a missing check executable before opening MCP', { skip }, async (t) => {
+  const commands = ['absent-arc-executable test'];
+  const f = await setup(t, { commands, verification: commands });
+  try {
+    const admission = activate(f, t.signal).then(({ endpoint }) => endpoint.close());
+    await assert.rejects(admission, /Unavailable.*absent-arc-executable/);
+  } finally {
+    await cleanup(f);
+  }
+});

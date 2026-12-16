@@ -6,7 +6,7 @@ import { textDigest } from '../../foundation/src/index.js';
 import type { CommandService } from './command-channel.js';
 import { runStackCheck } from './test-stack.js';
 import { guestWorkspace } from './check-sandbox.js';
-import { runConfinedCheck } from './check.js';
+import { runConfinedCheck, validateCheckExecutable } from './check.js';
 
 const keys = [
   'source',
@@ -46,15 +46,37 @@ export interface CommandObservation {
   diagnostic?: string;
 }
 
+type Grants = ReturnType<typeof resolveCapabilities>;
+
+function checkList({ verification, optionalChecks = [] }: Grants['shell']) {
+  return [...verification, ...optionalChecks];
+}
+
+/** Check the actual guest PATH before exposing clients, without starting candidate code. */
+export async function admitChecks({ shell }: Grants, runtime: CheckRuntime) {
+  const { workspace, dependencies, signal } = runtime;
+  const local = checkList(shell).filter((name) => !Object.hasOwn(shell.checkServices ?? {}, name));
+  for (const executable of new Set(local.map((command) => command.split(' ')[0]!))) {
+    const result = await validateCheckExecutable(
+      { executable, cwd: guestWorkspace },
+      workspace,
+      undefined,
+      dependencies,
+      undefined,
+      signal,
+    );
+    signal.throwIfAborted();
+    if (result.status !== 0)
+      throw new Error('Unavailable check executable: ' + executable + ' ' + result.stderr);
+  }
+}
+
 /** Derive the allowed argv from captured requirements, never from the proposed invocation. */
-export function commandChecks(
-  grants: ReturnType<typeof resolveCapabilities>,
-  runtime: CheckRuntime,
-) {
+export function commandChecks(grants: Grants, runtime: CheckRuntime) {
   const services = new Map<string, CommandService>();
-  const { commands, verification, optionalChecks = [], checkServices } = grants.shell;
+  const { commands, checkServices } = grants.shell;
   const targets = new Map(Object.entries(checkServices ?? {}));
-  const permitted = [...verification, ...optionalChecks];
+  const permitted = checkList(grants.shell);
   if (checkServices && (!runtime.stack?.config.testStackSocket || !runtime.stack.worktree))
     throw new Error('Missing receipt Compose provider for managed checks');
   if (existsSync(join(runtime.workspace, '.git')))
