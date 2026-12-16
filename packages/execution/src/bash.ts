@@ -1,6 +1,7 @@
+import { namespacePolicy } from './check-sandbox.js';
 import { bindCommands, withCommands, type CommandService } from './command-channel.js';
 import { stageScripts, type ProjectScript } from './project-scripts.js';
-import { accessSync, constants, existsSync, readFileSync } from 'node:fs';
+import { accessSync, constants, existsSync } from 'node:fs';
 import { execute } from './process.js';
 
 interface BashRuntime {
@@ -95,16 +96,4 @@ function workspaceArguments(workspace: string) {
     '--norc',
     '-s',
   ];
-}
-
-/** The admitted Host stacks arcnexus-check and verifies user namespace denial at startup.
- * Elsewhere require Bubblewrap to disable further user namespaces itself. */
-function namespacePolicy() {
-  const current = '/proc/self/attr/current';
-  try {
-    if (readFileSync(current, 'utf8').trim() === 'arcnexus-host (enforce)') return [];
-  } catch (error) {
-    if (!['ENOENT', 'EINVAL'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
-  }
-  return ['--disable-userns'];
 }

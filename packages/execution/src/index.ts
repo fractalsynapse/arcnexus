@@ -31,7 +31,6 @@ import { readToolFile } from './tool-files.js';
 import { HostArtifacts } from './host-artifacts.js';
 import { approvedGuide, recoverArchitectureWrites } from './architecture-edits.js';
 import { boundContributor, prepareContributor } from './contributor-import.js';
-
 export {
   withResponseCorrections,
   withStewardContribution,
@@ -497,4 +496,5 @@ export { orderedChecks } from './check-order.js';
 export { candidateChecks, candidateAuthority } from './guide-checks.js';
 export * from './task-records.js';
 export { confinedBash } from './bash.js';
+export { commandChecks, completeInputs, type CommandObservation } from './command-checks.js';
 export { projectTools, nativeProjectTools } from './project-tools.js';

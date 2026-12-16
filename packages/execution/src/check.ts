@@ -64,15 +64,15 @@ export async function check(
   }
   if (stack) throw new Error('Compose checks require a task-bound provider');
   const input = { worktree, common, dependencies, executable, args, cwd, log, signal };
-  const { stdout, ...observed } = await runConfinedCheck(input);
+  const { stdout, stderr: _stderr, ...observed } = await runConfinedCheck(input);
   const result = { ...parameters, ...observed };
   return result.diagnostic ? result : qualityObservation(capture, worktree, owner, result, stdout);
 }
 
 type ConfinedCheck = {
   worktree: string;
-  common: string;
-  dependencies: string;
+  common?: string;
+  dependencies?: string;
   executable: string;
   args: string[];
   cwd: string;
@@ -81,7 +81,15 @@ type ConfinedCheck = {
 };
 
 /** Require an exit from the executed check rather than Bubblewrap's launcher. */
-async function runConfinedCheck(input: ConfinedCheck) {
+export async function runConfinedCheck(
+  input: ConfinedCheck,
+): Promise<{
+  status: number | null;
+  durationMs: number;
+  diagnostic?: string;
+  stdout: string;
+  stderr: string;
+}> {
   const { worktree, common, dependencies, executable, args, cwd, log, signal } = input;
   const start = performance.now();
   const mounts = checkMounts(worktree, common, dependencies);
@@ -95,19 +103,18 @@ async function runConfinedCheck(input: ConfinedCheck) {
     executable,
     ...args,
   ];
-  const { status, stdout, statusPipe } = await execute('/usr/bin/bwrap', invocation, {
+  const { status, stdout, stderr, statusPipe } = await execute('/usr/bin/bwrap', invocation, {
     cwd: worktree,
     log,
     signal,
     captureStatusPipe: true,
   });
-  const durationMs = Math.round(performance.now() - start);
+  const output = { durationMs: Math.round(performance.now() - start), stdout, stderr };
   return confirmedCheckExit(status, statusPipe)
-    ? { status, durationMs, stdout }
+    ? { status, ...output }
     : {
         status: null,
-        durationMs,
-        stdout,
+        ...output,
         diagnostic: 'Check sandbox ended without a confirmed check exit.',
       };
 }

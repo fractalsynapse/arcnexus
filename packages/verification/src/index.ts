@@ -81,7 +81,7 @@ export function validateVerdict(plan: Plan, candidate: Candidate, verdict: Verdi
 
 export { verify, verificationChecks } from './native.js';
 
-export { verificationIdentity } from './identity.js';
+export { verificationIdentity, applicableCommand } from './identity.js';
 
 /** Reject stale review identities without depending on JSON object member order. */
 function validateCandidate(candidate: Candidate, verdict: Exclude<Verdict, { kind: 'blocked' }>) {
