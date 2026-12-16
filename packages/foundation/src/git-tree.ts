@@ -8,8 +8,6 @@ const localGit = Object.freeze({
   GIT_OPTIONAL_LOCKS: '0',
   GIT_CONFIG_NOSYSTEM: '1',
   GIT_CONFIG_GLOBAL: '/dev/null',
-  GIT_NO_LAZY_FETCH: '1',
-  GIT_ALLOW_PROTOCOL: '',
 });
 
 const historyOptions = [
@@ -43,7 +41,7 @@ export async function readGitLog(
   const { stdout } = await promisify(execFile)('/usr/bin/git', args, {
     cwd,
     signal,
-    env: localGit,
+    env: { ...localGit, GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' },
     encoding: 'utf8',
     maxBuffer: Infinity,
   });
