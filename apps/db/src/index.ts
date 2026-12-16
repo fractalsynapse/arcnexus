@@ -1,4 +1,4 @@
-import { provisionAnalyst } from './runtime-roles.js';
+import { provisionAnalyst, retireAnalyst } from './runtime-roles.js';
 import { Context } from 'cordis';
 export { databasePredecessorPlugin } from './predecessor.js';
 import type { Client } from 'pg';
@@ -22,6 +22,7 @@ declare module 'cordis' {
   interface Context {
     databaseSetup: {
       migrate(): Promise<void>;
+      retireAnalyst(user: string): Promise<void>;
       analyst(project: string, relations: readonly string[]): ReturnType<typeof provisionAnalyst>;
       cutover(storage: string, remote: string): ReturnType<typeof cutoverSqliteJournal>;
       importEvidence(storage: string, remote: string): ReturnType<typeof importHostedArtifacts>;
@@ -47,6 +48,7 @@ export function databaseSetupPlugin(database: Client) {
         apply(scope: Context) {
           scope.provide('databaseSetup', {
             migrate: () => scope.database.apply(),
+            retireAnalyst: (user) => retireAnalyst(database, user),
             analyst: (project, relations) => provisionAnalyst(database, project, relations),
             cutover: (storage, remote) => cutoverSqliteJournal(database, storage, remote),
             importEvidence: (storage, remote) => importHostedArtifacts(database, storage, remote),

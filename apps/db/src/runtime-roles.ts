@@ -68,11 +68,17 @@ export async function configureRuntimeRoles(database: Client) {
     (role) => process.env[roles[role].secret],
   );
   if (!configured.length) return;
+  await roleChange(database, async () => {
+    for (const role of configured)
+      await setPassword(database, role, readSecret(process.env[roles[role].secret]!));
+  });
+}
+
+async function roleChange(database: Client, change: () => Promise<void>) {
   await database.query('BEGIN');
   try {
     await database.query("SELECT pg_advisory_xact_lock(hashtext('arcnexus/roles')::bigint)");
-    for (const role of configured)
-      await setPassword(database, role, readSecret(process.env[roles[role].secret]!));
+    await change();
     await database.query('COMMIT');
   } catch (error) {
     await database.query('ROLLBACK');
@@ -88,8 +94,7 @@ export async function provisionAnalyst(
 ) {
   const user = 'analyst_' + randomUUID().replaceAll('-', '');
   const password = randomUUID();
-  await database.query('BEGIN');
-  try {
+  await roleChange(database, async () => {
     await database.query(`CREATE ROLE ${user} LOGIN NOINHERIT PASSWORD '${password}'`);
     await database.query(`ALTER ROLE ${user} SET default_transaction_read_only=on`);
     await database.query(
@@ -98,12 +103,24 @@ export async function provisionAnalyst(
     );
     await database.query('GRANT USAGE ON SCHEMA arcnexus_analytics TO ' + user);
     await grantViews(database, user, relations);
-    await database.query('COMMIT');
-    return { user, password };
-  } catch (error) {
-    await database.query('ROLLBACK');
-    throw error;
-  }
+  });
+  return { user, password };
+}
+
+/** Revoke only mapped analytical grants. Unexpected dependencies prevent removal. */
+export async function retireAnalyst(database: Client, user: string) {
+  if (!/^analyst_[a-f0-9]+$/.test(user)) throw new Error('Invalid analyst');
+  await roleChange(database, async () => {
+    const result = await database.query(
+      'DELETE FROM arcnexus_analytics.principals WHERE role_id=to_regrole($1)::oid',
+      [user],
+    );
+    if (!result.rowCount) return;
+    const role = database.escapeIdentifier(user);
+    await database.query('REVOKE SELECT ON ALL TABLES IN SCHEMA arcnexus_analytics FROM ' + role);
+    await database.query('REVOKE USAGE ON SCHEMA arcnexus_analytics FROM ' + role);
+    await database.query('DROP ROLE ' + role);
+  });
 }
 
 async function grantViews(database: Client, user: string, relations: readonly string[]) {

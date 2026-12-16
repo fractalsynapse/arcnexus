@@ -18,7 +18,9 @@ export async function reader(t: import('node:test').TestContext) {
     const cleanup = new Client({ connectionString: url });
     try {
       await cleanup.connect();
-      await cleanup.query('DROP OWNED BY ' + user + '; DROP ROLE ' + user);
+      const setup = new Context();
+      await setup.use(databaseSetupPlugin(cleanup));
+      await setup.databaseSetup.retireAnalyst(user);
     } finally {
       await cleanup.end();
     }

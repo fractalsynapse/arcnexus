@@ -67,3 +67,20 @@ test(
     );
   },
 );
+
+test(
+  'DB-1 retirement removes only the scoped analytical login',
+  { skip: !isolatedPostgresUrl },
+  async (t) => {
+    const { context, database, client } = await reader(t);
+    const setup = context.databaseSetup;
+    const { user } = await setup.analyst('a', ['executions']);
+    await setup.retireAnalyst(user);
+    await setup.retireAnalyst(user);
+    assert.deepEqual((await database.query('SELECT to_regrole($1) AS role', [user])).rows, [
+      { role: null },
+    ]);
+    await assert.rejects(setup.retireAnalyst('postgres'), /Invalid analyst/);
+    await client.query('SELECT * FROM arcnexus_analytics.activities');
+  },
+);
