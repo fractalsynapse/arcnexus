@@ -1,3 +1,4 @@
+import type { ProjectSource } from '../../architecture/src/index.js';
 import { namespacePolicy } from './check-sandbox.js';
 import { bindCommands, withCommands, type CommandService } from './command-channel.js';
 import { stageScripts, type ProjectScript } from './project-scripts.js';
@@ -5,6 +6,7 @@ import { accessSync, constants, existsSync } from 'node:fs';
 import { execute } from './process.js';
 
 interface BashRuntime {
+  source?: ProjectSource;
   /** A Host-exported source snapshot without Git metadata or private bindings. */
   workspace: string;
   version: string;
@@ -62,7 +64,7 @@ export async function confinedBash(runtime: BashRuntime) {
   const scripts = structuredClone(runtime.scripts ?? []);
   if (scripts.length && !runtime.executables.includes('node'))
     throw new Error('Project scripts require an authorized node runtime');
-  const bound = bindCommands(runtime.executables, runtime.services);
+  const bound = bindCommands(runtime.executables, commandServices(runtime));
   const files = await mounts({ ...runtime, executables: bound.binaries });
   const staged = stageScripts([...scripts, ...bound.scripts]);
   const args = [...isolation, ...namespacePolicy(), ...files, ...staged.args];
@@ -96,4 +98,20 @@ function workspaceArguments(workspace: string) {
     '--norc',
     '-s',
   ];
+}
+
+/** Git history stays pinned to the capture. No Git executable or repository enters Bash. */
+function commandServices(runtime: BashRuntime) {
+  const services = new Map(runtime.services);
+  if (runtime.executables.includes('git log')) {
+    const log = runtime.source?.log;
+    if (!log || services.has('git log'))
+      throw new Error('Unavailable or conflicting captured Git history');
+    services.set('git log', async (args) => ({
+      status: 0,
+      stdout: await log(args, runtime.signal),
+      stderr: '',
+    }));
+  }
+  return services;
 }

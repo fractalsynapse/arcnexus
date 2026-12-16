@@ -4,6 +4,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { CheckCacheFixture } from '../fixtures/check-cache.js';
+import { openProject } from '../../../architecture/src/index.js';
 import { Shell } from '../../../shell/src/index.js';
 import { confinedBash } from '../../src/index.js';
 
@@ -15,6 +17,9 @@ export const suite = {
 
 const native = { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' };
 const binary = '/usr/bin/bash';
+function bashVersion() {
+  return execFileSync(binary, ['-c', 'printf %s "$BASH_VERSION"'], { encoding: 'utf8' });
+}
 
 const grants = {
   commands: ['printf', 'rg', 'bash'],
@@ -31,7 +36,7 @@ test(
     t.after(() => rmSync(workspace, { recursive: true, force: true }));
     const file = join(workspace, 'source');
     writeFileSync(file, 'original');
-    const version = execFileSync(binary, ['-c', 'printf %s "$BASH_VERSION"'], { encoding: 'utf8' });
+    const version = bashVersion();
     const runtime = { workspace, version, executables: ['rg'], signal: t.signal };
     const shell = new Shell().bind(grants, await confinedBash(runtime));
     const run = (exec: string) => shell({ action: 'bash', exec });
@@ -64,7 +69,7 @@ test(
     t.after(() => rmSync(workspace, { recursive: true, force: true }));
     const name = 'inspect-project';
     writeFileSync(join(workspace, name), 'throw new Error("unapproved")');
-    const version = execFileSync(binary, ['-c', 'printf %s "$BASH_VERSION"'], { encoding: 'utf8' });
+    const version = bashVersion();
     const command = { name, source: 'const observed: string = "approved"; console.log(observed);' };
     const runtime = {
       workspace,
@@ -88,7 +93,7 @@ test(
   async (t) => {
     const workspace = mkdtempSync(join(tmpdir(), 'arc-channel-'));
     t.after(() => rmSync(workspace, { recursive: true, force: true }));
-    const version = execFileSync(binary, ['-c', 'printf %s "$BASH_VERSION"'], { encoding: 'utf8' });
+    const version = bashVersion();
     const calls: string[][] = [];
     const services = new Map([
       [
@@ -113,5 +118,34 @@ test(
     assert.notEqual(refused.status, 0);
     assert.match(refused.stderr, /not authorized/);
     assert.deepEqual(calls, [['two words']]);
+  },
+);
+
+test(
+  'SH-2 scoped Git history refuses revision overrides and indirect writes',
+  native,
+  async (t) => {
+    const fixture = new CheckCacheFixture(t);
+    execFileSync('/usr/bin/git', ['remote', 'add', 'origin', 'https://example.com/history.git'], {
+      cwd: fixture.source,
+    });
+    const source = openProject(fixture.source);
+    const workspace = mkdtempSync(join(fixture.base, 'snapshot-'));
+    const runtime = {
+      version: bashVersion(),
+      workspace,
+      executables: ['node', 'git log'],
+      signal: t.signal,
+    };
+    await assert.rejects(confinedBash(runtime), /captured Git history/);
+    const run = await confinedBash({ ...runtime, source });
+    const observed = await run('git log -- fixture.txt');
+    assert.equal(observed.status, 0, observed.stderr);
+    assert.match(observed.stdout, new RegExp(source.revision));
+    for (const command of ['git log --all', 'git log --output=bad', "bash -c 'git reset --hard'"]) {
+      const denied = await run(command);
+      assert.notEqual(denied.status, 0);
+      assert.match(denied.stderr, /Unavailable|not authorized/);
+    }
   },
 );

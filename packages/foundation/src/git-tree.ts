@@ -1,6 +1,54 @@
-import { execFileSync } from 'node:child_process';
+import { promisify } from 'node:util';
+import { execFile, execFileSync } from 'node:child_process';
 import { lstatSync } from 'node:fs';
 import { resolve } from 'node:path';
+
+const localGit = Object.freeze({
+  PATH: '/usr/bin:/bin',
+  GIT_OPTIONAL_LOCKS: '0',
+  GIT_CONFIG_NOSYSTEM: '1',
+  GIT_CONFIG_GLOBAL: '/dev/null',
+  GIT_NO_LAZY_FETCH: '1',
+  GIT_ALLOW_PROTOCOL: '',
+});
+
+const historyOptions = [
+  '--no-pager',
+  '--no-replace-objects',
+  '--literal-pathspecs',
+  'log',
+  '--no-patch',
+  '--no-decorate',
+  '--no-show-signature',
+  '--no-notes',
+  '--no-color',
+];
+
+/** Read committed history without pager, decoration, signature verification or external filters. */
+export async function readGitLog(
+  cwd: string,
+  revision: string,
+  paths: readonly string[],
+  oneline: boolean,
+  signal: AbortSignal,
+) {
+  const args = [
+    ...historyOptions,
+    oneline ? '--oneline' : '--format=medium',
+    '--end-of-options',
+    revision,
+    '--',
+    ...paths,
+  ];
+  const { stdout } = await promisify(execFile)('/usr/bin/git', args, {
+    cwd,
+    signal,
+    env: localGit,
+    encoding: 'utf8',
+    maxBuffer: Infinity,
+  });
+  return stdout;
+}
 
 /** Run a local Git read without optional writes, user configuration or credential output. */
 export function readGit(directory: string, ...args: string[]): string {
@@ -10,12 +58,7 @@ export function readGit(directory: string, ...args: string[]): string {
       encoding: 'utf8',
       maxBuffer: Infinity,
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: {
-        PATH: '/usr/bin:/bin',
-        GIT_OPTIONAL_LOCKS: '0',
-        GIT_CONFIG_NOSYSTEM: '1',
-        GIT_CONFIG_GLOBAL: '/dev/null',
-      },
+      env: localGit,
     });
   } catch (error) {
     if (args[0] === 'grep' && (error as { status?: number }).status === 1) return '';

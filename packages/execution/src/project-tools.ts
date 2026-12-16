@@ -84,6 +84,7 @@ export async function nativeProjectTools(
     workspace,
     signal,
     version: grants.bash,
+    source: runtime.capture?.source,
     executables: grants.shell.commands,
     services: activityServices(grants, runtime),
     scripts: projectScripts(grants.shell.scripts, runtime.capture),
