@@ -27,7 +27,12 @@ export { revisionCitation, type RevisionCitation } from './revision-citation.js'
 export { canResearch, requestedActivity, researchDirectory } from './research.js';
 export type AgentInspection = ReturnType<typeof buildCodexRequest>;
 export type { OperationHandler } from './tools.js';
-export { isAssessmentOperation, isReadOnlyOperation, operationTool } from './tools.js';
+export {
+  isAssessmentOperation,
+  isReadOnlyOperation,
+  operationTool,
+  workflowInputs,
+} from './tools.js';
 export type { ArchitectureProposal, ArchitectureDecision } from './proposal.js';
 export type { ArchitectureRecord } from './approval.js';
 export {

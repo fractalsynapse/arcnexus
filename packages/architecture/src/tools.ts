@@ -18,25 +18,7 @@ function tool(
   };
 }
 
-const definitions = {
-  read: tool(
-    'Read a complete project file or retained evidence. Returns literal source below its path/hash header and exact path, sha256 and text structured fields. Use source text as written, without adding JSON escaping.',
-    {
-      path: string,
-      offset: { type: 'integer', minimum: 0 },
-    },
-    ['path'],
-  ),
-  list: tool('List one project directory. Use . for the project root.', { path: string }, ['path']),
-  history: tool(
-    'List observation fields or read exact events using a sequence range or detail full.',
-    {
-      detail: { type: 'string', enum: ['full'] },
-      after: { type: 'string', pattern: '^[1-9][0-9]*$' },
-      through: { type: 'string', pattern: '^[1-9][0-9]*$' },
-    },
-  ),
-  projectHistory: historyTool(),
+export const workflowInputs = {
   edit: tool(
     'Apply and retain a checked edit to exactly one owned file. To replace a whole file supply path, expected current hash and actual replacement content; omit transform. Use null expected for creation and null content for deletion. A literal transform.replace needs one nonempty unique before anchor and its after text; empty anchors are refused. Source content must not acquire extra JSON escaping.',
     {
@@ -94,6 +76,28 @@ const definitions = {
     },
     ['owner', 'milestone', 'reason'],
   ),
+};
+
+const definitions = {
+  read: tool(
+    'Read a complete project file or retained evidence. Returns literal source below its path/hash header and exact path, sha256 and text structured fields. Use source text as written, without adding JSON escaping.',
+    {
+      path: string,
+      offset: { type: 'integer', minimum: 0 },
+    },
+    ['path'],
+  ),
+  list: tool('List one project directory. Use . for the project root.', { path: string }, ['path']),
+  history: tool(
+    'List observation fields or read exact events using a sequence range or detail full.',
+    {
+      detail: { type: 'string', enum: ['full'] },
+      after: { type: 'string', pattern: '^[1-9][0-9]*$' },
+      through: { type: 'string', pattern: '^[1-9][0-9]*$' },
+    },
+  ),
+  projectHistory: historyTool(),
+  ...workflowInputs,
   check: tool(
     'Request this captured check against the current steward work and declare whether it should pass or fail. The host retains the exact exit status and log.',
     { expected: { type: 'string', enum: ['pass', 'fail'] } },

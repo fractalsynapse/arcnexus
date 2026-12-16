@@ -1,3 +1,4 @@
+import { workflowCommands, names } from './workflow-commands.js';
 import { humanQuestionInput } from '../../architecture/src/browser.js';
 import { createHash } from 'node:crypto';
 import {
@@ -118,10 +119,32 @@ export class ActivationTools {
     if (!handled && !this.requestDiagnostic(request)) return request;
   }
 
-  /** Dispatch only the handler selected by the already validated captured binding. */
-  async invoke(tool: Tool, args: Record<string, unknown>): Promise<unknown> {
+  /** Bind the trusted CLI to the same journal, checked writer and handoff cursor. */
+  commands() {
+    const authorize = (handler: Tool['handler']) => {
+      this.assertActive();
+      if (this.readOnly || this.capturedDocumentation) throw new Error('Read-only activation');
+      this.assertAuthority({ name: handler, handler });
+    };
+    return workflowCommands(authorize, {
+      edit: (args) => this.edit(names.edit, args),
+      archive: (args) => this.archive(String(args.id)),
+      supplier: (args) => this.request('supplier', args),
+      research: (args) => this.request('research', args),
+      question: (args) => this.request('question', args),
+      escalate: (args) => this.request('escalation', args),
+    });
+  }
+
+  /** Stop effects on cancellation or after a sequential handoff has been acknowledged. */
+  private assertActive() {
     this.signal.throwIfAborted();
     if (this.handoff) throw new Error('This activation has already requested a handoff');
+  }
+
+  /** Dispatch only the handler selected by the already validated captured binding. */
+  async invoke(tool: Tool, args: Record<string, unknown>): Promise<unknown> {
+    this.assertActive();
     if (this.capturedDocumentation) return this.readCaptured(tool, args);
     if (this.readOnly) this.assertReadOnly(tool);
     this.assertAuthority(tool);
@@ -135,7 +158,7 @@ export class ActivationTools {
       case 'projectHistory':
         return this.projectHistory(args);
       case 'edit':
-        return this.edit(tool, args);
+        return this.edit(tool.name, args);
       case 'archive':
         return this.archive(String(args.id));
       case 'check':
@@ -271,7 +294,7 @@ export class ActivationTools {
   }
 
   /** Apply one proposed edit exactly once and checkpoint before returning its receipt. */
-  private async edit(tool: Tool, args: Record<string, unknown>) {
+  private async edit(name: string, args: Record<string, unknown>) {
     const proposal = decodeEdit(args);
     const root = this.task.capture.project.knowledgeRoot ?? '.arc';
     if (
@@ -279,7 +302,7 @@ export class ActivationTools {
     )
       throw new Error('Objectives and goals require the exact Planner approval route');
     const id = createHash('sha256')
-      .update(JSON.stringify([this.scope, tool.name, proposal]))
+      .update(JSON.stringify([this.scope, name, proposal]))
       .digest('hex');
     const prior = this.task
       .observations<Evidence>()
