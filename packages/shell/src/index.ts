@@ -1,0 +1,67 @@
+import type { Context } from 'cordis';
+import { parse, walk, type Word } from 'sh-syntax';
+import { parserEndpoint, type ParserAdapter } from '../../foundation/src/index.js';
+
+declare module 'cordis' {
+  interface Context {
+    shell: Shell;
+  }
+}
+
+export interface ShellGrants {
+  commands: readonly string[];
+  scripts: readonly string[];
+  environment: string;
+  verification: readonly string[];
+}
+
+/** Match complete literal command words. Expansion is permitted only after the approved prefix. */
+function literal(word: Word) {
+  const [part] = word.parts;
+  return word.parts.length === 1 && part?.type === 'Lit' ? part.value : undefined;
+}
+
+/** Inspect nested calls as well as top-level statements before entering the confined runtime. */
+export function bashAdapter(grants: ShellGrants, run: ParserAdapter): ParserAdapter {
+  const prefixes = [...grants.commands, ...grants.scripts].map((command) => {
+    if (!/^[\w.:-]+(?:[ \t]+[\w.:-]+)*$/.test(command))
+      throw new Error('Invalid command prefix: ' + command);
+    return command.split(/[ \t]+/);
+  });
+  return async (source) => {
+    const program = await parse(source);
+    walk(program, (node) => {
+      if (node.type === 'Stmt' && (node.background || node.coprocess || node.disown))
+        throw new Error('Detached execution is unavailable');
+      if (
+        ['FuncDecl', 'CoprocClause', 'DeclClause', 'LetClause', 'TimeClause', 'ProcSubst'].includes(
+          node.type,
+        )
+      )
+        throw new Error('Unsupported Bash construct: ' + node.type);
+      if (node.type !== 'CallExpr' || !node.args.length) return;
+      const words = node.args.map(literal);
+      if (!prefixes.some((prefix) => prefix.every((part, i) => words[i] === part)))
+        throw new Error('Command not authorized: ' + (words[0] ?? 'dynamic name'));
+    });
+    return run(source);
+  };
+}
+
+/** Capture the trusted parser composition separately from untrusted activity requests. */
+export class Shell {
+  /** Bind a fresh executor and immutable command set to one activity. */
+  bind(grants: ShellGrants, run: ParserAdapter) {
+    const parsers = new Map<string, ParserAdapter>();
+    if (grants.commands.length || grants.scripts.length)
+      parsers.set('bash', bashAdapter(grants, run));
+    return parserEndpoint(grants, parsers);
+  }
+}
+
+export const shellPlugin = {
+  /** Publish command composition without granting runtime access. */
+  apply(context: Context) {
+    context.provide('shell', new Shell());
+  },
+};
