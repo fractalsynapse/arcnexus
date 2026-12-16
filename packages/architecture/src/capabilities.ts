@@ -53,6 +53,16 @@ function expand(root: Commands, groups: Record<string, Commands>) {
   return [...grants];
 }
 
+/** Validate group definitions even when no current activity uses them. */
+export function validateGroups({ groups, environments }: z.output<typeof capabilityCatalog>) {
+  const available = new Set(
+    Object.values(environments).flatMap(({ commands, scripts }) => [...commands, ...scripts]),
+  );
+  const all = expand({ include: Object.keys(groups) }, groups);
+  for (const command of all)
+    if (!available.has(command)) throw new Error('Unknown group command: ' + command);
+}
+
 /** Both confined runners start in the workspace. Never substitute a path on the Host. */
 function contextualWords(command: string, owner: string) {
   return command.split(/[ \t]+/).map((word, index) => {
@@ -117,14 +127,19 @@ function resolveChecks(
 /** Produce one immutable activity snapshot for inspection, admission and verification. */
 export function resolveCapabilities(input: unknown, mapping: unknown, owner: string) {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(owner)) throw new Error('Invalid owner');
-  const { environments, groups, resources } = capabilityCatalog.parse(input);
-  const activity = activityCapabilities.parse(mapping);
-  const name = activity.environment;
+  return resolveParsed(capabilityCatalog.parse(input), activityCapabilities.parse(mapping), owner);
+}
+
+export function resolveParsed(
+  { environments, groups, resources }: z.output<typeof capabilityCatalog>,
+  activity: z.output<typeof activityCapabilities>,
+  owner: string,
+) {
+  const { environment: name } = activity;
   if (!Object.hasOwn(environments, name)) throw new Error('Unknown environment: ' + name);
   const runtime = environments[name]!;
   const grants = expand(activity.shell, groups);
-  const allowed = activity.data.resources;
-  for (const relation of allowed)
+  for (const relation of activity.data.resources)
     if (!resources.includes(relation)) throw new Error('Unknown data.resources: ' + relation);
   const commands: string[] = [],
     scripts: string[] = [];
@@ -142,6 +157,6 @@ export function resolveCapabilities(input: unknown, mapping: unknown, owner: str
   return freeze({
     bash: runtime.bash,
     shell: { environment: name, commands, scripts, ...checklist },
-    resources: allowed,
+    resources: activity.data.resources,
   });
 }

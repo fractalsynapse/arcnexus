@@ -1,13 +1,16 @@
 import { stackCommands } from './test-stack.js';
 import { commandChecks } from './command-checks.js';
 import type { CommandService } from './command-channel.js';
-import { projectScripts } from './project-scripts.js';
 import type { Client } from 'pg';
 import { confinedBash } from './bash.js';
 import type { Context } from 'cordis';
 import type { DataScope, Relation } from '../../data/src/index.js';
 import { parserSchema, type ParserAdapter } from '../../foundation/src/index.js';
-import type { Capture, resolveCapabilities } from '../../architecture/src/index.js';
+import type {
+  ActivityAuthority,
+  ActivitySelection,
+  resolveCapabilities,
+} from '../../architecture/src/index.js';
 import { LocalMcp, type McpObservation } from './mcp.js';
 
 type Observe = (name: string, error?: string, event?: McpObservation) => void;
@@ -66,7 +69,6 @@ function serve(
 }
 
 interface NativeRuntime {
-  capture?: Capture;
   services?: ReadonlyMap<string, CommandService>;
   stack?: Parameters<typeof stackCommands>[2];
   checks?: Omit<Parameters<typeof commandChecks>[1], 'signal' | 'workspace' | 'stack'>;
@@ -83,29 +85,29 @@ interface NativeRuntime {
 /** Admit an exported workspace and a dedicated login before opening a project MCP listener. */
 export async function nativeProjectTools(
   context: Context,
-  grants: Grants,
+  { authority, component, activity }: ActivitySelection & { authority: ActivityAuthority },
   runtime: NativeRuntime,
   observe: Observe,
 ) {
-  const { workspace, signal, openAnalyst } = runtime;
+  const { grants, scripts } = authority.inspect(component, activity);
   const scope = Object.freeze({ ...runtime.scope });
   const bash = await confinedBash({
-    workspace,
-    signal,
+    workspace: runtime.workspace,
+    signal: runtime.signal,
     version: grants.bash,
-    source: runtime.capture?.source,
+    source: authority.source,
     executables: grants.shell.commands,
     services: activityServices(grants, runtime),
-    scripts: projectScripts(grants.shell.scripts, runtime.capture),
+    scripts,
   });
   const shell = context.shell.bind(grants.shell, bash);
-  const lease = await acquire(scope, grants.resources, openAnalyst);
+  const lease = await acquire(scope, grants.resources, runtime.openAnalyst);
   try {
     const data = lease
       ? await context.data.postgres(scope, lease.client, grants.resources)
       : context.data.emptyAnalytics();
-    signal.throwIfAborted();
-    return new ActivityEndpoint(serve({ shell, data }, observe), signal, lease);
+    runtime.signal.throwIfAborted();
+    return new ActivityEndpoint(serve({ shell, data }, observe), runtime.signal, lease);
   } catch (error) {
     await lease?.close();
     throw error;

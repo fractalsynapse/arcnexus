@@ -1,0 +1,85 @@
+import { execFileSync } from 'node:child_process';
+import type { TestContext } from 'node:test';
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { Architecture } from '../../src/index.js';
+import { OwnershipProject } from '../integration/ownership-project.js';
+
+interface Options {
+  commands: string[];
+  resources?: string[];
+  verification?: string[];
+  bash?: string;
+  services?: string[];
+  optionalChecks?: { command: string; service: string }[];
+  restartService?: string;
+}
+
+export const root = '.arc/architecture/';
+export const mapping = {
+  environment: 'host',
+  shell: {},
+  data: { resources: [] },
+  verification: [],
+};
+
+/** Give native consumers real immutable Git authority with the installed Bash identity. */
+export function nativeActivity(t: TestContext, options: Options) {
+  const project = new OwnershipProject(t);
+  const bash = execFileSync('/usr/bin/bash', ['-c', 'printf %s "$BASH_VERSION"'], {
+    encoding: 'utf8',
+  });
+  const revision = prepare(project, { ...options, bash });
+  const authority = new Architecture().captureAuthority(project.root, revision);
+  return { authority, component: 'beta', activity: 'maintenance' };
+}
+
+export function prepare(
+  project: OwnershipProject,
+  options: Options = { commands: ['npm test'], verification: ['npm test -- {owner}'] },
+) {
+  const { commands, resources = [], services, optionalChecks, restartService } = options;
+  const bash = options.bash ?? '5.2.15(1)-release';
+  rmSync(join(project.root, root, 'operations'), { recursive: true });
+  project.yaml(root + 'project.yaml', {
+    ...project.capture.project,
+    checks: { environment: 'host', acceptance: [] },
+    capabilities: {
+      environments: { host: { bash, commands, scripts: [], services } },
+      groups: {},
+      resources,
+    },
+  });
+  writeComponents(project, {
+    ...mapping,
+    shell: { commands, optionalChecks, restartService },
+    data: { resources },
+    verification: options.verification ?? [],
+  });
+  return commit(project);
+}
+
+function writeComponents(project: OwnershipProject, grants: object) {
+  project.yaml(root + 'execution-profiles/standard.yaml', {
+    id: 'standard',
+    model: 'gpt-6.2-sol',
+    reasoning: 'medium',
+    webSearch: 'disabled',
+  });
+  for (const component of Object.values(project.capture.components)) {
+    const [name, entry] = Object.entries(component.activities)[0]!;
+    const { role, profile, standards, instructions } = entry;
+    const model = { role, profile, standards, instructions, ...mapping };
+    const task = component.id === 'beta' ? { ...model, ...grants } : model;
+    project.yaml(root + 'components/' + component.id + '.yaml', {
+      ...component,
+      activities: { [name]: task },
+    });
+  }
+}
+
+export function commit(project: OwnershipProject) {
+  project.git('add', '.');
+  project.git('commit', '-qm', 'Captured authority');
+  return project.git('rev-parse', 'HEAD').trim();
+}

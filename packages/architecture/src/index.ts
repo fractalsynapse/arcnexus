@@ -4,6 +4,8 @@ export { improvementProposal, findingReference } from './improvement.js';
 import type { Context } from 'cordis';
 import { checkOwnership, type OwnershipAudit } from './working-tree.js';
 import { openProject, type ProjectSource } from './source.js';
+import { captureAuthority } from './authority.js';
+export type { ActivityAuthority } from './authority.js';
 import { captureProject, type Capture } from './catalog.js';
 import type { ActivitySelection } from './activity.js';
 import { buildCodexRequest, type TaskContext } from './request.js';
@@ -65,6 +67,11 @@ export class Architecture {
     draft?: ArchitectureDraft,
   ) {
     return new ArchitectureAssessment(agent, task, feedback, signal).propose(draft);
+  }
+
+  /** Resolve replacement activity authority exclusively from the approved Git object. */
+  captureAuthority(directory: string, revision: string) {
+    return captureAuthority(directory, revision);
   }
 
   /** Capture the committed project resolved from a working directory. */

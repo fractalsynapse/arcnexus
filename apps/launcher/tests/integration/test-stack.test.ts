@@ -1,9 +1,10 @@
+import { nativeActivity } from '../../../../packages/architecture/tests/fixtures/activity.js';
 import { Context } from 'cordis';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { dataPlugin } from '../../../../packages/data/src/index.js';
 import { shellPlugin } from '../../../../packages/shell/src/index.js';
-import { resolveCapabilities } from '../../../../packages/architecture/src/index.js';
+
 import { applicableCommand } from '../../../../packages/verification/src/index.js';
 import * as execution from '../../../../packages/execution/src/index.js';
 import assert from 'node:assert/strict';
@@ -111,7 +112,7 @@ test(
   },
 );
 
-function stackGrants() {
+function stackGrants(t: TestContext) {
   const commands = [
     'arc-stack up',
     'arc-stack status',
@@ -121,21 +122,12 @@ function stackGrants() {
     'redis-cli PING',
   ];
 
-  const bash = execFileSync('/usr/bin/bash', ['-c', 'printf %s "$BASH_VERSION"'], {
-    encoding: 'utf8',
+  return nativeActivity(t, {
+    commands,
+    services: ['cache'],
+    optionalChecks: [{ command: 'redis-cli PING', service: 'cache' }],
+    restartService: 'cache',
   });
-  const host = { commands, bash, scripts: [], services: ['cache'] };
-  const optionalChecks = [{ command: 'redis-cli PING', service: 'cache' }];
-  return resolveCapabilities(
-    { environments: { host }, groups: {}, resources: [] },
-    {
-      environment: 'host',
-      shell: { commands, optionalChecks, restartService: 'cache' },
-      data: { resources: [] },
-      verification: [],
-    },
-    'fixture',
-  );
 }
 
 const inputs = {
@@ -152,7 +144,8 @@ async function stackShell(scenario: ComposeScenario, t: TestContext) {
   const { task, storage } = scenario;
   const workspace = join(storage, 'public');
   mkdirSync(workspace);
-  const grants = stackGrants();
+  const selection = stackGrants(t);
+  const { grants } = selection.authority.inspect(selection.component, selection.activity);
   const events: execution.CommandObservation[] = [];
   const checks = {
     inputs: () => inputs,
@@ -169,7 +162,7 @@ async function stackShell(scenario: ComposeScenario, t: TestContext) {
   const scope = { principal: 'worker', project: 'fixture' };
   const runtime = { workspace, signal: t.signal, scope, checks };
   const bind = (extra: Partial<Parameters<typeof execution.nativeProjectTools>[2]>) =>
-    execution.nativeProjectTools(context, grants, { ...runtime, ...extra }, () => {});
+    execution.nativeProjectTools(context, selection, { ...runtime, ...extra }, () => {});
   await assert.rejects(bind({}), /Compose/);
   const services = new Map([['arc-stack restart', async () => assert.fail()]]);
   await assert.rejects(bind({ stack: task, services }), /Conflicting/);

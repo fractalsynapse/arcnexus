@@ -1,0 +1,184 @@
+import { team } from '../../team/src/index.js';
+import { validateScriptGrants } from '../../shell/src/index.js';
+import { z } from 'zod';
+import { openProject, type ProjectSource } from './source.js';
+import { load, freeze, readProjectIdentity, readLocks } from './catalog.js';
+import { catalogDirectory } from './catalog-paths.js';
+import { actorBindings, validateMembership, validateOwnership } from './validation.js';
+import {
+  id,
+  componentBase,
+  modelActivity,
+  modelProfile,
+  definitionSchemas,
+  validateFlow,
+  validateModel,
+} from './catalog-schema.js';
+import {
+  validateGroups,
+  capabilityCatalog,
+  activityCapabilities,
+  resolveParsed,
+} from './capabilities.js';
+
+const activity = z
+  .strictObject({ ...modelActivity.shape, ...activityCapabilities.shape })
+  .superRefine(validateModel);
+const component = componentBase
+  .extend({
+    operationParameters: z.never().optional(),
+    activities: z.record(id, activity),
+  })
+  .superRefine(validateFlow);
+const commands = z.array(z.string().trim().nonempty());
+const policies = z.strictObject({
+  environment: id,
+  acceptance: commands,
+  guide: commands.nonempty().optional(),
+  staging: commands.optional(),
+  production: commands.optional(),
+});
+type Catalog = z.output<typeof capabilityCatalog>;
+type Mapping = z.output<typeof activity>;
+type Authority = ReturnType<typeof definitions>;
+export type ActivityAuthority = ReturnType<typeof captureAuthority>;
+
+/** Read approved bytes from the authority revision, never from the candidate workspace. */
+function projectScripts(names: readonly string[], capture: Authority) {
+  return names.map((name) => {
+    const path = '.arc/architecture/scripts/' + name + '.ts';
+    if (!capture.source.files?.includes(path))
+      throw new Error('Unprovisioned project script: ' + name);
+    const ownership = team.ownerFor(Object.values(capture.components), path);
+    if (ownership.kind !== 'owned' || ownership.owner.id !== capture.project.architect?.component)
+      throw new Error('Project script lacks exclusive Architect ownership: ' + name);
+    return { name, source: capture.source.read(path) };
+  });
+}
+
+function scriptCatalog(authority: Authority) {
+  const catalog = authority.project.capabilities;
+  validateGroups(catalog);
+  const names = new Set<string>();
+  for (const runtime of Object.values(catalog.environments)) {
+    validateScriptGrants(runtime.scripts, runtime.commands);
+    for (const name of runtime.scripts) names.add(name);
+  }
+  return new Map(projectScripts([...names], authority).map((script) => [script.name, script]));
+}
+
+function definitions(source: ProjectSource) {
+  const identity = readProjectIdentity(source, source.remote);
+  const contracts = readLocks(source, identity);
+  const schema = z.object({ capabilities: capabilityCatalog, checks: policies });
+  const project = freeze({ ...identity, ...schema.parse(identity) });
+  function family<T extends { id: string }>(name: string, schema: z.ZodType<T>) {
+    return load<T>(source, name, (value) => {
+      try {
+        return freeze(schema.parse(value));
+      } catch (cause) {
+        throw new Error(name + '/' + value.id + ': ' + String(cause), { cause });
+      }
+    });
+  }
+  const components = family('components', component);
+  const roles = family('roles', definitionSchemas.roles);
+  const profiles = family('execution-profiles', modelProfile);
+  const standards = family('standards', definitionSchemas.standards);
+  return Object.freeze({ source, contracts, project, components, roles, profiles, standards });
+}
+
+function validatePolicies(catalog: Catalog, { environment, ...stages }: z.output<typeof policies>) {
+  if (!Object.hasOwn(catalog.environments, environment))
+    throw new Error('Unknown check environment: ' + environment);
+  const runtime = catalog.environments[environment]!;
+  for (const [stage, verification] of Object.entries(stages)) {
+    if (verification.some((command) => /[{}]/.test(command)))
+      throw new Error('Unbound project check: ' + stage);
+    const prefixes = runtime.commands.filter((cmd) =>
+      verification.some((check) => check === cmd || check.startsWith(cmd + ' ')),
+    );
+    resolveParsed(
+      catalog,
+      { environment, shell: { commands: prefixes }, data: { resources: [] }, verification },
+      stage,
+    );
+  }
+}
+
+function resolve(authority: Authority, owner: string, entry: Mapping, readOnly: boolean) {
+  const { roles, profiles, standards, project } = authority;
+  if (!Object.hasOwn(roles, entry.role)) throw new Error('Unknown role: ' + entry.role);
+  if (entry.profile && !Object.hasOwn(profiles, entry.profile))
+    throw new Error('Unknown profile: ' + entry.profile);
+  for (const name of entry.standards)
+    if (!Object.hasOwn(standards, name)) throw new Error('Unknown standard: ' + name);
+  const grants = resolveParsed(project.capabilities, entry, owner);
+  const { commands, scripts, verification, optionalChecks } = grants.shell;
+  if (entry.executor && (commands.length || scripts.length || grants.resources.length))
+    throw new Error('Host activity cannot grant model tools');
+  if (
+    readOnly &&
+    (entry.executor ||
+      scripts.length ||
+      verification.length ||
+      optionalChecks?.length ||
+      commands.some((command) => !['ls', 'cat', 'rg', 'git log'].includes(command)))
+  )
+    throw new Error('Requested and Reflection activities require read-only access');
+  return freeze({ entry, grants });
+}
+
+function selection(
+  authority: Authority,
+  scripts: ReturnType<typeof scriptCatalog>,
+  owner: string,
+  name: string,
+  entry: Mapping,
+) {
+  const flow = authority.components[owner]!.activityFlow;
+  const readOnly = flow.requested.includes(name) || flow.reflection === name;
+  try {
+    const result = resolve(authority, owner, entry, readOnly);
+    return freeze({
+      ...result,
+      scripts: result.grants.shell.scripts.map((name) => scripts.get(name)!),
+    });
+  } catch (cause) {
+    throw new Error(owner + '/' + name + ': ' + String(cause), { cause });
+  }
+}
+
+function activities(authority: Authority) {
+  const bound = actorBindings(authority);
+  const scripts = scriptCatalog(authority);
+  const index = new Map<string, ReturnType<typeof selection>>();
+  for (const { id, activities, activityFlow, purpose } of Object.values(authority.components)) {
+    if (!purpose.trim()) throw new Error('Missing purpose: ' + id);
+    validateMembership(id, activityFlow, activities, bound);
+    for (const [name, entry] of Object.entries(activities)) {
+      const key = id + '/' + name;
+      index.set(key, selection(authority, scripts, id, name, entry));
+    }
+  }
+  return (owner: string, name: string) => {
+    const selected = index.get(owner + '/' + name);
+    if (!selected) throw new Error('Unknown activity: ' + owner + '/' + name);
+    if (selected.entry.executor) throw new Error('Host-only activity: ' + owner + '/' + name);
+    return selected;
+  };
+}
+
+/** Eagerly reject inconsistent authority before a single model can inspect or activate it. */
+export function captureAuthority(directory: string, revision: string) {
+  const source = openProject(directory, revision);
+  if (source.revision !== revision) throw new Error('Expected a fixed authority revision');
+  if (source.paths.some((path) => path.startsWith(catalogDirectory('operations') + '/')))
+    throw new Error('Legacy operations directory in capability catalog');
+  const authority = definitions(source);
+  validateOwnership(authority);
+  for (const { document } of Object.values(authority.standards))
+    if (!source.files?.includes(document)) throw new Error('Unavailable standard: ' + document);
+  validatePolicies(authority.project.capabilities, authority.project.checks);
+  return Object.freeze({ ...authority, inspect: activities(authority) });
+}

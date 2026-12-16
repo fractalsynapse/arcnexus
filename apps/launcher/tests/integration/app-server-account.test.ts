@@ -1,3 +1,4 @@
+import { nativeActivity } from '../../../../packages/architecture/tests/fixtures/activity.js';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -6,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { z } from 'zod';
-import { execFileSync } from 'node:child_process';
+
 import { Context } from 'cordis';
 import { databaseSetupPlugin } from '../../../db/src/index.js';
 import {
@@ -16,10 +17,7 @@ import {
 import { nativeProjectTools } from '../../../../packages/execution/src/index.js';
 import { shellPlugin } from '../../../../packages/shell/src/index.js';
 import { dataPlugin } from '../../../../packages/data/src/index.js';
-import {
-  resolveCapabilities,
-  type AgentInspection,
-} from '../../../../packages/architecture/src/index.js';
+import { type AgentInspection } from '../../../../packages/architecture/src/index.js';
 import {
   AppServerConnection,
   AppServerHarness,
@@ -297,19 +295,6 @@ test(
   },
 );
 
-function projectGrant() {
-  const bash = execFileSync('/usr/bin/bash', ['-c', 'printf %s "$BASH_VERSION"'], {
-    encoding: 'utf8',
-  });
-  const commands = ['cat'],
-    resources = ['activities'];
-  return resolveCapabilities(
-    { environments: { linux: { bash, commands, scripts: [] } }, groups: {}, resources },
-    { environment: 'linux', shell: { commands }, data: { resources }, verification: [] },
-    'qualification',
-  );
-}
-
 const projectPrompt =
   'Use shell with action bash and exec cat left.txt for the first half. Use data with action sql and exec SELECT component FROM activities for the second. Return both halves concatenated without spaces in marker.';
 
@@ -355,8 +340,13 @@ async function projectEndpoint(t: TestContext, context: Context, work: string, i
     scope: { project: id, principal: id },
     openAnalyst: context.databaseSetup.openAnalyst,
   };
-  const tools = await nativeProjectTools(context, projectGrant(), runtime, (name, _, event) => {
-    if (event?.phase === 'completed') calls.add(name);
-  });
+  const tools = await nativeProjectTools(
+    context,
+    nativeActivity(t, { commands: ['cat'], resources: ['activities'] }),
+    runtime,
+    (name, _, event) => {
+      if (event?.phase === 'completed') calls.add(name);
+    },
+  );
   return { workspace, left, tools, calls };
 }

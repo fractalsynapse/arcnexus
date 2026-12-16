@@ -8,7 +8,7 @@ import { catalogDirectory, definitionPath, projectCatalogPath } from './catalog-
 
 export { catalogRoot, definitionPath, projectCatalogPath } from './catalog-paths.js';
 
-interface Binding {
+export interface Binding {
   component: string;
   activity: string;
 }
@@ -52,7 +52,7 @@ interface Definition {
   id: string;
 }
 
-interface Contract {
+export interface Contract {
   id: string;
   owner: string;
   file: string;
@@ -76,18 +76,23 @@ export interface Capture {
 /** Read project authority and verify accepted contract bytes at the same revision. */
 export function captureProject(source: ProjectSource): Capture {
   const project = readProject(source, source.remote);
-  const contracts = read<{ contracts: Contract[] }>(source, project.contractRegistry).contracts;
-  verifyLocks(source, contracts);
+  const contracts = readLocks(source, project);
   return Object.freeze({
     source,
     project,
-    contracts: freeze(contracts),
+    contracts,
     components: load<Component>(source, 'components', capturedComponent),
     roles: load<Role>(source, 'roles'),
     profiles: load<Profile>(source, 'execution-profiles'),
     operations: load<Operation>(source, 'operations'),
     standards: load<Standard>(source, 'standards'),
   });
+}
+
+export function readLocks(source: ProjectSource, project: Project) {
+  const contracts = read<{ contracts: Contract[] }>(source, project.contractRegistry).contracts;
+  verifyLocks(source, contracts);
+  return freeze(contracts);
 }
 
 /** Apply the live schema whenever activity flow is present, with a separate older read path. */
@@ -101,10 +106,15 @@ function capturedComponent(value: Component) {
 
 /** Read project identity consistently for committed capture and candidate inspection. */
 export function readProject(source: Pick<ProjectSource, 'read'>, remote: string): Project {
+  const project = readProjectIdentity(source, remote);
+  if (project.checks !== undefined) projectChecks.parse(project.checks);
+  return project;
+}
+
+export function readProjectIdentity(source: Pick<ProjectSource, 'read'>, remote: string) {
   const project = read<Project>(source, projectCatalogPath);
   if (!project.id || !sameRemote(project.remote, remote))
     throw new Error('Git origin does not match the project remote');
-  if (project.checks !== undefined) projectChecks.parse(project.checks);
   return project;
 }
 

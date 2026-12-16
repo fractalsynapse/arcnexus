@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { ownershipFindings, ownershipDiagnostic } from './ownership.js';
+import { type Members, ownershipFindings, ownershipDiagnostic } from './ownership.js';
 import { team } from '../../team/src/index.js';
 import type { Capture } from './catalog.js';
 import { definitionSchemas } from './catalog-schema.js';
@@ -41,25 +41,36 @@ export function validateActivityFlows(capture: Capture) {
   for (const component of Object.values(capture.components)) {
     const result = definitionSchemas.components.safeParse(component);
     assert(result.success, `${component.id}: ${result.error?.message}`);
-    const { sequence, requested, reflection, sequences } = result.data.activityFlow;
-    const assigned = new Set([
-      ...sequence,
-      ...Object.values(sequences ?? {}).flatMap((item) => item.sequence),
-      ...requested,
-    ]);
-    if (reflection) assigned.add(validateReflection(capture, component.id, reflection, bound));
-    for (const activity of Object.keys(component.activities)) {
-      const scope = `${component.id}/${activity}`;
-      assert(
-        bound.has(scope) !== assigned.has(activity),
-        `${scope}: expected a sequence, request or project actor binding`,
-      );
-    }
+    const { reflection, requested } = result.data.activityFlow;
+    validateMembership(component.id, result.data.activityFlow, component.activities, bound);
+    if (reflection) validateReflection(capture, component.id, reflection, bound);
     for (const activity of requested)
       assert(
         requestedActivity(capture, component.id, activity),
         `${component.id}/${activity}: unavailable requested read-only activity`,
       );
+  }
+}
+
+export function validateMembership(
+  owner: string,
+  flow: import('./catalog-schema.js').ComponentActivityFlow,
+  activities: object,
+  bound: Set<string>,
+) {
+  const { sequence, requested, reflection, sequences } = flow;
+  const assigned = new Set([
+    ...sequence,
+    ...Object.values(sequences ?? {}).flatMap((item) => item.sequence),
+    ...requested,
+  ]);
+  if (reflection) assigned.add(reflection);
+  for (const activity of Object.keys(activities)) {
+    const scope = `${owner}/${activity}`;
+    assert(
+      bound.has(scope) !== assigned.has(activity),
+      `${scope}: expected a sequence, request or project actor binding`,
+    );
   }
 }
 
@@ -84,7 +95,7 @@ function validateReflection(
 
 /** Require a project actor to resolve to its explicit executable class. */
 function validateBinding(
-  capture: Capture,
+  capture: Actors,
   { component, activity }: Capture['project']['director'],
   executor?: 'host',
 ) {
@@ -125,12 +136,14 @@ export function landedOperations(capture: Capture, policy: LandedCheckPolicy | '
 }
 
 /** Refuse the complete captured inventory with every Team path and conflicting owner intact. */
-function validateOwnership(capture: Capture) {
+export function validateOwnership(capture: { components: Members; source: Capture['source'] }) {
   const findings = ownershipFindings(capture.components, capture.source.paths);
   if (findings.length) throw new Error(ownershipDiagnostic(findings));
 }
 
-function actorBindings(capture: Capture) {
+type Actors = { project: Capture['project']; components: Members };
+
+export function actorBindings(capture: Actors) {
   const { director, verifier, architect, planner, delivery } = capture.project;
   assert(director && verifier, 'Project Director and independent Reviewer need explicit bindings');
   const bound = new Set([validateBinding(capture, director), validateBinding(capture, verifier)]);

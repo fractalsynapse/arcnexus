@@ -14,7 +14,7 @@ export const profilePricing = z.strictObject({
   output: rate,
 });
 const lines = z.array(text);
-const id = text.regex(/^[a-z0-9][a-z0-9-]*$/);
+export const id = text.regex(/^[a-z0-9][a-z0-9-]*$/);
 export const projectChecks = z.looseObject({
   acceptance: z.array(id),
   guide: z.array(id).nonempty().optional(),
@@ -99,58 +99,111 @@ export const historicalComponent = component.extend({
   ),
 });
 
+export const modelActivity = activity.omit({ operations: true, verification: true });
+export const componentBase = component
+  .omit({ activities: true, operationParameters: true })
+  .extend({ activityFlow: componentActivityFlow });
+
+export function validateModel(
+  { executor, profile, conversation }: z.output<typeof modelActivity>,
+  context: z.RefinementCtx,
+) {
+  if (executor === 'host' && conversation)
+    context.addIssue({
+      code: 'custom',
+      path: ['conversation'],
+      message: 'Host activities do not use conversations',
+    });
+  if (executor === 'host' ? profile !== undefined : profile === undefined)
+    context.addIssue({
+      code: 'custom',
+      path: ['profile'],
+      message:
+        executor === 'host'
+          ? 'A Host activity has no model profile'
+          : 'A model activity needs a profile',
+    });
+}
+
+interface Flow {
+  activityFlow: ComponentActivityFlow;
+  activities: Record<string, { purpose?: string }>;
+}
+
+export function validateFlow({ activityFlow, activities }: Flow, context: z.RefinementCtx) {
+  const seen = new Set<string>();
+  validateContributions(activityFlow, activities, context);
+  for (const field of ['sequence', 'requested'] as const) {
+    for (const [index, name] of activityFlow[field].entries()) {
+      const entry = Object.hasOwn(activities, name) ? activities[name] : undefined;
+      const path = ['activityFlow', field, index];
+      if (!entry) context.addIssue({ code: 'custom', path, message: `Unknown activity ${name}` });
+      if (seen.has(name))
+        context.addIssue({ code: 'custom', path, message: `Activity ${name} is already listed` });
+      if (field === 'requested' && entry && !entry.purpose?.trim())
+        context.addIssue({
+          code: 'custom',
+          path: ['activities', name, 'purpose'],
+          message: 'A requested activity needs a purpose',
+        });
+      seen.add(name);
+    }
+  }
+  const reflection = activityFlow.reflection;
+  if (reflection && (!Object.hasOwn(activities, reflection) || seen.has(reflection)))
+    context.addIssue({
+      code: 'custom',
+      path: ['activityFlow', 'reflection'],
+      message:
+        'Reflection needs its own declared activity outside the assignment and request sequences',
+    });
+}
+
 const currentComponent = component
   .extend({
     activityFlow: componentActivityFlow,
-    activities: z.record(
-      id,
-      activity.superRefine(({ executor, profile, conversation }, context) => {
-        if (executor === 'host' && conversation)
-          context.addIssue({
-            code: 'custom',
-            path: ['conversation'],
-            message: 'Host activities do not use conversations',
-          });
-        if (executor === 'host' ? profile !== undefined : profile === undefined)
-          context.addIssue({
-            code: 'custom',
-            path: ['profile'],
-            message:
-              executor === 'host'
-                ? 'A Host activity has no model profile'
-                : 'A model activity needs a profile',
-          });
-      }),
-    ),
+    activities: z.record(id, activity.superRefine(validateModel)),
   })
-  .superRefine(({ activityFlow, activities }, context) => {
-    const seen = new Set<string>();
-    validateContributions(activityFlow, activities, context);
-    for (const field of ['sequence', 'requested'] as const) {
-      for (const [index, name] of activityFlow[field].entries()) {
-        const entry = Object.hasOwn(activities, name) ? activities[name] : undefined;
-        const path = ['activityFlow', field, index];
-        if (!entry) context.addIssue({ code: 'custom', path, message: `Unknown activity ${name}` });
-        if (seen.has(name))
-          context.addIssue({ code: 'custom', path, message: `Activity ${name} is already listed` });
-        if (field === 'requested' && entry && !entry.purpose?.trim())
-          context.addIssue({
-            code: 'custom',
-            path: ['activities', name, 'purpose'],
-            message: 'A requested activity needs a purpose',
-          });
-        seen.add(name);
-      }
-    }
-    const reflection = activityFlow.reflection;
-    if (reflection && (!Object.hasOwn(activities, reflection) || seen.has(reflection)))
-      context.addIssue({
+  .superRefine(validateFlow);
+
+const profile = definition.extend({
+  model: text,
+  reasoning: text,
+  webSearch: text,
+  pricing: profilePricing.optional(),
+});
+function validateProfile(entry: z.output<typeof profile>, refinement: z.RefinementCtx) {
+  const { model, reasoning, webSearch, pricing } = entry;
+  if (pricing && pricing.model !== model)
+    refinement.addIssue({
+      code: 'custom',
+      path: ['pricing', 'model'],
+      message: 'Pricing must match the selected model',
+    });
+  const capability = modelCapability(model);
+  if (!capability) {
+    refinement.addIssue({
+      code: 'custom',
+      path: ['model'],
+      message: 'Select a supported harness and model pair',
+    });
+    return;
+  }
+  for (const [field, options, value] of [
+    ['reasoning', capability.reasoning, reasoning],
+    ['webSearch', capability.webSearch, webSearch],
+  ] as const) {
+    if (!(options as readonly string[]).includes(value))
+      refinement.addIssue({
         code: 'custom',
-        path: ['activityFlow', 'reflection'],
-        message:
-          'Reflection needs its own declared activity outside the assignment and request sequences',
+        path: [field],
+        message: 'Select a value supported by ' + model,
       });
-  });
+  }
+}
+export const modelProfile = profile
+  .extend({ operationCategories: z.never().optional() })
+  .superRefine(validateProfile);
 
 export const definitionSchemas = {
   components: currentComponent,
@@ -178,42 +231,7 @@ export const definitionSchemas = {
       .optional(),
   }),
   standards: definition.extend({ document: text }),
-  'execution-profiles': definition
-    .extend({
-      model: text,
-      reasoning: text,
-      webSearch: text,
-      pricing: profilePricing.optional(),
-      operationCategories: lines,
-    })
-    .superRefine(({ model, reasoning, webSearch, pricing }, refinement) => {
-      if (pricing && pricing.model !== model)
-        refinement.addIssue({
-          code: 'custom',
-          path: ['pricing', 'model'],
-          message: 'Pricing must match the selected model',
-        });
-      const capability = modelCapability(model);
-      if (!capability) {
-        refinement.addIssue({
-          code: 'custom',
-          path: ['model'],
-          message: 'Select a supported harness and model pair',
-        });
-        return;
-      }
-      for (const [field, options, value] of [
-        ['reasoning', capability.reasoning, reasoning],
-        ['webSearch', capability.webSearch, webSearch],
-      ] as const) {
-        if (!(options as readonly string[]).includes(value))
-          refinement.addIssue({
-            code: 'custom',
-            path: [field],
-            message: 'Select a value supported by ' + model,
-          });
-      }
-    }),
+  'execution-profiles': profile.extend({ operationCategories: lines }).superRefine(validateProfile),
 };
 
 /** Preserve exact YAML bytes and share errors between draft preview and host admission. */

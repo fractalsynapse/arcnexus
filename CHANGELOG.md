@@ -4,7 +4,7 @@
 
 ### Workflow reliability
 
-- Add the scoped Shell and Data MCP endpoint, isolated Bash runner and PostgreSQL analytical views for the operational replacement. Existing agent activations still use their captured operation bindings (#842).
+- Add the scoped Shell and Data MCP endpoint, isolated Bash runner and PostgreSQL analytical views for the operational replacement. The native endpoint now derives grants and Architect scripts from one fixed Git revision. Existing agent activations still use their captured operation bindings (#842).
 
 - Preview guide changes across their consumers, compare measured contribution paths and trace adopted decisions through later outcomes (#842).
 

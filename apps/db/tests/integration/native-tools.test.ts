@@ -1,11 +1,12 @@
+import { nativeActivity } from '../../../../packages/architecture/tests/fixtures/activity.js';
 import { Context } from 'cordis';
-import { execFileSync } from 'node:child_process';
+
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { resolveCapabilities } from '../../../../packages/architecture/src/index.js';
+
 import { shellPlugin } from '../../../../packages/shell/src/index.js';
 import {
   nativeProjectTools,
@@ -66,27 +67,6 @@ test(
   },
 );
 
-function projectGrant() {
-  const bash = execFileSync('/usr/bin/bash', ['-c', 'printf %s "$BASH_VERSION"'], {
-    encoding: 'utf8',
-  });
-  const commands = ['rg', 'npm test'];
-  return resolveCapabilities(
-    {
-      environments: { linux: { bash, commands, scripts: [] } },
-      groups: {},
-      resources: ['activities'],
-    },
-    {
-      environment: 'linux',
-      shell: { commands },
-      data: { resources: ['activities'] },
-      verification: ['npm test'],
-    },
-    'test',
-  );
-}
-
 async function activate(t: import('node:test').TestContext) {
   const context = await projectContext(await analyticalDatabase(t));
   const workspace = exportSource(t);
@@ -99,7 +79,7 @@ async function activate(t: import('node:test').TestContext) {
   };
   const host = await nativeProjectTools(
     context,
-    projectGrant(),
+    projectGrant(t),
     { ...runtime, checks: checkRuntime(t, events) },
     () => {},
   );
@@ -148,10 +128,10 @@ test(
   native,
   async (t) => {
     const context = await projectContext(new Context());
-    const grant = projectGrant();
+
     const host = await nativeProjectTools(
       context,
-      { ...grant, resources: [], shell: { ...grant.shell, commands: [], verification: [] } },
+      nativeActivity(t, { commands: [] }),
       {
         workspace: exportSource(t),
         signal: t.signal,
@@ -189,7 +169,7 @@ test(
       checks: checkRuntime(t, []),
     };
     const bind = (signal: AbortSignal) =>
-      nativeProjectTools(context, projectGrant(), { ...runtime, signal }, () => {});
+      nativeProjectTools(context, projectGrant(t), { ...runtime, signal }, () => {});
     const [first, second] = await Promise.all([bind(controller.signal), bind(t.signal)]);
     try {
       assert.equal((await roles()).length, 2);
@@ -217,7 +197,7 @@ test('DATA-2 refused admission leaves no analytical principal', postgres, async 
     checks: checkRuntime(t, []),
   };
   await assert.rejects(
-    nativeProjectTools(context, projectGrant(), runtime, () => {}),
+    nativeProjectTools(context, projectGrant(t), runtime, () => {}),
     /authority/,
   );
   assert.deepEqual(
@@ -225,3 +205,11 @@ test('DATA-2 refused admission leaves no analytical principal', postgres, async 
     [],
   );
 });
+
+function projectGrant(t: import('node:test').TestContext) {
+  return nativeActivity(t, {
+    commands: ['rg', 'npm test'],
+    resources: ['activities'],
+    verification: ['npm test'],
+  });
+}
