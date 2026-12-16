@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { resolveCapabilities } from '../../architecture/src/index.js';
 import { textDigest } from '../../foundation/src/index.js';
 import type { CommandService } from './command-channel.js';
+import { runStackCheck } from './test-stack.js';
 import { runConfinedCheck } from './check.js';
 
 const keys = [
@@ -24,6 +25,7 @@ export function completeInputs(inputs: Inputs) {
 interface CheckRuntime {
   workspace: string;
   dependencies?: string;
+  stack?: Parameters<typeof runStackCheck>[0];
   signal: AbortSignal;
   inputs: (command: string) => Inputs;
   expected?: (command: string) => CommandObservation['expected'];
@@ -35,6 +37,7 @@ export interface CommandObservation {
   cwd: string;
   inputs: Inputs;
   expected?: { intent: string; assertion: string; status: number };
+  stack?: { service: string; source: string; images: Record<string, string> };
   status: number | null;
   durationMs: number;
   log: string;
@@ -48,12 +51,16 @@ export function commandChecks(
   runtime: CheckRuntime,
 ) {
   const services = new Map<string, CommandService>();
-  const { commands, verification } = grants.shell;
+  const { commands, verification, optionalChecks = [], checkServices } = grants.shell;
+  const targets = new Map(Object.entries(checkServices ?? {}));
+  const permitted = [...verification, ...optionalChecks];
+  if (checkServices && (!runtime.stack?.config.testStackSocket || !runtime.stack.worktree))
+    throw new Error('Missing receipt Compose provider for managed checks');
   if (existsSync(join(runtime.workspace, '.git')))
     throw new Error('Checks require an exported snapshot');
-  const unresolved = new Set(verification);
+  const unresolved = new Set(permitted);
   for (const prefix of commands) {
-    const allowed = verification.filter(
+    const allowed = permitted.filter(
       (command) => command === prefix || command.startsWith(prefix + ' '),
     );
     if (!allowed.length) continue;
@@ -62,7 +69,7 @@ export function commandChecks(
       const argv = [...prefix.split(/\s+/), ...args];
       const command = allowed.find((item) => isDeepStrictEqual(item.split(' '), argv));
       if (!command) throw new Error('Arguments differ from the captured verification command');
-      return observe(runtime, command);
+      return observe(runtime, command, targets.get(command));
     });
   }
   if (unresolved.size)
@@ -71,7 +78,7 @@ export function commandChecks(
 }
 
 /** Only the trusted process exit and retained log may satisfy the Host's checklist. */
-async function observe(runtime: CheckRuntime, command: string) {
+async function observe(runtime: CheckRuntime, command: string, service?: string) {
   const { workspace: cwd, dependencies, signal } = runtime;
   const capture = () => ({
     inputs: runtime.inputs(command),
@@ -82,7 +89,7 @@ async function observe(runtime: CheckRuntime, command: string) {
   const log = runtime.log();
   const request = { worktree: cwd, cwd, dependencies, signal, executable: executable!, args, log };
   const start = performance.now();
-  const result = await runConfinedCheck(request).catch((error) => {
+  const result = await runCheck(request, runtime.stack, service).catch((error) => {
     const durationMs = performance.now() - start;
     const diagnostic = signal.aborted ? 'Verification interrupted' : String(error);
     const digest = existsSync(log) ? textDigest(readFileSync(log, 'utf8')) : '';
@@ -97,4 +104,33 @@ async function observe(runtime: CheckRuntime, command: string) {
   runtime.retain({ command, cwd, ...policy, log, digest, ...exit, diagnostic });
   if (diagnostic || result.status === null) throw new Error(diagnostic ?? 'Missing command exit');
   return { stdout, stderr, status: result.status };
+}
+
+/** Use the same receipt provider as the lifecycle commands. Never retry a service check locally. */
+async function runCheck(
+  request: Parameters<typeof runConfinedCheck>[0],
+  task: CheckRuntime['stack'],
+  service?: string,
+) {
+  if (!service) return runConfinedCheck(request);
+  if (!task?.worktree) throw new Error('Missing managed check worktree');
+  const { executable, args, log, signal } = request;
+  const command = {
+    executable,
+    args,
+    cwd: task.worktree,
+    stack: { action: 'exec' as const, service },
+  };
+  const result = await runStackCheck(task, [executable, ...args].join(' '), command, log, signal);
+  const { source, images, status, durationMs, diagnostic } = result;
+  const stdout = readFileSync(log, 'utf8');
+  if (typeof status !== 'number' || !source || !images?.[service] || result.providerFailure)
+    return {
+      stdout,
+      stderr: '',
+      status: null,
+      durationMs,
+      diagnostic: diagnostic ?? 'Incomplete Compose evidence',
+    };
+  return { stdout, stderr: '', status, durationMs, diagnostic, stack: { service, source, images } };
 }

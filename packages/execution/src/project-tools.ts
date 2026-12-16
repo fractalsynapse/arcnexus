@@ -95,7 +95,7 @@ export async function nativeProjectTools(
 /** A service cannot replace the Host check runner or grant checks outside the captured activity. */
 function activityServices(grants: Grants, runtime: Parameters<typeof nativeProjectTools>[2]) {
   const services = new Map(runtime.services);
-  if (!grants.shell.verification.length) return services;
+  if (!grants.shell.verification.length && !grants.shell.optionalChecks?.length) return services;
   const { checks, signal, workspace } = runtime;
   if (!checks) throw new Error('Missing Host verification context');
   const authorized = commandChecks(grants, { ...checks, signal, workspace });

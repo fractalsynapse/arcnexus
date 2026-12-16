@@ -1,3 +1,5 @@
+import { resolveCapabilities } from '../../../../packages/architecture/src/index.js';
+import { applicableCommand } from '../../../../packages/verification/src/index.js';
 import * as execution from '../../../../packages/execution/src/index.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -89,24 +91,13 @@ test(
     const task = new ComposeScenario(t);
     execFileSync('/usr/bin/git', ['init', '-q', task.worktree]);
     await task.broker.listen(task.control);
-    const services = execution.stackCommands(task.task, t.signal, 'cache');
-    const workspace = join(task.storage, 'public');
-    mkdirSync(workspace);
-    const version = execFileSync('/usr/bin/bash', ['-c', 'printf %s "$BASH_VERSION"'], {
-      encoding: 'utf8',
-    });
-    const run = await execution.confinedBash({
-      signal: t.signal,
-      version,
-      workspace,
-      executables: ['node', ...services.keys()],
-      services,
-    });
+    const { run, events } = await stackShell(task, t.signal);
     const up = await run('arc-stack up');
     assert.equal(up.status, 0, up.stderr);
     const status = await run('arc-stack status');
     assert.match(status.stdout, /cache/);
     assert.notEqual((await run('arc-stack restart db')).status, 0);
+    await verifyService(run, events);
     const restart = await run('arc-stack restart');
     assert.equal(restart.status, 0, restart.stderr);
     const down = await run('arc-stack down');
@@ -114,3 +105,79 @@ test(
     await task.assertStopped();
   },
 );
+
+function stackGrants(commands: string[]) {
+  const bash = execFileSync('/usr/bin/bash', ['-c', 'printf %s "$BASH_VERSION"'], {
+    encoding: 'utf8',
+  });
+  const host = { commands, bash, scripts: [], services: ['cache'] };
+  const optionalChecks = [{ command: 'redis-cli PING', service: 'cache' }];
+  return resolveCapabilities(
+    { environments: { host }, groups: {}, resources: [] },
+    {
+      environment: 'host',
+      shell: { commands, optionalChecks },
+      data: { resources: [] },
+      verification: [],
+    },
+    'fixture',
+  );
+}
+
+const inputs = {
+  source: 'candidate',
+  authority: 'approved',
+  dependencies: 'none',
+  runtime: 'image',
+  parser: 'bash',
+  scripts: 'none',
+  services: 'receipt',
+};
+
+async function stackShell(scenario: ComposeScenario, signal: AbortSignal) {
+  const { task, storage } = scenario;
+  const services = execution.stackCommands(task, signal, 'cache');
+  const workspace = join(storage, 'public');
+  mkdirSync(workspace);
+  const grants = stackGrants(['node', ...services.keys(), 'redis-cli PING']);
+  const events: execution.CommandObservation[] = [];
+  const runtime = {
+    workspace,
+    signal,
+    inputs: () => inputs,
+    log: () => task.artifact('check.log'),
+    retain: (event: execution.CommandObservation) => events.push(event),
+  };
+  assert.throws(() => execution.commandChecks(grants, runtime), /Compose/);
+  const checks = execution.commandChecks(grants, { ...runtime, stack: task });
+  const run = await execution.confinedBash({
+    signal,
+    version: grants.bash,
+    workspace,
+    executables: grants.shell.commands,
+    services: new Map([...services, ...checks]),
+  });
+  return { run, events };
+}
+
+async function verifyService(
+  run: Awaited<ReturnType<typeof execution.confinedBash>>,
+  events: execution.CommandObservation[],
+) {
+  assert.notEqual((await run('redis-cli PING other')).status, 0);
+  assert.equal(events.length, 0);
+  const result = await run('redis-cli PING');
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /PONG/);
+  const event = events[0]!;
+  assert.equal(event.stack?.service, 'cache');
+  assert.ok(event.stack.source);
+  assert.ok(event.stack.images.cache);
+  assert.equal(applicableCommand(event, events), event);
+  for (const change of [{ service: 'db' }, { source: 'other' }, { images: { cache: 'other' } }])
+    assert.equal(
+      applicableCommand({ ...event, stack: { ...event.stack, ...change } }, events),
+      undefined,
+    );
+  assert.equal(applicableCommand({ ...event, stack: undefined }, events), undefined);
+}

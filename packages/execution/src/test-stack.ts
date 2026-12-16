@@ -13,7 +13,8 @@ import {
 } from 'node:fs';
 import { request, type IncomingMessage } from 'node:http';
 import { basename, dirname, join, relative } from 'node:path';
-import { stackObservation, stackServiceName, type StackRequest } from './test-stack-protocol.js';
+import { stackServiceName } from '../../foundation/src/runtime-image.js';
+import { stackObservation, type StackRequest } from './test-stack-protocol.js';
 import { git } from './git.js';
 import type { CheckResult, checkCommand } from './check.js';
 import type { HostTask } from './index.js';

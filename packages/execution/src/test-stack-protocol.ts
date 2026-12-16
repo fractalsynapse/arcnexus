@@ -1,11 +1,10 @@
+import { stackServiceName } from '../../foundation/src/runtime-image.js';
 import { z } from 'zod';
 
 const snapshot = z.strictObject({
   directory: z.string().regex(/^stack-source-[a-zA-Z0-9]+$/),
   digest: z.string().regex(/^[a-f0-9]{64}$/),
 });
-
-export const stackServiceName = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/);
 
 export const stackRequest = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('up'), source: snapshot }),

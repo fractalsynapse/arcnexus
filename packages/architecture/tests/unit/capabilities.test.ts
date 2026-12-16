@@ -89,3 +89,26 @@ test('ARC-24 bind context in grant arguments and checks without exposing a host 
     assert.throws(() => resolve(invalid), /command|argument/i);
   }
 });
+
+test('ARC-25 optional checks remain distinct and bind only provisioned services', () => {
+  const development = { ...catalog.environments.development, services: ['tests'] };
+  const resolve = (service: string, verification: string[] = []) =>
+    resolveCapabilities(
+      { ...catalog, environments: { development } },
+      {
+        ...activity,
+        shell: {
+          ...activity.shell,
+          optionalChecks: [{ command: activity.verification[0], service }],
+        },
+        verification,
+      },
+      'example',
+    ).shell;
+  const shell = resolve('tests');
+  assert.deepEqual(shell.verification, []);
+  assert.deepEqual(shell.optionalChecks, ['npm test -- example']);
+  assert.deepEqual(shell.checkServices, { 'npm test -- example': 'tests' });
+  assert.throws(() => resolve('db'), /service/);
+  assert.throws(() => resolve('tests', ['npm test -- example']), /Duplicate/);
+});

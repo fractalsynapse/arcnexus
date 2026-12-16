@@ -2,12 +2,18 @@ import { z } from 'zod';
 import { freeze } from './catalog.js';
 import { commandPrefix } from '../../shell/src/index.js';
 
-const names = z.array(z.string().trim().nonempty());
+import { stackServiceName } from '../../foundation/src/runtime-image.js';
+const name = z.string().trim().nonempty();
+const names = z.array(name);
+const checks = z.array(
+  z.union([name, z.strictObject({ command: name, service: stackServiceName })]),
+);
 const commands = z.strictObject({ commands: names.optional(), include: names.optional() });
 const environment = z.strictObject({
   bash: z.string().trim().nonempty(),
   commands: names,
   scripts: names,
+  services: z.array(stackServiceName).optional(),
 });
 export const capabilityCatalog = z.strictObject({
   environments: z.record(z.string(), environment),
@@ -16,9 +22,9 @@ export const capabilityCatalog = z.strictObject({
 });
 export const activityCapabilities = z.strictObject({
   environment: z.string(),
-  shell: commands,
+  shell: commands.extend({ optionalChecks: checks.optional() }),
   data: z.strictObject({ resources: names }),
-  verification: names,
+  verification: checks,
 });
 
 type Commands = z.infer<typeof commands>;
@@ -54,20 +60,45 @@ function contextualWords(command: string, owner: string) {
   });
 }
 
+function exactCommand(command: string, owner: string, prefixes: string[][]) {
+  const words = contextualWords(command, owner);
+  if (
+    words.some((word) => !/^[-\w.:/@=+]+$/.test(word)) ||
+    !prefixes.some((prefix) => prefix.every((word, i) => words[i] === word))
+  )
+    throw new Error('Unavailable verification command: ' + command);
+  return words.join(' ');
+}
+
 /** Require each verification command to match a resolved prefix on whole words. */
-function resolveChecks(checks: string[], grants: string[], owner: string) {
+function resolveChecks(
+  activity: z.infer<typeof activityCapabilities>,
+  grants: string[],
+  owner: string,
+  services: string[] = [],
+) {
   const prefixes = grants.map(commandPrefix);
-  const resolved = checks.map((command) => {
-    const words = contextualWords(command, owner);
-    if (
-      words.some((word) => !/^[-\w.:/@=+]+$/.test(word)) ||
-      !prefixes.some((prefix) => prefix.every((word, i) => words[i] === word))
-    )
-      throw new Error('Unavailable verification command: ' + command);
-    return words.join(' ');
-  });
-  if (new Set(resolved).size !== resolved.length) throw new Error('Duplicate verification command');
-  return resolved;
+  const seen = new Set<string>();
+  const targets = new Map<string, string>();
+  function resolve(entry: z.infer<typeof checks>[number]) {
+    const command = typeof entry === 'string' ? entry : entry.command;
+    const exact = exactCommand(command, owner, prefixes);
+    if (seen.has(exact)) throw new Error('Duplicate verification command: ' + exact);
+    seen.add(exact);
+    if (typeof entry !== 'string') {
+      if (!services.includes(entry.service))
+        throw new Error('Unavailable check service: ' + entry.service);
+      targets.set(exact, entry.service);
+    }
+    return exact;
+  }
+  const verification = activity.verification.map(resolve);
+  const optionalChecks = activity.shell.optionalChecks?.map(resolve);
+  return {
+    verification,
+    ...(optionalChecks && { optionalChecks }),
+    ...(targets.size ? { checkServices: Object.fromEntries(targets) } : {}),
+  };
 }
 
 /** Produce one immutable activity snapshot for inspection, admission and verification. */
@@ -93,10 +124,10 @@ export function resolveCapabilities(input: unknown, mapping: unknown, owner: str
   }
   const resolved = [...commands, ...scripts];
   if (new Set(resolved).size !== resolved.length) throw new Error('Duplicate resolved command');
-  const verification = resolveChecks(activity.verification, resolved, owner);
+  const checklist = resolveChecks(activity, resolved, owner, runtime.services);
   return freeze({
     bash: runtime.bash,
-    shell: { environment: name, commands, scripts, verification },
+    shell: { environment: name, commands, scripts, ...checklist },
     resources: allowed,
   });
 }

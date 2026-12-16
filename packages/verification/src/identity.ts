@@ -26,7 +26,7 @@ export function verificationIdentity(
 
 /** Accept only the latest matching Host observation with a complete, unchanged evidence file. */
 export function applicableCommand(
-  required: Pick<CommandObservation, 'command' | 'cwd' | 'inputs' | 'expected'>,
+  required: Pick<CommandObservation, 'command' | 'cwd' | 'inputs' | 'expected' | 'stack'>,
   events: readonly CommandObservation[],
   verdict?: AssertionReview,
 ) {
@@ -39,7 +39,7 @@ export function applicableCommand(
   );
   if (!latest || latest.diagnostic || !isDeepStrictEqual(required.expected, latest.expected))
     return;
-  if (!matchesOutcome(latest, verdict)) return;
+  if (!isDeepStrictEqual(latest.stack, required.stack) || !matchesOutcome(latest, verdict)) return;
   try {
     if (textDigest(readFileSync(latest.log, 'utf8')) === latest.digest) return latest;
   } catch (error) {
