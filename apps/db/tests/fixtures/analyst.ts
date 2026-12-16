@@ -1,0 +1,28 @@
+import { Context } from 'cordis';
+import { Client } from 'pg';
+import { databaseSetupPlugin } from '../../src/index.js';
+import { isolatedPostgresPlugin } from '../../../../packages/database/src/index.js';
+export async function reader(t: import('node:test').TestContext) {
+  const context = new Context();
+  await context.use(isolatedPostgresPlugin(t));
+  const { database, url } = context.isolatedPostgres;
+  await context.use(databaseSetupPlugin(database));
+  await context.databaseSetup.migrate();
+  const { user, password } = await context.databaseSetup.analyst('a', ['activities']);
+  const target = new URL(url);
+  target.username = user;
+  target.password = password;
+  const client = new Client({ connectionString: target.href });
+  context.isolatedPostgres.beforeDrop(async () => {
+    await client.end();
+    const cleanup = new Client({ connectionString: url });
+    try {
+      await cleanup.connect();
+      await cleanup.query('DROP OWNED BY ' + user + '; DROP ROLE ' + user);
+    } finally {
+      await cleanup.end();
+    }
+  });
+  await client.connect();
+  return { database, client, context };
+}

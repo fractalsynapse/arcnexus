@@ -39,9 +39,15 @@ export class Data {
   constructor(private readonly authorize: AuthorizeData) {}
 
   /** Bind a dedicated restricted database connection to the authenticated activation. */
-  async postgres(scope: DataScope, client: Client) {
+  async postgres(scope: DataScope, client: Client, requested?: readonly string[]) {
     const project = scope.project;
     const catalog = await discoverRelations(client, project);
+    if (
+      requested &&
+      (catalog.some((r) => !requested.includes(r.name)) ||
+        requested.some((name) => !catalog.some((r) => r.name === name)))
+    )
+      throw new Error('Analytical login differs from activity grants');
     return this.analytics(scope, catalog, (sql) => readAnalytics(client, project, sql));
   }
 

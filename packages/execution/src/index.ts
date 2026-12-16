@@ -497,4 +497,4 @@ export { orderedChecks } from './check-order.js';
 export { candidateChecks, candidateAuthority } from './guide-checks.js';
 export * from './task-records.js';
 export { confinedBash } from './bash.js';
-export { projectTools } from './project-tools.js';
+export { projectTools, nativeProjectTools } from './project-tools.js';

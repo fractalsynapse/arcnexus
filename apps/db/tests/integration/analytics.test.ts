@@ -1,44 +1,14 @@
 import assert from 'node:assert/strict';
-import { databaseSetupPlugin } from '../../src/index.js';
 import { dataPlugin } from '../../../../packages/data/src/index.js';
 import test from 'node:test';
-import { Context } from 'cordis';
-import { Client } from 'pg';
-import {
-  isolatedPostgresPlugin,
-  isolatedPostgresUrl,
-} from '../../../../packages/database/src/index.js';
+import { reader } from '../fixtures/analyst.js';
+import { isolatedPostgresUrl } from '../../../../packages/database/src/index.js';
 
 export const suite = {
   owner: 'db-app',
   level: 'integration',
   tags: ['postgresql', 'hosted-delivery'],
 } as const;
-
-async function reader(t: import('node:test').TestContext) {
-  const context = new Context();
-  await context.use(isolatedPostgresPlugin(t));
-  const { database, url } = context.isolatedPostgres;
-  await context.use(databaseSetupPlugin(database));
-  await context.databaseSetup.migrate();
-  const { user, password } = await context.databaseSetup.analyst('a', ['activities']);
-  const target = new URL(url);
-  target.username = user;
-  target.password = password;
-  const client = new Client({ connectionString: target.href });
-  context.isolatedPostgres.beforeDrop(async () => {
-    await client.end();
-    const cleanup = new Client({ connectionString: url });
-    try {
-      await cleanup.connect();
-      await cleanup.query('DROP OWNED BY ' + user + '; DROP ROLE ' + user);
-    } finally {
-      await cleanup.end();
-    }
-  });
-  await client.connect();
-  return { database, client, context };
-}
 
 test(
   'DB-1 analytical identity cannot read another project or write through its view',
