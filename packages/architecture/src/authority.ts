@@ -1,3 +1,4 @@
+import { validateScripts } from './script-types.js';
 import { activityActor } from './activity.js';
 import { workflowNames } from './tools.js';
 import { team } from '../../team/src/index.js';
@@ -66,7 +67,9 @@ function scriptCatalog(authority: Authority) {
     validateScriptGrants(runtime.scripts, runtime.commands);
     for (const name of runtime.scripts) names.add(name);
   }
-  return new Map(projectScripts([...names], authority).map((script) => [script.name, script]));
+  const scripts = projectScripts([...names], authority);
+  validateScripts(scripts);
+  return new Map(scripts.map((script) => [script.name, script]));
 }
 
 function definitions(source: ProjectSource) {

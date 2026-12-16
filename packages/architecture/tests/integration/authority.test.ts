@@ -48,6 +48,20 @@ test('ARC-18 rejects mixed catalogs and broken references outside the selected a
   );
 });
 
+function declareScript(
+  project: OwnershipProject,
+  first: ReturnType<typeof architecture.captureAuthority>,
+  owned = false,
+) {
+  const { capabilities } = first.project;
+  const host = { ...capabilities.environments.host, commands: ['node'], scripts: ['compare'] };
+  project.yaml(root + 'project.yaml', {
+    ...first.project,
+    architect: owned ? first.project.director : undefined,
+    capabilities: { ...capabilities, environments: { host } },
+  });
+}
+
 test('ARC-24 validates unused groups and binds Architect scripts before activation', (t) => {
   const project = new OwnershipProject(t);
   const first = architecture.captureAuthority(project.root, prepare(project));
@@ -58,11 +72,7 @@ test('ARC-24 validates unused groups and binds Architect scripts before activati
     capabilities: { ...capabilities, groups: { unused: { include: ['missing'] } } },
   });
   assert.throws(() => architecture.captureAuthority(project.root, commit(project)), /missing/);
-  const host = { ...capabilities.environments.host, commands: ['node'], scripts: ['compare'] };
-  project.yaml(path, {
-    ...first.project,
-    capabilities: { ...capabilities, environments: { host } },
-  });
+  declareScript(project, first);
   assert.throws(
     () => architecture.captureAuthority(project.root, commit(project)),
     /Unprovisioned/,
@@ -153,3 +163,32 @@ for (const actor of ['director', 'verifier'] as const) {
     assert.throws(() => capture(allowed, 'tests'), /assessment/);
   });
 }
+
+test('ARC-25 checks strict scripts against provisioned types without running candidate code', (t) => {
+  const project = new OwnershipProject(t);
+  const first = architecture.captureAuthority(
+    project.root,
+    prepare(project, { commands: ['node'] }),
+  );
+  declareScript(project, first, true);
+  const path = root + 'scripts/compare.ts';
+  const valid =
+    'import {join} from "node:path"; const value: string = join(process.cwd(), "x"); throw new Error(value);';
+  project.write(path, valid);
+  const revision = commit(project);
+  assert.doesNotThrow(() => architecture.captureAuthority(project.root, revision));
+  project.write(root + 'scripts/tsconfig.json', '{"compilerOptions":{"strict":false}}');
+  project.write(root + 'scripts/candidate.ts', 'export const value = true;');
+  for (const source of [
+    'function unchecked(argument) { return argument; }',
+    'const value: number = "incorrect";',
+    'import {value} from "./candidate.js"; console.log(value);',
+  ]) {
+    project.write(path, source);
+    assert.throws(
+      () => architecture.captureAuthority(project.root, commit(project)),
+      /compare\.ts.*TS\d+/,
+    );
+  }
+  assert.doesNotThrow(() => architecture.captureAuthority(project.root, revision));
+});
