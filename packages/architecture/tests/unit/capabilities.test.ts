@@ -65,3 +65,27 @@ test('ARC-18 empty activities inherit no commands or relations from their enviro
   assert.deepEqual(empty.shell.scripts, []);
   assert.deepEqual(empty.resources, []);
 });
+
+test('ARC-24 bind context in grant arguments and checks without exposing a host path', () => {
+  const check = 'npm test -- {owner} --path {workspace}';
+  const resolve = (command: string) =>
+    resolveCapabilities(
+      {
+        ...catalog,
+        environments: { development: { ...catalog.environments.development, commands: [command] } },
+      },
+      { ...activity, shell: { commands: [command] }, verification: [command] },
+      'owner',
+    );
+  const { shell } = resolve(check);
+  assert.deepEqual(shell.commands, ['npm test -- owner --path .']);
+  assert.deepEqual(shell.verification, shell.commands);
+  for (const invalid of [
+    '{owner} test',
+    'npm test -- prefix{owner}',
+    'npm test -- {unknown}',
+    '{workspace}',
+  ]) {
+    assert.throws(() => resolve(invalid), /command|argument/i);
+  }
+});

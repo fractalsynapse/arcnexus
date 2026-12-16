@@ -44,12 +44,21 @@ function expand(root: Commands, groups: Record<string, Commands>) {
   return [...grants];
 }
 
-/** Bind owner identity only in a whole argument and require a granted command prefix. */
+/** Both confined runners start in the workspace. Never substitute a path on the Host. */
+function contextualWords(command: string, owner: string) {
+  return command.split(/[ \t]+/).map((word, index) => {
+    if (index && word === '{owner}') return owner;
+    if (index && word === '{workspace}') return '.';
+    if (/[{}]/.test(word)) throw new Error('Invalid command argument: ' + word);
+    return word;
+  });
+}
+
+/** Require each verification command to match a resolved prefix on whole words. */
 function resolveChecks(checks: string[], grants: string[], owner: string) {
-  if (!/^[a-z0-9][a-z0-9-]*$/.test(owner)) throw new Error('Invalid owner');
   const prefixes = grants.map(commandPrefix);
   const resolved = checks.map((command) => {
-    const words = command.split(/[ \t]+/).map((word) => (word === '{owner}' ? owner : word));
+    const words = contextualWords(command, owner);
     if (
       words.some((word) => !/^[-\w.:/@=+]+$/.test(word)) ||
       !prefixes.some((prefix) => prefix.every((word, i) => words[i] === word))
@@ -63,6 +72,7 @@ function resolveChecks(checks: string[], grants: string[], owner: string) {
 
 /** Produce one immutable activity snapshot for inspection, admission and verification. */
 export function resolveCapabilities(input: unknown, mapping: unknown, owner: string) {
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(owner)) throw new Error('Invalid owner');
   const { environments, groups, resources } = capabilityCatalog.parse(input);
   const activity = activityCapabilities.parse(mapping);
   const name = activity.environment;
@@ -78,9 +88,12 @@ export function resolveCapabilities(input: unknown, mapping: unknown, owner: str
     const script = runtime.scripts.includes(grant);
     if (script === runtime.commands.includes(grant))
       throw new Error('Unknown or ambiguous shell command: ' + grant);
-    (script ? scripts : commands).push(grant);
+    if (script) scripts.push(grant);
+    else commands.push(contextualWords(grant, owner).join(' '));
   }
-  const verification = resolveChecks(activity.verification, grants, owner);
+  const resolved = [...commands, ...scripts];
+  if (new Set(resolved).size !== resolved.length) throw new Error('Duplicate resolved command');
+  const verification = resolveChecks(activity.verification, resolved, owner);
   return freeze({
     bash: runtime.bash,
     shell: { environment: name, commands, scripts, verification },
