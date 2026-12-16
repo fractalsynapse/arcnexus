@@ -40,7 +40,7 @@ const identities = {
   scripts: 'none',
   services: 'none',
 };
-async function fixture(t: TestContext, script: string, signal = t.signal) {
+function checkDirectories(t: TestContext, script: string) {
   const workspace = mkdtempSync(join(tmpdir(), 'arc-native-check-'));
   const logs = mkdtempSync(join(tmpdir(), 'arc-check-log-'));
   t.after(() => {
@@ -50,12 +50,23 @@ async function fixture(t: TestContext, script: string, signal = t.signal) {
     join(workspace, 'package.json'),
     JSON.stringify({ name: 'test', scripts: { test: script } }),
   );
+  return { workspace, logs };
+}
+
+async function fixture(
+  t: TestContext,
+  script: string,
+  signal = t.signal,
+  expected?: CommandObservation['expected'],
+) {
+  const { workspace, logs } = checkDirectories(t, script);
   const grants = checkGrants();
   const events: CommandObservation[] = [];
   const services = commandChecks(grants, {
     workspace,
     signal,
     inputs: () => identities,
+    expected: () => expected,
     log: () => join(logs, String(events.length)),
     retain: (event) => events.push(event),
   });
@@ -128,5 +139,37 @@ test(
     assert.equal(events[0]!.status, null);
     assert.match(events[0]!.diagnostic!, /interrupt/i);
     assert.match(readFileSync(events[0]!.log, 'utf8'), /started/);
+  },
+);
+
+test(
+  'VI-9 only the intended, independently confirmed assertion establishes red',
+  native,
+  async (t) => {
+    const expected = { intent: 'receipt continuity', assertion: 'missing receipt', status: 1 };
+    const script = "node -e \"require('node:assert/strict').fail('missing receipt')\"";
+    const { run, events } = await fixture(t, script, t.signal, expected);
+    assert.equal((await run('npm test')).status, 1);
+    const event = events[0]!;
+    const { command, cwd, inputs, log, digest } = event;
+    const required = { command, cwd, inputs, expected };
+    const verdict = { log, digest, failures: [expected.assertion] };
+    assert.match(readFileSync(log, 'utf8'), /ERR_ASSERTION/);
+    assert.equal(applicableCommand(required, events, verdict), event);
+    assert.equal(applicableCommand(required, events), undefined);
+    assert.equal(applicableCommand({ command, cwd, inputs }, events, verdict), undefined);
+    assert.equal(
+      applicableCommand(required, [{ ...event, expected: undefined }], verdict),
+      undefined,
+    );
+    for (const change of [
+      { log: 'different' },
+      { digest: 'stale' },
+      { failures: ['unrelated'] },
+      { failures: [...verdict.failures, 'other'] },
+    ])
+      assert.equal(applicableCommand(required, events, { ...verdict, ...change }), undefined);
+    expected.intent = 'revised';
+    assert.equal(applicableCommand(required, events, verdict), undefined);
   },
 );

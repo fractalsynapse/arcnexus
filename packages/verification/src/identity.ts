@@ -1,3 +1,6 @@
+import { isDeepStrictEqual } from 'node:util';
+import { readFileSync } from 'node:fs';
+
 import { textDigest } from '../../foundation/src/index.js';
 import type { Plan } from '../../direction/src/index.js';
 import { hostTask, completeInputs, type CommandObservation } from '../../execution/src/index.js';
@@ -21,13 +24,11 @@ export function verificationIdentity(
   };
 }
 
-import { isDeepStrictEqual } from 'node:util';
-import { readFileSync } from 'node:fs';
-
 /** Accept only the latest matching Host observation with a complete, unchanged evidence file. */
 export function applicableCommand(
-  required: Pick<CommandObservation, 'command' | 'cwd' | 'inputs'>,
+  required: Pick<CommandObservation, 'command' | 'cwd' | 'inputs' | 'expected'>,
   events: readonly CommandObservation[],
+  verdict?: AssertionReview,
 ) {
   if (!completeInputs(required.inputs)) return;
   const latest = events.findLast(
@@ -36,10 +37,34 @@ export function applicableCommand(
       event.cwd === required.cwd &&
       isDeepStrictEqual(event.inputs, required.inputs),
   );
-  if (!latest || latest.status !== 0 || latest.diagnostic) return;
+  if (!latest || latest.diagnostic || !isDeepStrictEqual(required.expected, latest.expected))
+    return;
+  if (!matchesOutcome(latest, verdict)) return;
   try {
     if (textDigest(readFileSync(latest.log, 'utf8')) === latest.digest) return latest;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
+}
+
+/** Independent assessment of all failures in one immutable log, supplied by the Host. */
+interface AssertionReview {
+  log: string;
+  digest: string;
+  failures: readonly string[];
+}
+
+function matchesOutcome(event: CommandObservation, verdict?: AssertionReview) {
+  const { expected, status, log, digest } = event;
+  if (expected === undefined) return status === 0;
+  return (
+    expected?.intent?.trim() &&
+    expected.assertion?.trim() &&
+    status !== null &&
+    status > 0 &&
+    status === expected.status &&
+    verdict?.log === log &&
+    verdict.digest === digest &&
+    isDeepStrictEqual(verdict.failures, [expected.assertion])
+  );
 }

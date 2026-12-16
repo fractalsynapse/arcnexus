@@ -26,6 +26,7 @@ interface CheckRuntime {
   dependencies?: string;
   signal: AbortSignal;
   inputs: (command: string) => Inputs;
+  expected?: (command: string) => CommandObservation['expected'];
   log: () => string;
   retain: (event: CommandObservation) => void;
 }
@@ -33,6 +34,7 @@ export interface CommandObservation {
   command: string;
   cwd: string;
   inputs: Inputs;
+  expected?: { intent: string; assertion: string; status: number };
   status: number | null;
   durationMs: number;
   log: string;
@@ -71,7 +73,11 @@ export function commandChecks(
 /** Only the trusted process exit and retained log may satisfy the Host's checklist. */
 async function observe(runtime: CheckRuntime, command: string) {
   const { workspace: cwd, dependencies, signal } = runtime;
-  const inputs = structuredClone(runtime.inputs(command));
+  const capture = () => ({
+    inputs: runtime.inputs(command),
+    expected: runtime.expected?.(command),
+  });
+  const policy = structuredClone(capture());
   const [executable, ...args] = command.split(' ');
   const log = runtime.log();
   const request = { worktree: cwd, cwd, dependencies, signal, executable: executable!, args, log };
@@ -80,15 +86,15 @@ async function observe(runtime: CheckRuntime, command: string) {
     const durationMs = performance.now() - start;
     const diagnostic = signal.aborted ? 'Verification interrupted' : String(error);
     const digest = existsSync(log) ? textDigest(readFileSync(log, 'utf8')) : '';
-    runtime.retain({ command, cwd, inputs, log, digest, status: null, durationMs, diagnostic });
+    runtime.retain({ command, cwd, ...policy, log, digest, status: null, durationMs, diagnostic });
     throw error;
   });
   const { stdout, stderr, ...exit } = result;
   const digest = textDigest(readFileSync(log, 'utf8'));
-  const diagnostic = isDeepStrictEqual(inputs, runtime.inputs(command))
+  const diagnostic = isDeepStrictEqual(policy, capture())
     ? exit.diagnostic
     : 'Check inputs changed during execution';
-  runtime.retain({ command, cwd, inputs, log, digest, ...exit, diagnostic });
+  runtime.retain({ command, cwd, ...policy, log, digest, ...exit, diagnostic });
   if (diagnostic || result.status === null) throw new Error(diagnostic ?? 'Missing command exit');
   return { stdout, stderr, status: result.status };
 }
