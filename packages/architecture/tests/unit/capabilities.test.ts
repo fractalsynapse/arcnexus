@@ -129,3 +129,23 @@ test('ARC-24 script inspection requires a runtime and rejects executable shadowi
   for (const script of ['bash', 'git', '../compare', 'two words'])
     assert.throws(() => inspect(script, ['git diff', 'node']), /script/);
 });
+
+test('ARC-24 restart authority requires the exact provisioned target at capture', () => {
+  const commands = ['arc-stack restart'];
+  const host = { bash: 'approved', commands, scripts: [], services: ['cache'] };
+  const resolve = (restartService?: string, enabled = true) =>
+    resolveCapabilities(
+      { environments: { host }, groups: {}, resources: [] },
+      {
+        environment: 'host',
+        shell: { commands: enabled ? commands : [], restartService },
+        data: { resources: [] },
+        verification: [],
+      },
+      'example',
+    );
+  assert.throws(() => resolve(), /restart/i);
+  assert.throws(() => resolve('db'), /restart/i);
+  assert.throws(() => resolve('cache', false), /restart/i);
+  assert.equal(resolve('cache').shell.restartService, 'cache');
+});

@@ -22,7 +22,10 @@ export const capabilityCatalog = z.strictObject({
 });
 export const activityCapabilities = z.strictObject({
   environment: z.string(),
-  shell: commands.extend({ optionalChecks: checks.optional() }),
+  shell: commands.extend({
+    optionalChecks: checks.optional(),
+    restartService: stackServiceName.optional(),
+  }),
   data: z.strictObject({ resources: names }),
   verification: checks,
 });
@@ -70,6 +73,15 @@ function exactCommand(command: string, owner: string, prefixes: string[][]) {
   return words.join(' ');
 }
 
+function restartBinding(grants: string[], services: string[], restartService?: string) {
+  if (
+    grants.includes('arc-stack restart') !== Boolean(restartService) ||
+    (restartService && !services.includes(restartService))
+  )
+    throw new Error('Missing or unavailable restart service for arc-stack restart');
+  return restartService ? { restartService } : {};
+}
+
 /** Require each verification command to match a resolved prefix on whole words. */
 function resolveChecks(
   activity: z.infer<typeof activityCapabilities>,
@@ -96,6 +108,7 @@ function resolveChecks(
   const optionalChecks = activity.shell.optionalChecks?.map(resolve);
   return {
     verification,
+    ...restartBinding(grants, services, activity.shell.restartService),
     ...(optionalChecks && { optionalChecks }),
     ...(targets.size ? { checkServices: Object.fromEntries(targets) } : {}),
   };

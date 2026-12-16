@@ -1,3 +1,5 @@
+import { stackServiceName } from '../../foundation/src/runtime-image.js';
+import type { resolveCapabilities } from '../../architecture/src/index.js';
 import type { CommandService } from './command-channel.js';
 import { createHash } from 'node:crypto';
 import {
@@ -13,12 +15,12 @@ import {
 } from 'node:fs';
 import { request, type IncomingMessage } from 'node:http';
 import { basename, dirname, join, relative } from 'node:path';
-import { stackServiceName } from '../../foundation/src/runtime-image.js';
 import { stackObservation, type StackRequest } from './test-stack-protocol.js';
 import { git } from './git.js';
 import type { CheckResult, checkCommand } from './check.js';
 import type { HostTask } from './index.js';
 
+type StackShell = ReturnType<typeof resolveCapabilities>['shell'];
 type StackCheck = Pick<HostTask, 'config' | 'worktree'>;
 type Command = Pick<ReturnType<typeof checkCommand>, 'stack' | 'executable' | 'args' | 'cwd'>;
 
@@ -152,27 +154,30 @@ async function stackResponse(reply: IncomingMessage) {
 }
 
 /** Provide lifecycle clients bound to the Host receipt. No client can select a socket or service. */
-export function stackCommands(task: HostTask, signal: AbortSignal, restart?: string) {
+export function stackCommands(shell: StackShell, signal: AbortSignal, task?: HostTask) {
   const services = new Map<string, CommandService>();
-  if (!task.config.testStackSocket) throw new Error('No managed Compose provider');
+  if (!shell.commands.some((command) => command.split(' ')[0] === 'arc-stack')) return services;
+  if (!task?.config.testStackSocket) throw new Error('No managed Compose provider');
   const cwd = task.worktree;
   if (!cwd) throw new Error('A managed stack needs a prepared worktree');
-  function bind(stack: NonNullable<Command['stack']>, directory: string) {
+  const bind = (stack: NonNullable<Command['stack']>) => {
     const name = 'arc-stack ' + stack.action;
+    if (!shell.commands.includes(name)) return;
     services.set(name, async (args) => {
       signal.throwIfAborted();
       if (args.length === 1 && ['-h', '--help'].includes(args[0]!))
         return { status: 0, stdout: name + ' (receipt-local)\n', stderr: '' };
       if (args.length) throw new Error('Unexpected arguments for ' + name);
-      const command = { executable: 'arc-stack', args: [stack.action], cwd: directory, stack };
+      const command = { executable: 'arc-stack', args: [stack.action], cwd, stack };
       const check = await runStackCheck(task, name, command, task.artifact('compose.log'), signal);
       task.note({ check });
       const stdout = readFileSync(check.log, 'utf8');
       if (typeof check.status !== 'number') throw new Error(stdout || 'Missing Compose result');
       return { status: check.status, stdout, stderr: '' };
     });
-  }
-  for (const action of ['up', 'logs', 'status', 'down'] as const) bind({ action }, cwd);
-  if (restart) bind({ action: 'restart', service: stackServiceName.parse(restart) }, cwd);
+  };
+  for (const action of ['up', 'logs', 'status', 'down'] as const) bind({ action });
+  if (shell.restartService)
+    bind({ action: 'restart', service: stackServiceName.parse(shell.restartService) });
   return services;
 }

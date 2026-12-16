@@ -1,3 +1,8 @@
+import { Context } from 'cordis';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { dataPlugin } from '../../../../packages/data/src/index.js';
+import { shellPlugin } from '../../../../packages/shell/src/index.js';
 import { resolveCapabilities } from '../../../../packages/architecture/src/index.js';
 import { applicableCommand } from '../../../../packages/verification/src/index.js';
 import * as execution from '../../../../packages/execution/src/index.js';
@@ -5,7 +10,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { fixtureImages, ComposeScenario } from '../fixtures/test-stack.js';
 
 export const suite = {
@@ -91,7 +96,7 @@ test(
     const task = new ComposeScenario(t);
     execFileSync('/usr/bin/git', ['init', '-q', task.worktree]);
     await task.broker.listen(task.control);
-    const { run, events } = await stackShell(task, t.signal);
+    const { run, events } = await stackShell(task, t);
     const up = await run('arc-stack up');
     assert.equal(up.status, 0, up.stderr);
     const status = await run('arc-stack status');
@@ -106,7 +111,16 @@ test(
   },
 );
 
-function stackGrants(commands: string[]) {
+function stackGrants() {
+  const commands = [
+    'arc-stack up',
+    'arc-stack status',
+    'arc-stack restart',
+    'arc-stack down',
+    'arc-stack logs',
+    'redis-cli PING',
+  ];
+
   const bash = execFileSync('/usr/bin/bash', ['-c', 'printf %s "$BASH_VERSION"'], {
     encoding: 'utf8',
   });
@@ -116,7 +130,7 @@ function stackGrants(commands: string[]) {
     { environments: { host }, groups: {}, resources: [] },
     {
       environment: 'host',
-      shell: { commands, optionalChecks },
+      shell: { commands, optionalChecks, restartService: 'cache' },
       data: { resources: [] },
       verification: [],
     },
@@ -134,30 +148,49 @@ const inputs = {
   services: 'receipt',
 };
 
-async function stackShell(scenario: ComposeScenario, signal: AbortSignal) {
+async function stackShell(scenario: ComposeScenario, t: TestContext) {
   const { task, storage } = scenario;
-  const services = execution.stackCommands(task, signal, 'cache');
   const workspace = join(storage, 'public');
   mkdirSync(workspace);
-  const grants = stackGrants([...services.keys(), 'redis-cli PING']);
+  const grants = stackGrants();
   const events: execution.CommandObservation[] = [];
-  const runtime = {
-    workspace,
-    signal,
+  const checks = {
     inputs: () => inputs,
     log: () => task.artifact('check.log'),
     retain: (event: execution.CommandObservation) => events.push(event),
   };
-  assert.throws(() => execution.commandChecks(grants, runtime), /Compose/);
-  const checks = execution.commandChecks(grants, { ...runtime, stack: task });
-  const run = await execution.confinedBash({
-    signal,
-    version: grants.bash,
-    workspace,
-    executables: grants.shell.commands,
-    services: new Map([...services, ...checks]),
-  });
-  return { run, events };
+  assert.throws(
+    () => execution.commandChecks(grants, { ...checks, workspace, signal: t.signal }),
+    /Compose/,
+  );
+  const context = new Context();
+  await context.use(shellPlugin);
+  await context.use(dataPlugin(() => true));
+  const scope = { principal: 'worker', project: 'fixture' };
+  const runtime = { workspace, signal: t.signal, scope, checks };
+  const bind = (extra: Partial<Parameters<typeof execution.nativeProjectTools>[2]>) =>
+    execution.nativeProjectTools(context, grants, { ...runtime, ...extra }, () => {});
+  await assert.rejects(bind({}), /Compose/);
+  const services = new Map([['arc-stack restart', async () => assert.fail()]]);
+  await assert.rejects(bind({ stack: task, services }), /Conflicting/);
+  const host = await bind({ stack: task });
+  return { run: await stackRunner(t, host), events };
+}
+
+async function stackRunner(
+  t: TestContext,
+  host: Awaited<ReturnType<typeof execution.nativeProjectTools>>,
+) {
+  t.after(() => host.close());
+  const client = new Client({ name: 'worker', version: '1' });
+  t.after(() => client.close());
+  await client.connect(new StreamableHTTPClientTransport(new URL(await host.start())));
+  const run: Awaited<ReturnType<typeof execution.confinedBash>> = async (exec) => {
+    const reply = await client.callTool({ name: 'shell', arguments: { action: 'bash', exec } });
+    assert.ok(!reply.isError, JSON.stringify(reply.content));
+    return JSON.parse((reply.content as { text: string }[])[0]!.text);
+  };
+  return run;
 }
 
 async function verifyService(

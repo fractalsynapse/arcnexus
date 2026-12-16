@@ -1,3 +1,4 @@
+import { stackCommands } from './test-stack.js';
 import { commandChecks } from './command-checks.js';
 import type { CommandService } from './command-channel.js';
 import { projectScripts } from './project-scripts.js';
@@ -67,7 +68,8 @@ function serve(
 interface NativeRuntime {
   capture?: Capture;
   services?: ReadonlyMap<string, CommandService>;
-  checks?: Omit<Parameters<typeof commandChecks>[1], 'signal' | 'workspace'>;
+  stack?: Parameters<typeof stackCommands>[2];
+  checks?: Omit<Parameters<typeof commandChecks>[1], 'signal' | 'workspace' | 'stack'>;
   workspace: string;
   signal: AbortSignal;
   scope: DataScope;
@@ -122,11 +124,16 @@ async function acquire(
 
 /** A service cannot replace the Host check runner or grant checks outside the captured activity. */
 function activityServices(grants: Grants, runtime: NativeRuntime) {
+  const { checks, signal, workspace, stack } = runtime;
   const services = new Map(runtime.services);
+  for (const name of services.keys())
+    if (name.split(/\s+/)[0] === 'arc-stack')
+      throw new Error('Conflicting Compose service: ' + name);
+  for (const [name, service] of stackCommands(grants.shell, signal, stack))
+    services.set(name, service);
   if (!grants.shell.verification.length && !grants.shell.optionalChecks?.length) return services;
-  const { checks, signal, workspace } = runtime;
   if (!checks) throw new Error('Missing Host verification context');
-  const authorized = commandChecks(grants, { ...checks, signal, workspace });
+  const authorized = commandChecks(grants, { ...checks, signal, workspace, stack });
   for (const [prefix, service] of authorized) {
     if (services.has(prefix)) throw new Error('Conflicting verification service: ' + prefix);
     services.set(prefix, service);
