@@ -1,5 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
+import { StringDecoder } from 'node:string_decoder';
 import { Duplex, type Readable } from 'node:stream';
 
 export interface ProcessObservation {
@@ -102,17 +103,21 @@ class ProcessOutput {
 
   /** Decode Unicode across pipe boundaries and retain data before notifying the caller. */
   private capture(stream: Readable, channel: ProcessObservation['channel'], log?: string) {
-    stream.setEncoding('utf8');
-    stream.on('data', (text: string) => {
+    const decoder = new StringDecoder('utf8');
+    const receive = (bytes?: Buffer) => {
       try {
+        if (log && bytes) appendFileSync(log, bytes, { mode: 0o600 });
+        const text = bytes ? decoder.write(bytes) : decoder.end();
+        if (!text) return;
         if (this.options.captureOutput !== false) this.text[channel] += text;
-        if (log) appendFileSync(log, text, { mode: 0o600 });
         this.options.output?.({ channel, text });
       } catch (error) {
         this.failure = error;
         this.stop();
       }
-    });
+    };
+    stream.on('data', receive);
+    stream.once('end', () => receive());
   }
 }
 

@@ -1,9 +1,13 @@
 import { isDeepStrictEqual } from 'node:util';
-import { readFileSync } from 'node:fs';
 
 import { textDigest } from '../../foundation/src/index.js';
 import type { Plan } from '../../direction/src/index.js';
-import { hostTask, completeInputs, type CommandObservation } from '../../execution/src/index.js';
+import {
+  hostTask,
+  logDigest,
+  completeInputs,
+  type CommandObservation,
+} from '../../execution/src/index.js';
 import type { TaskSession } from '../../workflow/src/index.js';
 import type { Candidate, VerificationIdentity } from './index.js';
 
@@ -41,7 +45,7 @@ export function applicableCommand(
     return;
   if (!isDeepStrictEqual(latest.stack, required.stack) || !matchesOutcome(latest, verdict)) return;
   try {
-    if (textDigest(readFileSync(latest.log, 'utf8')) === latest.digest) return latest;
+    if (logDigest(latest.log) === latest.digest) return latest;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }

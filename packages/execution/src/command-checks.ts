@@ -3,11 +3,16 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import type { resolveCapabilities } from '../../architecture/src/index.js';
-import { textDigest } from '../../foundation/src/index.js';
+import { digest as contentDigest } from './edits.js';
 import type { CommandService } from './command-channel.js';
 import { runStackCheck } from './test-stack.js';
 import { guestWorkspace } from './check-sandbox.js';
 import { runConfinedCheck, validateCheckExecutable } from './check.js';
+
+/** Hash retained bytes before decoding so distinct diagnostics cannot collapse to the same text. */
+export function logDigest(path: string) {
+  return contentDigest(readFileSync(path));
+}
 
 const keys = [
   'source',
@@ -145,12 +150,12 @@ async function observe(runtime: ObservationRuntime, command: string, service?: s
   const result = await runCheck(input, runtime.stack, service).catch((error) => {
     const durationMs = performance.now() - start;
     const diagnostic = signal.aborted ? 'Verification interrupted' : String(error);
-    const digest = existsSync(log) ? textDigest(readFileSync(log, 'utf8')) : '';
+    const digest = existsSync(log) ? logDigest(log) : '';
     runtime.retain({ command, cwd, ...policy, log, digest, status: null, durationMs, diagnostic });
     throw error;
   });
   const { stdout, stderr, ...exit } = result;
-  const digest = textDigest(readFileSync(log, 'utf8'));
+  const digest = logDigest(log);
   let diagnostic = exit.diagnostic;
   try {
     if (!isDeepStrictEqual(policy, capturePolicy(runtime, command, true)))

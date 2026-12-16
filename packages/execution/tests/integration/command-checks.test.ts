@@ -188,3 +188,16 @@ test(
     assert.equal(applicableCommand(required, events, verdict), undefined);
   },
 );
+
+test('VI-1 the retained check digest distinguishes invalid UTF-8 bytes', native, async (t) => {
+  const { run, events } = await fixture(t, 'node -e "process.stdout.write(Buffer.from([255]))"');
+  const result = await run('npm test');
+  assert.equal(result.status, 0, result.stderr);
+  const event = events[0]!;
+  const bytes = readFileSync(event.log);
+  assert.equal(bytes.at(-1), 255);
+  assert.equal(applicableCommand(event, events), event);
+  bytes[bytes.length - 1] = 254;
+  writeFileSync(event.log, bytes);
+  assert.equal(applicableCommand(event, events), undefined);
+});
