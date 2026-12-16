@@ -1,7 +1,7 @@
 import type { Client } from 'pg';
 import { discoverRelations, readAnalytics } from './postgres.js';
 import { analyticsEndpoint, type Relation } from './analytics.js';
-import type { ParserAdapter } from '../../foundation/src/index.js';
+import { parserEndpoint, type ParserAdapter } from '../../foundation/src/index.js';
 export type { Relation } from './analytics.js';
 import type { Context } from 'cordis';
 import { z } from 'zod';
@@ -38,6 +38,11 @@ export class Data {
   /** Receive the trusted authorization policy used by every adapter. */
   constructor(private readonly authorize: AuthorizeData) {}
 
+  /** Empty activity grants require neither a database session nor a parser. */
+  emptyAnalytics() {
+    return parserEndpoint({ relations: [] }, new Map());
+  }
+
   /** Bind a dedicated restricted database connection to the authenticated activation. */
   async postgres(scope: DataScope, client: Client, requested?: readonly string[]) {
     const identity = { ...scope };
@@ -48,7 +53,10 @@ export class Data {
         requested.some((name) => !catalog.some((r) => r.name === name)))
     )
       throw new Error('Analytical login differs from activity grants');
-    return this.analytics(scope, catalog, (sql) => readAnalytics(client, identity, sql));
+    for (const relation of catalog)
+      if (!(await this.authorize({ scope: identity, resource: relation.name, operation: 'sql' })))
+        throw new Error('Analytical login exceeds principal authority');
+    return analyticsEndpoint(catalog, (sql) => readAnalytics(client, identity, sql));
   }
 
   /** Filter the captured analytical catalog with the same principal policy as other Data reads. */

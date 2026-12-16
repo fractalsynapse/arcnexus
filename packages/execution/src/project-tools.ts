@@ -64,22 +64,29 @@ function serve(
   };
 }
 
+interface NativeRuntime {
+  capture?: Capture;
+  services?: ReadonlyMap<string, CommandService>;
+  checks?: Omit<Parameters<typeof commandChecks>[1], 'signal' | 'workspace'>;
+  workspace: string;
+  signal: AbortSignal;
+  scope: DataScope;
+  openAnalyst?: (
+    project: string,
+    resources: readonly string[],
+    execution?: string,
+  ) => Promise<{ client: Client; close(): Promise<void> }>;
+}
+
 /** Admit an exported workspace and a dedicated login before opening a project MCP listener. */
 export async function nativeProjectTools(
   context: Context,
   grants: Grants,
-  runtime: {
-    capture?: Capture;
-    services?: ReadonlyMap<string, CommandService>;
-    checks?: Omit<Parameters<typeof commandChecks>[1], 'signal' | 'workspace'>;
-    workspace: string;
-    signal: AbortSignal;
-    scope: DataScope;
-    client: Client;
-  },
+  runtime: NativeRuntime,
   observe: Observe,
 ) {
-  const { workspace, signal, scope, client } = runtime;
+  const { workspace, signal, openAnalyst } = runtime;
+  const scope = Object.freeze({ ...runtime.scope });
   const bash = await confinedBash({
     workspace,
     signal,
@@ -89,12 +96,32 @@ export async function nativeProjectTools(
     services: activityServices(grants, runtime),
     scripts: projectScripts(grants.shell.scripts, runtime.capture),
   });
-  const data = await context.data.postgres(scope, client, grants.resources);
-  return serve({ shell: context.shell.bind(grants.shell, bash), data }, observe);
+  const shell = context.shell.bind(grants.shell, bash);
+  const lease = await acquire(scope, grants.resources, openAnalyst);
+  try {
+    const data = lease
+      ? await context.data.postgres(scope, lease.client, grants.resources)
+      : context.data.emptyAnalytics();
+    signal.throwIfAborted();
+    return new ActivityEndpoint(serve({ shell, data }, observe), signal, lease);
+  } catch (error) {
+    await lease?.close();
+    throw error;
+  }
+}
+
+async function acquire(
+  scope: DataScope,
+  resources: readonly string[],
+  open: NativeRuntime['openAnalyst'],
+) {
+  if (!resources.length) return;
+  if (!open) throw new Error('Missing analytical login provider');
+  return open(scope.project, resources, scope.execution);
 }
 
 /** A service cannot replace the Host check runner or grant checks outside the captured activity. */
-function activityServices(grants: Grants, runtime: Parameters<typeof nativeProjectTools>[2]) {
+function activityServices(grants: Grants, runtime: NativeRuntime) {
   const services = new Map(runtime.services);
   if (!grants.shell.verification.length && !grants.shell.optionalChecks?.length) return services;
   const { checks, signal, workspace } = runtime;
@@ -105,4 +132,55 @@ function activityServices(grants: Grants, runtime: Parameters<typeof nativeProje
     services.set(prefix, service);
   }
   return services;
+}
+
+/** Retain one activation's listener and database lease through completion or cancellation. */
+class ActivityEndpoint {
+  private starting?: Promise<string>;
+  private closing?: Promise<void>;
+  private readonly cancel = () => void this.close().catch(() => undefined);
+
+  /** Arm cancellation even if the caller has not started listening yet. */
+  constructor(
+    private readonly host: ReturnType<typeof serve>,
+    private readonly signal: AbortSignal,
+    private readonly lease?: { close(): Promise<void> },
+  ) {
+    signal.addEventListener('abort', this.cancel, { once: true });
+  }
+
+  /** Never rebind retired authority, even after a failed listen. */
+  async start(directory?: string, path?: string) {
+    if (this.closing || this.starting)
+      throw new Error('Activity endpoint closed or already started');
+    try {
+      this.starting = this.host.start(directory, path);
+      const url = await this.starting;
+      this.signal.throwIfAborted();
+      if (this.closing) throw new Error('Activity endpoint closed');
+      return url;
+    } catch (error) {
+      await this.close();
+      throw error;
+    }
+  }
+
+  /** Share teardown and its outcome across abort, explicit close and startup failure. */
+  close() {
+    return (this.closing ??= this.shutdown());
+  }
+
+  /** On cancellation disconnect an active SQL reader before draining its pending MCP request. */
+  private async shutdown() {
+    this.signal.removeEventListener('abort', this.cancel);
+    await this.starting?.catch(() => undefined);
+    const pending = this.host.close();
+    if (this.signal.aborted) {
+      try {
+        await this.lease?.close();
+      } finally {
+        await pending;
+      }
+    } else await pending.finally(() => this.lease?.close());
+  }
 }

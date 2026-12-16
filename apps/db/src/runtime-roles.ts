@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Client } from 'pg';
+import { Client } from 'pg';
 import { readSecret } from '../../../packages/platform/src/index.js';
 
 const roles = {
@@ -74,7 +74,20 @@ export async function configureRuntimeRoles(database: Client) {
   });
 }
 
-async function roleChange(database: Client, change: () => Promise<void>) {
+// A transaction lock cannot separate overlapping transactions on the same setup connection.
+const pending = new WeakMap<Client, Promise<void>>();
+
+function roleChange(database: Client, change: () => Promise<void>) {
+  const previous = pending.get(database) ?? Promise.resolve();
+  const result = previous.then(() => roleTransaction(database, change));
+  pending.set(
+    database,
+    result.catch(() => {}),
+  );
+  return result;
+}
+
+async function roleTransaction(database: Client, change: () => Promise<void>) {
   await database.query('BEGIN');
   try {
     await database.query("SELECT pg_advisory_xact_lock(hashtext('arcnexus/roles')::bigint)");
@@ -143,5 +156,37 @@ async function grantViews(database: Client, user: string, relations: readonly st
     await database.query(
       'GRANT SELECT ON arcnexus_analytics.' + database.escapeIdentifier(name) + ' TO ' + user,
     );
+  }
+}
+
+/** Keep provisioning credentials on the setup side and return only the dedicated reader. */
+export async function openAnalyst(
+  database: Client,
+  project: string,
+  relations: readonly string[],
+  execution?: string,
+) {
+  const { host, port, ssl } = database;
+  const login = await provisionAnalyst(database, project, relations, execution);
+  let client: Client | undefined;
+  let closing: Promise<void> | undefined;
+  const close = () =>
+    (closing ??= (async () => {
+      try {
+        await client?.end();
+      } finally {
+        await retireAnalyst(database, login.user);
+      }
+    })());
+  try {
+    client = new Client({ host, port, ssl, database: database.database, ...login });
+    client.on('error', () => void close().catch(() => undefined));
+    await client.connect();
+    if ((await client.query('SELECT session_user AS role')).rows[0]?.role !== login.user)
+      throw new Error('Unexpected analyst identity');
+    return { client, close };
+  } catch (error) {
+    await close();
+    throw error;
   }
 }

@@ -149,3 +149,43 @@ test(
     await assert.rejects(setup.analyst('a', ['observations'], 'current'), /execution/i);
   },
 );
+
+test(
+  'DATA-2 a login broader than the authorized activity cannot be bound',
+  { skip: !isolatedPostgresUrl },
+  async (t) => {
+    const { client, context } = await reader(t, ['activities', 'observations']);
+    await context.use(dataPlugin(({ resource }) => resource === 'activities'));
+    await assert.rejects(
+      context.data.postgres({ principal: 'reviewer', project: 'a' }, client, [
+        'activities',
+        'observations',
+      ]),
+      /authority/,
+    );
+  },
+);
+
+test(
+  'DB-1 loss of an idle reader connection retires its database login',
+  { skip: !isolatedPostgresUrl },
+  async (t) => {
+    const { database, context } = await reader(t);
+    const lease = await context.databaseSetup.openAnalyst('a', ['activities']);
+    const { client } = lease;
+    try {
+      const [{ pid, role }] = (
+        await client.query('SELECT pg_backend_pid() AS pid,session_user AS role')
+      ).rows;
+      const ended = new Promise<void>((resolve) => client.once('end', resolve));
+      await database.query('SELECT pg_terminate_backend($1)', [pid]);
+      await ended;
+      await lease.close();
+      assert.deepEqual((await database.query('SELECT to_regrole($1) AS role', [role])).rows, [
+        { role: null },
+      ]);
+    } finally {
+      await lease.close();
+    }
+  },
+);
