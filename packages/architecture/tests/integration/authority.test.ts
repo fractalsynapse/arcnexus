@@ -48,20 +48,6 @@ test('ARC-18 rejects mixed catalogs and broken references outside the selected a
   );
 });
 
-function declareScript(
-  project: OwnershipProject,
-  first: ReturnType<typeof architecture.captureAuthority>,
-  owned = false,
-) {
-  const { capabilities } = first.project;
-  const host = { ...capabilities.environments.host, commands: ['node'], scripts: ['compare'] };
-  project.yaml(root + 'project.yaml', {
-    ...first.project,
-    architect: owned ? first.project.director : undefined,
-    capabilities: { ...capabilities, environments: { host } },
-  });
-}
-
 test('ARC-24 validates unused groups and binds Architect scripts before activation', (t) => {
   const project = new OwnershipProject(t);
   const first = architecture.captureAuthority(project.root, prepare(project));
@@ -72,7 +58,11 @@ test('ARC-24 validates unused groups and binds Architect scripts before activati
     capabilities: { ...capabilities, groups: { unused: { include: ['missing'] } } },
   });
   assert.throws(() => architecture.captureAuthority(project.root, commit(project)), /missing/);
-  declareScript(project, first);
+  const host = { ...capabilities.environments.host, commands: ['node'], scripts: ['compare'] };
+  project.yaml(path, {
+    ...first.project,
+    capabilities: { ...capabilities, environments: { host } },
+  });
   assert.throws(
     () => architecture.captureAuthority(project.root, commit(project)),
     /Unprovisioned/,
@@ -166,16 +156,10 @@ for (const actor of ['director', 'verifier'] as const) {
 
 test('ARC-25 checks strict scripts against provisioned types without running candidate code', (t) => {
   const project = new OwnershipProject(t);
-  const first = architecture.captureAuthority(
-    project.root,
-    prepare(project, { commands: ['node'] }),
-  );
-  declareScript(project, first, true);
   const path = root + 'scripts/compare.ts';
   const valid =
     'import {join} from "node:path"; const value: string = join(process.cwd(), "x"); throw new Error(value);';
-  project.write(path, valid);
-  const revision = commit(project);
+  const revision = prepare(project, { commands: ['node'], scripts: { compare: valid } });
   assert.doesNotThrow(() => architecture.captureAuthority(project.root, revision));
   project.write(root + 'scripts/tsconfig.json', '{"compilerOptions":{"strict":false}}');
   project.write(root + 'scripts/candidate.ts', 'export const value = true;');
@@ -191,4 +175,31 @@ test('ARC-25 checks strict scripts against provisioned types without running can
     );
   }
   assert.doesNotThrow(() => architecture.captureAuthority(project.root, revision));
+});
+
+test('ARC-30 project script checks use the approved program and local environment', (t) => {
+  const project = new OwnershipProject(t);
+  const revision = prepare(project, {
+    commands: ['node'],
+    scripts: { compare: 'console.log(1);' },
+  });
+  const { project: base } = architecture.captureAuthority(project.root, revision);
+  const command = 'compare assembled';
+  const checks = { ...base.checks, acceptance: [command] };
+  project.yaml(root + 'project.yaml', { ...base, checks });
+  const approved = commit(project);
+  project.write(root + 'scripts/compare.ts', 'console.log(2);');
+  const authority = architecture.captureAuthority(project.root, approved);
+  const stage = authority.inspectChecks('acceptance');
+  assert.deepEqual(stage.shell.verification, [command]);
+  assert.deepEqual(stage.scripts, [{ name: 'compare', source: 'console.log(1);' }]);
+  assert.ok(Object.isFrozen(stage.scripts[0]));
+  for (const extra of [{ git: 'inventory' }, { service: 'tests' }]) {
+    const acceptance = [{ command, ...extra }];
+    project.yaml(root + 'project.yaml', { ...base, checks: { ...checks, acceptance } });
+    assert.throws(
+      () => architecture.captureAuthority(project.root, commit(project)),
+      /local script/,
+    );
+  }
 });

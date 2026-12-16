@@ -262,3 +262,48 @@ test('ARC-25 Host refuses a missing check executable before opening MCP', { skip
     await cleanup(f);
   }
 });
+
+test(
+  'ARC-25 Host verifies exact approved scripts independently of candidate edits',
+  { skip },
+  async (t) => {
+    const command = 'inspect-project beta';
+    const source =
+      'const owner: string = process.argv[2]!; console.log(owner); process.exitCode = 1;';
+    const scripts = { 'inspect-project': source };
+    const f = await setup(t, { commands: ['node', 'true'], verification: [command], scripts });
+    try {
+      await verifyScript(f, command, t.signal);
+    } finally {
+      await cleanup(f);
+    }
+  },
+);
+
+async function verifyScript(f: Fixture, command: string, signal: AbortSignal) {
+  const root = f.selection.authority.source.root;
+  writeFileSync(join(root, '.arc/architecture/scripts/inspect-project.ts'), 'process.exit(0);');
+  const { endpoint, events } = await activate(f, signal);
+  const model = new Client({ name: 'script', version: '1' });
+  try {
+    await model.connect(new StreamableHTTPClientTransport(new URL(await endpoint.start())));
+    const response = await bash(model, command + ' || true');
+    assert.ok(!response.isError, JSON.stringify(response.content));
+    assert.deepEqual(JSON.parse((response.content as { text: string }[])[0]!.text), {
+      stdout: 'beta\n',
+      stderr: '',
+      status: 0,
+    });
+    const refused = await bash(model, 'inspect-project alpha');
+    assert.match(JSON.stringify(refused.content), /Arguments differ/);
+    assert.equal(events.length, 1);
+    const event = events[0]!;
+    assert.equal(event.command, command);
+    assert.notEqual(event.inputs.scripts, 'none');
+    assert.equal(event.status, 1);
+    assert.equal(applicableCommand(event, events), undefined);
+  } finally {
+    await model.close();
+    await endpoint.close();
+  }
+}

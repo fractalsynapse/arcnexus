@@ -96,21 +96,33 @@ function definitions(source: ProjectSource) {
 type Policies = z.output<typeof policies>;
 type Stage = Exclude<keyof Policies, 'environment'>;
 
+type Scripts = ReturnType<typeof scriptCatalog>;
+
+function boundScripts(grants: ReturnType<typeof resolveParsed>, catalog: Scripts) {
+  return grants.shell.scripts.map((name) => catalog.get(name)!);
+}
+
+function stageGrants(grants: ReturnType<typeof resolveParsed>, catalog: Scripts) {
+  return freeze({ ...grants, scripts: boundScripts(grants, catalog) });
+}
+
 /** Bind every stage before returning the captured catalog. A missing stage grants no checks. */
-function bindPolicies(catalog: Catalog, { environment, ...stages }: Policies) {
+function bindPolicies(catalog: Catalog, { environment, ...stages }: Policies, scripts: Scripts) {
   if (!Object.hasOwn(catalog.environments, environment))
     throw new Error('checks.environment: unknown check environment ' + environment);
   const runtime = catalog.environments[environment]!;
-  const index = new Map<string, ReturnType<typeof resolveParsed>>();
+  const index = new Map<string, ReturnType<typeof stageGrants>>();
   for (const [stage, verification] of Object.entries(stages)) {
     try {
       const exact = verification.map((item) => (typeof item === 'string' ? item : item.command));
       if (exact.some((command) => /[{}]/.test(command))) throw new Error('Unbound project check');
-      const commands = runtime.commands.filter((cmd) =>
+      const commands = [...runtime.commands, ...runtime.scripts].filter((cmd) =>
         exact.some((check) => check === cmd || check.startsWith(cmd + ' ')),
       );
+      if (commands.some((cmd) => runtime.scripts.includes(cmd)) && !commands.includes('node'))
+        commands.push('node');
       const mapping = { environment, shell: { commands }, data: { resources: [] }, verification };
-      index.set(stage, resolveParsed(catalog, mapping, stage));
+      index.set(stage, stageGrants(resolveParsed(catalog, mapping, stage), scripts));
     } catch (cause) {
       throw new Error('checks.' + stage + ': ' + String(cause), { cause });
     }
@@ -159,7 +171,7 @@ function validateAssessment({ shell }: ReturnType<typeof resolveParsed>) {
 
 function selection(
   authority: Authority,
-  scripts: ReturnType<typeof scriptCatalog>,
+  scripts: Scripts,
   owner: string,
   name: string,
   entry: Mapping,
@@ -173,16 +185,15 @@ function selection(
     return freeze({
       ...result,
       actor,
-      scripts: result.grants.shell.scripts.map((name) => scripts.get(name)!),
+      scripts: boundScripts(result.grants, scripts),
     });
   } catch (cause) {
     throw new Error(owner + '/' + name + ': ' + String(cause), { cause });
   }
 }
 
-function activities(authority: Authority) {
+function activities(authority: Authority, scripts: Scripts) {
   const bound = actorBindings(authority);
-  const scripts = scriptCatalog(authority);
   const index = new Map<string, ReturnType<typeof selection>>();
   for (const { id, activities, activityFlow, purpose } of Object.values(authority.components)) {
     if (!purpose.trim()) throw new Error('Missing purpose: ' + id);
@@ -210,6 +221,11 @@ export function captureAuthority(directory: string, revision: string) {
   validateOwnership(authority);
   for (const { document } of Object.values(authority.standards))
     if (!source.files?.includes(document)) throw new Error('Unavailable standard: ' + document);
-  const inspectChecks = bindPolicies(authority.project.capabilities, authority.project.checks);
-  return Object.freeze({ ...authority, inspectChecks, inspect: activities(authority) });
+  const scripts = scriptCatalog(authority);
+  const inspectChecks = bindPolicies(
+    authority.project.capabilities,
+    authority.project.checks,
+    scripts,
+  );
+  return Object.freeze({ ...authority, inspectChecks, inspect: activities(authority, scripts) });
 }

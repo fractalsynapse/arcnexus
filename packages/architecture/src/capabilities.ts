@@ -99,10 +99,11 @@ function restartBinding(grants: string[], services: string[], restartService?: s
   return restartService ? { restartService } : {};
 }
 
+type Runtime = z.output<typeof environment>;
 type Activity = z.infer<typeof activityCapabilities>;
 
 /** Require each verification command to match a resolved prefix on whole words. */
-function resolveChecks(activity: Activity, grants: string[], owner: string, services: string[]) {
+function resolveChecks(activity: Activity, grants: string[], owner: string, runtime: Runtime) {
   const prefixes = grants.map(commandPrefix);
   const seen = new Set<string>();
   const targets = new Map<string, string>();
@@ -111,9 +112,11 @@ function resolveChecks(activity: Activity, grants: string[], owner: string, serv
     const command = typeof entry === 'string' ? entry : entry.command;
     const exact = exactCommand(command, owner, prefixes, seen);
     if (typeof entry === 'string') return exact;
+    if (runtime.scripts.includes(exact.split(' ')[0]!))
+      throw new Error('Script checks require the local script environment: ' + exact);
     if ('git' in entry) inventoryChecks.push(exact);
     else {
-      if (!services.includes(entry.service))
+      if (!runtime.services?.includes(entry.service))
         throw new Error('Unavailable check service: ' + entry.service);
       targets.set(exact, entry.service);
     }
@@ -123,7 +126,7 @@ function resolveChecks(activity: Activity, grants: string[], owner: string, serv
   const optionalChecks = activity.shell.optionalChecks?.map(resolve);
   return {
     verification,
-    ...restartBinding(grants, services, activity.shell.restartService),
+    ...restartBinding(grants, runtime.services ?? [], activity.shell.restartService),
     ...(optionalChecks && { optionalChecks }),
     ...(inventoryChecks.length ? { inventoryChecks } : {}),
     ...(targets.size ? { checkServices: Object.fromEntries(targets) } : {}),
@@ -159,7 +162,7 @@ export function resolveParsed(
   validateScriptGrants(scripts, commands);
   const resolved = [...commands, ...scripts];
   if (new Set(resolved).size !== resolved.length) throw new Error('Duplicate resolved command');
-  const checklist = resolveChecks(activity, resolved, owner, runtime.services ?? []);
+  const checklist = resolveChecks(activity, resolved, owner, runtime);
   return freeze({
     bash: runtime.bash,
     shell: { environment: name, commands, scripts, ...checklist },

@@ -10,7 +10,9 @@ import {
   type Capture,
 } from '../../architecture/src/index.js';
 import { hasOwnerTestSuites } from '../../foundation/src/index.js';
-import { execute } from './process.js';
+import { execute, nextDescriptor } from './process.js';
+import { scriptInvocation } from './bash.js';
+import type { ProjectScript } from './project-scripts.js';
 import { checkMounts } from './check-sandbox.js';
 import { qualityObservation } from './quality-observation.js';
 import type { QualityScope } from '../../foundation/src/index.js';
@@ -71,6 +73,7 @@ export async function check(
 }
 
 type ConfinedCheck = {
+  script?: ProjectScript;
   inventory?: string;
   worktree: string;
   common?: string;
@@ -88,27 +91,25 @@ type ConfinedResult = Pick<CheckResult, 'durationMs' | 'diagnostic'> & {
   stderr: string;
 };
 
-/** Require an exit from the executed check rather than Bubblewrap's launcher. */
-export async function runConfinedCheck(input: ConfinedCheck): Promise<ConfinedResult> {
-  const { worktree, common, dependencies, executable, args, cwd, log, signal } = input;
-  const start = performance.now();
+async function checkInvocation(input: ConfinedCheck) {
+  const { worktree, common, dependencies, executable, args, cwd, script, signal } = input;
+  if (script) return scriptInvocation(worktree, signal, script, args);
   const mounts = checkMounts(worktree, common, dependencies);
   if (input.inventory) mounts.push('--ro-bind', input.inventory, join(cwd, '.git'));
-  const invocation = [
-    confinedExitPolicy,
-    '3',
-    ...mounts,
-    '--chdir',
-    cwd,
-    '--',
-    executable,
-    ...args,
-  ];
-  const { status, stdout, stderr, statusPipe } = await execute('/usr/bin/bwrap', invocation, {
-    cwd: worktree,
-    log,
-    signal,
+  return { invocation: [...mounts, '--chdir', cwd, '--', executable, ...args], inputs: [] };
+}
+
+/** Require an exit from the executed check rather than Bubblewrap's launcher. */
+export async function runConfinedCheck(input: ConfinedCheck): Promise<ConfinedResult> {
+  const start = performance.now();
+  const { invocation, inputs } = await checkInvocation(input);
+  const args = [confinedExitPolicy, String(nextDescriptor(inputs)), ...invocation];
+  const { status, stdout, stderr, statusPipe } = await execute('/usr/bin/bwrap', args, {
+    cwd: input.worktree,
+    log: input.log,
+    signal: input.signal,
     captureStatusPipe: true,
+    descriptorInputs: inputs,
   });
   const output = { durationMs: Math.round(performance.now() - start), stdout, stderr };
   return confirmedCheckExit(status, statusPipe)

@@ -6,6 +6,7 @@ import { writeSnapshot, stackCommands } from './test-stack.js';
 import { commandChecks, admitChecks } from './command-checks.js';
 import type { CommandService } from './command-channel.js';
 import type { Client } from 'pg';
+import type { ProjectScript } from './project-scripts.js';
 import { confinedBash } from './bash.js';
 import type { Context } from 'cordis';
 import type { DataScope, Relation } from '../../data/src/index.js';
@@ -103,15 +104,17 @@ async function prepareBash(
   runtime: NativeRuntime & Pick<Binding, 'validate'>,
 ) {
   const { grants, scripts } = authority.inspect(component, activity);
-  const services = await activityServices(grants, runtime);
+  const services = await activityServices(grants, runtime, scripts);
+  const clients = scripts.filter(({ name }) => services.has(name));
+  const commands = clients.map(({ name }) => name);
   return confinedBash({
     workspace: runtime.workspace,
     signal: runtime.signal,
     version: grants.bash,
     source: authority.source,
-    executables: grants.shell.commands,
+    executables: [...grants.shell.commands, ...commands],
     services: runtime.validate ? authorizedServices(services, runtime.validate) : services,
-    scripts,
+    scripts: scripts.filter(({ name }) => !services.has(name)),
   });
 }
 
@@ -241,9 +244,15 @@ async function acquire(
 }
 
 /** A service cannot replace the Host check runner or grant checks outside the captured activity. */
-async function activityServices(grants: Grants, runtime: NativeRuntime) {
+async function activityServices(
+  grants: Grants,
+  runtime: NativeRuntime,
+  scripts: readonly ProjectScript[],
+) {
   const { checks, signal, workspace, stack } = runtime;
   const services = new Map(runtime.services);
+  for (const { name } of scripts)
+    if (services.has(name)) throw new Error('Conflicting script service: ' + name);
   for (const name of services.keys())
     if (name.split(/\s+/)[0] === 'arc-stack')
       throw new Error('Conflicting Compose service: ' + name);
@@ -252,8 +261,9 @@ async function activityServices(grants: Grants, runtime: NativeRuntime) {
   if (!grants.shell.verification.length && !grants.shell.optionalChecks?.length) return services;
   if (!checks) throw new Error('Missing Host verification context');
   const context = { ...checks, signal, workspace, stack };
-  const authorized = commandChecks(grants, context);
-  await admitChecks(grants, context);
+  const captured = { ...grants, scripts };
+  const authorized = commandChecks(captured, context);
+  await admitChecks(captured, context);
   for (const [prefix, service] of authorized) {
     if (services.has(prefix)) throw new Error('Conflicting verification service: ' + prefix);
     services.set(prefix, service);

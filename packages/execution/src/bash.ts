@@ -19,7 +19,7 @@ interface BashRuntime {
 }
 
 /** Mount only the approved image binaries and the libraries they require. */
-async function mounts({ executables, signal }: BashRuntime) {
+async function mounts({ executables, signal }: Pick<BashRuntime, 'executables' | 'signal'>) {
   const files = new Set<string>();
   for (const name of new Set(['bash', ...executables])) {
     if (!/^[a-zA-Z0-9_][\w.+-]*$/.test(name)) throw new Error('Invalid executable: ' + name);
@@ -74,14 +74,18 @@ export async function confinedBash(runtime: BashRuntime) {
   const staged = stageScripts(scripts, bound.clients);
   const args = [...isolation, ...namespacePolicy(), ...files, ...staged.args];
   const run = (input: string) =>
-    execute('/usr/bin/bwrap', [...args, ...workspaceArguments(workspace)], {
-      channel: commandChannel(bound.routes, signal),
-      cwd: workspace,
-      signal,
-      input,
-      descriptorInputs: staged.inputs,
-      env: {},
-    });
+    execute(
+      '/usr/bin/bwrap',
+      [...args, ...workspaceArguments(workspace), '/usr/bin/bash', '--noprofile', '--norc', '-s'],
+      {
+        channel: commandChannel(bound.routes, signal),
+        cwd: workspace,
+        signal,
+        input,
+        descriptorInputs: staged.inputs,
+        env: {},
+      },
+    );
   await validateRuntime(run, version, staged.probes);
   return run;
 }
@@ -103,19 +107,28 @@ async function validateRuntime(
 }
 
 function workspaceArguments(workspace: string) {
-  return [
-    '--ro-bind',
-    workspace,
-    guestWorkspace,
-    '--chdir',
-    guestWorkspace,
-    '--remount-ro',
-    '/',
-    '/usr/bin/bash',
-    '--noprofile',
-    '--norc',
-    '-s',
+  return ['--ro-bind', workspace, guestWorkspace, '--chdir', guestWorkspace, '--remount-ro', '/'];
+}
+
+/** Verification gets the captured program and Node only, with no workflow channel. */
+export async function scriptInvocation(
+  workspace: string,
+  signal: AbortSignal,
+  script: ProjectScript,
+  args: string[],
+) {
+  const files = await mounts({ executables: ['node'], signal });
+  const staged = stageScripts([script], []);
+  const invocation = [
+    ...isolation,
+    ...namespacePolicy(),
+    ...files,
+    ...staged.args,
+    ...workspaceArguments(workspace),
+    '/usr/bin/' + script.name,
+    ...args,
   ];
+  return { invocation, inputs: staged.inputs };
 }
 
 /** Keep the repository outside Bash and pin each Git read to the authority revision. */

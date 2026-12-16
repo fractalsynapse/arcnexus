@@ -6,6 +6,8 @@ import type { resolveCapabilities } from '../../architecture/src/index.js';
 import { digest as contentDigest } from './edits.js';
 import type { CommandService } from './command-channel.js';
 import { runStackCheck } from './test-stack.js';
+import { confinedBash } from './bash.js';
+import type { ProjectScript } from './project-scripts.js';
 import { guestWorkspace } from './check-sandbox.js';
 import { runConfinedCheck, validateCheckExecutable } from './check.js';
 
@@ -53,17 +55,36 @@ export interface CommandObservation {
   diagnostic?: string;
 }
 
-type Grants = ReturnType<typeof resolveCapabilities>;
+type Grants = ReturnType<typeof resolveCapabilities> & { scripts?: readonly ProjectScript[] };
+
+function approvedScript(grants: Grants, executable: string) {
+  if (!grants.shell.scripts.includes(executable)) return;
+  const script = grants.scripts?.find(({ name }) => name === executable);
+  if (!script) throw new Error('Missing approved script: ' + executable);
+  return script;
+}
 
 function checkList({ verification, optionalChecks = [] }: Grants['shell']) {
   return [...verification, ...optionalChecks];
 }
 
 /** Check the actual guest PATH before exposing clients, without starting candidate code. */
-export async function admitChecks({ shell }: Grants, runtime: CheckRuntime) {
+export async function admitChecks(grants: Grants, runtime: CheckRuntime) {
+  const { shell, bash } = grants;
   const { workspace, dependencies, signal } = runtime;
   const local = checkList(shell).filter((name) => !Object.hasOwn(shell.checkServices ?? {}, name));
   for (const executable of new Set(local.map((command) => command.split(' ')[0]!))) {
+    const script = approvedScript(grants, executable);
+    if (script) {
+      await confinedBash({
+        workspace,
+        signal,
+        version: bash,
+        executables: ['node'],
+        scripts: [script],
+      });
+      continue;
+    }
     const result = await validateCheckExecutable(
       { executable, cwd: guestWorkspace },
       workspace,
@@ -81,7 +102,7 @@ export async function admitChecks({ shell }: Grants, runtime: CheckRuntime) {
 /** Derive the allowed argv from captured requirements, never from the proposed invocation. */
 export function commandChecks(grants: Grants, runtime: CheckRuntime) {
   const services = new Map<string, CommandService>();
-  const { commands, checkServices } = grants.shell;
+  const { commands, scripts, checkServices } = grants.shell;
   const targets = new Map(Object.entries(checkServices ?? {}));
   const permitted = checkList(grants.shell);
   const inventory = new Set(grants.shell.inventoryChecks);
@@ -91,26 +112,39 @@ export function commandChecks(grants: Grants, runtime: CheckRuntime) {
   if (existsSync(join(runtime.workspace, '.git')))
     throw new Error('Checks require an exported snapshot');
   const unresolved = new Set(permitted);
-  for (const prefix of commands) {
+  for (const prefix of [...commands, ...scripts]) {
     const allowed = permitted.filter(
       (command) => command === prefix || command.startsWith(prefix + ' '),
     );
     if (!allowed.length) continue;
     for (const command of allowed) unresolved.delete(command);
-    services.set(prefix, async (args) => {
-      const argv = [...prefix.split(/\s+/), ...args];
-      const command = allowed.find((item) => isDeepStrictEqual(item.split(' '), argv));
-      if (!command) throw new Error('Arguments differ from the captured verification command');
-      if (inventory.has(command)) return inventoryCheck(runtime, command);
-      return observe(runtime, command, targets.get(command));
-    });
+    const script = approvedScript(grants, prefix);
+    services.set(prefix, bindCheck(runtime, prefix, allowed, targets, inventory, script));
   }
   if (unresolved.size)
     throw new Error('Unavailable verification commands: ' + [...unresolved].join(', '));
   return services;
 }
 
-type ObservationRuntime = CheckRuntime & { inventory?: CheckInventory };
+function bindCheck(
+  runtime: CheckRuntime,
+  prefix: string,
+  allowed: string[],
+  targets: Map<string, string>,
+  inventory: Set<string>,
+  script?: ProjectScript,
+): CommandService {
+  const bound = script ? { ...runtime, script: { ...script } } : runtime;
+  return async (args) => {
+    const argv = [...prefix.split(/\s+/), ...args];
+    const command = allowed.find((item) => isDeepStrictEqual(item.split(' '), argv));
+    if (!command) throw new Error('Arguments differ from the captured verification command');
+    if (inventory.has(command)) return inventoryCheck(bound, command);
+    return observe(bound, command, targets.get(command));
+  };
+}
+
+type ObservationRuntime = CheckRuntime & { inventory?: CheckInventory; script?: ProjectScript };
 
 function inventoryCheck(runtime: CheckRuntime, command: string) {
   return withInventory(runtime.repository!, runtime.signal, (inventory) =>
@@ -121,6 +155,8 @@ function inventoryCheck(runtime: CheckRuntime, command: string) {
 function capturePolicy(runtime: ObservationRuntime, command: string, current = false) {
   const inputs = { ...runtime.inputs(command) };
   const { inventory } = runtime;
+  if (runtime.script)
+    inputs.scripts = contentDigest(JSON.stringify([inputs.scripts, runtime.script]));
   if (inventory) inputs.inventory = current ? inventory.current() : inventory.digest;
   return { inputs, expected: runtime.expected?.(command) };
 }
@@ -137,6 +173,7 @@ function requestFor(runtime: ObservationRuntime, command: string, cwd: string) {
     args,
     log: runtime.log(),
     inventory: runtime.inventory?.directory,
+    script: runtime.script,
   };
 }
 

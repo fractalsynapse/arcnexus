@@ -6,6 +6,7 @@ import { Architecture } from '../../src/index.js';
 import { OwnershipProject } from '../integration/ownership-project.js';
 
 interface Options {
+  scripts?: Record<string, string>;
   commands: string[];
   resources?: string[];
   verification?: string[];
@@ -41,18 +42,22 @@ export function prepare(
   const { commands, resources = [], services, optionalChecks, restartService } = options;
   const bash = options.bash ?? '5.2.15(1)-release';
   rmSync(join(project.root, root, 'operations'), { recursive: true });
+  const scripts = Object.keys(options.scripts ?? {});
+  for (const [name, source] of Object.entries(options.scripts ?? {}))
+    project.write(root + 'scripts/' + name + '.ts', source);
   project.yaml(root + 'project.yaml', {
     ...project.capture.project,
+    architect: scripts.length ? project.capture.project.director : undefined,
     checks: { environment: 'host', acceptance: [] },
     capabilities: {
-      environments: { host: { bash, commands, scripts: [], services } },
+      environments: { host: { bash, commands, scripts, services } },
       groups: {},
       resources,
     },
   });
   writeComponents(project, {
     ...mapping,
-    shell: { commands, optionalChecks, restartService },
+    shell: { commands: [...commands, ...scripts], optionalChecks, restartService },
     data: { resources },
     verification: options.verification ?? [],
   });

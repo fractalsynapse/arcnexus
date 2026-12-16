@@ -24,6 +24,10 @@ interface ProcessOptions {
 
 type ProcessResult = { status: number | null; stdout: string; stderr: string; statusPipe?: string };
 
+export function nextDescriptor(inputs: readonly string[] = []) {
+  return 3 + inputs.length;
+}
+
 /** Run a managed host process and retain complete output while forwarding observed data. */
 export async function execute(
   command: string,
@@ -34,22 +38,24 @@ export async function execute(
   for (const file of new Set([options.log, options.stderrLog]))
     if (file) appendFileSync(file, '', { mode: 0o600 });
   const inputs = options.descriptorInputs ?? [];
-  if ((inputs.length || options.channel) && options.captureStatusPipe)
+  if (options.channel && options.captureStatusPipe)
     throw new Error('Conflicting process descriptors');
-  const extra = options.channel ? (['pipe', 'pipe'] as const) : ([] as const);
+  const extra = options.channel
+    ? (['pipe', 'pipe'] as const)
+    : options.captureStatusPipe
+      ? (['pipe'] as const)
+      : ([] as const);
   const child = spawn(command, args, {
     cwd: options.cwd,
     detached: true,
     env: options.env,
-    stdio: options.captureStatusPipe
-      ? ['pipe', 'pipe', 'pipe', 'pipe']
-      : ['pipe', 'pipe', 'pipe', ...inputs.map(() => 'pipe' as const), ...extra],
+    stdio: ['pipe', 'pipe', 'pipe', ...inputs.map(() => 'pipe' as const), ...extra],
   });
   sendInput(child.stdin, options.input);
   inputs.forEach((input, index) => sendInput(child.stdio[3 + index], input));
   const result = observe(child, options);
   if (!options.channel) return result;
-  return withChannel(child, 3 + inputs.length, options.channel, result);
+  return withChannel(child, nextDescriptor(inputs), options.channel, result);
 }
 
 function sendInput(
@@ -98,7 +104,10 @@ class ProcessOutput {
     this.capture(child.stdout, 'stdout', options.log);
     this.capture(child.stderr, 'stderr', options.stderrLog ?? options.log);
     if (options.captureStatusPipe)
-      child.stdio[3]?.on('data', (bytes: Buffer) => (this.statusPipe += bytes.toString('utf8')));
+      child.stdio[nextDescriptor(options.descriptorInputs)]?.on(
+        'data',
+        (bytes: Buffer) => (this.statusPipe += bytes.toString('utf8')),
+      );
   }
 
   /** Decode Unicode across pipe boundaries and retain data before notifying the caller. */
