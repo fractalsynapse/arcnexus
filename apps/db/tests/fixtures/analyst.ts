@@ -2,13 +2,13 @@ import { Context } from 'cordis';
 import { Client } from 'pg';
 import { databaseSetupPlugin } from '../../src/index.js';
 import { isolatedPostgresPlugin } from '../../../../packages/database/src/index.js';
-export async function reader(t: import('node:test').TestContext) {
+export async function reader(t: import('node:test').TestContext, relations = ['activities']) {
   const context = new Context();
   await context.use(isolatedPostgresPlugin(t));
   const { database, url } = context.isolatedPostgres;
   await context.use(databaseSetupPlugin(database));
   await context.databaseSetup.migrate();
-  const { user, password } = await context.databaseSetup.analyst('a', ['activities']);
+  const { user, password } = await context.databaseSetup.analyst('a', relations);
   const target = new URL(url);
   target.username = user;
   target.password = password;

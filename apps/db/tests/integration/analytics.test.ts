@@ -84,3 +84,34 @@ test(
     await client.query('SELECT * FROM arcnexus_analytics.activities');
   },
 );
+
+test(
+  'DATA-1 join usage to conversations and trace workflow events without leaking foreign rows',
+  { skip: !isolatedPostgresUrl },
+  async (t) => {
+    const { context, client, database } = await reader(t, [
+      'conversations',
+      'turn_usage',
+      'handoffs',
+    ]);
+    await context.use(dataPlugin(() => true));
+    const query = await context.data.postgres({ project: 'a', principal: 'reviewer' }, client);
+    await database.query(`INSERT INTO arcnexus_coordination.runs(project,id,goal_id,goal,active) VALUES ('a',1,'fixture','first',0),('b',1,'fixture','foreign',0);
+ INSERT INTO arcnexus_coordination.events(project,id,run,content)
+ SELECT project,n,1,payload FROM arcnexus_coordination.runs CROSS JOIN (VALUES
+ (1,'{"nativeStarted":{"activation":"act","profile":"sol","conversation":"engineering"}}'),
+ (2,'{"nativeEvent":{"activation":"act","event":{"type":"turn.completed","usage":{"input_tokens":50,"cached_input_tokens":20}}}}'),
+ (3,'{"projectRequest":{"kind":"supplier","owner":"database"}}')) AS e(n,payload)`);
+    const sql = (exec: string) => query({ action: 'sql', exec });
+    assert.deepEqual(
+      await sql(
+        'SELECT c.profile, u.uncached_input_tokens, u.output_tokens FROM turn_usage u JOIN conversations c ON u.run=c.run AND u.activation=c.activation',
+      ),
+      [{ profile: 'sol', uncached_input_tokens: '30', output_tokens: null }],
+    );
+    assert.deepEqual(await sql('SELECT sequence,kind FROM handoffs'), [
+      { sequence: '3', kind: 'supplier' },
+    ]);
+    await assert.rejects(sql('SELECT * FROM observations'), /unavailable/);
+  },
+);

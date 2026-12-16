@@ -26,7 +26,7 @@ export async function discoverRelations(client: Client, project: string) {
     ...row,
     relationships: rows.flatMap((other) => {
       if (other.name === row.name) return [];
-      return ['run', 'execution', 'sequence']
+      return ['run', 'execution', 'sequence', 'activation']
         .filter(
           (key) =>
             row.fields.some((f) => f.name === key) && other.fields.some((f) => f.name === key),

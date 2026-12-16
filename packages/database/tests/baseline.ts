@@ -142,4 +142,9 @@ export const migrationFingerprints = [
     bytes: 3085,
     digest: '5ec8e00642cf34f2a8acda9295f15a13bb7e8213c7b0560abde59317b61a8ced',
   },
+  {
+    id: 'database/analytical-history',
+    bytes: 7900,
+    digest: '7a5bb525df9e2183fcbde78741bf68a21672a7b30c05abc9a4e3666b1deb21ef',
+  },
 ];
