@@ -1,3 +1,4 @@
+import { commandChecks } from './command-checks.js';
 import type { CommandService } from './command-channel.js';
 import { projectScripts } from './project-scripts.js';
 import type { Client } from 'pg';
@@ -70,6 +71,7 @@ export async function nativeProjectTools(
   runtime: {
     capture?: Capture;
     services?: ReadonlyMap<string, CommandService>;
+    checks?: Omit<Parameters<typeof commandChecks>[1], 'signal' | 'workspace'>;
     workspace: string;
     signal: AbortSignal;
     scope: DataScope;
@@ -83,9 +85,23 @@ export async function nativeProjectTools(
     signal,
     version: grants.bash,
     executables: grants.shell.commands,
-    services: runtime.services,
+    services: activityServices(grants, runtime),
     scripts: projectScripts(grants.shell.scripts, runtime.capture),
   });
   const data = await context.data.postgres(scope, client, grants.resources);
   return serve({ shell: context.shell.bind(grants.shell, bash), data }, observe);
+}
+
+/** A service cannot replace the Host check runner or grant checks outside the captured activity. */
+function activityServices(grants: Grants, runtime: Parameters<typeof nativeProjectTools>[2]) {
+  const services = new Map(runtime.services);
+  if (!grants.shell.verification.length) return services;
+  const { checks, signal, workspace } = runtime;
+  if (!checks) throw new Error('Missing Host verification context');
+  const authorized = commandChecks(grants, { ...checks, signal, workspace });
+  for (const [prefix, service] of authorized) {
+    if (services.has(prefix)) throw new Error('Conflicting verification service: ' + prefix);
+    services.set(prefix, service);
+  }
+  return services;
 }

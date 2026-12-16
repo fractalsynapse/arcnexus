@@ -80,16 +80,14 @@ type ConfinedCheck = {
   signal: AbortSignal;
 };
 
-/** Require an exit from the executed check rather than Bubblewrap's launcher. */
-export async function runConfinedCheck(
-  input: ConfinedCheck,
-): Promise<{
+type ConfinedResult = Pick<CheckResult, 'durationMs' | 'diagnostic'> & {
   status: number | null;
-  durationMs: number;
-  diagnostic?: string;
   stdout: string;
   stderr: string;
-}> {
+};
+
+/** Require an exit from the executed check rather than Bubblewrap's launcher. */
+export async function runConfinedCheck(input: ConfinedCheck): Promise<ConfinedResult> {
   const { worktree, common, dependencies, executable, args, cwd, log, signal } = input;
   const start = performance.now();
   const mounts = checkMounts(worktree, common, dependencies);

@@ -49,11 +49,13 @@ export function commandChecks(
   const { commands, verification } = grants.shell;
   if (existsSync(join(runtime.workspace, '.git')))
     throw new Error('Checks require an exported snapshot');
+  const unresolved = new Set(verification);
   for (const prefix of commands) {
     const allowed = verification.filter(
       (command) => command === prefix || command.startsWith(prefix + ' '),
     );
     if (!allowed.length) continue;
+    for (const command of allowed) unresolved.delete(command);
     services.set(prefix, async (args) => {
       const argv = [...prefix.split(/\s+/), ...args];
       const command = allowed.find((item) => isDeepStrictEqual(item.split(' '), argv));
@@ -61,6 +63,8 @@ export function commandChecks(
       return observe(runtime, command);
     });
   }
+  if (unresolved.size)
+    throw new Error('Unavailable verification commands: ' + [...unresolved].join(', '));
   return services;
 }
 
