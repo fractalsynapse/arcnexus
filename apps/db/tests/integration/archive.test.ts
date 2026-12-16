@@ -49,6 +49,7 @@ test(
     const storage = join(root, 'journal');
     const evidence = await seed(staged, storage);
     await staged.end();
+    await refuseLeasedArchive(root, source);
     await exerciseRestore(root, source, target, storage, evidence);
   },
 );
@@ -106,6 +107,10 @@ async function seed(database: Client, storage: string) {
 async function checkRestored(target: string, storage: string, { execution, sequence }: Reference) {
   const database = await connect(target);
   try {
+    const exposed = await database.query(`
+ SELECT proname FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(proacl,acldefault('f',proowner))) a
+ WHERE p.pronamespace='arcnexus_analytics'::regnamespace AND a.grantee=0 AND a.privilege_type='EXECUTE'`);
+    assert.deepEqual(exposed.rows, []);
     const { rows } = await database.query(
       'SELECT state, gate FROM arcnexus_coordination.workflow_requests',
     );
@@ -115,5 +120,29 @@ async function checkRestored(target: string, storage: string, { execution, seque
     });
   } finally {
     await database.end();
+  }
+}
+
+async function refuseLeasedArchive(root: string, source: string) {
+  const database = await connect(source);
+  const context = new Context();
+  await context.use(databaseSetupPlugin(database));
+  const { user } = await context.databaseSetup.analyst(remote, ['activities']);
+  await database.end();
+  try {
+    const archives = databaseArchives(verifyPlatformDatabase);
+    await assert.rejects(
+      archives.backup(source, join(root, 'busy'), 'fixture-host-state'),
+      /Quiesce/,
+    );
+  } finally {
+    const cleanup = await connect(source);
+    try {
+      const setup = new Context();
+      await setup.use(databaseSetupPlugin(cleanup));
+      await setup.databaseSetup.retireAnalyst(user);
+    } finally {
+      await cleanup.end();
+    }
   }
 }
