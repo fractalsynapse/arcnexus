@@ -77,7 +77,7 @@ async function verifyRevocation(model: Client) {
 }
 
 const activity = {
-  commands: ['cat', 'npm test'],
+  commands: ['cat', 'git diff', 'npm test'],
   verification: ['npm test'],
   services: ['tests'],
   optionalChecks: [{ command: 'npm test -- hosted', service: 'tests' }],
@@ -132,8 +132,9 @@ async function verify(model: Client, directory: string, events: CommandObservati
     writeFileSync(join(directory, 'plan.md'), value);
     const result = await model.callTool({
       name: 'shell',
-      arguments: { action: 'bash', exec: 'npm test' },
+      arguments: { action: 'bash', exec: 'git diff --stat && npm test' },
     });
+    assert.match(JSON.stringify(result.content), /plan\.md/);
     assert.match(JSON.stringify(result.content), new RegExp(value));
   }
   assert.equal(events.length, 3);

@@ -100,7 +100,7 @@ test(
     const calls: string[][] = [];
     const services = new Map([
       [
-        'git diff',
+        'fixture diff',
         async (args: string[]) => {
           calls.push(args);
           return { stdout: 'changed\n', stderr: 'diagnostic\n', status: 1 };
@@ -111,13 +111,13 @@ test(
       workspace,
       version,
       signal: t.signal,
-      executables: ['git diff'],
+      executables: ['fixture diff'],
       services,
     });
     services.clear();
-    const result = await run('git diff "two words"');
+    const result = await run('fixture diff "two words"');
     assert.deepEqual(result, { status: 1, stdout: 'changed\n', stderr: 'diagnostic\n' });
-    const refused = await run("bash -c 'git status'");
+    const refused = await run("bash -c 'fixture status'");
     assert.notEqual(refused.status, 0);
     assert.match(refused.stderr, /not authorized/);
     assert.deepEqual(calls, [['two words']]);
@@ -218,3 +218,37 @@ test('SH-3 a command client named node cannot provision TypeScript', native, asy
     /node runtime/,
   );
 });
+
+test(
+  'SH-2 Git diff compares exported tracked bytes to the captured revision only',
+  native,
+  async (t) => {
+    const fixture = new CheckCacheFixture(t);
+    const cwd = fixture.source;
+    const git = (...args: string[]) =>
+      execFileSync('/usr/bin/git', args, { cwd, encoding: 'utf8' });
+    git('remote', 'add', 'origin', 'https://example.com/diff.git');
+    const source = openProject(cwd);
+    const workspace = workspaceFor(t);
+    writeFileSync(join(workspace, 'fixture.txt'), 'snapshot');
+    writeFileSync(join(workspace, '.gitignore'), 'node_modules/\n');
+    writeFileSync(join(workspace, 'private.txt'), 'untracked');
+    writeFileSync(join(cwd, 'fixture.txt'), 'unrelated');
+    git('add', 'fixture.txt');
+    const before = git('write-tree');
+    const executables = ['git diff', 'sort'];
+    const runtime = { workspace, source, version: bashVersion(), executables, signal: t.signal };
+    const services = new Map([['git diff', async () => assert.fail()]]);
+    await assert.rejects(confinedBash({ ...runtime, services }), /conflicting/);
+    const run = await confinedBash(runtime);
+    const summary = await run('git diff --stat && git diff --name-only | sort');
+    assert.equal(summary.status, 0, summary.stderr);
+    assert.match(summary.stdout, /1 file changed.*\nfixture\.txt\n$/);
+    const patch = await run('git diff -- fixture.txt');
+    assert.match(patch.stdout, /-original[\s\S]*\+snapshot/);
+    assert.match((await run('git diff --help')).stdout, /--stat/);
+    for (const args of ['HEAD', '--output=bad', '--no-index', '-- ../other', '-- .git/config'])
+      assert.notEqual((await run('git diff ' + args)).status, 0);
+    assert.equal(git('write-tree'), before);
+  },
+);

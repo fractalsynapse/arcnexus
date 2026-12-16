@@ -1,3 +1,4 @@
+import { readGitDiff } from '../../foundation/src/index.js';
 import { validateScriptGrants } from '../../shell/src/index.js';
 import type { ProjectSource } from '../../architecture/src/index.js';
 import { guestWorkspace, namespacePolicy } from './check-sandbox.js';
@@ -103,18 +104,34 @@ function workspaceArguments(workspace: string) {
   ];
 }
 
-/** Git history stays pinned to the capture. No Git executable or repository enters Bash. */
+/** Keep the repository outside Bash and pin each Git read to the authority revision. */
 function commandServices(runtime: BashRuntime) {
   const services = new Map(runtime.services);
-  if (runtime.executables.includes('git log')) {
-    const log = runtime.source?.log;
-    if (!log || services.has('git log'))
-      throw new Error('Unavailable or conflicting captured Git history');
-    services.set('git log', async (args) => ({
-      status: 0,
-      stdout: await log(args, runtime.signal),
-      stderr: '',
-    }));
+  const { source, workspace, signal } = runtime;
+  function bind(command: string, label: string, read?: (args: string[]) => Promise<string>) {
+    if (!runtime.executables.includes(command)) return;
+    if (!read || services.has(command))
+      throw new Error('Unavailable or conflicting captured Git ' + label);
+    services.set(command, async (args) => ({ status: 0, stdout: await read(args), stderr: '' }));
   }
+  const log = source?.log;
+  bind('git log', 'history', log && ((args) => log(args, signal)));
+  bind('git diff', 'diff', source?.files && ((args) => diff(source, workspace, args, signal)));
   return services;
+}
+
+/** The submitted text can select output format and literal tracked paths only. */
+async function diff(source: ProjectSource, workspace: string, args: string[], signal: AbortSignal) {
+  if (args.length === 1 && ['--help', '-h'].includes(args[0]!))
+    return 'git diff [--stat | --name-only | --patch] [-- <tracked file> ...] against the captured revision\n';
+  const format = args[0] === '--' || !args.length ? '--patch' : args.shift();
+  if (format !== '--stat' && format !== '--name-only' && format !== '--patch')
+    throw new Error('Unavailable git diff arguments');
+  const [separator, ...paths] = args;
+  if (
+    (separator !== undefined && separator !== '--') ||
+    paths.some((p) => !source.files?.includes(p))
+  )
+    throw new Error('Unavailable git diff arguments or untracked path');
+  return readGitDiff(source.root, source.revision, workspace, format, paths, signal);
 }

@@ -1,6 +1,7 @@
 import { promisify } from 'node:util';
 import { execFile, execFileSync } from 'node:child_process';
-import { lstatSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { lstatSync, mkdtempSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const localGit = Object.freeze({
@@ -10,10 +11,18 @@ const localGit = Object.freeze({
   GIT_CONFIG_GLOBAL: '/dev/null',
 });
 
+const readOptions = ['--no-pager', '--no-replace-objects', '--literal-pathspecs'];
+
+const diffOptions = [
+  'diff',
+  '--no-ext-diff',
+  '--no-textconv',
+  '--ignore-submodules=all',
+  '--no-color',
+];
+
 const historyOptions = [
-  '--no-pager',
-  '--no-replace-objects',
-  '--literal-pathspecs',
+  ...readOptions,
   'log',
   '--no-patch',
   '--no-decorate',
@@ -38,14 +47,52 @@ export async function readGitLog(
     '--',
     ...paths,
   ];
+  return isolatedGit(cwd, args, signal);
+}
+
+async function isolatedGit(
+  cwd: string,
+  args: string[],
+  signal: AbortSignal,
+  environment?: NodeJS.ProcessEnv,
+) {
   const { stdout } = await promisify(execFile)('/usr/bin/git', args, {
     cwd,
     signal,
-    env: { ...localGit, GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' },
+    env: { ...localGit, ...environment, GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' },
     encoding: 'utf8',
     maxBuffer: Infinity,
   });
   return stdout;
+}
+
+type DiffFormat = '--stat' | '--name-only' | '--patch';
+
+/** Keep the real index and local Git configuration outside the comparison. */
+export async function readGitDiff(
+  root: string,
+  revision: string,
+  workspace: string,
+  format: DiffFormat,
+  paths: readonly string[],
+  signal: AbortSignal,
+) {
+  signal.throwIfAborted();
+  const objects = readGit(root, 'rev-parse', '--path-format=absolute', '--git-path', 'objects');
+  const directory = mkdtempSync(resolve(tmpdir(), 'arc-diff-'));
+  try {
+    const git = (...args: string[]) =>
+      isolatedGit(workspace, [...readOptions, ...args], signal, {
+        GIT_DIR: directory,
+        GIT_WORK_TREE: workspace,
+        GIT_ALTERNATE_OBJECT_DIRECTORIES: JSON.stringify(objects.replace(/\n$/, '')),
+      });
+    await git('init', '--quiet', '--template=');
+    await git('read-tree', '--end-of-options', revision);
+    return await git(...diffOptions, format, '--', ...paths);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 }
 
 /** Run a local Git read without optional writes, user configuration or credential output. */
