@@ -17,6 +17,7 @@ interface ProcessOptions {
   output?(event: ProcessObservation): void;
   captureOutput?: boolean;
   captureStatusPipe?: boolean;
+  descriptorInputs?: readonly string[];
 }
 
 type ProcessResult = { status: number | null; stdout: string; stderr: string; statusPipe?: string };
@@ -30,14 +31,26 @@ export async function execute(
   options.signal.throwIfAborted();
   for (const file of new Set([options.log, options.stderrLog]))
     if (file) appendFileSync(file, '', { mode: 0o600 });
+  const inputs = options.descriptorInputs ?? [];
+  if (inputs.length && options.captureStatusPipe)
+    throw new Error('Conflicting process descriptors');
   const child = spawn(command, args, {
     cwd: options.cwd,
     detached: true,
     env: options.env,
-    stdio: options.captureStatusPipe ? ['pipe', 'pipe', 'pipe', 'pipe'] : 'pipe',
+    stdio: options.captureStatusPipe
+      ? ['pipe', 'pipe', 'pipe', 'pipe']
+      : ['pipe', 'pipe', 'pipe', ...inputs.map(() => 'pipe' as const)],
   });
   child.stdin.on('error', () => {});
   child.stdin.end(options.input);
+  inputs.forEach((input, index) => {
+    const pipe = child.stdio[3 + index];
+    if (pipe && 'end' in pipe) {
+      pipe.on('error', () => {});
+      pipe.end(input);
+    }
+  });
   return observe(child, options);
 }
 

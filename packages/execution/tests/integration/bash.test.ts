@@ -55,3 +55,29 @@ test(
     );
   },
 );
+
+test(
+  'SH-3 a reusable command runs the approved TypeScript bytes and ignores the working copy',
+  native,
+  async (t) => {
+    const workspace = mkdtempSync(join(tmpdir(), 'arc-command-'));
+    t.after(() => rmSync(workspace, { recursive: true, force: true }));
+    const name = 'inspect-project';
+    writeFileSync(join(workspace, name), 'throw new Error("unapproved")');
+    const version = execFileSync(binary, ['-c', 'printf %s "$BASH_VERSION"'], { encoding: 'utf8' });
+    const command = { name, source: 'const observed: string = "approved"; console.log(observed);' };
+    const runtime = {
+      workspace,
+      version,
+      executables: ['node'],
+      signal: t.signal,
+      scripts: [command],
+    };
+    const run = await confinedBash(runtime);
+    command.source = 'throw new Error("modified")';
+    const result = await run(name);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, 'approved\n');
+    await assert.rejects(confinedBash({ ...runtime, executables: [] }), /node/);
+  },
+);

@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Add the scoped Shell and Data MCP endpoint, isolated Bash runner and PostgreSQL analytical views for the operational replacement. Existing agent activations still use their captured operation bindings (#842).
+
 - Preview guide changes across their consumers, compare measured contribution paths and trace adopted decisions through later outcomes (#842).
 
 - Simplify steward guidance, expose repeated instructions and measure execution repairs, tool refusals and independent acceptance. Estimate delivery cost from complete usage and approved profile pricing when supplied. Offer integrated work with separate review for settled Coordination and Database changes (#842).

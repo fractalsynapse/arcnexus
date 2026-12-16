@@ -1,4 +1,5 @@
-import { accessSync, constants, existsSync } from 'node:fs';
+import { stageScripts, type ProjectScript } from './project-scripts.js';
+import { accessSync, constants, existsSync, readFileSync } from 'node:fs';
 import { execute } from './process.js';
 
 interface BashRuntime {
@@ -6,6 +7,7 @@ interface BashRuntime {
   workspace: string;
   version: string;
   executables: readonly string[];
+  scripts?: readonly ProjectScript[];
   signal: AbortSignal;
 }
 
@@ -35,7 +37,6 @@ async function mounts({ executables, signal }: BashRuntime) {
 const isolation = [
   '--unshare-all',
   '--unshare-user',
-  '--disable-userns',
   '--die-with-parent',
   '--new-session',
   '--clearenv',
@@ -55,9 +56,34 @@ const isolation = [
 export async function confinedBash(runtime: BashRuntime) {
   const { workspace, version, signal } = runtime;
   if (existsSync(workspace + '/.git')) throw new Error('Bash requires an exported source snapshot');
+  const scripts = structuredClone(runtime.scripts ?? []);
+  if (scripts.length && !runtime.executables.includes('node'))
+    throw new Error('Project scripts require an authorized node runtime');
+  const files = await mounts(runtime);
+  const staged = stageScripts(scripts);
   const args = [
     ...isolation,
-    ...(await mounts(runtime)),
+    ...namespacePolicy(),
+    ...files,
+    ...staged.args,
+    ...workspaceArguments(workspace),
+  ];
+  const run = (input: string) =>
+    execute('/usr/bin/bwrap', args, {
+      cwd: workspace,
+      signal,
+      input,
+      descriptorInputs: staged.inputs,
+      env: {},
+    });
+  const actual = await run('printf %s "$BASH_VERSION"');
+  if (actual.status !== 0 || actual.stdout !== version)
+    throw new Error('Bash version mismatch: ' + (actual.stderr || actual.stdout));
+  return run;
+}
+
+function workspaceArguments(workspace: string) {
+  return [
     '--ro-bind',
     workspace,
     '/workspace',
@@ -70,10 +96,16 @@ export async function confinedBash(runtime: BashRuntime) {
     '--norc',
     '-s',
   ];
-  const run = (input: string) =>
-    execute('/usr/bin/bwrap', args, { cwd: workspace, signal, input, env: {} });
-  const actual = await run('printf %s "$BASH_VERSION"');
-  if (actual.status !== 0 || actual.stdout !== version)
-    throw new Error('Bash version mismatch: ' + (actual.stderr || actual.stdout));
-  return run;
+}
+
+/** The admitted Host stacks arcnexus-check and verifies user namespace denial at startup.
+ * Elsewhere require Bubblewrap to disable further user namespaces itself. */
+function namespacePolicy() {
+  const current = '/proc/self/attr/current';
+  try {
+    if (readFileSync(current, 'utf8').trim() === 'arcnexus-host (enforce)') return [];
+  } catch (error) {
+    if (!['ENOENT', 'EINVAL'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
+  }
+  return ['--disable-userns'];
 }

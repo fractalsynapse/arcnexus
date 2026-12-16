@@ -1,9 +1,10 @@
+import { projectScripts } from './project-scripts.js';
 import type { Client } from 'pg';
 import { confinedBash } from './bash.js';
 import type { Context } from 'cordis';
 import type { DataScope, Relation } from '../../data/src/index.js';
 import { parserSchema, type ParserAdapter } from '../../foundation/src/index.js';
-import type { resolveCapabilities } from '../../architecture/src/index.js';
+import type { Capture, resolveCapabilities } from '../../architecture/src/index.js';
 import { LocalMcp, type McpObservation } from './mcp.js';
 
 type Observe = (name: string, error?: string, event?: McpObservation) => void;
@@ -65,16 +66,22 @@ function serve(
 export async function nativeProjectTools(
   context: Context,
   grants: Grants,
-  runtime: { workspace: string; signal: AbortSignal; scope: DataScope; client: Client },
+  runtime: {
+    capture?: Capture;
+    workspace: string;
+    signal: AbortSignal;
+    scope: DataScope;
+    client: Client;
+  },
   observe: Observe,
 ) {
   const { workspace, signal, scope, client } = runtime;
-  if (grants.shell.scripts.length) throw new Error('Project scripts require provisioning');
   const bash = await confinedBash({
     workspace,
     signal,
     version: grants.bash,
     executables: grants.shell.commands,
+    scripts: projectScripts(grants.shell.scripts, runtime.capture),
   });
   const data = await context.data.postgres(scope, client, grants.resources);
   return serve({ shell: context.shell.bind(grants.shell, bash), data }, observe);
