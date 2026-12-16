@@ -39,13 +39,13 @@ export interface McpObservation {
 }
 
 /** Expose only the tool bindings captured for one native activation. */
-export class LocalMcp {
+export class LocalMcp<T extends { name: string; handler: string; inputSchema: object } = Binding> {
   private readonly validator = new AjvJsonSchemaValidator();
   private relay = false;
   private path = `/${randomUUID()}`;
   private readonly listener = createServer((request, response) => {
     // The next turn can bind a new listener at the same relay path.
-    if (this.relay) response.shouldKeepAlive = false;
+    response.shouldKeepAlive = false;
     void this.serve(request, response);
   });
   private readonly bindings;
@@ -53,8 +53,8 @@ export class LocalMcp {
 
   /** Compile the captured argument constraints before accepting any request. */
   constructor(
-    tools: readonly Binding[],
-    private readonly invoke: (tool: Binding, args: Arguments) => Promise<unknown>,
+    tools: readonly T[],
+    private readonly invoke: (tool: T, args: Arguments) => Promise<unknown>,
     private readonly observe: (name: string, error?: string, event?: McpObservation) => void,
   ) {
     this.bindings = new Map(
@@ -193,7 +193,7 @@ export class LocalMcp {
 }
 
 /** Present read bytes literally while retaining their exact machine-readable fields. */
-function toolResponse(tool: Binding, result: unknown) {
+function toolResponse(tool: { handler: string }, result: unknown) {
   if (tool.handler !== 'read')
     return { content: [{ type: 'text' as const, text: JSON.stringify(result) }] };
   const read = result as ReturnType<typeof readToolFile>;

@@ -129,4 +129,4 @@ export function replaceOnce(
   }
   return parts.join('') + input.slice(cursor);
 }
-export { parserEndpoint, type ParserAdapter } from './parser.js';
+export { parserEndpoint, parserSchema, type ParserAdapter } from './parser.js';

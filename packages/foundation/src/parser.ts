@@ -1,12 +1,21 @@
 import { z } from 'zod';
 
-const request = z.union([
-  z.strictObject({ action: z.literal('index') }),
-  z.strictObject({
-    action: z.string().refine((name) => name !== 'index'),
-    exec: z.string().regex(/\S/),
-  }),
-]);
+const request = z
+  .strictObject({ action: z.string(), exec: z.string().regex(/\S/).optional() })
+  .refine(
+    (input) =>
+      input.action === 'index' ? !Object.hasOwn(input, 'exec') : typeof input.exec === 'string',
+    'Only parser actions require exec',
+  );
+const { properties, required, additionalProperties } = z.toJSONSchema(request, {
+  target: 'draft-7',
+});
+export const parserSchema: Record<string, unknown> = {
+  type: 'object' as const,
+  properties,
+  required,
+  additionalProperties,
+};
 
 export type ParserAdapter = (source: string) => Promise<unknown>;
 
@@ -16,7 +25,7 @@ export function parserEndpoint(index: object, adapters: ReadonlyMap<string, Pars
   const discovery = structuredClone({ ...index, parsers: [...parsers.keys()] });
   return async (input: unknown) => {
     const call = request.parse(input);
-    if (!('exec' in call)) return structuredClone(discovery);
+    if (call.exec === undefined) return structuredClone(discovery);
     const parse = parsers.get(call.action);
     if (!parse) throw new Error('Parser unavailable: ' + call.action);
     if (call.exec.includes('\0')) throw new Error('Invalid null character');
