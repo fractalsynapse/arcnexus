@@ -189,3 +189,23 @@ test(
     }
   },
 );
+
+test(
+  'DATA-2 concurrent SQL calls on one reader isolate failure and rollback',
+  { skip: !isolatedPostgresUrl },
+  async (t) => {
+    const { context, client } = await reader(t);
+    await context.use(dataPlugin(() => true));
+    const endpoint = await context.data.postgres({ project: 'a', principal: 'worker' }, client);
+    const sql = (exec: string) => endpoint({ action: 'sql', exec });
+    const valid = 'SELECT count(*) AS total FROM activities';
+    const [invalid, concurrent] = await Promise.allSettled([
+      sql('SELECT missing_column FROM activities'),
+      sql(valid),
+    ]);
+    assert.equal(invalid.status, 'rejected');
+    assert.match(String(invalid.reason), /missing_column/);
+    assert.deepEqual(concurrent, { status: 'fulfilled', value: [{ total: '0' }] });
+    assert.deepEqual(await sql(valid), concurrent.value);
+  },
+);

@@ -1,4 +1,4 @@
-import { grantAnalystHost } from '../../../packages/database/src/index.js';
+import { withDatabaseSession, grantAnalystHost } from '../../../packages/database/src/index.js';
 import { Client } from 'pg';
 import { readSecret } from '../../../packages/platform/src/index.js';
 
@@ -69,23 +69,12 @@ export async function configureRuntimeRoles(database: Client) {
     (role) => process.env[roles[role].secret],
   );
   if (!configured.length) return;
-  await roleChange(database, async () => {
-    for (const role of configured)
-      await setPassword(database, role, readSecret(process.env[roles[role].secret]!));
-  });
-}
-
-// A transaction lock cannot separate overlapping transactions on the same setup connection.
-const pending = new WeakMap<Client, Promise<void>>();
-
-function roleChange(database: Client, change: () => Promise<void>) {
-  const previous = pending.get(database) ?? Promise.resolve();
-  const result = previous.then(() => roleTransaction(database, change));
-  pending.set(
-    database,
-    result.catch(() => {}),
+  await withDatabaseSession(database, () =>
+    roleTransaction(database, async () => {
+      for (const role of configured)
+        await setPassword(database, role, readSecret(process.env[roles[role].secret]!));
+    }),
   );
-  return result;
 }
 
 async function roleTransaction(database: Client, change: () => Promise<void>) {
@@ -107,9 +96,11 @@ export async function provisionAnalyst(
   relations: readonly string[],
   execution?: string,
 ) {
-  const result = await database.query<AnalystLogin>(
-    'SELECT * FROM arcnexus_analytics.allocate_reader($1,$2,$3,NULL)',
-    [project, execution, [...new Set(relations)]],
+  const result = await withDatabaseSession(database, () =>
+    database.query<AnalystLogin>(
+      'SELECT * FROM arcnexus_analytics.allocate_reader($1,$2,$3,NULL)',
+      [project, execution, [...new Set(relations)]],
+    ),
   );
   return result.rows[0]!;
 }
@@ -120,7 +111,9 @@ export interface AnalystLogin {
 }
 
 export async function retireAnalyst(database: Client, user: string) {
-  await database.query('SELECT arcnexus_analytics.retire_reader($1,NULL)', [user]);
+  await withDatabaseSession(database, () =>
+    database.query('SELECT arcnexus_analytics.retire_reader($1,NULL)', [user]),
+  );
 }
 
 /** Never propagate the credentials of the connection that requested the lease. */

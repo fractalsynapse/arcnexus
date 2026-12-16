@@ -1,3 +1,4 @@
+import { withDatabaseSession } from '../../database/src/index.js';
 import type { Client } from 'pg';
 import { discoverRelations, readAnalytics } from './postgres.js';
 import { analyticsEndpoint, type Relation } from './analytics.js';
@@ -46,7 +47,7 @@ export class Data {
   /** Bind a dedicated restricted database connection to the authenticated activation. */
   async postgres(scope: DataScope, client: Client, requested?: readonly string[]) {
     const identity = { ...scope };
-    const catalog = await discoverRelations(client, identity);
+    const catalog = await withDatabaseSession(client, () => discoverRelations(client, identity));
     if (
       requested &&
       (catalog.some((r) => !requested.includes(r.name)) ||
@@ -56,7 +57,9 @@ export class Data {
     for (const relation of catalog)
       if (!(await this.authorize({ scope: identity, resource: relation.name, operation: 'sql' })))
         throw new Error('Analytical login exceeds principal authority');
-    return analyticsEndpoint(catalog, (sql) => readAnalytics(client, identity, sql));
+    return analyticsEndpoint(catalog, (sql) =>
+      withDatabaseSession(client, () => readAnalytics(client, identity, sql)),
+    );
   }
 
   /** Filter the captured analytical catalog with the same principal policy as other Data reads. */

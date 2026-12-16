@@ -1,8 +1,9 @@
 import { Client } from 'pg';
-import type { Context } from 'cordis';
+import { Context } from 'cordis';
 import type { TestContext } from 'node:test';
 import { randomUUID } from 'node:crypto';
 import { WorkflowRequests } from '../../../../packages/coordination/src/index.js';
+import { databaseSetupPlugin } from '../../src/index.js';
 import { analyticalDatabase } from './analyst.js';
 import { nativeActivity } from '../../../../packages/architecture/tests/fixtures/activity.js';
 export async function setup(
@@ -14,7 +15,9 @@ export async function setup(
   shared?: Context,
 ) {
   const context = shared ?? (await analyticalDatabase(t));
-  const { database } = context.isolatedPostgres;
+  const database = shared
+    ? await shared.isolatedPostgres.connectPeer()
+    : context.isolatedPostgres.database;
   const selection = nativeActivity(t, options, 'https://example.com/' + randomUUID() + '.git');
   const { remote, revision } = selection.authority.source;
   const caller = { remote, principal: 'operator' };
@@ -28,12 +31,13 @@ export async function setup(
   );
   const requests = new WorkflowRequests(database);
   await requests.submit(caller, owner.request, { command: 'task_run', goal: 'test' }, revision);
-  const credentials = await restrictedHost(context);
+  const credentials = await restrictedHost(database, context.isolatedPostgres.url);
   return { ...credentials, owner, selection, caller, requests, database };
 }
 
-async function restrictedHost(context: Context) {
-  const { database, url } = context.isolatedPostgres;
+async function restrictedHost(database: Client, url: string) {
+  const context = new Context();
+  await context.use(databaseSetupPlugin(database));
   const role = 'test_' + randomUUID().replaceAll('-', '');
   const password = randomUUID();
   await database.query('CREATE ROLE ' + role + " LOGIN PASSWORD '" + password + "'");

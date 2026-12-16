@@ -1,3 +1,4 @@
+import { withDatabaseSession } from '../../../packages/database/src/index.js';
 import type { Context } from 'cordis';
 import { isDeepStrictEqual } from 'node:util';
 import type { Client } from 'pg';
@@ -30,7 +31,7 @@ async function bind(database: Client, assignment: Assignment, selection: Selecti
     throw new Error('Analytical authority differs from assignment');
   const { resources } = authority.inspect(component, activity).grants;
   const claim = [request, worker, remote, revision];
-  const current = () => readClaim(database, claim);
+  const current = () => withDatabaseSession(database, () => readClaim(database, claim));
   const { principal, execution: task, version } = await current();
   async function validate() {
     if ((await current()).version !== version) throw new Error('Stale analytical claim');
@@ -71,15 +72,16 @@ async function readClaim(database: Client, claim: string[]) {
 }
 
 async function lease(database: Client, parameters: unknown[]) {
-  const result = await database.query<AnalystLogin>(
-    'SELECT * FROM arcnexus_analytics.open_reader($1,$2,$3,$4,$5,$6,$7)',
-    parameters,
+  const result = await withDatabaseSession(database, () =>
+    database.query<AnalystLogin>(
+      'SELECT * FROM arcnexus_analytics.open_reader($1,$2,$3,$4,$5,$6,$7)',
+      parameters,
+    ),
   );
   const login = result.rows[0]!;
   return connectAnalyst(database, login, async () => {
-    await database.query('SELECT arcnexus_analytics.close_reader($1,$2)', [
-      parameters[0],
-      login.user,
-    ]);
+    await withDatabaseSession(database, () =>
+      database.query('SELECT arcnexus_analytics.close_reader($1,$2)', [parameters[0], login.user]),
+    );
   });
 }
