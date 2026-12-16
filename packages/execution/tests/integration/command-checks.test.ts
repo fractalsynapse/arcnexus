@@ -19,7 +19,7 @@ function checkGrants() {
   const bash = execFileSync('/usr/bin/bash', ['-c', 'printf %s "$BASH_VERSION"'], {
     encoding: 'utf8',
   });
-  const commands = ['npm test', 'node'];
+  const commands = ['npm test'];
   return resolveCapabilities(
     { environments: { host: { commands, bash, scripts: [] } }, groups: {}, resources: [] },
     {

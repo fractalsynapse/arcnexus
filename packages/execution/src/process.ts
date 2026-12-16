@@ -1,6 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
-import type { Readable } from 'node:stream';
+import { Duplex, type Readable } from 'node:stream';
 
 export interface ProcessObservation {
   channel: 'stdout' | 'stderr';
@@ -18,6 +18,7 @@ interface ProcessOptions {
   captureOutput?: boolean;
   captureStatusPipe?: boolean;
   descriptorInputs?: readonly string[];
+  channel?: (wire: Duplex, turn: Duplex) => Promise<void>;
 }
 
 type ProcessResult = { status: number | null; stdout: string; stderr: string; statusPipe?: string };
@@ -32,26 +33,53 @@ export async function execute(
   for (const file of new Set([options.log, options.stderrLog]))
     if (file) appendFileSync(file, '', { mode: 0o600 });
   const inputs = options.descriptorInputs ?? [];
-  if (inputs.length && options.captureStatusPipe)
+  if ((inputs.length || options.channel) && options.captureStatusPipe)
     throw new Error('Conflicting process descriptors');
+  const extra = options.channel ? (['pipe', 'pipe'] as const) : ([] as const);
   const child = spawn(command, args, {
     cwd: options.cwd,
     detached: true,
     env: options.env,
     stdio: options.captureStatusPipe
       ? ['pipe', 'pipe', 'pipe', 'pipe']
-      : ['pipe', 'pipe', 'pipe', ...inputs.map(() => 'pipe' as const)],
+      : ['pipe', 'pipe', 'pipe', ...inputs.map(() => 'pipe' as const), ...extra],
   });
-  child.stdin.on('error', () => {});
-  child.stdin.end(options.input);
-  inputs.forEach((input, index) => {
-    const pipe = child.stdio[3 + index];
-    if (pipe && 'end' in pipe) {
-      pipe.on('error', () => {});
-      pipe.end(input);
-    }
+  sendInput(child.stdin, options.input);
+  inputs.forEach((input, index) => sendInput(child.stdio[3 + index], input));
+  const result = observe(child, options);
+  if (!options.channel) return result;
+  return withChannel(child, 3 + inputs.length, options.channel, result);
+}
+
+function sendInput(
+  pipe: ChildProcessWithoutNullStreams['stdio'][number] | undefined,
+  input?: string,
+) {
+  if (pipe && 'end' in pipe) {
+    pipe.on('error', () => {});
+    pipe.end(input);
+  }
+}
+
+/** Await any accepted Host effect even when the invoking pipeline closes early. */
+async function withChannel(
+  child: ChildProcessWithoutNullStreams,
+  fd: number,
+  channel: NonNullable<ProcessOptions['channel']>,
+  result: Promise<ProcessResult>,
+) {
+  const wire = child.stdio[fd],
+    turn = child.stdio[fd + 1];
+  if (!(wire instanceof Duplex && turn instanceof Duplex))
+    throw new Error('Missing command descriptors');
+  const serving = channel(wire, turn).catch((error: unknown) => {
+    if (child.pid) kill(child.pid);
+    return { error };
   });
-  return observe(child, options);
+  const exit = await result.finally(() => serving);
+  const failure = await serving;
+  if (failure) throw failure.error;
+  return exit;
 }
 
 /** Preserve stream provenance and propagate a failed observer through managed cancellation. */

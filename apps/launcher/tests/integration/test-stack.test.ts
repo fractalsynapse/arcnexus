@@ -139,7 +139,7 @@ async function stackShell(scenario: ComposeScenario, signal: AbortSignal) {
   const services = execution.stackCommands(task, signal, 'cache');
   const workspace = join(storage, 'public');
   mkdirSync(workspace);
-  const grants = stackGrants(['node', ...services.keys(), 'redis-cli PING']);
+  const grants = stackGrants([...services.keys(), 'redis-cli PING']);
   const events: execution.CommandObservation[] = [];
   const runtime = {
     workspace,

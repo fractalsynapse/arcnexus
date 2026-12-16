@@ -1,14 +1,24 @@
-import { connect } from 'node:net';
-import { basename } from 'node:path';
-import { text } from 'node:stream/consumers';
-
-// This file runs only in the disposable namespace. The Host treats every byte as untrusted.
-const name = basename(process.argv[1]!, '.ts');
-const args = process.argv.slice(2);
-if (args.at(-1) === '--stdin') args[args.length - 1] = await text(process.stdin);
-const client = connect('/run/arc/commands');
-client.end(JSON.stringify([name, ...args]));
-const response = JSON.parse(await text(client));
-process.stdout.write(response.stdout);
-process.stderr.write(response.stderr);
-process.exitCode = response.status;
+/** Compose a Bash client for a private request stream and a separate pipeline turn signal.
+ * Read stdin before acquiring the turn. Release it before writing pipeline output.
+ * The Host independently validates every argument, including calls from temporary scripts.
+ */
+export function commandClient(name: string, wire: number) {
+  return [
+    '#!/usr/bin/bash --noprofile',
+    'export LC_ALL=C',
+    'if (( $# )) && [[ ${!#} == --stdin ]]; then',
+    "  if IFS= read -r -d '' input; then printf 'Unexpected NUL in stdin\\n' >&2; exit 1; fi",
+    '  set -- "${@:1:$#-1}" "$input"',
+    'fi',
+    `IFS= read -r -N 1 -u ${wire + 1} turn || exit 1`,
+    `printf '+%s\\0' '${name}' "$@" >&${wire} || exit 1`,
+    `printf '\\0' >&${wire} || exit 1`,
+    'for field in status output diagnostic; do',
+    `  IFS= read -r -d '' -u ${wire} "$field" || exit 1`,
+    'done',
+    `printf '\\0\\0' >&${wire} || exit 1`,
+    'printf \'%b\' "$diagnostic" >&2',
+    'printf \'%b\' "$output"',
+    'exit "$status"',
+  ].join('\n');
+}

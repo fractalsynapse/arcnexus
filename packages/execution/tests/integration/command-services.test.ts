@@ -38,7 +38,7 @@ async function fixture(t: TestContext) {
     workspace,
     version,
     signal: t.signal,
-    executables: ['node', 'arc-edit', 'arc-question', 'arc-research request'],
+    executables: ['arc-edit', 'arc-question', 'arc-research request'],
     services: activation.commands(),
   });
   return { run, activate, activation, root };

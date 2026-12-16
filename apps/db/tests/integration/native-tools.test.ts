@@ -56,7 +56,7 @@ function projectGrant() {
   const bash = execFileSync('/usr/bin/bash', ['-c', 'printf %s "$BASH_VERSION"'], {
     encoding: 'utf8',
   });
-  const commands = ['rg', 'node', 'npm test'];
+  const commands = ['rg', 'npm test'];
   return resolveCapabilities(
     {
       environments: { linux: { bash, commands, scripts: [] } },

@@ -1,8 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { createServer, type Socket } from 'node:net';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { once } from 'node:events';
+import type { Duplex } from 'node:stream';
 import { commandPrefix } from '../../shell/src/index.js';
 
 interface CommandResult {
@@ -31,27 +27,23 @@ export function bindCommands(
     clients.add(words[0]!);
     return [{ words, service }];
   });
-  if (clients.size && !binaries.includes('node'))
-    throw new Error('Command clients require authorized node');
   if ([...clients].some((name) => name === 'bash' || binaries.includes(name)))
     throw new Error('Conflicting executable and command client');
-  const scripts = Array.from(clients, (name) => ({
-    name,
-    source: readFileSync(new URL('./command-client.js', import.meta.url), 'utf8'),
-  }));
-  return { binaries, scripts, routes: routes.sort((a, b) => b.words.length - a.words.length) };
+  return {
+    binaries,
+    clients: [...clients],
+    routes: routes.sort((a, b) => b.words.length - a.words.length),
+  };
 }
 
 /** Validate actual argv from the namespace, independently of the submitted Bash syntax. */
 async function dispatch(routes: Routes, raw: string, signal: AbortSignal) {
   try {
     signal.throwIfAborted();
-    const argv: unknown = JSON.parse(raw);
-    if (
-      !Array.isArray(argv) ||
-      !argv.every((word) => typeof word === 'string' && !word.includes('\0'))
-    )
+    const fields = raw.split('\0');
+    if (!fields.every((field) => field.startsWith('+')))
       throw new Error('Invalid command arguments');
+    const argv = fields.map((field) => field.slice(1));
     const route = routes.find(({ words }) => words.every((word, i) => argv[i] === word));
     if (!route) throw new Error('Command not authorized');
     return await route.service(argv.slice(route.words.length));
@@ -64,53 +56,43 @@ async function dispatch(routes: Routes, raw: string, signal: AbortSignal) {
   }
 }
 
-/** Serialize acknowledged effects, including commands launched together in a pipeline. */
-function listen(routes: Routes, signal: AbortSignal) {
-  const sockets = new Set<Socket>();
-  let pending = Promise.resolve();
-  let closing = false;
-  const server = createServer({ allowHalfOpen: true }, (socket) => {
-    if (closing) return socket.destroy();
-    sockets.add(socket);
-    let raw = '';
-    socket.on('error', () => socket.destroy());
-    socket.on('close', () => sockets.delete(socket));
-    socket.setEncoding('utf8').on('data', (bytes) => (raw += bytes));
-    socket.once('end', () => {
-      if (closing) return;
-      pending = pending.then(async () => {
-        const result = await dispatch(routes, raw, signal);
-        socket.end(JSON.stringify(result));
-      });
-    });
-  });
-  async function close() {
-    closing = true;
-    server.close();
-    for (const socket of sockets) socket.destroy();
-    await pending;
-  }
-  return { server, close };
+// Bash variables cannot contain NUL. Escape only the two special cases consumed by printf %b.
+function encode(text: string) {
+  return text.replaceAll('\\', '\\\\').replaceAll('\0', '\\0000');
 }
 
-/** Bind a fresh private socket only for the lifetime of this confined process. */
-export async function withCommands<T>(
-  routes: Routes,
-  signal: AbortSignal,
-  run: (mount: string[]) => Promise<T>,
-) {
-  if (!routes.length) return run([]);
-  const directory = mkdtempSync(join(tmpdir(), 'arc-service-'));
-  const path = join(directory, 'commands');
-  const { server, close } = listen(routes, signal);
-  try {
-    await once(server.listen(path), 'listening');
-    return await run(['--ro-bind', path, '/run/arc/commands']);
-  } finally {
-    try {
-      await close();
-    } finally {
-      rmSync(directory, { recursive: true, force: true });
+async function* frames(wire: Duplex) {
+  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+  let pending = '';
+  for await (const chunk of wire) {
+    pending += decoder.decode(chunk as Buffer, { stream: true });
+    let end: number;
+    while ((end = pending.indexOf('\0\0')) !== -1) {
+      yield pending.slice(0, end);
+      pending = pending.slice(end + 2);
     }
   }
+  if (decoder.decode() || pending) throw new Error('Incomplete command request');
+}
+
+/** Every stream belongs to one invocation. Only an acknowledged reply releases another reader. */
+export function commandChannel(routes: Routes, signal: AbortSignal) {
+  if (!routes.length) return;
+  return async (wire: Duplex, turn: Duplex) => {
+    // A process that never invokes a service closes with its initial turn unread.
+    turn.on('error', () => {});
+    turn.write('.');
+    let awaitingAck = false;
+    for await (const frame of frames(wire)) {
+      if (awaitingAck !== !frame) throw new Error('Invalid command sequence');
+      awaitingAck = !awaitingAck;
+      if (!frame) {
+        turn.write('.');
+        continue;
+      }
+      const { status, stdout, stderr } = await dispatch(routes, frame, signal);
+      if (!wire.destroyed) wire.write([status, encode(stdout), encode(stderr), ''].join('\0'));
+    }
+    if (awaitingAck) throw new Error('Missing command acknowledgement');
+  };
 }

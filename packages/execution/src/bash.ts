@@ -1,6 +1,6 @@
 import type { ProjectSource } from '../../architecture/src/index.js';
 import { namespacePolicy } from './check-sandbox.js';
-import { bindCommands, withCommands, type CommandService } from './command-channel.js';
+import { bindCommands, commandChannel, type CommandService } from './command-channel.js';
 import { stageScripts, type ProjectScript } from './project-scripts.js';
 import { accessSync, constants, existsSync } from 'node:fs';
 import { execute } from './process.js';
@@ -66,18 +66,17 @@ export async function confinedBash(runtime: BashRuntime) {
     throw new Error('Project scripts require an authorized node runtime');
   const bound = bindCommands(runtime.executables, commandServices(runtime));
   const files = await mounts({ ...runtime, executables: bound.binaries });
-  const staged = stageScripts([...scripts, ...bound.scripts]);
+  const staged = stageScripts(scripts, bound.clients);
   const args = [...isolation, ...namespacePolicy(), ...files, ...staged.args];
   const run = (input: string) =>
-    withCommands(bound.routes, signal, (mount) =>
-      execute('/usr/bin/bwrap', [...args, ...mount, ...workspaceArguments(workspace)], {
-        cwd: workspace,
-        signal,
-        input,
-        descriptorInputs: staged.inputs,
-        env: {},
-      }),
-    );
+    execute('/usr/bin/bwrap', [...args, ...workspaceArguments(workspace)], {
+      channel: commandChannel(bound.routes, signal),
+      cwd: workspace,
+      signal,
+      input,
+      descriptorInputs: staged.inputs,
+      env: {},
+    });
   const actual = await run('printf %s "$BASH_VERSION"');
   if (actual.status !== 0 || actual.stdout !== version)
     throw new Error('Bash version mismatch: ' + (actual.stderr || actual.stdout));

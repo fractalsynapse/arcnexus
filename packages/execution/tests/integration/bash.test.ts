@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { CheckCacheFixture } from '../fixtures/check-cache.js';
 import { openProject } from '../../../architecture/src/index.js';
 import { Shell } from '../../../shell/src/index.js';
@@ -21,6 +21,12 @@ function bashVersion() {
   return execFileSync(binary, ['-c', 'printf %s "$BASH_VERSION"'], { encoding: 'utf8' });
 }
 
+function workspaceFor(t: TestContext) {
+  const workspace = mkdtempSync(join(tmpdir(), 'arc-bash-'));
+  t.after(() => rmSync(workspace, { recursive: true, force: true }));
+  return workspace;
+}
+
 const grants = {
   commands: ['printf', 'rg', 'bash'],
   scripts: [],
@@ -32,8 +38,7 @@ test(
   'SH-2 native Bash isolates temporary scripts, dependencies and persistent source',
   native,
   async (t) => {
-    const workspace = mkdtempSync(join(tmpdir(), 'arc-bash-'));
-    t.after(() => rmSync(workspace, { recursive: true, force: true }));
+    const workspace = workspaceFor(t);
     const file = join(workspace, 'source');
     writeFileSync(file, 'original');
     const version = bashVersion();
@@ -65,8 +70,7 @@ test(
   'SH-3 a reusable command runs the approved TypeScript bytes and ignores the working copy',
   native,
   async (t) => {
-    const workspace = mkdtempSync(join(tmpdir(), 'arc-command-'));
-    t.after(() => rmSync(workspace, { recursive: true, force: true }));
+    const workspace = workspaceFor(t);
     const name = 'inspect-project';
     writeFileSync(join(workspace, name), 'throw new Error("unapproved")');
     const version = bashVersion();
@@ -91,8 +95,7 @@ test(
   'SH-2 trusted commands authorize the final argv even inside temporary programs',
   native,
   async (t) => {
-    const workspace = mkdtempSync(join(tmpdir(), 'arc-channel-'));
-    t.after(() => rmSync(workspace, { recursive: true, force: true }));
+    const workspace = workspaceFor(t);
     const version = bashVersion();
     const calls: string[][] = [];
     const services = new Map([
@@ -108,7 +111,7 @@ test(
       workspace,
       version,
       signal: t.signal,
-      executables: ['node', 'git diff'],
+      executables: ['git diff'],
       services,
     });
     services.clear();
@@ -134,7 +137,7 @@ test(
     const runtime = {
       version: bashVersion(),
       workspace,
-      executables: ['node', 'git log'],
+      executables: ['git log'],
       signal: t.signal,
     };
     await assert.rejects(confinedBash(runtime), /captured Git history/);
@@ -149,3 +152,54 @@ test(
     }
   },
 );
+
+async function probe(t: TestContext) {
+  const workspace = workspaceFor(t);
+  const calls: string[][] = [];
+  const result = '雪\n\0\\c\\n';
+  const services = new Map([
+    [
+      'arc-probe',
+      async (args: string[]) => {
+        calls.push(args);
+        return {
+          stdout: args[0] === 'second' ? result : args[0] + '\n',
+          stderr: result,
+          status: 0,
+        };
+      },
+    ],
+  ]);
+  const run = await confinedBash({
+    workspace,
+    signal: t.signal,
+    version: bashVersion(),
+    executables: [...services.keys()],
+    services,
+  });
+  return { calls, result, run };
+}
+
+test(
+  'SH-2 service pipelines preserve empty arguments, Unicode, NUL output and grant no node',
+  native,
+  async (t) => {
+    const { calls, result, run } = await probe(t);
+    const output = await run("arc-probe first '' 'two words' | arc-probe second --stdin");
+    assert.deepEqual(calls, [
+      ['first', '', 'two words'],
+      ['second', 'first\n'],
+    ]);
+    assert.deepEqual(output, { stdout: result, stderr: result + result, status: 0 });
+    assert.notEqual((await run("bash -c 'node -v'")).status, 0);
+    assert.equal((await run('arc-probe left | arc-probe right')).stdout, 'right\n');
+    assert.deepEqual(calls.slice(2).sort(), [['left'], ['right']]);
+  },
+);
+
+test('SH-2 invalid text never reaches a trusted service', native, async (t) => {
+  const { calls, run } = await probe(t);
+  assert.notEqual((await run("printf '\\0' | arc-probe --stdin")).status, 0);
+  await assert.rejects(run("arc-probe $'\\xff'"), /UTF-8/i);
+  assert.deepEqual(calls, []);
+});

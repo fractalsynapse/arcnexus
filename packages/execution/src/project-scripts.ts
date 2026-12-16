@@ -1,3 +1,4 @@
+import { commandClient } from './command-client.js';
 import type { Capture } from '../../architecture/src/index.js';
 import { team } from '../../team/src/index.js';
 
@@ -20,13 +21,22 @@ export function projectScripts(names: readonly string[], capture?: Capture): Pro
 }
 
 /** Deliver immutable commands via private descriptors even when Host scratch storage is noexec. */
-export function stageScripts(scripts: readonly ProjectScript[]) {
+export function stageScripts(scripts: readonly ProjectScript[], clients: string[]) {
   const inputs: string[] = [];
-  const args = scripts.flatMap(({ name, source }) => {
+  const wire = 3 + scripts.length + clients.length;
+  const programs = [
+    ...scripts.map(({ name, source }) => ({
+      name,
+      source: '#!/usr/bin/node --experimental-strip-types\n' + source,
+      ext: '.ts',
+    })),
+    ...clients.map((name) => ({ name, source: commandClient(name, wire), ext: '' })),
+  ];
+  const args = programs.flatMap(({ name, source, ext }) => {
     if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new Error('Invalid project script: ' + name);
-    const target = '/opt/arcnexus/project/' + name + '.ts';
+    const target = '/opt/arcnexus/project/' + name + ext;
     const descriptor = String(3 + inputs.length);
-    inputs.push('#!/usr/bin/node --experimental-strip-types\n' + source);
+    inputs.push(source);
     return [
       '--perms',
       '0500',
