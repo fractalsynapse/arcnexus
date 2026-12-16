@@ -18,6 +18,15 @@ function tool(
   };
 }
 
+export const workflowNames = Object.freeze({
+  edit: 'arc-edit',
+  question: 'arc-question',
+  supplier: 'arc-supplier',
+  escalate: 'arc-escalate',
+  research: 'arc-research request',
+  archive: 'arc-research archive',
+} satisfies Record<keyof typeof workflowInputs, string>);
+
 export const workflowInputs = {
   edit: tool(
     'Apply and retain a checked edit to exactly one owned file. To replace a whole file supply path, expected current hash and actual replacement content; omit transform. Use null expected for creation and null content for deletion. A literal transform.replace needs one nonempty unique before anchor and its after text; empty anchors are refused. Source content must not acquire extra JSON escaping.',

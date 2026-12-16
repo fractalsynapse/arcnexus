@@ -128,3 +128,28 @@ test('ARC-30 working-tree ownership is independent of project verification synta
   project.yaml(root + 'project.yaml', { ...base, checks, remote: 'other' });
   assert.throws(() => architecture.checkOwnership(project.root), /origin/);
 });
+
+for (const actor of ['director', 'verifier'] as const) {
+  test('ARC-13 ' + actor + ' cannot receive steward capabilities through a bound activity', (t) => {
+    const project = new OwnershipProject(t);
+    const allowed = ['cat', 'arc-question', 'arc-research request', 'npm test'];
+    const restricted = ['arc-edit', 'arc-supplier', 'arc-research archive', 'arc-stack up'];
+    const commands = [...allowed, ...restricted];
+    const revision = prepare(project, { commands, services: ['tests'] });
+    const base = architecture.captureAuthority(project.root, revision);
+    const { component, activity } = base.project[actor];
+    const original = base.components[component]!;
+    const capture = (commands: string[], service?: string) => {
+      const verification = [service ? { command: 'npm test', service } : 'npm test'];
+      const entry = { ...original.activities[activity], shell: { commands }, verification };
+      const path = root + 'components/' + component + '.yaml';
+      project.yaml(path, { ...original, activities: { [activity]: entry } });
+      return architecture.captureAuthority(project.root, commit(project));
+    };
+    const bound = capture(allowed).inspect(component, activity);
+    assert.deepEqual(bound.grants.shell.commands, allowed);
+    for (const denied of restricted)
+      assert.throws(() => capture([...allowed, denied]), /assessment/);
+    assert.throws(() => capture(allowed, 'tests'), /assessment/);
+  });
+}

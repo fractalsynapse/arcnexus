@@ -1,7 +1,8 @@
-import { workflowCommands, names } from './workflow-commands.js';
+import { workflowCommands } from './workflow-commands.js';
 import { humanQuestionInput } from '../../architecture/src/browser.js';
 import { createHash } from 'node:crypto';
 import {
+  workflowNames,
   activityActor,
   queryRepository,
   requestedActivity,
@@ -127,7 +128,7 @@ export class ActivationTools {
       this.assertAuthority({ name: handler, handler });
     };
     return workflowCommands(authorize, {
-      edit: (args) => this.edit(names.edit, args),
+      edit: (args) => this.edit(workflowNames.edit, args),
       archive: (args) => this.archive(String(args.id)),
       supplier: (args) => this.request('supplier', args),
       research: (args) => this.request('research', args),

@@ -1,16 +1,8 @@
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv';
-import { workflowInputs } from '../../architecture/src/index.js';
+import { workflowInputs, workflowNames as names } from '../../architecture/src/index.js';
 import type { CommandService } from './command-channel.js';
 
 type Action = keyof typeof workflowInputs;
-export const names: Record<Action, string> = {
-  edit: 'arc-edit',
-  question: 'arc-question',
-  supplier: 'arc-supplier',
-  escalate: 'arc-escalate',
-  research: 'arc-research request',
-  archive: 'arc-research archive',
-};
 const validator = new AjvJsonSchemaValidator();
 type Input = Record<string, unknown>;
 

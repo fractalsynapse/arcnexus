@@ -1,3 +1,5 @@
+import { activityActor } from './activity.js';
+import { workflowNames } from './tools.js';
 import { team } from '../../team/src/index.js';
 import { validateScriptGrants } from '../../shell/src/index.js';
 import { z } from 'zod';
@@ -140,6 +142,18 @@ function resolve(authority: Authority, owner: string, entry: Mapping, readOnly: 
   return freeze({ entry, grants });
 }
 
+/** Bind assessment restrictions to the exact project actor, independently of role labels. */
+function validateAssessment({ shell }: ReturnType<typeof resolveParsed>) {
+  const clients = new Set(Object.values(workflowNames).map((name) => name.split(' ')[0]));
+  clients.add('arc-stack');
+  const permitted = [workflowNames.question, workflowNames.research];
+  for (const command of shell.commands) {
+    if (clients.has(command.split(' ')[0]) && !permitted.includes(command))
+      throw new Error('Unavailable assessment command: ' + command);
+  }
+  if (shell.checkServices) throw new Error('Managed services unavailable for assessment');
+}
+
 function selection(
   authority: Authority,
   scripts: ReturnType<typeof scriptCatalog>,
@@ -151,8 +165,11 @@ function selection(
   const readOnly = flow.requested.includes(name) || flow.reflection === name;
   try {
     const result = resolve(authority, owner, entry, readOnly);
+    const actor = activityActor(authority.project, { component: owner, activity: name });
+    if (actor !== 'steward') validateAssessment(result.grants);
     return freeze({
       ...result,
+      actor,
       scripts: result.grants.shell.scripts.map((name) => scripts.get(name)!),
     });
   } catch (cause) {

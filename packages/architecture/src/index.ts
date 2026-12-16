@@ -33,6 +33,7 @@ export {
   isAssessmentOperation,
   isReadOnlyOperation,
   operationTool,
+  workflowNames,
   workflowInputs,
 } from './tools.js';
 export type { ArchitectureProposal, ArchitectureDecision } from './proposal.js';
