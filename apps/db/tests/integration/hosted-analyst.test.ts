@@ -1,3 +1,4 @@
+import { analyticalDatabase } from '../fixtures/analyst.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { setup, cleanup, type Fixture } from '../fixtures/hosted-analyst.js';
@@ -136,3 +137,54 @@ async function verifyReader(
     await lease.close();
   }
 }
+
+test(
+  'DB-1 granting Host access serializes with lease grants until transaction end',
+  pg,
+  async (t) => {
+    const f = await setup(t);
+    const context = new Context();
+    await context.use(app.databaseSetupPlugin(f.database));
+    const available = async () => {
+      const result = await f.host.query(
+        "SELECT pg_try_advisory_xact_lock(hashtext('arcnexus/roles')::bigint) AS free",
+      );
+      return result.rows[0].free;
+    };
+    try {
+      assert.equal(await available(), true);
+      await f.database.query('BEGIN');
+      try {
+        await context.databaseSetup.grantAnalystHost(f.role);
+        assert.equal(await available(), false);
+      } finally {
+        await f.database.query('ROLLBACK');
+      }
+      assert.equal(await available(), true);
+    } finally {
+      await cleanup(f);
+    }
+  },
+);
+
+test('DB-1 concurrent Host workers grant and retire independent roles', pg, async (t) => {
+  const shared = await analyticalDatabase(t);
+  const workers = await Promise.allSettled(
+    ['one', 'two', 'three'].map(async () => {
+      const f = await setup(t, undefined, shared);
+      try {
+        await f.requests.claim(f.owner);
+        await f.requests.bind(f.owner, f.owner.request, 'assigned');
+        const { openAnalyst } = await bind(f);
+        await verifyReader(openAnalyst, f.owner.remote);
+      } finally {
+        await cleanup(f);
+      }
+    }),
+  );
+  for (const result of workers) if (result.status === 'rejected') throw result.reason;
+  const remaining = await shared.isolatedPostgres.database.query(
+    'SELECT FROM arcnexus_analytics.principals',
+  );
+  assert.equal(remaining.rowCount, 0);
+});

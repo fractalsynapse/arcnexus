@@ -1,4 +1,8 @@
-import { withDatabaseSession, grantAnalystHost } from '../../../packages/database/src/index.js';
+import {
+  withDatabaseSession,
+  grantAnalystHost,
+  lockRuntimeRoles,
+} from '../../../packages/database/src/index.js';
 import { Client } from 'pg';
 import { readSecret } from '../../../packages/platform/src/index.js';
 
@@ -80,7 +84,7 @@ export async function configureRuntimeRoles(database: Client) {
 async function roleTransaction(database: Client, change: () => Promise<void>) {
   await database.query('BEGIN');
   try {
-    await database.query("SELECT pg_advisory_xact_lock(hashtext('arcnexus/roles')::bigint)");
+    await database.query(lockRuntimeRoles);
     await change();
     await database.query('COMMIT');
   } catch (error) {

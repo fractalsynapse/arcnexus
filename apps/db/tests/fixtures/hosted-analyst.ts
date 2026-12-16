@@ -1,3 +1,4 @@
+import { lockRuntimeRoles } from '../../../../packages/database/src/index.js';
 import { Client } from 'pg';
 import { Context } from 'cordis';
 import type { TestContext } from 'node:test';
@@ -62,5 +63,5 @@ export async function cleanup({
   host,
 }: Pick<Fixture, 'database' | 'host' | 'role'>) {
   await host.end();
-  await database.query('DROP OWNED BY ' + role + '; DROP ROLE ' + role);
+  await database.query(lockRuntimeRoles + '; DROP OWNED BY ' + role + '; DROP ROLE ' + role);
 }
