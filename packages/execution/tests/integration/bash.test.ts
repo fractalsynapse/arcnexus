@@ -81,3 +81,37 @@ test(
     await assert.rejects(confinedBash({ ...runtime, executables: [] }), /node/);
   },
 );
+
+test(
+  'SH-2 trusted commands authorize the final argv even inside temporary programs',
+  native,
+  async (t) => {
+    const workspace = mkdtempSync(join(tmpdir(), 'arc-channel-'));
+    t.after(() => rmSync(workspace, { recursive: true, force: true }));
+    const version = execFileSync(binary, ['-c', 'printf %s "$BASH_VERSION"'], { encoding: 'utf8' });
+    const calls: string[][] = [];
+    const services = new Map([
+      [
+        'git diff',
+        async (args: string[]) => {
+          calls.push(args);
+          return { stdout: 'changed\n', stderr: 'diagnostic\n', status: 1 };
+        },
+      ],
+    ]);
+    const run = await confinedBash({
+      workspace,
+      version,
+      signal: t.signal,
+      executables: ['node', 'git diff'],
+      services,
+    });
+    services.clear();
+    const result = await run('git diff "two words"');
+    assert.deepEqual(result, { status: 1, stdout: 'changed\n', stderr: 'diagnostic\n' });
+    const refused = await run("bash -c 'git status'");
+    assert.notEqual(refused.status, 0);
+    assert.match(refused.stderr, /not authorized/);
+    assert.deepEqual(calls, [['two words']]);
+  },
+);

@@ -1,3 +1,4 @@
+import type { CommandService } from './command-channel.js';
 import { projectScripts } from './project-scripts.js';
 import type { Client } from 'pg';
 import { confinedBash } from './bash.js';
@@ -68,6 +69,7 @@ export async function nativeProjectTools(
   grants: Grants,
   runtime: {
     capture?: Capture;
+    services?: ReadonlyMap<string, CommandService>;
     workspace: string;
     signal: AbortSignal;
     scope: DataScope;
@@ -81,6 +83,7 @@ export async function nativeProjectTools(
     signal,
     version: grants.bash,
     executables: grants.shell.commands,
+    services: runtime.services,
     scripts: projectScripts(grants.shell.scripts, runtime.capture),
   });
   const data = await context.data.postgres(scope, client, grants.resources);
