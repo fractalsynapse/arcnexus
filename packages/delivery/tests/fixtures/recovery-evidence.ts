@@ -10,7 +10,7 @@ export function assertExecutedChecks(task: HostTask, checks: readonly CheckResul
   const checked = readFileSync(join(task.worktree!, 'checked.txt'), 'utf8');
   for (const check of checks) {
     const phase = check.id === 'fixture-check' ? 'original' : 'current';
-    assert.equal(check.command, process.execPath);
+    assert.equal(check.command, 'node');
     assert.deepEqual(check.args, ['recovery-check.mjs', phase]);
     assert.equal(check.prerequisite, undefined);
     const status = phase === 'current' && baseline !== 'durable evidence\n' ? 1 : 0;

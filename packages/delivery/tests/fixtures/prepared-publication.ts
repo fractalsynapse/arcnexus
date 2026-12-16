@@ -200,14 +200,7 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
     const project = this.definition('project');
     project.checks.acceptance.push('current-check');
     this.write(catalog + '/project.yaml', project);
-    this.write(catalog + '/operations/current-check.yaml', {
-      id: 'current-check',
-      category: 'check',
-      tool: 'check',
-      command: process.execPath,
-      args: ['recovery-check.mjs', 'current'],
-      network: false,
-    });
+    this.writeCheck('current-check', 'current');
     this.git('add', '.');
     this.git('commit', '-m', 'Advance accepted staging capture');
     return { oldBase, checkpoint, staging: this.git('rev-parse', 'HEAD') };
@@ -420,7 +413,7 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
       id,
       category: 'check',
       tool: 'check',
-      command: process.execPath,
+      command: 'node',
       args: ['recovery-check.mjs', phase],
       network: false,
     });

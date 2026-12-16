@@ -70,7 +70,10 @@ test(
     assert.equal(result.command, '/usr/bin/npm');
     assert.equal(result.args[0], 'ci');
     assert.match(result.reason!, /dependency|prerequisite/i);
-    assert.match(readFileSync(result.log, 'utf8'), /npm ERR!/);
+    assert.match(
+      readFileSync(result.log, 'utf8'),
+      /npm (?:ERR!|error) code (?:ENOTCACHED|EUSAGE|ETARGET)/,
+    );
     assert.doesNotMatch(readFileSync(result.log, 'utf8'), /ambient/);
     assert(fixture.unchanged());
   },
