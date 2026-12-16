@@ -55,7 +55,7 @@ The runtime persists structured agent-authored plan content. The committed plan 
 a deterministic render. Retain authored evidence, including failed or unavailable
 checks, in the project database. Expose the project history, evidence catalog,
 improvement proposals, and complete artifacts through project-scoped Data SDK
-operations. Accept caller-selected ranges. Project history search shows current recorded
+reads and authorized read-only analytical relations. Accept caller-selected ranges. Project history search shows current recorded
 outcomes and preserves earlier waits in their timelines. A verified cutover preserves
 original bytes and citations and does not depend on a previous worker mount. The first build applies
 no automatic per-goal cache threshold. Record one terminal outcome and retain the
@@ -88,7 +88,7 @@ records the validated runtime identity and preserves original task evidence.
 | CO-8 | No stored record duplicates a Git fact: changing the branch head does not stale any stored revision field, because none exists beyond ids and digests. |
 | CO-9 | A foreground human answer is evidence against the open gate. Continue from the recorded position without replaying an uncertain operation. |
 | CO-10 | A request that names existing accepted work links to it and preserves owner and acceptance; it creates no duplicate milestone. |
-| CO-11 | A fresh worker discovers and reads complete project evidence through scoped Data operations without a previous worker mount. Evidence reads accept caller-selected offsets and ranges without application-imposed file-size or response-chunk caps. |
+| CO-11 | A fresh worker discovers and reads complete project evidence through scoped analytical relations without a previous worker mount. Evidence reads accept caller-selected offsets and ranges without application-imposed file-size or response-chunk caps. |
 | CO-12 | Measures are recorded per milestone; a milestone closed without measures is a validation finding, not a silent zero. |
 | CO-13 | `planRender` is deterministic: the same store state produces byte-identical plan output, so plan changes review as diffs. |
 | CO-15 | Reopening the store after an abrupt process exit yields the last committed position. Resume reconciles uncertain provider effects before replaying an activity, without operator repair. |

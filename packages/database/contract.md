@@ -2,7 +2,12 @@
 
 Stage: **proposed**. The [interface registry](../../docs/interface/registry.yaml)
 records contract authority. The [Database component](../../.arc/architecture/components/database.yaml)
-defines the captured ownership and verification operations.
+defines the captured ownership and verification commands.
+
+Database owns analytical view migrations. The DB app provisions restricted
+read-only access to approved relations and functions. Enforce project and
+activity scope independently of submitted SQL. Agent queries have no access
+to application credentials or privileges to mutate records or grant authority.
 
 ## Ownership and public service
 
@@ -78,7 +83,8 @@ historical producer-registration coverage.
 | ID | Required observation |
 | --- | --- |
 | `database-migration-baseline` | Before any source or guide edit, including application of this contract, reproducibly evaluate the `apps/db/src/index.ts` series and observe the bootstrap executed by `apps/db/src/migrations.ts` at `fe3a7e235dc3c543aba7773e6be80e802f1a4cbe`. Retain every ordered position, ID, evaluated UTF-8 byte sequence and SHA-256 digest. Record the bootstrap bytes and digest separately and observe its placement after the advisory lock and before the series. Retain the exact command, revision, environment, exit and evidence that capture preceded edits. |
-| `database-migration-compatibility` | Database `repository-types` and `repository-build` compile the public service and its types. Database `owner-tests` on the declared isolated PostgreSQL service compare the complete evaluated series and bootstrap with the retained baseline, exercise fresh apply and read-only verification, confirm that repeat apply preserves the ledger and retained state, and observe digest refusal and rollback of partial work. Retain the executed native cases, service identity, environment and exact exits. |
+| `database-migration-compatibility` | Database `npm run check` and `npm run build` compile the public service and its types. Database `npm test -- database` on the declared isolated PostgreSQL service compare the complete evaluated series and bootstrap with the retained baseline, exercise fresh apply and read-only verification, confirm that repeat apply preserves the ledger and retained state, and observe digest refusal and rollback of partial work. Retain the executed native cases, service identity, environment and exact exits. |
+| DB-1 | The restricted analytical role can read only authorized relations and cannot change records, invoke side effects or access another project, independently of adapter validation. |
 
 These scenarios state the required evidence for the proposed service. A skipped
 native case leaves its criterion open.
