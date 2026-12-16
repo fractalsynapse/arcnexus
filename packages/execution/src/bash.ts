@@ -82,10 +82,24 @@ export async function confinedBash(runtime: BashRuntime) {
       descriptorInputs: staged.inputs,
       env: {},
     });
+  await validateRuntime(run, version, staged.probes);
+  return run;
+}
+
+/** Check the captured bytes with the guest interpreter without invoking any script body. */
+async function validateRuntime(
+  run: (input: string) => ReturnType<typeof execute>,
+  version: string,
+  probes: ReadonlyMap<string, string>,
+) {
   const actual = await run('printf %s "$BASH_VERSION"');
   if (actual.status !== 0 || actual.stdout !== version)
     throw new Error('Bash version mismatch: ' + (actual.stderr || actual.stdout));
-  return run;
+  for (const [name, probe] of probes) {
+    const result = await run(probe);
+    if (result.status !== 0)
+      throw new Error('Unavailable project script: ' + name + ' ' + result.stderr);
+  }
 }
 
 function workspaceArguments(workspace: string) {

@@ -252,3 +252,18 @@ test(
     assert.equal(git('write-tree'), before);
   },
 );
+
+test('ARC-25 the approved guest parser checks scripts without running them', native, async (t) => {
+  const runtime = {
+    workspace: workspaceFor(t),
+    version: bashVersion(),
+    executables: ['node'],
+    signal: t.signal,
+  };
+  const name = 'inspect-project';
+  const script = (source: string) => confinedBash({ ...runtime, scripts: [{ name, source }] });
+  const run = await script('throw new Error("only when called");');
+  assert.match((await run(name)).stderr, /only when called/);
+  for (const source of ['const value: string = ;', 'enum Setting { Default }'])
+    await assert.rejects(script(source), /Unavailable project script: inspect-project/);
+});
