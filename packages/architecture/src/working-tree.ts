@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readGit as git } from '../../foundation/src/index.js';
-import { load, readProject, type Component } from './catalog.js';
+import { load, readProjectIdentity, type Component } from './catalog.js';
 import { ownershipFindings, type OwnershipFinding } from './ownership.js';
 
 export interface OwnershipAudit {
@@ -21,7 +21,7 @@ export function checkOwnership(directory: string): OwnershipAudit {
     paths,
     read: (path: string) => readFileSync(join(root, path), 'utf8'),
   };
-  readProject(source, remote);
+  readProjectIdentity(source, remote);
   const components = load<Component>(source, 'components');
   for (const component of Object.values(components)) {
     if (!Array.isArray(component.owns) || !component.owns.every((path) => typeof path === 'string'))
