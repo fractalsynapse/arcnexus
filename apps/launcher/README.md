@@ -81,6 +81,12 @@ ARCNEXUS_APP_SERVER_MODEL=supported-model \
 node --test dist/apps/launcher/tests/integration/app-server-account.test.js
 ```
 
+For the live Shell and Data test, also set `ARCNEXUS_NATIVE_TESTS=1` and
+`ARC_TEST_DATABASE_URL` to an isolated PostgreSQL test service with setup
+privileges. The launcher must support the native Bash sandbox. Each worker
+retrieves a unique marker from a separate source snapshot and project view.
+The test checks the two-tool inventory and retirement of the reader logins.
+
 This test qualifies the App Server account and executor boundary. The hosted rollout
 also needs an isolated PostgreSQL exercise of receipt scheduling, approval resume,
 and launcher restart.
