@@ -203,3 +203,18 @@ test('SH-2 invalid text never reaches a trusted service', native, async (t) => {
   await assert.rejects(run("arc-probe $'\\xff'"), /UTF-8/i);
   assert.deepEqual(calls, []);
 });
+
+test('SH-3 a command client named node cannot provision TypeScript', native, async (t) => {
+  const services = new Map([['node', async () => ({ status: 0, stderr: '', stdout: '' })]]);
+  await assert.rejects(
+    confinedBash({
+      workspace: workspaceFor(t),
+      signal: t.signal,
+      version: bashVersion(),
+      executables: ['node'],
+      services,
+      scripts: [{ name: 'inspect-project', source: 'console.log("approved");' }],
+    }),
+    /node runtime/,
+  );
+});

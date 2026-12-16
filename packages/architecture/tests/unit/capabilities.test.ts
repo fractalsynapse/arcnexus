@@ -7,13 +7,13 @@ const catalog = {
   environments: {
     development: {
       bash: '5.3.9(1)-release',
-      commands: ['git diff', 'npm test', 'rg'],
+      commands: ['git diff', 'npm test', 'rg', 'node'],
       scripts: ['compare'],
     },
   },
   groups: {
     source: { commands: ['git diff', 'rg'] },
-    investigate: { include: ['source'], commands: ['compare'] },
+    investigate: { include: ['source'], commands: ['node', 'compare'] },
   },
   resources: ['activities'],
 };
@@ -28,7 +28,7 @@ test('ARC-13, ARC-24 and ARC-25 resolve transitive grants and bind verification 
   const result = resolveCapabilities(catalog, activity, 'example');
   assert.deepEqual(result.shell, {
     environment: 'development',
-    commands: ['git diff', 'rg', 'npm test'],
+    commands: ['git diff', 'rg', 'node', 'npm test'],
     scripts: ['compare'],
     verification: ['npm test -- example'],
   });
@@ -111,4 +111,21 @@ test('ARC-25 optional checks remain distinct and bind only provisioned services'
   assert.deepEqual(shell.checkServices, { 'npm test -- example': 'tests' });
   assert.throws(() => resolve('db'), /service/);
   assert.throws(() => resolve('tests', ['npm test -- example']), /Duplicate/);
+});
+
+test('ARC-24 script inspection requires a runtime and rejects executable shadowing', () => {
+  const inspect = (script: string, commands: string[]) =>
+    resolveCapabilities(
+      {
+        ...catalog,
+        environments: {
+          development: { ...catalog.environments.development, commands, scripts: [script] },
+        },
+      },
+      { ...activity, shell: { commands: [...commands, script] }, verification: [] },
+      'example',
+    );
+  assert.throws(() => inspect('compare', ['rg']), /node/);
+  for (const script of ['bash', 'git', '../compare', 'two words'])
+    assert.throws(() => inspect(script, ['git diff', 'node']), /script/);
 });

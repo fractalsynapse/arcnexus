@@ -1,3 +1,4 @@
+import { validateScriptName } from '../../shell/src/index.js';
 import { commandClient } from './command-client.js';
 import type { Capture } from '../../architecture/src/index.js';
 import { team } from '../../team/src/index.js';
@@ -10,6 +11,7 @@ export interface ProjectScript {
 /** Read approved bytes from the authority revision, never from the candidate workspace. */
 export function projectScripts(names: readonly string[], capture?: Capture): ProjectScript[] {
   return names.map((name) => {
+    validateScriptName(name);
     const path = '.arc/architecture/scripts/' + name + '.ts';
     if (!capture?.source.files?.includes(path))
       throw new Error('Unprovisioned project script: ' + name);
@@ -33,7 +35,7 @@ export function stageScripts(scripts: readonly ProjectScript[], clients: string[
     ...clients.map((name) => ({ name, source: commandClient(name, wire), ext: '' })),
   ];
   const args = programs.flatMap(({ name, source, ext }) => {
-    if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new Error('Invalid project script: ' + name);
+    validateScriptName(name);
     const target = '/opt/arcnexus/project/' + name + ext;
     const descriptor = String(3 + inputs.length);
     inputs.push(source);

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { freeze } from './catalog.js';
-import { commandPrefix } from '../../shell/src/index.js';
+import { commandPrefix, validateScriptGrants } from '../../shell/src/index.js';
 
 import { stackServiceName } from '../../foundation/src/runtime-image.js';
 const name = z.string().trim().nonempty();
@@ -122,6 +122,7 @@ export function resolveCapabilities(input: unknown, mapping: unknown, owner: str
     if (script) scripts.push(grant);
     else commands.push(contextualWords(grant, owner).join(' '));
   }
+  validateScriptGrants(scripts, commands);
   const resolved = [...commands, ...scripts];
   if (new Set(resolved).size !== resolved.length) throw new Error('Duplicate resolved command');
   const checklist = resolveChecks(activity, resolved, owner, runtime.services);

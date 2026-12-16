@@ -28,6 +28,27 @@ export function commandPrefix(command: string) {
   return command.split(/[ \t]+/);
 }
 
+export function validateScriptName(name: string) {
+  if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new Error('Invalid project script: ' + name);
+}
+
+/** Script publication cannot replace a binary, scoped command or the interpreter itself. */
+export function validateScriptGrants(
+  scripts: readonly string[],
+  commands: readonly string[],
+  binaries = commands,
+) {
+  if (!scripts.length) return;
+  const names = new Set(['bash', ...commands.map((command) => commandPrefix(command)[0]!)]);
+  for (const script of scripts) {
+    validateScriptName(script);
+    if (names.has(script)) throw new Error('Conflicting project script: ' + script);
+    names.add(script);
+  }
+  if (!binaries.includes('node'))
+    throw new Error('Project scripts require an authorized node runtime');
+}
+
 /** Inspect nested calls as well as top-level statements before entering the confined runtime. */
 export function bashAdapter(grants: ShellGrants, run: ParserAdapter): ParserAdapter {
   const prefixes = [...grants.commands, ...grants.scripts].map(commandPrefix);

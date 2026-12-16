@@ -1,3 +1,4 @@
+import { validateScriptGrants } from '../../shell/src/index.js';
 import type { ProjectSource } from '../../architecture/src/index.js';
 import { namespacePolicy } from './check-sandbox.js';
 import { bindCommands, commandChannel, type CommandService } from './command-channel.js';
@@ -62,9 +63,12 @@ export async function confinedBash(runtime: BashRuntime) {
   const { workspace, version, signal } = runtime;
   if (existsSync(workspace + '/.git')) throw new Error('Bash requires an exported source snapshot');
   const scripts = structuredClone(runtime.scripts ?? []);
-  if (scripts.length && !runtime.executables.includes('node'))
-    throw new Error('Project scripts require an authorized node runtime');
   const bound = bindCommands(runtime.executables, commandServices(runtime));
+  validateScriptGrants(
+    scripts.map(({ name }) => name),
+    runtime.executables,
+    bound.binaries,
+  );
   const files = await mounts({ ...runtime, executables: bound.binaries });
   const staged = stageScripts(scripts, bound.clients);
   const args = [...isolation, ...namespacePolicy(), ...files, ...staged.args];
