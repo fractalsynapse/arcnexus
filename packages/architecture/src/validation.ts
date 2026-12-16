@@ -141,7 +141,10 @@ export function validateOwnership(capture: { components: Members; source: Captur
   if (findings.length) throw new Error(ownershipDiagnostic(findings));
 }
 
-type Actors = { project: Capture['project']; components: Members };
+type Actors = {
+  project: Pick<Capture['project'], 'director' | 'verifier' | 'architect' | 'planner' | 'delivery'>;
+  components: Members;
+};
 
 export function actorBindings(capture: Actors) {
   const { director, verifier, architect, planner, delivery } = capture.project;

@@ -30,7 +30,7 @@ const component = componentBase
     activities: z.record(id, activity),
   })
   .superRefine(validateFlow);
-const commands = z.array(z.string().trim().nonempty());
+const commands = activityCapabilities.shape.verification;
 const policies = z.strictObject({
   environment: id,
   acceptance: commands,
@@ -88,22 +88,33 @@ function definitions(source: ProjectSource) {
   return Object.freeze({ source, contracts, project, components, roles, profiles, standards });
 }
 
-function validatePolicies(catalog: Catalog, { environment, ...stages }: z.output<typeof policies>) {
+type Policies = z.output<typeof policies>;
+type Stage = Exclude<keyof Policies, 'environment'>;
+
+/** Bind every stage before returning the captured catalog. A missing stage grants no checks. */
+function bindPolicies(catalog: Catalog, { environment, ...stages }: Policies) {
   if (!Object.hasOwn(catalog.environments, environment))
-    throw new Error('Unknown check environment: ' + environment);
+    throw new Error('checks.environment: unknown check environment ' + environment);
   const runtime = catalog.environments[environment]!;
+  const index = new Map<string, ReturnType<typeof resolveParsed>>();
   for (const [stage, verification] of Object.entries(stages)) {
-    if (verification.some((command) => /[{}]/.test(command)))
-      throw new Error('Unbound project check: ' + stage);
-    const prefixes = runtime.commands.filter((cmd) =>
-      verification.some((check) => check === cmd || check.startsWith(cmd + ' ')),
-    );
-    resolveParsed(
-      catalog,
-      { environment, shell: { commands: prefixes }, data: { resources: [] }, verification },
-      stage,
-    );
+    try {
+      const exact = verification.map((item) => (typeof item === 'string' ? item : item.command));
+      if (exact.some((command) => /[{}]/.test(command))) throw new Error('Unbound project check');
+      const commands = runtime.commands.filter((cmd) =>
+        exact.some((check) => check === cmd || check.startsWith(cmd + ' ')),
+      );
+      const mapping = { environment, shell: { commands }, data: { resources: [] }, verification };
+      index.set(stage, resolveParsed(catalog, mapping, stage));
+    } catch (cause) {
+      throw new Error('checks.' + stage + ': ' + String(cause), { cause });
+    }
   }
+  return (stage: Stage) => {
+    const grants = index.get(stage);
+    if (!grants) throw new Error('Missing checks.' + stage);
+    return grants;
+  };
 }
 
 function resolve(authority: Authority, owner: string, entry: Mapping, readOnly: boolean) {
@@ -179,6 +190,6 @@ export function captureAuthority(directory: string, revision: string) {
   validateOwnership(authority);
   for (const { document } of Object.values(authority.standards))
     if (!source.files?.includes(document)) throw new Error('Unavailable standard: ' + document);
-  validatePolicies(authority.project.capabilities, authority.project.checks);
-  return Object.freeze({ ...authority, inspect: activities(authority) });
+  const inspectChecks = bindPolicies(authority.project.capabilities, authority.project.checks);
+  return Object.freeze({ ...authority, inspectChecks, inspect: activities(authority) });
 }

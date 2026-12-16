@@ -73,3 +73,45 @@ test('ARC-24 validates unused groups and binds Architect scripts before activati
     /Architect ownership/,
   );
 });
+
+test('ARC-30 stage checks preserve service authority across candidate edits', (t) => {
+  const project = new OwnershipProject(t);
+  const { project: base } = architecture.captureAuthority(
+    project.root,
+    prepare(project, { commands: ['npm test'], services: ['tests'] }),
+  );
+  const command = 'npm test -- hosted';
+  const checks = {
+    ...base.checks,
+    guide: ['npm test'],
+    staging: [{ command, service: 'tests' }],
+  };
+  project.yaml(root + 'project.yaml', { ...base, checks });
+  const revision = commit(project);
+  project.yaml(root + 'project.yaml', { ...base, checks: { ...checks, staging: [command] } });
+  const changed = commit(project);
+  const authority = architecture.captureAuthority(project.root, revision);
+  const stage = authority.inspectChecks('staging');
+  assert.deepEqual(stage.shell.verification, [command]);
+  assert.deepEqual(stage.shell.checkServices, { [command]: 'tests' });
+  assert.ok(Object.isFrozen(stage.shell.checkServices));
+  assert.equal(authority.inspectChecks('staging'), stage);
+  assert.deepEqual(authority.inspectChecks('acceptance').shell.verification, []);
+  assert.throws(() => authority.inspectChecks('production'), /checks.production/);
+  const candidate = architecture.captureAuthority(project.root, changed);
+  assert.equal(candidate.inspectChecks('staging').shell.checkServices, undefined);
+});
+
+test('ARC-30 invalid checks identify the project field before any activation', (t) => {
+  const project = new OwnershipProject(t);
+  const { project: base } = architecture.captureAuthority(project.root, prepare(project));
+  for (const [entry, reason] of [
+    ['npm testing', /checks\.production.*Unavailable verification/],
+    ['npm test -- {owner}', /checks\.production.*Unbound/],
+    [{ command: 'npm test', service: 'other' }, /checks\.production.*other/],
+  ] as const) {
+    const checks = { ...base.checks, production: [entry] };
+    project.yaml(root + 'project.yaml', { ...base, checks });
+    assert.throws(() => architecture.captureAuthority(project.root, commit(project)), reason);
+  }
+});
