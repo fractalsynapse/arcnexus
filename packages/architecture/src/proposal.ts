@@ -1,3 +1,5 @@
+import { validateScriptName } from '../../shell/src/index.js';
+import { catalogDirectory } from './catalog-paths.js';
 import type { ArchitectureProposalDetail as ArchitectureProposal } from './review.js';
 import { textDigest, type ContentPatch } from '../../foundation/src/index.js';
 import type { ActivityAuthority } from './authority.js';
@@ -50,13 +52,9 @@ export function architecturePatch(
   path: string,
   content: unknown,
   authority = capture,
-  owner = authority.project.architect?.component,
+  owner?: string,
 ): ContentPatch {
-  assertArchitectureOwner(authority, owner, path);
-  if (!guidePath(authority, path))
-    throw new ArchitectureResponseError(
-      `Architecture proposal contains an implementation path: ${path}`,
-    );
+  assertProposalPath(authority, path, owner);
   if (typeof content !== 'string' && content !== null)
     throw new ArchitectureResponseError(`Invalid architecture content: ${path}`);
   return {
@@ -64,6 +62,47 @@ export function architecturePatch(
     before: capture.source.paths.includes(path) ? capture.source.read(path) : null,
     content,
   };
+}
+
+const scripts = catalogDirectory('scripts') + '/';
+
+/** Apply the same path policy to previews and exact Architect proposals. */
+export function assertProposalPath(
+  authority: Capture | ActivityAuthority,
+  path: string,
+  contributor?: string,
+) {
+  assertArchitectureOwner(authority, contributor ?? authority.project.architect?.component, path);
+  if (!path.startsWith(scripts)) {
+    if (!guidePath(authority, path))
+      throw new ArchitectureResponseError(
+        `Architecture proposal contains an implementation path: ${path}`,
+      );
+    return;
+  }
+  if (contributor !== undefined || !path.endsWith('.ts'))
+    throw new ArchitectureResponseError('Expected an Architect-owned TypeScript script: ' + path);
+  if (authority.source.paths.includes(path) && !authority.source.files?.includes(path))
+    throw new ArchitectureResponseError('Not a regular file: ' + path);
+  try {
+    validateScriptName(path.slice(scripts.length, -3));
+  } catch (error) {
+    throw new ArchitectureResponseError((error as Error).message);
+  }
+}
+
+/** Every retained script must be provisioned in the complete proposed catalog. */
+export function validateScriptChanges(
+  next: Capture | ActivityAuthority,
+  files: readonly ContentPatch[],
+) {
+  const environments = Object.values(next.project.capabilities.environments);
+  for (const { path, content } of files) {
+    if (!path.startsWith(scripts) || content === null) continue;
+    const name = path.slice(scripts.length, -3);
+    if (!environments.some((env) => env.scripts.includes(name)))
+      throw new ArchitectureResponseError('Unprovisioned script: ' + name);
+  }
 }
 
 /** Resolve a safe path and require the actual captured owner and registry to agree. */

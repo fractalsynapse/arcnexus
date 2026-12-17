@@ -1,33 +1,21 @@
 import { isDeepStrictEqual } from 'node:util';
 import { textDigest, type ContentPatch } from '../../foundation/src/index.js';
-import { validateScriptName } from '../../shell/src/index.js';
 import { activityRequest } from './activity-request.js';
 import { resolveAuthority, type ActivityAuthority } from './authority.js';
-import { catalogDirectory } from './catalog-paths.js';
 import { affectedActivities } from './guide-impact.js';
-import { assertArchitectureOwner, guidePath } from './proposal.js';
+import { assertProposalPath, validateScriptChanges } from './proposal.js';
 import { overlay } from './proposal-catalog.js';
-
-const scripts = catalogDirectory('scripts') + '/';
 
 /** Proposals never determine their own owner or replace the source bytes under review. */
 function original(authority: ActivityAuthority, { path, before, content }: ContentPatch) {
-  const { source, project } = authority;
-  assertArchitectureOwner(authority, project.architect?.component, path);
+  const { source } = authority;
+  assertProposalPath(authority, path);
   const exists = source.paths.includes(path);
   if (exists && !source.files?.includes(path)) throw new Error('Not a regular file: ' + path);
   if ((exists ? source.read(path) : null) !== before)
     throw new Error('Proposal baseline mismatch: ' + path);
   if (content !== null && typeof content !== 'string')
     throw new Error('Invalid proposal content: ' + path);
-  if (!path.startsWith(scripts)) {
-    if (!guidePath(authority, path)) throw new Error('Implementation path: ' + path);
-    return;
-  }
-  if (!path.endsWith('.ts')) throw new Error('Expected TypeScript script: ' + path);
-  const name = path.slice(scripts.length, -3);
-  validateScriptName(name);
-  if (content !== null) return name;
 }
 
 /** Return only review material. The overlay is never an executable authority. */
@@ -35,14 +23,11 @@ export function previewAuthority(authority: ActivityAuthority, changes: readonly
   const files = changes.map(({ path, before, content }) => ({ path, before, content }));
   if (new Set(files.map((f) => f.path)).size !== files.length)
     throw new Error('Duplicate proposal path');
-  const names = files.map((file) => original(authority, file));
+  for (const file of files) original(authority, file);
   const next = resolveAuthority(overlay(authority, files));
   if (next.project.contractRegistry !== authority.project.contractRegistry)
     throw new Error('Changed contract registry');
-  const environments = Object.values(next.project.capabilities.environments);
-  for (const name of names)
-    if (name && !environments.some((env) => env.scripts.includes(name)))
-      throw new Error('Unprovisioned script: ' + name);
+  validateScriptChanges(next, files);
   return {
     baseline: authority.source.revision,
     files,

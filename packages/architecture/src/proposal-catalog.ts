@@ -3,7 +3,7 @@ import { catalogRoot, captureProject, type Capture } from './catalog.js';
 import { definitionIssues } from './catalog-schema.js';
 import { architectureFamily } from './file-draft.js';
 import { validateCapture } from './validation.js';
-import { ArchitectureResponseError } from './proposal.js';
+import { ArchitectureResponseError, validateScriptChanges } from './proposal.js';
 
 /** Resolve all changed definitions together before an exact proposal can be reviewed. */
 export function validateProposalCatalog(capture: Capture, files: readonly ContentPatch[]) {
@@ -17,7 +17,9 @@ export function validateProposalCatalog(capture: Capture, files: readonly Conten
       const issues = definitionIssues(kind.data, filename.replace(/\.yaml$/, ''), content);
       if (issues.length) throw new Error(path + ': ' + issues.join('\n'));
     }
-    validateCapture(captureProject(overlay(capture, files)));
+    const next = captureProject(overlay(capture, files));
+    validateScriptChanges(next, files);
+    validateCapture(next);
   } catch (error) {
     throw new ArchitectureResponseError((error as Error).message);
   }
