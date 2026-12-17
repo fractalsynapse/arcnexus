@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { commandChecks, confinedBash, type CommandObservation } from '../../src/index.js';
 import { resolveCapabilities } from '../../../architecture/src/index.js';
-import { applicableCommand } from '../../../verification/src/index.js';
+import { applicableCommand, latestCommand } from '../../../verification/src/index.js';
 
 export const suite = {
   owner: 'execution',
@@ -92,6 +92,14 @@ test(
     assert.equal(shell.status, 0);
     assert.equal(events.length, 1, shell.stderr);
     assert.equal(events[0]!.status, 1);
+    const failed = events[0]!;
+    assert.equal(latestCommand(failed, events), failed);
+    assert.equal(applicableCommand(failed, events), undefined);
+    assert.equal(latestCommand(failed, [...events, { ...failed, status: null }]), undefined);
+    assert.equal(
+      latestCommand(failed, [...events, { ...failed, diagnostic: 'unavailable' }]),
+      undefined,
+    );
     assert.match(shell.stderr, /regression/);
     assert.equal(existsSync(join(workspace, 'output')), false);
     assert.notEqual((await run('npm test --other')).status, 0);

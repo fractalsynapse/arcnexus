@@ -86,6 +86,7 @@ export {
   verifyStage,
   verificationIdentity,
   applicableCommand,
+  latestCommand,
 } from './identity.js';
 
 /** Reject stale review identities without depending on JSON object member order. */

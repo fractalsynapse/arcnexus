@@ -36,6 +36,15 @@ export function applicableCommand(
   events: readonly CommandObservation[],
   verdict?: AssertionReview,
 ) {
+  const latest = latestCommand(required, events);
+  if (latest && matchesOutcome(latest, verdict)) return latest;
+}
+
+/** Replay even a failed command to its caller without turning it into passing evidence. */
+export function latestCommand(
+  required: Parameters<typeof applicableCommand>[0],
+  events: readonly CommandObservation[],
+): CommandObservation | undefined {
   if (!completeInputs(required.inputs)) return;
   const latest = events.findLast(
     (event) =>
@@ -50,7 +59,7 @@ export function applicableCommand(
     !isDeepStrictEqual(required.expected, latest.expected)
   )
     return;
-  if (!isDeepStrictEqual(latest.stack, required.stack) || !matchesOutcome(latest, verdict)) return;
+  if (!isDeepStrictEqual(latest.stack, required.stack) || latest.status === null) return;
   try {
     if (retainedCommand(latest)) return latest;
   } catch (error) {
