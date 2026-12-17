@@ -1,3 +1,7 @@
+import {
+  requestActivity,
+  requestAuthority,
+} from '../../../architecture/tests/fixtures/request-authority.js';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -9,6 +13,12 @@ import { Execution } from '../../../execution/src/index.js';
 import { refinementCaptureBindings } from '../../../execution/tests/fixtures/refinement-capture.js';
 import type { WorkflowServices } from '../../src/index.js';
 
+const planningAuthority = requestAuthority({
+  id: 'planner',
+  owns: ['planner'],
+  activityFlow: { sequence: ['planning'], requested: [] },
+  activities: { planning: requestActivity },
+});
 /** Create real Git and SQLite boundaries for the public workflow. */
 export function fixture(t: TestContext) {
   const directory = mkdtempSync(join(tmpdir(), 'workflow-refinement-'));
@@ -54,6 +64,7 @@ export function authority(root: string, directory: string, revision: string) {
       checks: { acceptance: ['fixture'] },
       bindings: '.git/bindings.yaml',
     },
+    inspectVerification: planningAuthority.inspectVerification,
     components,
   } as unknown as Capture;
   const architecture = { capture: () => capture } as unknown as Architecture;

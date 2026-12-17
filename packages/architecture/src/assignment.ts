@@ -72,10 +72,10 @@ function responseShape() {
       baseline: 'exact captured Git revision',
       purpose: 'Concise outcome specific enough for a tracking issue title',
       consequences: ['Effects and tradeoffs'],
-      missingOperation: {
-        id: 'operation ID',
+      missingCapability: {
+        id: 'command, script, parser or relation',
         need: 'blocked architecture revision',
-        acceptance: 'observable operation result',
+        acceptance: 'observable capability result',
       },
       changes: [
         { path: 'guide path', content: 'UTF-8 content or null for deletion' },
@@ -126,8 +126,11 @@ export function applyCorrection(previous: unknown, reply: unknown): unknown {
   return repaired;
 }
 
-const operationRequest = z.strictObject({
-  id: z.string().regex(/^[a-z0-9][a-z0-9-]*$/),
+const capabilityRequest = z.strictObject({
+  id: z
+    .string()
+    .trim()
+    .regex(/^[^\r\n]+$/),
   need: z.string().trim().min(1),
   acceptance: z.string().trim().min(1),
 });
@@ -138,24 +141,37 @@ export function assessmentProposal(
   value: Record<string, unknown>,
   feedback?: string,
 ) {
+  if (Object.hasOwn(value, 'missingOperation'))
+    throw new ArchitectureResponseError('Use missingCapability');
   if (
     value.assignments !== undefined ||
     !z.tuple([]).optional().safeParse(value.implementation).success
   )
     throw new ArchitectureResponseError(
-      'Director owns engineering assignments. Only a missing operation may be requested.',
+      'Director owns engineering assignments. Only a missing capability may be requested.',
     );
-  const parsed = operationRequest.optional().safeParse(value.missingOperation);
+  const parsed = capabilityRequest.optional().safeParse(value.missingCapability);
   if (!parsed.success)
-    throw new ArchitectureResponseError('Invalid missingOperation: ' + parsed.error.message);
+    throw new ArchitectureResponseError('Invalid missingCapability: ' + parsed.error.message);
   const request = parsed.data;
-  if (request && Object.hasOwn(capture.operations, request.id))
-    throw new ArchitectureResponseError('Operation already declared: ' + request.id);
+  if (request && declaredCapability(capture, request.id))
+    throw new ArchitectureResponseError('Capability already declared: ' + request.id);
   return prepareArchitectureProposal(
     capture,
     { ...value, implementation: [] },
     feedback,
     undefined,
     request && JSON.stringify(request),
+  );
+}
+
+function declaredCapability(capture: Capture, id: string) {
+  const { environments, resources } = capture.project.capabilities;
+  return (
+    ['bash', 'sql'].includes(id) ||
+    resources.includes(id) ||
+    Object.values(environments).some(
+      ({ commands, scripts }) => commands.includes(id) || scripts.includes(id),
+    )
   );
 }

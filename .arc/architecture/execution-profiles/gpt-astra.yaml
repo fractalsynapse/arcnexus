@@ -2,11 +2,3 @@ id: gpt-astra
 model: gpt-6.2-astra
 reasoning: medium
 webSearch: live
-operationCategories:
-- project-tool
-- build
-- unit-test
-- integration-test
-- cli-check
-- http-check
-- lint

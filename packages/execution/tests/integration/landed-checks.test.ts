@@ -1,3 +1,5 @@
+import { Coordination } from '../../../coordination/src/index.js';
+import { HostTask } from '../../src/index.js';
 import { verifyStage, verifyActivityCommands } from '../../../verification/src/index.js';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
@@ -8,10 +10,8 @@ import { prepare, root, commit } from '../../../architecture/tests/fixtures/acti
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
-import { git } from '../../src/git.js';
 import { verifyLandedChecks, orderedChecks, orderedStageChecks } from '../../src/index.js';
 import type { LandedCheckPolicy } from '../../../architecture/src/index.js';
-import { CheckCacheFixture, fixtureOperation } from '../fixtures/check-cache.js';
 
 export const suite = {
   owner: 'execution',
@@ -19,28 +19,43 @@ export const suite = {
   tags: ['native', 'regression'],
 } as const;
 
-function landedFixture(fixture: CheckCacheFixture, policy: LandedCheckPolicy) {
-  const { source } = fixture;
-  fixture.change();
-  const landed = git(fixture.task.worktree!, 'rev-parse', 'HEAD');
-  const original = git(source, 'rev-parse', 'HEAD');
-  fixture.restart({
-    ...fixtureOperation,
-    tool: 'check',
-    command: '/usr/bin/cat',
-    args: ['fixture.txt'],
+function landedFixture(t: TestContext, policy: LandedCheckPolicy) {
+  const project = new OwnershipProject(t);
+  const base = project.capture;
+  const command = 'cat contracts/guide.md';
+  project.yaml(root + 'project.yaml', {
+    ...base.project,
+    checks: { ...base.project.checks, [policy]: [command] },
   });
-  const { task } = fixture;
-  const issueWorkspace = task.worktree!;
-  git(issueWorkspace, 'checkout', '--detach', original);
-  const authority = {
-    ...task.capture,
-    project: {
-      ...task.capture.project,
-      checks: { acceptance: ['unused'], [policy]: ['fixture-check'] },
+  const revision = commit(project);
+  const authority = new Architecture().captureAuthority(project.root, revision);
+  const task = detachedTask(t, authority);
+  project.write('contracts/guide.md', 'changed');
+  const landed = commit(project);
+  project.git('checkout', '--detach', revision);
+  return { task, authority, landed, issueWorkspace: project.root, command };
+}
+
+function detachedTask(t: TestContext, authority: ReturnType<Architecture['captureAuthority']>) {
+  const storage = join(authority.source.root, '.git');
+  const journal = new Coordination(storage).admit(authority.source.remote, 'Review landing');
+  assert('close' in journal);
+  const task = new HostTask(
+    {
+      capture: authority,
+      common: storage,
+      storage,
+      executable: 'codex',
+      base: 'staging',
+      fresh: true,
+      runtime: { image: 'fixture-image', base: 'fixture-base' },
     },
-  };
-  return { task, authority, landed, issueWorkspace };
+    'Review landing',
+    journal,
+  );
+  task.worktree = authority.source.root;
+  t.after(() => task.close());
+  return task;
 }
 
 for (const policy of ['staging', 'production'] as const)
@@ -48,10 +63,7 @@ for (const policy of ['staging', 'production'] as const)
     policy + ' checks use the exact landed tree and preserve the issue worktree',
     { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' },
     async (t) => {
-      const { task, authority, landed, issueWorkspace } = landedFixture(
-        new CheckCacheFixture(t),
-        policy,
-      );
+      const { task, authority, landed, issueWorkspace, command } = landedFixture(t, policy);
       const results = await verifyLandedChecks(
         task,
         authority,
@@ -60,15 +72,18 @@ for (const policy of ['staging', 'production'] as const)
         policy,
       );
       assert.equal(task.worktree, issueWorkspace);
-      assert.equal(readFileSync(issueWorkspace + '/fixture.txt', 'utf8'), 'original');
+      assert.equal(
+        readFileSync(issueWorkspace + '/contracts/guide.md', 'utf8'),
+        authority.source.read('contracts/guide.md'),
+      );
       assert.deepEqual(
-        results.map(({ id }) => id),
-        ['fixture-check'],
+        results.map((event) => event.command),
+        [command],
       );
       assert.equal(results[0]?.status, 0);
-      assert.match(results[0]!.log, new RegExp(policy + '-fixture-check\\.log$'));
+      assert.match(results[0]!.log, new RegExp(policy + '-command\\.log$'));
       assert.equal(readFileSync(results[0]!.log, 'utf8'), 'changed');
-      assert(!existsSync(results[0]!.cwd));
+      assert(!existsSync(join(task.config.storage, policy + '-checkouts', task.taskID)));
       assert.equal(
         task.observations<{ check?: unknown }>().some(({ check }) => check),
         false,
@@ -77,18 +92,11 @@ for (const policy of ['staging', 'production'] as const)
   );
 
 test('independent provider verification starts alongside confined verification but preserves evidence order', async (t) => {
-  const { task } = new CheckCacheFixture(t);
-  const local = 'fixture-check';
-  const stack = {
-    ...fixtureOperation,
-    id: 'service',
-    parallelWith: local,
-    testStack: { action: 'exec' as const, serviceParameter: 'service' },
-  };
-  const capture = { ...task.capture, operations: { ...task.capture.operations, service: stack } };
-  const requests = [local, 'service', local].map((id) => ({ id }));
+  const { capture, local, hosted, service } = stageFixture(new OwnershipProject(t), 'acceptance');
+  const authority = capture([local, service]);
+  const requests = [local, hosted, local].map((id) => ({ id }));
   const order: string[] = [];
-  const evidence = await orderedChecks(capture, requests, async ({ id }) => {
+  const evidence = await orderedChecks(authority, requests, async ({ id }) => {
     order.push(id);
     await Promise.resolve();
     order.push('done ' + id);
@@ -96,16 +104,16 @@ test('independent provider verification starts alongside confined verification b
   });
   assert.deepEqual(order, [
     local,
-    'service',
+    hosted,
     'done ' + local,
-    'done service',
+    'done ' + hosted,
     local,
     'done ' + local,
   ]);
-  assert.deepEqual(evidence, [local, 'service', local]);
+  assert.deepEqual(evidence, [local, hosted, local]);
 });
 
-function stageFixture(project: OwnershipProject) {
+function stageFixture(project: OwnershipProject, stage = 'staging') {
   const architecture = new Architecture();
   const revision = prepare(project, { commands: ['npm test'], services: ['tests'] });
   const base = architecture.captureAuthority(project.root, revision).project;
@@ -113,7 +121,7 @@ function stageFixture(project: OwnershipProject) {
   const hosted = 'npm test -- hosted';
   const service = { command: hosted, service: 'tests', parallelWith: local };
   const capture = (staging: unknown[]) => {
-    project.yaml(root + 'project.yaml', { ...base, checks: { ...base.checks, staging } });
+    project.yaml(root + 'project.yaml', { ...base, checks: { ...base.checks, [stage]: staging } });
     return architecture.captureAuthority(project.root, commit(project));
   };
   return { capture, local, hosted, service };
@@ -280,6 +288,32 @@ function verificationRuntime(worktree: string) {
   };
   return { checks, events, inputs };
 }
+
+test(
+  'VI-18 HostTask verifies only the declared command and reuses matching current evidence',
+  { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' },
+  async (t) => {
+    const project = new OwnershipProject(t);
+    const id = 'cat contracts/guide.md';
+    const revision = prepare(project, { commands: ['cat'], verification: [id] });
+    const task = detachedTask(t, new Architecture().captureAuthority(project.root, revision));
+    const scope = { owner: 'beta', activity: 'maintenance' };
+    const run = () => task.check(id, t.signal, scope);
+    await assert.rejects(
+      task.check('cat contracts/project.md', t.signal, scope),
+      /unavailable|unauthorized/i,
+    );
+    const first = await run();
+    assert.equal(first.status, 0);
+    assert.match(readFileSync(first.log, 'utf8'), /Fixture guide/);
+    assert.equal((await run()).log, first.log);
+    project.write('contracts/guide.md', 'Changed content');
+    const second = await run();
+    assert.notEqual(second.log, first.log);
+    assert.equal(readFileSync(second.log, 'utf8'), 'Changed content');
+    await assert.rejects(task.check(id, t.signal), /unavailable|unauthorized/i);
+  },
+);
 
 test(
   'ARC-25 Host-only verification runs the exact check without opening a model session',

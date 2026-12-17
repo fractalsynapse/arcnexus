@@ -1,21 +1,17 @@
+import {
+  requestActivity,
+  requestAuthority,
+} from '../../../architecture/tests/fixtures/request-authority.js';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { Agent } from '../../../agent/src/index.js';
-import {
-  Architecture,
-  type AgentInspection,
-  type TaskContext,
-} from '../../../architecture/src/index.js';
+import { Architecture, type TaskContext } from '../../../architecture/src/index.js';
 import { Coordination } from '../../../coordination/src/index.js';
 import { activities, type Milestone } from '../../../direction/src/index.js';
-import { ActivationTools } from '../../src/activation-tools.js';
 import { HostTask, steward } from '../../src/index.js';
-import { LocalMcp } from '../../src/mcp.js';
 import { StewardFixture } from './steward.js';
 
 export const rewindMilestone: Milestone = {
@@ -24,19 +20,8 @@ export const rewindMilestone: Milestone = {
   criteria: [{ id: 'fixed', description: 'Implement the behavior' }],
   steps: activities.map((activity) => ({ activity, checklist: [] })),
 };
-const tool: AgentInspection['request']['options']['tools'][number] = {
-  name: 'owner-tests',
-  handler: 'check',
-  description: 'Fixture check',
-  inputSchema: {
-    type: 'object',
-    properties: { expected: { type: 'string', enum: ['pass', 'fail'] } },
-    required: ['expected'],
-    additionalProperties: false,
-  },
-};
-
-/** Exercise caller expectation repair through real MCP, journals and the public Steward entry point. */
+const command = 'npm test -- owner';
+/** Exercise controlled command results through real structured steward replies and journals. */
 export class TestingRewindFixture {
   readonly root = mkdtempSync(join(tmpdir(), 'arcnexus-testing-rewind-'));
   activity: 'testing' | 'implementation' = 'testing';
@@ -45,13 +30,11 @@ export class TestingRewindFixture {
   get scope() {
     return { owner: 'owner', activity: this.activity };
   }
-  readonly client = new Client({ name: 'rewind-fixture', version: '1' });
   task: HostTask;
   red: string;
   green = '';
   status = 0;
   interrupted = false;
-  private host?: LocalMcp;
 
   /** Retain explicit generic fixture authority; no live result is simulated as qualification. */
   constructor(
@@ -72,34 +55,25 @@ export class TestingRewindFixture {
     this.red = this.observation('testing', 'fail', redStatus, evidence.red).log;
     if (completed) this.completeImplementation(evidence.green);
     this.mockCheck();
-    t.after(() => this.close());
+    t.after(() => this.task.close());
   }
 
   /** Declare only the generic fixture's single captured operation and activity. */
   private configureAuthority() {
-    Object.assign(this.task.capture, {
-      source: { ...this.task.capture.source, revision: 'authority' },
-      components: {
-        owner: {
-          id: 'owner',
-          owns: ['fixture.txt'],
-          activities: {
-            testing: { profile: 'profile', operations: ['owner-tests'] },
-            implementation: { profile: 'profile', operations: ['owner-tests'] },
-          },
-        },
-      },
-      operations: {
-        'owner-tests': { id: 'owner-tests', command: 'fixture', args: [], network: false },
-      },
+    const activity = {
+      ...requestActivity,
+      shell: { commands: ['npm test', 'arc-edit'], optionalChecks: [command] },
+    };
+    const capture = requestAuthority({
+      id: 'owner',
+      owns: ['fixture.txt'],
+      activityFlow: { sequence: ['testing', 'implementation', 'review'], requested: [] },
+      activities: { testing: activity, implementation: activity, review: requestActivity },
     });
-  }
-
-  /** Close transports before releasing the actual project writer and disposable fixture storage. */
-  private async close() {
-    await this.client.close();
-    await this.host?.close();
-    this.task.close();
+    this.task.config.capture = this.task.capture = {
+      ...capture,
+      source: { ...this.task.capture.source, revision: 'authority' },
+    };
   }
 
   /** Record genuine controlled red before completed Testing and Implementation, then a documentation rewind. */
@@ -132,25 +106,32 @@ export class TestingRewindFixture {
     this.task.record({ position: { completed: 0, activities: { original: 1 } } });
   }
 
-  /** Return real wire responses from the same captured handler used by native activations. */
-  async connect() {
-    const actions = new ActivationTools(
-      this.task,
-      { component: 'owner', activity: this.activity },
-      { milestone: { id: 'original' } },
-      new AbortController().signal,
-    );
-    this.host = new LocalMcp(
-      [tool],
-      (binding, args) => actions.invoke(binding, args),
-      () => {},
-    );
-    await this.client.connect(new StreamableHTTPClientTransport(new URL(await this.host.start())));
-  }
-
-  /** Keep refusals on the wire so tests can distinguish them from actual executed observations. */
-  call(expected: 'pass' | 'fail') {
-    return this.client.callTool({ name: 'owner-tests', arguments: { expected } });
+  /** Exercise the authenticated caller outcome instead of adding prediction keys to the MCP surface. */
+  async call(expected: 'pass' | 'fail') {
+    const mock = this.t.mock.method(this.task, 'activate', async () => ({
+      kind: 'completed',
+      edits: [],
+      checks: [{ id: command, expected }],
+    }));
+    try {
+      const outcome = await steward(
+        new Agent(new Architecture()),
+        this.task,
+        rewindMilestone,
+        this.activity,
+        this.t.signal,
+      );
+      return {
+        isError: outcome.kind === 'blocked' && outcome.reason.includes('reply repair'),
+        outcome,
+      };
+    } catch (error) {
+      if (!this.interrupted) throw error;
+      assert.match(String(error), /Controlled interruption/);
+      return { isError: true };
+    } finally {
+      mock.mock.restore();
+    }
   }
 
   /** Inspect exactly the public Steward's current context without invoking a provider. */
@@ -176,8 +157,6 @@ export class TestingRewindFixture {
 
   /** Reopen the actual retained task journal after interruption, without editing its records. */
   async restart() {
-    await this.client.close();
-    await this.host?.close();
     const { config, goal } = this.task;
     this.task.finish({ kind: 'blocked', reason: 'Controlled interruption', evidence: [] });
     this.task.close();
@@ -200,9 +179,9 @@ export class TestingRewindFixture {
         ? this.task.artifact('fixture-check.log')
         : this.task.store('fixture-check.log', contents);
     const check = {
-      id: 'owner-tests',
-      command: 'fixture',
-      args: [],
+      id: command,
+      command: 'npm',
+      args: ['test', '--', 'owner'],
       cwd: this.root,
       status,
       log,
@@ -212,7 +191,7 @@ export class TestingRewindFixture {
     return check;
   }
 
-  /** Model command outcomes only; MCP, expectation admission and durable recovery stay real. */
+  /** Model command outcomes only; Steward expectation admission and durable recovery stay real. */
   private mockCheck() {
     this.t.mock.method(
       this.task,

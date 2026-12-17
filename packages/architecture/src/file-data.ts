@@ -93,11 +93,11 @@ function standardReads(resolve: Resolve) {
 
 /** Describe a captured reference and its linked Markdown from the same YAML parse. */
 function referenceInfo({ source }: Capture, family: ArchitectureFamily, content: string) {
-  if (family !== 'operations' && family !== 'standards') return;
+  if (family !== 'standards') return;
   const definition = parseDocument(content);
   if (definition.errors.length) return;
   const purpose = definition.get('purpose');
-  const path = family === 'standards' ? definition.get('document') : undefined;
+  const path = definition.get('document');
   const description =
     typeof purpose === 'string' && purpose.trim()
       ? purpose

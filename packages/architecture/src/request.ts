@@ -1,15 +1,11 @@
-import type { ActivityAuthority } from './authority.js';
 import { ConversationInput } from './conversation-input.js';
 import { modelCapability } from './profile-capabilities.js';
 import { team } from '../../team/src/index.js';
 import { stringify } from 'yaml';
-import { resolveActivity, type ActivitySelection } from './activity.js';
+import type { resolveActivity } from './activity.js';
 import { activityGuidance } from './activity-guidance.js';
 import { catalogRoot, definitionPath, type Capture } from './catalog.js';
-import { requestedActivity, researchIndex, researchReportSchema } from './research.js';
-import { isAssessmentOperation, isReadOnlyOperation, operationTool } from './tools.js';
-import { assertOperationCategory, operationID, resolveOperation } from './operation.js';
-
+import { researchIndex, researchReportSchema } from './research.js';
 export interface TaskContext {
   assignment?: unknown;
   goal?: string;
@@ -22,33 +18,8 @@ export interface TaskContext {
   readOnly?: boolean;
 }
 
-/** Assemble the sole model request for both inspection and a task activation. */
-export function buildCodexRequest(
-  capture: Capture,
-  selection: ActivitySelection,
-  task: TaskContext = {},
-) {
-  const selected = resolveActivity(capture, selection);
-  const references = resolveReferences(capture, selected, task);
-  const { operations } = references;
-  const lookup = requestedActivity.bind(null, capture);
-  const presentation = {
-    capture,
-    selected,
-    references,
-    task,
-    ...activityContext(capture, selected, operations, lookup),
-    bindings: operationReferences(operations),
-    title: 'Operations',
-  };
-  return prepareView(
-    presentation,
-    operations.flatMap(({ id, tool }) => (tool ? [operationTool(id, tool)] : [])),
-  );
-}
-
 export function activityContext(
-  capture: Catalog,
+  capture: Capture,
   selected: RequestContext['selected'],
   operations: Parameters<typeof activityGuidance>[1],
   lookup: Parameters<typeof activityGuidance>[0]['requestedActivity'],
@@ -113,23 +84,16 @@ function modelOptions(
   };
 }
 
-type Catalog = Capture | ActivityAuthority;
 interface RequestContext {
-  capture: Catalog;
+  capture: Capture;
   selected: {
     actor: ReturnType<typeof resolveActivity>['actor'];
-    component: Catalog['components'][string];
+    component: Capture['components'][string];
     name: string;
     activity: Pick<
       ReturnType<typeof resolveActivity>['activity'],
-      | 'instructions'
-      | 'conversation'
-      | 'purpose'
-      | 'verification'
-      | 'role'
-      | 'profile'
-      | 'standards'
-    >;
+      'instructions' | 'conversation' | 'purpose' | 'role' | 'profile' | 'standards'
+    > & { verification: string[] };
   };
   task: TaskContext;
   context: ReturnType<typeof resolveTask>['context'];
@@ -253,43 +217,6 @@ function activityDescription(
   });
 }
 
-/** Name each captured operation's source and model-facing tool description. */
-function operationReferences(operations: ReturnType<typeof resolveReferences>['operations']) {
-  return Object.fromEntries(
-    operations.map(({ id, tool, command, args, parameterValues, parameterSources }) => [
-      id,
-      {
-        source: definitionPath('operations', id),
-        ...(command ? { command, args, parameters: parameterValues, parameterSources } : {}),
-        ...(tool ? { mcp: operationTool(id, tool).description } : {}),
-      },
-    ]),
-  );
-}
-
-/** Resolve exactly the operations and standards granted by the activity. */
-function resolveReferences(
-  capture: Capture,
-  selected: ReturnType<typeof resolveActivity>,
-  { capturedDocumentation, readOnly }: TaskContext,
-) {
-  const { component, name, activity } = selected;
-  if (
-    typeof activity.instructions !== 'string' ||
-    !Array.isArray(activity.operations) ||
-    !Array.isArray(activity.standards)
-  ) {
-    throw new Error(`Incomplete activity mapping: ${component.id}/${name}`);
-  }
-  const shared = commonReferences(capture, selected);
-  const operations = activityOperations(capture, selected, shared.profile);
-  return {
-    ...shared,
-    operations:
-      capturedDocumentation || readOnly ? operations.filter(isReadOnlyOperation) : operations,
-  };
-}
-
 export function commonReferences<P extends { model: string; reasoning: string; webSearch: string }>(
   capture: Pick<Capture, 'roles' | 'source' | 'standards'> & {
     profiles: Readonly<Record<string, P>>;
@@ -314,22 +241,6 @@ function sharesReflection({ component, activity }: RequestContext['selected']) {
     activity.conversation &&
     component.activities[reflection]?.conversation === activity.conversation
   );
-}
-
-/** Resolve the mapped operations and verify their authority against the selected actor. */
-function activityOperations(
-  capture: Capture,
-  { actor, component, name, activity }: ReturnType<typeof resolveActivity>,
-  profile: Capture['profiles'][string],
-) {
-  return activity.operations.map((binding) => {
-    const id = operationID(binding);
-    const operation = resolveOperation(capture, id, component.id, name);
-    assertOperationCategory(operation, profile);
-    if (actor !== 'steward' && !isAssessmentOperation(operation))
-      throw new Error(`Operation ${id} is unavailable for ${component.id}/${name}`);
-    return operation;
-  });
 }
 
 /** Resolve a declared ID without accepting inherited object properties. */
@@ -375,7 +286,7 @@ function capabilityScope(
 }
 
 /** Let the agent find a contract by ID and see whether it is locked. */
-function contractReferences(capture: Catalog) {
+function contractReferences(capture: Capture) {
   return (
     capture.contracts.map(({ id, file, stage }) => `- ${id} (${stage}): ${file}`).join('\n') ||
     'None'
@@ -383,10 +294,10 @@ function contractReferences(capture: Catalog) {
 }
 
 /** Keep other owners discoverable without including their full definitions. */
-function componentIndex(capture: Catalog, current: string) {
+function componentIndex(capture: Capture, current: string) {
   return Object.fromEntries(
     team
-      .list<Catalog['components'][string]>(capture.components)
+      .list<Capture['components'][string]>(capture.components)
       .filter(({ id }) => id !== current)
       .map(({ id, summary, activityFlow }) => [
         id,

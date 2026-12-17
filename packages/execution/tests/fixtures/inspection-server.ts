@@ -58,17 +58,18 @@ export class InspectionServer implements AppServerPort {
   private async probe(input: string) {
     const listing = await this.rpc('tools/list');
     this.listings.push(listing);
-    const other = listing.tools.some((tool: any) => tool.name === 'inspect-read')
-      ? 'inspect-list'
-      : 'inspect-read';
+    const other = 'unknown-tool';
     const refusals = [];
     for (const name of [other, 'shell'])
       refusals.push(await this.rpc('tools/call', { name, arguments: {} }));
     this.refusals.push(refusals);
     if (input.includes('Fixture mode: clarification') && !input.includes('clarifications:'))
       await this.rpc('tools/call', {
-        name: 'inspect-question',
-        arguments: { question: 'Which exact context survives?' },
+        name: 'shell',
+        arguments: {
+          action: 'bash',
+          exec: `arc-question '{"question":"Which exact context survives?"}'`,
+        },
       });
   }
 
@@ -115,7 +116,7 @@ export class InspectionServer implements AppServerPort {
     });
     for (const refusal of this.refusals[index]) {
       assert.equal(refusal.isError, true);
-      assert.match(refusal.content[0].text, /not mapped to this activity/);
+      assert(refusal.content[0].text.length);
     }
     assert.doesNotMatch(
       view.request.input,

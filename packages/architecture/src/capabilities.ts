@@ -1,22 +1,15 @@
-import { operationApplicability } from './catalog-schema.js';
+import {
+  names,
+  commands,
+  environment,
+  checks,
+  activityCapabilities,
+  operationApplicability,
+} from './catalog-schema.js';
 import { z } from 'zod';
 import { freeze } from './catalog.js';
 import { commandPrefix, validateScriptGrants } from '../../shell/src/index.js';
 
-import { stackServiceName } from '../../foundation/src/runtime-image.js';
-const name = z.string().trim().nonempty();
-const names = z.array(name);
-export const serviceCheck = z.strictObject({ command: name, service: stackServiceName });
-const checks = z.array(
-  z.union([name, serviceCheck, z.strictObject({ command: name, git: z.literal('inventory') })]),
-);
-const commands = z.strictObject({ commands: names.optional(), include: names.optional() });
-const environment = z.strictObject({
-  bash: z.string().trim().nonempty(),
-  commands: names,
-  scripts: names,
-  services: z.array(stackServiceName).optional(),
-});
 export const capabilityCatalog = z.strictObject({
   environments: z.record(z.string(), environment),
   groups: z.record(z.string(), commands),
@@ -28,16 +21,6 @@ export const capabilityCatalog = z.strictObject({
     )
     .optional(),
 });
-export const activityCapabilities = z.strictObject({
-  environment: z.string(),
-  shell: commands.extend({
-    optionalChecks: checks.optional(),
-    restartService: stackServiceName.optional(),
-  }),
-  data: z.strictObject({ resources: names }),
-  verification: checks,
-});
-
 type Commands = z.infer<typeof commands>;
 
 /** Resolve group membership without treating inherited object properties as declarations. */

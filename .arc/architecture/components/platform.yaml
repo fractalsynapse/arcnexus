@@ -11,9 +11,6 @@ constraints:
   - failure: A caller can supply an unbound path, credentials, or authority for real project execution.
 owns:
   - packages/platform
-operationParameters:
-  repository-hosted-delivery-tests:
-    selectors: [--path, apps/api/tests/acceptance/platform-startup.test.ts]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   requested: [research]
@@ -24,7 +21,14 @@ activities:
     profile: gpt-luna
     conversation: reflection
     instructions: ''
-    operations: [read-execution-history, read-file, list-files]
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_history
+        - execution_evidence
+    verification: []
     standards: []
   research:
     role: researcher
@@ -34,7 +38,13 @@ activities:
     instructions: |-
       Trace a selected project through Catalog, trusted configuration, source capture and
       owner registration for both transports.
-    operations: [read-file, list-files]
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards: [agent-operating-protocol]
   documentation:
     role: technical-writer
@@ -43,16 +53,13 @@ activities:
     instructions: |-
       Explain platform and project scope, revision selection, resource availability and the
       distinction between capacity and workflow admission.
-    operations:
-      [
-        read-file,
-        list-files,
-        ask-question,
-        request-research,
-        request-supplier,
-        checked-edit,
-        escalate,
-      ]
+    environment: host
+    shell:
+      include: [source, changes, editing, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards: [agent-operating-protocol]
   testing:
     role: designer
@@ -62,23 +69,23 @@ activities:
       Exercise both adapters with differing operator, project and revision identities. Prove
       cross-scope refusal and exact retained evidence retrieval through mapped integration
       checks.
-    operations:
-      [
-        read-file,
-        list-files,
-        ask-question,
-        request-research,
-        request-supplier,
-        checked-edit,
-        owner-format,
-        owner-lint,
-        repository-types,
-        repository-build,
-        repository-hosted-delivery-tests,
-        escalate,
-      ]
+    environment: host
+    shell:
+      include: [source, changes, editing, hosted, escalation]
+      optionalChecks:
+        - command: npm run test:hosted-delivery -- --path apps/api/tests/acceptance/platform-startup.test.ts
+          service: tests
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
     standards: [readable-typescript, agent-operating-protocol]
-    verification: [owner-format, owner-lint, repository-types, repository-build]
   implementation:
     role: systems-engineer
     profile: gpt-sol
@@ -86,30 +93,22 @@ activities:
     instructions: |-
       Compose public resource registrations and bind the verified scope once. Keep runtime
       model behavior with resource owners and request schema changes from Database.
-    operations:
-      [
-        read-file,
-        list-files,
-        ask-question,
-        request-research,
-        request-supplier,
-        checked-edit,
-        owner-format,
-        owner-lint,
-        repository-types,
-        repository-build,
-        repository-hosted-delivery-tests,
-        escalate,
-      ]
-    standards: [readable-typescript, agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source, changes, editing, hosted, escalation]
+    data:
+      resources:
+        - execution_evidence
     verification:
-      [
-        owner-format,
-        owner-lint,
-        repository-types,
-        repository-build,
-        repository-hosted-delivery-tests,
-      ]
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - command: npm run test:hosted-delivery -- --path apps/api/tests/acceptance/platform-startup.test.ts
+        service: tests
+    standards: [readable-typescript, agent-operating-protocol]
   review:
     role: self-reviewer
     profile: gpt-sol
@@ -117,5 +116,11 @@ activities:
     instructions: |-
       Verify identity and revision agreement across transports. Distinguish successful
       composition from actual execution admission and completed delivery.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, escalate]
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards: [readable-typescript, agent-operating-protocol]

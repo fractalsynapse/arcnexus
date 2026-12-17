@@ -45,7 +45,7 @@ async function managedFixture(t: TestContext) {
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const catalogs: string[] = [];
   const server = new InspectionServer(async (url) => {
-    const listing = await invoke(directory, url, 'activity-tools');
+    const listing = await invoke(directory, url, 'shell', { action: 'index' });
     catalogs.push(listing.content[0]!.text);
     if (catalogs.length === 2) await assertChangedGrants(directory, url);
   });
@@ -55,18 +55,17 @@ async function managedFixture(t: TestContext) {
 }
 
 async function assertChangedGrants(directory: string, url: string) {
-  const call = (name: string) =>
-    invoke(directory, url, 'activity-call', { name, arguments: { path: '.' } });
-  const previous = await call('owned-edit');
+  const call = (exec: string) => invoke(directory, url, 'shell', { action: 'bash', exec });
+  const previous = await call('arc-edit --help');
   assert.equal(previous.isError, true);
-  assert.match(previous.content[0]!.text, /not mapped/);
-  assert.ok(!(await call('inspect-list')).isError);
+  assert.match(previous.content[0]!.text, /Command not authorized: arc-edit/);
+  assert.ok(!(await call('ls')).isError);
 }
 
 function assertTransitions(server: InspectionServer, catalogs: string[]) {
-  assert.match(catalogs[0]!, /owned-edit/);
-  assert.doesNotMatch(catalogs[1]!, /owned-edit/);
-  assert.match(catalogs[1]!, /inspect-list/);
+  assert.match(catalogs[0]!, /arc-edit/);
+  assert.doesNotMatch(catalogs[1]!, /arc-edit/);
+  assert.match(catalogs[1]!, /ls/);
   const turns = server.calls
     .filter((c) => c.method === 'turn/start')
     .map((c) => c.params.input[0].text);
@@ -80,7 +79,7 @@ function assertTransitions(server: InspectionServer, catalogs: string[]) {
   assert.match(turns[1], /updated marker/);
   assert.match(turns[1], /new receipt/);
   assert.match(turns[3], /original marker/);
-  assert.doesNotMatch(turns[1], /## Component index|owned-edit/);
+  assert.doesNotMatch(turns[1], /## Component index|arc-edit/);
   assert.match(turns[2], /## Component index/);
   assert.match(turns[3], /## Component index/);
 }

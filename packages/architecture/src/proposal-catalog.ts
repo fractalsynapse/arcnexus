@@ -3,7 +3,6 @@ import { catalogRoot, captureProject, type Capture } from './catalog.js';
 import { definitionIssues } from './catalog-schema.js';
 import { architectureFamily } from './file-draft.js';
 import { validateCapture } from './validation.js';
-import { OperationHandlerUnavailable } from './tools.js';
 import { ArchitectureResponseError } from './proposal.js';
 
 /** Resolve all changed definitions together before an exact proposal can be reviewed. */
@@ -20,7 +19,6 @@ export function validateProposalCatalog(capture: Capture, files: readonly Conten
     }
     validateCapture(captureProject(overlay(capture, files)));
   } catch (error) {
-    if (error instanceof OperationHandlerUnavailable) return;
     throw new ArchitectureResponseError((error as Error).message);
   }
 }

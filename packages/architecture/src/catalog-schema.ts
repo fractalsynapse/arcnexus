@@ -3,6 +3,30 @@ import { parseDocument } from 'yaml';
 import type { ArchitectureFamily } from './file-draft.js';
 import { modelCapability } from './profile-capabilities.js';
 
+import { stackServiceName } from '../../foundation/src/runtime-image.js';
+const name = z.string().trim().nonempty();
+export const names = z.array(name);
+export const serviceCheck = z.strictObject({ command: name, service: stackServiceName });
+export const checks = z.array(
+  z.union([name, serviceCheck, z.strictObject({ command: name, git: z.literal('inventory') })]),
+);
+export const commands = z.strictObject({ commands: names.optional(), include: names.optional() });
+export const environment = z.strictObject({
+  bash: z.string().trim().nonempty(),
+  commands: names,
+  scripts: names,
+  services: z.array(stackServiceName).optional(),
+});
+export const activityCapabilities = z.strictObject({
+  environment: z.string(),
+  shell: commands.extend({
+    optionalChecks: checks.optional(),
+    restartService: stackServiceName.optional(),
+  }),
+  data: z.strictObject({ resources: names }),
+  verification: checks,
+});
+
 const text = z.string();
 const rate = z.number().nonnegative();
 /** Bind flat USD per million token rates to an approved source and model. */
@@ -15,29 +39,16 @@ export const profilePricing = z.strictObject({
 });
 const lines = z.array(text);
 export const id = text.regex(/^[a-z0-9][a-z0-9-]*$/);
-export const projectChecks = z.looseObject({
-  acceptance: z.array(id),
-  guide: z.array(id).nonempty().optional(),
-  staging: z.array(id).optional(),
-  production: z.array(id).optional(),
-});
-const parameterValue = z.union([text, z.number(), z.boolean(), lines]);
-export const operationParameters = z.record(text, parameterValue);
-const operationBinding = z.strictObject({
-  operation: id,
-  parameters: operationParameters.optional(),
-});
 const definition = z.looseObject({ id });
-const activity = z.looseObject({
+const activity = z.strictObject({
+  ...activityCapabilities.shape,
   purpose: text.optional(),
   role: id,
   profile: id.optional(),
   conversation: id.optional(),
   executor: z.literal('host').optional(),
   instructions: text,
-  operations: z.array(z.union([id, operationBinding])),
   standards: z.array(id),
-  verification: z.array(id).optional(),
   assessmentReport: z.literal('optimization').optional(),
 });
 export const operationApplicability = [
@@ -45,21 +56,6 @@ export const operationApplicability = [
   'owner-format-files',
   'owner-lint-files',
 ] as const;
-const operationArgument = z.union([
-  text,
-  z.strictObject({ context: z.literal('owner') }),
-  z.strictObject({ parameter: id }),
-]);
-const operationParameter = z.looseObject({
-  type: z.enum(['string', 'number', 'boolean', 'array']),
-  items: z.strictObject({ type: z.literal('string') }).optional(),
-  default: parameterValue.optional(),
-});
-
-export type ParameterValue = z.infer<typeof parameterValue>;
-export type OperationBinding = z.infer<typeof operationBinding>;
-export type OperationParameter = z.infer<typeof operationParameter>;
-
 export const componentOwnership = definition.extend({ owns: lines });
 
 /** One component owns both its ordered assignments and separately requested activities. */
@@ -79,7 +75,7 @@ const component = componentOwnership.extend({
   summary: text.optional(),
   constraints: z.array(z.unknown()).optional(),
   activities: z.record(id, activity),
-  operationParameters: z.record(id, operationParameters).optional(),
+  operationParameters: z.never().optional(),
 });
 
 /** Read older committed instructions while leaving their original source bytes intact. */
@@ -88,24 +84,8 @@ export const recordedActivityInstructions = z.union([
   lines.transform((parts) => parts.join('\n\n')),
 ]);
 
-/** Read older committed component revisions without granting current authority. */
-export const historicalComponent = component.extend({
-  activityFlow: z.undefined().optional(),
-  activities: z.record(
-    id,
-    activity.extend({
-      instructions: recordedActivityInstructions,
-    }),
-  ),
-});
-
-export const modelActivity = activity.omit({ operations: true, verification: true });
-export const componentBase = component
-  .omit({ activities: true, operationParameters: true })
-  .extend({ activityFlow: componentActivityFlow });
-
 export function validateModel(
-  { executor, profile, conversation }: z.output<typeof modelActivity>,
+  { executor, profile, conversation }: z.output<typeof activity>,
   context: z.RefinementCtx,
 ) {
   if (executor === 'host' && conversation)
@@ -212,26 +192,8 @@ export const definitionSchemas = {
     responsibilities: lines.optional(),
     instructions: lines.optional(),
   }),
-  operations: definition.extend({
-    category: text,
-    tool: text.optional(),
-    command: text.optional(),
-    args: z.array(operationArgument).optional(),
-    parameters: z.record(id, operationParameter).optional(),
-    cwd: text.optional(),
-    network: z.boolean().optional(),
-    applicability: z.enum(operationApplicability).optional(),
-    parallelWith: id.optional(),
-    reuseOwnerBuild: z.boolean().optional(),
-    testStack: z
-      .union([
-        z.strictObject({ action: z.enum(['up', 'status', 'logs', 'down']) }),
-        z.strictObject({ action: z.enum(['exec', 'restart']), serviceParameter: id }),
-      ])
-      .optional(),
-  }),
   standards: definition.extend({ document: text }),
-  'execution-profiles': profile.extend({ operationCategories: lines }).superRefine(validateProfile),
+  'execution-profiles': modelProfile,
 };
 
 /** Preserve exact YAML bytes and share errors between draft preview and host admission. */

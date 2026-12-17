@@ -15,7 +15,12 @@ import { confinedBash } from './bash.js';
 import type { ProjectScript } from './project-scripts.js';
 import { guestWorkspace } from './check-sandbox.js';
 import { qualityEvidence, matchesSelection } from './quality-observation.js';
-import { missingSuites, runConfinedCheck, validateCheckExecutable } from './check.js';
+import {
+  UnavailableCheck,
+  missingSuites,
+  runConfinedCheck,
+  validateCheckExecutable,
+} from './check.js';
 
 /** Hash retained bytes before decoding so distinct diagnostics cannot collapse to the same text. */
 export function logDigest(path: string) {
@@ -47,9 +52,11 @@ export function completeInputs(inputs: Inputs) {
   return keys.every((key) => typeof inputs?.[key] === 'string' && inputs[key].trim());
 }
 interface CheckRuntime {
+  availability?: (result: Awaited<ReturnType<typeof validateCheckExecutable>>) => void;
   repository?: RepositoryInventory;
   workspace: string;
   dependencies?: string;
+  prepare?: () => Promise<string | undefined>;
   stack?: Parameters<typeof runStackCheck>[0];
   signal: AbortSignal;
   inputs: (command: string) => Inputs;
@@ -62,6 +69,7 @@ export interface CommandObservation extends ReturnType<typeof qualityEvidence> {
   cwd: string;
   inputs: Inputs;
   expected?: { intent: string; assertion: string; status: number };
+  providerFailure?: 'test-stack';
   stack?: { service: string; source: string; images: Record<string, string> };
   status: number | null;
   durationMs: number;
@@ -86,7 +94,7 @@ function checkList({ verification, optionalChecks = [] }: Grants['shell']) {
 /** Check the actual guest PATH before exposing clients, without starting candidate code. */
 export async function admitChecks(grants: Grants, runtime: CheckRuntime) {
   const { shell, bash } = grants;
-  const { workspace, dependencies, signal } = runtime;
+  const { workspace, signal } = runtime;
   const local = checkList(shell).filter((name) => !Object.hasOwn(shell.checkServices ?? {}, name));
   for (const executable of new Set(local.map((command) => command.split(' ')[0]!))) {
     const script = approvedScript(grants, executable);
@@ -100,18 +108,27 @@ export async function admitChecks(grants: Grants, runtime: CheckRuntime) {
       });
       continue;
     }
-    const result = await validateCheckExecutable(
-      { executable, cwd: guestWorkspace },
-      workspace,
-      undefined,
-      dependencies,
-      undefined,
-      signal,
-    );
-    signal.throwIfAborted();
-    if (result.status !== 0)
-      throw new Error('Unavailable check executable: ' + executable + ' ' + result.stderr);
+    await probeExecutable(runtime, executable);
   }
+}
+
+async function probeExecutable(runtime: CheckRuntime, executable: string) {
+  const { workspace, dependencies, signal, availability } = runtime;
+  const log = availability && runtime.log();
+  const result = await validateCheckExecutable(
+    { executable, cwd: guestWorkspace },
+    workspace,
+    undefined,
+    dependencies,
+    log,
+    signal,
+  );
+  availability?.(result);
+  signal.throwIfAborted();
+  if (result.status !== 0)
+    throw new UnavailableCheck(
+      ['Unavailable check executable:', executable, result.stderr, log].filter(Boolean).join(' '),
+    );
 }
 
 /** Derive the allowed argv from captured requirements, never from the proposed invocation. */
@@ -163,6 +180,7 @@ function bindCheck(
     const command = allowed.find((item) => isDeepStrictEqual(item.split(' '), argv));
     if (!command) throw new Error('Arguments differ from the captured verification command');
     const scoped = { ...bound, scope: scopes.get(command) };
+    if (bound.prepare && !targets.has(command)) scoped.dependencies = await bound.prepare();
     if (inventory.has(command)) return inventoryCheck(scoped, command);
     return observe(scoped, command, targets.get(command));
   };
@@ -268,6 +286,9 @@ function recordAbsence(
 }
 
 /** Only the trusted process exit and retained log may satisfy the Host's checklist. */
+/** Distinguish a recorded service startup failure from an interrupted or rejected request. */
+class UnavailableServiceCheck extends Error {}
+
 async function observe(runtime: ObservationRuntime, command: string, service?: string) {
   const cwd = service ? '' : guestWorkspace;
   const policy = structuredClone(capturePolicy(runtime, command));
@@ -294,6 +315,7 @@ async function observe(runtime: ObservationRuntime, command: string, service?: s
     diagnostic = 'Unavailable check inputs: ' + String(error);
   }
   runtime.retain({ command, cwd, ...policy, log, digest, ...exit, ...evidence, diagnostic });
+  if (service && result.status === null) throw new UnavailableServiceCheck(diagnostic);
   if (diagnostic || result.status === null) throw new Error(diagnostic ?? 'Missing command exit');
   return { stdout, stderr, status: result.status };
 }
@@ -333,6 +355,7 @@ function managedExit(result: Awaited<ReturnType<typeof runStackCheck>>, service:
       stderr: '',
       status: null,
       durationMs,
+      providerFailure: result.providerFailure,
       diagnostic: diagnostic ?? 'Incomplete Compose evidence',
     };
   return {
@@ -351,4 +374,28 @@ function validateProvider(runtime: CheckRuntime, managed: boolean) {
     throw new Error('Missing receipt Compose provider for managed checks');
   if (existsSync(join(runtime.workspace, '.git')))
     throw new Error('Checks require an exported snapshot');
+}
+
+/** Return recorded unavailable service checks to the Host without granting acceptance. */
+export function checkExecutor(
+  clients: Map<string, CommandService>,
+  events: Map<string, CommandObservation>,
+  signal: AbortSignal,
+) {
+  return async (command: string) => {
+    signal.throwIfAborted();
+    for (const [prefix, execute] of clients) {
+      if (command !== prefix && !command.startsWith(prefix + ' ')) continue;
+      try {
+        await execute(command.split(' ').slice(prefix.split(' ').length));
+      } catch (error) {
+        signal.throwIfAborted();
+        if (!(error instanceof UnavailableServiceCheck) || events.get(command)?.status !== null)
+          throw error;
+      }
+      const event = events.get(command);
+      if (event) return event;
+    }
+    throw new Error('Missing stage observation: ' + command);
+  };
 }

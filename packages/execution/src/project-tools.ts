@@ -1,14 +1,15 @@
 export * from './project-turns.js';
-import { mkdtempSync, rmSync, realpathSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { guestWorkspace } from './check-sandbox.js';
-import { git, writeDocuments } from './git.js';
+import { assertRepository, writeDocuments } from './git.js';
 import { writeSnapshot, stackCommands, snapshotDigest } from './test-stack.js';
 import { isDeepStrictEqual } from 'node:util';
 import { orderedStageChecks } from './check-order.js';
 import {
   commandChecks,
+  checkExecutor,
   admitChecks,
   completeInputs,
   commandInputs,
@@ -21,7 +22,6 @@ import { confinedBash } from './bash.js';
 import type { Context } from 'cordis';
 import type { DataScope, Relation } from '../../data/src/index.js';
 import { type ParserAdapter } from '../../foundation/src/index.js';
-import { projectToolBindings } from '../../architecture/src/index.js';
 import type {
   ActivityAuthority,
   ActivitySelection,
@@ -63,14 +63,10 @@ function serve(
   observe: Observe,
   validate?: () => Promise<void>,
 ) {
-  const host = new LocalMcp(
-    projectToolBindings,
-    async (tool, args) => {
-      await validate?.();
-      return endpoints[tool.handler](args);
-    },
-    observe,
-  );
+  const host = new LocalMcp(async (tool, args) => {
+    await validate?.();
+    return endpoints[tool.handler](args);
+  }, observe);
   return {
     start: (directory?: string, path?: string) => host.start(directory, path),
     close: () => host.close(),
@@ -93,13 +89,26 @@ interface NativeRuntime {
 
 type Selection = ActivitySelection & { authority: ActivityAuthority; documents?: boolean };
 type Binding = Omit<NativeRuntime, 'workspace'> & { validate?: () => Promise<void> };
-type ClaimedRuntime = Binding & { worktree: string; validate: () => Promise<void> };
+type ClaimedRuntime = Binding & {
+  worktree: string;
+  validate: () => Promise<void>;
+  prepare?: () => Promise<Pick<NativeRuntime, 'checks' | 'stack'>>;
+};
 
 async function prepareBash(
   { authority, component, activity, documents }: Selection,
-  runtime: NativeRuntime & Pick<Binding, 'validate'>,
+  runtime: Omit<NativeRuntime, 'scope'> & Pick<Binding, 'validate'>,
 ) {
   const { grants, scripts } = authority.inspect(component, activity, documents);
+  return admitBash(authority, { ...grants, scripts }, runtime);
+}
+
+async function admitBash(
+  authority: ActivityAuthority,
+  grants: Checklist,
+  runtime: Omit<NativeRuntime, 'scope'> & Pick<Binding, 'validate'>,
+) {
+  const scripts = grants.scripts ?? [];
   const services = await activityServices(grants, runtime, scripts);
   const clients = scripts.filter(({ name }) => services.has(name));
   const commands = clients.map(({ name }) => name);
@@ -125,16 +134,6 @@ export async function nativeProjectTools(
   return endpoint(context, selection, runtime, bash, observe);
 }
 
-function assertRepository(worktree: string, root: string) {
-  const repository = (root: string) =>
-    realpathSync(git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir'));
-  if (
-    repository(worktree) !== repository(root) ||
-    git(worktree, 'rev-parse', '--show-toplevel') !== worktree
-  )
-    throw new Error('Workspace differs from assigned repository');
-}
-
 /** A claimed activity can see only a fresh export of its assigned repository. */
 export async function claimedProjectTools(
   context: Context,
@@ -142,8 +141,9 @@ export async function claimedProjectTools(
   runtime: ClaimedRuntime,
   observe: Observe,
 ) {
-  const run = (input?: string) =>
-    withSnapshot(
+  const run = async (input?: string) => {
+    await runtime.validate();
+    return withSnapshot(
       selection.authority,
       runtime,
       async (snapshot) => {
@@ -153,12 +153,24 @@ export async function claimedProjectTools(
       },
       selection.documents,
     );
+  };
   await run();
   return endpoint(context, selection, runtime, run, observe);
 }
 
-type ExportRuntime = Pick<ClaimedRuntime, 'worktree' | 'checks' | 'stack' | 'signal'>;
+type ExportRuntime = Pick<ClaimedRuntime, 'worktree' | 'checks' | 'stack' | 'signal' | 'prepare'>;
 type Snapshot = Pick<NativeRuntime, 'workspace' | 'signal' | 'checks' | 'stack'>;
+
+/** Probe candidate commands in the same disposable runtime without invoking their effects. */
+export async function probeCommands(
+  authority: ActivityAuthority,
+  grants: Checklist,
+  runtime: ExportRuntime & Pick<NativeRuntime, 'services'>,
+) {
+  await withSnapshot(authority, runtime, async (snapshot) => {
+    await admitBash(authority, grants, { ...snapshot, services: runtime.services });
+  });
+}
 
 /** Use the same assigned export and managed provider binding for Host and model commands. */
 async function withSnapshot<T>(
@@ -176,9 +188,10 @@ async function withSnapshot<T>(
       writeDocuments(authority.source, workspace);
       return await run({ workspace, signal }, authority.source.revision);
     }
+    const current = runtime.prepare ? { ...runtime, ...(await runtime.prepare()) } : runtime;
     const { digest } = writeSnapshot(worktree, workspace);
-    const checks = snapshotChecks(runtime, digest, authority);
-    const stack = snapshotStack(runtime, digest);
+    const checks = snapshotChecks(current, digest, authority);
+    const stack = snapshotStack(current, digest);
     return await run({ workspace, signal, checks, stack }, digest);
   } finally {
     rmSync(workspace, { recursive: true, force: true });
@@ -198,6 +211,44 @@ export function runStage(authority: ActivityAuthority, stage: Stage, runtime: Ex
   return checklist(authority, authority.inspectChecks(stage), runtime, (execute) =>
     orderedStageChecks(authority, stage, execute, (event) => event.status !== 0),
   );
+}
+
+/** A detached proof can only narrow a required checklist to its exact managed command. */
+export function checkpointGrants(
+  authority: ActivityAuthority,
+  scope: { owner: string; activity: string; command: string; service: string },
+) {
+  const { owner, activity, command, service } = scope;
+  const { grants, scripts } = authority.inspect(owner, activity);
+  const { shell } = grants;
+  if (!shell.verification.includes(command) || shell.checkServices?.[command] !== service)
+    throw new Error('Checkpoint check differs from captured command or service: ' + command);
+  return { ...grants, scripts, shell: { ...shell, verification: [command], optionalChecks: [] } };
+}
+
+export function runSelectedCheck(
+  authority: ActivityAuthority,
+  grants: Checklist,
+  runtime: ExportRuntime,
+  reuse: Reuse = () => undefined,
+) {
+  const command = grants.shell.verification[0]!;
+  return checklist(authority, grants, runtime, async (execute, initial) => [
+    await observeRequired(grants.shell, command, initial, execute, reuse),
+  ]);
+}
+
+function observeRequired(
+  shell: Checklist['shell'],
+  command: string,
+  initial: ReadonlyMap<string, CommandObservation['inputs']>,
+  execute: Execute,
+  reuse: Reuse,
+) {
+  const required = { command, inputs: initial.get(command)!, cwd: guestWorkspace };
+  const managed = Object.hasOwn(shell.checkServices ?? {}, command);
+  const prior = managed ? undefined : reuse(required);
+  return prior ?? execute(command);
 }
 
 /** Only the activity's required commands can satisfy advancement. Resolve optional services separately. */
@@ -221,10 +272,7 @@ export function runActivityChecks(
     for (const command of shell.verification) {
       await runtime.validate();
       runtime.signal.throwIfAborted();
-      const required = { command, inputs: initial.get(command)!, cwd: guestWorkspace };
-      const managed = Object.hasOwn(shell.checkServices ?? {}, command);
-      const prior = managed ? undefined : reuse(required);
-      results.push(prior ?? (await execute(command)));
+      results.push(await observeRequired(shell, command, initial, execute, reuse));
     }
     return results;
   });
@@ -277,23 +325,6 @@ function checklistInputs(
       throw new Error('Stage inputs changed: ' + command);
   };
   return { validate, initial };
-}
-
-function checkExecutor(
-  clients: Map<string, CommandService>,
-  events: Map<string, CommandObservation>,
-  signal: AbortSignal,
-) {
-  return async (command: string) => {
-    signal.throwIfAborted();
-    for (const [prefix, execute] of clients) {
-      if (command !== prefix && !command.startsWith(prefix + ' ')) continue;
-      await execute(command.split(' ').slice(prefix.split(' ').length));
-      const event = events.get(command);
-      if (event) return event;
-    }
-    throw new Error('Missing stage observation: ' + command);
-  };
 }
 
 function snapshotStack({ stack, worktree }: ExportRuntime, expectedSource: string) {
@@ -376,7 +407,7 @@ async function acquire(
 /** A service cannot replace the Host check runner or grant checks outside the captured activity. */
 async function activityServices(
   grants: Grants,
-  runtime: NativeRuntime,
+  runtime: Omit<NativeRuntime, 'scope'>,
   scripts: readonly ProjectScript[],
 ) {
   const { checks, signal, workspace, stack } = runtime;

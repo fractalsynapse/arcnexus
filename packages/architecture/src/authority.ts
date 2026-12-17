@@ -8,33 +8,9 @@ import { openProject, type ProjectSource } from './source.js';
 import { load, freeze, readProjectIdentity, readLocks } from './catalog.js';
 import { catalogDirectory } from './catalog-paths.js';
 import { actorBindings, validateMembership, validateOwnership } from './validation.js';
-import {
-  id,
-  componentBase,
-  modelActivity,
-  modelProfile,
-  definitionSchemas,
-  validateFlow,
-  validateModel,
-} from './catalog-schema.js';
-import {
-  validateGroups,
-  checkTemplate,
-  serviceCheck,
-  capabilityCatalog,
-  activityCapabilities,
-  resolveParsed,
-} from './capabilities.js';
-
-const activity = z
-  .strictObject({ ...modelActivity.shape, ...activityCapabilities.shape })
-  .superRefine(validateModel);
-const component = componentBase
-  .extend({
-    operationParameters: z.never().optional(),
-    activities: z.record(id, activity),
-  })
-  .superRefine(validateFlow);
+import { id, definitionSchemas, activityCapabilities, serviceCheck } from './catalog-schema.js';
+import { validateGroups, checkTemplate, capabilityCatalog, resolveParsed } from './capabilities.js';
+const component = definitionSchemas.components;
 const commands = z.array(
   z.union([
     activityCapabilities.shape.verification.element,
@@ -49,7 +25,7 @@ const policies = z.strictObject({
   production: commands.optional(),
 });
 type Catalog = z.output<typeof capabilityCatalog>;
-type Mapping = z.output<typeof activity>;
+type Mapping = z.output<typeof component.shape.activities.valueType>;
 type Authority = ReturnType<typeof definitions>;
 export type ActivityAuthority = ReturnType<typeof captureAuthority>;
 
@@ -95,7 +71,7 @@ function definitions(source: ProjectSource) {
   }
   const components = family('components', component);
   const roles = family('roles', definitionSchemas.roles);
-  const profiles = family('execution-profiles', modelProfile);
+  const profiles = family('execution-profiles', definitionSchemas['execution-profiles']);
   const standards = family('standards', definitionSchemas.standards);
   return Object.freeze({ source, contracts, project, components, roles, profiles, standards });
 }

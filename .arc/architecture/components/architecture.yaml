@@ -42,7 +42,31 @@ activities:
       Examine your own assessment process. Begin with your search and authoring decisions, independently of the subject of the proposal. Compare executionProfile with the findings that changed a decision. Report coverage only from coveredComponents. componentCount describes the whole catalog. Which inquiries settled an uncertainty, which repeated known information, and where did you stop at a symptom? Trace the strongest example to an original call or attempted response.
 
       For updating, test whether the investigation followed high-cost work and examined independent opportunities or spent effort collecting coverage. For refining, trace effort to the requested decisions and required dependencies. Inspect repairs for avoidable first-pass errors. Use the applicable assessment instructions and a comparable prior attempt when available. Check the proposed rule against the actual instructions and available inputs of the next assessment. The terminal executionProfile belongs to Reflection alone. Identify a better decision for the next assessment and a same-mode test that preserves or increases useful findings. Leave measurement of the delivered change to a later assessment.
-    operations: [read-execution-history, read-file, list-files, project-history]
+    environment: host
+    shell:
+      include: [source, history]
+    data:
+      resources:
+        - activities
+        - architecture_revisions
+        - assessments
+        - assignments
+        - checkpoints
+        - conversations
+        - decisions
+        - evidence
+        - executions
+        - handoffs
+        - landings
+        - model_transitions
+        - observations
+        - proposals
+        - receipts
+        - repairs
+        - source_changes
+        - turn_usage
+        - verification
+    verification: []
     standards: []
   updating:
     role: architect
@@ -69,15 +93,36 @@ activities:
       Resolve uncertainty that could reverse a decision, then move on. Before returning, mentally remove the main theme and the findings queue. If the remaining work is thin, complete the neglected inquiries in unrelated areas now. Check who supplies each decision input and who acts on it. Follow the rule through affected roles, activities and standards. Submit all supported fixes, including every affected side of a conflict. Preserve required proofs and exceptions. Skip cosmetic clarifications and edits that leave the same action in place.
 
       Report the decisions this assessment changes. Use fixes alone for addressed issues. Do not re-report unchanged historical dispositions, catalog entries or leads. Include fresh unresolved decisions with their evidence. Compress the response by changing the operative words, keeping each edit on its own line.
-    operations: &architect-operations
-      - project-history
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - architecture-ownership
+    environment: host
+    shell:
+      include: [source, history, inquiry]
+      commands:
+        - arcnexus architecture check-ownership
+    data:
+      resources:
+        - activities
+        - architecture_revisions
+        - assessments
+        - assignments
+        - checkpoints
+        - conversations
+        - decisions
+        - evidence
+        - executions
+        - handoffs
+        - landings
+        - model_transitions
+        - observations
+        - proposals
+        - receipts
+        - repairs
+        - source_changes
+        - turn_usage
+        - verification
+    verification:
+      - command: arcnexus architecture check-ownership
+        git: inventory
     standards: &architect-standards []
-    verification: &architect-verification [architecture-ownership]
   refining:
     role: architect
     profile: gpt-sol
@@ -87,9 +132,36 @@ activities:
       Treat a supplied draft as a hypothesis. Check the captured original and all displaced responsibilities before reusing any wording. Translate the supplied feedback into observable decisions. For each, compare accepted intent with the current instruction, available capability and behavior. Follow necessary dependencies through shared roles, callers, component boundaries, operation grants, checks and recovery. Seek original evidence only to settle a relevant question.
 
       Resolve every supported requirement and its necessary consequences in one coherent revision. Preserve unrelated behavior. If the current model already meets a request, cite the operative rule and explain how it applies. State what a comparable focused follow-up would observe, what must remain true and what is still uncertain. Leave unrelated optimization outside this assessment.
-    operations: *architect-operations
+    environment: host
+    shell:
+      include: [source, history, inquiry]
+      commands:
+        - arcnexus architecture check-ownership
+    data:
+      resources:
+        - activities
+        - architecture_revisions
+        - assessments
+        - assignments
+        - checkpoints
+        - conversations
+        - decisions
+        - evidence
+        - executions
+        - handoffs
+        - landings
+        - model_transitions
+        - observations
+        - proposals
+        - receipts
+        - repairs
+        - source_changes
+        - turn_usage
+        - verification
+    verification:
+      - command: arcnexus architecture check-ownership
+        git: inventory
     standards: *architect-standards
-    verification: *architect-verification
   research:
     purpose: Resolve an architectural uncertainty with source-backed findings, applicability and open questions.
     role: researcher
@@ -97,9 +169,13 @@ activities:
     conversation: research
     instructions: |
       Resolve the caller's named uncertainty. Inspect prior reports, captured interfaces and actual consumers first. For an external dependency use current primary evidence with version and configuration. Separate documented support from observed behavior. Return the supported decision, applicability, exact sources and remaining uncertainty to the requester. Do not expand the inquiry into general design work.
-    operations:
-      - read-file
-      - list-files
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards: [agent-operating-protocol]
   documentation:
     role: technical-writer
@@ -107,15 +183,13 @@ activities:
     conversation: engineering
     instructions: |
       Record the accepted intent before engineering. Trace the affected contract, capture input, public consumer and observable outcome, including refusal, recovery and adoption where affected. Update the canonical owner document or cite the existing wording that suffices. Distinguish proposed from approved behavior. Keep procedure in the applicable activity and shared requirements in their canonical role or standard. Identify any protected amendment for exact review.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - checked-edit
-      - archive-research
-      - request-supplier
-      - escalate
+    environment: host
+    shell:
+      include: [source, changes, archiving, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards: [agent-operating-protocol]
   testing:
     role: designer
@@ -125,28 +199,24 @@ activities:
       Prove the changed decision at the public Architecture boundary with a realistic committed fixture and actual registry. Capture expected input, observable result and failure cause. Run the relevant owner check before implementation and confirm the assertion fails for the intended reason. Repair setup errors first.
 
       Exercise the affected success and refusal paths. For guidance inspect the complete Agent request, options, provenance and mapped tools. For authority changes distinguish stale, missing and exact approval and test the subsequent activity while preserving prior evidence. Record the failing observation and the matching verification to repeat.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - checked-edit
-      - archive-research
-      - request-supplier
-      - escalate
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
-      - owner-tests
+    environment: host
+    shell:
+      include: [source, changes, archiving, escalation, quality]
+      optionalChecks:
+        - npm test -- {owner}
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
     standards:
       - readable-typescript
       - agent-operating-protocol
-    verification:
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
   implementation:
     role: systems-engineer
     profile: gpt-sol
@@ -155,29 +225,23 @@ activities:
       Implement the accepted behavior through the existing public resolver. Keep one representation of captured source, resolved instructions and tool bindings across inspection and activation. Preserve explicit empty values and source attribution. Validate relationships, handlers and typed invocation before granting access.
 
       Use checked edits within current ownership. Protected changes require exact Host application. Supply implementation and handler evidence to the trusted Host. Only the Host can adopt a validated approved revision between activities and revalidate pending work. Reproduce the prior failure against the correction, run the affected owner checks and retain the result. Repair local errors here. Escalate an unmet dependency with the missing outcome and evidence.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - checked-edit
-      - archive-research
-      - request-supplier
-      - escalate
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
-      - owner-tests
+    environment: host
+    shell:
+      include: [source, changes, archiving, escalation, quality]
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
     standards:
       - readable-typescript
       - agent-operating-protocol
-    verification:
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
-      - owner-tests
   review:
     role: self-reviewer
     profile: gpt-sol
@@ -186,13 +250,13 @@ activities:
       Trace the assembled change from authored bytes through the captured model to the actual Agent request and observable behavior. Compare the original red and corrected result. Verify affected ownership, grants, approval identity, adoption boundary and preservation of acceptance. Look for duplicate guidance, obsolete paths, hidden limits and declarations without handlers.
 
       Reuse applicable evidence. Return defects to the earliest affected owner activity with the failing observation. Separate deterministic, confined and live evidence. State untested effects. Self-review grants no approval and cannot replace independent review.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - request-supplier
-      - escalate
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards:
       - readable-typescript
       - agent-operating-protocol

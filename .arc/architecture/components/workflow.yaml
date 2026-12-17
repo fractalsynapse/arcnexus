@@ -24,7 +24,14 @@ activities:
     profile: gpt-luna
     conversation: reflection
     instructions: ''
-    operations: [read-execution-history, read-file, list-files]
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_history
+        - execution_evidence
+    verification: []
     standards: []
   research:
     role: researcher
@@ -34,9 +41,13 @@ activities:
     instructions: |-
       Reconstruct the original task, parent, activity position, supplier dependencies and
       pending effect from retained events. Identify the earliest invalidated decision.
-    operations:
-      - read-file
-      - list-files
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards: [agent-operating-protocol]
   documentation:
     role: technical-writer
@@ -45,15 +56,13 @@ activities:
     instructions: |-
       Trace ordinary correction, supplier return, explicit escalation, approved adoption and
       independent rejection. Distinguish staging recovery from a Release-admitted incident.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - checked-edit
-      - archive-research
-      - request-supplier
-      - escalate
+    environment: host
+    shell:
+      include: [source, changes, archiving, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards: [agent-operating-protocol]
   testing:
     role: designer
@@ -63,28 +72,24 @@ activities:
       Exercise late supplier insertion, historical plan replay, retry after checkpoint,
       unanswered gates, interrupted Reflection, stale staging and failed required landing
       checks. Keep the original receipt and verify completed work survives.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - checked-edit
-      - archive-research
-      - request-supplier
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
-      - owner-tests
-      - escalate
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+      optionalChecks:
+        - npm test -- {owner}
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
     standards:
       - readable-typescript
       - agent-operating-protocol
-    verification:
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
   implementation:
     role: systems-engineer
     profile: gpt-sol
@@ -95,29 +100,23 @@ activities:
       changes. Route local repair within the milestone and confirmed staging failures
       through Direction on the originating task. Keep production incidents open until
       Release confirms recovery.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - checked-edit
-      - archive-research
-      - request-supplier
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
-      - owner-tests
-      - escalate
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
     standards:
       - readable-typescript
       - agent-operating-protocol
-    verification:
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
-      - owner-tests
   review:
     role: self-reviewer
     profile: gpt-sol
@@ -126,13 +125,13 @@ activities:
       Trace interruptions on both sides of every changed effect. Verify the selected
       sequence, supplier lineage, retained answers, independent evidence and actual final
       state. Check that guide-only paths cannot dispatch ordinary engineering.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - request-supplier
-      - escalate
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards:
       - readable-typescript
       - agent-operating-protocol

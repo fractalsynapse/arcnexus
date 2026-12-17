@@ -27,6 +27,7 @@ export interface HostConfig {
   common: string;
   executable: string;
   harness?: CodexHarness;
+  projectTools?: import('./project-turns.js').TaskActivation;
   base: string;
   fresh: boolean;
   documentationDirectories?: string[];

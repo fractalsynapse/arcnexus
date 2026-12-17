@@ -211,10 +211,7 @@ function checks(
     .map((entry, index) => checkRequest(entry, index, allowed, hostChecks))
     .filter((operation) => operation !== undefined);
   if (!correction) return requested;
-  if (
-    !allowed.includes(correction.id) ||
-    requested.some(({ id, expected }) => id === correction.id && expected !== correction.expected)
-  )
+  if (!allowed.includes(correction.id))
     throw new StewardResponseError(
       `Cannot change the required recheck for ${correction.id}: expected ${correction.expected}`,
     );

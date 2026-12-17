@@ -1,9 +1,14 @@
 import { publishTaskProgress } from './task-records.js';
-import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import type { Agent, ActivationInput } from '../../agent/src/index.js';
-import type { ActivitySelection, Capture, TaskContext } from '../../architecture/src/index.js';
+import {
+  canEdit,
+  type ActivitySelection,
+  type Capture,
+  type TaskContext,
+} from '../../architecture/src/index.js';
 import type { Journal, JournalEvent } from '../../coordination/src/index.js';
 import type { Candidate } from '../../verification/src/index.js';
 import { reconcileCheckpoint, saveCheckpoint } from './checkpoint.js';
@@ -16,7 +21,7 @@ import { observePreparedPublication, recoverPrepared } from './prepared-recovery
 import { applyEdits, type CheckedEdit } from './edits.js';
 import { git } from './git.js';
 import type { HostConfig } from './host-config.js';
-import { candidateContext, runCheck } from './run-check.js';
+import { runCheck } from './run-check.js';
 import { pendingStewardCheck, type StewardScope } from './steward-check.js';
 import type { CheckScope } from './check.js';
 import { cleanCandidate, ownerReviewObservations } from './review-observations.js';
@@ -220,13 +225,6 @@ export class HostTask implements TaskSession {
     return [...(this.journal.retained?.events ?? []), ...this.journal.events()] as T[];
   }
 
-  /** Provide a neutral provider directory outside the repository. */
-  documentationWorkspace() {
-    const path = mkdtempSync(join(this.directory(), 'discovery-'));
-    git(path, 'init', '--quiet', '--template=');
-    return path;
-  }
-
   /** Materialize a read-only planning snapshot at the captured revision. */
   planningWorkspace(signal: AbortSignal) {
     signal.throwIfAborted();
@@ -409,7 +407,7 @@ export class HostTask implements TaskSession {
 
   /** Apply structured edits only in the admitted steward's editable activities. */
   edits(owner: string, activity: string, edits: readonly CheckedEdit[], activation?: string) {
-    if (!this.worktree || !['documentation', 'testing', 'implementation'].includes(activity))
+    if (!this.worktree || !canEdit(this.capture, owner, activity))
       throw new Error(`Checked edits are unavailable in ${owner}/${activity}`);
     const authority = this.capture.source.revision;
     const observed = applyEdits(this.worktree, this.capture, owner, edits, (editIntent) =>
@@ -426,11 +424,7 @@ export class HostTask implements TaskSession {
 
   /** Bind exact owner observations to the clean checkpoint when the edit history permits it. */
   ownerReviewChecks() {
-    return ownerReviewObservations(
-      this.observations(),
-      cleanCandidate(this),
-      this.capture.operations,
-    );
+    return ownerReviewObservations(this.observations(), cleanCandidate(this));
   }
 
   /** Read reusable research observations from the same project journal. */
@@ -441,7 +435,7 @@ export class HostTask implements TaskSession {
   /** Run a declared check and record its real exit, duration and transcript. */
   async check(id: string, signal: AbortSignal, scope?: CheckScope) {
     this.journal.assertWriter();
-    return runCheck(scope ? this : candidateContext(this), id, signal, scope);
+    return runCheck(this, id, signal, scope);
   }
 
   /** Publish complete artifact bytes through the admitted project writer. */
@@ -498,3 +492,4 @@ export * from './task-records.js';
 export { confinedBash } from './bash.js';
 export * from './command-checks.js';
 export * from './project-tools.js';
+export { foregroundTools, projectParsers } from './foreground-tools.js';

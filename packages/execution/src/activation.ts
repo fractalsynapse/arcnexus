@@ -1,6 +1,7 @@
+import { taskCommands } from './task-commands.js';
 import { approvedGuide } from './architecture-edits.js';
 import { collaborationResumeContext } from './task-records.js';
-import { rmSync } from 'node:fs';
+
 import type { Agent } from '../../agent/src/index.js';
 import type {
   ActivitySelection,
@@ -14,9 +15,11 @@ import type { HostTask } from './index.js';
 import { callerRevision, ResearchInbox } from './research.js';
 import { Clarifications } from './clarifications.js';
 import { ActivationTools } from './activation-tools.js';
-import { LocalMcp } from './mcp.js';
+import { isDeepStrictEqual } from 'node:util';
+import type { TaskActivation } from './project-turns.js';
+import { guestWorkspace } from './check-sandbox.js';
 import { compactedActivityContext, retainedEvidence } from './context-evidence.js';
-import { correctionTurn } from './correction-turns.js';
+import { claimedTurn } from './project-turns.js';
 import { NativeObservation } from './native-observation.js';
 
 type ActivityData = Omit<TaskContext, 'worktree'>;
@@ -54,7 +57,7 @@ export function activateActor(
   );
 }
 
-/** Run the recommendation against pinned Git objects from a neutral directory. */
+/** Run the recommendation against pinned Git objects without reading the candidate. */
 async function activateCapturedDocuments(
   task: HostTask,
   agent: Agent,
@@ -62,17 +65,13 @@ async function activateCapturedDocuments(
   data: ActivityData,
   signal: AbortSignal,
 ) {
-  const worktree = task.documentationWorkspace();
+  const worktree = task.capture.source.root;
   const context = { ...data, worktree, goal: task.goal };
-  try {
-    return await agent.activate(
-      { capture: task.capture, selection, task: context },
-      (view, cancellation) => invokeCodex(task, view, context, cancellation),
-      signal,
-    );
-  } finally {
-    rmSync(worktree, { recursive: true, force: true });
-  }
+  return agent.activate(
+    { capture: task.capture, selection, task: transportContext(task, context) },
+    (view, cancellation) => invokeCodex(task, view, context, cancellation),
+    signal,
+  );
 }
 
 /** Refresh only the returning original caller while preserving inbox-owned answer enrichment. */
@@ -98,7 +97,7 @@ function actorInvoker(
     observed = task.evidence.length;
     if (caller) invoked = true;
     const reply = await agent.activate(
-      { capture: task.capture, selection, task: context },
+      { capture: task.capture, selection, task: transportContext(task, context) },
       (view, cancellation) => invokeCodex(task, view, context, cancellation),
       signal,
     );
@@ -172,58 +171,85 @@ async function invokeCodex(
   input: TaskContext,
   signal: AbortSignal,
 ) {
-  const { outputSchema } = view.request.options;
-  const schema = outputSchema
-    ? task.store('codex-output-schema.json', JSON.stringify(outputSchema))
-    : undefined;
   const actions = new ActivationTools(task, view, input, signal);
-  if (actions.requestedHandoff) return actions.finish(undefined);
-  const turn = await correctionTurn(task, view, input);
-  const server = localTools(task, view, actions);
-  let reply: unknown;
-  try {
-    const url = await server.start(task.config.harness?.mcpSocketDirectory, turn.path, turn.relay);
-    const observation = new NativeObservation(task, turn.view, input);
-    actions.activation = observation.activation;
-    reply = await observation.run(schema, url, signal, turn.conversation);
-  } catch (error) {
-    if (!signal.aborted && actions.requestedHandoff) return actions.finish(undefined);
-    // Delivery to the thread is uncertain. A later activation needs a complete baseline.
-    await turn.discard?.();
-    throw error;
-  } finally {
-    await server.close();
-  }
+  const server = await taskEndpoint(task, view, actions, input, signal);
+  const reply = await claimedTurn(
+    task,
+    server,
+    input,
+    signal,
+    async (turn) => {
+      const url = await server.start(task.config.harness?.mcpSocketDirectory, turn.path);
+      const observation = new NativeObservation(task, turn.view, input);
+      actions.activation = observation.activation;
+      try {
+        return await observation.run(outputFile(task, view), url, signal, turn.conversation);
+      } catch (error) {
+        if (signal.aborted || !actions.requestedHandoff) throw error;
+        await turn.discard?.();
+        return undefined;
+      }
+    },
+    server.validate,
+    () => actions.requestedHandoff,
+  );
   return actions.finish(reply);
 }
 
-/** Stamp each tool observation with the native activation identity. */
-function localTools(task: HostTask, view: AgentInspection, actions: ActivationTools) {
-  const { tools } = view.request.options;
-  return new LocalMcp(
-    tools,
-    (tool, args) => actions.invoke(tool, args),
-    (name, refusal, event) => {
-      const source = task.store(
-        'mcp-observation.json',
-        JSON.stringify({ name, refusal, ...event }),
-      );
-      task.note(
-        {
-          operation: {
-            component: view.component,
-            activity: view.activity,
-            name,
-            refusal,
-            call: event?.call,
-            phase: event?.phase,
-            durationMs: event?.durationMs,
-            readPath: event?.readPath,
-            source,
-          },
-        },
-        event,
-      );
-    },
+async function taskEndpoint(
+  task: HostTask,
+  view: AgentInspection,
+  actions: ActivationTools,
+  input: TaskContext,
+  signal: AbortSignal,
+) {
+  const open = task.config.projectTools;
+  if (!open) throw new Error('Missing authenticated project tools');
+  const worktree = input.worktree!;
+  const { grants } = task.capture.inspect(view.component, view.activity);
+  const prepare =
+    task.worktree && !input.capturedDocumentation
+      ? () => taskCommands(task, task, grants, signal, view)
+      : undefined;
+  const endpoint = await open(
+    view,
+    { prepare, task: input, signal, worktree, bindServices: () => actions.commands() },
+    recordTools(task, view),
   );
+  if (!isDeepStrictEqual(view, endpoint.view)) {
+    await endpoint.close();
+    throw new Error('Project activation differs from captured request');
+  }
+  return endpoint;
+}
+
+function recordTools(task: HostTask, view: AgentInspection): Parameters<TaskActivation>[2] {
+  return (name, refusal, event) => {
+    const source = task.store('mcp-observation.json', JSON.stringify({ name, refusal, ...event }));
+    task.note(
+      {
+        operation: {
+          component: view.component,
+          activity: view.activity,
+          name,
+          refusal,
+          call: event?.call,
+          phase: event?.phase,
+          durationMs: event?.durationMs,
+          source,
+        },
+      },
+      event,
+    );
+  };
+}
+
+function outputFile(task: HostTask, view: AgentInspection) {
+  const { outputSchema } = view.request.options;
+  if (outputSchema) return task.store('codex-output-schema.json', JSON.stringify(outputSchema));
+}
+
+/** App Server operates inside the worker, while a direct subprocess requires its real issue directory. */
+function transportContext(task: HostTask, context: TaskContext) {
+  return task.config.harness ? { ...context, worktree: guestWorkspace } : context;
 }

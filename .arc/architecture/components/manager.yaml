@@ -25,7 +25,14 @@ activities:
     profile: gpt-luna
     conversation: reflection
     instructions: ''
-    operations: [read-execution-history, read-file, list-files]
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_history
+        - execution_evidence
+    verification: []
     standards: []
   research:
     role: researcher
@@ -35,9 +42,13 @@ activities:
     instructions: |-
       Identify the active scope and winning directive at its captured revision. Distinguish
       project-owned guidance from inherited material.
-    operations:
-      - read-file
-      - list-files
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards: [agent-operating-protocol]
   documentation:
     role: technical-writer
@@ -46,15 +57,13 @@ activities:
     instructions: |-
       Explain discovery, precedence and update authority. Link to the canonical project rule
       or procedure.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - checked-edit
-      - archive-research
-      - request-supplier
-      - escalate
+    environment: host
+    shell:
+      include: [source, changes, archiving, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards: [agent-operating-protocol]
   testing:
     role: designer
@@ -63,28 +72,24 @@ activities:
     instructions: |-
       Exercise nested paths, inherited bytes, missing references, changed source and an
       activation retained across adoption.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - checked-edit
-      - archive-research
-      - request-supplier
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
-      - owner-tests
-      - escalate
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+      optionalChecks:
+        - npm test -- {owner}
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
     standards:
       - readable-typescript
       - agent-operating-protocol
-    verification:
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
   implementation:
     role: systems-engineer
     profile: gpt-sol
@@ -92,29 +97,23 @@ activities:
     instructions: |-
       Resolve and validate scoped guidance through the public entry. Preserve original
       source attribution and apply newly approved content only at a trusted boundary.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - checked-edit
-      - archive-research
-      - request-supplier
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
-      - owner-tests
-      - escalate
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
     standards:
       - readable-typescript
       - agent-operating-protocol
-    verification:
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
-      - owner-tests
   review:
     role: self-reviewer
     profile: gpt-sol
@@ -122,13 +121,13 @@ activities:
     instructions: |-
       Check rendered guidance against the admitted source and verify that inherited content,
       required review and ownership remain intact.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - request-supplier
-      - escalate
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards:
       - readable-typescript
       - agent-operating-protocol

@@ -9,7 +9,7 @@ export function assertExecutedChecks(task: HostTask, checks: readonly CheckResul
   const baseline = readFileSync(join(task.worktree!, 'baseline'), 'utf8');
   const checked = readFileSync(join(task.worktree!, 'checked.txt'), 'utf8');
   for (const check of checks) {
-    const phase = check.id === 'fixture-check' ? 'original' : 'current';
+    const phase = check.id === 'node recovery-check.mjs original' ? 'original' : 'current';
     assert.equal(check.command, 'node');
     assert.deepEqual(check.args, ['recovery-check.mjs', phase]);
     assert.equal(check.prerequisite, undefined);
@@ -19,10 +19,10 @@ export function assertExecutedChecks(task: HostTask, checks: readonly CheckResul
     const diagnostic = status ? 'Recovered required command rejected baseline:\n' + baseline : '';
     assert.equal(readFileSync(check.log, 'utf8'), output + diagnostic);
     const observed = task
-      .observations<{ check?: CheckResult; checkInput?: string; reusedFrom?: string }>()
+      .observations<{ check?: CheckResult; reusedFrom?: string }>()
       .findLast((event) => event.check?.log === check.log);
-    if (!observed?.reusedFrom) assert.equal(check.cwd, task.worktree);
-    assert.match(observed?.checkInput ?? '', /^[a-f0-9]{64}$/);
+    assert.equal(check.cwd, '/workspace');
+    assert.match(check.inputs?.source ?? '', /^[a-f0-9]{64}$/);
     assert.deepEqual(observed?.check, check);
   }
 }

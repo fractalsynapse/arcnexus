@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
-import type { AgentInspection } from '../../../architecture/src/index.js';
+import { projectToolBindings, type AgentInspection } from '../../../architecture/src/index.js';
 import {
   AppServerHarness,
   type AppServerNotification,
@@ -65,7 +65,7 @@ const fixtureView: AgentInspection = {
       model: 'test-model',
       modelReasoningEffort: 'medium',
       webSearchMode: 'disabled',
-      tools: [],
+      tools: projectToolBindings,
       outputSchema: { type: 'object' },
     },
   },

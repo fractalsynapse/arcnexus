@@ -15,14 +15,23 @@ const activity = {
   role: 'steward',
   profile: 'standard',
   instructions: 'Inspect the captured project through its declared read boundary.',
-  operations: ['read-file'],
+  environment: 'host',
+  shell: { commands: ['cat'] },
+  data: { resources: [] },
+  verification: [],
   standards: ['guide'],
 };
 
 /** Build real committed sources so validation receives complete immutable captures. */
 export class OwnershipProject {
   readonly root = mkdtempSync(join(tmpdir(), 'architecture-ownership-'));
-  readonly capture: Capture;
+
+  /** Resolve the original, immutable fixture separately from later proposals. */
+  get capture(): Capture {
+    return new Architecture().capture(this.root, this.baseline);
+  }
+
+  private readonly baseline: string;
   private readonly options = {
     cwd: this.root,
     env: {
@@ -56,7 +65,7 @@ export class OwnershipProject {
       for (const path of collisionPaths) this.write(path, 'export {};\n');
     execFileSync('git', ['add', '.'], this.options);
     execFileSync('git', ['commit', '-qm', 'Ownership fixture'], this.options);
-    this.capture = new Architecture().capture(this.root);
+    this.baseline = this.git('rev-parse', 'HEAD').trim();
   }
 
   /** Supply accepted contract bytes, explicit actor bindings and a real plan source. */
@@ -68,11 +77,23 @@ export class OwnershipProject {
     this.yaml('.arc/architecture/project.yaml', {
       id: 'ownership',
       remote: this.remote,
+      checks: { environment: 'host', acceptance: [] },
+      capabilities: {
+        environments: { host: { bash: '5.2.15(1)-release', commands: ['cat'], scripts: [] } },
+        resources: [],
+        groups: {},
+      },
       contractRegistry: '.arc/contracts.yaml',
       planTemplate: 'plan.md',
       director: { component: 'zeta', activity: 'testing' },
       verifier: { component: 'alpha', activity: 'testing' },
     });
+    this.register(contract);
+    this.writeMappings();
+  }
+
+  /** Pin the owner and digest of the controlled fixture bytes. */
+  private register(contract: string) {
     this.yaml('.arc/contracts.yaml', {
       contracts: [
         {
@@ -86,7 +107,6 @@ export class OwnershipProject {
         },
       ],
     });
-    this.writeMappings();
   }
 
   /** Author all references used by the public request builder after ownership succeeds. */
@@ -99,15 +119,9 @@ export class OwnershipProject {
     });
     this.yaml('.arc/architecture/execution-profiles/standard.yaml', {
       id: 'standard',
-      model: 'fixture-model',
-      reasoning: 'high',
+      model: 'gpt-6.2-sol',
+      reasoning: 'medium',
       webSearch: 'disabled',
-      operationCategories: ['project-tool'],
-    });
-    this.yaml('.arc/architecture/operations/read-file.yaml', {
-      id: 'read-file',
-      category: 'project-tool',
-      tool: 'read',
     });
     this.yaml('.arc/architecture/standards/guide.yaml', {
       id: 'guide',

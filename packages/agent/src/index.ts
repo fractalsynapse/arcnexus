@@ -76,8 +76,8 @@ export class Agent {
   }
 
   /** Preview an actor's request before task admission. */
-  inspect(input: InspectionInput): AgentInspection {
-    return this.prepareRequest(this.architecture.capture(input.directory, input.revision), input);
+  inspect(input: InspectionInput): ActivityInspection {
+    return this.architecture.inspect(input);
   }
 
   /** Prepare the model envelope from a captured project and optional admitted task data. */

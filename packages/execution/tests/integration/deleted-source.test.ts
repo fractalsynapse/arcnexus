@@ -1,131 +1,78 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { existsSync, readFileSync, unlinkSync } from 'node:fs';
 import test, { type TestContext } from 'node:test';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { operationTool } from '../../../architecture/src/index.js';
-import { ActivationTools } from '../../src/activation-tools.js';
 import { git } from '../../src/git.js';
-import { LocalMcp } from '../../src/mcp.js';
-import { StewardFixture } from '../fixtures/steward.js';
+import { native, path, workerMcp } from '../fixtures/worker-mcp.js';
 
-export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
-
+export const suite = {
+  owner: 'execution',
+  level: 'integration',
+  tags: ['native', 'regression'],
+} as const;
 const source = '\nconst name = "π";\n\n';
 const digest = createHash('sha256').update(source).digest('hex');
 
-/** Restore an acknowledged deletion over MCP using real Git history and ordinary checked edits. */
-class DeletedSource {
-  readonly root = mkdtempSync(join(tmpdir(), 'arcnexus-deleted-source-'));
-  readonly task;
-  readonly client = new Client({ name: 'deleted-source', version: '1' });
-  private readonly host;
-
-  /** Keep fixture application storage ignored while retaining the owned source in its issue branch. */
-  constructor(t: TestContext) {
-    this.task = new StewardFixture(t, this.root).task;
-    this.prepareGit();
-    const activation = new ActivationTools(
-      this.task,
-      { component: 'owner', activity: 'implementation' },
-      {},
-      new AbortController().signal,
-    );
-    this.host = new LocalMcp(
-      [operationTool('read-file', 'read'), operationTool('checked-edit', 'edit')],
-      (tool, args) => activation.invoke(tool, args),
-      () => {},
-    );
-    t.after(async () => {
-      await this.client.close();
-      await this.host.close();
-      this.task.close();
-    });
-  }
-
-  /** Prepare a real parent blob with significant leading, Unicode and trailing source bytes. */
-  private prepareGit() {
-    git(this.root, 'init', '-q');
-    git(this.root, 'config', 'user.name', 'Fixture');
-    git(this.root, 'config', 'user.email', 'fixture@example.com');
-    writeFileSync(join(this.root, '.gitignore'), '*\n!fixture.txt\n');
-    writeFileSync(join(this.root, 'fixture.txt'), source);
-    git(this.root, 'add', '-f', '.gitignore', 'fixture.txt');
-    git(this.root, 'commit', '-qm', 'Fixture baseline');
-    Object.assign(this.task.config.capture.source, {
-      revision: git(this.root, 'rev-parse', 'HEAD'),
-    });
-    git(this.root, 'checkout', '-qb', '7-task');
-    this.task.branch = '7-task';
-    this.task.issue = '7';
-  }
-
-  /** Connect the same captured operations used by a live steward. */
-  async start() {
-    await this.client.connect(new StreamableHTTPClientTransport(new URL(await this.host.start())));
-  }
-
-  /** Retain tool errors on the wire instead of manufacturing missing-source results. */
-  call(name: string, args: Record<string, unknown>) {
-    return this.client.callTool({ name, arguments: args });
-  }
-
-  /** Delete the owned file through the checkpointing tool before attempting recovery. */
-  async remove() {
-    assert(
-      !(await this.call('checked-edit', { path: 'fixture.txt', expected: digest, content: null }))
-        .isError,
-    );
-    assert(!existsSync(join(this.root, 'fixture.txt')));
-    return git(this.root, 'rev-parse', 'HEAD');
-  }
-
-  /** Demand a real missing-file diagnostic and an explicitly historical, digest-verified artifact. */
-  async historical() {
-    const refusal = await this.call('read-file', { path: 'fixture.txt' });
-    assert(refusal.isError);
-    const text = (refusal.content as { text: string }[])[0]!.text;
-    assert.match(text, /Current expected hash: null/);
-    const match = text.match(/Historical source: ("[^\n]+")/);
-    assert(match, text);
-    const path = JSON.parse(match[1]!) as string;
-    const response = await this.call('read-file', { path });
-    assert(!response.isError, JSON.stringify(response));
-    const read = response.structuredContent as { text: string; sha256: string };
-    assert.equal(read.text, source);
-    assert.equal(read.sha256, digest);
-    assert(!existsSync(join(this.root, 'fixture.txt')));
-    return path;
-  }
+async function setup(t: TestContext) {
+  const { task, call, file } = await workerMcp(t, {
+    commands: ['arc-edit', 'cat'],
+    files: { [path]: source },
+  });
+  const root = task.worktree!;
+  git(root, 'config', 'user.name', 'Fixture');
+  git(root, 'config', 'user.email', 'fixture@example.com');
+  git(root, 'checkout', '-qb', '7-task');
+  task.branch = '7-task';
+  task.issue = '7';
+  const remove = async () => {
+    await call('arc-edit', { path, expected: digest, content: null });
+    assert(!existsSync(file));
+    return git(root, 'rev-parse', 'HEAD');
+  };
+  const history = (target = path) =>
+    call('arc-edit', { path: target, expected: null, historical: true });
+  return { task, call, file, root, remove, history };
 }
 
-test('acknowledged deletion exposes exact parent source and restoration remains a new checked edit', async (t) => {
-  const fixture = new DeletedSource(t);
-  await fixture.start();
-  const deleted = await fixture.remove();
-  const artifact = await fixture.historical();
-  assert.equal(await fixture.historical(), artifact);
-  const result = await fixture.call('checked-edit', {
-    path: 'fixture.txt',
-    expected: null,
-    content: source,
-  });
-  assert(!result.isError, JSON.stringify(result));
-  assert.equal(readFileSync(join(fixture.root, 'fixture.txt'), 'utf8'), source);
-  assert.equal(readFileSync(artifact, 'utf8'), source);
-  assert.notEqual(git(fixture.root, 'rev-parse', 'HEAD'), deleted);
-  assert(
-    fixture.task
-      .observations<any>()
-      .some(
-        ({ checkpoint, editReceipt }) =>
-          checkpoint?.head === deleted && editReceipt?.after === null,
-      ),
-  );
-});
+test(
+  'EX-10 acknowledged deletion exposes the parent preimage and restoration remains a separate checked edit',
+  native,
+  async (t) => {
+    const { task, call, file, root, remove, history } = await setup(t);
+    const deleted = await remove();
+    const result = await history();
+    assert.deepEqual(JSON.parse(result.stdout), {
+      path,
+      expected: null,
+      historical: true,
+      sha256: digest,
+      text: source,
+    });
+    assert.deepEqual(await history(), result);
+    assert(!existsSync(file));
+    assert.equal(git(root, 'rev-parse', 'HEAD'), deleted);
+    await assert.rejects(
+      call('arc-edit', { path, expected: null, historical: true, content: 'unexpected' }),
+    );
+    await call('arc-edit', { path, expected: null, content: source });
+    assert.equal(readFileSync(file, 'utf8'), source);
+    assert.notEqual(git(root, 'rev-parse', 'HEAD'), deleted);
+    await assert.rejects(history());
+    assert(
+      task
+        .observations<Deletion>()
+        .some(
+          ({ checkpoint, editReceipt }) =>
+            checkpoint?.head === deleted && editReceipt?.after === null,
+        ),
+    );
+  },
+);
+
+interface Deletion {
+  checkpoint?: { head: string };
+  editReceipt?: { before: string; after: string | null };
+}
 
 for (const invalid of [
   'unknown',
@@ -134,31 +81,28 @@ for (const invalid of [
   'no-checkpoint',
   'foreign',
   'control-path',
-] as const) {
-  test(`missing source recovery refuses ${invalid} evidence`, async (t) => {
-    const fixture = new DeletedSource(t);
-    await fixture.start();
-    if (invalid === 'unacknowledged') unlinkSync(join(fixture.root, 'fixture.txt'));
-    else await fixture.remove();
+] as const)
+  test('EX-14 missing source recovery refuses ' + invalid + ' evidence', native, async (t) => {
+    const { task, file, remove, history } = await setup(t);
+    if (invalid === 'unacknowledged') unlinkSync(file);
+    else await remove();
     if (invalid === 'wrong-digest' || invalid === 'no-checkpoint') {
-      const event = fixture.task.observations<any>().findLast(({ editReceipt }) => editReceipt);
-      fixture.task.note({
+      const event = task.observations<Deletion>().findLast(({ editReceipt }) => editReceipt);
+      assert(event);
+      task.note({
         ...event,
         ...(invalid === 'no-checkpoint'
           ? { checkpoint: undefined }
           : { editReceipt: { ...event.editReceipt, before: '0'.repeat(64) } }),
       });
     }
-    const path =
-      invalid === 'unknown'
-        ? 'unknown.txt'
-        : invalid === 'foreign'
-          ? '../fixture.txt'
-          : invalid === 'control-path'
-            ? '.git/config'
-            : 'fixture.txt';
-    const result = await fixture.call('read-file', { path });
-    assert(result.isError);
-    assert.doesNotMatch((result.content as { text: string }[])[0]!.text, /Historical source:/);
+    const targets = {
+      unknown: 'src/beta/unknown.txt',
+      foreign: 'src/alpha/unique.ts',
+      'control-path': '.git/config',
+    };
+    await assert.rejects(
+      history(invalid in targets ? targets[invalid as keyof typeof targets] : path),
+      /refus|unavailable|checkpoint|differ|path|edit/i,
+    );
   });
-}

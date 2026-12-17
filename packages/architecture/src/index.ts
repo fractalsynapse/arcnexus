@@ -8,11 +8,11 @@ import { previewAuthority } from './activity-preview.js';
 import { activityRequest } from './activity-request.js';
 export { projectToolBindings } from './activity-request.js';
 export type ActivityInspection = ReturnType<typeof activityRequest>;
-import { captureAuthority } from './authority.js';
+import { captureAuthority, resolveAuthority } from './authority.js';
 export type { ActivityAuthority } from './authority.js';
-import { captureProject, type Capture } from './catalog.js';
-import type { ActivitySelection } from './activity.js';
-import { buildCodexRequest, type TaskContext } from './request.js';
+import type { Capture } from './catalog.js';
+import { componentID, type ActivitySelection } from './activity.js';
+import type { TaskContext } from './request.js';
 import type { Agent } from '../../agent/src/index.js';
 import type { HostTask } from '../../execution/src/index.js';
 import { ArchitectureAssessment } from './assessment.js';
@@ -31,15 +31,8 @@ export { architectBinding, architectInvocation } from './architect-binding.js';
 export { activityActor, stewardSelection } from './activity.js';
 export { revisionCitation, type RevisionCitation } from './revision-citation.js';
 export { canResearch, requestedActivity, researchDirectory } from './research.js';
-export type AgentInspection = ReturnType<typeof buildCodexRequest>;
-export type { OperationHandler } from './tools.js';
-export {
-  isAssessmentOperation,
-  isReadOnlyOperation,
-  operationTool,
-  workflowNames,
-  workflowInputs,
-} from './tools.js';
+export type AgentInspection = ActivityInspection;
+export { workflowNames, workflowInputs } from './tools.js';
 export type { ArchitectureProposal, ArchitectureDecision } from './proposal.js';
 export type { ArchitectureRecord } from './approval.js';
 export {
@@ -78,6 +71,14 @@ export class Architecture {
     return new ArchitectureAssessment(agent, task, feedback, signal).propose(draft);
   }
 
+  /** Resolve the committed inspection target once, including the CLI actor selectors. */
+  inspect(input: ActivitySelection & { directory: string; revision?: string }) {
+    const { directory, revision } = input;
+    const capture =
+      revision === undefined ? this.capture(directory) : this.captureAuthority(directory, revision);
+    return this.request(capture, input);
+  }
+
   /** Resolve replacement activity authority exclusively from the approved Git object. */
   captureAuthority(directory: string, revision: string) {
     return captureAuthority(directory, revision);
@@ -90,12 +91,16 @@ export class Architecture {
 
   /** Resolve the catalog from an already verified immutable Git tree. */
   resolve(source: ProjectSource): Capture {
-    return captureProject(source);
+    return resolveAuthority(source);
   }
 
   /** Prepare the request used by inspection and available to activation. */
   request(capture: Capture, selection: ActivitySelection, task?: TaskContext): AgentInspection {
-    return buildCodexRequest(capture, selection, task);
+    return activityRequest(
+      capture,
+      { component: componentID(capture, selection), activity: selection.activity },
+      task,
+    );
   }
 }
 
@@ -106,13 +111,13 @@ export const architecturePlugin = {
   },
 };
 
-export { prepareArchitectureProposal } from './decode-proposal.js';
+export { canEdit, prepareArchitectureProposal } from './decode-proposal.js';
 export { documentationSettings, type DocumentationSettings } from './documentation-settings.js';
 export {
   InvalidDocumentationDirectories,
   validateDocumentationDirectories,
 } from './documentation-proposal.js';
-export { assertOperationCategory, operationID, resolveOperation } from './operation.js';
+
 export {
   landedOperations,
   stagingOperations,

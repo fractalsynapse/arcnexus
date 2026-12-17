@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { operationParameters } from './catalog-schema.js';
+import { stackServiceName } from '../../foundation/src/runtime-image.js';
 import { summarizeRevisionFeedback } from './revision-feedback.js';
 
 export const architectureReviewLabel = 'Review architecture proposal';
@@ -49,8 +49,8 @@ export function readArchitectureDecision(answer: string, review: ArchitectureRev
 
 const interfaceCheck = z.strictObject({
   activity: z.string().trim().nonempty(),
-  operation: z.string().trim().nonempty(),
-  parameters: operationParameters.optional(),
+  command: z.string().nonempty(),
+  service: stackServiceName.optional(),
   expected: z.string().trim().nonempty(),
 });
 

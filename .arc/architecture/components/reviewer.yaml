@@ -25,7 +25,31 @@ activities:
     conversation: reflection
     instructions: |
       Examine how you reached the independent verdict. Trace your evidence requests to the uncertainties they resolved. Identify work you could have avoided by using the supplied bundle, a source identity or a more precise lookup. Check whether you missed a decisive failure or repeated an owner's work without improving independence. Preserve independent scrutiny of every acceptance criterion. Propose a change to the review procedure when supported.
-    operations: [read-execution-history, read-file, list-files, project-history]
+    environment: host
+    shell:
+      include: [source, history]
+    data:
+      resources:
+        - activities
+        - architecture_revisions
+        - assessments
+        - assignments
+        - checkpoints
+        - conversations
+        - decisions
+        - evidence
+        - executions
+        - handoffs
+        - landings
+        - model_transitions
+        - observations
+        - proposals
+        - receipts
+        - repairs
+        - source_changes
+        - turn_usage
+        - verification
+    verification: []
     standards: []
   research:
     role: researcher
@@ -35,9 +59,13 @@ activities:
     instructions: |-
       Trace a disputed criterion to original observations and the exact candidate under
       review. Identify any unverified inference.
-    operations:
-      - read-file
-      - list-files
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards: [agent-operating-protocol]
   documentation:
     role: technical-writer
@@ -46,15 +74,13 @@ activities:
     instructions: |-
       Describe the verdict, evidence identity, refusal and correction route. Explain how
       lessons preserve candidate identity.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - checked-edit
-      - archive-research
-      - request-supplier
-      - escalate
+    environment: host
+    shell:
+      include: [source, changes, archiving, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards: [agent-operating-protocol]
   testing:
     role: designer
@@ -63,28 +89,24 @@ activities:
     instructions: |-
       Exercise missing, unrelated, stale and invented citations, partially covered criteria
       and attempts to write. Confirm precise rejection and valid correction.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - checked-edit
-      - archive-research
-      - request-supplier
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
-      - owner-tests
-      - escalate
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+      optionalChecks:
+        - npm test -- {owner}
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
     standards:
       - readable-typescript
       - agent-operating-protocol
-    verification:
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
   implementation:
     role: systems-engineer
     profile: gpt-sol
@@ -92,29 +114,23 @@ activities:
     instructions: |-
       Resolve the independent actor through Agent. Bind each verdict and lesson to actual
       observations and original criteria. Preserve the assessment through field repair.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - checked-edit
-      - archive-research
-      - request-supplier
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
-      - owner-tests
-      - escalate
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
     standards:
       - readable-typescript
       - agent-operating-protocol
-    verification:
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
-      - owner-tests
   review:
     role: self-reviewer
     profile: gpt-sol
@@ -122,13 +138,13 @@ activities:
     instructions: |-
       Check separation from the producing conversation, full criterion coverage, citation
       identity and absence of candidate effects.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - request-supplier
-      - escalate
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards:
       - readable-typescript
       - agent-operating-protocol
@@ -144,9 +160,11 @@ activities:
       Ask for optional research through the mapped request only when a named external uncertainty affects judgment. Resume with the complete report and answer; research is not mandatory and cannot substitute for direct candidate evidence. Preserve observations when the source changes, evaluating only evidence applicable to this candidate.
 
       Keep this assessment read-only and independent. Verify the Host checklist and retained results against the candidate. Report missing required evidence with the exact criterion and needed observation. Candidate edits, PR approval and publication are outside this activity. Derive reusable lessons from actual findings in the appropriate learning path, not results embedded in goals. A no-change candidate still needs the supplied acceptance to be assessed, and unavailable evidence cannot be invented as success.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
+    environment: host
+    shell:
+      include: [source, inquiry]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards: [agent-operating-protocol]

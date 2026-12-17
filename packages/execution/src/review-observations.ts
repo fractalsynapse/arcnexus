@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { Capture } from '../../architecture/src/index.js';
+import { completeInputs } from './command-checks.js';
 import type { CheckResult } from './check.js';
 import type { StewardScope } from './steward-check.js';
 import { git } from './git.js';
@@ -19,14 +19,12 @@ export interface OwnerObservation {
   check: CheckResult;
   afterLastEdit: boolean;
   candidate?: { tree: string; base: string };
-  operation?: Capture['operations'][string];
 }
 
 /** Collect exact host evidence and flag observations that follow the last checked edit. */
 export function ownerReviewObservations(
   events: readonly Event[],
   candidate?: OwnerObservation['candidate'],
-  operations?: Capture['operations'],
 ): OwnerObservation[] {
   const lastEdit = events.findLastIndex(
     ({ editIntent, edits, architectureWrite, stagingPreparation }) =>
@@ -37,8 +35,15 @@ export function ownerReviewObservations(
     if (!check || !scope) continue;
     const afterLastEdit = index > lastEdit;
     const key = JSON.stringify([scope, check.id, check.status, check.diagnostic, afterLastEdit]);
-    const operation = operations?.[check.id];
-    const source = candidate && afterLastEdit && operation ? { candidate, operation } : {};
+    const { inputs } = check;
+    const source =
+      candidate &&
+      afterLastEdit &&
+      inputs &&
+      inputs.authority === candidate.base &&
+      completeInputs(inputs)
+        ? { candidate }
+        : {};
     unique.delete(key);
     unique.set(key, { scope, check, afterLastEdit, ...source });
   }
@@ -49,7 +54,7 @@ export function ownerReviewObservations(
 export function ownerEvidenceDigest(observations: readonly OwnerObservation[], tree: string) {
   const facts = observations
     .filter(({ candidate }) => candidate?.tree === tree)
-    .map(({ scope, check, candidate, operation }) =>
+    .map(({ scope, check, candidate }) =>
       JSON.stringify([
         scope,
         check.id,
@@ -59,7 +64,9 @@ export function ownerEvidenceDigest(observations: readonly OwnerObservation[], t
         check.diagnostic,
         check.selection,
         candidate,
-        operation,
+        check.inputs,
+        check.images,
+        check.serviceCwd,
       ]),
     );
   if (facts.length) return createHash('sha256').update(JSON.stringify(facts.sort())).digest('hex');

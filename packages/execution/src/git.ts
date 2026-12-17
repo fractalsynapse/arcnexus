@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { realpathSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { isTransientReadFailure } from '../../collaboration/src/index.js';
@@ -139,4 +139,15 @@ export function writeDocuments(
     offset = end + 1;
   }
   if (offset !== blobs.length) throw new Error('Unexpected captured document data');
+}
+
+/** Exclude nested or unrelated repositories before preparing project tooling. */
+export function assertRepository(worktree: string, root: string) {
+  const repository = (root: string) =>
+    realpathSync(git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir'));
+  if (
+    repository(worktree) !== repository(root) ||
+    git(worktree, 'rev-parse', '--show-toplevel') !== worktree
+  )
+    throw new Error('Workspace differs from assigned repository');
 }

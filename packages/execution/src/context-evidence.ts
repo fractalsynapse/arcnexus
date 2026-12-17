@@ -2,6 +2,9 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import type { HostTask } from './index.js';
 
+export const evidenceLookup =
+  'Use data action index to discover authorized relations. With action sql, query execution_evidence by reference for content and encoding, or evidence by reference for contents when authorized.';
+
 type EvidenceTask = Pick<HostTask, 'evidence' | 'store'>;
 
 /** Reference complete immutable task history without replaying every artifact path into the prompt. */
@@ -19,21 +22,17 @@ export function retainedEvidence(
   const index = {
     kind: 'retained-task-evidence',
     instructions:
-      'Complete historical artifact references. Read relevant observations through mapped read-file. Current assignment diagnostics and accepted criteria remain authoritative; historical failures may already be resolved.',
+      evidenceLookup +
+      ' Current diagnostics and accepted criteria govern. Historical failures may already be resolved.',
     references,
   };
-  const path = registeredContextEvidence(task, 'retained-evidence', index, references);
+  const path = registeredContextEvidence(task, 'retained-evidence', index);
   return [...new Set([path, ...direct])];
 }
 
 /** Reuse a complete authorized context artifact while its contents retain the same identity. */
-export function registeredContextEvidence(
-  task: EvidenceTask,
-  prefix: string,
-  document: unknown,
-  identitySource = document,
-) {
-  const identity = createHash('sha256').update(JSON.stringify(identitySource)).digest('hex');
+export function registeredContextEvidence(task: EvidenceTask, prefix: string, document: unknown) {
+  const identity = createHash('sha256').update(JSON.stringify(document)).digest('hex');
   const name = `${prefix}-${identity}.json`;
   const prior = task.evidence.findLast((path) => path.endsWith(`-${name}`) && existsSync(path));
   return prior ?? task.store(name, JSON.stringify(document, null, 2));
@@ -78,10 +77,10 @@ function record(value: unknown) {
     : undefined;
 }
 
-/** Expose the full original through the same authorized read-file path as other evidence. */
+/** Expose the full original through the authorized analytical relations. */
 function readableContext(task: EvidenceTask, kind: string, value: unknown) {
   return {
     evidence: registeredContextEvidence(task, kind, value),
-    instructions: 'Read the complete retained record using the mapped read-file operation.',
+    instructions: evidenceLookup,
   };
 }

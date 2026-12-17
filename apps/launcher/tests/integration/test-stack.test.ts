@@ -8,7 +8,6 @@ import { shellPlugin } from '../../../../packages/shell/src/index.js';
 import { applicableCommand } from '../../../../packages/verification/src/index.js';
 import * as execution from '../../../../packages/execution/src/index.js';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
@@ -29,36 +28,35 @@ test(
     const first = new ComposeScenario(t);
     const sibling = new ComposeScenario(t);
     for (const scenario of [first, sibling]) {
-      execFileSync('/usr/bin/git', ['init', '-q', scenario.worktree]);
       await scenario.broker.listen(scenario.control);
     }
-    const initial = await first.check('probe');
+    const initial = await first.check('node probe.cjs');
     assert.equal(initial.status, 0, initial.output);
     assert.match(initial.output, /"db":1,"cache":"PONG","candidate":"first candidate"/);
-    const seed = await first.check('redis-set');
+    const seed = await first.check('redis-cli SET receipt private');
     assert.equal(seed.status, 0, seed.output);
     for (const id of ['status', 'logs']) {
-      const result = await first.check(id);
+      const result = await first.check('arc-stack ' + id);
       assert.equal(result.status, 0, result.output);
       assert.match(result.output, /app|cache|db/);
     }
     await refreshedCandidate(first, initial);
-    const other = await sibling.check('probe');
+    const other = await sibling.check('node probe.cjs');
     assert.equal(other.status, 0, other.output);
     assert.match(other.output, /first candidate/);
     await isolatedState(first, sibling);
     await refusedManifest(first);
-    const stopped = await first.check('down');
+    const stopped = await first.check('arc-stack down');
     assert.equal(stopped.status, 0, stopped.output);
     await first.assertStopped();
-    assert.equal((await sibling.check('probe')).status, 0);
+    assert.equal((await sibling.check('node probe.cjs')).status, 0);
   },
 );
 
 /** Refresh keeps this task's Redis data and siblings use independent stores. */
 async function isolatedState(first: ComposeScenario, sibling: ComposeScenario) {
-  const current = await first.check('redis-get');
-  const isolated = await sibling.check('redis-get');
+  const current = await first.check('redis-cli GET receipt');
+  const isolated = await sibling.check('redis-cli GET receipt');
   assert.equal(current.status, 0, current.output);
   assert.equal(isolated.status, 0, isolated.output);
   assert.match(current.output, /^private$/m);
@@ -71,11 +69,11 @@ async function refreshedCandidate(
   initial: Awaited<ReturnType<ComposeScenario['check']>>,
 ) {
   first.edit('next candidate');
-  const changed = await first.check('probe');
+  const changed = await first.check('node probe.cjs');
   assert.equal(changed.status, 0, changed.output);
   assert.match(changed.output, /next candidate/);
   assert.notEqual(changed.source, initial.source);
-  const red = await first.check('red');
+  const red = await first.check('node red.cjs');
   assert.equal(red.status, 23, red.output);
 }
 
@@ -85,7 +83,7 @@ async function refusedManifest(first: ComposeScenario) {
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
   manifest.services.app.privileged = true;
   writeFileSync(manifestPath, JSON.stringify(manifest));
-  const refused = await first.check('up');
+  const refused = await first.check('arc-stack up');
   assert.equal(refused.status, null);
   assert.match(refused.diagnostic ?? '', /privileged/);
 }
@@ -95,7 +93,6 @@ test(
   { skip: !Object.values(fixtureImages).every(Boolean) },
   async (t) => {
     const task = new ComposeScenario(t);
-    execFileSync('/usr/bin/git', ['init', '-q', task.worktree]);
     await task.broker.listen(task.control);
     const { run, events } = await stackShell(task, t);
     const up = await run('arc-stack up');

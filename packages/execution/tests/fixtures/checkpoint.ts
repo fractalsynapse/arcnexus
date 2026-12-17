@@ -13,11 +13,7 @@ import { Execution, HostTask, hostTask } from '../../src/index.js';
 import { ActivationTools } from '../../src/activation-tools.js';
 import { textDigest } from '../../../foundation/src/index.js';
 
-const editTool = {
-  name: 'checked-edit',
-  handler: 'edit',
-} as const;
-
+import { checkedEdit, stewardCapture } from './steward.js';
 const remote = 'https://github.com/fixture/repo.git';
 const signal = new AbortController().signal;
 const criterion = { id: 'files', description: 'Both owned files survive the checkpoint' };
@@ -302,18 +298,21 @@ export class RecoveryScenario {
       signal,
     );
     const first = { path: `${id}.txt`, expected: null, content: id };
-    const receipt = await actions.invoke(editTool, first);
+    const receipt = await checkedEdit(actions, first);
     if (this.options.abrupt) this.exitAfterAcknowledgment(task, receipt);
-    assert.deepEqual(await actions.invoke(editTool, first), receipt);
+    assert.deepEqual(await checkedEdit(actions, first), receipt);
     if (id !== 'first') return;
     await assert.rejects(
-      actions.invoke(editTool, { ...first, path: 'base.txt' }),
+      checkedEdit(actions, { ...first, path: 'base.txt' }),
       /captured owners: other/,
     );
     assert.equal(readFileSync(join(task.worktree!, first.path), 'utf8'), id);
     assert.equal(readFileSync(join(task.worktree!, 'base.txt'), 'utf8'), 'base');
-    await actions.invoke(editTool, { ...first, path: 'extra.txt' });
-    assert.throws(() => actions.finish({ kind: 'completed', edits: [first] }), /mapped MCP tools/);
+    await checkedEdit(actions, { ...first, path: 'extra.txt' });
+    assert.throws(
+      () => actions.finish({ kind: 'completed', edits: [first] }),
+      /authorized Shell commands/,
+    );
   }
 
   /** Leave the real acknowledged checkpoint and workspace untouched by normal cleanup. */
@@ -355,20 +354,17 @@ export class RecoveryScenario {
 
   /** Supply the captured authority read by the actual HostTask and checkpoint lifecycle. */
   private captureSource() {
+    const authority = stewardCapture(
+      this.root,
+      ['first.txt', 'second.txt', 'extra.txt', 'shared.txt'],
+      ['base.txt'],
+    );
     return {
-      source: { root: this.root, remote, revision: this.git('rev-parse', 'HEAD') },
-      project: { contractRegistry: 'contracts.yaml' },
-      contracts: [],
-      standards: {},
-      components: {
-        owner: {
-          id: 'owner',
-          owns: ['first.txt', 'second.txt', 'extra.txt', 'shared.txt'],
-          activities: { implementation: { profile: 'fixture' } },
-        },
-        other: { id: 'other', owns: ['base.txt'], activities: {} },
-      },
-    } as unknown as Capture;
+      ...authority,
+      source: { ...authority.source, remote, revision: this.git('rev-parse', 'HEAD') },
+      project: { ...authority.project, remote },
+      components: structuredClone(authority.components),
+    };
   }
 
   /** Run a local repository command on the fixture. */

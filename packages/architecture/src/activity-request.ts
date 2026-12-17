@@ -1,3 +1,4 @@
+import { requestedActivity } from './research.js';
 import { parserSchema } from '../../foundation/src/index.js';
 import { readOnlyShell, type ActivityAuthority } from './authority.js';
 import { freeze } from './catalog.js';
@@ -19,11 +20,6 @@ export const projectToolBindings = freeze([
     inputSchema: parserSchema,
   },
 ] as const);
-
-function report(capture: ActivityAuthority, component: string, name: string) {
-  const owner = capture.components[component];
-  if (owner?.activityFlow.requested.includes(name)) return owner.activities[name];
-}
 
 export function activityRequest(
   capture: ActivityAuthority,
@@ -63,7 +59,7 @@ function instructions(
   const routes = Object.entries(workflowNames).flatMap(([tool, id]) =>
     commands.includes(id) ? [{ tool, id }] : [],
   );
-  const context = activityContext(capture, selected, routes, report.bind(null, capture));
+  const context = activityContext(capture, selected, routes, requestedActivity.bind(null, capture));
   return {
     ...context,
     references: commonReferences(capture, selected),

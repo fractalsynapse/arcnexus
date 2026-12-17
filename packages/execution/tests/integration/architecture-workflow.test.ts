@@ -21,7 +21,7 @@ import {
 import type { Candidate, Verdict } from '../../../verification/src/index.js';
 import { approveStewardBatch, Execution } from '../../src/index.js';
 import { git, gitSource } from '../../src/git.js';
-import { AdoptionFixture } from '../fixtures/architecture-adoption.js';
+import { serviceCheck, AdoptionFixture } from '../fixtures/architecture-adoption.js';
 
 export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
 
@@ -40,7 +40,7 @@ class ArchitectureDeliveryScenario {
     this.fixture = new AdoptionFixture(
       t,
       'check',
-      '/usr/bin/true',
+      'cat src/service.txt',
       requiredCheckStatus !== undefined,
       staged,
     );
@@ -57,13 +57,13 @@ class ArchitectureDeliveryScenario {
     const { task } = this.fixture;
     t.mock.method(task, 'check', async (id: string, _signal: AbortSignal, scope: unknown) => {
       this.calls.push('architect-verification');
-      assert.equal(id, 'service-check');
+      assert.equal(id, 'cat src/service.txt');
       assert.deepEqual(scope, { owner: 'architecture', activity: 'updating', expected: 'pass' });
       assert(task.capture.components.architecture?.activities.updating?.verification?.includes(id));
       return {
         id,
-        command: '/usr/bin/true',
-        args: [],
+        command: 'cat',
+        args: ['src/service.txt'],
         cwd: this.fixture.workspace,
         log: task.store('service-check.log', 'Controlled verification fixture'),
         durationMs: 0,
@@ -185,7 +185,7 @@ class ArchitectureDeliveryScenario {
   /** Inspect actual candidate contents at the independent-review boundary. */
   private review(candidate: Candidate): Verdict {
     this.calls.push('independent-review');
-    assert(this.fixture.task.capture.operations['service-check']);
+    assert(serviceCheck(this.fixture.task));
     return {
       kind: 'accepted',
       candidate: candidate.digest,
@@ -216,7 +216,7 @@ class ArchitectureDeliveryScenario {
         `# ${owner} reviewed\n`,
       );
     }
-    assert(this.fixture.task.capture.operations['service-check']);
+    assert(serviceCheck(this.fixture.task));
     assert.equal(this.fixture.task.config.capture, this.fixture.parent.config.capture);
     return { kind: 'completed' as const, evidence: [] };
   }
@@ -270,7 +270,7 @@ class ArchitectureDeliveryScenario {
 }
 
 const serviceActivities = ['service/documentation', 'service/implementation', 'service/review'];
-const clientActivities = ['client/documentation', 'client/review'];
+const clientActivities = ['client/documentation', 'client/implementation', 'client/review'];
 
 test('Architect delivers exact approved guides directly through independent review', async (t) => {
   const scenario = new ArchitectureDeliveryScenario(t);
@@ -298,7 +298,7 @@ test('a failing Architect verification holds the approved delivery before indepe
   const scenario = new ArchitectureDeliveryScenario(t, 1);
   const result = await scenario.run();
   assert.equal(result.kind, 'blocked', JSON.stringify(result));
-  if (result.kind === 'blocked') assert.match(result.reason, /service-check.*exit 1/);
+  if (result.kind === 'blocked') assert.match(result.reason, /cat src\/service.txt.*exit 1/);
   assert.deepEqual(scenario.calls, ['assessment', 'architect-verification']);
 });
 

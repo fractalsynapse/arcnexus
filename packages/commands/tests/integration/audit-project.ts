@@ -1,3 +1,8 @@
+import {
+  requestDefinitions,
+  requestActivity,
+} from '../../../architecture/tests/fixtures/request-authority.js';
+import { fixtureBash } from '../../../architecture/tests/fixtures/activity.js';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -83,8 +88,22 @@ export class AuditProject {
         },
       ],
     });
+    this.writeProject();
+  }
+
+  /** Bind both project actors to an activity without executable grants. */
+  private writeProject() {
+    for (const [path, value] of Object.entries(requestDefinitions({})))
+      if (path.includes('/roles/') || path.includes('/execution-profiles/')) this.yaml(path, value);
     this.yaml('.arc/architecture/project.yaml', {
       id: 'commands-ownership',
+      checks: { environment: 'host', acceptance: [] },
+      capabilities: {
+        environments: { host: { bash: fixtureBash(), commands: [], scripts: [] } },
+        resources: [],
+        groups: {},
+      },
+
       remote,
       contractRegistry: '.arc/contracts.yaml',
       planTemplate: 'contract.md',
@@ -93,13 +112,14 @@ export class AuditProject {
     });
   }
 
-  /** Declare ownership without granting any activity or provider capability to this read-only scenario. */
+  /** Declare ownership without granting any executable capability to this read-only scenario. */
   component(id: string, owns: string[]) {
     this.yaml(`.arc/architecture/components/${id}.yaml`, {
       id,
       purpose: `Maintain ${id} resources.`,
       owns,
-      activities: {},
+      activityFlow: { sequence: id === 'zeta' ? ['testing'] : [], requested: [] },
+      activities: { testing: { ...requestActivity, shell: {} } },
     });
   }
 

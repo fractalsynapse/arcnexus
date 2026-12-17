@@ -17,7 +17,7 @@ import { request, type IncomingMessage } from 'node:http';
 import { basename, dirname, join, relative } from 'node:path';
 import { stackObservation, type StackRequest } from './test-stack-protocol.js';
 import { git } from './git.js';
-import type { CheckResult, checkCommand } from './check.js';
+import type { CheckResult } from './check.js';
 import type { HostTask } from './index.js';
 
 type StackShell = ReturnType<typeof resolveCapabilities>['shell'];
@@ -27,7 +27,11 @@ interface StackCheck {
   expectedSource?: string;
 }
 type ManagedStack = StackCheck & Pick<HostTask, 'artifact' | 'note'>;
-type Command = Pick<ReturnType<typeof checkCommand>, 'stack' | 'executable' | 'args' | 'cwd'>;
+type Command = Pick<CheckResult, 'args' | 'cwd'> & {
+  executable: string;
+  stack:
+    { action: 'up' | 'logs' | 'status' | 'down' } | { action: 'exec' | 'restart'; service: string };
+};
 
 /** Verify the trusted provider binding before adopting a Compose operation. */
 export async function probeTestStack(socket: string | undefined, signal: AbortSignal) {

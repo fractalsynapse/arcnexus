@@ -272,7 +272,7 @@ function exactFreshAcceptance(fixture: PreparedRecoveryFixture, commit: string, 
   assert(refresh >= 0);
   for (const events of [history.slice(0, refresh), history.slice(refresh + 1)]) {
     const owner = latestOwnerCheck(events);
-    assert(owner?.status === 0 && owner.id === 'fixture-check');
+    assert(owner?.status === 0 && owner.id === 'node recovery-check.mjs original');
   }
   const accepted = history.flatMap(({ verdict }) =>
     verdict?.kind === 'accepted' ? [verdict] : [],
@@ -332,8 +332,8 @@ function recoveredAcceptance(
   assert.deepEqual(
     assessment.checks.map(({ id, status }) => ({ id, status })),
     [
-      { id: 'fixture-check', status: 0 },
-      { id: 'current-check', status: 0 },
+      { id: 'node recovery-check.mjs original', status: 0 },
+      { id: 'node recovery-check.mjs current', status: 0 },
     ],
   );
 }
@@ -431,7 +431,7 @@ test('a failed recovered check repairs within the same delivery before review of
   const completed = checked.findLastIndex((entry) => 'position' in entry);
   assert(completed >= 0);
   const owner = latestOwnerCheck(checked.slice(completed + 1));
-  assert(owner?.id === 'fixture-check' && owner.status === 0);
+  assert(owner?.id === 'node recovery-check.mjs original' && owner.status === 0);
   recoveredMerge(fixture, provider, url, reviews, result.commit, staging, true);
   preserved(fixture, original);
 });
@@ -445,7 +445,7 @@ function failedCommand(fixture: PreparedRecoveryFixture, evidence: readonly stri
   const failure = event.candidateCheckFailure;
   assert.deepEqual(
     failure.checks.map(({ id, status }) => ({ id, status })),
-    [{ id: 'current-check', status: 1 }],
+    [{ id: 'node recovery-check.mjs current', status: 1 }],
   );
   const log = failure.checks[0]!.log;
   assert(evidence.includes(log));

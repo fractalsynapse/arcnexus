@@ -45,7 +45,7 @@ function assertFailedEvidence(
   assert.deepEqual(failed, fixture.checks.slice(historical.length));
   assert.deepEqual(
     failed.map(({ id }) => id),
-    ['required', 'newly-required'],
+    ['node original-tag', 'node new-tag'],
   );
   assert.deepEqual(
     evidence,
@@ -58,7 +58,7 @@ function assertFailedEvidence(
     assert(log.startsWith('Controlled check: '));
     const observation = JSON.parse(log.slice('Controlled check: '.length));
     assert.deepEqual(observation.result, { status: 1 });
-    assert.deepEqual(observation.operation.args, check.args);
+    assert.deepEqual(observation.args, check.args);
   }
 }
 

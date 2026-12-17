@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import type { TestContext } from 'node:test';
-import { rmSync } from 'node:fs';
-import { join } from 'node:path';
 import { Architecture } from '../../src/index.js';
 import { OwnershipProject } from '../integration/ownership-project.js';
 
 interface Options {
+  files?: Record<string, string>;
   paired?: boolean;
+  research?: boolean;
   applicability?: import('../../src/index.js').ActivityAuthority['project']['capabilities']['applicability'];
   scripts?: Record<string, string>;
   commands: string[];
@@ -29,9 +29,7 @@ export const mapping = {
 /** Give native consumers real immutable Git authority with the installed Bash identity. */
 export function nativeActivity(t: TestContext, options: Options, remote?: string) {
   const project = new OwnershipProject(t, 'unique', remote);
-  const bash = execFileSync('/usr/bin/bash', ['-c', 'printf %s "$BASH_VERSION"'], {
-    encoding: 'utf8',
-  });
+  const bash = fixtureBash();
   const revision = prepare(project, { ...options, bash });
   const authority = new Architecture().captureAuthority(project.root, revision);
   return { authority, component: 'beta', activity: 'maintenance' };
@@ -43,7 +41,7 @@ export function prepare(
 ) {
   const { commands, resources = [], services, optionalChecks, restartService } = options;
   const bash = options.bash ?? '5.2.15(1)-release';
-  rmSync(join(project.root, root, 'operations'), { recursive: true });
+  for (const [path, text] of Object.entries(options.files ?? {})) project.write(path, text);
   const scripts = Object.keys(options.scripts ?? {});
   for (const [name, source] of Object.entries(options.scripts ?? {}))
     project.write(root + 'scripts/' + name + '.ts', source);
@@ -58,7 +56,7 @@ export function prepare(
       resources,
     },
   });
-  writeComponents(project, options.paired, {
+  writeComponents(project, options, {
     ...mapping,
     shell: { commands: [...commands, ...scripts], optionalChecks, restartService },
     data: { resources },
@@ -67,13 +65,7 @@ export function prepare(
   return commit(project);
 }
 
-function writeComponents(project: OwnershipProject, paired: boolean | undefined, grants: object) {
-  project.yaml(root + 'execution-profiles/standard.yaml', {
-    id: 'standard',
-    model: 'gpt-6.2-sol',
-    reasoning: 'medium',
-    webSearch: 'disabled',
-  });
+function writeComponents(project: OwnershipProject, { paired, research }: Options, grants: object) {
   for (const component of Object.values(project.capture.components)) {
     const [name, entry] = Object.entries(component.activities)[0]!;
     const { role, profile, standards, instructions } = entry;
@@ -86,9 +78,11 @@ function writeComponents(project: OwnershipProject, paired: boolean | undefined,
       : component.activityFlow;
     project.yaml(root + 'components/' + component.id + '.yaml', {
       ...component,
-      activityFlow,
+      activityFlow:
+        assigned && research ? { ...activityFlow, requested: ['research'] } : activityFlow,
       activities: {
         [name]: task,
+        ...(assigned && research && { research: { ...model, purpose: 'Investigate' } }),
         ...(conversation && { documentation: { ...model, conversation } }),
       },
     });
@@ -99,4 +93,10 @@ export function commit(project: OwnershipProject) {
   project.git('add', '.');
   project.git('commit', '-qm', 'Captured authority');
   return project.git('rev-parse', 'HEAD').trim();
+}
+
+export function fixtureBash() {
+  return execFileSync('/usr/bin/bash', ['-c', 'printf %s "$BASH_VERSION"'], {
+    encoding: 'utf8',
+  });
 }

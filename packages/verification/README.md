@@ -199,14 +199,12 @@ hold before review.
 
 The current gate calls the existing check path on every assessment. It does not
 restore an earlier checklist solely from a pending-review record.
-[Execution's check identity](../execution/src/check-cache.ts) includes clean
-committed revision, authority, operation declaration, resolved arguments and
-parameters, relative cwd, scope and environment. Its environment includes runtime,
-tool identities, confinement and installed dependency identity. Matching retained
-numeric observations with readable logs may be reused, including failures as
-failures. This implementation is conservative: a changed committed revision or
-authority invalidates that identity even if some source bytes match. The broader
-scoped-reuse rule above does not claim finer dependency analysis exists.
+[Execution’s command evidence](../execution/src/command-checks.ts) records the
+exact command, working directory, source snapshot, authority, parser, runtime,
+scripts, dependencies and service inputs. Verification compares the latest
+matching observation with its retained log digest and applicable scope. An
+unchanged failure remains a failure. The Host runs managed checks again to
+observe the current service state.
 
 ### Executed public characterization: run 145
 

@@ -63,7 +63,10 @@ export function activityActor(
 }
 
 /** Translate reserved actor selectors while preserving direct component selection. */
-function componentID(capture: Capture, selection: ActivitySelection) {
+export function componentID(
+  capture: { project: Pick<Capture['project'], 'director' | 'verifier'>; components: object },
+  selection: ActivitySelection,
+) {
   const { director, verifier } = capture.project;
   const alias =
     selection.component === 'director'

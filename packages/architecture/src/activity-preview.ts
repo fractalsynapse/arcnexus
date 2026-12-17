@@ -55,7 +55,7 @@ function identities(bound: readonly { name: string; source: string }[]) {
   return bound.map(({ name, source }) => ({ name, digest: textDigest(source) }));
 }
 
-function inspect(authority: ActivityAuthority, component: string, activity: string) {
+export function inspect(authority: ActivityAuthority, component: string, activity: string) {
   const member = authority.components[component];
   const entry = member?.activities[activity];
   if (!member || !entry) return;

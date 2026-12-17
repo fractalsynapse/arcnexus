@@ -16,14 +16,14 @@ const signal = new AbortController().signal;
 const native = { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' };
 
 test('Architect records a failed runtime check before spending a model activation', async (t) => {
-  const fixture = new ArchitectVerificationFixture(t, false, '/missing/approved-audit-executable');
+  const fixture = new ArchitectVerificationFixture(t, false, 'approved-audit-executable');
   const task = await fixture.open();
   const activate = t.mock.method(task, 'activate', async () => {
     throw new Error('The model must not be called for this preflight failure');
   });
   t.mock.method(task, 'check', async () => ({
-    id: 'declared-audit',
-    command: '/missing/approved-audit-executable',
+    id: 'approved-audit-executable',
+    command: 'approved-audit-executable',
     args: [],
     cwd: task.worktree!,
     status: null,
@@ -33,7 +33,7 @@ test('Architect records a failed runtime check before spending a model activatio
   }));
   await assert.rejects(
     fixture.architecture.propose(fixture.agent, task, undefined, signal),
-    /Operation declared-audit reported null; expected pass; evidence:/,
+    /Operation approved-audit-executable reported null; expected pass; evidence:/,
   );
   assert.equal(activate.mock.callCount(), 0);
 });
@@ -62,17 +62,17 @@ for (const kind of ['proposal', 'no-change'] as const) {
   });
 
   test(`Architect ${kind} cannot complete with an unavailable executable`, native, async (t) => {
-    const fixture = new ArchitectVerificationFixture(t, true, '/missing/approved-audit-executable');
+    const fixture = new ArchitectVerificationFixture(t, true, 'approved-audit-executable');
     const task = await fixture.open();
     fixture.respond(t, kind);
     await assert.rejects(
       fixture.architecture.propose(fixture.agent, task, undefined, signal),
-      /declared-audit|approved-audit-executable|exited/,
+      /approved-audit-executable|approved-audit-executable|exited/,
     );
     const failed = observations(task).findLast((check) => check.status === null);
     assert(failed, 'an unavailable executable must retain its unconfirmed exit');
     assert.equal(fixture.inputs.length, 0);
-    assert.equal(failed.command, '/missing/approved-audit-executable');
+    assert.equal(failed.command, 'approved-audit-executable');
     assert.match(readFileSync(failed.log, 'utf8'), /approved-audit-executable/);
     assert(!task.observations<any>().some((event) => event.architectureAdoption));
     assert.equal(task.capture.source.revision, task.config.capture.source.revision);
@@ -120,7 +120,7 @@ async function rejectChangedInputs(
     writeFileSync(join(task.worktree!, 'unowned café.txt'), 'Changed audited Git inventory\n');
     await assert.rejects(
       fixture.architecture.propose(fixture.agent, task, 'changed', signal),
-      /declared-audit|exited 1|ownership|uncovered/i,
+      /approved-audit-executable|exited 1|ownership|uncovered/i,
     );
     const failed = observations(task).findLast((check) => check.status === 1);
     assert(failed, 'fresh ownership failure must replace applicability of the earlier pass');

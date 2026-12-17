@@ -32,7 +32,8 @@ export async function reflectionAssessment(
   if (
     architect?.component !== component ||
     (architect.activity !== origin.activity && architect.feedbackActivity !== origin.activity) ||
-    !reflector?.operations?.includes('project-history')
+    !reflector?.data.resources.includes('assessments') ||
+    !reflector.data.resources.includes('observations')
   )
     return;
   const events = task.journal.timeline();

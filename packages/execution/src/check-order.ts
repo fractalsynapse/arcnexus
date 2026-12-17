@@ -5,12 +5,7 @@ type Request = { id: string; scope?: unknown };
 /** Overlap a confined process and its independently declared provider operation only. */
 function independent(capture: Capture, left: Request, right?: Request) {
   if (!right || left.scope || right.scope) return false;
-  const operation = capture.operations[right.id];
-  if (operation?.parallelWith !== left.id || operation.testStack?.action !== 'exec') return false;
-  const local = capture.operations[left.id];
-  return Boolean(
-    local?.command && !local.testStack && local.network === false && operation.network === false,
-  );
+  return capture.inspectChecks('acceptance').parallelWith?.[right.id] === left.id;
 }
 
 /** Resolve stage membership and overlap exclusively from the captured project policy. */

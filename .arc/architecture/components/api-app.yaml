@@ -10,11 +10,6 @@ constraints:
   - failure: The gateway creates a task lane, reinterprets approvals, or queries another project's journal.
 owns:
   - apps/api
-operationParameters:
-  owner-tests:
-    test-service: tests
-  test-stack-restart:
-    test-service: tests
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   requested: [research]
@@ -25,7 +20,14 @@ activities:
     profile: gpt-luna
     conversation: reflection
     instructions: ''
-    operations: [read-execution-history, read-file, list-files]
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_history
+        - execution_evidence
+    verification: []
     standards: []
   research:
     role: researcher
@@ -35,7 +37,13 @@ activities:
     instructions: |-
       Trace a request through route parsing, Platform binding and the owner result before
       assigning a discrepancy to HTTP.
-    operations: [read-file, list-files]
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards: [agent-operating-protocol]
   documentation:
     role: technical-writer
@@ -44,7 +52,13 @@ activities:
     instructions: |-
       Describe request parameters, authorization scope, response status, cursor and retry
       semantics at the HTTP boundary.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, escalate]
+    environment: host
+    shell:
+      include: [source, changes, editing, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards: [agent-operating-protocol]
   testing:
     role: designer
@@ -53,9 +67,24 @@ activities:
     instructions: |-
       Exercise the real router with distinct projects. Compare owner results and failures,
       resume a stream at its cursor and detach a reader while execution continues.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, test-stack-up, test-stack-status, test-stack-logs, test-stack-restart, test-stack-down, escalate]
+    environment: host
+    shell:
+      include: [source, changes, editing, quality, stack, escalation]
+      optionalChecks:
+        - command: npm test -- {owner}
+          service: tests
+      restartService: tests
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
     standards: [readable-typescript, agent-operating-protocol]
-    verification: [owner-format, owner-lint, repository-types, repository-build]
   implementation:
     role: systems-engineer
     profile: gpt-sol
@@ -63,9 +92,23 @@ activities:
     instructions: |-
       Decode once, invoke the bound operation and map the typed result. Dispose
       subscriptions on cancellation. Leave task cancellation to the explicit operation.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, test-stack-up, test-stack-status, test-stack-logs, test-stack-restart, test-stack-down, escalate]
+    environment: host
+    shell:
+      include: [source, changes, editing, quality, stack, escalation]
+      restartService: tests
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - command: npm test -- {owner}
+        service: tests
     standards: [readable-typescript, agent-operating-protocol]
-    verification: [owner-format, owner-lint, repository-types, repository-build, owner-tests]
   review:
     role: self-reviewer
     profile: gpt-sol
@@ -73,5 +116,11 @@ activities:
     instructions: |-
       Check for project crossover, invented state transitions, leaked server details and
       stale stream listeners.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, escalate]
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards: [readable-typescript, agent-operating-protocol]

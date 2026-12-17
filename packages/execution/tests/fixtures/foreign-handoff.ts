@@ -1,3 +1,4 @@
+import { fixtureBash } from '../../../architecture/tests/fixtures/activity.js';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,8 +13,11 @@ import { activities, type Milestone, type Plan } from '../../../direction/src/in
 import type { ActivityOutcome } from '../../../workflow/src/index.js';
 import { ActivationTools } from '../../src/activation-tools.js';
 import { git } from '../../src/git.js';
-import { HostTask, steward } from '../../src/index.js';
-import { LocalMcp } from '../../src/mcp.js';
+import { foregroundTools, HostTask, steward } from '../../src/index.js';
+import { shellCall } from './worker-mcp.js';
+import { checkedEdit } from './steward.js';
+import { taskCommands } from '../../src/task-commands.js';
+const commands = ['arc-edit', 'arc-supplier', 'npm test'];
 
 const remote = 'https://example.com/foreign-handoff.git';
 export const diagnostic = 'other.txt(1,1): error TS2345: unfinished foreign consumer migration';
@@ -100,6 +104,7 @@ export class ForeignHandoffScenario {
         executable: '',
         base: 'staging',
         fresh: true,
+        runtime: { image: 'fixture', base: 'test' },
         storage: this.storage,
       },
       journal.goal,
@@ -121,15 +126,21 @@ export class ForeignHandoffScenario {
       remote,
       contractRegistry: 'registry.yaml',
       planTemplate: 'plan.md',
-      director: { component: 'direction', activity: 'planning' },
-      verifier: { component: 'verification', activity: 'review' },
+      capabilities: {
+        environments: { host: { bash: fixtureBash(), commands, scripts: [] } },
+        groups: {},
+        resources: [],
+      },
+      checks: { environment: 'host', acceptance: [] },
+      director: { component: 'guidance', activity: 'planning' },
+      verifier: { component: 'guidance', activity: 'review' },
     });
     this.writeDefinitions();
     git(this.workspace, 'add', '.');
     git(this.workspace, 'commit', '-m', 'Fixture base');
   }
 
-  /** Declare actual roles, profiles, unique ownership and mapped operations for request assembly. */
+  /** Declare actual roles, profiles, unique ownership and captured commands for request assembly. */
   private writeDefinitions() {
     this.write('.arc/architecture/roles/engineer.yaml', {
       id: 'engineer',
@@ -137,31 +148,16 @@ export class ForeignHandoffScenario {
     });
     this.write('.arc/architecture/execution-profiles/controlled.yaml', {
       id: 'controlled',
-      model: 'controlled',
+      model: 'gpt-6.2-sol',
       reasoning: 'high',
       webSearch: 'disabled',
-      operationCategories: ['project'],
     });
-    const operations = {
-      'checked-edit': 'edit',
-      'request-supplier': 'supplier',
-      'repository-types': 'check',
-    };
-    for (const [id, tool] of Object.entries(operations))
-      this.write(`.arc/architecture/operations/${id}.yaml`, { id, tool, category: 'project' });
-    this.writeOwners(Object.keys(operations));
+    this.writeOwners();
   }
 
   /** Capture unique owner scopes and the exact activity grants independently of transport behavior. */
-  private writeOwners(operations: string[]) {
-    const implementation = {
-      role: 'engineer',
-      profile: 'controlled',
-      instructions: 'Use mapped operations',
-      standards: [],
-      operations,
-      verification: ['repository-types'],
-    };
+  private writeOwners() {
+    const implementation = handoffActivity();
     for (const [id, owns] of Object.entries({
       owner: ['fixture.txt'],
       other: ['other.txt'],
@@ -171,7 +167,17 @@ export class ForeignHandoffScenario {
         id,
         owns,
         purpose: `Maintain ${id}`,
+        activityFlow: {
+          sequence: id === supplier.owner ? ['implementation', 'review'] : ['implementation'],
+          requested: [],
+        },
         activities: {
+          ...(id === 'guidance'
+            ? {
+                planning: { ...implementation, shell: {}, verification: [] },
+                review: { ...implementation, shell: {}, verification: [] },
+              }
+            : {}),
           implementation,
           ...(id === supplier.owner ? { review: implementation } : {}),
         },
@@ -201,8 +207,8 @@ export class ForeignHandoffScenario {
       id,
       status,
       log,
-      command: 'controlled-check',
-      args: [],
+      command: 'npm',
+      args: ['test'],
       cwd: this.workspace,
       durationMs: 0,
     };
@@ -211,21 +217,41 @@ export class ForeignHandoffScenario {
     return check;
   }
 
-  /** Build the real request and invoke its advertised operations through the real MCP transport. */
+  /** Bind a fresh receipt-owned endpoint to this activation. */
+  private endpoint(
+    selection: Parameters<HostTask['activate']>[1],
+    input: TaskContext,
+    actions: ActivationTools,
+  ) {
+    const { task, signal } = this;
+    const grants = task.capture.inspect(selection.component, selection.activity).grants;
+    return foregroundTools(task, new Agent(this.architecture))(
+      selection,
+      {
+        task: input,
+        signal,
+        worktree: this.workspace,
+        bindServices: () => actions.commands(),
+        prepare: () => taskCommands(task, task, grants, signal, selection),
+      },
+      () => {},
+    );
+  }
+
+  /** Build the real request and invoke its advertised tools through the real MCP transport. */
   private async reply(selection: Parameters<HostTask['activate']>[1], input: TaskContext) {
     this.contexts.push(input);
     const request = this.architecture.request(this.task.capture, selection, input);
     this.requests.push(request);
     const actions = new ActivationTools(this.task, selection, input, this.signal);
-    const host = new LocalMcp(
-      request.request.options.tools,
-      (tool, args) => actions.invoke(tool, args),
-      () => {},
-    );
+    const host = await this.endpoint(selection, input, actions);
     const client = new Client({ name: 'controlled-handoff', version: '1' });
     try {
       await client.connect(new StreamableHTTPClientTransport(new URL(await host.start())));
-      assert((await client.listTools()).tools.some(({ name }) => name === 'request-supplier'));
+      assert.deepEqual((await client.listTools()).tools.map((t) => t.name).sort(), [
+        'data',
+        'shell',
+      ]);
       await this.act(client);
       if (this.mode === 'review')
         return actions.finish({
@@ -243,9 +269,10 @@ export class ForeignHandoffScenario {
   /** Secure the caller before failure, explicitly hand off, or acknowledge without requesting work. */
   private async act(client: Client) {
     if (this.mode === 'initial') {
-      const result = await client.callTool({
-        name: 'checked-edit',
-        arguments: { path: 'fixture.txt', expected: null, content: ownedContent },
+      const result = await shellCall(client, 'arc-edit', {
+        path: 'fixture.txt',
+        expected: null,
+        content: ownedContent,
       });
       assert(!result.isError, JSON.stringify(result));
       this.receipt = this.task
@@ -257,14 +284,11 @@ export class ForeignHandoffScenario {
     if (this.requests.at(-1)!.component === requester.owner)
       if (this.mode === 'handoff' || this.mode === 'resume') await this.refuseForeign(client);
     if (this.mode !== 'handoff') return;
-    const result = await client.callTool({
-      name: 'request-supplier',
-      arguments: {
-        owner: supplier.owner,
-        milestone: supplier.id,
-        reason: `Required repository-types needs ${supplier.criteria[0]!.id}`,
-        question,
-      },
+    const result = await shellCall(client, 'arc-supplier', {
+      owner: supplier.owner,
+      milestone: supplier.id,
+      reason: `Required npm test needs ${supplier.criteria[0]!.id}`,
+      question,
     });
     assert(!result.isError, JSON.stringify(result));
   }
@@ -275,9 +299,10 @@ export class ForeignHandoffScenario {
     const before = git(this.workspace, 'status', '--porcelain');
     const receipts = this.task.observations<any>().filter(({ editReceipt }) => editReceipt);
     const supplied = this.mode === 'resume';
-    const result = await client.callTool({
-      name: 'checked-edit',
-      arguments: { path: 'other.txt', expected: null, content: 'Unauthorized caller write' },
+    const result = await shellCall(client, 'arc-edit', {
+      path: 'other.txt',
+      expected: null,
+      content: 'Unauthorized caller write',
     });
     assert(result.isError, JSON.stringify(result));
     assert.match(JSON.stringify(result.content), /captured owners: other/);
@@ -341,10 +366,11 @@ export class ForeignHandoffScenario {
       { milestone: { id: supplier.id }, acceptance: supplier.criteria },
       this.signal,
     );
-    await actions.invoke(
-      { name: 'checked-edit', handler: 'edit' },
-      { path: 'other.txt', expected: null, content: 'Migrated foreign consumer\n' },
-    );
+    await checkedEdit(actions, {
+      path: 'other.txt',
+      expected: null,
+      content: 'Migrated foreign consumer\n',
+    });
   }
 
   /** Check exact retained receipts, source bytes and accepted identities after either caller route. */
@@ -370,4 +396,17 @@ export class ForeignHandoffScenario {
       this.mode === 'resume' ? undefined : 'pass',
     );
   }
+}
+
+function handoffActivity() {
+  return {
+    role: 'engineer',
+    profile: 'controlled',
+    instructions: 'Use captured commands',
+    standards: [],
+    shell: { commands },
+    environment: 'host',
+    data: { resources: [] },
+    verification: ['npm test'],
+  };
 }

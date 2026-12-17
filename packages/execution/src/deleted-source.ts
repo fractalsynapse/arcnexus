@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { editFingerprint } from './edits.js';
 import { existsSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import type { HostTask } from './index.js';
@@ -31,5 +32,22 @@ export function deletedSource(task: HostTask, path: string) {
   const artifact =
     task.evidence.findLast((entry) => entry.endsWith(`-${name}`) && existsSync(entry)) ??
     task.store(name, text);
-  return artifact;
+  return { artifact, text, sha256: editReceipt.before };
+}
+
+/** Only an absent, writable path with a verified deletion may expose its prior text. */
+export function historicalEdit(task: HostTask, owner: string, args: Record<string, unknown>) {
+  const { path, expected, historical, ...other } = args;
+  if (
+    typeof path !== 'string' ||
+    expected !== null ||
+    historical !== true ||
+    Object.keys(other).length
+  )
+    throw new Error('Historical lookup requires only path, expected null and historical true');
+  if (!task.worktree || editFingerprint(task.worktree, task.capture, owner, path) !== null)
+    throw new Error('Historical edit requires a missing file');
+  const result = deletedSource(task, path);
+  if (!result) throw new Error('Unavailable deletion checkpoint');
+  return { path, expected, historical, sha256: result.sha256, text: result.text };
 }

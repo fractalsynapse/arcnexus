@@ -1,27 +1,17 @@
-import { candidateAuthority } from './guide-checks.js';
-import { existsSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import {
-  check,
-  checkCommand,
-  CheckCommandUnavailable,
-  ownerTestInapplicability,
-  type CheckResult,
-} from './check.js';
-import { checkInput, reusableCheck } from './check-cache.js';
-import { CheckDependencies } from './dependencies.js';
+import { candidateAuthority, guideChecks } from './guide-checks.js';
+import { git } from './git.js';
+import { DependencyFailure, taskCommands } from './task-commands.js';
+import { runSelectedCheck } from './project-tools.js';
+import type { CommandObservation } from './command-checks.js';
 import type { HostTask } from './index.js';
-import type { CheckScope } from './check.js';
-import { runStackCheck } from './test-stack.js';
-
+import { UnavailableCheck, checkResult, type CheckScope, type CheckResult } from './check.js';
 export type CheckContext = Pick<
   HostTask,
   'artifact' | 'capture' | 'config' | 'note' | 'observations' | 'worktree'
 >;
 
-/** Candidate checks use admitted operations even if the candidate updates the catalog. */
-export function candidateContext(task: HostTask): CheckContext {
-  const capture = candidateAuthority(task);
+/** Candidate checks use admitted commands even if the candidate updates the catalog. */
+export function candidateContext(task: HostTask, capture = candidateAuthority(task)): CheckContext {
   if (task.capture === capture) return task;
   return {
     capture,
@@ -33,116 +23,107 @@ export function candidateContext(task: HostTask): CheckContext {
   };
 }
 
-/** Validate authority, prepare actual inputs, then reuse or execute the same declared check. */
+/** Select a single exact command without turning a prefix or an optional check into acceptance. */
+function select(task: HostTask, context: CheckContext, id: string, scope?: CheckScope) {
+  const { capture, worktree } = context;
+  const stage = () => {
+    const tree = git(worktree!, 'write-tree');
+    if (!guideChecks(task, capture, tree)) return 'acceptance';
+    if (git(worktree!, 'ls-files', '-z', '--modified', '--others', '--exclude-standard'))
+      throw new Error('Unstaged input outside the captured guide tree');
+    return 'guide';
+  };
+  const selected = scope ? capture.inspectVerification(scope.owner, scope.activity) : undefined;
+  const grants = selected
+    ? { ...selected.grants, scripts: selected.scripts }
+    : capture.inspectChecks(stage());
+  const { shell } = grants;
+  if (!shell.verification.includes(id) && !(scope && shell.optionalChecks?.includes(id)))
+    throw new Error('Unavailable verification command: ' + id);
+  return { ...grants, shell: { ...shell, verification: [id], optionalChecks: [] } };
+}
+
+/** Revalidate the exact snapshot before using any retained Host observation. */
 export async function runCheck(
-  task: CheckContext,
+  task: HostTask,
   id: string,
   signal: AbortSignal,
+  scope?: CheckScope,
+): Promise<CheckResult> {
+  signal.throwIfAborted();
+  const context = scope ? task : candidateContext(task);
+  const worktree = context.worktree;
+  if (!worktree) throw new Error('Missing verification workspace');
+  const grants = select(task, context, id, scope);
+  const runtime = await taskCommands(task, context, grants, signal).catch((error) =>
+    prerequisiteResult(error, task, id, signal, scope),
+  );
+  if ('id' in runtime) return runtime;
+  const { latestCommand } = await import('../../verification/src/index.js');
+  const history = task
+    .observations<{ command?: CommandObservation }>()
+    .flatMap(({ command }) => (command?.inputs ? [command] : []));
+  const result = await runSelectedCheck(
+    context.capture,
+    grants,
+    { ...runtime, worktree, signal },
+    (required) => (scope?.expected === 'fail' ? undefined : latestCommand(required, history)),
+  ).catch((error) => prerequisiteResult(error, task, id, signal, scope));
+  return Array.isArray(result) ? recordCheck(task, signal, id, result[0], history, scope) : result;
+}
+
+function recordCheck(
+  task: HostTask,
+  signal: AbortSignal,
+  id: string,
+  event: CommandObservation | undefined,
+  history: CommandObservation[],
   scope?: CheckScope,
 ) {
   signal.throwIfAborted();
-  const worktree = task.worktree;
-  if (!worktree) throw new Error('No task worktree is available for checks');
-  const unavailable = unavailableCommand(task, id, worktree, scope);
-  if (unavailable) return unavailableOperation(task, id, worktree, unavailable, scope);
-  const applicable = !ownerTestInapplicability(task.capture, worktree, id, scope?.owner);
-  const command = checkCommand(task.capture, worktree, id, scope?.owner, scope?.activity);
-  if (command.stack && applicable) {
-    const result = await runStackCheck(task, id, command, task.artifact(`${id}.log`), signal);
-    task.note({ check: result, scope });
-    return result;
-  }
-  return localCheck(task, id, applicable, signal, scope);
+  task.journal.assertWriter();
+  if (!event || event.command !== id) throw new Error('Missing command observation: ' + id);
+  const check = checkResult(event);
+  const reusedFrom = history.includes(event) ? event.log : undefined;
+  task.note({ check, scope, reusedFrom });
+  return check;
 }
 
-/** Prepare and reuse only checks whose results come from the ordinary Host overlay. */
-async function localCheck(
-  task: CheckContext,
+function prerequisiteResult(
+  error: unknown,
+  task: HostTask,
   id: string,
-  applicable: boolean,
   signal: AbortSignal,
   scope?: CheckScope,
 ) {
-  const environment =
-    applicable && existsSync(join(task.worktree!, 'package.json'))
-      ? new CheckDependencies(task)
-      : undefined;
-  const failure = await environment?.prepare(signal);
-  if (failure) return prerequisiteFailure(task, id, failure, scope);
-  const dependencies = environment?.directory;
-  const input = checkInput(task, id, scope, dependencies);
-  const reused = reusableCheck(task.observations(), input);
-  if (reused) {
-    task.note({ check: reused, scope, checkInput: input, reusedFrom: reused.log });
-    return reused;
-  }
-  return executeCheck(task, id, signal, scope, input, dependencies);
-}
-
-/** Record unavailable captured operation evidence without claiming a process ran. */
-function unavailableOperation(
-  task: CheckContext,
-  id: string,
-  cwd: string,
-  reason: string,
-  scope?: CheckScope,
-): CheckResult {
-  const log = task.artifact('unavailable-check.log');
-  writeFileSync(log, `Required operation unavailable: ${reason}\n`, { mode: 0o600, flag: 'wx' });
-  const check = { id, command: '', args: [], cwd, status: null, reason, durationMs: 0, log };
+  if (!(error instanceof DependencyFailure || error instanceof UnavailableCheck)) throw error;
+  signal.throwIfAborted();
+  task.journal.assertWriter();
+  const check: CheckResult =
+    error instanceof UnavailableCheck
+      ? unavailable(task, id, error.message)
+      : {
+          ...error.result,
+          id,
+          prerequisite: 'dependencies',
+          reason: `Dependency prerequisite failed; requested check ${id} did not run. See ${error.result.log}`,
+        };
+  if (error instanceof DependencyFailure) task.retainArtifact(check.log);
   task.note({ check, scope });
   return check;
 }
 
-/** Keep unavailable commands distinct from unrelated resolver or ownership errors. */
-function unavailableCommand(task: CheckContext, id: string, worktree: string, scope?: CheckScope) {
-  if (!Object.hasOwn(task.capture.operations, id)) return `Unknown operation: ${id}`;
-  try {
-    checkCommand(task.capture, worktree, id, scope?.owner, scope?.activity);
-  } catch (error) {
-    if (!(error instanceof CheckCommandUnavailable)) throw error;
-    return error.message;
-  }
-}
-
-/** Report the actual prerequisite command and ensure it cannot satisfy an expected failing test. */
-function prerequisiteFailure(
-  task: CheckContext,
-  id: string,
-  failure: CheckResult,
-  scope?: CheckScope,
-): CheckResult {
-  const result: CheckResult = {
-    ...failure,
+function unavailable(task: HostTask, id: string, diagnostic: string) {
+  const [command, ...args] = id.split(' ');
+  const log = task.store('unavailable.log', diagnostic);
+  return {
     id,
-    prerequisite: 'dependencies',
-    reason: `Dependency prerequisite failed; requested check ${id} did not run. See ${failure.log}`,
-  };
-  task.note({ check: result, scope });
-  return result;
-}
-
-/** Record only checks that actually reached their declared command. */
-async function executeCheck(
-  task: CheckContext,
-  id: string,
-  signal: AbortSignal,
-  scope?: CheckScope,
-  input?: string,
-  dependencies?: string,
-) {
-  const log = task.artifact(`${id}.log`);
-  const result = await check(
-    task.capture,
-    task.worktree!,
-    task.config.common,
-    id,
-    scope?.owner,
+    command: command!,
+    args,
+    status: null,
+    cwd: task.worktree!,
+    durationMs: 0,
+    diagnostic,
     log,
-    signal,
-    dependencies,
-    scope?.activity,
-  );
-  task.note({ check: result, scope, checkInput: input });
-  return result;
+  };
 }

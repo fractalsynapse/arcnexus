@@ -19,6 +19,7 @@ import { Context } from 'cordis';
 import { isolatedPostgresUrl } from '../../../../packages/database/src/index.js';
 import {
   architecturePlugin,
+  projectToolBindings,
   type AgentInspection,
 } from '../../../../packages/architecture/src/index.js';
 import {
@@ -114,16 +115,15 @@ async function prepareWorker(
 ) {
   const { workspace, marker } = fixtureWorkspace(parent, id);
   const { lease, relay } = await registerEnvironment(context, bridge, image, id, workspace);
-  const { entered, release, binding, url } = await prepareWorkerTools(context, id, lease.tools);
-  const port = assertToolConnection(account.connection, relay, [binding.name]);
+  const { entered, release, url } = await prepareWorkerTools(context, id, lease.tools);
+  const port = assertToolConnection(account.connection, relay, ['data', 'shell']);
   return () => {
     const controller = new AbortController();
     const reply = new AppServerHarness(port, lease.environment).activate({
       executable: '/usr/local/bin/codex',
       view: qualificationPrompt(
         model,
-        'Invoke your available proof tool once, then return the exact marker from AGENTS.md.',
-        [binding],
+        'Invoke shell with action index once, then return the exact marker from AGENTS.md.',
       ),
       log: join(workspace, 'transcript.jsonl'),
       signal: controller.signal,
@@ -189,31 +189,24 @@ function startExecutor(image: string, workspace: string, digest: string) {
   );
 }
 
-type Binding = AgentInspection['request']['options']['tools'][number];
-
 async function prepareWorkerTools(context: TestContext, id: string, toolsDirectory: string) {
   let arrived!: () => void;
   let release!: () => void;
   const entered = new Promise<void>((resolve) => (arrived = resolve));
   const released = new Promise<void>((resolve) => (release = resolve));
-  const binding: Binding = {
-    name: 'proof_' + id,
-    handler: 'check',
-    description: 'Record the assigned worker arriving at qualification.',
-    inputSchema: { type: 'object', properties: {}, required: [], additionalProperties: false },
-  };
   const tools = new LocalMcp(
-    [binding],
-    async () => {
+    async (tool, args) => {
+      assert.equal(tool.name, 'shell');
+      assert.deepEqual(args, { action: 'index' });
       arrived();
       await released;
-      return 'Recorded';
+      return { worker: id, commands: [] };
     },
     () => {},
   );
   const url = await tools.start(toolsDirectory);
   context.after(() => tools.close());
-  return { entered, release, binding, url };
+  return { entered, release, url };
 }
 
 const markerSchema = {
@@ -222,7 +215,7 @@ const markerSchema = {
   required: ['marker'],
   additionalProperties: false,
 };
-function qualificationPrompt(model: string, input: string, tools: Binding[]): AgentInspection {
+function qualificationPrompt(model: string, input: string): AgentInspection {
   return {
     actor: 'steward',
     component: 'qualification',
@@ -235,7 +228,7 @@ function qualificationPrompt(model: string, input: string, tools: Binding[]): Ag
         model,
         modelReasoningEffort: 'medium',
         webSearchMode: 'disabled',
-        tools,
+        tools: projectToolBindings,
         outputSchema: markerSchema,
       },
     },

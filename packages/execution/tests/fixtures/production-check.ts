@@ -26,15 +26,17 @@ export class ProductionCheckFixture extends RoundConsumptionFixture {
     work.activities.testing = {
       role: 'assessor',
       profile: 'work',
-      operations: ['fixture-check', 'failing-check'],
+      environment: 'host',
+      shell: {
+        commands: ['node'],
+        optionalChecks: ['node nested/command.mjs success', 'node nested/command.mjs failure'],
+      },
+      data: { resources: [] },
+      verification: [],
       standards: [],
       instructions: 'Exercise captured native commands',
     };
     writeFileSync(path, stringify(work));
-    const profilePath = join(this.root, catalog, 'execution-profiles/work.yaml');
-    const profile = parse(readFileSync(profilePath, 'utf8'));
-    profile.operationCategories.push('check');
-    writeFileSync(profilePath, stringify(profile));
     this.commands();
     this.git('add', '.');
     this.git('commit', '-m', 'Declare native check prerequisite fixture');
@@ -45,21 +47,6 @@ export class ProductionCheckFixture extends RoundConsumptionFixture {
     mkdirSync(join(this.root, 'nested'));
     const command = readFileSync(new URL('./production-check-command.js', import.meta.url), 'utf8');
     writeFileSync(join(this.root, 'nested/command.mjs'), command);
-    for (const [id, phase] of [
-      ['fixture-check', 'success'],
-      ['failing-check', 'failure'],
-    ]) {
-      const operation = {
-        id,
-        category: 'check',
-        tool: 'check',
-        command: '/usr/bin/node',
-        args: ['command.mjs', phase],
-        cwd: 'nested',
-        network: false,
-      };
-      writeFileSync(join(this.root, catalog, 'operations', id + '.yaml'), stringify(operation));
-    }
   }
 
   /** Admit through Execution and materialize the captured tree before invoking HostTask.check. */
@@ -75,6 +62,7 @@ export class ProductionCheckFixture extends RoundConsumptionFixture {
       signal,
     );
     assert(task instanceof HostTask, JSON.stringify(task));
+    task.config.runtime = { image: 'controlled', base: 'fixture' };
     this.task = task;
     task.planningWorkspace(signal);
     return task;

@@ -12,21 +12,16 @@ import {
 import {
   guestWorkspace,
   claimedProjectTools,
+  projectParsers,
   withProjectTurns,
   type ProjectTurn,
-  type ProjectEndpoint,
+  type TaskActivation,
   type CodexHarness,
 } from '../../../packages/execution/src/index.js';
-import { shellPlugin } from '../../../packages/shell/src/index.js';
-import { dataPlugin } from '../../../packages/data/src/index.js';
 
 type Assignment = Parameters<typeof hostedAnalystPlugin>[1] & { directory: string };
-type Inputs = Parameters<typeof claimedProjectTools>;
 type Task = Omit<TaskContext, 'worktree'>;
-type Runtime = { task: Task } & Omit<Inputs[2], 'scope' | 'validate' | 'openAnalyst'>;
-type TurnRuntime = Omit<Runtime, 'task' | 'services'> & {
-  bindServices?(selection: ActivitySelection, task: Task): Runtime['services'];
-};
+type TurnRuntime = Omit<Parameters<TaskActivation>[1], 'task'>;
 declare module 'cordis' {
   interface Context {
     hostedTools: {
@@ -41,11 +36,7 @@ declare module 'cordis' {
         work: (run: ProjectTurn) => Promise<T>,
       ): Promise<T>;
       inspect(selection: ActivitySelection, task?: Task): ActivityInspection;
-      activate(
-        selection: ActivitySelection,
-        runtime: Runtime,
-        observe: Inputs[3],
-      ): Promise<ProjectEndpoint>;
+      activate: TaskActivation;
     };
   }
 }
@@ -79,15 +70,12 @@ function service(
     },
     verify: verification(readers, capture),
     withTurns(harness, runtime, work) {
-      const { bindServices, ...assigned } = runtime;
-      const open = activation(agent, readers, capture, bindServices);
       return withProjectTurns(
         {
           capture: capture(),
           config: { harness },
-          signal: assigned.signal,
-          open: (selection, task, observe) =>
-            open(selection, { ...assigned, task, services: undefined }, observe),
+          signal: runtime.signal,
+          open: (selection, task, observe) => activate(selection, { ...runtime, task }, observe),
         },
         work,
       );
@@ -95,45 +83,24 @@ function service(
   };
 }
 
-async function parsers(
-  resources: string[],
-  expected: import('../../../packages/data/src/index.js').DataScope,
-) {
-  const plugins = new Context();
-  await plugins.use(shellPlugin);
-  await plugins.use(
-    dataPlugin(
-      ({ scope, resource, operation }) =>
-        operation === 'sql' &&
-        scope.project === expected.project &&
-        scope.execution === expected.execution &&
-        scope.principal === expected.principal &&
-        resources.includes(resource),
-    ),
-  );
-  return plugins;
-}
-
 function activation(
   agent: Agent,
   readers: Context,
   capture: () => ActivityAuthority,
-  bindServices?: TurnRuntime['bindServices'],
 ): Context['hostedTools']['activate'] {
-  return async ({ component, activity }, { task, ...runtime }, observe) => {
+  return async ({ component, activity }, { task, bindServices, ...runtime }, observe) => {
     const authority = capture();
     const selection = { authority, component, activity, documents: !!task.capturedDocumentation };
     const binding = await readers.hostedAnalyst.bind(selection);
     const execute = async (view: ActivityInspection) => {
-      const plugins = await parsers(
+      const plugins = await projectParsers(
         authority.inspect(component, activity, selection.documents).grants.resources,
         binding.scope,
       );
+      await binding.validate();
       const services = selection.documents
         ? undefined
-        : bindServices
-          ? bindServices({ component, activity }, task)
-          : runtime.services;
+        : bindServices?.({ component, activity }, task);
       const input = { ...runtime, ...binding, services };
       const endpoint = await claimedProjectTools(plugins, selection, input, observe);
       return Object.assign(endpoint, { view, validate: binding.validate });

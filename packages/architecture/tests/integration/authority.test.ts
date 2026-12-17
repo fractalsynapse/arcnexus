@@ -33,7 +33,8 @@ test('ARC-18 rejects mixed catalogs and broken references outside the selected a
   prepare(project);
   const path = root + 'components/beta.yaml';
   const beta = project.capture.components.beta!;
-  project.yaml(path, beta);
+  const obsolete = { ...beta.activities.maintenance!, operations: ['read-file'] };
+  project.yaml(path, { ...beta, activities: { maintenance: obsolete } });
   assert.throws(() => architecture.captureAuthority(project.root, commit(project)), /operations/);
   const task = {
     ...mapping,

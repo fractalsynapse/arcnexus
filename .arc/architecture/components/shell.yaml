@@ -20,7 +20,14 @@ activities:
     profile: gpt-luna
     conversation: reflection
     instructions: ''
-    operations: [read-execution-history, read-file, list-files]
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_history
+        - execution_evidence
+    verification: []
     standards: []
   research:
     role: researcher
@@ -28,35 +35,76 @@ activities:
     conversation: research
     purpose: Identify the effective capabilities required by a proposed command.
     instructions: Compare direct and indirect effects against the captured activity.
-    operations: [read-file, list-files]
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards: [agent-operating-protocol]
   documentation:
     role: technical-writer
     instructions: Explain discovery, native semantics and refusal evidence.
     profile: gpt-sol
     conversation: engineering
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, escalate]
+    environment: host
+    shell:
+      include: [source, changes, editing, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards: [agent-operating-protocol]
   testing:
     role: designer
     instructions: Compare confined results with native Bash and exercise refused effects.
     profile: gpt-sol
     conversation: engineering
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-build, owner-tests, escalate]
+    environment: host
+    shell:
+      include: [source, changes, editing, testing, escalation]
+      optionalChecks:
+        - npm test -- {owner}
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run build
     standards: [readable-typescript, agent-operating-protocol]
-    verification: [owner-format, owner-lint, repository-build]
   implementation:
     role: systems-engineer
     instructions: Keep runtime enforcement with Execution and validate every command in a composition.
     profile: gpt-sol
     conversation: engineering
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-build, owner-tests, escalate]
+    environment: host
+    shell:
+      include: [source, changes, editing, testing, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run build
+      - npm test -- {owner}
     standards: [readable-typescript, agent-operating-protocol]
-    verification: [owner-format, owner-lint, repository-build, owner-tests]
   review:
     role: self-reviewer
     instructions: Trace grants through nested commands and check retained refusals.
     profile: gpt-sol
     conversation: engineering
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, escalate]
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards: [readable-typescript, agent-operating-protocol]

@@ -1,6 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
 import assert from 'node:assert/strict';
-import { appendFileSync } from 'node:fs';
 import { Quality, qualityScopePrefix, type QualityScope } from '../../foundation/src/index.js';
 import { team } from '../../team/src/index.js';
 import type { Capture, ActivityAuthority } from '../../architecture/src/index.js';
@@ -10,22 +9,6 @@ const qualityApplicability = {
   'owner-format-files': 'format:check',
   'owner-lint-files': 'lint',
 } as const;
-
-/** Validate confined scope evidence without loading candidate executable configuration in the host. */
-export function qualityObservation(
-  capture: Capture,
-  worktree: string,
-  owner: string | undefined,
-  result: CheckResult,
-  stdout: string,
-): CheckResult {
-  const applicability = capture.operations[result.id]?.applicability;
-  if (!applicability || !(applicability in qualityApplicability)) return result;
-  const evidence = qualityEvidence(capture, worktree, owner, applicability, result.status, stdout);
-  if (evidence.diagnostic) appendFileSync(result.log, '\nError: ' + evidence.diagnostic + '\n');
-  const { notApplicable: reason, ...details } = evidence;
-  return { ...result, ...details, ...(reason ? { status: 'not-applicable', reason } : {}) };
-}
 
 export type Ownership = Pick<Capture | ActivityAuthority, 'components'>;
 export function capturedMembers({ components }: Ownership) {

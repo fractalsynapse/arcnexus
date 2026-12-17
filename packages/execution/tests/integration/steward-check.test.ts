@@ -93,7 +93,7 @@ class CheckTask {
     this.calls.push(correction ? id : 'original');
     if (correction) {
       assert.partialDeepStrictEqual(data.assignment, {
-        failedCheck: { id: 'owner-tests', status: 1 },
+        failedCheck: { id: 'npm test -- owner', status: 1 },
         correction: { required: 'pass' },
         response: { completed: { kind: 'completed' }, repair: { kind: 'repair' } },
       });
@@ -104,7 +104,9 @@ class CheckTask {
       const edits = this.correct ? [{ path: 'fixture.txt', expected, content }] : [];
       return { kind: 'completed', edits, checks: [] };
     }
-    const checks = this.calls.includes('check:0') ? [] : [{ id: 'owner-tests', expected: 'pass' }];
+    const checks = this.calls.includes('check:0')
+      ? []
+      : [{ id: 'npm test -- owner', expected: 'pass' }];
     return { kind: 'completed', edits: [], checks };
   }
 
@@ -179,7 +181,7 @@ test('a completed reply cannot hide a check failure observed during its activati
   t.mock.method(task, 'activate', async () => {
     task.note({
       check: {
-        id: 'owner-tests',
+        id: 'npm test -- owner',
         status: 37,
         log,
         command: 'fixture',
@@ -206,7 +208,7 @@ test('an unchanged local check failure holds without another Director call', asy
   const task = new CheckTask(t, false);
   const result = await task.run();
   assert.equal(result.kind, 'blocked');
-  assert.match(result.reason, /owner-tests.*1/);
+  assert.match(result.reason, /npm test -- owner.*1/);
   assert.deepEqual(task.calls, ['original', 'check:1', 'original', 'check:1']);
 });
 

@@ -22,7 +22,6 @@ export function executionPluginFor(
 ) {
   return {
     inject: executionDependencies(binding, bindCollaboration),
-    /** Register the production implementation used by Workflow's host calls. */
     apply(context: Context) {
       context.provide(
         'execution',
@@ -36,6 +35,7 @@ export function executionPluginFor(
           workCheckpoint,
           bindCollaboration ? collaborationBinding(context) : undefined,
           testStackSocket,
+          binding ? context.hostedTools.activate : undefined,
         ),
       );
     },
@@ -49,7 +49,7 @@ function executionDependencies(binding?: 'app-server', bindCollaboration = false
     ...(bindCollaboration
       ? ['workRepository', 'workTracker', 'reviewProvider', 'collaborationRecords']
       : []),
-    ...(binding ? ['codexHarness'] : []),
+    ...(binding ? ['codexHarness', 'hostedTools'] : []),
   ];
 }
 

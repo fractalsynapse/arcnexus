@@ -1,3 +1,7 @@
+import { ActivationTools } from '../../../../packages/execution/src/activation-tools.js';
+import { Coordination } from '../../../../packages/coordination/src/index.js';
+import { HostTask } from '../../../../packages/execution/src/index.js';
+import { Agent } from '../../../../packages/agent/src/index.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { writeFileSync } from 'node:fs';
@@ -37,7 +41,14 @@ async function bind({ requests, owner, selection, host }: Fixture, signal: Abort
   const task = activityTask(owner.request, 'Inspect grants');
   const sockets = join(directory, '.git');
   const log = join(sockets, 'turn.log');
-  return { service: context.hostedTools, runtime, task, sockets, log };
+  return {
+    agent: new Agent(context.architecture),
+    service: context.hostedTools,
+    runtime,
+    task,
+    sockets,
+    log,
+  };
 }
 
 test(
@@ -213,6 +224,52 @@ test('EX-16 recovery before activation prevents workflow binding', { skip }, asy
   }
 });
 
+test('EX-16 admitted HostTask uses only its claimed Shell and Data', { skip }, async (t) => {
+  const f = await setup(t, options);
+  try {
+    const { agent, task, session, urls } = await admitted(f, t.signal);
+    const bindings = t.mock.method(ActivationTools.prototype, 'commands');
+    try {
+      await session.activate(agent, f.selection, task, t.signal);
+      assert.equal(urls.length, 1);
+      const events = session.observations<{ operation?: { name: string; phase: string } }>();
+      const done = events.flatMap(({ operation }) =>
+        operation?.phase === 'completed' ? [operation.name] : [],
+      );
+      assert.deepEqual(done, ['shell', 'data']);
+      await f.requests.recover(f.owner, () => true);
+      await assert.rejects(session.activate(agent, f.selection, task, t.signal), /claim/);
+      assert.equal(urls.length, 1);
+      assert.equal(bindings.mock.callCount(), 1);
+    } finally {
+      session.close();
+    }
+  } finally {
+    await cleanup(f);
+  }
+});
+
+test(
+  'EX-16 recovery while opening the HostTask endpoint prevents inference',
+  { skip },
+  async (t) => {
+    const f = await setup(t, options);
+    try {
+      const { agent, task, session, urls } = await admitted(f, t.signal, false, async () => {
+        await f.requests.recover(f.owner, () => true);
+      });
+      try {
+        await assert.rejects(session.activate(agent, f.selection, task, t.signal), /claim/);
+        assert.deepEqual(urls, []);
+      } finally {
+        session.close();
+      }
+    } finally {
+      await cleanup(f);
+    }
+  },
+);
+
 test(
   'EX-16 managed discovery excludes mutable files and broader activity grants',
   { skip },
@@ -240,3 +297,59 @@ test(
     }
   },
 );
+
+test(
+  'EX-16 documentation sees only pinned files and no inquiry or analytical grants',
+  { skip },
+  async (t) => {
+    const f = await setup(t, { ...options, commands: ['cat', 'arc-question'] });
+    try {
+      const { agent, session, task, urls } = await admitted(f, t.signal, true);
+      try {
+        writeFileSync(join(session.worktree!, 'contracts/guide.md'), 'Uncommitted change');
+        await session.activate(
+          agent,
+          f.selection,
+          { ...task, capturedDocumentation: { type: 'object' } },
+          t.signal,
+        );
+        assert.equal(urls.length, 1);
+      } finally {
+        session.close();
+      }
+    } finally {
+      await cleanup(f);
+    }
+  },
+);
+
+async function admitted(
+  f: Fixture,
+  signal: AbortSignal,
+  discovery = false,
+  opened?: () => Promise<void>,
+) {
+  const { agent, service, runtime, task, sockets } = await bind(f, signal);
+  const { server, urls } = probe(sockets, discovery);
+  const harness = new AppServerHarness(server, 'worker', sockets);
+  const capture = f.selection.authority;
+  const journal = new Coordination(sockets).admit(capture.source.remote, task.goal);
+  assert('close' in journal);
+  const config = {
+    capture,
+    harness,
+    async projectTools(...args: Parameters<typeof service.activate>) {
+      const endpoint = await service.activate(...args);
+      await opened?.();
+      return endpoint;
+    },
+    storage: sockets,
+    common: sockets,
+    executable: 'codex',
+    base: 'staging',
+    fresh: true,
+  };
+  const session = new HostTask(config, task.goal, journal);
+  session.worktree = runtime.worktree;
+  return { agent, task, session, urls };
+}

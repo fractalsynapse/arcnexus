@@ -23,7 +23,14 @@ activities:
     profile: gpt-luna
     conversation: reflection
     instructions: ''
-    operations: [read-execution-history, read-file, list-files]
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_history
+        - execution_evidence
+    verification: []
     standards: []
   research:
     role: researcher
@@ -33,9 +40,13 @@ activities:
     instructions: |-
       Locate the exact candidate, target, published ref, check policy and any pending
       provider effect before classifying the failure.
-    operations:
-      - read-file
-      - list-files
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards: [agent-operating-protocol]
   documentation:
     role: technical-writer
@@ -44,15 +55,13 @@ activities:
     instructions: |-
       Distinguish pre-landing repair, unknown publication, pending checks, confirmed failed
       staging checks and verified delivery with pending bookkeeping.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - checked-edit
-      - archive-research
-      - request-supplier
-      - escalate
+    environment: host
+    shell:
+      include: [source, changes, archiving, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards: [agent-operating-protocol]
   testing:
     role: designer
@@ -62,28 +71,24 @@ activities:
       Move the base before publication and lose the response after a successful merge.
       Require fresh affected checks on changed inputs. Exercise pending and failed checks
       after landing and retry only outstanding records.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - checked-edit
-      - archive-research
-      - request-supplier
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
-      - owner-tests
-      - escalate
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+      optionalChecks:
+        - npm test -- {owner}
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
     standards:
       - readable-typescript
       - agent-operating-protocol
-    verification:
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
   implementation:
     role: systems-engineer
     profile: gpt-sol
@@ -92,29 +97,23 @@ activities:
       Bind independent verdict and required checks to the actual candidate. Reconcile the
       ref and provider identity before retrying. Return a confirmed post-landing failure
       with the original task, landing, failed check and evidence to Workflow.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - checked-edit
-      - archive-research
-      - request-supplier
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
-      - owner-tests
-      - escalate
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
     standards:
       - readable-typescript
       - agent-operating-protocol
-    verification:
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
-      - owner-tests
   review:
     role: self-reviewer
     profile: gpt-sol
@@ -123,13 +122,13 @@ activities:
       Trace stale-head refusal, corrective review on the current base and staging barrier
       release. Pending or unavailable checks cannot establish a failure. Never edit a
       candidate in publication.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - request-supplier
-      - escalate
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards:
       - readable-typescript
       - agent-operating-protocol
@@ -144,5 +143,9 @@ activities:
       Return provider check failures to Workflow with their exact phase, identity, diagnostic and evidence. Use the locked Delivery contract's corrective publication path for a confirmed failed required staging check. Retain the original landing and review, and link a corrective review when the original cannot represent the new head. Restrict this procedure to authorized staging publication.
 
       Report verified staging after the reconciled landing and its required staging checks pass. Retry outstanding evidence comments or review closure separately without replaying the merge. Preserve uncertain observations, failure history and checkpoints on a hold or interruption; normal Execution cleanup remains responsible for the worktree.
-    operations: []
+    environment: host
+    shell: {}
+    data:
+      resources: []
+    verification: []
     standards: []

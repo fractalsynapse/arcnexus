@@ -266,7 +266,7 @@ export class ArchitectureAssessment {
 
 function initialFindings(task: HostTask, selection: { component: string; activity: string }) {
   const activity = task.capture.components[selection.component]?.activities[selection.activity];
-  return task.journal.projectHistory && activity?.operations.includes('project-history')
+  return task.journal.projectHistory && activity?.data.resources.includes('observations')
     ? undefined
     : architectureFindings(task);
 }

@@ -1,3 +1,7 @@
+import {
+  requestActivity as activity,
+  requestAuthority,
+} from '../../../architecture/tests/fixtures/request-authority.js';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -32,45 +36,19 @@ function milestone(id: string): Milestone {
   };
 }
 
-const activity = {
-  role: 'fixture',
-  profile: 'fixture',
-  instructions: '',
-  operations: [],
-  standards: [],
-};
-
-const catalog: Omit<Capture, 'source'> = {
-  project: {
-    id: 'fixture',
-    remote: 'https://example.com/fixture.git',
-    director: { component: 'direction', activity: 'planning' },
-    verifier: { component: 'direction', activity: 'review' },
-    planTemplate: 'template.md',
-    contractRegistry: 'registry.yaml',
-  },
-  components: {
-    direction: {
-      id: 'direction',
-      purpose: 'Fixture',
-      owns: [],
-      activities: Object.fromEntries(['planning', ...activities].map((id) => [id, activity])),
-    },
-  },
-  roles: { fixture: { id: 'fixture' } },
-  profiles: {
-    fixture: {
-      id: 'fixture',
-      model: 'fixture',
-      reasoning: 'low',
-      webSearch: 'disabled',
-      operationCategories: [],
-    },
-  },
-  operations: {},
-  standards: {},
-  contracts: [],
-};
+function directionCatalog(check?: string) {
+  const planning = check ? { ...activity, verification: [check] } : activity;
+  const component = {
+    id: 'direction',
+    activityFlow: { sequence: activities, requested: [] },
+    activities: { ...Object.fromEntries(activities.map((name) => [name, activity])), planning },
+  };
+  return requestAuthority(
+    component,
+    { activities: { research: activity }, activityFlow: { sequence: ['research'], requested: [] } },
+    { director: { component: 'direction', activity: 'planning' } },
+  );
+}
 
 /** Exercise native Direction and the real shared request builder with an isolated journal. */
 class NativeRevision {
@@ -135,8 +113,9 @@ class NativeRevision {
 
   /** Supply the committed fixture source without consulting the real repository. */
   private capture(): Capture {
+    const catalog = directionCatalog();
     return {
-      ...structuredClone(catalog),
+      ...catalog,
       source: {
         root: this.root,
         remote: catalog.project.remote,
@@ -309,7 +288,10 @@ test('the actual native request omits completed work and reconstructs its partia
 
 test('initial native repair still requests a complete plan with the exact diagnostic', async (t) => {
   const fixture = new NativeRevision(t);
-  fixture.replies.push({ kind: 'plan', plan: fixture.plan });
+  fixture.replies.push({
+    kind: 'plan',
+    plan: { focus: fixture.plan.focus, milestones: fixture.plan.milestones.map(assignment) },
+  });
   await fixture.revise({ kind: 'plan-repair', diagnostic: 'plan.focus: expected object' }, true);
   const input = fixture.inputs[0]!;
   assert.match(input.rendered, /plan.focus: expected object/);
@@ -319,11 +301,7 @@ test('initial native repair still requests a complete plan with the exact diagno
 
 test('the unchanged Workflow repairs a native pending response and retains completed acceptance', async (t) => {
   const fixture = new NativeRevision(t, 201);
-  const correction = {
-    ...milestone('correction'),
-    criteria: fixture.plan.milestones[200]!.criteria,
-    steps: fixture.plan.milestones[200]!.steps,
-  };
+  const correction = correctionFor(fixture.plan);
   fixture.replies.push(
     { kind: 'plan', plan: { milestones: [{ ...correction, owner: 42 }] } },
     { kind: 'plan', plan: { milestones: [correction] } },
@@ -341,11 +319,11 @@ test('the unchanged Workflow repairs a native pending response and retains compl
 
 /** Build distinct new correction work with the original engineering acceptance. */
 function correctionFor(plan: Plan) {
-  return {
-    ...milestone('correction'),
-    criteria: plan.milestones[200]!.criteria,
-    steps: plan.milestones[200]!.steps,
-  };
+  return { ...assignment(plan.milestones[200]!), id: 'correction' };
+}
+
+function assignment({ id, owner, criteria }: Milestone) {
+  return { id, owner, criteria, intent: 'Complete ' + id, dependsOn: [] };
 }
 
 test('successive distinct native revision errors return to Direction before delivery', async (t) => {
@@ -353,7 +331,7 @@ test('successive distinct native revision errors return to Direction before deli
   const correction = correctionFor(fixture.plan);
   fixture.replies.push(
     { kind: 'plan', plan: { milestones: [{ ...correction, owner: 42 }] } },
-    { kind: 'plan', plan: { milestones: [{ ...correction, steps: null }] } },
+    { kind: 'plan', plan: { milestones: [{ ...correction, dependsOn: null }] } },
     { kind: 'plan', plan: { milestones: [correction] } },
   );
   const outcome = await new Workflow(fixture.services).run(
@@ -364,7 +342,7 @@ test('successive distinct native revision errors return to Direction before deli
   assert.equal(outcome.kind, 'merged', JSON.stringify(outcome));
   assert.equal(fixture.inputs.length, 3);
   assert.match(fixture.inputs[1]!.rendered, /owner: expected string, received number/);
-  assert.match(fixture.inputs[2]!.rendered, /steps: expected array, received null/);
+  assert.match(fixture.inputs[2]!.rendered, /dependsOn: expected array, received null/);
 });
 
 test('a repeated unchanged native validation error holds without another Director call', async (t) => {
@@ -407,26 +385,23 @@ test('cancellation during a rejected Director reply stops before another repair 
 
 test('Direction must run activity verification before accepting its reply', async (t) => {
   const fixture = new NativeRevision(t);
-  const selection = fixture.task.capture.project.director;
-  const activities = fixture.task.capture.components[selection.component]!.activities;
-  const id = 'fixture-check';
-  activities[selection.activity] = { ...activity, operations: [id], verification: [id] };
-  Object.assign(fixture.task.capture.operations, {
-    [id]: { id, tool: 'check', command: '/usr/bin/false', network: false, category: 'test' },
-  });
-  fixture.task.capture.profiles.fixture!.operationCategories.push('test');
+  const id = 'cat guide.txt';
+  fixture.task.capture = { ...directionCatalog(id), source: fixture.task.capture.source };
   fixture.task.worktree = fixture.root;
   const log = fixture.task.store('fixture-check.log', 'Planning check failed');
   const check = t.mock.method(fixture.task, 'check', async () => ({
     id,
-    command: '/usr/bin/false',
-    args: [],
+    command: 'cat',
+    args: ['guide.txt'],
     cwd: fixture.root,
     durationMs: 0,
     log,
     status: 1,
   }));
-  fixture.replies.push({ kind: 'plan', plan: fixture.plan });
+  fixture.replies.push({
+    kind: 'plan',
+    plan: { focus: fixture.plan.focus, milestones: fixture.plan.milestones.map(assignment) },
+  });
   await assert.rejects(
     direct(fixture.agent, fixture.task, new AbortController().signal),
     (error: unknown) => error instanceof AgentActivityHold && error.evidence.includes(log),

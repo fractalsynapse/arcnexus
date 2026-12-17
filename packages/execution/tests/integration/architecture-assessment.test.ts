@@ -297,7 +297,7 @@ for (const kind of ['proposal', 'no-change'] as const) {
     fixture.respond(t, kind);
     await assert.rejects(
       fixture.architecture.propose(fixture.agent, task, undefined, signal),
-      /declared-audit|exit 37|Uncovered/,
+      /node nested\/command\.mjs success|exit 37|Uncovered/,
     );
     assertFailedCaller(fixture, task);
   });
@@ -334,7 +334,7 @@ test('Architect File checks before presenting an authored draft for approval', a
       revision,
       content: 'id: assessor\ninstructions: [Assess the proposed scope.]\n',
     }),
-    /Required operation declared-audit failed/,
+    /Required operation node nested\/command\.mjs success failed/,
   );
   assert(!task.observations<any>().some((event) => event.architectureProposal));
 });
@@ -444,11 +444,11 @@ test('Architect exposes no assignment template and rejects attempted Director wo
   fixture.parent.cleanup();
 });
 
-test('a missing operation requires an actual gap and reaches approval without assignments', async (t) => {
+test('a missing capability requires an actual gap and reaches approval without assignments', async (t) => {
   const fixture = new AssessmentFixture(t);
   const { parent } = fixture;
-  Object.assign(parent.capture, { operations: { existing: { id: 'existing' } } });
-  const missingOperation = {
+
+  const missingCapability = {
     id: 'upgrade-probe',
     need: 'Verify receipt continuity for the next activity revision',
     acceptance: 'Read the same receipt after upgrade',
@@ -456,20 +456,20 @@ test('a missing operation requires an actual gap and reaches approval without as
   let calls = 0;
   t.mock.method(parent, 'activate', async (...[, , input]: Parameters<HostTask['activate']>) => {
     const data = input.assignment as { responseRepair?: string };
-    if (calls++) assert.match(data.responseRepair!, /already declared: existing/);
+    if (calls++) assert.match(data.responseRepair!, /already declared: bash/);
     return {
       kind: 'proposal',
       purpose: 'Observe upgrade continuity',
       consequences: ['Make continuity measurable'],
       changes: [],
-      missingOperation: calls === 1 ? { ...missingOperation, id: 'existing' } : missingOperation,
+      missingCapability: calls === 1 ? { ...missingCapability, id: 'bash' } : missingCapability,
     };
   });
   parent.ask = async () => 'approve';
   const result = await fixture.assess();
   assert(result.kind === 'approved');
   assert.equal(calls, 2);
-  assert.deepEqual(result.proposal.implementation, [JSON.stringify(missingOperation)]);
+  assert.deepEqual(result.proposal.implementation, [JSON.stringify(missingCapability)]);
   assert.equal(result.proposal.assignments, undefined);
   parent.cleanup();
 });

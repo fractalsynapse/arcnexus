@@ -1,3 +1,4 @@
+import { mapping } from '../../../architecture/tests/fixtures/activity.js';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -7,7 +8,7 @@ import { parse, stringify } from 'yaml';
 import { Agent } from '../../../agent/src/index.js';
 import { GitHub } from '../../../collaboration/src/index.js';
 import { Coordination } from '../../../coordination/src/index.js';
-import { Execution, HostTask } from '../../src/index.js';
+import { foregroundTools, Execution, HostTask } from '../../src/index.js';
 import type { CodexHarness } from '../../src/codex-harness.js';
 import type { TaskInput } from '../../../workflow/src/index.js';
 import { RoundConsumptionFixture } from './round-consumption.js';
@@ -40,13 +41,6 @@ export class InspectionFixture extends RoundConsumptionFixture {
     this.write('AGENTS.md', guidance);
     this.write('.agents/skills/example/SKILL.md', skill);
     this.write('review/foreign.txt', 'foreign original\n');
-    for (const [id, tool] of Object.entries({
-      'inspect-read': 'read',
-      'inspect-list': 'list',
-      'owned-edit': 'edit',
-      'foreign-write': 'edit',
-    }))
-      this.write(catalog + '/operations/' + id + '.yaml', { id, category: 'read', tool });
     this.git('add', '.');
     this.git('commit', '-m', 'Capture explicit inspection parity activities and guidance');
     this.installProbe();
@@ -77,6 +71,7 @@ export class InspectionFixture extends RoundConsumptionFixture {
       new AbortController().signal,
     );
     if (!(session instanceof HostTask)) assert.fail(JSON.stringify(session));
+    session.config.projectTools = foregroundTools(session, this.agent);
     this.sessions.push(session);
     return { execution, session };
   }
@@ -114,10 +109,9 @@ export class InspectionFixture extends RoundConsumptionFixture {
     }
     this.write(catalog + '/execution-profiles/web.yaml', {
       id: 'web',
-      model: 'explicit-web',
+      model: 'gpt-6.2-astra',
       reasoning: 'high',
       webSearch: 'live',
-      operationCategories: ['read'],
     });
     const path = catalog + '/execution-profiles/direction.yaml';
     const profile = parse(readFileSync(join(this.root, path), 'utf8'));
@@ -138,13 +132,16 @@ function activityDefinitions(id: string) {
         role: 'assessor',
         profile: name === 'empty-web' ? 'web' : id,
         instructions: 'Selected ' + id + '/' + name + ' procedure café 🛠',
-        operations: name.startsWith('empty')
-          ? []
-          : name === 'documentation'
-            ? ['inspect-list']
-            : id === 'work'
-              ? ['inspect-read', 'owned-edit']
-              : ['inspect-read'],
+        ...mapping,
+        shell: {
+          commands: name.startsWith('empty')
+            ? []
+            : name === 'documentation'
+              ? ['ls']
+              : id === 'work'
+                ? ['cat', 'arc-edit']
+                : ['cat'],
+        },
         standards: [],
       },
     ]),

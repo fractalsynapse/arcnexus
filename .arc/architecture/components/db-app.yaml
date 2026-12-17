@@ -11,11 +11,6 @@ constraints:
   - failure: Database setup grants execution authority or redefines a component's domain schema.
 owns:
   - apps/db
-operationParameters:
-  owner-tests:
-    test-service: tests
-  test-stack-restart:
-    test-service: postgres
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   requested: [research]
@@ -26,7 +21,14 @@ activities:
     profile: gpt-luna
     conversation: reflection
     instructions: ''
-    operations: [read-execution-history, read-file, list-files]
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_history
+        - execution_evidence
+    verification: []
     standards: []
   research:
     role: researcher
@@ -36,7 +38,13 @@ activities:
     instructions: |-
       Compare source and target identities, ordered ledger and known cutover or drain
       prerequisites.
-    operations: [read-file, list-files]
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards: [agent-operating-protocol]
   documentation:
     role: technical-writer
@@ -45,7 +53,13 @@ activities:
     instructions: |-
       Specify exact setup inputs, readiness, rehearsal, refusal and recovery signals.
       Distinguish an application operation from migration authorship.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, escalate]
+    environment: host
+    shell:
+      include: [source, changes, editing, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards: [agent-operating-protocol]
   testing:
     role: designer
@@ -55,9 +69,24 @@ activities:
       Run the operator entry on disposable stores. Verify fresh and repeat apply,
       interrupted transfer, retained records and source immutability. Exercise verified
       predecessor input where required.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, test-stack-up, test-stack-status, test-stack-logs, test-stack-restart, test-stack-down, escalate]
+    environment: host
+    shell:
+      include: [source, changes, editing, quality, stack, escalation]
+      optionalChecks:
+        - command: npm test -- {owner}
+          service: tests
+      restartService: postgres
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
     standards: [readable-typescript, agent-operating-protocol]
-    verification: [owner-format, owner-lint, repository-types, repository-build]
   implementation:
     role: systems-engineer
     profile: gpt-sol
@@ -66,9 +95,23 @@ activities:
       Compose Database and owner services. Preserve identifiers, record ordering and
       original bytes. Check compatibility and report the exact unmet prerequisite before
       switching stores.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, test-stack-up, test-stack-status, test-stack-logs, test-stack-restart, test-stack-down, escalate]
+    environment: host
+    shell:
+      include: [source, changes, editing, quality, stack, escalation]
+      restartService: postgres
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - command: npm test -- {owner}
+        service: tests
     standards: [readable-typescript, agent-operating-protocol]
-    verification: [owner-format, owner-lint, repository-types, repository-build, owner-tests]
   review:
     role: self-reviewer
     profile: gpt-sol
@@ -76,5 +119,11 @@ activities:
     instructions: |-
       Compare source and target records, ledger, readiness and unfinished work. Refuse
       migration definitions outside Database or a rehearsal presented as cutover.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, escalate]
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards: [readable-typescript, agent-operating-protocol]

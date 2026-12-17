@@ -1,3 +1,4 @@
+import { fixtureCommand } from '../fixtures/check-cache.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -20,14 +21,14 @@ test(
   async (t) => {
     const fixture = new DependencyFixture(t);
     const signal = new AbortController().signal;
-    const first = await fixture.task.check('fixture-check', signal, fixture.scope);
+    const first = await fixture.task.check(fixtureCommand, signal, fixture.scope);
     assert.equal(first.status, 0, readFileSync(first.log, 'utf8'));
     assert.equal(readFileSync(first.log, 'utf8'), '1.0.0\n');
     assert(fixture.unchanged());
-    const repeated = await fixture.task.check('fixture-check', signal, fixture.scope);
+    const repeated = await fixture.task.check(fixtureCommand, signal, fixture.scope);
     assert.equal(repeated.log, first.log);
     fixture.update('2.0.0');
-    const changed = await fixture.task.check('fixture-check', signal, fixture.scope);
+    const changed = await fixture.task.check(fixtureCommand, signal, fixture.scope);
     assert.equal(changed.status, 0, readFileSync(changed.log, 'utf8'));
     assert.equal(readFileSync(changed.log, 'utf8'), '2.0.0\n');
     assert(fixture.unchanged());
@@ -62,7 +63,7 @@ test(
     const fixture = new DependencyFixture(t);
     fixture.mismatch();
     const result = await fixture.task.check(
-      'fixture-check',
+      fixtureCommand,
       new AbortController().signal,
       fixture.scope,
     );
@@ -86,12 +87,12 @@ test(
     const fixture = new DependencyFixture(t);
     fixture.mismatch();
     const scope = { ...fixture.scope, expected: 'fail' as const };
-    const failure = await fixture.task.check('fixture-check', new AbortController().signal, scope);
+    const failure = await fixture.task.check(fixtureCommand, new AbortController().signal, scope);
     assert.equal(failure.prerequisite, 'dependencies');
     assert.equal(fixture.task.pendingCheck(scope)?.log, failure.log);
     fixture.update('2.0.0');
     const repaired = await fixture.task.check(
-      'fixture-check',
+      fixtureCommand,
       new AbortController().signal,
       fixture.scope,
     );
@@ -107,20 +108,14 @@ test(
   async (t) => {
     const fixture = new DependencyFixture(t);
     const controller = new AbortController();
-    const checking = fixture.task.check('fixture-check', controller.signal, fixture.scope);
+    const checking = fixture.task.check(fixtureCommand, controller.signal, fixture.scope);
     await delay(1);
     controller.abort();
     await assert.rejects(checking, { name: 'AbortError' });
     assert(fixture.unchanged());
-    fixture.restart({
-      id: 'fixture-check',
-      category: 'build',
-      command: '/usr/bin/node',
-      network: false,
-      args: ['-e', "console.log(require('sample/package.json').version)"],
-    });
+    fixture.restart();
     const result = await fixture.task.check(
-      'fixture-check',
+      fixtureCommand,
       new AbortController().signal,
       fixture.scope,
     );

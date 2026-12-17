@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import type { Plan } from '../../direction/src/index.js';
 import type { ActivityCheckpoint, ActivityRepair } from '../../workflow/src/index.js';
-import { checkCommand, type CheckResult } from './check.js';
+import type { CheckResult } from './check.js';
 import type { HostTask } from './index.js';
 import { type StewardScope } from './steward-check.js';
 
@@ -50,16 +50,10 @@ function matchingRed(
   const check = event.check!;
   if (!sameAuthority(task, before, milestone)) return false;
   try {
-    const command = checkCommand(
-      task.capture,
-      task.worktree!,
-      check.id,
-      scope.owner,
-      scope.activity,
-    );
+    const { shell } = task.capture.inspect(scope.owner, scope.activity).grants;
     return (
-      command.executable === check.command &&
-      JSON.stringify(command.args) === JSON.stringify(check.args)
+      [...shell.verification, ...(shell.optionalChecks ?? [])].includes(check.id) &&
+      [check.command, ...check.args].join(' ') === check.id
     );
   } catch {
     return false;

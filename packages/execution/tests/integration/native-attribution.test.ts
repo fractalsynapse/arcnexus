@@ -1,93 +1,55 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import test, { type TestContext } from 'node:test';
-import type { Agent } from '../../../agent/src/index.js';
-import type { AgentInspection } from '../../../architecture/src/index.js';
-import { StewardFixture } from '../fixtures/steward.js';
+import { RoundConsumptionFixture } from '../fixtures/round-consumption.js';
 
 export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
 
 const input = 'repair café 🛠';
 
-/** Prepare the exact multibyte request consumed by the native provider. */
-function inspection(root: string, component: string, activity: string) {
-  return {
-    component,
-    activity,
-    request: {
-      input,
-      options: {
-        workingDirectory: root,
-        model: 'captured-model',
-        modelReasoningEffort: 'high',
-        webSearchMode: 'disabled',
-        tools: [],
-      },
-    },
-  } as unknown as AgentInspection;
-}
-
-/** Invoke the actual native boundary with a failing provider and retain its journal. */
-async function scenario(t: TestContext, component: string, activity: string, profile: string) {
-  const root = mkdtempSync(join(tmpdir(), 'arcnexus-attribution-'));
-  execFileSync('git', ['init', '-q', root]);
-  const task = new StewardFixture(t, root).task;
-  t.after(() => task.close());
-  Object.assign(task.capture.source, { paths: [] });
-  Object.assign(task.capture.components, {
-    [component]: { id: component, activities: { [activity]: { profile } } },
-  });
-  Object.assign(task.config, { executable: '/usr/bin/false' });
-  const view = inspection(root, component, activity);
-  const agent = {
-    activate: (_input: unknown, invoke: (view: AgentInspection, signal: AbortSignal) => unknown) =>
-      invoke(view, new AbortController().signal),
-  } as unknown as Agent;
+type StartEvent = {
+  nativeStarted?: {
+    request: string;
+    inputBytes: number;
+    model: string;
+    component: string;
+    activity: string;
+    profile: string;
+  };
+};
+/** Invoke the native boundary through an actual catalog before provider failure. */
+async function scenario(t: TestContext, component: string, activity: string) {
+  const { task, agent } = await new RoundConsumptionFixture(t).nativeSession(t);
+  task.config.executable = '/usr/bin/false';
   await assert.rejects(
     task.activate(
       agent,
       { component, activity },
-      { assignment: component === 'owner' ? { localRepair: { reason: 'failed check' } } : {} },
+      {
+        milestone: { id: 'native' },
+        acceptance: [{ id: 'evidence', description: 'Retain native events' }],
+        assignment: { localRepair: { reason: input } },
+      },
       new AbortController().signal,
     ),
     /Codex activation failed/,
   );
-  return task.observations<{ nativeStarted?: Record<string, unknown> }>();
+  const records = task.observations<StartEvent>();
+  const start = records.find((event) => event.nativeStarted)?.nativeStarted;
+  assert(start);
+  const request = JSON.parse(readFileSync(start.request, 'utf8')).input;
+  assert(request.includes(input));
+  assert(Buffer.byteLength(request, 'utf8') > request.length);
+  assert.equal(start.inputBytes, Buffer.byteLength(request, 'utf8'));
+  return start;
 }
 
-for (const [component, activity, profile] of [
-  ['direction', 'planning', 'director-profile'],
-  ['owner', 'implementation', 'repair-profile'],
+for (const [component, activity, model] of [
+  ['direction', 'planning', 'gpt-6-luna'],
+  ['work', 'implementation', 'gpt-6.2-sol'],
 ] as const) {
   test(`native invocation records ${component}/${activity} bytes before provider failure`, async (t) => {
-    const records = await scenario(t, component, activity, profile);
-    assert.deepEqual(
-      records.flatMap(({ nativeStarted }) =>
-        nativeStarted
-          ? [
-              {
-                inputBytes: nativeStarted.inputBytes,
-                component: nativeStarted.component,
-                activity: nativeStarted.activity,
-                model: nativeStarted.model,
-                profile: nativeStarted.profile,
-              },
-            ]
-          : [],
-      ),
-      [
-        {
-          inputBytes: Buffer.byteLength(input, 'utf8'),
-          component,
-          activity,
-          model: 'captured-model',
-          profile,
-        },
-      ],
-    );
-    assert(Buffer.byteLength(input, 'utf8') > input.length);
+    const start = await scenario(t, component, activity);
+    assert.partialDeepStrictEqual(start, { component, activity, model, profile: component });
   });
 }

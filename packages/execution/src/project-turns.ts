@@ -58,7 +58,8 @@ async function sequence<T>(session: Session, work: (run: ProjectTurn) => Promise
     await validate?.();
     const endpoint = await session.open(selection, input, observe);
     validate ??= endpoint.validate;
-    return invoke(session, endpoint, input, transport, validate);
+    const run = (turn: Turn) => send(session, endpoint, turn, transport);
+    return claimedTurn(session, endpoint, input, session.signal, run, validate);
   };
   const run: ProjectTurn = (...args) => {
     if (closed || active) return Promise.reject(new Error('Project turn outside active sequence'));
@@ -78,23 +79,26 @@ async function sequence<T>(session: Session, work: (run: ProjectTurn) => Promise
 type Turn = Awaited<ReturnType<typeof correctionTurn<ActivityInspection>>>;
 
 /** Drain the tools and recheck the claim before handing a completed answer to its caller. */
-async function invoke(
-  session: Session,
+export async function claimedTurn(
+  session: Parameters<typeof correctionTurn>[0],
   endpoint: ProjectEndpoint,
   input: Task,
-  transport: Transport,
-  validate: ProjectEndpoint['validate'],
+  signal: AbortSignal,
+  run: (turn: Turn) => Promise<unknown>,
+  validate = endpoint.validate,
+  pending?: () => boolean,
 ) {
   let turn: Turn | undefined;
   try {
-    const task = { ...input, worktree: guestWorkspace };
     const result = await (async () => {
       await validate();
-      turn = await correctionTurn(session, endpoint.view, task);
-      return send(session, endpoint, turn, transport);
+      signal.throwIfAborted();
+      if (pending?.()) return;
+      turn = await correctionTurn(session, endpoint.view, { ...input, worktree: guestWorkspace });
+      return run(turn);
     })().finally(() => endpoint.close());
     await validate();
-    session.signal.throwIfAborted();
+    signal.throwIfAborted();
     return result;
   } catch (error) {
     await turn?.discard?.();
@@ -112,3 +116,13 @@ async function send(
   const provider = turn.conversation ?? harness;
   return provider.activate({ executable, log, view: turn.view, tools: { ...tools, url }, signal });
 }
+
+type Binding = Parameters<typeof claimedProjectTools>[2];
+export type TaskActivation = (
+  selection: ActivitySelection,
+  runtime: Omit<Binding, 'scope' | 'validate' | 'openAnalyst' | 'services'> & {
+    task: Task;
+    bindServices?(selection: ActivitySelection, task: Task): Binding['services'];
+  },
+  observe: Observe,
+) => Promise<ProjectEndpoint>;

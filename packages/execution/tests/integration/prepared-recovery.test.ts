@@ -48,15 +48,16 @@ function assertCapture(fixture: PreparedRecoveryFixture, staging: string) {
     'checked.txt',
     'staging.txt',
   ]);
-  assert.deepEqual(resumed.capture.project.checks!.acceptance, ['fixture-check', 'current-check']);
+  assert.deepEqual(resumed.capture.project.checks!.acceptance, ['node --version', 'node --help']);
   const probe = fixture.probes(resumed).at(-1);
   assert.deepEqual(probe.data.acceptance, [criterion]);
   assert(probe.input.includes('revision: ' + staging));
   assert.deepEqual(
     probe.tools.map((tool: { name: string }) => tool.name),
-    ['checked-edit', 'ask-question', 'current-read'],
+    ['shell', 'data'],
   );
-  assert.equal(probe.args[probe.args.indexOf('--model') + 1], 'explicit-work');
+  assert.deepEqual(probe.index.commands, ['arc-edit', 'arc-question', 'ls']);
+  assert.equal(probe.args[probe.args.indexOf('--model') + 1], resumed.capture.profiles.work!.model);
   assert.equal(probe.executable, resumed.config.executable);
   assert.equal(probe.node, process.version);
   assert.equal(fixture.git('show', '7-task:checked.txt') + '\n', checked);

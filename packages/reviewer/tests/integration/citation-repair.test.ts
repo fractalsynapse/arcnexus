@@ -1,3 +1,4 @@
+import { stagePolicy } from '../../../architecture/tests/fixtures/request-authority.js';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11,6 +12,7 @@ import { HostTask } from '../../../execution/src/index.js';
 import { verificationIdentity, verify, type Candidate } from '../../../verification/src/index.js';
 import { validateCitations } from '../../src/index.js';
 
+const policy = stagePolicy({ acceptance: ['npm test'] });
 export const suite = { owner: 'reviewer', level: 'integration', tags: ['regression'] } as const;
 
 const invalid = '../../evidence/candidate.diff';
@@ -71,9 +73,9 @@ class CitationScenario {
       components: {},
       project: {
         verifier: { component: 'reviewer', activity: 'assessment' },
-        checks: { acceptance: ['fixture'] },
+        checks: policy.checks,
       },
-      operations: {},
+      inspectChecks: policy.inspectChecks,
     } as unknown as Capture;
     const journal = new Coordination(this.root).admit(capture.source.remote, 'Citation regression');
     assert('close' in journal);
@@ -123,10 +125,10 @@ class CitationScenario {
   /** Describe the exact controlled check observation consumed by Verification. */
   observedCheck() {
     return {
-      id: 'fixture',
+      id: 'npm test',
       status: 0,
-      command: 'fixture',
-      args: [],
+      command: 'npm',
+      args: ['test'],
       cwd: this.root,
       durationMs: 1,
       log: this.checkLog,
