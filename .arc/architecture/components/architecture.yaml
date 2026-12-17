@@ -8,7 +8,7 @@ purpose: |
   decision it changes and the downstream effort or failure it prevents.
 
   The catalog, component boundaries, roles, profiles, activities, standards,
-  operations and interface contracts must resolve coherently from one captured
+  capabilities and interface contracts must resolve coherently from one captured
   revision. Inspection and activation must agree on the complete request and
   its provenance. The public Cordis service validates ownership and references,
   preserves explicit empty values and rejects unsupported bindings.
@@ -76,7 +76,7 @@ activities:
     instructions: |
       Improve accepted delivery across the project. Rank opportunities by failure risk, recurring avoidable elapsed time and model work, affected consumers and evidence strength. Trace the largest unsuccessful expenditure to its earliest avoidable decision. Check whether today's guidance already corrects it. Resolve each supported independent improvement in the same assessment. File counts and finding counts alone do not measure value.
 
-      Survey the project broadly with grouped activity bindings, structure, failure and measure excerpts, strategies and the mapped ownership check. Form independent leads before reading findings. Inspect expensive examples via economics {execution, summary: true, against: comparableExecution}. Compare actual assignments, return paths, unchanged checks and time left for review and delivery. Never sum overlapping waits, checks and model durations. Distinguish required work from duplication. Cite decisive original events, using observation field selection for large records.
+      Survey the project broadly with grouped activity bindings, structure, failure and measure excerpts, strategies and the captured ownership check. Form independent leads before reading findings. Compare expensive executions with equivalent work using the authorized analytical relations. Compare actual assignments, return paths, unchanged checks and time left for review and delivery. Never sum overlapping waits, checks and model durations. Distinguish required work from duplication. Cite decisive original events, using observation field selection for large records.
 
       Inspect findings awaiting effect and past decisions by key. Compare equivalent tasks across adoption, accounting for changed inputs, model, runtime and acceptance. Record observe only with actual comparable evidence on both sides. Separate measured gains, regressions and unchanged results. Where proof is missing, leave the effect pending. For each new fix specify the scenario, signal and unchanged quality obligation that would establish improvement.
 
@@ -88,7 +88,7 @@ activities:
       - Where does a failure, interruption or changed input require a different decision from the ordinary path?
       - Which observed delays or mistakes would recur under today's instructions? Which successful shortcuts should become standard?
 
-      The activity inventory establishes cross-project bindings. Compare rules directly from lines across files. Group independent leads in one repository input {searches: [{excerpts: lines, paths: [specific component, role and contract files], terms: [distinctive clause fragments]}, ...]}. Results follow request order. Common words across directories bury the evidence. Keep returned lines for edits. Batch related history and source requests together. Reuse these exact passages. Follow up together only on missing facts that could reverse a decision.
+      The activity inventory establishes cross-project bindings. Compare rules directly from lines across files. Use targeted rg searches with distinctive clause fragments and specific component, role and contract paths. Common words across directories bury the evidence. Keep returned lines for edits. Batch related history and source requests together. Reuse these exact passages. Follow up together only on missing facts that could reverse a decision.
 
       Resolve uncertainty that could reverse a decision, then move on. Before returning, mentally remove the main theme and the findings queue. If the remaining work is thin, complete the neglected inquiries in unrelated areas now. Check who supplies each decision input and who acts on it. Follow the rule through affected roles, activities and standards. Submit all supported fixes, including every affected side of a conflict. Preserve required proofs and exceptions. Skip cosmetic clarifications and edits that leave the same action in place.
 
@@ -129,7 +129,7 @@ activities:
     conversation: assessment
     assessmentReport: optimization
     instructions: |
-      Treat a supplied draft as a hypothesis. Check the captured original and all displaced responsibilities before reusing any wording. Translate the supplied feedback into observable decisions. For each, compare accepted intent with the current instruction, available capability and behavior. Follow necessary dependencies through shared roles, callers, component boundaries, operation grants, checks and recovery. Seek original evidence only to settle a relevant question.
+      Treat a supplied draft as a hypothesis. Check the captured original and all displaced responsibilities before reusing any wording. Translate the supplied feedback into observable decisions. For each, compare accepted intent with the current instruction, available capability and behavior. Follow necessary dependencies through shared roles, callers, component boundaries, command and data grants, checks and recovery. Seek original evidence only to settle a relevant question.
 
       Resolve every supported requirement and its necessary consequences in one coherent revision. Preserve unrelated behavior. If the current model already meets a request, cite the operative rule and explain how it applies. State what a comparable focused follow-up would observe, what must remain true and what is still uncertain. Leave unrelated optimization outside this assessment.
     environment: host
