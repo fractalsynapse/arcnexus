@@ -341,12 +341,14 @@ test('Director sees one shared report invocation with exact local and foreign ma
     component: 'other',
     activity: 'direct',
   }).request;
-  assert.equal(input.split('End this activation after requesting').length, 2);
-  assert.equal(input.split('arc-research request').length, 3);
-  assert.match(input, /Check upstream\./);
-  assert.match(input, /Incorrect foreign report/);
-  assert.match(input, /archive: .arc\/research\/acting/);
-  assert.doesNotMatch(input, /component: plain/);
+  const routing = decodedSection(input, 'Request, escalate, or delegate').value;
+  const text = JSON.stringify(routing);
+  assert.equal(text.split('End this activation after requesting').length, 2);
+  assert.equal(text.split('arc-research request').length, 2);
+  assert.match(text, /Check upstream\./);
+  assert.match(text, /Incorrect foreign report/);
+  assert.ok(text.includes('.arc/research/acting'));
+  assert.doesNotMatch(text, /plain/);
 });
 
 test('nested assignment schemas round-trip without expanded YAML indentation', () => {
@@ -360,4 +362,17 @@ test('nested assignment schemas round-trip without expanded YAML indentation', (
     { assignment: { schema } },
   ).request;
   assert.ok(input.includes(JSON.stringify(schema)));
+});
+
+test('working instructions end with the exact compact grants after shared references', () => {
+  const source = requestCapture();
+  const { input } = new Architecture().request(source, {
+    component: 'acting',
+    activity: 'work',
+  }).request;
+  assert(input.indexOf('## Component index') < input.indexOf('## Task'));
+  const { value } = decodedSection(input, 'Activity grants');
+  const { shell, bash, resources } = source.inspect('acting', 'work').grants;
+  assert(input.endsWith(JSON.stringify(value)));
+  assert.deepEqual(value, { shell: { ...shell, bash }, data: { resources } });
 });

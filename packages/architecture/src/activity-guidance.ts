@@ -17,7 +17,7 @@ export function activityGuidance(guide: Guide, operations: readonly MappedTool[]
   const escalate = operations.find(({ tool }) => tool === 'escalate');
   const supplier = operations.find(({ tool }) => tool === 'supplier');
   return {
-    localWork: 'Keep ordinary same-owner corrections within the current assignment.',
+    localWork: 'Correct local defects in this assignment.',
     ...(research && {
       requestedActivities: availableReports(guide, research.id),
     }),
@@ -25,14 +25,14 @@ export function activityGuidance(guide: Guide, operations: readonly MappedTool[]
       escalation: {
         tool: escalate.id,
         instructions:
-          'Use when a necessary decision is missing or new evidence invalidates the accepted strategy. State the missing input or assumption and its evidence in reason, the decision in question, and any affected acceptance IDs in criteria. Direction routes decisions requiring human authority.',
+          'For missing decisions or invalidated strategy give reason (gap and evidence), question (decision) and criteria (affected acceptance IDs). Direction routes human decisions.',
       },
     }),
     ...(supplier && {
       delegation: {
         tool: supplier.id,
         instructions:
-          'Use for a needed change to a public contract owned by another component. Identify the owner through Team. Provide the contract reference, required observable change, affected acceptance criterion and evidence in reason. To reuse existing work, provide its milestone and qualifying supplier criterion ID. The owner decides how to implement the change within its authority.',
+          'For foreign public changes identify the owner through Team. Give contract, observable change, criterion and evidence in reason. Reuse work by milestone and covering supplier criterion ID. The owner chooses implementation.',
       },
     }),
   };
@@ -49,7 +49,7 @@ function availableReports(guide: Guide, tool: string) {
       decision: 'Pending decision and what would change it',
     },
     instructions:
-      'Add the selected target arguments. Consult relevant retained reports first. End this activation after requesting the report. The inbox returns complete findings, sources, evidence and uncertainty to this position.',
+      'Add target arguments. Consult retained reports first. End this activation after requesting the report. Resume here with full findings, sources, evidence and uncertainty.',
     targets,
   };
 }

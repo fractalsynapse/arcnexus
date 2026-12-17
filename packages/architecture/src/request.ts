@@ -113,16 +113,17 @@ function renderContext(request: RequestContext) {
   const shared = sharedContext(request);
   const guidance = guidanceSection(request);
   const sources = supportingSources(request);
-  const { activity, continued, standards } = renderActivity(request);
+  const { activity, continued, standards, grants } = renderActivity(request);
   const input = [
     ...shared.actor,
     guidance,
     ...shared.formatting,
+    ...shared.references,
     section('Task', 'Task inputs supplied at activation', `Goal: ${goal}\n\n${renderTask(task)}`),
     ...activity,
-    standards,
-    ...shared.references,
     ...sources,
+    standards,
+    grants,
   ].join('\n\n');
   const continuation = new ConversationInput(
     { goal, ...task },
@@ -149,7 +150,7 @@ function sharedContext({ capture, selected }: RequestContext) {
       section(
         'Human-facing messages',
         'ArcNexus response formatting',
-        'Always write human-facing responses in Markdown, including progress and schema text fields. Use real line breaks and preserve the required machine-readable format. Lead with the finding or decision. Use paragraphs, lists, tables, headings, links or code as useful. Separate operator questions from background and offer concrete choices when possible.',
+        'Always write human-facing responses in Markdown, including progress and schema text. Use real line breaks and preserve the required machine-readable format. Lead with findings or decisions. Use paragraphs, lists, tables, headings, links or code as useful. Separate questions and offer concrete choices when possible.',
       ),
     ],
     references: [
@@ -157,7 +158,7 @@ function sharedContext({ capture, selected }: RequestContext) {
       section(
         'Component index',
         `${catalogRoot}/components/`,
-        componentIndex(capture, selected.component.id),
+        JSON.stringify(componentIndex(capture, selected.component.id)),
       ),
     ],
   };
@@ -193,7 +194,8 @@ function renderActivity({ selected, references, scope, title, bindings }: Reques
     section('Capabilities', `Derived from the ${actor} binding and ${activitySource}`, scope),
   ];
   return {
-    activity: [describe(false), ...sections, section(title, activitySource, bindings)],
+    activity: [describe(false), ...sections],
+    grants: section(title, activitySource, JSON.stringify(bindings)),
     continued: [describe(true), ...sections],
     standards: section('Standards', activitySource, standards.join('\n\n') || 'None'),
   };
