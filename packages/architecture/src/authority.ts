@@ -20,6 +20,7 @@ import {
 import {
   validateGroups,
   checkTemplate,
+  serviceCheck,
   capabilityCatalog,
   activityCapabilities,
   resolveParsed,
@@ -34,7 +35,12 @@ const component = componentBase
     activities: z.record(id, activity),
   })
   .superRefine(validateFlow);
-const commands = activityCapabilities.shape.verification;
+const commands = z.array(
+  z.union([
+    activityCapabilities.shape.verification.element,
+    serviceCheck.extend({ parallelWith: z.string().trim().nonempty() }),
+  ]),
+);
 const policies = z.strictObject({
   environment: id,
   acceptance: commands,
@@ -103,8 +109,25 @@ function boundScripts(grants: ReturnType<typeof resolveParsed>, catalog: Scripts
   return grants.shell.scripts.map((name) => catalog.get(name)!);
 }
 
-function stageGrants(grants: ReturnType<typeof resolveParsed>, catalog: Scripts) {
-  return freeze({ ...grants, scripts: boundScripts(grants, catalog) });
+function stageGrants(
+  grants: ReturnType<typeof resolveParsed>,
+  catalog: Scripts,
+  entries: Policies['acceptance'],
+) {
+  const parallel = new Map<string, string>();
+  const { verification, checkServices } = grants.shell;
+  for (const [index, entry] of entries.entries()) {
+    if (typeof entry === 'string' || !('parallelWith' in entry)) continue;
+    const previous = verification[index - 1];
+    if (previous !== entry.parallelWith || Object.hasOwn(checkServices ?? {}, previous))
+      throw new Error('parallelWith requires the preceding local command: ' + entry.parallelWith);
+    parallel.set(verification[index]!, previous);
+  }
+  return freeze({
+    ...grants,
+    scripts: boundScripts(grants, catalog),
+    ...(parallel.size ? { parallelWith: Object.fromEntries(parallel) } : {}),
+  });
 }
 
 /** Bind every stage before returning the captured catalog. A missing stage grants no checks. */
@@ -115,7 +138,7 @@ function bindPolicies(catalog: Catalog, { environment, ...stages }: Policies, sc
   const index = new Map<string, ReturnType<typeof stageGrants>>();
   for (const [stage, verification] of Object.entries(stages)) {
     try {
-      const exact = verification.map((item) => (typeof item === 'string' ? item : item.command));
+      const exact = verification.map(checkTemplate);
       if (exact.some((command) => /[{}]/.test(command))) throw new Error('Unbound project check');
       const commands = [...runtime.commands, ...runtime.scripts].filter((cmd) =>
         exact.some((check) => check === cmd || check.startsWith(cmd + ' ')),
@@ -123,7 +146,7 @@ function bindPolicies(catalog: Catalog, { environment, ...stages }: Policies, sc
       if (commands.some((cmd) => runtime.scripts.includes(cmd)) && !commands.includes('node'))
         commands.push('node');
       const mapping = { environment, shell: { commands }, data: { resources: [] }, verification };
-      index.set(stage, stageGrants(resolveParsed(catalog, mapping, stage), scripts));
+      index.set(stage, stageGrants(resolveParsed(catalog, mapping, stage), scripts, verification));
     } catch (cause) {
       throw new Error('checks.' + stage + ': ' + String(cause), { cause });
     }

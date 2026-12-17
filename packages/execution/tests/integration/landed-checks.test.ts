@@ -1,8 +1,11 @@
+import { Architecture } from '../../../architecture/src/index.js';
+import { OwnershipProject } from '../../../architecture/tests/integration/ownership-project.js';
+import { prepare, root, commit } from '../../../architecture/tests/fixtures/activity.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { git } from '../../src/git.js';
-import { verifyLandedChecks, orderedChecks } from '../../src/index.js';
+import { verifyLandedChecks, orderedChecks, orderedStageChecks } from '../../src/index.js';
 import type { LandedCheckPolicy } from '../../../architecture/src/index.js';
 import { CheckCacheFixture, fixtureOperation } from '../fixtures/check-cache.js';
 
@@ -96,4 +99,58 @@ test('independent provider verification starts alongside confined verification b
     'done ' + local,
   ]);
   assert.deepEqual(evidence, [local, 'service', local]);
+});
+
+function stageFixture(project: OwnershipProject) {
+  const architecture = new Architecture();
+  const revision = prepare(project, { commands: ['npm test'], services: ['tests'] });
+  const base = architecture.captureAuthority(project.root, revision).project;
+  const local = 'npm test';
+  const hosted = 'npm test -- hosted';
+  const service = { command: hosted, service: 'tests', parallelWith: local };
+  const capture = (staging: unknown[]) => {
+    project.yaml(root + 'project.yaml', { ...base, checks: { ...base.checks, staging } });
+    return architecture.captureAuthority(project.root, commit(project));
+  };
+  return { capture, local, hosted, service };
+}
+
+test('ARC-30 only a captured adjacent local and service pair may overlap', async (t) => {
+  const { capture, local, hosted, service } = stageFixture(new OwnershipProject(t));
+  const authority = capture([local, service, 'npm test -- later']);
+  const order: string[] = [];
+  const results = await orderedStageChecks(
+    authority,
+    'staging',
+    async (command) => {
+      order.push(command);
+      await Promise.resolve();
+      order.push('done ' + command);
+      return command;
+    },
+    (command) => command === local,
+  );
+  assert.deepEqual(order, [local, hosted, 'done ' + local, 'done ' + hosted]);
+  assert.deepEqual(results, [local, hosted]);
+  for (const bad of [
+    [service],
+    [local, 'npm test -- other', service],
+    [{ command: local, service: 'tests' }, service],
+  ])
+    assert.throws(() => capture(bad), /parallelWith/);
+});
+
+test('ARC-30 stage failure waits for the independent command before teardown', async (t) => {
+  const { capture, local, hosted, service } = stageFixture(new OwnershipProject(t));
+  const authority = capture([local, service, 'npm test -- later']);
+  const finished: string[] = [];
+  await assert.rejects(
+    orderedStageChecks(authority, 'staging', async (command) => {
+      if (command === local) throw new Error('local failure');
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      finished.push(command);
+    }),
+    /local failure/,
+  );
+  assert.deepEqual(finished, [hosted]);
 });

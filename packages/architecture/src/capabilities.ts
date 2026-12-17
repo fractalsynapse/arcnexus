@@ -6,12 +6,9 @@ import { commandPrefix, validateScriptGrants } from '../../shell/src/index.js';
 import { stackServiceName } from '../../foundation/src/runtime-image.js';
 const name = z.string().trim().nonempty();
 const names = z.array(name);
+export const serviceCheck = z.strictObject({ command: name, service: stackServiceName });
 const checks = z.array(
-  z.union([
-    name,
-    z.strictObject({ command: name, service: stackServiceName }),
-    z.strictObject({ command: name, git: z.literal('inventory') }),
-  ]),
+  z.union([name, serviceCheck, z.strictObject({ command: name, git: z.literal('inventory') })]),
 );
 const commands = z.strictObject({ commands: names.optional(), include: names.optional() });
 const environment = z.strictObject({

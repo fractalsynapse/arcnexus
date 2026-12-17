@@ -492,7 +492,7 @@ export { approveStewardBatch } from './steward-approval.js';
 export { activityVerificationIDs, requireActivityVerification } from './steward-check.js';
 export * from './app-server.js';
 export { landedCheckAuthority, stagingAuthority, verifyLandedChecks } from './landed-checks.js';
-export { orderedChecks } from './check-order.js';
+export { orderedChecks, orderedStageChecks } from './check-order.js';
 export { candidateChecks, candidateAuthority } from './guide-checks.js';
 export * from './task-records.js';
 export { confinedBash } from './bash.js';

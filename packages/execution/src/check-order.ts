@@ -1,4 +1,4 @@
-import type { Capture } from '../../architecture/src/index.js';
+import type { ActivityAuthority, Capture } from '../../architecture/src/index.js';
 
 type Request = { id: string; scope?: unknown };
 
@@ -13,10 +13,30 @@ function independent(capture: Capture, left: Request, right?: Request) {
   );
 }
 
-/** Await all started checks before teardown, retaining checklist order even on interruption. */
+/** Resolve stage membership and overlap exclusively from the captured project policy. */
+export function orderedStageChecks<R>(
+  authority: ActivityAuthority,
+  stage: Parameters<ActivityAuthority['inspectChecks']>[0],
+  run: (command: string) => Promise<R>,
+  stop?: (result: R, command: string) => boolean,
+) {
+  const { shell, parallelWith } = authority.inspectChecks(stage);
+  return schedule(shell.verification, (left, right) => parallelWith?.[right] === left, run, stop);
+}
+
 export async function orderedChecks<T extends Request, R>(
   capture: Capture,
   requests: readonly T[],
+  run: (request: T) => Promise<R>,
+  stop?: (result: R, request: T) => boolean,
+) {
+  return schedule(requests, (left, right) => independent(capture, left, right), run, stop);
+}
+
+/** Await all started checks before teardown, retaining checklist order even on interruption. */
+async function schedule<T, R>(
+  requests: readonly T[],
+  overlap: (left: T, right: T) => boolean,
   run: (request: T) => Promise<R>,
   stop?: (result: R, request: T) => boolean,
 ) {
@@ -24,7 +44,7 @@ export async function orderedChecks<T extends Request, R>(
   for (let at = 0; at < requests.length;) {
     const start = at;
     const first = requests[at++]!;
-    if (independent(capture, first, requests[at])) at++;
+    if (at < requests.length && overlap(first, requests[at]!)) at++;
     const group = requests.slice(start, at);
     const outcomes = await Promise.allSettled(group.map(async (request) => run(request)));
     let halted = false;
