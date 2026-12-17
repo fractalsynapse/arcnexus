@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Keep reusable command and script changes in Architect’s exact proposal. Only a missing parser or analytical relation can request Director planning during an architecture update (#842).
+
 - Group component IDs by assignment eligibility in agent requests. Show the shared source path pattern once, retain summaries and contributions, and list verification commands with the resolved grants (#842).
 
 - Accept an Architect-owned TypeScript script together with its provisioning and grants through the same exact proposal and approval path as other architecture changes. Reject unprovisioned scripts and steward publication (#842).

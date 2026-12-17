@@ -72,11 +72,7 @@ function responseShape() {
       baseline: 'exact captured Git revision',
       purpose: 'Concise outcome specific enough for a tracking issue title',
       consequences: ['Effects and tradeoffs'],
-      missingCapability: {
-        id: 'command, script, parser or relation',
-        need: 'blocked architecture revision',
-        acceptance: 'observable capability result',
-      },
+      missingCapability: prerequisiteExample,
       changes: [
         { path: 'guide path', content: 'UTF-8 content or null for deletion' },
         {
@@ -126,11 +122,20 @@ export function applyCorrection(previous: unknown, reply: unknown): unknown {
   return repaired;
 }
 
+const commandGuidance = 'Architect proposes activity commands and scripts directly in changes.';
+const prerequisiteKinds = z.enum(['parser', 'relation']);
+const prerequisiteExample = {
+  kind: prerequisiteKinds.options.join(' or '),
+  id: 'Missing identifier only. ' + commandGuidance,
+  need: 'blocked architecture revision',
+  acceptance: 'observable capability result',
+};
 const capabilityRequest = z.strictObject({
+  kind: prerequisiteKinds,
   id: z
     .string()
     .trim()
-    .regex(/^[^\r\n]+$/),
+    .regex(/^[a-zA-Z_][a-zA-Z0-9_-]*$/),
   need: z.string().trim().min(1),
   acceptance: z.string().trim().min(1),
 });
@@ -142,7 +147,7 @@ export function assessmentProposal(
   feedback?: string,
 ) {
   if (Object.hasOwn(value, 'missingOperation'))
-    throw new ArchitectureResponseError('Use missingCapability');
+    throw new ArchitectureResponseError(commandGuidance);
   if (
     value.assignments !== undefined ||
     !z.tuple([]).optional().safeParse(value.implementation).success
@@ -152,7 +157,9 @@ export function assessmentProposal(
     );
   const parsed = capabilityRequest.optional().safeParse(value.missingCapability);
   if (!parsed.success)
-    throw new ArchitectureResponseError('Invalid missingCapability: ' + parsed.error.message);
+    throw new ArchitectureResponseError(
+      commandGuidance + ' Invalid missingCapability: ' + parsed.error.message,
+    );
   const request = parsed.data;
   if (request && declaredCapability(capture, request.id))
     throw new ArchitectureResponseError('Capability already declared: ' + request.id);
