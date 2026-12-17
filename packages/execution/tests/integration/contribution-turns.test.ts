@@ -1,39 +1,14 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { request } from 'node:http';
-import { text } from 'node:stream/consumers';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { AppServerHarness, managedToolPath } from '../../src/app-server.js';
+import { AppServerHarness } from '../../src/app-server.js';
 import { withResponseCorrections, withStewardContribution } from '../../src/index.js';
-import { InspectionServer } from '../fixtures/inspection-server.js';
+import { InspectionServer, invoke } from '../fixtures/inspection-server.js';
 import { InspectionFixture } from '../fixtures/inspection.js';
 
 export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
-
-function invoke(directory: string, url: string, name: string, args: object = {}) {
-  const path = new URL(url).pathname;
-  const socketPath = managedToolPath(directory, path);
-  const headers = {
-    host: '127.0.0.1',
-    'content-type': 'application/json',
-    accept: 'application/json, text/event-stream',
-  };
-  const params = { name, arguments: args };
-  return new Promise<{ isError?: boolean; content: { text: string }[] }>((resolve, reject) => {
-    const rpc = request({ socketPath, path, method: 'POST', headers }, (response) => {
-      text(response)
-        .then((body) => {
-          assert.equal(response.headers.connection, 'close');
-          resolve(JSON.parse(body).result);
-        })
-        .catch(reject);
-    });
-    rpc.on('error', reject);
-    rpc.end(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params }));
-  });
-}
 
 test('EX-16: managed transitions revoke earlier tools and restart restores a complete prompt', async (t) => {
   const { server, catalogs, fixture, task } = await managedFixture(t);

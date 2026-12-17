@@ -6,6 +6,7 @@ import { Architecture } from '../../src/index.js';
 import { OwnershipProject } from '../integration/ownership-project.js';
 
 interface Options {
+  paired?: boolean;
   applicability?: import('../../src/index.js').ActivityAuthority['project']['capabilities']['applicability'];
   scripts?: Record<string, string>;
   commands: string[];
@@ -57,7 +58,7 @@ export function prepare(
       resources,
     },
   });
-  writeComponents(project, {
+  writeComponents(project, options.paired, {
     ...mapping,
     shell: { commands: [...commands, ...scripts], optionalChecks, restartService },
     data: { resources },
@@ -66,7 +67,7 @@ export function prepare(
   return commit(project);
 }
 
-function writeComponents(project: OwnershipProject, grants: object) {
+function writeComponents(project: OwnershipProject, paired: boolean | undefined, grants: object) {
   project.yaml(root + 'execution-profiles/standard.yaml', {
     id: 'standard',
     model: 'gpt-6.2-sol',
@@ -77,10 +78,19 @@ function writeComponents(project: OwnershipProject, grants: object) {
     const [name, entry] = Object.entries(component.activities)[0]!;
     const { role, profile, standards, instructions } = entry;
     const model = { role, profile, standards, instructions, ...mapping };
-    const task = component.id === 'beta' ? { ...model, ...grants } : model;
+    const assigned = component.id === 'beta';
+    const conversation = assigned && paired ? 'work' : undefined;
+    const task = assigned ? { ...model, ...grants, conversation } : model;
+    const activityFlow = conversation
+      ? { ...component.activityFlow, sequence: [name, 'documentation'] }
+      : component.activityFlow;
     project.yaml(root + 'components/' + component.id + '.yaml', {
       ...component,
-      activities: { [name]: task },
+      activityFlow,
+      activities: {
+        [name]: task,
+        ...(conversation && { documentation: { ...model, conversation } }),
+      },
     });
   }
 }

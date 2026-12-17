@@ -1,0 +1,145 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { join } from 'node:path';
+import { Context } from 'cordis';
+import { architecturePlugin } from '../../../../packages/architecture/src/index.js';
+import { isolatedPostgresUrl } from '../../../../packages/database/src/index.js';
+import { AppServerHarness } from '../../../../packages/execution/src/app-server.js';
+import {
+  InspectionServer,
+  invoke,
+} from '../../../../packages/execution/tests/fixtures/inspection-server.js';
+import {
+  setup,
+  cleanup,
+  activityTask,
+  type Fixture,
+} from '../../../db/tests/fixtures/hosted-analyst.js';
+import { hostedToolsPlugin } from '../../src/index.js';
+
+export const suite = {
+  owner: 'host-app',
+  level: 'integration',
+  tags: ['postgresql', 'native'],
+} as const;
+const skip = !isolatedPostgresUrl || process.env.ARCNEXUS_NATIVE_TESTS !== '1';
+const options = { paired: true, commands: ['cat'], resources: ['activities'] };
+
+async function bind({ requests, owner, selection, host }: Fixture, signal: AbortSignal) {
+  const directory = selection.authority.source.root;
+  await requests.claim(owner);
+  await requests.bind(owner, owner.request, 'assigned');
+  const context = new Context();
+  await context.use(architecturePlugin);
+  await context.use(hostedToolsPlugin(host, { ...owner, directory }));
+  const runtime = { worktree: directory, signal };
+  const task = activityTask(owner.request, 'Inspect grants');
+  const sockets = join(directory, '.git');
+  const log = join(sockets, 'turn.log');
+  return { service: context.hostedTools, runtime, task, sockets, log };
+}
+
+test(
+  'AGT-7 EX-16 the same managed thread loses earlier Bash and SQL grants on its next turn',
+  { skip },
+  async (t) => {
+    const f = await setup(t, options);
+    try {
+      const { service, runtime, task, sockets, log } = await bind(f, t.signal);
+      const { server, urls } = probe(sockets);
+      const harness = new AppServerHarness(server, 'worker', sockets);
+      await service.withTurns(harness, runtime, async (run) => {
+        await run(f.selection, task, { log, executable: 'codex' }, () => {});
+        await assert.rejects(invoke(sockets, urls[0]!, 'shell', { action: 'index' }), /ENOENT/);
+        await run(
+          { ...f.selection, activity: 'documentation' },
+          task,
+          { log, executable: 'codex' },
+          () => {},
+        );
+      });
+      assert.equal(urls.length, 2);
+      assert.equal(urls[0], urls[1]);
+      assert.deepEqual(
+        server.calls.map((c) => c.method),
+        ['thread/start', 'turn/start', 'turn/start', 'thread/unsubscribe'],
+      );
+      assert.match(server.calls[2]!.params.input[0].text, /newOrChangedCapabilities/);
+    } finally {
+      await cleanup(f);
+    }
+  },
+);
+
+test(
+  'EX-16 recovery before model completion invalidates the answer and closes its socket',
+  { skip },
+  async (t) => {
+    const f = await setup(t, options);
+    try {
+      const { service, runtime, task, sockets, log } = await bind(f, t.signal);
+      let endpoint = '';
+      const server = new InspectionServer(async (url) => {
+        endpoint = url;
+        await f.requests.recover(f.owner, () => true);
+      });
+      const harness = new AppServerHarness(server, 'worker', sockets);
+      await assert.rejects(
+        async () =>
+          service.withTurns(harness, runtime, (run) =>
+            run(f.selection, task, { log, executable: 'codex' }, () => {}),
+          ),
+        /claim/,
+      );
+      assert.ok(endpoint);
+      await assert.rejects(invoke(sockets, endpoint, 'data', { action: 'index' }), /ENOENT/);
+      assert.equal(server.calls.at(-1)?.method, 'thread/unsubscribe');
+    } finally {
+      await cleanup(f);
+    }
+  },
+);
+
+test(
+  'EX-16 session exit drains an admitted turn before unsubscribing its conversation',
+  { skip },
+  async (t) => {
+    const f = await setup(t, options);
+    try {
+      const { service, runtime, task, sockets, log } = await bind(f, t.signal);
+      const server = new InspectionServer(async () => {});
+      const harness = new AppServerHarness(server, 'worker', sockets);
+      let reply: Promise<unknown> | undefined;
+      let retired: (() => Promise<unknown>) | undefined;
+      await service.withTurns(harness, runtime, async (run) => {
+        retired = () => run(f.selection, task, { log, executable: 'codex' }, () => {});
+        reply = retired();
+      });
+      const closed = server.calls.at(-1)?.method;
+      await reply;
+      assert.equal(closed, 'thread/unsubscribe');
+      assert.ok(retired);
+      await assert.rejects(retired(), /outside active sequence/);
+    } finally {
+      await cleanup(f);
+    }
+  },
+);
+
+function probe(sockets: string) {
+  const urls: string[] = [];
+  const server = new InspectionServer(async (url) => {
+    urls.push(url);
+    const cat = await invoke(sockets, url, 'shell', {
+      action: 'bash',
+      exec: 'cat contracts/guide.md',
+    });
+    const sql = await invoke(sockets, url, 'data', {
+      action: 'sql',
+      exec: 'SELECT * FROM activities',
+    });
+    for (const result of [cat, sql])
+      assert.equal(!!result.isError, urls.length > 1, result.content[0]?.text);
+  });
+  return { server, urls };
+}

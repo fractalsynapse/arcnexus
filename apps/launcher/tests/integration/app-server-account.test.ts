@@ -246,11 +246,13 @@ function assertToolConnection(
   server: AppServerPort,
   relay: AppServerPort,
   names: string[],
+  threads?: Set<unknown>,
 ): AppServerPort {
   return {
     subscribe: relay.subscribe.bind(relay),
     async request(method, params) {
       if (method === 'turn/start') {
+        threads?.add(params.threadId);
         const inventory = z
           .object({
             data: z.array(z.object({ tools: z.record(z.string(), z.unknown()) })),
@@ -285,7 +287,7 @@ const projectPrompt =
   'Use shell with action bash and exec cat left.txt for the first half. Use data with action sql and exec SELECT component FROM activities for the second. Return both halves concatenated without spaces in marker.';
 
 async function assignedTurn(t: TestContext, fixture: LiveFixture, context: Context, id: string) {
-  const f = await setup(t, { commands: ['cat'], resources: ['activities'] }, context);
+  const f = await setup(t, { paired: true, commands: ['cat'], resources: ['activities'] }, context);
   try {
     const { owner, requests, database } = f;
     const right = randomUUID();
@@ -314,52 +316,77 @@ async function projectTurn(
   right: string,
 ) {
   const { account, bridge, work, image, model } = fixture;
-  const { workspace, left, tools, calls } = await projectEndpoint(t, f, work, id);
-  try {
-    const { lease, relay } = await registerEnvironment(t, bridge, image, id, workspace);
-    const port = assertToolConnection(account.connection, relay, ['data', 'shell']);
-    assert.equal(tools.view.request.options.model, model);
-    const url = await tools.start(lease.tools);
-    const result = await new AppServerHarness(port, lease.environment).activate({
-      executable: '/usr/local/bin/codex',
-      view: tools.view,
-      log: join(workspace, 'transcript.jsonl'),
-      signal: t.signal,
-      tools: { url },
-    });
-    assert.deepEqual(result, { marker: left + right });
-    assert.ok(calls.has('shell') && calls.has('data'));
-  } finally {
-    await tools.close();
-  }
+  const workspace = join(work, id);
+  mkdirSync(workspace);
+  const { lease, relay } = await registerEnvironment(t, bridge, image, id, workspace);
+  const threads = new Set<unknown>();
+  const port = assertToolConnection(account.connection, relay, ['data', 'shell'], threads);
+  const harness = new AppServerHarness(port, lease.environment, lease.tools);
+  const { service, directory, left, task } = await projectEndpoint(f);
+  assert.equal(service.inspect(f.selection, task).request.options.model, model);
+  const runtime = { worktree: directory, signal: t.signal };
+  const transport = {
+    executable: '/usr/local/bin/codex',
+    log: join(workspace, 'transcript.jsonl'),
+  };
+  await service.withTurns(harness, runtime, async (run) => {
+    const marker = left + right;
+    await initialTurn(run, f.selection, task, transport, marker);
+    await narrowedTurn(run, task, transport, marker);
+  });
+  assert.equal(threads.size, 1);
+}
+
+type Run = import('../../../../packages/execution/src/index.js').ProjectTurn;
+async function initialTurn(
+  run: Run,
+  selection: Parameters<Run>[0],
+  task: Parameters<Run>[1],
+  transport: Parameters<Run>[2],
+  marker: string,
+) {
+  const calls = new Set<string>();
+  const result = await run(selection, task, transport, (name, _, event) => {
+    if (event?.phase === 'completed') calls.add(name);
+  });
+  assert.deepEqual(result, { marker });
+  assert.ok(calls.has('shell') && calls.has('data'));
+}
+
+async function narrowedTurn(
+  run: Run,
+  task: Parameters<Run>[1],
+  transport: Parameters<Run>[2],
+  marker: string,
+) {
+  const assignment =
+    'The previous activity is complete. Call index once on each of shell and data now. If both lists of parsers are empty, return your previous marker with the suffix -empty.';
+  const observed = new Set<string>();
+  const result = await run(
+    { component: 'beta', activity: 'documentation' },
+    { ...task, assignment },
+    transport,
+    (name, _, event) => {
+      if (!['shell', 'data'].includes(name) || event?.phase !== 'completed') return;
+      const response = z
+        .object({ content: z.array(z.object({ text: z.string() })) })
+        .parse(event.result);
+      assert.deepEqual(JSON.parse(response.content[0]!.text).parsers, []);
+      observed.add(name);
+    },
+  );
+  assert.deepEqual(result, { marker: marker + '-empty' });
+  assert.deepEqual([...observed].sort(), ['data', 'shell']);
 }
 
 /** Only the tool snapshot holds the first marker. The model workspace cannot read it directly. */
-async function projectEndpoint(
-  t: TestContext,
-  { owner, host, selection }: Fixture,
-  work: string,
-  id: string,
-) {
-  const workspace = join(work, id);
-  mkdirSync(workspace);
+async function projectEndpoint({ owner, host, selection }: Fixture) {
   const directory = selection.authority.source.root;
   const left = randomUUID();
   writeFileSync(join(directory, 'left.txt'), left);
-  const calls = new Set<string>();
   const context = new Context();
   await context.use(architecturePlugin);
   await context.use(hostedToolsPlugin(host, { ...owner, directory }));
-  const tools = await context.hostedTools.activate(
-    selection,
-    {
-      task: { ...activityTask(owner.request, projectPrompt), outputSchema: markerSchema },
-      worktree: directory,
-      signal: t.signal,
-    },
-    (name, _, event) => {
-      if (event?.phase === 'completed') calls.add(name);
-    },
-  );
-  return { workspace, left, tools, calls };
+  const task = { ...activityTask(owner.request, projectPrompt), outputSchema: markerSchema };
+  return { service: context.hostedTools, task, directory, left };
 }

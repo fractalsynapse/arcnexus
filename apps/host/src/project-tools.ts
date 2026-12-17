@@ -8,7 +8,14 @@ import {
   type TaskContext,
   type ActivityAuthority,
 } from '../../../packages/architecture/src/index.js';
-import { guestWorkspace, claimedProjectTools } from '../../../packages/execution/src/index.js';
+import {
+  guestWorkspace,
+  claimedProjectTools,
+  withProjectTurns,
+  type ProjectTurn,
+  type ProjectEndpoint,
+  type CodexHarness,
+} from '../../../packages/execution/src/index.js';
 import { shellPlugin } from '../../../packages/shell/src/index.js';
 import { dataPlugin } from '../../../packages/data/src/index.js';
 
@@ -19,12 +26,17 @@ type Runtime = { task: Task } & Omit<Inputs[2], 'scope' | 'validate' | 'openAnal
 declare module 'cordis' {
   interface Context {
     hostedTools: {
+      withTurns<T>(
+        harness: CodexHarness,
+        runtime: Omit<Runtime, 'task'>,
+        work: (run: ProjectTurn) => Promise<T>,
+      ): Promise<T>;
       inspect(selection: ActivitySelection, task?: Task): ActivityInspection;
       activate(
         selection: ActivitySelection,
         runtime: Runtime,
         observe: Inputs[3],
-      ): Promise<Awaited<ReturnType<typeof claimedProjectTools>> & { view: ActivityInspection }>;
+      ): Promise<ProjectEndpoint>;
     };
   }
 }
@@ -50,25 +62,23 @@ function service(
   readers: Context,
   capture: () => ActivityAuthority,
 ): Context['hostedTools'] {
-  const prepare = (task?: Task) => ({ ...task, worktree: guestWorkspace });
+  const activate = activation(agent, readers, capture);
   return {
+    activate,
     inspect(selection, task) {
       return agent.inspectActivity(capture(), selection, prepare(task));
     },
-    async activate({ component, activity }, { task, ...runtime }, observe) {
-      const authority = capture();
-      const selection = { authority, component, activity };
-      const binding = await readers.hostedAnalyst.bind(selection);
-      const execute = async (view: ActivityInspection) => {
-        const plugins = await parsers(
-          authority.inspect(component, activity).grants.resources,
-          binding.scope,
-        );
-        const input = { ...runtime, ...binding };
-        const endpoint = await claimedProjectTools(plugins, selection, input, observe);
-        return Object.assign(endpoint, { view });
-      };
-      return agent.activateActivity(authority, selection, prepare(task), execute, runtime.signal);
+    withTurns(harness, runtime, work) {
+      const assigned = { ...runtime };
+      return withProjectTurns(
+        {
+          capture: capture(),
+          config: { harness },
+          signal: assigned.signal,
+          open: (selection, task, observe) => activate(selection, { ...assigned, task }, observe),
+        },
+        work,
+      );
     },
   };
 }
@@ -90,4 +100,30 @@ async function parsers(
     ),
   );
   return plugins;
+}
+
+function activation(
+  agent: Agent,
+  readers: Context,
+  capture: () => ActivityAuthority,
+): Context['hostedTools']['activate'] {
+  return async ({ component, activity }, { task, ...runtime }, observe) => {
+    const authority = capture();
+    const selection = { authority, component, activity };
+    const binding = await readers.hostedAnalyst.bind(selection);
+    const execute = async (view: ActivityInspection) => {
+      const plugins = await parsers(
+        authority.inspect(component, activity).grants.resources,
+        binding.scope,
+      );
+      const input = { ...runtime, ...binding };
+      const endpoint = await claimedProjectTools(plugins, selection, input, observe);
+      return Object.assign(endpoint, { view, validate: binding.validate });
+    };
+    return agent.activateActivity(authority, selection, prepare(task), execute, runtime.signal);
+  };
+}
+
+function prepare(task?: Task) {
+  return { ...task, worktree: guestWorkspace };
 }
