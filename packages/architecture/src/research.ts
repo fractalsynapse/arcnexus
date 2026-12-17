@@ -72,6 +72,8 @@ export const researchReportSchema = {
     summary: { type: 'string', description: 'Short answer to the question' },
     findings: { type: 'string', description: 'Synthesis grounded in consulted sources' },
     sources: {
+      description:
+        'Cite local files and internal records in findings. Use an empty array here when no public URLs were consulted.',
       type: 'array',
       items: {
         type: 'object',

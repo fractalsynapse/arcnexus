@@ -234,6 +234,18 @@ test('research without command grants remains available', async (t) => {
   assert.equal(fixture.activations.length, 3);
 });
 
+test('internal evidence stays in findings without inventing public links', async (t) => {
+  const fixture = new ResearchScenario(t);
+  const findings = 'The project fixture in tests/example.ts sorts the supplied values.';
+  const local = { ...report, summary: 'Project ordering', findings, sources: [], reusable: false };
+  await fixture.activate('direction', 'planning', [request, local, { kind: 'plan' }]);
+  const evidence = fixture.activations
+    .at(-1)
+    ?.task.evidence?.find((path) => String(path).endsWith('research.md'));
+  assert(readFileSync(String(evidence), 'utf8').includes(findings));
+  assert.equal(fixture.activations.length, 3);
+});
+
 /** Verify answered gates expose one durable artifact with the unmodified input. */
 function verifyClarificationEvidence(
   activations: ActivationInput[],

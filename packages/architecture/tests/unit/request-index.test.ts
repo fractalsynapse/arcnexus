@@ -97,6 +97,7 @@ test('a custom requested activity gets the existing typed report and a sequence 
     activity: 'compare',
   }).request;
   assert.deepEqual(options.outputSchema, researchReportSchema);
+  assert.match(JSON.stringify(options.outputSchema), /local.*findings.*empty array/i);
   assert.deepEqual(
     options.tools.map(({ name }) => name),
     ['shell', 'data'],
