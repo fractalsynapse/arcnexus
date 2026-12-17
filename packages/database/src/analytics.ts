@@ -1,3 +1,17 @@
+/** Keep the original migration byte-identical when replacing the projection in an existing store. */
+function verificationView(verb: 'CREATE' | 'CREATE OR REPLACE', command: string, inputs: string) {
+  return `${verb} VIEW arcnexus_analytics.verification WITH (security_barrier) AS
+      SELECT run, sequence, recorded_at, ${command} AS command,
+             event#>'{check,args}' AS arguments, event#>>'{check,status}' AS status,
+             event#>>'{check,log}' AS log, ${inputs} AS inputs,
+             (event#>>'{check,durationMs}')::numeric AS duration_ms,
+             event ? 'reusedFrom' AS reused
+      FROM arcnexus_analytics.observations WHERE event ? 'check';`;
+}
+
+const executable = "event#>>'{check,command}'";
+const historicalInput = "event->'checkInput'";
+
 /** Bind journal visibility to a provisioned login, independent of query text and session settings. */
 export const analyticalViewsMigration = {
   id: 'database/analytical-views',
@@ -38,13 +52,7 @@ export const analyticalViewsMigration = {
       LEFT JOIN arcnexus_analytics.observations f
         ON f.run=a.run AND f.event#>>'{nativeFinished,activation}'=a.event#>>'{nativeStarted,activation}'
       WHERE a.event ? 'nativeStarted';
-    CREATE VIEW arcnexus_analytics.verification WITH (security_barrier) AS
-      SELECT run, sequence, recorded_at, event#>>'{check,command}' AS command,
-             event#>'{check,args}' AS arguments, event#>>'{check,status}' AS status,
-             event#>>'{check,log}' AS log, event->'checkInput' AS inputs,
-             (event#>>'{check,durationMs}')::numeric AS duration_ms,
-             event ? 'reusedFrom' AS reused
-      FROM arcnexus_analytics.observations WHERE event ? 'check';
+    ${verificationView('CREATE', executable, historicalInput)}
     COMMENT ON VIEW arcnexus_analytics.activities IS 'Captured agent starts with optional completion evidence';
     COMMENT ON VIEW arcnexus_analytics.executions IS 'Recorded project runs and their parents';
     COMMENT ON VIEW arcnexus_analytics.observations IS 'Original journal events ordered by sequence';
@@ -69,4 +77,14 @@ export const executionHistoryMigration = {
     COMMENT ON VIEW arcnexus_analytics.execution_history IS
       'Journal of the assigned execution, including earlier runs resumed under the same task';
   `,
+};
+
+/** Current check IDs contain the submitted command. Historical IDs named operations. */
+export const verificationInputsMigration = {
+  id: 'database/verification-inputs',
+  sql: verificationView(
+    'CREATE OR REPLACE',
+    `CASE WHEN event#>'{check,inputs}' IS NOT NULL THEN COALESCE(event#>>'{check,id}', ${executable}) ELSE ${executable} END`,
+    `COALESCE(event#>'{check,inputs}', ${historicalInput})`,
+  ),
 };

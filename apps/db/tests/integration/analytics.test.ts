@@ -242,3 +242,31 @@ test(
     );
   },
 );
+
+test(
+  'DATA-1 verification exposes full commands and current inputs alongside historical evidence',
+  { skip: !isolatedPostgresUrl },
+  async (t) => {
+    const { context, client, database } = await reader(t, ['verification']);
+    await context.use(dataPlugin(() => true));
+    const query = await context.data.postgres({ project: 'a', principal: 'reviewer' }, client);
+    await database.query(`INSERT INTO arcnexus_coordination.runs(project,id,goal_id,goal,active)
+ VALUES ('a',1,'fixture','first',0),('b',1,'fixture','foreign',0);
+ INSERT INTO arcnexus_coordination.events(project,id,run,content)
+ SELECT project,n,1,payload FROM arcnexus_coordination.runs CROSS JOIN (VALUES
+ (1,'{"check":{"command":"npm","id":"owner-tests"},"checkInput":"historical"}'),
+ (2,'{"check":{"command":"npm","id":"npm test","inputs":{"runtime":"captured"}},"reusedFrom":"first.log"}'),
+ (3,'{"check":{"command":"node"}}')) AS e(n,payload)`);
+    assert.deepEqual(
+      await query({
+        action: 'sql',
+        exec: 'SELECT command, inputs, reused FROM verification ORDER BY sequence',
+      }),
+      [
+        { command: 'npm', inputs: 'historical', reused: false },
+        { command: 'npm test', inputs: { runtime: 'captured' }, reused: true },
+        { command: 'node', inputs: null, reused: false },
+      ],
+    );
+  },
+);

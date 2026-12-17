@@ -162,4 +162,9 @@ export const migrationFingerprints = [
     bytes: 2376,
     digest: 'b6d5b6ccd1f2e366b692bd6fb98154942bdc8764ac1dc7cab94d7c6b6a1e26f2',
   },
+  {
+    id: 'database/verification-inputs',
+    bytes: 651,
+    digest: 'f48d9ea76777eddff316c02a63b801b50afefd045d593f67eb6f1de0716cb6dd',
+  },
 ];
