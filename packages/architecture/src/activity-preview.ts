@@ -60,20 +60,14 @@ function inspect(authority: ActivityAuthority, component: string, activity: stri
   const entry = member?.activities[activity];
   if (!member || !entry) return;
   const flow = member.activityFlow;
-  if (entry.executor)
-    return {
-      input: entry.instructions,
-      options: undefined,
-      grants: entry.executor,
-      checks: entry.verification,
-      flow,
-    };
-  const { request } = activityRequest(authority, { component, activity });
-  const { grants, scripts } = authority.inspect(component, activity);
+  const { grants, scripts } = authority.inspectVerification(component, activity);
+  const request = entry.executor
+    ? undefined
+    : activityRequest(authority, { component, activity }).request;
   return {
-    input: request.input,
-    options: request.options,
-    grants: { ...grants, scripts: identities(scripts) },
+    input: request?.input ?? entry.instructions,
+    options: request?.options,
+    grants: { ...grants, executor: entry.executor, scripts: identities(scripts) },
     checks: grants.shell.verification,
     flow,
   };

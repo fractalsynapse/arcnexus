@@ -331,3 +331,26 @@ test('ARC-13 shared role instructions apply only to Reflection', (t) => {
   const capture = architecture.captureAuthority(project.root, commit(project));
   assert.equal(capture.inspect('beta', 'maintenance').entry.role, 'steward');
 });
+
+test('ARC-25 Host checkpoints resolve exact commands without admitting a model', (t) => {
+  const project = new OwnershipProject(t);
+  const capture = architecture.captureAuthority(project.root, prepare(project));
+  const beta = capture.components.beta!;
+  const { maintenance } = beta.activities;
+  const checkpoint = { ...maintenance, executor: 'host', profile: undefined, shell: {} };
+  const bind = (entry: object) => {
+    project.yaml(root + 'components/beta.yaml', { ...beta, activities: { maintenance: entry } });
+    return architecture.captureAuthority(project.root, commit(project));
+  };
+  const host = bind(checkpoint);
+  assert.throws(() => host.inspect('beta', 'maintenance'), /Host-only/);
+  const { grants } = host.inspectVerification('beta', 'maintenance');
+  assert.deepEqual(grants.shell.verification, ['npm test -- beta']);
+  assert.deepEqual(grants.shell.commands, ['npm test']);
+  assert(Object.isFrozen(grants.shell.verification));
+  assert.throws(() => bind({ ...checkpoint, shell: { commands: ['npm test'] } }), /Host activity/);
+  assert.throws(
+    () => bind({ ...checkpoint, verification: ['npm testing'] }),
+    /Unavailable verification/,
+  );
+});

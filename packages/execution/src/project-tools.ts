@@ -207,7 +207,10 @@ export function runActivityChecks(
   runtime: ExportRuntime & Pick<ClaimedRuntime, 'validate'>,
   reuse: Reuse,
 ) {
-  const { grants, scripts } = authority.inspect(selection.component, selection.activity);
+  const { grants, scripts } = authority.inspectVerification(
+    selection.component,
+    selection.activity,
+  );
   const shell = { ...grants.shell, optionalChecks: [] };
   if (!shell.verification.length) {
     runtime.signal.throwIfAborted();

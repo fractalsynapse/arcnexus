@@ -280,3 +280,38 @@ function verificationRuntime(worktree: string) {
   };
   return { checks, events, inputs };
 }
+
+test(
+  'ARC-25 Host-only verification runs the exact check without opening a model session',
+  { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' },
+  async (t) => {
+    const project = new OwnershipProject(t);
+    const worktree = project.root;
+    const architecture = new Architecture();
+    const capture = architecture.captureAuthority(
+      worktree,
+      prepare(project, { commands: ['cat'], verification: ['cat result.txt'] }),
+    );
+    const beta = capture.components.beta!;
+    const maintenance = {
+      ...beta.activities.maintenance,
+      executor: 'host',
+      profile: undefined,
+      shell: {},
+    };
+    project.yaml(root + 'components/beta.yaml', { ...beta, activities: { maintenance } });
+    const authority = architecture.captureAuthority(worktree, commit(project));
+    const { checks, events } = verificationRuntime(worktree);
+    const selection = { component: 'beta', activity: 'maintenance' };
+    const runtime = { checks, worktree, signal: t.signal, validate: async () => {} };
+    project.write('result.txt', 'verified');
+    const result = await verifyActivityCommands(authority, selection, runtime, events);
+    assert.equal(result.accepted, true);
+    assert.deepEqual(
+      events.map((e) => e.command),
+      ['cat result.txt'],
+    );
+    assert.equal(readFileSync(events[0]!.log, 'utf8'), 'verified');
+    assert.throws(() => authority.inspect('beta', 'maintenance'), /Host-only/);
+  },
+);

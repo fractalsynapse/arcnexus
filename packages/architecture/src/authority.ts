@@ -130,6 +130,35 @@ function stageGrants(
   });
 }
 
+function checkPrefixes(runtime: Catalog['environments'][string], exact: string[]) {
+  const commands = [...runtime.commands, ...runtime.scripts].filter((cmd) =>
+    exact.some((check) => check === cmd || check.startsWith(cmd + ' ')),
+  );
+  if (commands.some((cmd) => runtime.scripts.includes(cmd)) && !commands.includes('node'))
+    commands.push('node');
+  return commands;
+}
+
+/** Resolve only the declared verification requirements for a noninteractive checkpoint. */
+function hostMapping(catalog: Catalog, entry: Mapping) {
+  const { environment, shell, data, verification } = entry;
+  if (
+    shell.commands?.length ||
+    shell.include?.length ||
+    shell.optionalChecks?.length ||
+    shell.restartService ||
+    data.resources.length
+  )
+    throw new Error('Host activity cannot grant model tools');
+  if (!Object.hasOwn(catalog.environments, environment))
+    throw new Error('Unknown environment: ' + environment);
+  const commands = checkPrefixes(
+    catalog.environments[environment]!,
+    verification.map(checkTemplate),
+  );
+  return { ...entry, shell: { commands } };
+}
+
 /** Bind every stage before returning the captured catalog. A missing stage grants no checks. */
 function bindPolicies(catalog: Catalog, { environment, ...stages }: Policies, scripts: Scripts) {
   if (!Object.hasOwn(catalog.environments, environment))
@@ -140,11 +169,7 @@ function bindPolicies(catalog: Catalog, { environment, ...stages }: Policies, sc
     try {
       const exact = verification.map(checkTemplate);
       if (exact.some((command) => /[{}]/.test(command))) throw new Error('Unbound project check');
-      const commands = [...runtime.commands, ...runtime.scripts].filter((cmd) =>
-        exact.some((check) => check === cmd || check.startsWith(cmd + ' ')),
-      );
-      if (commands.some((cmd) => runtime.scripts.includes(cmd)) && !commands.includes('node'))
-        commands.push('node');
+      const commands = checkPrefixes(runtime, exact);
       const mapping = { environment, shell: { commands }, data: { resources: [] }, verification };
       index.set(stage, stageGrants(resolveParsed(catalog, mapping, stage), scripts, verification));
     } catch (cause) {
@@ -183,10 +208,8 @@ function resolve(authority: Authority, owner: string, entry: Mapping, readOnly: 
     throw new Error('Unknown profile: ' + entry.profile);
   for (const name of entry.standards)
     if (!Object.hasOwn(standards, name)) throw new Error('Unknown standard: ' + name);
-  const grants = resolveParsed(project.capabilities, entry, owner);
-  const { commands, scripts } = grants.shell;
-  if (entry.executor && (commands.length || scripts.length || grants.resources.length))
-    throw new Error('Host activity cannot grant model tools');
+  const mapping = entry.executor ? hostMapping(project.capabilities, entry) : entry;
+  const grants = resolveParsed(project.capabilities, mapping, owner);
   if (readOnly && (entry.executor || !readOnlyShell(grants.shell)))
     throw new Error('Requested and Reflection activities require read-only access');
   return freeze({ entry, grants });
@@ -246,9 +269,22 @@ function activities(authority: Authority, scripts: Scripts) {
     }
   }
   if (unused.size) throw new Error('Unknown applicability commands: ' + [...unused].join(', '));
-  return (owner: string, name: string, documents = false) => {
+  return lookups(authority, scripts, index);
+}
+
+function lookups(
+  authority: Authority,
+  scripts: Scripts,
+  index: Map<string, ReturnType<typeof selection>>,
+) {
+  return { inspect, inspectVerification };
+  function inspectVerification(owner: string, name: string) {
     const selected = index.get(owner + '/' + name);
     if (!selected) throw new Error('Unknown activity: ' + owner + '/' + name);
+    return selected;
+  }
+  function inspect(owner: string, name: string, documents = false) {
+    const selected = inspectVerification(owner, name);
     if (selected.entry.executor) throw new Error('Host-only activity: ' + owner + '/' + name);
     if (!documents) return selected;
     const commands = selected.grants.shell.commands.filter(documentCommand);
@@ -258,7 +294,7 @@ function activities(authority: Authority, scripts: Scripts) {
       data: { resources: [] },
       verification: [],
     });
-  };
+  }
 }
 
 /** Eagerly reject inconsistent authority before a single model can inspect or activate it. */
@@ -282,5 +318,5 @@ export function resolveAuthority(source: ProjectSource) {
     authority.project.checks,
     scripts,
   );
-  return Object.freeze({ ...authority, inspectChecks, inspect: activities(authority, scripts) });
+  return Object.freeze({ ...authority, inspectChecks, ...activities(authority, scripts) });
 }

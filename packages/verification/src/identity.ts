@@ -104,8 +104,8 @@ export async function verifyActivityCommands(
   runtime: Parameters<typeof runActivityChecks>[2],
   history: readonly CommandObservation[],
 ) {
-  const required = authority.inspect(selection.component, selection.activity).grants.shell
-    .verification;
+  const required = authority.inspectVerification(selection.component, selection.activity).grants
+    .shell.verification;
   const checks = await runActivityChecks(authority, selection, runtime, (request) =>
     applicableCommand(request, history),
   );
