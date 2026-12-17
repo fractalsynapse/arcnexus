@@ -16,6 +16,9 @@ owns:
   - docs/dev.md
   - docs/review.md
   - docs/review.2.md
+  - docs/review.3.md
+  - docs/review.4.md
+  - docs/review.5.md
   - docs/plans
   - .arc/research/project
 activityFlow:
@@ -28,8 +31,15 @@ activities:
     profile: gpt-luna
     conversation: reflection
     instructions: ''
-    operations: [read-execution-history, read-file, list-files]
-    standards: []
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_history
+        - execution_evidence
+    verification: []
+    standards: [investigation]
   research:
     role: researcher
     profile: gpt-astra
@@ -38,10 +48,14 @@ activities:
     instructions: |-
       Compare the charter, approved outcomes, current delivery policy and demonstrated
       behavior. Distinguish future work from current capability.
-    operations:
-      - read-file
-      - list-files
-    standards: [agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   documentation:
     role: technical-writer
     profile: gpt-sol
@@ -49,16 +63,14 @@ activities:
     instructions: |-
       State the intended outcome and how an operator can verify it. Link each obligation to
       its authoritative source.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - checked-edit
-      - archive-research
-      - request-supplier
-      - escalate
-    standards: [agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source, changes, archiving, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   testing:
     role: designer
     profile: gpt-sol
@@ -66,26 +78,23 @@ activities:
     instructions: |-
       Walk the affected decision from a fresh checkout to its linked contract and actual
       command. Check misleading success claims and broken references.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - checked-edit
-      - archive-research
-      - request-supplier
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
-      - owner-tests
-      - escalate
-    standards: [agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+      commands: [arc-expect]
+      optionalChecks:
+        - npm test -- {owner}
+    data:
+      resources:
+        - execution_evidence
     verification:
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+    standards: [investigation, agent-operating-protocol]
   implementation:
     role: systems-engineer
     profile: gpt-sol
@@ -93,27 +102,21 @@ activities:
     instructions: |-
       Reconcile conflicting project direction at its source. Preserve the distinction
       between bootstrap repairs, isolated demonstrations and qualified self-development.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - checked-edit
-      - archive-research
-      - request-supplier
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
-      - owner-tests
-      - escalate
-    standards: [agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+    data:
+      resources:
+        - execution_evidence
     verification:
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
-      - owner-tests
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
+    standards: [investigation, agent-operating-protocol]
   review:
     role: self-reviewer
     profile: gpt-sol
@@ -121,11 +124,11 @@ activities:
     instructions: |-
       Check that readers can identify the objective, evidence, remaining uncertainty and
       next decision without relying on conversation history.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - request-supplier
-      - escalate
-    standards: [agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]

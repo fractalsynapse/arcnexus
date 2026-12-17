@@ -19,11 +19,6 @@ constraints:
 owns:
   - packages/coordination
   - .arc/research/coordination
-operationParameters:
-  owner-tests:
-    test-service: tests
-  test-stack-restart:
-    test-service: tests
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   sequences:
@@ -38,8 +33,15 @@ activities:
     profile: gpt-luna
     conversation: reflection
     instructions: ''
-    operations: [read-execution-history, read-file, list-files]
-    standards: []
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_history
+        - execution_evidence
+    verification: []
+    standards: [investigation]
   research:
     role: researcher
     profile: gpt-astra
@@ -48,10 +50,14 @@ activities:
     instructions: |-
       Trace execution, run, reservation, claim and event sequence across the interruption.
       Identify the last committed position and unresolved effect.
-    operations:
-      - read-file
-      - list-files
-    standards: [agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   documentation:
     role: technical-writer
     profile: gpt-sol
@@ -59,16 +65,14 @@ activities:
     instructions: |-
       Explain which writer can proceed or resume, what a wait retains and how the
       authoritative journal reconstructs answers, checkpoints and child progress.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - checked-edit
-      - archive-research
-      - request-supplier
-      - escalate
-    standards: [agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source, changes, archiving, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   testing:
     role: designer
     profile: gpt-sol
@@ -81,31 +85,27 @@ activities:
       Before writing a PostgreSQL upgrade regression shared with Database, identify the public journal and workflow assertions that ordinary PostgreSQL CI can exercise on the candidate schema and the retained-state assertions that require a verified predecessor build. Follow the shared operating protocol for DB app predecessor setup on the Database fixture. Check the actual inputs and test selection in both the isolated owner run and staging CI before choosing the applicability guard. Gate the predecessor-dependent case on the complete fixture, including the verified predecessor input as well as the database connection. Keep candidate-schema assertions applicable in ordinary PostgreSQL CI and obtain evidence that the predecessor case executes under the full fixture. Assert journal and workflow behavior through Coordination's public entry.
 
       Use the actual typed public records and test retention of historical failures. Do not let a repeated generic summary satisfy an assertion that claims complete finding reuse. Invoke the public owner regression to establish the meaningful red and repair fixture or schema setup errors locally. Never mutate the real retained task database as a test convenience.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - checked-edit
-      - archive-research
-      - request-supplier
-      - owner-format
-      - owner-lint
-      - repository-build
-      - owner-tests
-      - test-stack-up
-      - test-stack-status
-      - test-stack-logs
-      - test-stack-restart
-      - test-stack-down
-      - escalate
+    environment: host
+    shell:
+      include: [source, changes, archiving, testing, stack, escalation]
+      commands: [arc-expect]
+      optionalChecks:
+        - command: npm test -- {owner}
+          service: tests
+      restartService: tests
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run build
     standards:
+      - investigation
       - readable-typescript
       - agent-operating-protocol
-    verification:
-      - owner-format
-      - owner-lint
-      - repository-build
   implementation:
     role: systems-engineer
     profile: gpt-sol
@@ -115,32 +115,25 @@ activities:
       external uncertainty before replay. Distinguish resumed attempts and sibling claims.
       Reuse compatible verified Database work and request only a missing supplier outcome.
       Derive reports from the canonical journal.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - checked-edit
-      - archive-research
-      - request-supplier
-      - owner-format
-      - owner-lint
-      - repository-build
-      - owner-tests
-      - test-stack-up
-      - test-stack-status
-      - test-stack-logs
-      - test-stack-restart
-      - test-stack-down
-      - escalate
+    environment: host
+    shell:
+      include: [source, changes, archiving, testing, stack, escalation]
+      restartService: tests
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run build
+      - command: npm test -- {owner}
+        service: tests
     standards:
+      - investigation
       - readable-typescript
       - agent-operating-protocol
-    verification:
-      - owner-format
-      - owner-lint
-      - repository-build
-      - owner-tests
   review:
     role: self-reviewer
     profile: gpt-sol
@@ -149,13 +142,14 @@ activities:
       Reopen the real store. Trace pending approval, preserved failures, fence loss,
       retained child completion and interrupted parent advancement. Reject simulated
       durability or loss of sibling records.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - request-supplier
-      - escalate
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards:
+      - investigation
       - readable-typescript
       - agent-operating-protocol

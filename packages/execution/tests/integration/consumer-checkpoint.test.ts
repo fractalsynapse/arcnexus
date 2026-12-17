@@ -15,7 +15,6 @@ import { AdoptionFixture } from '../fixtures/architecture-adoption.js';
 
 export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
 
-const id = 'native-checkpoint';
 const activity = 'implementation';
 const producer = { id: 'export', owner: 'service' } as Milestone;
 const consumer = { id: 'consume', owner: 'client' } as Milestone;
@@ -23,7 +22,7 @@ const fixturePath = 'client/checkpoint-fixture.txt';
 const failingPath = 'client/intended-red.txt';
 
 test('the Host checks the confirmed fixture before implementation and retains the failing checkout', async (t) => {
-  const fixture = new AdoptionFixture(t);
+  const fixture = new AdoptionFixture(t, 'checkpoint');
   const { task, workspace } = fixture;
   const execution = new Execution(
     fixture.architecture,
@@ -85,15 +84,15 @@ async function checkBeforeActivation(
   assert.equal(await execution.prepareActivity(task, consumer, activity, signal), undefined);
   assert.equal(await execution.prepareActivity(task, consumer, activity, signal), undefined);
   assert.deepEqual(calls, [
-    { service: 'tests', args: ['service'] },
-    { service: 'tests', args: ['service'] },
-    { service: 'tests', args: ['client'] },
+    { service: 'tests', args: ['test', '--', 'service'] },
+    { service: 'tests', args: ['test', '--', 'service'] },
+    { service: 'tests', args: ['test', '--', 'client'] },
   ]);
 }
 
 async function approveCheck(fixture: AdoptionFixture) {
   const { task, parent } = fixture;
-  grantNativeCheck(task);
+
   const proposal = prepareArchitectureProposal(task.capture, {
     purpose: 'Verify the exact supplier before the consumer changes runtime code',
     implementation: [],
@@ -115,12 +114,12 @@ async function approveCheck(fixture: AdoptionFixture) {
 }
 
 function consumerAssignment() {
-  const check = {
+  const check = (owner: string) => ({
     activity,
-    operation: id,
-    parameters: { service: 'tests' },
+    command: 'npm test -- ' + owner,
+    service: 'tests',
     expected: 'Native pass',
-  };
+  });
   return {
     ...consumer,
     purpose: 'Use the export',
@@ -133,73 +132,35 @@ function consumerAssignment() {
         contract: 'Service interface',
         inputs: ['confirmed service'],
         availableBefore: 'consumer runtime',
-        check,
-        checkpoint: { fixturePaths: [fixturePath], producerCheck: check },
+        check: check(consumer.owner),
+        checkpoint: { fixturePaths: [fixturePath], producerCheck: check(producer.owner) },
       },
     ],
   };
 }
 
-function grantNativeCheck(task: HostTask) {
-  const operation = {
-    id,
-    category: 'build',
-    kind: 'command',
-    tool: 'check',
-    command: '/usr/bin/true',
-    args: [{ context: 'owner' }],
-    cwd: '.',
-    network: false,
-    testStack: { action: 'exec', serviceParameter: 'service' },
-    parameters: { service: { type: 'string', default: 'tests' } },
-  } as const;
-  task.capture = {
-    ...task.capture,
-    operations: { ...task.capture.operations, [id]: { ...operation, args: [...operation.args] } },
-    components: {
-      ...task.capture.components,
-      service: nativeActivity(task.capture.components.service!),
-      client: nativeActivity(task.capture.components.client!),
-    },
-  };
-}
-
-function nativeActivity(component: HostTask['capture']['components'][string]) {
-  return {
-    ...component,
-    activityFlow: { sequence: ['documentation', activity, 'review'], requested: [] },
-    activities: {
-      ...component.activities,
-      [activity]: {
-        ...component.activities.review!,
-        operations: ['checked-edit', id],
-        verification: [id],
-      },
-    },
-  };
-}
-
 async function checkpointBroker(task: HostTask, calls: Array<{ service: string; args: string[] }>) {
-  const socket = join(task.config.storage, 'checkpoint.sock');
-  task.config.testStackSocket = socket;
+  task.config.testStackSocket = join(task.config.storage, 'checkpoint.sock');
   let status = 1;
   const server = createServer(async (request, reply) => {
     try {
-      const input = await readRequest(request);
-      assert.equal(input.action, 'exec');
-      const source = join(task.config.storage, input.source.directory);
-      assert.equal(readFileSync(join(source, fixturePath), 'utf8'), 'Approved native fixture');
-      assert.equal(existsSync(join(source, failingPath)), false);
+      const input = await readRequest(request, task);
       calls.push({ service: input.service, args: input.args });
       reply.end(
-        JSON.stringify({ status, output: 'Native check fixture', source: input.source.digest }),
+        JSON.stringify({
+          status,
+          serviceCwd: '/workspace',
+          images: { tests: 'fixture-tests' },
+          output: 'Native check fixture',
+          source: input.source.digest,
+        }),
       );
     } catch (error) {
       reply.statusCode = 500;
       reply.end(String(error));
     }
   });
-  server.listen(socket);
+  server.listen(task.config.testStackSocket);
   await once(server, 'listening');
   return {
     server,
@@ -209,8 +170,14 @@ async function checkpointBroker(task: HostTask, calls: Array<{ service: string; 
   };
 }
 
-async function readRequest(request: IncomingMessage) {
+async function readRequest(request: IncomingMessage, task: HostTask) {
   const chunks: Buffer[] = [];
   for await (const chunk of request) chunks.push(chunk);
-  return stackRequest.parse(JSON.parse(Buffer.concat(chunks).toString()));
+  const input = stackRequest.parse(JSON.parse(Buffer.concat(chunks).toString()));
+  assert.equal(input.action, 'exec');
+  const source = join(task.config.storage, input.source.directory);
+  assert.equal(readFileSync(join(source, fixturePath), 'utf8'), 'Approved native fixture');
+  assert.equal(existsSync(join(source, failingPath)), false);
+  assert.equal(input.executable, 'npm');
+  return input;
 }

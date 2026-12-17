@@ -118,10 +118,10 @@ export class ProtectedChecks {
     if (failed.length) throw this.failure(landing, failed);
     if (unavailable.length)
       throw new Error(
-        `Staging checks unavailable: ${unavailable.map(({ id, log }) => `${id} (${log})`).join(', ')}`,
+        `Staging checks unavailable: ${unavailable.map(({ command, log }) => `${command} (${log})`).join(', ')}`,
       );
     await this.checkExternal(landing);
-    return results.map(({ id, log }) => ({ id, log }));
+    return results.map(({ command, log }) => ({ id: command, log }));
   }
 
   /** Report a failed external check only when it matches the pinned required context. */
@@ -300,6 +300,7 @@ function classifyHostChecks(
     if (typeof check.status === 'number' && checkMatches(check, 'fail'))
       failed.push({
         ...check,
+        id: check.command,
         status: check.status,
         signature: checkFailureSignature(check.log, task),
       });

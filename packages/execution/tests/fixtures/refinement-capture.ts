@@ -1,3 +1,4 @@
+import { mapping } from '../../../architecture/tests/fixtures/activity.js';
 import type { Activity, Capture } from '../../../architecture/src/index.js';
 
 type Component = Capture['components'][string];
@@ -9,22 +10,22 @@ const actors = {
 } satisfies Pick<Capture['project'], 'director' | 'verifier' | 'planner'>;
 
 /** Supply controlled authority to refinement tests exercising real admission with stubbed providers. */
-export function refinementCaptureBindings(historical = false) {
+export function refinementCaptureBindings() {
   const components: Record<string, Component> = {};
   for (const { component, activity } of Object.values(actors)) {
-    components[component] = definition(component, activity, [], historical);
+    components[component] = definition(component, activity, []);
   }
-  components.work = definition('work', 'documentation', ['documentation'], historical);
+  components.work = definition('work', 'documentation', ['documentation']);
   return { actors, components };
 }
 
-/** Keep the same activity definitions when exercising recorded pre-sequence authority. */
-function definition(id: string, name: string, sequence: string[], historical: boolean): Component {
+/** Declare the actor sequence independently of the model profile. */
+function definition(id: string, name: string, sequence: string[]): Component {
   const activity: Activity = {
     role: 'fixture',
     profile: 'planner-fixture',
     instructions: '',
-    operations: [],
+    ...mapping,
     standards: [],
   };
   const component = {
@@ -33,5 +34,5 @@ function definition(id: string, name: string, sequence: string[], historical: bo
     owns: [],
     activities: { [name]: activity },
   };
-  return historical ? component : { ...component, activityFlow: { sequence, requested: [] } };
+  return { ...component, activityFlow: { sequence, requested: [] } };
 }

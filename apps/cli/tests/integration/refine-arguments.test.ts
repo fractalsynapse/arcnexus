@@ -74,3 +74,13 @@ test('GW-29: malformed refinement arguments fail before admission', (t) => {
     assert.match(result.stderr, /Usage: arcnexus refine|Use --json once/, args.join(' '));
   }
 });
+
+test('GW-28: explicit Architect selection accepts optional feedback and rejects missing names', (t) => {
+  const scenario = new RefineArguments();
+  t.after(() => scenario.close());
+  const command = ['architecture', 'update', '--activity'];
+  for (const args of [['survey'], ['focus', 'Review costs', '--json']])
+    assert.doesNotMatch(scenario.run([...command, ...args]).stderr, /Usage: arcnexus architecture/);
+  for (const args of [[], [' '], ['survey', 'one', 'two']])
+    assert.match(scenario.run([...command, ...args]).stderr, /Usage: arcnexus architecture/);
+});

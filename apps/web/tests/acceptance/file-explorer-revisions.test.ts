@@ -11,7 +11,7 @@ const delivered = 'd'.repeat(40);
 
 const families = {
   plan: ['Goals', 'Objectives'],
-  architect: ['Components', 'Operations', 'Roles', 'Standards', 'Execution profiles'],
+  architect: ['Components', 'Roles', 'Standards', 'Execution profiles'],
 } as const;
 const resources = new Set(
   Object.values(families)

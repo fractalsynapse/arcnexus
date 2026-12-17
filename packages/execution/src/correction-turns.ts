@@ -1,9 +1,19 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
-import type { AgentInspection, TaskContext } from '../../architecture/src/index.js';
+import type {
+  ActivityInspection,
+  ActivityAuthority,
+  AgentInspection,
+  TaskContext,
+} from '../../architecture/src/index.js';
 import type { HostTask } from './index.js';
 import type { CodexConversation } from './codex-harness.js';
 
+type View = AgentInspection | ActivityInspection;
+type TurnTask = {
+  capture: HostTask['capture'] | ActivityAuthority;
+  config: Pick<HostTask['config'], 'harness'>;
+};
 const current = new AsyncLocalStorage<CorrectionTurns>();
 
 const named = new AsyncLocalStorage<Map<string, CorrectionTurns>>();
@@ -47,18 +57,18 @@ async function scopedTurns<T>(run: () => Promise<T>, assignment?: Assignment): P
 }
 
 /** Select the real wire request after resolving the complete current activity and tool grants. */
-export async function correctionTurn(task: HostTask, view: AgentInspection, input: TaskContext) {
+export async function correctionTurn<T extends View>(task: TurnTask, view: T, input: TaskContext) {
   const selected = selectGroup(task, view, input) ?? current.getStore();
   const turn = await selected?.prepare(task, view, input);
   if (turn) return { ...turn, discard: () => selected?.close() };
   return { view, path: undefined, relay: false, conversation: undefined, discard: undefined };
 }
 
-function selectGroup(task: HostTask, view: AgentInspection, input: TaskContext) {
+function selectGroup(task: TurnTask, view: View, input: TaskContext) {
   const groups = named.getStore();
   if (!groups || !view.conversation || input.capturedDocumentation) return;
   const component = task.capture.components[view.component];
-  const milestone = (input.milestone as { id?: string } | undefined)?.id;
+  const milestone = (input.milestone as { id?: string } | undefined)?.id ?? input.milestone;
   const reflection = component?.activityFlow?.reflection === view.activity;
   if (input.readOnly && !reflection) return;
   const source = reflection
@@ -77,14 +87,14 @@ function selectGroup(task: HostTask, view: AgentInspection, input: TaskContext) 
 }
 
 type Binding = {
-  task: HostTask;
+  task: TurnTask;
   key: string;
   scope: string;
   activity: string;
   continuation: AgentInspection['continuation'];
   conversation: CodexConversation;
   path: string;
-  capture: HostTask['capture'];
+  capture: TurnTask['capture'];
   harness: HostTask['config']['harness'];
 };
 
@@ -99,7 +109,7 @@ class CorrectionTurns {
   ) {}
 
   /** A selection outside the current accountable milestone has no contribution relay. */
-  private matches(view: AgentInspection, input: TaskContext) {
+  private matches(view: View, input: TaskContext) {
     return (
       !!this.assignment &&
       view.actor === 'steward' &&
@@ -118,7 +128,7 @@ class CorrectionTurns {
   }
 
   /** Reopen the receipt-local MCP socket with a fresh activity handler on each turn. */
-  async prepare(task: HostTask, view: AgentInspection, input: TaskContext) {
+  async prepare<T extends View>(task: TurnTask, view: T, input: TaskContext) {
     const { harness } = task.config;
     const relay = this.grouped || this.matches(view, input);
     const prior = this.binding;
@@ -147,7 +157,7 @@ class CorrectionTurns {
   }
 
   /** Incompatible turns start with the full inspection and a new socket. */
-  private async open(task: HostTask, view: AgentInspection, key: string, scope: string) {
+  private async open<T extends View>(task: TurnTask, view: T, key: string, scope: string) {
     await this.close();
     const { harness } = task.config;
     const relay = !!scope;
@@ -170,17 +180,12 @@ class CorrectionTurns {
 }
 
 /** Only a compatible live thread has a baseline for differential inputs. */
-function continuationRequest(prior: Binding, view: AgentInspection) {
+function continuationRequest(prior: Binding, view: View) {
   if (!prior.continuation || !view.continuation) return view.request;
   return { ...view.request, input: view.continuation.after(prior.continuation) };
 }
 
-function contributionKey(
-  task: HostTask,
-  view: AgentInspection,
-  input: TaskContext,
-  grouped: boolean,
-) {
+function contributionKey(task: TurnTask, view: View, input: TaskContext, grouped: boolean) {
   const profile = task.capture.components[view.component]?.activities[view.activity]?.profile;
   return JSON.stringify([
     task.capture.source.revision,
@@ -193,12 +198,12 @@ function contributionKey(
 
 /** Match the captured actor and all resolved options, including tool and model selections. */
 export function activityBinding(
-  { actor, component, activity, request, conversation }: AgentInspection,
+  { actor, component, activity, request, conversation }: View,
   relay = false,
 ) {
   if (relay && conversation) {
     const { workingDirectory, webSearchMode } = request.options;
-    return [component, conversation, workingDirectory, webSearchMode];
+    return [actor, component, conversation, workingDirectory, webSearchMode];
   }
   if (relay) {
     const { tools: _tools, outputSchema: _schema, ...fixed } = request.options;

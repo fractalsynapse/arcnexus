@@ -1,3 +1,4 @@
+import { mapping } from '../../../architecture/tests/fixtures/activity.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Agent, type ActivationInput } from '../../../agent/src/index.js';
@@ -116,7 +117,7 @@ function bindTerminalRole(task: ArchitectureFixture['child']) {
             role: 'coach',
             profile: 'profile',
             instructions: '',
-            operations: [],
+            ...mapping,
             standards: [],
           },
         },

@@ -1,3 +1,4 @@
+import { checkedEdit } from '../fixtures/steward.js';
 import assert from 'node:assert/strict';
 import { readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -38,7 +39,7 @@ test(
 test('format transforms preserve owner, protected path, preimage and alias refusals', async (t) => {
   const fixture = new CheckedFormatterFixture(t);
   await assert.rejects(fixture.format('foreign.ts'), /captured owners/);
-  await assert.rejects(fixture.format('registry.yaml'), /Locked contract or registry/);
+  await assert.rejects(fixture.format('contracts.yaml'), /Locked contract or registry/);
   await assert.rejects(
     fixture.format('fixture.txt', fixture.digest('stale')),
     /Stale checked edit/,
@@ -63,14 +64,11 @@ test(
     const fixture = new CheckedFormatterFixture(t);
     await fixture.prepare();
     await assert.rejects(
-      fixture.tools.invoke(
-        { name: 'checked-edit', handler: 'edit' },
-        {
-          path: 'fixture.txt',
-          expected: fixture.digest(),
-          transform: { format: true, replace: { before: fixture.original, after: 'const = ;' } },
-        },
-      ),
+      checkedEdit(fixture.tools, {
+        path: 'fixture.txt',
+        expected: fixture.digest(),
+        transform: { format: true, replace: { before: fixture.original, after: 'const = ;' } },
+      }),
       /Formatter exited .*evidence:/,
     );
     assert.equal(fixture.sourceText(), fixture.original);

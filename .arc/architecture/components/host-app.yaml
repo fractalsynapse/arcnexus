@@ -11,11 +11,6 @@ constraints:
   - failure: External request data can choose the application's native capability bindings.
 owns:
   - apps/host
-operationParameters:
-  owner-tests:
-    test-service: tests
-  test-stack-restart:
-    test-service: tests
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   requested: [research]
@@ -26,8 +21,15 @@ activities:
     profile: gpt-luna
     conversation: reflection
     instructions: ''
-    operations: [read-execution-history, read-file, list-files]
-    standards: []
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_history
+        - execution_evidence
+    verification: []
+    standards: [investigation]
   research:
     role: researcher
     profile: gpt-astra
@@ -36,8 +38,14 @@ activities:
     instructions: |-
       Compare admitted runtime identity with the provider, publisher schema and services
       actually resolved at startup.
-    operations: [read-file, list-files]
-    standards: [agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   documentation:
     role: technical-writer
     profile: gpt-sol
@@ -45,8 +53,14 @@ activities:
     instructions: |-
       Show how supported entry points select the same composition, where validation occurs
       and what recovery retains.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, escalate]
-    standards: [agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source, changes, editing, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   testing:
     role: designer
     profile: gpt-sol
@@ -54,9 +68,25 @@ activities:
     instructions: |-
       Exercise real service wiring and mismatch refusal before dispatch. Check restart with
       a retained task and a stale or lost assignment.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, test-stack-up, test-stack-status, test-stack-logs, test-stack-restart, test-stack-down, escalate]
-    standards: [readable-typescript, agent-operating-protocol]
-    verification: [owner-format, owner-lint, repository-types, repository-build]
+    environment: host
+    shell:
+      include: [source, changes, editing, quality, stack, escalation]
+      commands: [arc-expect]
+      optionalChecks:
+        - command: npm test -- {owner}
+          service: tests
+      restartService: tests
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+    standards: [investigation, readable-typescript, agent-operating-protocol]
   implementation:
     role: systems-engineer
     profile: gpt-sol
@@ -64,9 +94,23 @@ activities:
     instructions: |-
       Build the composition once from trusted configuration. Preserve assignment fences,
       request identity and cancellation when handing work to the runtime.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, test-stack-up, test-stack-status, test-stack-logs, test-stack-restart, test-stack-down, escalate]
-    standards: [readable-typescript, agent-operating-protocol]
-    verification: [owner-format, owner-lint, repository-types, repository-build, owner-tests]
+    environment: host
+    shell:
+      include: [source, changes, editing, quality, stack, escalation]
+      restartService: tests
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - command: npm test -- {owner}
+        service: tests
+    standards: [investigation, readable-typescript, agent-operating-protocol]
   review:
     role: self-reviewer
     profile: gpt-sol
@@ -74,5 +118,11 @@ activities:
     instructions: |-
       Trace a request through the production composition. Check that an untrusted field
       cannot replace a binding and an old worker cannot acknowledge current work.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, escalate]
-    standards: [readable-typescript, agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, readable-typescript, agent-operating-protocol]

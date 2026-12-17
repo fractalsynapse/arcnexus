@@ -33,7 +33,7 @@ structured JSON result on stdout. Long-running task, planning, architecture upda
 and refinement commands stream ordered JSONL observations on stdout followed by a
 typed terminal result record.
 Human mode renders those same observations live, including acting component,
-activity, operations and outcomes. Complete messages and evidence remain available
+activity, commands, queries and outcomes. Complete messages and evidence remain available
 as emitted or by their authorized file references. Commands use the same positional
 arguments, exit codes and stderr diagnostics in both modes. No plaintext progress
 is mixed into JSONL stdout; invalid input before admission retains empty stdout.
@@ -48,7 +48,7 @@ Actor selectors still require an explicit activity.
 
 Inspection prints the complete context and request ArcNexus would pass to the
 Codex harness, including resolved instructions, scope, evidence descriptors,
-operations and applicable standards in production assembly order. Use the same
+capabilities, verification commands and applicable standards in production assembly order. Use the same
 request builder as activation. The output includes the prompt and invocation
 options. Codex discovers project directives and skills in its activation
 environment. Show `<goal>` when no task goal is supplied and
@@ -92,9 +92,11 @@ forwards its authenticated project scope to the same Data and Commands services.
 It preserves argument meaning, admission, durable human approvals, cancellation,
 and outcomes. Terminal output and exit codes remain the responsibility of CLI.
 
-`arcnexus architecture update [<feedback>]` assesses the approved guides, captured
+`arcnexus architecture update [--activity <selection>] [<feedback>]` assesses the approved guides, captured
 architecture, implementation and relevant prior observations. Feedback focuses the
-assessment. A no-change assessment can complete without a merge. Proposed changes
+assessment by default. Explicit selection resolves only a named Architect mapping
+from the captured catalog. Preserve the selected activity through corrections and
+resume. A no-change assessment can complete without a merge. Proposed changes
 show a purpose, consequences and exact diff for human approval. Required
 implementation is delivered within the Architect phase before Run begins.
 
@@ -189,7 +191,7 @@ cannot establish delivery of this candidate's CLI.
 | GW-6 | An unanswered human-only question results in exit 1 with a question and evidence reference. |
 | GW-7 | `SIGINT` during execution exits 130 with retained evidence and no orphaned process. |
 | GW-11 | A reserved command (`workday start`, `release verify`) is exit 2 reporting it is not available in this build. |
-| GW-15 | `inspect <component> implementation` renders the selected activity context, role, standards, authorized scope and operations in production assembly order. It displays model settings as invocation options and names task-only inputs that are unavailable. Codex discovers project directives and skills at activation. |
+| GW-15 | `inspect <component> implementation` renders the selected activity context, role, standards, authorized scope, parsers, commands, relations, environment and verification in production assembly order. It displays model settings as invocation options and names task-only inputs that are unavailable. Codex discovers project directives and skills at activation. |
 | GW-16 | `inspect` output equals a live activation's context for the same revision, component, activity and milestone, differing only in the declared placeholders. |
 | GW-17 | `inspect` writes no state, starts no host, calls no model and creates no workspace; repeated runs on an unchanged revision are byte-identical. |
 | GW-18 | A runtime-only value appears as a named placeholder and is never filled with invented content. The rendered header and the JSON result both list the placeholders used. |
@@ -201,11 +203,11 @@ cannot establish delivery of this candidate's CLI.
 | GW-25 | Inspection prints the full ordered context and request from the activation builder. With matching inputs the payload matches the Codex adapter's input. Before admission it prints `<goal>` and names unavailable task-only values. |
 | GW-26 | Both permitted placements of `--json` return the same structured inspection result. Its `request.input` equals the default rendered prompt. Duplicate or misplaced flags exit 2 with stderr diagnostics and empty stdout. |
 | GW-27 | Bare `task plan` maps the captured project. Explicit `task plan "<objective>"` retains its verbatim submission and can resume a clarification. Recommendation mode reads the captured sources and resumes the exact objective review. Authorized wording feeds goal alignment and resulting changes enter reviewed delivery. |
-| GW-28 | Both architecture update forms assess through the same SDK and return a no-change result or an exact proposed diff. Approval and required prerequisite delivery complete before the following Run phase. |
+| GW-28 | Default, feedback and explicitly selected architecture updates assess through the same SDK. Unknown selectors fail before agent invocation. Valid updates return a no-change result or an exact proposed diff. Approval and required prerequisite delivery complete before the following Run phase. |
 | GW-29 | refine defaults to one round and accepts a positive integer --rounds value. Invalid, duplicate or unsupported arguments exit 2 before admission. Every completed round runs Plan, Architect and all captured goals in priority order. |
 | GW-30 | Interrupting a refinement phase or awaiting approval retains its identity and cursor. The same invocation resumes without replaying completed phases, losing answers, repeating edits or creating a duplicate PR. Changed round totals are refused while it is unfinished. |
 | GW-31 | Human and JSONL task modes display observations before completion from the same structured observer. JSONL stdout contains only typed event/result records in order; inspect --json remains one result and exit semantics remain unchanged. |
-| GW-32 | A running task exposes actor/activity, operations, elapsed time and available profile-level usage/cost with evidence links. Cancellation and restart preserve the recorded timeline and unknown measurements are not reported as zero. |
+| GW-32 | A running task exposes actor/activity, commands and queries, elapsed time and available profile-level usage/cost with evidence links. Cancellation and restart preserve the recorded timeline and unknown measurements are not reported as zero. |
 | GW-33 | An authorized CLI or MCP command and the matching API operation use the same scoped application service. A gateway disconnect preserves the active command, and reconnect resumes its retained ordered observations. |
 | GW-34 | The actual built CLI delegates `architecture check-ownership` through Commands composed with the public Architecture service. A real temporary Git project with unique ownership coverage prints its complete audit and exits 0. Both permitted --json placements produce the same single structured result. Evidence identifies the assembled candidate revision and actual built entry point. |
 | GW-35 | An audit containing uncovered tracked and nonignored untracked paths exits 1 and reports every path. Working-tree catalog collisions are audited even when the committed catalog differs; each collision reports all owner identities. Human and JSON output preserve the complete inventory, source identity and findings supplied by Commands, including coexisting uncovered paths and collisions. |

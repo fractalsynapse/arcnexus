@@ -269,7 +269,7 @@ export class TestStackRuntime {
       signal,
     );
     return result.output.split(/\r?\n/).includes(marker + ' ' + result.status)
-      ? result
+      ? { ...result, serviceCwd: cwd }
       : { ...result, status: null, diagnostic: 'Compose did not confirm a declared command exit' };
   }
 

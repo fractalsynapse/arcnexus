@@ -1,5 +1,3 @@
-import { historySelections } from './history-selection.js';
-import { repositorySelection } from './repository-selection.js';
 import { z } from 'zod';
 import { humanQuestionInput } from './browser.js';
 
@@ -18,30 +16,28 @@ function tool(
   };
 }
 
-const definitions = {
-  read: tool(
-    'Read a complete project file or retained evidence. Returns literal source below its path/hash header and exact path, sha256 and text structured fields. Use source text as written, without adding JSON escaping.',
-    {
-      path: string,
-      offset: { type: 'integer', minimum: 0 },
-    },
-    ['path'],
+export const workflowNames = Object.freeze({
+  expect: 'arc-expect',
+  edit: 'arc-edit',
+  question: 'arc-question',
+  supplier: 'arc-supplier',
+  escalate: 'arc-escalate',
+  research: 'arc-research request',
+  archive: 'arc-research archive',
+} satisfies Record<keyof typeof workflowInputs, string>);
+
+export const workflowInputs = {
+  expect: tool(
+    'Record intent before running an exact optional Testing command. Supply the accepted criterion ID in intent, the exact first line of the predicted Node assertion error in assertion, and its failing exit status. The Host verifies the complete TAP report. Required checks must still pass.',
+    { command: string, intent: string, assertion: string, status: { type: 'integer' } },
+    ['command', 'intent', 'assertion', 'status'],
   ),
-  list: tool('List one project directory. Use . for the project root.', { path: string }, ['path']),
-  history: tool(
-    'List observation fields or read exact events using a sequence range or detail full.',
-    {
-      detail: { type: 'string', enum: ['full'] },
-      after: { type: 'string', pattern: '^[1-9][0-9]*$' },
-      through: { type: 'string', pattern: '^[1-9][0-9]*$' },
-    },
-  ),
-  projectHistory: historyTool(),
   edit: tool(
-    'Apply and retain a checked edit to exactly one owned file. To replace a whole file supply path, expected current hash and actual replacement content; omit transform. Use null expected for creation and null content for deletion. A literal transform.replace needs one nonempty unique before anchor and its after text; empty anchors are refused. Source content must not acquire extra JSON escaping.',
+    'Apply and retain a checked edit to exactly one owned file. To replace a whole file supply path, expected current hash and actual replacement content; omit transform. Use null expected for creation and null content for deletion. A literal transform.replace needs one nonempty unique before anchor and its after text; empty anchors are refused. Source content must not acquire extra JSON escaping. To inspect a checkpointed deletion supply only path, expected null and historical true. Restore the returned text in a separate checked creation.',
     {
       path: string,
       expected: nullable,
+      historical: { const: true },
       content: nullable,
       transform: {
         type: 'object',
@@ -94,80 +90,4 @@ const definitions = {
     },
     ['owner', 'milestone', 'reason'],
   ),
-  check: tool(
-    'Request this captured check against the current steward work and declare whether it should pass or fail. The host retains the exact exit status and log.',
-    { expected: { type: 'string', enum: ['pass', 'fail'] } },
-    ['expected'],
-  ),
 };
-
-export type OperationHandler = keyof typeof definitions;
-
-/** A declaration can be reviewed while its handler is still a delivery prerequisite. */
-export class OperationHandlerUnavailable extends Error {}
-
-/** Bind a captured operation ID to a known local handler and its exact input shape. */
-export function operationTool(name: string, handler: string) {
-  if (!Object.hasOwn(definitions, handler))
-    throw new OperationHandlerUnavailable(`Unknown MCP handler ${handler} for ${name}`);
-  return {
-    name,
-    handler: handler as OperationHandler,
-    ...definitions[handler as OperationHandler],
-  };
-}
-
-/** Approve captured reads and networkless commands whose writes stay inside the check overlay. */
-export function isReadOnlyOperation(operation: {
-  tool?: string;
-  command?: string;
-  network?: boolean;
-  testStack?: { action: string; serviceParameter?: string };
-  parameterValues?: Record<string, unknown>;
-}) {
-  const stack = operation.testStack;
-  if (
-    stack &&
-    (stack.action !== 'exec' || operation.parameterValues?.[stack.serviceParameter ?? ''] !== '')
-  )
-    return false;
-  if (operation.tool === 'check') return Boolean(operation.command && operation.network === false);
-  return (
-    !operation.command &&
-    ['read', 'list', 'history', 'projectHistory'].includes(operation.tool ?? '')
-  );
-}
-
-/** Permit independent reads, handoffs and confined checks without editing or publication. */
-export function isAssessmentOperation(operation: Parameters<typeof isReadOnlyOperation>[0]) {
-  return (
-    isReadOnlyOperation(operation) ||
-    (!operation.command && ['question', 'research'].includes(operation.tool ?? ''))
-  );
-}
-
-/** Generate each action and its permitted arguments from the Data SDK request definitions. */
-function historyTool(): ReturnType<typeof tool> {
-  const actions = {
-    catalog: z.strictObject({}),
-    ...historySelections,
-    repository: repositorySelection,
-  };
-  const name = 'comparable-assessment';
-  const variants = Object.entries(actions).map(([action, schema]) => {
-    const shape = action === name ? historySelections[name].partial() : schema;
-    const input = z.toJSONSchema(shape, { target: 'draft-7' });
-    delete input.$schema;
-    return {
-      properties: { action: { const: action }, input },
-      required: shape.safeParse({}).success ? ['action'] : ['action', 'input'],
-    };
-  });
-  const binding = tool(
-    'Read project history or search the captured repository. Comparison defaults to the current actor and revision.',
-    { action: { type: 'string', enum: Object.keys(actions) }, input: { type: 'object' } },
-    ['action'],
-  );
-  const inputSchema = { ...binding.inputSchema, oneOf: variants };
-  return { ...binding, inputSchema };
-}

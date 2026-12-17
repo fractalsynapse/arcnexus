@@ -79,9 +79,16 @@ export function validateVerdict(plan: Plan, candidate: Candidate, verdict: Verdi
     throw new Error('Reviewer rejection must name known criteria, owners and evidence');
 }
 
+export { confirmedRegression } from './assertion-review.js';
 export { verify, verificationChecks } from './native.js';
 
-export { verificationIdentity } from './identity.js';
+export {
+  verifyActivityCommands,
+  verifyStage,
+  verificationIdentity,
+  applicableCommand,
+  latestCommand,
+} from './identity.js';
 
 /** Reject stale review identities without depending on JSON object member order. */
 function validateCandidate(candidate: Candidate, verdict: Exclude<Verdict, { kind: 'blocked' }>) {

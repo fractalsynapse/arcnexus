@@ -20,8 +20,15 @@ activities:
     profile: gpt-luna
     conversation: reflection
     instructions: ''
-    operations: [read-execution-history, read-file, list-files]
-    standards: []
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_history
+        - execution_evidence
+    verification: []
+    standards: [investigation]
   research:
     role: researcher
     profile: gpt-astra
@@ -30,8 +37,14 @@ activities:
     instructions: |-
       Compare the registered owner definition with the caller-visible schema and invocation
       result.
-    operations: [read-file, list-files]
-    standards: [agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   documentation:
     role: technical-writer
     profile: gpt-sol
@@ -39,8 +52,14 @@ activities:
     instructions: |-
       Show how the caller discovers a resource, supplies typed parameters and handles
       absence, invalid input and refusal.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, escalate]
-    standards: [agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source, changes, editing, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   testing:
     role: designer
     profile: gpt-sol
@@ -48,9 +67,23 @@ activities:
     instructions: |-
       Exercise registration, invocation and disposal with distinct project scopes. Compare
       advertised schemas to actual validation and test invalid owner output.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, escalate]
-    standards: [readable-typescript, agent-operating-protocol]
-    verification: [owner-format, owner-lint, repository-types, repository-build]
+    environment: host
+    shell:
+      include: [source, changes, editing, quality, escalation]
+      commands: [arc-expect]
+      optionalChecks:
+        - npm test -- {owner}
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+    standards: [investigation, readable-typescript, agent-operating-protocol]
   implementation:
     role: systems-engineer
     profile: gpt-sol
@@ -58,9 +91,21 @@ activities:
     instructions: |-
       Resolve the scoped registration before invoking its handler. Keep transport and owner
       persistence outside the shared registry.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, escalate]
-    standards: [readable-typescript, agent-operating-protocol]
-    verification: [owner-format, owner-lint, repository-types, repository-build, owner-tests]
+    environment: host
+    shell:
+      include: [source, changes, editing, quality, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
+    standards: [investigation, readable-typescript, agent-operating-protocol]
   review:
     role: self-reviewer
     profile: gpt-sol
@@ -68,5 +113,11 @@ activities:
     instructions: |-
       Check for scope bypass, leaked registrations, schema drift and a competing copy of
       owner state.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, escalate]
-    standards: [readable-typescript, agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, readable-typescript, agent-operating-protocol]

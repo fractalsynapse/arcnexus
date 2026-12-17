@@ -52,7 +52,7 @@ function assertRecordPresentation(proof: ReturnType<typeof publishedRecords>) {
   assert.match(proof.review!, /## Verification/);
   const [narrative, verification] = proof.review!.split('## Verification', 2);
   assert.doesNotMatch(narrative!, /tests passed|1045 passes|checks remain delivery gates/i);
-  assert.match(verification!, /Passed · fixture-check/);
+  assert.match(verification!, /Passed · node recovery-check.mjs original/);
   assert.match(proof.review!, /Independent review accepted/);
   assert.match(proof.review!, /checked\.txt/);
   assert.match(proof.review!, /ArcNexus run #\d+ · recovery-report\.md/);

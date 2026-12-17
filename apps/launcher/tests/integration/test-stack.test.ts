@@ -1,8 +1,16 @@
+import { nativeActivity } from '../../../../packages/architecture/tests/fixtures/activity.js';
+import { Context } from 'cordis';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { dataPlugin } from '../../../../packages/data/src/index.js';
+import { shellPlugin } from '../../../../packages/shell/src/index.js';
+
+import { applicableCommand } from '../../../../packages/verification/src/index.js';
+import * as execution from '../../../../packages/execution/src/index.js';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { fixtureImages, ComposeScenario } from '../fixtures/test-stack.js';
 
 export const suite = {
@@ -20,36 +28,35 @@ test(
     const first = new ComposeScenario(t);
     const sibling = new ComposeScenario(t);
     for (const scenario of [first, sibling]) {
-      execFileSync('/usr/bin/git', ['init', '-q', scenario.worktree]);
       await scenario.broker.listen(scenario.control);
     }
-    const initial = await first.check('probe');
+    const initial = await first.check('node probe.cjs');
     assert.equal(initial.status, 0, initial.output);
     assert.match(initial.output, /"db":1,"cache":"PONG","candidate":"first candidate"/);
-    const seed = await first.check('redis-set');
+    const seed = await first.check('redis-cli SET receipt private');
     assert.equal(seed.status, 0, seed.output);
     for (const id of ['status', 'logs']) {
-      const result = await first.check(id);
+      const result = await first.check('arc-stack ' + id);
       assert.equal(result.status, 0, result.output);
       assert.match(result.output, /app|cache|db/);
     }
     await refreshedCandidate(first, initial);
-    const other = await sibling.check('probe');
+    const other = await sibling.check('node probe.cjs');
     assert.equal(other.status, 0, other.output);
     assert.match(other.output, /first candidate/);
     await isolatedState(first, sibling);
     await refusedManifest(first);
-    const stopped = await first.check('down');
+    const stopped = await first.check('arc-stack down');
     assert.equal(stopped.status, 0, stopped.output);
     await first.assertStopped();
-    assert.equal((await sibling.check('probe')).status, 0);
+    assert.equal((await sibling.check('node probe.cjs')).status, 0);
   },
 );
 
 /** Refresh keeps this task's Redis data and siblings use independent stores. */
 async function isolatedState(first: ComposeScenario, sibling: ComposeScenario) {
-  const current = await first.check('redis-get');
-  const isolated = await sibling.check('redis-get');
+  const current = await first.check('redis-cli GET receipt');
+  const isolated = await sibling.check('redis-cli GET receipt');
   assert.equal(current.status, 0, current.output);
   assert.equal(isolated.status, 0, isolated.output);
   assert.match(current.output, /^private$/m);
@@ -62,11 +69,11 @@ async function refreshedCandidate(
   initial: Awaited<ReturnType<ComposeScenario['check']>>,
 ) {
   first.edit('next candidate');
-  const changed = await first.check('probe');
+  const changed = await first.check('node probe.cjs');
   assert.equal(changed.status, 0, changed.output);
   assert.match(changed.output, /next candidate/);
   assert.notEqual(changed.source, initial.source);
-  const red = await first.check('red');
+  const red = await first.check('node red.cjs');
   assert.equal(red.status, 23, red.output);
 }
 
@@ -76,7 +83,126 @@ async function refusedManifest(first: ComposeScenario) {
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
   manifest.services.app.privileged = true;
   writeFileSync(manifestPath, JSON.stringify(manifest));
-  const refused = await first.check('up');
+  const refused = await first.check('arc-stack up');
   assert.equal(refused.status, null);
   assert.match(refused.diagnostic ?? '', /privileged/);
+}
+
+test(
+  'SH-2 scoped Bash manages only its receipt stack and the captured restart service',
+  { skip: !Object.values(fixtureImages).every(Boolean) },
+  async (t) => {
+    const task = new ComposeScenario(t);
+    await task.broker.listen(task.control);
+    const { run, events } = await stackShell(task, t);
+    const up = await run('arc-stack up');
+    assert.equal(up.status, 0, up.stderr);
+    const status = await run('arc-stack status');
+    assert.match(status.stdout, /cache/);
+    assert.notEqual((await run('arc-stack restart db')).status, 0);
+    await verifyService(run, events);
+    const restart = await run('arc-stack restart');
+    assert.equal(restart.status, 0, restart.stderr);
+    const down = await run('arc-stack down');
+    assert.equal(down.status, 0, down.stderr);
+    await task.assertStopped();
+  },
+);
+
+function stackGrants(t: TestContext) {
+  const commands = [
+    'arc-stack up',
+    'arc-stack status',
+    'arc-stack restart',
+    'arc-stack down',
+    'arc-stack logs',
+    'redis-cli PING',
+  ];
+
+  return nativeActivity(t, {
+    commands,
+    services: ['cache'],
+    optionalChecks: [{ command: 'redis-cli PING', service: 'cache' }],
+    restartService: 'cache',
+  });
+}
+
+const inputs = {
+  source: 'candidate',
+  authority: 'approved',
+  dependencies: 'none',
+  runtime: 'image',
+  parser: 'bash',
+  scripts: 'none',
+  services: 'receipt',
+};
+
+async function stackShell(scenario: ComposeScenario, t: TestContext) {
+  const { task, storage } = scenario;
+  const workspace = join(storage, 'public');
+  mkdirSync(workspace);
+  const selection = stackGrants(t);
+  const { grants } = selection.authority.inspect(selection.component, selection.activity);
+  const events: execution.CommandObservation[] = [];
+  const checks = {
+    inputs: () => inputs,
+    log: () => task.artifact('check.log'),
+    retain: (event: execution.CommandObservation) => events.push(event),
+  };
+  assert.throws(
+    () => execution.commandChecks(grants, { ...checks, workspace, signal: t.signal }),
+    /Compose/,
+  );
+  const context = new Context();
+  await context.use(shellPlugin);
+  await context.use(dataPlugin(() => true));
+  const scope = { principal: 'worker', project: 'fixture' };
+  const runtime = { workspace, signal: t.signal, scope, checks };
+  const bind = (extra: Partial<Parameters<typeof execution.nativeProjectTools>[2]>) =>
+    execution.nativeProjectTools(context, selection, { ...runtime, ...extra }, () => {});
+  await assert.rejects(bind({}), /Compose/);
+  const services = new Map([['arc-stack restart', async () => assert.fail()]]);
+  await assert.rejects(bind({ stack: task, services }), /Conflicting/);
+  const host = await bind({ stack: task });
+  return { run: await stackRunner(t, host), events };
+}
+
+async function stackRunner(
+  t: TestContext,
+  host: Awaited<ReturnType<typeof execution.nativeProjectTools>>,
+) {
+  t.after(() => host.close());
+  const client = new Client({ name: 'worker', version: '1' });
+  t.after(() => client.close());
+  await client.connect(new StreamableHTTPClientTransport(new URL(await host.start())));
+  const run: Awaited<ReturnType<typeof execution.confinedBash>> = async (exec) => {
+    const reply = await client.callTool({ name: 'shell', arguments: { action: 'bash', exec } });
+    const result = JSON.parse((reply.content as { text: string }[])[0]!.text);
+    assert.equal(Boolean(reply.isError), result.status !== 0, JSON.stringify(reply.content));
+    return result;
+  };
+  return run;
+}
+
+async function verifyService(
+  run: Awaited<ReturnType<typeof execution.confinedBash>>,
+  events: execution.CommandObservation[],
+) {
+  assert.notEqual((await run('redis-cli PING other')).status, 0);
+  assert.equal(events.length, 0);
+  const result = await run('redis-cli PING');
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /PONG/);
+  const event = events[0]!;
+  assert.equal(event.stack?.service, 'cache');
+  assert.equal(event.cwd, '/data');
+  assert.ok(event.stack.source);
+  assert.ok(event.stack.images.cache);
+  assert.equal(applicableCommand(event, events), event);
+  for (const change of [{ service: 'db' }, { source: 'other' }, { images: { cache: 'other' } }])
+    assert.equal(
+      applicableCommand({ ...event, stack: { ...event.stack, ...change } }, events),
+      undefined,
+    );
+  assert.equal(applicableCommand({ ...event, stack: undefined }, events), undefined);
 }

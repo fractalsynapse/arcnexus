@@ -1,3 +1,4 @@
+import { checkedEdit } from './steward.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -85,10 +86,7 @@ export class CheckedFormatterFixture extends CheckCacheFixture {
 
   /** Invoke the same public mapped handler used by local MCP, without a model provider. */
   format(path = 'fixture.txt', expected = this.digest()) {
-    return this.tools.invoke(
-      { name: 'checked-edit', handler: 'edit' },
-      { path, expected, transform: { format: true } },
-    );
+    return checkedEdit(this.tools, { path, expected, transform: { format: true } });
   }
 
   /** Identify the original bytes independently from the checked writer. */

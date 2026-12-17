@@ -10,7 +10,10 @@ const activity = {
   role: 'designer',
   profile: 'standard',
   instructions: 'Read the accepted guide.\n\n- Compare it with the actual contract.',
-  operations: [],
+  environment: 'host',
+  shell: {},
+  data: { resources: [] },
+  verification: [],
   standards: [],
 };
 const component = {
@@ -94,7 +97,6 @@ test('flat pricing must identify the selected model and its source', () => {
     model: 'gpt-6.2-astra',
     reasoning: 'medium',
     webSearch: 'live',
-    operationCategories: [],
   };
   const pricing = { model: profile.model, basis: 'fixture', input: 1, cachedInput: 0, output: 2 };
   const validate = (changes: object) =>

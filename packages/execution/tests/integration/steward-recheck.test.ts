@@ -35,7 +35,7 @@ class RecheckScenario {
     });
     t.mock.method(this.task, 'activate', async () => {
       if (nativeStatus !== undefined)
-        await this.task.check('owner-tests', new AbortController().signal, scope);
+        await this.task.check('npm test -- owner', new AbortController().signal, scope);
       return { kind: 'completed', edits: [], checks: [] };
     });
   }
@@ -43,7 +43,7 @@ class RecheckScenario {
   /** Journal exact controlled results so the production pending-check reducer remains under test. */
   private observe(status: number) {
     const check = {
-      id: 'owner-tests',
+      id: 'npm test -- owner',
       status,
       log: this.task.store('controlled.log', status ? 'error TS1005: Exact finding' : 'passed'),
       command: 'fixture',

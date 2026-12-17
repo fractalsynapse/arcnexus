@@ -12,7 +12,7 @@ one plugin live with that plugin. A suite's owner comes from its path. Its level
 tags describe selection and must agree with the catalog. Build only into declared
 generated roots. Use the [readable TypeScript standard](../../docs/foundation/typescript-standard.md).
 
-The same command means the same thing for a person, a steward operation and CI.
+The same command means the same thing for a person, an authorized steward command and CI.
 Read-only checks never change source. Fixers act only within caller scope.
 Retain the command, directory, exit code and log reference for failures.
 Install dependencies reproducibly from the lockfile. Offline dependency preparation
@@ -31,4 +31,4 @@ is deferred.
 | FND-7 | Formatting coverage and the maintained inventory agree: a maintained file outside the declared coverage is a finding. |
 | FND-8 | An npm ci in a clean checkout reproduces the locked toolchain. |
 | FND-9 | A required check that cannot run is reported as unavailable and leaves the candidate unaccepted; it is never recorded as skipped-and-passed. |
-| FND-10 | The same command run by a steward operation and by a human caller produces the same exit status and the same retained log shape. |
+| FND-10 | The same command run by an authorized steward command and by a human caller produces the same exit status and the same retained log shape. |

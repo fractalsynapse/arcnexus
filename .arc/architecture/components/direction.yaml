@@ -4,7 +4,7 @@ purpose: |
   Direction owns strategy, assignment order and dependency repair for the approved goal.
   Each milestone has one accountable owner and stable acceptance. Select an available
   contribution type from the captured catalog. Workflow executes its entire sequence.
-  Direction cannot grant operations or modify source.
+  Direction cannot grant capabilities or modify source.
 objectives:
   - measure: A supplier request preserves the owner and acceptance and places
       required work first.
@@ -25,8 +25,15 @@ activities:
     profile: gpt-luna
     conversation: reflection
     instructions: ''
-    operations: [read-execution-history, read-file, list-files]
-    standards: []
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_history
+        - execution_evidence
+    verification: []
+    standards: [investigation]
   research:
     role: researcher
     profile: gpt-astra
@@ -35,10 +42,14 @@ activities:
     instructions: |-
       Trace the current criterion, caller, existing supplier work and the authority needed
       to change the plan.
-    operations:
-      - read-file
-      - list-files
-    standards: [agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   documentation:
     role: technical-writer
     profile: gpt-sol
@@ -46,16 +57,14 @@ activities:
     instructions: |-
       Explain initial planning, escalation, independent rejection, confirmed staging
       correction and Release-admitted incident routes. Keep ordinary repairs local.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - checked-edit
-      - archive-research
-      - request-supplier
-      - escalate
-    standards: [agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source, changes, archiving, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   testing:
     role: designer
     profile: gpt-sol
@@ -64,28 +73,26 @@ activities:
       Exercise repeated and late supplier requests, replacement checkpoints, original caller
       resumption and strategy-only planning. Reject duplicate milestones and selection of
       private activities.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - checked-edit
-      - archive-research
-      - request-supplier
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
-      - owner-tests
-      - escalate
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+      commands: [arc-expect]
+      optionalChecks:
+        - npm test -- {owner}
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
     standards:
+      - investigation
       - readable-typescript
       - agent-operating-protocol
-    verification:
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
   implementation:
     role: systems-engineer
     profile: gpt-sol
@@ -94,29 +101,24 @@ activities:
       Resolve eligible owners through Team. Link accepted supplier evidence or insert
       missing public work before its dependent. Preserve stable identities and revalidate
       changed inputs against the plan state that governed each request.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - checked-edit
-      - archive-research
-      - request-supplier
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
-      - owner-tests
-      - escalate
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
     standards:
+      - investigation
       - readable-typescript
       - agent-operating-protocol
-    verification:
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
-      - owner-tests
   review:
     role: self-reviewer
     profile: gpt-sol
@@ -125,14 +127,15 @@ activities:
       Check the critical dependency path, supplier reuse and return to the original caller.
       Verify that plan-only execution dispatches no steward and local repair does not invoke
       planning.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - request-supplier
-      - escalate
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards:
+      - investigation
       - readable-typescript
       - agent-operating-protocol
   planning:
@@ -140,9 +143,9 @@ activities:
     profile: gpt-sol
     conversation: planning
     instructions: |-
-      For an approved missing operation, use the committed workspace and the original need and acceptance to create the engineering assignments. Resolve owners through Team, order suppliers before consumers and preserve each applicable protected-file approval. Honor the exact bound assignments when resuming an older approved batch.
+      For an approved missing capability, use the committed workspace and the original need and acceptance to create the engineering assignments. Resolve owners through Team, order suppliers before consumers and preserve each applicable protected-file approval. Honor the exact bound assignments when resuming an older approved batch.
 
-      Use project-history strategies for relevant owners and economics summaries for comparable work. Compare critical-path effort through review and publication, supplier turnaround, required verification and previously reusable evidence. Prefer a declared integrated contribution when its prerequisites and full acceptance are settled. Record decisive tradeoffs in assignment intent and constraints. Unknown durations stay unknown. The Host alone validates exact check reuse.
+      Use shell and data with action index to discover grants. Use shell action bash for owner strategies and data action sql to compare assignments, activities, verification and turn_usage. Put the command or query in exec. Compare critical-path effort through review and publication, supplier turnaround, required verification and previously reusable evidence. Prefer a declared integrated contribution when its prerequisites and full acceptance are settled. Record decisive tradeoffs in assignment intent and constraints. Unknown durations stay unknown. The Host alone validates exact check reuse.
 
       For PostgreSQL upgrades, check the existing DB app predecessor setup and Database fixture before scheduling any fixture work. Keep migration changes with Database. Separate a real missing capability from the consumer's use of the existing service.
 
@@ -151,10 +154,29 @@ activities:
       Follow the response schema for this invocation. For a historical milestone with steps, include the remaining steps from its cursor, marking inactive steps with an empty checklist and an inapplicable reason. New assignments use intent and dependsOn wherever offered. Keep independent review and publication out of engineering criteria. For an inbox question, request a complete read-only answer from the specified owner.
 
       On plan-repair, correct the diagnostic using the rejected response in retained evidence and the original feedback. Preserve all accepted dependencies and resume at the supplied position. For a failed supplier check use its exit and log to define the correction before the paused requester resumes. Preserve original criterion IDs and descriptions on rejection. Use an authorized question only for unresolved intent or authority.
-    operations:
-      - project-history
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-    standards: [agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source, history, inquiry]
+    data:
+      resources:
+        - activities
+        - architecture_revisions
+        - assessments
+        - assignments
+        - checkpoints
+        - conversations
+        - decisions
+        - evidence
+        - executions
+        - handoffs
+        - landings
+        - model_transitions
+        - observations
+        - proposals
+        - receipts
+        - repairs
+        - source_changes
+        - turn_usage
+        - verification
+    verification: []
+    standards: [investigation, agent-operating-protocol]

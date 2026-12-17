@@ -12,7 +12,7 @@ export const replacement = z.strictObject({ before: z.string().min(1), after: z.
 export const bindingSelection = z.strictObject({
   component: name.optional(),
   activity: name.optional(),
-  operations: alternatives.optional(),
+  commands: alternatives.optional(),
 });
 export const repositorySelection = z.union([
   z
@@ -23,7 +23,7 @@ export const repositorySelection = z.union([
   z
     .strictObject({ bindings: bindingSelection })
     .describe(
-      'Sequence membership, grants, missing requested operations and verification by activity',
+      'Sequence membership, grants, missing requested commands and verification by activity',
     ),
   z
     .strictObject({ structure: z.literal(true) })
@@ -44,7 +44,7 @@ export const repositorySelection = z.union([
     path: name.optional(),
   }),
   z.strictObject({ component: name, activity: name.optional() }),
-  z.strictObject({ operation: name }),
+  z.strictObject({ command: name }),
   z.strictObject({ role: name }),
   z.strictObject({ standard: name }),
   z.strictObject({ file: name, revision: name }),

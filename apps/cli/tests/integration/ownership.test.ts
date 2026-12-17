@@ -32,8 +32,8 @@ class OwnershipCli {
   /** Complete unique coverage before committing the independently authored baseline. */
   constructor(private readonly t: TestContext) {
     t.after(() => rmSync(this.root, { recursive: true, force: true }));
-    const roots = readdirSync(this.root).filter((path) => !['.git', '.arc'].includes(path));
-    this.component('work', roots);
+    this.component('work', this.inventory());
+    this.component('plan', ['.arc']);
     this.git('add', '.');
     this.git(
       '-c',
@@ -59,6 +59,11 @@ class OwnershipCli {
         environment: this.env,
       }),
     );
+  }
+
+  /** Cover every existing source outside the project catalog. */
+  private inventory() {
+    return readdirSync(this.root).filter((path) => !['.git', '.arc'].includes(path));
   }
 
   /** Preserve the full component declaration while changing only fixture ownership. */

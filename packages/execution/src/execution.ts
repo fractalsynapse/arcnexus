@@ -1,15 +1,12 @@
+import { Agent } from '../../agent/src/index.js';
+import { foregroundTools } from './foreground-tools.js';
 import { architectInvocation } from '../../architecture/src/index.js';
 import type { RuntimeImage } from '../../foundation/src/runtime-image.js';
 import type { GitHubCredential, WorkCheckpointPublisher } from '../../collaboration/src/index.js';
 import { validateActivityFlows, type Architecture } from '../../architecture/src/index.js';
 import type { Coordination } from '../../coordination/src/index.js';
 import type { Candidate } from '../../verification/src/index.js';
-import {
-  assignmentPlanning,
-  type Milestone,
-  type Plan,
-  type PlanActivity,
-} from '../../direction/src/index.js';
+import { type Milestone, type Plan, type PlanActivity } from '../../direction/src/index.js';
 import type {
   ActivityCheckpoint,
   TaskInput,
@@ -72,6 +69,7 @@ export class Execution {
     private readonly workCheckpoint?: WorkCheckpointPublisher,
     private readonly collaboration?: HostConfig['collaboration'],
     private readonly testStackSocket?: string,
+    private readonly projectTools?: HostConfig['projectTools'],
   ) {}
 
   /** Resolve the binding and capture the repository before claiming the project lane. */
@@ -94,30 +92,29 @@ export class Execution {
       return invalid('Production outage priority requires a trusted parent task');
     if (ancestor && !this.coordination.owns(config.capture.source.remote, ancestor.journal))
       return invalid('The parent writer belongs to a different project store');
-    const missingFlow = !assignmentPlanning(config.capture) && isEngineeringAssignment(input);
-    const journal = this.claimJournal(config, input, config.fresh && !missingFlow, ancestor);
+    const journal = this.claimJournal(config, input, ancestor);
     if (!journal)
-      return invalid(
-        missingFlow
-          ? 'New assignments require explicit component activity flows. Update the project catalog first.'
-          : `Task admission requires the current verified ${config.base} head`,
-      );
+      return invalid(`Task admission requires the current verified ${config.base} head`);
     if ('activeGoal' in journal)
       return invalid(`Active goal: ${journal.activeGoal} (run ${journal.run})`);
     if (config.runtime) journal.record({ hostRuntime: config.runtime });
     if (input.priority) journal.record({ taskPriority: input.priority });
     recordAdmission(journal, config, input);
-    return new HostTask(
+    const task = new HostTask(
       { ...config, planning: input.planning, guide: input.guide },
       input.goal,
       journal,
       ancestor,
       input.inbox,
     );
+    if (!config.harness && !config.projectTools)
+      task.config.projectTools = foregroundTools(task, new Agent(this.architecture));
+    return task;
   }
 
-  /** Reuse the journal's retained-only claim for engineering work in the old format. */
-  private claimJournal(config: HostConfig, input: TaskInput, fresh: boolean, ancestor?: HostTask) {
+  /** Claim an execution only after validating the complete activity catalog. */
+  private claimJournal(config: HostConfig, input: TaskInput, ancestor?: HostTask) {
+    const { fresh } = config;
     const scope =
       input.planning === 'exploration' && !ancestor
         ? `plan:exploration:${config.capture.source.revision}`
@@ -146,21 +143,18 @@ export class Execution {
   /** Capture current staging for assessments while retaining ordinary task admission checks. */
   private configuration(input: TaskInput, parent?: TaskSession) {
     const capture = this.architecture.capture(input.directory);
-    const fresh = Boolean(
-      parent ||
-      input.standing ||
-      input.planning ||
-      input.architecture ||
-      input.productionObservation ||
-      input.scope === 'refine',
-    );
+    const fresh = requiresFreshCapture(input, parent);
     const refresh = fresh && (parent || !this.coordination.exclusiveReceipt);
     const selected =
       refresh && !input.continuation?.reconcileStaging
         ? stagingCapture(this.architecture, capture)
         : capture;
     requireCapturedGoal(selected, input);
-    if (assignmentPlanning(selected)) validateActivityFlows(selected);
+    if (Object.values(selected.components).some((component) => !component.activityFlow))
+      throw new Error(
+        'Admission requires explicit component activity flows. Update the project catalog first.',
+      );
+    validateActivityFlows(selected);
     verifyContinuation(input.continuation, selected, !refresh);
     return {
       ...preflight(selected, this.storage, fresh, this.coordination.independentHosted),
@@ -169,6 +163,7 @@ export class Execution {
       runtime: this.runtime,
       github: this.github,
       harness: this.harness,
+      projectTools: this.projectTools,
       workCheckpoint: this.workCheckpoint,
       collaboration: this.collaboration,
       testStackSocket: this.testStackSocket,
@@ -334,18 +329,18 @@ export class Execution {
   }
 }
 
-/** Apply the sequence admission rule to engineering work, including Architect assignments. */
-function isEngineeringAssignment(input: TaskInput) {
-  return (
-    !input.planning &&
-    !input.architecture &&
-    !input.productionObservation &&
-    !input.inbox &&
-    input.scope !== 'refine'
-  );
-}
-
 /** Map unavailable project input to an SDK error without admitting a run. */
 function invalid(reason: string): Extract<TaskOutcome, { reason: string }> {
   return { kind: 'invalid', reason, evidence: [] };
+}
+
+function requiresFreshCapture(input: TaskInput, parent?: TaskSession) {
+  return Boolean(
+    parent ||
+    input.standing ||
+    input.planning ||
+    input.architecture ||
+    input.productionObservation ||
+    input.scope === 'refine',
+  );
 }

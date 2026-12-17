@@ -76,25 +76,23 @@ export class Workflow {
     parent?: TaskSession,
     scope = 'architecture:update',
     continuation?: TaskInput['continuation'],
+    activity?: string,
   ) {
     const reporting = (await import('./observer.js')).RunObserver.for(observer);
     const draft = typeof change === 'object' ? change : undefined;
     const feedback = typeof change === 'string' ? change : undefined;
-    const input = {
-      directory,
-      goal: architectureGoal(draft, feedback),
-      architecture: true,
-      continuation,
-      scope: draft ? scope + ':' + textDigest(JSON.stringify(draft)) : scope,
-    };
     return this.invoke(
-      input,
+      {
+        directory,
+        ...architectureRequest(scope, draft, feedback, activity),
+        continuation,
+      },
       reporting,
       signal,
       (session, writer) =>
         new ArchitectRun(this.services!, session, reporting, writer, (child) =>
           this.run(child, reporting, writer, session),
-        ).execute(feedback, draft, continuation),
+        ).execute(feedback, draft, continuation, activity),
       parent,
     );
   }
@@ -291,4 +289,18 @@ function architectureGoal(draft?: ArchitectureDraft, feedback?: string) {
   return 'family' in draft
     ? 'Edit architecture file ' + draft.id
     : 'Update project documentation directories';
+}
+
+function architectureRequest(
+  scope: string,
+  draft?: ArchitectureDraft,
+  feedback?: string,
+  activity?: string,
+) {
+  const suffix = draft
+    ? ':' + textDigest(JSON.stringify(draft))
+    : activity
+      ? ':activity:' + activity
+      : '';
+  return { architecture: true, goal: architectureGoal(draft, feedback), scope: scope + suffix };
 }

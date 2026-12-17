@@ -7,7 +7,7 @@ import { chromium, type Browser, type Page } from 'playwright';
 import { bundleWeb } from '../../src/bundle.js';
 import { serveWeb } from '../../src/serve.js';
 import type {} from '../fixtures/browser.js';
-import { chooseOption, openSelect } from '../fixtures/browser-select.js';
+import { assertStyledMenu, chooseOption, waitForFocus } from '../fixtures/browser-select.js';
 import { preferenceRoutes } from '../fixtures/preferences.js';
 import { assertDocked } from '../fixtures/docked-frame.js';
 import { fixturePreferences } from '../../previews/platform/fixture-preferences.js';
@@ -337,22 +337,6 @@ test('header tooltips clear the narrow navigation and menu options share the fie
   await assertStyledMenu(page, 'Operation');
 });
 
-async function assertStyledMenu(page: Page, label: string) {
-  const select = page.getByRole('combobox', { name: label, exact: true });
-  const triggerId = await select.getAttribute('id');
-  const trigger = await select.evaluate(fieldPalette);
-  const menu = await openSelect(page, label);
-  assert.deepEqual(await menu.evaluate(fieldPalette), trigger);
-  await page.keyboard.press('Escape');
-  await menu.waitFor({ state: 'hidden' });
-  await page.waitForFunction((id) => document.activeElement?.id === id, triggerId);
-}
-
-function fieldPalette(element: Element) {
-  const style = getComputedStyle(element);
-  return [style.backgroundColor, style.borderColor, style.color];
-}
-
 test('platform compositions isolate projects, cursors and hosted command contributions', async (t) => {
   const page = await browser.newPage();
   t.after(() => page.close());
@@ -457,9 +441,13 @@ async function configureLayout(page: Page) {
   await page.getByRole('tab', { name: 'Available panels', exact: true }).click();
   await button(page, 'Add Planner outcome').click();
   await page.getByRole('tab', { name: 'Active panels', exact: true }).click();
-  await assertStyledMenu(page, 'Planner outcome region');
-  await chooseOption(page, 'Planner outcome region', 'Right');
-  await button(page, 'Reorder Planner outcome').press('ArrowUp');
+  const region = 'Planner outcome region';
+  const select = await assertStyledMenu(page, region);
+  await chooseOption(page, region, 'Right');
+  await waitForFocus(page, select);
+  const grip = button(page, 'Reorder Planner outcome');
+  await grip.press('ArrowUp');
+  await waitForFocus(page, grip);
   await button(page, 'Save').click();
   await page.getByRole('region', { name: 'Plan page settings' }).waitFor({ state: 'hidden' });
   assert.equal(await settings.evaluate((element) => document.activeElement === element), true);

@@ -1,7 +1,6 @@
 import { replacement } from './repository-selection.js';
 import { replaceOnce, textDigest } from '../../foundation/src/index.js';
 import { z } from 'zod';
-import { isDeepStrictEqual } from 'node:util';
 import type { Capture } from './catalog.js';
 import {
   architectureIdentity,
@@ -15,7 +14,7 @@ import {
 import { validateProposalCatalog } from './proposal-catalog.js';
 import { amendArchitectureRegistry } from './registry.js';
 import { stewardSelection } from './activity.js';
-import { operationID, resolveOperation } from './operation.js';
+import { workflowNames } from './tools.js';
 import { architectureAssignment } from './review.js';
 
 type Contribution = NonNullable<ArchitectureProposal['contribution']>;
@@ -106,7 +105,7 @@ function assignmentsFor(capture: Capture, value: unknown) {
   return parsed.data;
 }
 
-/** Validate the producer and required consumer operation named in each reviewed interface. */
+/** Validate the producer and required consumer command named in each reviewed interface. */
 function consumedInterfaceIssues(
   capture: Capture,
   item: Assignment,
@@ -134,32 +133,19 @@ function consumedInterfaceIssues(
 /** Refuse check scopes that the consumer cannot run with its captured binding. */
 function consumerCheckIssues(capture: Capture, item: Assignment, consumer: Consumer) {
   const { contract, check } = consumer;
-  const { activityFlow, activities } = capture.components[item.owner] ?? {};
-  const sequence = activityFlow?.sequence;
-  const mapping = activities?.[check.activity];
-  const scope = `${check.activity}/${check.operation}`;
-  const label = `Interface ${contract} for ${item.id}`;
+  const { activity, command, service } = check;
+  const component = capture.components[item.owner];
+  const scope = activity + '/' + command;
+  const label = 'Interface ' + contract + ' for ' + item.id;
   if (
-    !sequence?.includes(check.activity) ||
-    !mapping?.verification?.includes(check.operation) ||
-    !mapping.operations.some((binding) => operationID(binding) === check.operation) ||
-    capture.operations[check.operation]?.tool !== 'check'
-  )
-    return [`${label} requires a captured consumer check: ${scope}`];
-  if (!check.parameters) return [];
-
-  const { parameterValues } = resolveOperation(
-    capture,
-    check.operation,
-    item.owner,
-    check.activity,
-  );
-  return Object.entries(check.parameters)
-    .filter(([name, expected]) => !isDeepStrictEqual(parameterValues[name], expected))
-    .map(
-      ([name, expected]) =>
-        `${label}: ${scope} parameter ${name} expected ${JSON.stringify(expected)}, captured ${JSON.stringify(parameterValues[name]) ?? 'no value'}`,
-    );
+    component?.activityFlow.sequence.includes(activity) &&
+    !component.activities[activity]?.executor
+  ) {
+    const { shell } = capture.inspect(item.owner, activity).grants;
+    if (shell.verification.includes(command) && shell.checkServices?.[command] === service)
+      return [];
+  }
+  return [label + ' requires a captured consumer check: ' + scope];
 }
 
 /** Confirm a detached proof can execute both scopes using approved consumer fixture paths. */
@@ -180,23 +166,27 @@ function checkpointCheckIssues(
     [item.owner, boundary.check],
     [producer.owner, producerCheck],
   ] as const) {
-    const mapping = capture.components[owner]?.activities[check.activity];
-    if (!mapping?.operations.some((binding) => operationID(binding) === check.operation)) continue;
-    if (!isNativeCheckpoint(capture, owner, check))
+    if (!check.service)
       diagnostics.push(
-        `Checkpoint verification requires a native Compose check: ${owner}/${check.activity}/${check.operation}`,
+        'Checkpoint verification requires a native Compose check: ' +
+          owner +
+          '/' +
+          check.activity +
+          '/' +
+          check.command,
       );
   }
   return diagnostics;
 }
 
-/** Resolve the exact captured service without guessing from authored operation names. */
-function isNativeCheckpoint(capture: Capture, owner: string, check: Consumer['check']) {
-  const operation = resolveOperation(capture, check.operation, owner, check.activity);
-  const stack = operation.testStack;
-  if (stack?.action !== 'exec' || !('serviceParameter' in stack)) return false;
-  const service = operation.parameterValues[stack.serviceParameter];
-  return typeof service === 'string' && Boolean(service);
+/** Resolve group grants identically for assignment acceptance and recovery. */
+export function canEdit(capture: Capture, owner: string, activity: string) {
+  const entry = capture.components[owner]?.activities[activity];
+  return (
+    !!entry &&
+    !entry.executor &&
+    capture.inspect(owner, activity).grants.shell.commands.includes(workflowNames.edit)
+  );
 }
 
 /** Report every validated target conflict in the same repair attempt. */
@@ -249,11 +239,7 @@ function assignmentActivityIssues(capture: Capture, item: Assignment) {
     }
     if (
       item.implementationPaths.length &&
-      !component.activityFlow.sequence.some((activity) =>
-        component.activities[activity]?.operations.some(
-          (entry) => capture.operations[operationID(entry)]?.tool === 'edit',
-        ),
-      )
+      !component.activityFlow.sequence.some((activity) => canEdit(capture, item.owner, activity))
     )
       diagnostics.push(
         `No mapped checked-edit activity for assignment ${item.id} owned by ${item.owner}`,

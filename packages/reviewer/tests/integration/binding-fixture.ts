@@ -93,7 +93,6 @@ export class BindingScenario {
         remote: 'https://example.com/binding.git',
       },
       project: { verifier: { component: 'reviewer', activity: 'assessment' } },
-      operations: {},
     } as unknown as Capture;
     const journal = new Coordination(this.root).admit(
       capture.source.remote,

@@ -62,7 +62,7 @@ class CallerCheckContext {
     this.logs.push(log);
     this.task.note({
       check: {
-        id: 'owner-tests',
+        id: 'npm test -- owner',
         status,
         log,
         command: 'fixture',

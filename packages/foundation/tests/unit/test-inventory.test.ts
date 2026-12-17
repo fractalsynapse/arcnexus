@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, globSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test, { type TestContext } from 'node:test';
@@ -53,9 +54,9 @@ class InventoryScenario {
   }
 
   /** Include a real observable effect that discovery must leave dormant. */
-  metadata(owner: string, level: string) {
+  metadata(owner: string, level: string, tag = 'fixture') {
     return `import { writeFileSync } from 'node:fs';
-export const suite = { owner: '${owner}', level: '${level}', tags: ['fixture'] };
+export const suite = { owner: '${owner}', level: '${level}', tags: ['${tag}'] };
 writeFileSync(${JSON.stringify(this.marker)}, 'suite executed');
 `;
   }
@@ -308,4 +309,53 @@ test('invalid foreign level placement is refused before owner selection or execu
   const source = 'packages/engine/tests/fast/invalid.test.ts';
   scenario.pair(source, scenario.metadata('engine-owner', 'unit'));
   scenario.refuses(source, /Invalid test level/);
+});
+
+test('FND-5 browser suites finish before Compose changes networks and failures survive both runs', (t) => {
+  const fixture = new InventoryScenario(t);
+  const browser = fixture.metadata('terminal-owner', 'unit', 'browser');
+  const compose = fixture.metadata('engine-owner', 'integration', 'compose');
+  fixture.pair(
+    terminal,
+    browser + "console.log('browser finished'); throw new Error('browser failure');",
+  );
+  fixture.pair(engine, compose + "console.log('compose finished');");
+  const runner = fileURLToPath(new URL('../../scripts/test.js', import.meta.url));
+  const { NODE_TEST_CONTEXT, ...env } = process.env;
+  const result = spawnSync(process.execPath, [runner], {
+    cwd: fixture.root,
+    env,
+    encoding: 'utf8',
+  });
+  assert.ifError(result.error);
+  assert.match(result.stdout, /browser failure/);
+  assert.match(
+    result.stdout,
+    /browser finished[\s\S]*# fail 1[\s\S]*compose finished[\s\S]*# fail 0/,
+  );
+  assert.equal(result.status, 1);
+});
+
+test('required-complete selection retains machine-readable assertion evidence and a failing exit', (t) => {
+  const fixture = new InventoryScenario(t);
+  fixture.pair(
+    engine,
+    fixture.metadata('engine-owner', 'integration') +
+      `
+import test from 'node:test';
+import assert from 'node:assert/strict';
+test('public receipt',()=>assert.fail('missing receipt'));
+`,
+  );
+  const runner = fileURLToPath(new URL('../../scripts/test.js', import.meta.url));
+  const result = spawnSync(
+    process.execPath,
+    [runner, 'engine-owner', '--require-complete', 'true'],
+    { cwd: fixture.root, encoding: 'utf8', env: { ...process.env, NODE_TEST_CONTEXT: undefined } },
+  );
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stdout, /^TAP version 13$/m);
+  assert.match(result.stdout, /^not ok \d+ - public receipt$/m);
+  assert.match(result.stdout, /code: 'ERR_ASSERTION'/);
+  assert.match(result.stdout, /^# fail 1$/m);
 });

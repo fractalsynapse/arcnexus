@@ -118,12 +118,12 @@ test('working-tree audit returns every mixed finding and every conflicting owner
     })),
     ...uncoveredPaths.map((path) => ({ kind: 'unowned', path })),
   ];
-  const before = JSON.stringify(project.capture);
+  const before = JSON.stringify(openProject(project.root));
   const observed = audit(project.root);
   assert.deepEqual(observed.findings, expected);
-  assert.deepEqual(observed.paths, [...project.capture.source.paths].sort());
+  assert.deepEqual(observed.paths, [...openProject(project.root).paths].sort());
   assert.deepEqual(audit(project.root), observed);
-  assert.equal(JSON.stringify(project.capture), before);
+  assert.equal(JSON.stringify(openProject(project.root)), before);
 });
 
 test('working-tree audit is read-only and a uniquely owned inventory has no findings', (t) => {

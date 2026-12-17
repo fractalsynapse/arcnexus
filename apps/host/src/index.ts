@@ -1,3 +1,4 @@
+export { hostedToolsPlugin } from './project-tools.js';
 import type { RuntimeImage } from '../../../packages/foundation/src/runtime-image.js';
 import type { Context } from 'cordis';
 import {

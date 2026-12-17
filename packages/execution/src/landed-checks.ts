@@ -1,4 +1,5 @@
-import { orderedChecks } from './check-order.js';
+import { runStage } from './project-tools.js';
+import { taskCommands } from './task-commands.js';
 import { taskRepository } from './repository.js';
 import { existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,7 +12,7 @@ import {
 import { guideChecks } from './guide-checks.js';
 import { git } from './git.js';
 import type { HostTask } from './index.js';
-import { runCheck, type CheckContext } from './run-check.js';
+import type { CheckContext } from './run-check.js';
 
 /** Retain the exact observed Git commit without moving any local or remote branch. */
 export async function retainCommit(task: HostTask, commit: string, signal: AbortSignal) {
@@ -37,8 +38,9 @@ export async function stagingAuthority(
   const authority = await landedCheckAuthority(task, parent, signal, 'staging');
   const guide = tree && guideChecks(task, authority, tree);
   if (!guide) return authority;
-  const project = authority.project;
-  return { ...authority, project: { ...project, checks: { ...project.checks!, staging: guide } } };
+  const inspectChecks: Capture['inspectChecks'] = (stage) =>
+    authority.inspectChecks(stage === 'staging' ? 'guide' : stage);
+  return { ...authority, inspectChecks };
 }
 
 /** Load the immutable policy citation selected by the trusted delivery caller. */
@@ -56,7 +58,7 @@ export async function landedCheckAuthority(
   return capture;
 }
 
-/** Run declared operations against the exact landed commit in a detached Host checkout. */
+/** Run captured commands against the exact landed commit in a detached Host checkout. */
 export async function verifyLandedChecks(
   task: HostTask,
   capture: Capture,
@@ -71,11 +73,8 @@ export async function verifyLandedChecks(
   const root = await retainCommit(task, commit, signal);
   return inCheckCheckout(task, root, commit, policy, async (worktree) => {
     const context = landedContext(task, capture, commit, worktree, policy);
-    return orderedChecks(
-      capture,
-      ids.map((id) => ({ id })),
-      ({ id }) => runCheck(context, id, signal),
-    );
+    const runtime = await taskCommands(task, context, capture.inspectChecks(policy), signal);
+    return runStage(capture, policy, { worktree, signal, ...runtime });
   });
 }
 

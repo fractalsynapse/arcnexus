@@ -29,17 +29,18 @@ test('ARC-9, GW-15, GW-17, GW-18: inspect prints the selected activity reproduci
     'Fixture engineer instruction',
     'Component activity instruction',
     'Fixture standard body',
-    '.arc/architecture/operations/test.yaml',
+    'Activity grants',
+    'npm test',
     'fixture/work',
     'work/contract.md',
   ]) {
     assert(prompt.includes(expected), expected);
   }
-  assert.match(header, /"model": "fixture-model"/);
+  assert.match(header, /"model": "gpt-6.2-sol"/);
   assert.match(header, /"workingDirectory": "<worktree>"/);
   assert.doesNotMatch(
     prompt,
-    /Inactive activity instructions|Fixture \w+ directive|Fixture skill|Fixture contract body|fixture-model|operationCategories|<worktree>|<skills>/,
+    /Inactive activity instructions|Fixture \w+ directive|Fixture skill|Fixture contract body|gpt-6.2-sol|operationCategories|<worktree>|<skills>/,
   );
 });
 

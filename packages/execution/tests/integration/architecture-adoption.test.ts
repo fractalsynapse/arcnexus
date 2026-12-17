@@ -16,7 +16,7 @@ import { Coordination } from '../../../coordination/src/index.js';
 import { AgentActivityHold } from '../../../agent/src/index.js';
 import { bindAssignmentSequence } from '../../../direction/src/index.js';
 import * as edits from '../../src/architecture-edits.js';
-import { AdoptionFixture } from '../fixtures/architecture-adoption.js';
+import { serviceCheck, AdoptionFixture } from '../fixtures/architecture-adoption.js';
 import { git } from '../../src/git.js';
 import { validateCheckExecutable } from '../../src/check.js';
 import { Clarifications } from '../../src/clarifications.js';
@@ -57,7 +57,6 @@ function profileProposal(capture: HostTask['capture'], model: string, reasoning:
           model,
           reasoning,
           webSearch: 'disabled',
-          operationCategories: ['build', 'edit'],
         }),
       },
       {
@@ -86,8 +85,12 @@ test('approved architecture changes the next request in the same task while pres
     component: 'service',
     activity: 'implementation',
   });
-  assert(next.request.options.tools.some(({ name }) => name === 'service-check'));
-  assert.match(next.request.input, /service-check/);
+  assert.deepEqual(
+    next.request.options.tools.map((tool) => tool.name),
+    ['shell', 'data'],
+  );
+  assert(serviceCheck(fixture.task));
+  assert.match(next.request.input, /cat src\/service.txt/);
   const head = git(fixture.workspace, 'rev-parse', 'HEAD');
   const events = fixture.task.observations().length;
   assert.equal(await adopt(fixture), true);
@@ -267,23 +270,15 @@ function observeStagingRepair({ task }: AdoptionFixture, context: TestContext, l
   return { provider, remoteHead };
 }
 
-test('unavailable handlers prevent adoption and preserve the prior resolved authority', async (context) => {
-  const fixture = new AdoptionFixture(context, 'missing-handler');
-  const before = fixture.task.capture;
-  await fixture.approve();
-  assert.equal(await adopt(fixture, false), false);
-  assert.equal(fixture.task.capture, before);
-  await assert.rejects(adopt(fixture), /missing-handler/);
+test('an undeclared command cannot reach approval or adoption', (context) => {
+  assert.throws(() => new AdoptionFixture(context, 'check', 'missing-command'), /missing-command/);
 });
 
-test('a missing command remains a prerequisite finding rather than activating its declaration', async (context) => {
-  const fixture = new AdoptionFixture(context, 'check', './src/not-yet-implemented');
-  fixture.controlAvailability(context, 1, './src/not-yet-implemented');
-  const before = fixture.task.capture;
-  await fixture.approve();
-  assert.equal(await adopt(fixture, false), false);
-  assert.equal(fixture.task.capture, before);
-  await assert.rejects(adopt(fixture), /not-yet-implemented/);
+test('a path cannot be supplied as an executable grant', (context) => {
+  assert.throws(
+    () => new AdoptionFixture(context, 'check', './src/not-yet-implemented'),
+    /not-yet-implemented/,
+  );
 });
 
 // Host /tmp is replaced by fresh tmpfs inside the production check boundary.
@@ -297,14 +292,14 @@ test(
     const executable = join(directory, 'service-check');
     copyFileSync('/usr/bin/true', executable);
     accessSync(executable, constants.X_OK);
-    const fixture = new AdoptionFixture(context, 'check', executable);
+    const fixture = new AdoptionFixture(context, 'check', 'service-check');
     const before = fixture.task.capture;
     await fixture.approve();
     await assertNativeStartup(fixture);
     assert.equal(await adopt(fixture, false), false, 'Host-only availability must refuse adoption');
-    const first = assertUnavailable(fixture, executable);
+    const first = assertUnavailable(fixture, 'service-check');
     await assert.rejects(adopt(fixture), (error: unknown) => {
-      const fresh = assertUnavailable(fixture, executable);
+      const fresh = assertUnavailable(fixture, 'service-check');
       assert.notEqual(fresh.log, first.log, 'each probe retains its own complete observation');
       assert.equal(readFileSync(first.log, 'utf8'), first.output);
       assert(error instanceof Error);
@@ -341,7 +336,7 @@ async function assertNativeStartup(fixture: AdoptionFixture) {
 function assertUnavailable(fixture: AdoptionFixture, executable: string) {
   const events = fixture.task.observations<any>();
   const pending = events.findLast((event) => event.architecturePending)?.architecturePending;
-  const probe = events.findLast((event) => event.operationAvailability)?.operationAvailability;
+  const probe = events.findLast((event) => event.executableAvailability)?.executableAvailability;
   assert(pending && probe, 'retain the actual confined availability observation and diagnostic');
   const output = readFileSync(probe.log, 'utf8');
   console.log(JSON.stringify({ pending, probe, output }));
@@ -349,11 +344,11 @@ function assertUnavailable(fixture: AdoptionFixture, executable: string) {
   assert.equal(pending.head, git(fixture.workspace, 'rev-parse', 'HEAD'));
   assert.equal(probe.status, 127, output);
   assert.equal(probe.command, '/usr/bin/bwrap');
-  assert.deepEqual(probe.args.slice(-2), ['operation-availability', executable]);
+  assert.deepEqual(probe.args.slice(-2), ['command-availability', executable]);
   assert.doesNotMatch(output, /Creating new namespace failed|Can't mount|Permission denied/i);
   assert(pending.diagnostic.includes(executable), pending.diagnostic);
   assert(pending.diagnostic.includes(probe.log), pending.diagnostic);
-  assert.match(pending.diagnostic, /Unavailable operation executable/);
+  assert.match(pending.diagnostic, /Unavailable check executable/);
   return { log: probe.log as string, diagnostic: pending.diagnostic as string, output };
 }
 
@@ -395,7 +390,7 @@ async function checkImplementationPrerequisite(
   parent.note({ architectureDelivery: proposal.id });
   assert.equal(await edits.refreshArchitecture(task, proposal.id, signal, false), false);
   assert.notEqual(git(workspace, 'rev-parse', 'HEAD'), proposal.baseline);
-  assert(!task.capture.operations['service-check']);
+  assert(!serviceCheck(task));
   assertMissingImplementationRepairs(task, target);
   if (sibling) {
     await commitImplementation(fixture, sibling);
@@ -404,7 +399,7 @@ async function checkImplementationPrerequisite(
   }
   await commitImplementation(fixture, path);
   assert.equal(await edits.refreshArchitecture(task, proposal.id, signal), true);
-  assert(task.capture.operations['service-check']);
+  assert(serviceCheck(task));
 }
 
 async function commitImplementation({ task, workspace }: AdoptionFixture, path: string) {
@@ -470,18 +465,19 @@ test('a complete answered activity question survives an approved architecture tr
 });
 
 test(
-  'the adopted operation reaches the real confined command through the existing check path',
+  'the adopted command reaches the real confined command through the existing check path',
   native,
   async (context) => {
     const fixture = new AdoptionFixture(context);
     await fixture.approve();
     await adopt(fixture);
-    const result = await fixture.task.check('service-check', signal, {
+    const result = await fixture.task.check('cat src/service.txt', signal, {
       owner: 'service',
       activity: 'implementation',
       expected: 'pass',
     });
-    assert.equal(result.command, '/usr/bin/true');
+    assert.equal(result.command, 'cat');
+    assert.equal(readFileSync(result.log, 'utf8'), 'Original implementation');
     assert.equal(result.status, 0);
     assert(fixture.task.evidence.includes(result.log));
   },

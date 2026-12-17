@@ -1,74 +1,28 @@
 import { parse } from 'yaml';
-import type { Activity, Capture } from './catalog.js';
-import { assertOperationCategory, operationID, resolveOperation } from './operation.js';
-import { isReadOnlyOperation } from './tools.js';
-
+import type { Capture } from './catalog.js';
 /** Resolve the component's research archive under the captured knowledge root. */
-export function researchDirectory(capture: Capture, component: string) {
+export function researchDirectory(
+  capture: { project: { knowledgeRoot?: string } },
+  component: string,
+) {
   return `${capture.project.knowledgeRoot ?? '.arc'}/research/${component}`;
 }
 
 /** Resolve an explicitly requested read-only model report within its captured component. */
 export function requestedActivity(capture: Capture, component: string, name: string) {
-  const definition = Object.hasOwn(capture.components, component) && capture.components[component];
-  if (!definition) return;
-  if (!(definition.activityFlow?.requested.includes(name) ?? name === 'research')) return;
-  const activity = Object.hasOwn(definition.activities, name) && definition.activities[name];
-  if (!activity || !activity.profile || activity.executor) return;
-  const available = definition.activityFlow
-    ? hasRequestedBindings(capture, component, name, activity)
-    : legacyReadOnlyActivity(capture, activity);
-  return available ? activity : undefined;
+  const owner = capture.components[component];
+  if (owner?.activityFlow.requested.includes(name)) return capture.inspect(component, name).entry;
 }
 
-/** Preserve the old Research capability for receipts without a declared flow. */
 export function canResearch(capture: Capture, component: string) {
   return Boolean(requestedActivity(capture, component, 'research'));
 }
 
-/** Read the original report mapping without requiring profile records absent from old receipts. */
-function legacyReadOnlyActivity(capture: Capture, activity: Activity) {
-  return activity.operations?.every((binding) => {
-    const id = operationID(binding);
-    const operation = Object.hasOwn(capture.operations, id) && capture.operations[id];
-    return !!operation && isReadOnlyOperation(operation);
-  });
-}
-
-/** Reject unavailable profiles or actual resolved operations without advertising a partial mapping. */
-function hasRequestedBindings(
-  capture: Capture,
-  component: string,
-  name: string,
-  activity: Activity,
-) {
-  const profile =
-    activity.profile && Object.hasOwn(capture.profiles, activity.profile)
-      ? capture.profiles[activity.profile]
-      : undefined;
-  if (!profile || !activity.purpose?.trim()) return false;
-  if (
-    !Object.hasOwn(capture.roles, activity.role) ||
-    !activity.standards.every((id) => {
-      const standard = Object.hasOwn(capture.standards, id) && capture.standards[id];
-      return standard && capture.source.paths.includes(standard.document);
-    })
-  )
-    return false;
-  try {
-    for (const binding of activity.operations) {
-      const operation = resolveOperation(capture, operationID(binding), component, name);
-      assertOperationCategory(operation, profile);
-      if (!isReadOnlyOperation(operation)) return false;
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** Derive a compact component index from the summaries committed with the reports. */
-export function researchIndex(capture: Capture, component: string) {
+export function researchIndex(
+  capture: Pick<Capture, 'source'> & Parameters<typeof researchDirectory>[0],
+  component: string,
+) {
   const directory = researchDirectory(capture, component);
   const reports = capture.source.paths.flatMap((path) => {
     const name = path.slice(directory.length + 1);
@@ -118,6 +72,8 @@ export const researchReportSchema = {
     summary: { type: 'string', description: 'Short answer to the question' },
     findings: { type: 'string', description: 'Synthesis grounded in consulted sources' },
     sources: {
+      description:
+        'Cite local files and internal records in findings. Use an empty array here when no public URLs were consulted.',
       type: 'array',
       items: {
         type: 'object',

@@ -4,13 +4,13 @@ Stage: **locked**. See the [registry](../../docs/interface/registry.yaml) for au
 
 ## Obligations
 
-Run each activity's captured required verification operations before advancing.
+Run each activity's captured required verification commands before advancing.
 An unexpected failure returns to the accountable activity through Workflow.
 Resolve expected-red and deliberate negative tests against their recorded expected
 results.
 
 Complete the captured acceptance checklist on the assembled task candidate before
-invoking the independent Reviewer. A failed required check records the operation,
+invoking the independent Reviewer. A failed required check records the command,
 observed result and exact evidence and prevents Reviewer activation and delivery.
 Workflow routes a failure with an attributable owner to the earliest affected
 activity in that owner's accepted milestone. Use Direction when the failure needs
@@ -24,14 +24,19 @@ sends its failed criteria and evidence through Direction.
 
 Bind the verdict to the candidate, captured acceptance, checks and environment.
 Reuse evidence only when those inputs match. The reviewer receives the complete
-evidence by reference with complete reads through scoped Data operations. Measure evidence size and report harness
+evidence by reference with complete reads through authorized Data relations. Measure evidence size and report harness
 refusals without suppressing or sampling evidence. A verdict records reviewer
 identity, profile, criteria, evidence and input digest. The reviewer never writes
 candidate files or uses the delivery capability.
 
 Bind each check or observation to its actual relevant inputs and environment;
 bind the independent verdict to the full candidate and the approved model used
-for verification. Resolved operation parameters participate in relevant inputs.
+for verification. The Host compares the exact resolved command, working
+directory, relevant source, dependencies, approved scripts, authority, parser,
+runtime, service state and expected outcome. A steward execution qualifies
+only when trusted evidence establishes equivalence. A failed assertion must
+match recorded intent for expected-red evidence. An exit code alone cannot
+establish it. Reject unrelated failures.
 An approved in-run model transition revalidates affected observations before the
 next activity; it never rewrites a historical result or weakens original acceptance. A scoped observation may be
 reused after unrelated edits only when its declared inputs and environment match.
@@ -50,7 +55,7 @@ finding while retaining the candidate and unchanged check evidence.
 | VI-4 | A bundle is assembled in full at any size, with artefacts carried by reference and read on demand; the recorded measures name its bytes, item count and largest contributors, and no paging loop is entered. |
 | VI-4b | When an external harness cannot accept an input, the check is recorded `unavailable` with the measured byte count and cause; the content is never trimmed to make it fit and the candidate is not accepted. |
 | VI-5 | A changed candidate digest makes the previous verdict inapplicable. Identical inputs and environment recover the same recorded verdict. |
-| VI-6 | Unchanged inputs reuse recorded evidence; a changed input digest forces a re-run. |
+| VI-6 | Reuse a steward observation for the exact required command only with equivalent captured inputs, environment and expected outcome. A diagnostic subset, changed command or changed input digest requires fresh verification. |
 | VI-7 | Verification cannot edit the candidate: an attempted write is refused by the checked-edit path, and no verification stage grants itself write authority. |
 | VI-8 | The reviewer runs under the reviewer profile with read-only scope, and is never the steward who authored the change. |
 | VI-9 | An expected-red regression and a deliberate negative test are recorded as verification that passed, and do not end a clean-cycle sequence. |

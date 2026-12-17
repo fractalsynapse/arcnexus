@@ -1,3 +1,4 @@
+import { checkedEdit } from '../../../execution/tests/fixtures/steward.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import type { Candidate } from '../../../verification/src/index.js';
@@ -29,6 +30,7 @@ import { textDigest } from '../../../foundation/src/index.js';
 import {
   answer,
   correction,
+  correctionAssignment,
   question,
   ReviewedHoldFixture,
   selection,
@@ -92,7 +94,7 @@ export class ReviewedWorkflow {
     await this.fixture.prepare();
     this.head = this.fixture.checkpoint();
     this.bind();
-    await this.fixture.task.check('owner-tests', this.signal, {
+    await this.fixture.task.check(this.fixture.commandID, this.signal, {
       owner: 'owner',
       activity: 'implementation',
       expected: 'pass',
@@ -227,7 +229,9 @@ export class ReviewedWorkflow {
       this.scenario === 'split' ? ['part-a', 'part-b'] : [`part-${this.revisions.length}`];
     return {
       kind: 'plan',
-      plan: { milestones: [...parts.map((id) => ({ ...correction, id })), ...pending] },
+      plan: {
+        milestones: [...parts.map(correctionAssignment), ...pending],
+      },
     };
   }
 
@@ -378,29 +382,24 @@ export class ReviewedWorkflow {
       { milestone: { id: milestone.id }, acceptance: milestone.criteria },
       this.signal,
     );
-    return tools.invoke(
-      { name: 'checked-edit', handler: 'edit' },
-      { path, expected: task.readFile(path).sha256, content },
-    );
+    return checkedEdit(tools, { path, expected: task.readFile(path).sha256, content });
   }
 
   /** Observe new checked progress through Execution before re-entering the retained Workflow cursor. */
   async recheck() {
     if (this.fixture instanceof ReviewedTask) this.fixture.reobserve(this.diagnostic);
-    const tools = new ActivationTools(
-      this.fixture.task,
-      selection,
-      { milestone: { id: correction.id }, acceptance: correction.criteria },
-      this.signal,
-    );
-    await tools.invoke({ name: 'owner-tests', handler: 'check' }, { expected: 'pass' });
+    await this.fixture.task.check(this.fixture.commandID, this.signal, {
+      owner: selection.component,
+      activity: selection.activity,
+      expected: 'pass',
+    });
     return this.fixture.checks.at(-1)!;
   }
 
   /** Recheck the assembled secured tree immediately before the independent assessment boundary. */
   private async assemble() {
     const task = this.fixture.task;
-    await task.check('owner-tests', this.signal, {
+    await task.check(this.fixture.commandID, this.signal, {
       owner: 'owner',
       activity: 'implementation',
       expected: 'pass',

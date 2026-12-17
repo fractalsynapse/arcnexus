@@ -1,5 +1,3 @@
-import { isDeepStrictEqual } from 'node:util';
-import { resolveOperation } from '../../architecture/src/index.js';
 import type { Milestone, PlanActivity } from '../../direction/src/index.js';
 import type { ActivityOutcome } from '../../workflow/src/index.js';
 import { verifyCheckpointChecks, type CheckpointCheckRequest } from './checkpoint-checks.js';
@@ -102,23 +100,16 @@ function checkpointInput(
     retained,
     fixturePaths,
     checks: [
-      boundCheck(task, producer.owner, producerCheck),
-      boundCheck(task, milestone.owner, boundary.check),
+      boundCheck(producer.owner, producerCheck),
+      boundCheck(milestone.owner, boundary.check),
     ],
   };
 }
 
-/** Require the recorded operation parameters even after the Host adopts a later catalog. */
-function boundCheck(task: HostTask, owner: string, check: Boundary['check']) {
-  const { operation: id, activity, parameters } = check;
-  const actual = resolveOperation(task.capture, id, owner, activity).parameterValues;
-  if (
-    Object.entries(parameters ?? {}).some(
-      ([name, value]) => !isDeepStrictEqual(actual[name], value),
-    )
-  )
-    throw new Error(`Checkpoint check parameters changed: ${owner}/${activity}/${id}`);
-  return { owner, id, activity };
+function boundCheck(owner: string, check: Boundary['check']) {
+  const { command, activity, service } = check;
+  if (!service) throw new Error('Missing approved checkpoint service');
+  return { owner, command, activity, service };
 }
 
 /** Use the latest confirmed supplier for the same approved assignment identity. */

@@ -1,7 +1,7 @@
 import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import type { AgentInspection } from '../../architecture/src/index.js';
+import type { ActivityInspection, AgentInspection } from '../../architecture/src/index.js';
 import { execute } from './process.js';
 import { CodexEvents } from './codex-events.js';
 import {
@@ -20,7 +20,7 @@ export const codexExecHarness: CodexHarness = {
 /** Activate the installed Codex binding with the exact prepared prompt and isolated tools. */
 export async function codex(
   executable: string,
-  view: AgentInspection,
+  view: AgentInspection | ActivityInspection,
   log: string,
   signal: AbortSignal,
   tools: CodexTools,
@@ -54,7 +54,7 @@ function invocation(
   executable: string,
   cwd: string,
   log: string,
-  options: AgentInspection['request']['options'],
+  options: (AgentInspection | ActivityInspection)['request']['options'],
   tools: CodexTools,
 ) {
   const params = [
@@ -82,7 +82,7 @@ function settings(
   executable: string,
   cwd: string,
   log: string,
-  options: AgentInspection['request']['options'],
+  options: (AgentInspection | ActivityInspection)['request']['options'],
   url: string,
 ) {
   const config = [

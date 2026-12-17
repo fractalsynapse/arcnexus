@@ -1,3 +1,4 @@
+import { stagePolicy } from '../../../architecture/tests/fixtures/request-authority.js';
 import { Agent, type ActivationInput } from '../../../agent/src/index.js';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -103,7 +104,11 @@ function verifiedCheckout(fixture: AdoptionFixture) {
 
 function setup(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'arcnexus-work-progress-'));
-  const capture = { source: { root, remote, revision: 'staging' }, project: {} } as Capture;
+  const capture = {
+    source: { root, remote, revision: 'staging' },
+    inspectChecks: stagePolicy({ acceptance: [] }).inspectChecks,
+    project: {},
+  } as Capture;
   const journal = new Coordination(root).admit(remote, 'Repair the handoff');
   assert('close' in journal);
   const task = new HostTask(

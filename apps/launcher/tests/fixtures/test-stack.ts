@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 import { randomUUID } from 'node:crypto';
-import { Architecture } from '../../../../packages/architecture/src/index.js';
+import { nativeActivity } from '../../../../packages/architecture/tests/fixtures/activity.js';
 import { Coordination } from '../../../../packages/coordination/src/index.js';
-import { HostTask } from '../../../../packages/execution/src/index.js';
+import { HostTask, stackCommands } from '../../../../packages/execution/src/index.js';
 import { testStackSocketName } from '../../../../packages/execution/src/test-stack-protocol.js';
 import { TestStackRuntime } from '../../src/test-stack-runtime.js';
 import { TestStackBroker } from '../../src/test-stack-broker.js';
@@ -14,7 +14,8 @@ import { docker } from '../../src/docker-host-image.js';
 import type { TestStackConfig } from '../../src/test-stack-compose.js';
 
 const body = 'A test stack must follow the current candidate.';
-const owner = 'fixture';
+const owner = 'beta';
+const activity = 'maintenance';
 
 const fetchProbe = [
   'fetch("http://app:8080").then(async response => {',
@@ -102,7 +103,7 @@ function candidateApplication() {
 export class ComposeScenario {
   readonly directory = mkdtempSync(join(tmpdir(), 'arc-compose-'));
   readonly project = 'arc-test-' + randomUUID();
-  readonly worktree = join(this.directory, 'worktree');
+  readonly worktree: string;
   readonly control = join(this.directory, 'control');
   readonly storage = join(this.directory, 'state');
   readonly signal = new AbortController().signal;
@@ -111,7 +112,7 @@ export class ComposeScenario {
 
   /** Open a fresh journal and reserve a socket and network namespace for this fixture. */
   constructor(t: TestContext, approvedBuilder?: string, npmRegistries?: string[]) {
-    for (const directory of [this.worktree, this.storage, this.control]) mkdirSync(directory);
+    for (const directory of [this.storage, this.control]) mkdirSync(directory);
     const images = fixtureImages as TestStackConfig['images'];
     this.broker = new TestStackBroker(
       new TestStackRuntime(this.storage, this.project, {
@@ -121,7 +122,9 @@ export class ComposeScenario {
         npmRegistries,
       }),
     );
-    this.task = this.candidate();
+    const capture = stackAuthority(t);
+    this.worktree = capture.source.root;
+    this.task = this.candidate(capture);
     t.after(async () => {
       await this.broker.close();
       this.task.close();
@@ -130,14 +133,8 @@ export class ComposeScenario {
     });
   }
 
-  /** Use the normal HostTask check dispatcher with explicit captured operations. */
-  private candidate() {
-    const capture = {
-      source: { root: this.worktree, remote: 'https://example.com/stack.git', revision: 'fixture' },
-      project: {},
-      components: { [owner]: { id: owner, owns: ['.'], activities: {} } },
-      operations: operations(),
-    } as unknown as ReturnType<Architecture['capture']>;
+  /** Bind the trusted service targets and checked source to an isolated receipt. */
+  private candidate(capture: ReturnType<typeof stackAuthority>) {
     const journal = new Coordination(this.storage).admit(capture.source.remote, body);
     assert('close' in journal);
     const task = new HostTask(
@@ -148,6 +145,7 @@ export class ComposeScenario {
         executable: '',
         base: 'staging',
         fresh: true,
+        runtime: { image: 'compose', base: 'fixture' },
         testStackSocket: join(this.control, testStackSocketName),
       },
       body,
@@ -156,6 +154,8 @@ export class ComposeScenario {
     task.worktree = this.worktree;
     writeFileSync(join(this.worktree, 'compose.yaml'), JSON.stringify(fixtureManifest()));
     writeFileSync(join(this.worktree, 'server.cjs'), app);
+    writeFileSync(join(this.worktree, 'probe.cjs'), fetchProbe);
+    writeFileSync(join(this.worktree, 'red.cjs'), 'process.exit(23)');
     this.edit('first candidate');
     return task;
   }
@@ -167,9 +167,31 @@ export class ComposeScenario {
 
   /** Retrieve the public check result and its retained transcript. */
   async check(id: string) {
-    const observed = await this.task.check(id, this.signal, { owner, activity: 'implementation' });
+    const observed = id.startsWith('arc-stack ')
+      ? await this.lifecycle(id)
+      : await this.task.check(id, this.signal, { owner, activity });
     const output = readFileSync(observed.log, 'utf8');
     return { ...observed, output };
+  }
+
+  /** Use the public stack clients, including retained observations for refused startup. */
+  private async lifecycle(id: string) {
+    const { task, signal } = this;
+    const { shell } = task.capture.inspect(owner, activity).grants;
+    const run = stackCommands(shell, signal, task).get(id);
+    assert(run);
+    const before = task.observations().length;
+    const failure = await run([]).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    const check = task
+      .observations<{ check?: Awaited<ReturnType<HostTask['check']>> }>()
+      .slice(before)
+      .find((event) => event.check?.id === id)?.check;
+    if (!check) throw failure ?? new Error('Missing stack observation');
+    if (failure && check.status !== null) throw failure;
+    return check;
   }
 
   /** Query Docker's live inventory to distinguish cleanup from a successful reply alone. */
@@ -182,30 +204,25 @@ export class ComposeScenario {
   }
 }
 
-/** Capture separate grants for lifecycle operations and named commands. */
-function operations() {
-  const lifecycle = ['up', 'status', 'logs', 'down'].map((action) => [
-    action,
-    { ...operationBase(action, 'arc-test-stack'), testStack: { action } },
-  ]);
-  const commands = [
-    ['probe', 'app', 'node', '-e', fetchProbe],
-    ['red', 'app', 'node', '-e', 'process.exit(23)'],
-    ['redis-set', 'cache', 'redis-cli', 'SET', 'receipt', 'private'],
-    ['redis-get', 'cache', 'redis-cli', 'GET', 'receipt'],
-  ].map(([id, service, executable, ...args]) => [
-    id!,
-    {
-      ...operationBase(id!, executable!),
-      args,
-      testStack: { action: 'exec', serviceParameter: 'target' },
-      parameters: { target: { type: 'string', default: service } },
-    },
-  ]);
-  return Object.fromEntries([...lifecycle, ...commands]);
-}
-
-/** Match the declaration used by activity-bound check tools. */
-function operationBase(id: string, command: string) {
-  return { id, command, category: 'integration-test', network: false };
+function stackAuthority(t: TestContext) {
+  const lifecycle = ['up', 'status', 'logs', 'down', 'restart'].map(
+    (action) => 'arc-stack ' + action,
+  );
+  const app = [
+    'node probe.cjs',
+    'node red.cjs',
+    'node image.cjs',
+    'node packages.cjs',
+    'cat /tmp/boots',
+  ];
+  const cache = ['redis-cli SET receipt private', 'redis-cli GET receipt'];
+  return nativeActivity(t, {
+    commands: [...lifecycle, 'node', 'cat', ...cache],
+    services: ['app', 'cache'],
+    restartService: 'app',
+    optionalChecks: [
+      ...app.map((command) => ({ command, service: 'app' })),
+      ...cache.map((command) => ({ command, service: 'cache' })),
+    ],
+  }).authority;
 }

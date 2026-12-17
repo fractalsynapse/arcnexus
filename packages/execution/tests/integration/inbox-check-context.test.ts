@@ -49,13 +49,6 @@ class InboxCheckContext {
     this.task = new StewardFixture(t, mkdtempSync(join(tmpdir(), 'arcnexus-inbox-context-'))).task;
     execFileSync('git', ['init', '-q', this.task.capture.source.root]);
     Object.assign(this.task.capture.source, { paths: [], revision: 'fixture' });
-    this.task.capture.components.owner!.activities.research = {
-      profile: 'fixture',
-      operations: [],
-      instructions: '',
-      standards: [],
-      role: 'researcher',
-    };
     this.task.ask = async (_prompt, _signal, gate) => {
       assert(gate && 'details' in gate);
       assert.deepEqual(gate.details, details);
@@ -125,11 +118,11 @@ class InboxCheckContext {
     this.logs.push(log);
     this.task.note({
       check: {
-        id: 'owner-tests',
+        id: 'npm test -- owner',
         status,
         log,
-        command: 'fixture',
-        args: [],
+        command: 'npm',
+        args: ['test', '--', 'owner'],
         cwd: '.',
         durationMs: 0,
       },

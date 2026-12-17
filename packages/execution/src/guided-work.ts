@@ -2,7 +2,7 @@ import type { ArchitectureAssignment } from '../../architecture/src/review.js';
 import { AgentActivityHold } from '../../agent/src/index.js';
 import {
   Architecture,
-  operationID,
+  canEdit,
   type ArchitectureRecord,
   type Capture,
 } from '../../architecture/src/index.js';
@@ -75,11 +75,8 @@ function bindings(capture: Capture, owner: string, activity: string) {
   return JSON.stringify({
     executor: mapping.executor,
     profile: mapping.profile ? capture.profiles[mapping.profile] : undefined,
-    operations: mapping.operations.map((binding) => [
-      binding,
-      capture.operations[operationID(binding)],
-    ]),
-    verification: mapping.verification,
+    grants: capture.inspectVerification(owner, activity).grants,
+    scripts: capture.inspectVerification(owner, activity).scripts,
   });
 }
 
@@ -149,8 +146,6 @@ export function assignmentImplementationRepair(
 function implementationRepairActivity(capture: Capture, milestone: Milestone) {
   if (milestone.intent === undefined) return 'implementation';
   return localRepairTargets(capture, milestone, milestone.steps.length - 1).find((activity) =>
-    capture.components[milestone.owner]?.activities[activity]?.operations.some(
-      (binding) => capture.operations[operationID(binding)]?.tool === 'edit',
-    ),
+    canEdit(capture, milestone.owner, activity),
   );
 }

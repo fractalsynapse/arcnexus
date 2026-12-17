@@ -5,20 +5,13 @@ import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path/posix';
 import { parse } from 'yaml';
 import { team } from '../../team/src/index.js';
-import {
-  assertOperationCategory,
-  operationID,
-  resolveOperation,
-  type Capture,
-} from '../../architecture/src/index.js';
+import { Architecture, type ActivityAuthority } from '../../architecture/src/index.js';
 import { acceptanceScenarios } from '../src/index.js';
 
 const catalogRoot = '.arc/architecture';
 
-type Component = Capture['components'][string];
-type Activity = Component['activities'][string];
-type Profile = Capture['profiles'][string];
-type Contract = Capture['contracts'][number] & { dependsOn: string[]; scenarios: number };
+type Component = ActivityAuthority['components'][string];
+type Contract = ActivityAuthority['contracts'][number] & { dependsOn: string[]; scenarios: number };
 
 /** Validate the working copy of the tracked specification for local use and CI. */
 class SpecificationCheck {
@@ -36,19 +29,13 @@ class SpecificationCheck {
         assert(path.endsWith('.ts'), `Use strict TypeScript (.ts) for tracked code: ${path}`);
       }
     }
-    const project = readMapping<Capture['project']>(join(catalogRoot, 'project.yaml'));
+    const project = readMapping<ActivityAuthority['project']>(join(catalogRoot, 'project.yaml'));
     const components = this.catalog<Component>('components');
     this.checkOwnership(components);
     for (const path of this.paths) {
       if (path.endsWith('.md')) this.checkMarkdown(path);
     }
-    this.checkActivities(components);
-    for (const { component, activity } of [project.director, project.verifier]) {
-      assert(
-        components.get(component)?.activities[activity],
-        `Unknown binding: ${component}/${activity}`,
-      );
-    }
+    new Architecture().validateSpecification(process.cwd());
     this.checkContracts(project.contractRegistry, components);
     this.report(output);
   }
@@ -83,84 +70,6 @@ class SpecificationCheck {
   /** Resolve all owners of a tracked path so callers can detect collisions and gaps. */
   private ownersFor(path: string, components: ReadonlyMap<string, Component>): string[] {
     return team.owners(components.values(), path).map(({ id }) => id);
-  }
-
-  /** Validate activities against the same tracked catalog used for ownership. */
-  private checkActivities(components: ReadonlyMap<string, Component>): void {
-    const roles = this.catalog<Capture['roles'][string]>('roles');
-    const profiles = this.catalog<Profile>('execution-profiles');
-    const operations = this.catalog<Capture['operations'][string]>('operations');
-    const standards = this.catalog('standards');
-    const catalog = {
-      components: Object.fromEntries(components),
-      operations: Object.fromEntries(operations),
-    };
-    for (const { id, activities, activityFlow } of components.values()) {
-      assert(Object.keys(activities).length, `${id} declares no activities`);
-      for (const [name, activity] of Object.entries(activities)) {
-        const scope = `${id}/${name}`;
-        const profile = activity.profile ? profiles.get(activity.profile) : undefined;
-        assert(roles.has(activity.role), `${scope}: unknown role ${activity.role}`);
-        if (activity.executor === 'host') assert.equal(activity.profile, undefined, scope);
-        else assert(profile, `${scope}: unknown profile ${activity.profile}`);
-        const sharedInstructions =
-          activityFlow?.reflection === name &&
-          Boolean(roles.get(activity.role)?.instructions?.length);
-        this.checkActivityReferences(scope, activity, operations, standards, sharedInstructions);
-        this.checkOperationConfiguration(catalog, id, name, activity, profile);
-      }
-    }
-  }
-
-  /** Validate the same resolved parameters and completion bindings used by inspection and execution. */
-  private checkOperationConfiguration(
-    catalog: Pick<Capture, 'components' | 'operations'>,
-    component: string,
-    name: string,
-    activity: Activity,
-    profile?: Profile,
-  ) {
-    const scope = `${component}/${name}`;
-    const bindings = new Map(
-      activity.operations.map((binding) => {
-        const id = operationID(binding);
-        const operation = resolveOperation(catalog, id, component, name);
-        if (profile) assertOperationCategory(operation, profile, scope);
-        return [id, operation];
-      }),
-    );
-    assert(
-      activity.verification === undefined || Array.isArray(activity.verification),
-      `${component}/${name}: verification must be a list`,
-    );
-    for (const id of activity.verification ?? []) {
-      const operation = bindings.get(id);
-      assert(operation, `${scope}: unmapped verification ${id}`);
-      assert(
-        operation.command && operation.tool === 'check',
-        `${component}/${name}: verification ${id} requires a check command`,
-      );
-    }
-  }
-
-  /** Reject incomplete instructions or references to capabilities absent from the catalog. */
-  private checkActivityReferences(
-    scope: string,
-    activity: Activity,
-    operations: ReadonlyMap<string, unknown>,
-    standards: ReadonlyMap<string, unknown>,
-    sharedInstructions: boolean,
-  ): void {
-    assert(activity.instructions?.length || sharedInstructions, `${scope}: missing instructions`);
-    assert(
-      Array.isArray(activity.operations) &&
-        activity.operations.every((binding) => operations.has(operationID(binding))),
-      `${scope}: missing or unknown operations`,
-    );
-    assert(
-      Array.isArray(activity.standards) && activity.standards.every((id) => standards.has(id)),
-      `${scope}: missing or unknown standards`,
-    );
   }
 
   /** Verify registered owners, bytes, dependencies and acceptance scenarios. */

@@ -1,3 +1,6 @@
+import { stackServiceName } from '../../foundation/src/runtime-image.js';
+import type { resolveCapabilities } from '../../architecture/src/index.js';
+import type { CommandService } from './command-channel.js';
 import { createHash } from 'node:crypto';
 import {
   chmodSync,
@@ -14,11 +17,21 @@ import { request, type IncomingMessage } from 'node:http';
 import { basename, dirname, join, relative } from 'node:path';
 import { stackObservation, type StackRequest } from './test-stack-protocol.js';
 import { git } from './git.js';
-import type { CheckResult, checkCommand } from './check.js';
+import type { CheckResult } from './check.js';
 import type { HostTask } from './index.js';
 
-type StackCheck = Pick<HostTask, 'config' | 'worktree'>;
-type Command = ReturnType<typeof checkCommand>;
+type StackShell = ReturnType<typeof resolveCapabilities>['shell'];
+interface StackCheck {
+  worktree?: string;
+  config: Pick<HostTask['config'], 'storage' | 'testStackSocket'>;
+  expectedSource?: string;
+}
+type ManagedStack = StackCheck & Pick<HostTask, 'artifact' | 'note'>;
+type Command = Pick<CheckResult, 'args' | 'cwd'> & {
+  executable: string;
+  stack:
+    { action: 'up' | 'logs' | 'status' | 'down' } | { action: 'exec' | 'restart'; service: string };
+};
 
 /** Verify the trusted provider binding before adopting a Compose operation. */
 export async function probeTestStack(socket: string | undefined, signal: AbortSignal) {
@@ -65,7 +78,9 @@ async function observeStack(task: StackCheck, command: Command, signal: AbortSig
     if (stack.action !== 'up' && !('service' in stack))
       return await sendStack(testStackSocket, { action: stack.action }, signal);
     directory = mkdtempSync(join(storage, 'stack-source-'));
-    const source = writeSnapshot(task.worktree, directory);
+    const source = writeSnapshot(task.worktree, directory, true);
+    if (task.expectedSource !== undefined && source.digest !== task.expectedSource)
+      throw new Error('Compose snapshot changed since Shell admission');
     const input = sourcedOperation(task.worktree, command, source);
     return await sendStack(testStackSocket, input, signal);
   } catch (error) {
@@ -96,7 +111,13 @@ function sourcedOperation(
 }
 
 /** Export only Git-visible candidate bytes. The provider receives no .git or ignored environment. */
-function writeSnapshot(worktree: string, directory: string) {
+export function writeSnapshot(worktree: string, directory: string, shared = false) {
+  const digest = snapshotDigest(worktree, directory);
+  if (shared) chmodSync(directory, 0o755);
+  return { directory: basename(directory), digest };
+}
+
+export function snapshotDigest(worktree: string, directory?: string) {
   const digest = createHash('sha256');
   const selected = git(worktree, 'ls-files', '-z', '--cached', '--others', '--exclude-standard');
   for (const path of [...new Set(selected.split('\0').filter(Boolean))].sort()) {
@@ -108,12 +129,12 @@ function writeSnapshot(worktree: string, directory: string) {
     const bytes = readFileSync(source);
     const mode = stat.mode & 0o111 ? 0o755 : 0o644;
     digest.update(JSON.stringify([path, mode, bytes.length])).update(bytes);
+    if (!directory) continue;
     const destination = join(directory, path);
     mkdirSync(dirname(destination), { recursive: true });
     writeFileSync(destination, bytes, { mode, flag: 'wx' });
   }
-  chmodSync(directory, 0o755);
-  return { directory: basename(directory), digest: digest.digest('hex') };
+  return digest.digest('hex');
 }
 
 /** Disallow a dangling alias while allowing tracked paths removed by a checked edit. */
@@ -147,4 +168,33 @@ async function stackResponse(reply: IncomingMessage) {
   for await (const chunk of reply) body += chunk;
   if (reply.statusCode !== 200) throw new Error(body || 'Compose provider rejected the operation');
   return stackObservation.parse(JSON.parse(body));
+}
+
+/** Provide lifecycle clients bound to the Host receipt. No client can select a socket or service. */
+export function stackCommands(shell: StackShell, signal: AbortSignal, task?: ManagedStack) {
+  const services = new Map<string, CommandService>();
+  if (!shell.commands.some((command) => command.split(' ')[0] === 'arc-stack')) return services;
+  if (!task?.config.testStackSocket) throw new Error('No managed Compose provider');
+  const cwd = task.worktree;
+  if (!cwd) throw new Error('A managed stack needs a prepared worktree');
+  const bind = (stack: NonNullable<Command['stack']>) => {
+    const name = 'arc-stack ' + stack.action;
+    if (!shell.commands.includes(name)) return;
+    services.set(name, async (args) => {
+      signal.throwIfAborted();
+      if (args.length === 1 && ['-h', '--help'].includes(args[0]!))
+        return { status: 0, stdout: name + ' (receipt-local)\n', stderr: '' };
+      if (args.length) throw new Error('Unexpected arguments for ' + name);
+      const command = { executable: 'arc-stack', args: [stack.action], cwd, stack };
+      const check = await runStackCheck(task, name, command, task.artifact('compose.log'), signal);
+      task.note({ check });
+      const stdout = readFileSync(check.log, 'utf8');
+      if (typeof check.status !== 'number') throw new Error(stdout || 'Missing Compose result');
+      return { status: check.status, stdout, stderr: '' };
+    });
+  };
+  for (const action of ['up', 'logs', 'status', 'down'] as const) bind({ action });
+  if (shell.restartService)
+    bind({ action: 'restart', service: stackServiceName.parse(shell.restartService) });
+  return services;
 }

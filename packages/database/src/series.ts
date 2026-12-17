@@ -1,3 +1,12 @@
+import { analystLeaseMigration, executionEvidenceMigration } from './analyst-lease.js';
+import { analyticalHistoryMigration } from './analytical-history.js';
+import {
+  analyticalViewsMigration,
+  activityLookupMigration,
+  outcomeFieldsMigration,
+  executionHistoryMigration,
+  verificationInputsMigration,
+} from './analytics.js';
 import {
   coordinationMigration,
   journalNotificationMigration,
@@ -61,5 +70,13 @@ export const migrations = Object.freeze(
     nativeMergeReceiptMigration,
     evidenceArtifactsMigration,
     historySearchMigration,
+    analyticalViewsMigration,
+    analyticalHistoryMigration,
+    executionHistoryMigration,
+    analystLeaseMigration,
+    executionEvidenceMigration,
+    verificationInputsMigration,
+    activityLookupMigration,
+    outcomeFieldsMigration,
   ].map((migration) => Object.freeze(migration)),
 );

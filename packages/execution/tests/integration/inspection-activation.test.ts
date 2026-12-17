@@ -35,17 +35,8 @@ function assertTools(view: AgentInspection, probe: Probe) {
     inputSchema,
   }));
   assert.deepEqual(probe.tools, expected);
-  const section = view.request.input.split('## Operations\n')[1]!.split('\n\n## Standards')[0]!;
-  const operations = parse(section.slice(section.indexOf('\n\n') + 2));
-  assert.deepEqual(
-    Object.keys(operations),
-    expected.map(({ name }) => name),
-  );
-  for (const tool of expected) assert.equal(operations[tool.name].mcp, tool.description);
-  assert.equal(probe.refusals.length, expected.some(({ name }) => name === 'owned-edit') ? 3 : 2);
+  assert.equal(probe.refusals.length, view.activity === 'testing' ? 3 : 2);
   assert.ok(probe.refusals.every(({ isError }) => isError));
-  for (const refusal of probe.refusals.slice(0, 2))
-    assert.match(refusal.content[0]!.text, /not mapped to this activity/);
   if (probe.refusals[2])
     assert.match(probe.refusals[2].content[0]!.text, /captured owners: reviewer/);
 }
@@ -84,7 +75,7 @@ function context(task: HostTask, review = false) {
     acceptance: [{ id: 'exact' }],
     evidence,
     goal: task.goal,
-    worktree: task.worktree,
+    worktree: task.config.harness ? '/workspace' : task.worktree,
   };
 }
 
@@ -131,10 +122,10 @@ function assertSelected(
   const source = '.arc/architecture/components/' + view.component + '.yaml';
   assert.equal(view.actor, actor);
   assert.deepEqual(view.placeholders, []);
-  assert.deepEqual(
-    view.request.options.tools.map(({ name }) => name),
-    names,
-  );
+  const tools = view.request.options.tools.map(({ name }) => name);
+  assert.deepEqual(tools, ['shell', 'data']);
+  const section = view.request.input.split('## Activity grants\n')[1]!.split('\n\n## ')[0]!;
+  assert.deepEqual(parse(section.slice(section.indexOf('\n\n') + 2)).shell.commands, names);
   assert.equal(view.request.options.webSearchMode, web);
   assert.ok(
     view.request.input.includes(
@@ -191,12 +182,12 @@ function readProbe(task: HostTask, last = false): Probe {
 }
 
 for (const [component, activity, actor, names, web] of [
-  ['director', 'planning', 'director', ['inspect-read'], 'cached'],
-  ['work', 'testing', 'steward', ['inspect-read', 'owned-edit'], 'disabled'],
-  ['work', 'documentation', 'steward', ['inspect-list'], 'disabled'],
+  ['director', 'planning', 'director', ['cat'], 'cached'],
+  ['work', 'testing', 'steward', ['cat', 'arc-edit'], 'disabled'],
+  ['work', 'documentation', 'steward', ['ls'], 'disabled'],
   ['work', 'empty', 'steward', [], 'disabled'],
   ['work', 'empty-web', 'steward', [], 'live'],
-  ['reviewer', 'review', 'reviewer', ['inspect-read'], 'disabled'],
+  ['reviewer', 'review', 'reviewer', ['cat'], 'disabled'],
 ] as const) {
   test('complete CLI inspection parity for ' + component + '/' + activity, (t) => {
     const fixture = new InspectionFixture(t);
@@ -378,13 +369,8 @@ test('current assembled CLI request-parity and inspection scenarios', (t) => {
 function questionBinding(fixture: InspectionFixture) {
   const path = '.arc/architecture/components/work.yaml';
   const component = parse(readFileSync(join(fixture.root, path), 'utf8'));
-  component.activities.testing.operations.push('inspect-question');
+  component.activities.testing.shell.commands.push('arc-question');
   fixture.write(path, component);
-  fixture.write('.arc/architecture/operations/inspect-question.yaml', {
-    id: 'inspect-question',
-    category: 'read',
-    tool: 'question',
-  });
   fixture.git('add', '.');
   fixture.git('commit', '-m', 'Capture explicit returning-caller question binding');
 }

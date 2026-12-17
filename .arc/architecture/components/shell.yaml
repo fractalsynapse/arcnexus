@@ -1,0 +1,111 @@
+id: shell
+kind: plugin
+purpose: |
+  Shell validates command composition against captured grants and delegates
+  the native Bash process to Execution. Trusted domain services own durable effects.
+objectives:
+  - measure: A provisioned executable works in authorized activities without a new handler.
+constraints:
+  - failure: A child process or script gains authority its caller lacks.
+owns:
+  - packages/shell
+  - .arc/research/shell
+activityFlow:
+  sequence: [documentation, testing, implementation, review]
+  requested: [research]
+  reflection: reflection
+activities:
+  reflection:
+    role: reflector
+    profile: gpt-luna
+    conversation: reflection
+    instructions: ''
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_history
+        - execution_evidence
+    verification: []
+    standards: [investigation]
+  research:
+    role: researcher
+    profile: gpt-astra
+    conversation: research
+    purpose: Identify the effective capabilities required by a proposed command.
+    instructions: Compare direct and indirect effects against the captured activity.
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
+  documentation:
+    role: technical-writer
+    instructions: Explain discovery, native semantics and refusal evidence.
+    profile: gpt-sol
+    conversation: engineering
+    environment: host
+    shell:
+      include: [source, changes, editing, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
+  testing:
+    role: designer
+    instructions: Compare confined results with native Bash and exercise refused effects.
+    profile: gpt-sol
+    conversation: engineering
+    environment: host
+    shell:
+      include: [source, changes, editing, testing, escalation]
+      commands: [arc-expect]
+      optionalChecks:
+        - npm test -- {owner}
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run build
+    standards: [investigation, readable-typescript, agent-operating-protocol]
+  implementation:
+    role: systems-engineer
+    instructions: Keep runtime enforcement with Execution and validate every command in a composition.
+    profile: gpt-sol
+    conversation: engineering
+    environment: host
+    shell:
+      include: [source, changes, editing, testing, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run build
+      - npm test -- {owner}
+    standards: [investigation, readable-typescript, agent-operating-protocol]
+  review:
+    role: self-reviewer
+    instructions: Trace grants through nested commands and check retained refusals.
+    profile: gpt-sol
+    conversation: engineering
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, readable-typescript, agent-operating-protocol]

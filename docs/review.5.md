@@ -8,7 +8,7 @@ That changes my interpretation of the previous results considerably.
 
 **Yes, although the selection mechanism is implicit.**
 
-The current [project configuration](.arc/architecture/project.yaml#L26) declares:
+The current [project configuration](../.arc/architecture/project.yaml#L26) declares:
 
 ```yaml
 architect:
@@ -83,7 +83,7 @@ The experimental harness constructs its own request using essentially:
 input: investigationStandard + question
 ```
 
-See the [actual experimental harness](/home/adrian/.local/state/arcnexus/842-operational-f439ee02/condition-evidence/repository/turn.mts#L61).
+See the actual experimental harness (`condition-evidence/repository/turn.mts`, line 61 in the retained issue 842 evidence).
 
 It verifies the production activity's permissions and guidance availability, but then substitutes a simplified investigation prompt for the live inference.
 
@@ -137,7 +137,7 @@ The implementation explicitly refuses:
 - Architect-authored engineering assignments.
 - Requests for an already declared capability.
 
-See [Architecture assignment handling](packages/architecture/src/assignment.ts#L138) and [Architect delivery](packages/workflow/src/architect-run.ts#L82).
+See [Architecture assignment handling](../packages/architecture/src/assignment.ts#L138) and [Architect delivery](../packages/workflow/src/architect-run.ts#L82).
 
 This is the appropriate separation of responsibilities.
 
@@ -186,7 +186,7 @@ That is consistent with a probabilistic attention and prioritization problem, al
 
 ### We are teaching agents which tools exist without sufficiently teaching them how to investigate
 
-The current [investigation standard](.arc/architecture/standards/investigation.md) already says:
+The current [investigation standard](../.arc/architecture/standards/investigation.md) already says:
 
 > For related queries, comparisons or validation, prefer a set-based SQL query or a temporary program in one authorized Bash request.
 

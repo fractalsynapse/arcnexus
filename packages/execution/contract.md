@@ -11,7 +11,7 @@ from trusted deployment configuration. Record its exact identity and use it
 for recovery unless an approved runtime adoption replaces it. Preserve native
 confinement and one fenced writer per execution. Concurrent tasks use isolated worktrees, process trees, writable runtime paths and provider sessions. Shared credentials may only be used through a provider-supported mechanism that protects concurrent session state and credential refresh. Enforce the claimed execution on checked edits, evidence, remote effects and cleanup.
 The caller, imported project files and installed toolchain cannot grant new
-operation permissions or select an unapproved runtime. Prepare one
+capabilities or select an unapproved runtime. Prepare one
 issue-linked task branch from its recorded staging base and one private worktree
 per attempt before any steward milestone runs, using the issue selected by
 Direction, except when binding an existing contributor branch as described below.
@@ -22,7 +22,7 @@ steward contract drafting uses read-only access to the committed issue worktree.
 Director-dispatched requested activities before plan acceptance use the same
 read-only source as planning. Research and other evidence-gathering requests stay
 inside the requesting execution. Resolve the requested activity by its declared
-ID through the same inbox dispatcher and enforce the mapped read-only tools.
+ID through the same inbox dispatcher and enforce the captured read-only grants.
 Retain the requester position, exact question, decision and complete typed
 reply with evidence. Director requests cannot grant new capabilities. The
 execution provider controls built-in web access. All milestones contribute in
@@ -33,9 +33,26 @@ goal worktree. Refuse a stale edit, mismatched worktree or ownership conflict an
 retain enough evidence to diagnose it.
 
 Use the architecture-model request builder for both inspection and Codex activation.
-Bindings select the harness and operations. Bubblewrap confines operations on the
-host. Local MCP mediates all agent-initiated project operations. Direct shell and
-unmapped invocation are unavailable. A checked edit touches exactly one file,
+The captured activity selects the harness and grants. Local MCP exposes only
+`shell` and `data` to agents. Use exactly the same tools through the managed
+relay. Bind grants to each authenticated activation and rebind on every turn.
+The operator gateway remains separate. Direct harness shell access stays disabled.
+Only the trusted composition supplies parser adapters. Discovery takes only
+`action: index`. Parser calls take only the action identifier and a nonblank
+`exec` string. Shell starts with `bash` and Data with `sql`. Retain complete
+results or readable evidence references, original diagnostics and distinct
+refused, failed, interrupted and successful outcomes.
+
+Use Bubblewrap on the host and enforce equivalent confinement on managed
+workers. Verify the approved Bash version before use. Limit filesystem,
+executables, services, network, process access and writable storage for the
+entire process tree, including temporary scripts and interpreters. Command
+prefixes alone cannot establish authority. Refuse workloads where confinement
+cannot enforce the grant. Trusted commands invoke domain services under the
+current activation, owner, assignment and execution. The Host verifies each
+effect independently and keeps credentials private.
+
+A checked edit touches exactly one file,
 retains its checkpoint and receipt before acknowledgment, and is the only agent
 write path to maintained source. Resolve
 current-Step and owner authority, reject unsafe aliases and stale hashes, and
@@ -52,20 +69,20 @@ the calling activity together with retained successful receipts. Ownership refus
 does not revoke earlier edits or grant foreign scope. A repair preserves the issue,
 branch, checkpoint and complete clarification or research answer. Workflow may
 rewind within the same milestone; Execution enforces the selected activity's
-approved model version, resolved operations, parameters and ownership. Only the
+approved model version, resolved capabilities, commands and ownership. Only the
 recorded host adoption boundary can advance that version during a run.
 
-Applicable component checks are selected from declared operations by category and
+Applicable component checks are selected from captured verification commands by category and
 applicability, including formatting, lint, types/build and relevant tests. The
 absence of a test suite does not skip other applicable checks. Read-only checks
 never reformat source, and all automatic fixers stay within captured write scope.
 Host-required assembled checks remain independent acceptance requirements. Required
 applicable activity verification runs before progression, using its resolved
-operation parameters. Expected-red evidence identifies the intended failed assertion
-and does not excuse unrelated operation failures. Changed relevant parameters,
+command and applicable inputs. Expected-red evidence identifies the intended failed assertion
+and does not excuse unrelated operation failures. Changed commands,
 inputs or environment invalidate the affected evidence.
 
-Native/provider observations are declared Execution-owned operations using the
+Native/provider observations are declared Execution-owned checks using the
 configured real provider and existing request builder and confinement lifecycle.
 Retain the request, actual result, versions, configuration, command and logs as
 immutable evidence. A model claim alone is not an observed native result. Retain
@@ -102,7 +119,7 @@ authorize that transition.
 ## Ownership at the write boundary
 
 Every persistent agent-initiated source mutation requires an active write-capable
-activity, a permitted operation and a path for which the activation's captured
+activity, a permitted checked write and a path for which the activation's captured
 component is the unique Team owner. Resolve the caller from trusted activation
 state and its approved model, never from a supplied owner, role, capability,
 parameter, or proposed catalog. Use one authorization boundary for every durable
@@ -190,12 +207,12 @@ commit and its message before advancing the existing branch or activity cursor.
 | EX-7 | Two activations in one project cannot overlap; the second is refused while the first holds the lane. |
 | EX-8 | Cancellation during a running operation stops the process group, leaves no orphan, and produces one terminal event and one terminal state. |
 | EX-9 | An activation with no observable progress is reported as stalled with its last evidence; no budget ever terminates healthy work. |
-| EX-10 | Every executed operation yields command, cwd, exit, duration and log path in evidence; a skipped check reports as skipped. |
+| EX-10 | Record the submitted invocation, resolved command, working directory, authority, parser, runtime, service and input identities, exit, duration, complete output and error, effects and log path. Distinguish skipped checks. |
 | EX-11 | All milestones use one issue branch and one clean worktree per attempt. Retry reconstructs it from the verified checkpoint. A worktree bound to a different task or base is refused before activation. |
 | EX-12 | `snapshot` distinguishes staged, unstaged and untracked changes, and reverting a working file does not hide a staged edit. |
 | EX-13 | Two sequential owners contribute authorized edits to the same worktree and one candidate retains both attributions. |
 | EX-14 | An attempted edit across owner scope or against stale content is refused before it changes the worktree. Prior successful files and refusal evidence survive, and the steward can correct the refused request without rewriting those files. |
-| EX-16 | The local MCP boundary refuses an unmapped operation, invalid arguments or an unmet prerequisite before execution and records the reason. Native shell is unavailable. Built-in web access follows the execution provider policy. |
+| EX-16 | Local and managed activations expose exactly shell and data. Refuse and record invalid fields, unsupported actions, unmet prerequisites and out-of-scope commands or queries before invocation. Rebinding cannot leak earlier grants. Only mediated Bash is available. Built-in web access follows provider policy. |
 | EX-17 | Restart reads the retained position without a separate recovery service or host process. A completed checkpoint survives worktree cleanup. An identical checked edit request returns its retained receipt without repeating the write. |
 | EX-18 | Each activation records its resolved profile/model/settings. A profile change during a task requires an approved model adoption boundary and cannot be inferred from usage measurements or a model request. Historical activations retain their actual profile. |
 | EX-20 | Planning a step under one activity and attempting it after a later bucket has opened is refused, and the refusal names the open earlier items; reordering the same plan into canonical buckets runs unchanged. |
@@ -204,7 +221,7 @@ commit and its message before advancing the existing branch or activity cursor.
 | EX-22 | A failed operation resumes its caller with exact diagnostics and retained receipts. A successful checkpointed file and a complete answered question are reused after restart without another write or prompt. |
 | EX-23 | A component with no suite runs its other applicable declared quality checks. A real lint or type failure reaches its accountable activity before progression; assembled checks remain required. |
 | EX-24 | A declared native observation uses the configured real provider through production assembly and records its actual request, versions, result and failure logs. It cannot silently substitute simulation or another profile. |
-| EX-25 | A retained checkpoint survives an approved architecture update. At admission or an approved activity-boundary transition in the same run, revalidate ownership, resolved operations, original acceptance and affected evidence before resuming. Unavailable handlers and candidate-side authority edits cannot enable adoption. |
+| EX-25 | A retained checkpoint survives an approved architecture update. At admission or an approved activity-boundary transition in the same run, revalidate ownership, resolved capabilities, original acceptance and affected evidence before resuming. Unavailable adapters and candidate-side authority edits cannot enable adoption. |
 | EX-26 | A real activation exposes messages, tool calls/results, progress, timing and available usage before completion, with complete raw evidence. Interrupted output and unknown provider events remain readable and attributable. |
 | EX-27 | Required applicable activity checks use the resolved parameters and run before completion. A failed check returns its exact result to the accountable caller; missing suites do not skip other checks and disabled native tests cannot establish a native pass. |
 | EX-28 | Run and profile totals reconcile to underlying observations, distinguish missing usage and estimated cost, and avoid double-counting nested timing or token subsets. Agents can read authorized complete run evidence without gaining write or approval authority. |

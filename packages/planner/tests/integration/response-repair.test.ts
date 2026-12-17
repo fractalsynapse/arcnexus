@@ -1,3 +1,4 @@
+import { stagePolicy } from '../../../architecture/tests/fixtures/request-authority.js';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -31,6 +32,7 @@ class PlannerRepairScenario {
     const root = mkdtempSync(join(tmpdir(), 'arcnexus-planner-repair-'));
     const capture = {
       source: { root, revision: 'fixture', remote: 'https://example.com/planner.git', paths: [] },
+      inspectChecks: stagePolicy({ acceptance: [] }).inspectChecks,
       project: {},
       components: {},
     } as unknown as Capture;
@@ -42,10 +44,8 @@ class PlannerRepairScenario {
       journal,
     );
     this.task.branch = 'existing';
-    t.after(() => {
-      this.task.close();
-      rmSync(root, { recursive: true, force: true });
-    });
+    t.after(() => this.task.close());
+    t.after(() => rmSync(root, { recursive: true, force: true }));
     t.mock.method(
       this.task,
       'activate',

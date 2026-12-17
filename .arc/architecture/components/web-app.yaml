@@ -23,8 +23,15 @@ activities:
     profile: gpt-luna
     conversation: reflection
     instructions: ''
-    operations: [read-execution-history, read-file, list-files]
-    standards: []
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_history
+        - execution_evidence
+    verification: []
+    standards: [investigation]
   research:
     role: researcher
     profile: gpt-astra
@@ -33,8 +40,14 @@ activities:
     instructions: |-
       Trace the rendered control to its UI binding and service result. Compare selected and
       current identities before attributing stale content.
-    operations: [read-file, list-files]
-    standards: [agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   documentation:
     role: technical-writer
     profile: gpt-sol
@@ -42,8 +55,14 @@ activities:
     instructions: |-
       Describe the visible journey, user decision, loading and failure states and expected
       behavior after changing selection or reconnecting.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, escalate]
-    standards: [agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source, changes, editing, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   testing:
     role: designer
     profile: gpt-sol
@@ -52,9 +71,23 @@ activities:
       Run the built application with distinct sample identities. Exercise desktop, mobile
       and keyboard paths, historical read-only state and late replies. Shared requests
       remain live until the last display detaches.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, escalate]
-    standards: [readable-typescript, agent-operating-protocol]
-    verification: [owner-format, owner-lint, repository-types, repository-build]
+    environment: host
+    shell:
+      include: [source, changes, editing, quality, escalation]
+      commands: [arc-expect]
+      optionalChecks:
+        - npm test -- {owner}
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+    standards: [investigation, readable-typescript, agent-operating-protocol]
   implementation:
     role: systems-engineer
     profile: gpt-sol
@@ -63,9 +96,21 @@ activities:
       Compose public UI entries. Bind data to the current selection, ignore stale responses
       and dispose obsolete subscriptions without cancelling work. Keep drafts scoped to
       their original target.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, escalate]
-    standards: [readable-typescript, agent-operating-protocol]
-    verification: [owner-format, owner-lint, repository-types, repository-build, owner-tests]
+    environment: host
+    shell:
+      include: [source, changes, editing, quality, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
+    standards: [investigation, readable-typescript, agent-operating-protocol]
   review:
     role: self-reviewer
     profile: gpt-sol
@@ -74,5 +119,11 @@ activities:
       Check actual rendered behavior, responsive layout, selection stability and
       authenticated evidence playback where applicable. Verify that detaching one display
       leaves other consumers active.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, escalate]
-    standards: [readable-typescript, agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, readable-typescript, agent-operating-protocol]

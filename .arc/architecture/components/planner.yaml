@@ -28,8 +28,15 @@ activities:
     profile: gpt-luna
     conversation: reflection
     instructions: ''
-    operations: [read-execution-history, read-file, list-files]
-    standards: []
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_history
+        - execution_evidence
+    verification: []
+    standards: [investigation]
   research:
     role: researcher
     profile: gpt-astra
@@ -39,10 +46,14 @@ activities:
       Compare the requested outcome with approved objectives, current goals and their
       recorded predecessors. Identify an unresolved intent question only if it changes
       acceptance.
-    operations:
-      - read-file
-      - list-files
-    standards: [agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   documentation:
     role: technical-writer
     profile: gpt-sol
@@ -50,16 +61,14 @@ activities:
     instructions: |-
       Explain objective recommendation and goal-only alignment separately, including their
       decision authority and continuation state.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - checked-edit
-      - archive-research
-      - request-supplier
-      - escalate
-    standards: [agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source, changes, archiving, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   testing:
     role: designer
     profile: gpt-sol
@@ -68,26 +77,23 @@ activities:
       Exercise both modes, retained answers, repeated requests, changed proposals,
       independent rejection and an unchanged inventory. Verify links and original human
       wording.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - checked-edit
-      - archive-research
-      - request-supplier
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
-      - owner-tests
-      - escalate
-    standards: [agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+      commands: [arc-expect]
+      optionalChecks:
+        - npm test -- {owner}
+    data:
+      resources:
+        - execution_evidence
     verification:
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+    standards: [investigation, agent-operating-protocol]
   implementation:
     role: systems-engineer
     profile: gpt-sol
@@ -96,27 +102,21 @@ activities:
       Keep objective and goal identity stable through checked edits and recovery. Reuse
       resolved research bindings. Preserve no-change evidence and route each change through
       its applicable gate.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - checked-edit
-      - archive-research
-      - request-supplier
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
-      - owner-tests
-      - escalate
-    standards: [agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+    data:
+      resources:
+        - execution_evidence
     verification:
-      - owner-format
-      - owner-lint
-      - repository-types
-      - repository-build
-      - owner-tests
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
+    standards: [investigation, agent-operating-protocol]
   review:
     role: self-reviewer
     profile: gpt-sol
@@ -125,14 +125,14 @@ activities:
       Check every changed measure against the original intent, predecessor and observable
       result. Require only active holds and distinguish goal-only review from objective
       approval.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-      - request-supplier
-      - escalate
-    standards: [agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   planning:
     role: planner
     profile: gpt-sol
@@ -145,9 +145,11 @@ activities:
       Return the exact host-supplied Planner response shape with summary, ratings, comparison, changes, links and sources. Use complete content for proposed files and the defined deletion representation; do not add a guessed kind discriminator. A justified no-change assessment still analyzes the actual inventory. Ask a focused clarification when human intent is needed, retaining the complete answer across restart.
 
       Return proposals through the host. The host retains the exact objective decision and delivers eligible guide changes through checked edits, independent review and verified staging. When captured sources and retained reports leave a named uncertainty that could change the planning decision, use request-research with the complete question and intended decision, then end the activation. Resume with the complete report as evidence, not approval. Captured-document recommendation discovery remains restricted to its host-supplied read-only tools.
-    operations:
-      - read-file
-      - list-files
-      - ask-question
-      - request-research
-    standards: [agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source, inquiry]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]

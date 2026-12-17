@@ -27,14 +27,14 @@ independent review, and a valid independent verdict is required before host
 integration. Execution enforces confinement, checkpoints and cancellation;
 Coordination retains state.
 
-Operation refusals and failures return exact diagnostics and retained successful
+Command and query refusals and failures return exact diagnostics and retained successful
 receipts to the caller. A same-owner check or self-review finding rewinds within
 the accepted milestone to the earliest activity that must change:
 documentation for intent, testing for the assertion, or implementation for code.
 Persist the rewind before activation, retain unaffected evidence, and rerun the
 affected downstream activities and checks. The host validates the target against
 the milestone's captured sequence and activity map. A local repair
-cannot change ownership, acceptance or operations, add a milestone, or invoke
+cannot change ownership, acceptance or capabilities, add a milestone, or invoke
 Direction. An escalation for missing information or invalidated assumptions,
 a delegated foreign contract change, and a valid final independent rejection
 reach Direction with affected criteria and evidence.
@@ -77,14 +77,14 @@ when the staging tree remains byte-identical.
 A journal observation identifies the admitted Architect execution and its
 captured revision before the assessment starts, including runs that stop early.
 A no-change assessment completes at its captured revision. For a change,
-present Architect's own exact batch and any required missing operation for the
+present Architect's own exact batch and any required missing capability for the
 initial human approval. Before approval, retain drafts and evidence. A decline
 at this stage ends the assessment without a delivery work record, branch or review record.
 
 After Architect approval, establish the parent work record and branch, apply the
 approved Architect files through the trusted Host, and retain their actual
 commit. Guide-only candidates proceed to the applicable checks and independent
-review without engineering assignments. Only a missing operation needed for the
+review without engineering assignments. Only a missing capability needed for the
 next architecture revision invokes Task Run. A capability-only request retains
 the unchanged approved baseline. Director creates and sequences assignments
 from that checkpoint. Each steward with contract changes has a
@@ -104,7 +104,7 @@ implementation repair within approved intent retains its applicable approval.
 Changed exact bytes or original checkpoint require a new review of the
 affected batch.
 
-Reload context, Team, operations and completion requirements together on
+Reload context, Team, capabilities and completion requirements together on
 validated adoption. A deployed executable or handler does not replace the
 required implementation evidence for the candidate. Revalidate pending work and
 affected evidence while retaining original acceptance, answers and checkpoints.

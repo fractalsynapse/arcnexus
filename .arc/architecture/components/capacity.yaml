@@ -20,8 +20,15 @@ activities:
     profile: gpt-luna
     conversation: reflection
     instructions: ''
-    operations: [read-execution-history, read-file, list-files]
-    standards: []
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_history
+        - execution_evidence
+    verification: []
+    standards: [investigation]
   research:
     role: researcher
     profile: gpt-astra
@@ -29,8 +36,14 @@ activities:
     purpose: "Resolve the specific enrollment, transition, authentication or presence question through Capacity's public service and actual consumers."
     instructions: |-
       Compare durable provider identity with the observed connection and current admission.
-    operations: [read-file, list-files]
-    standards: [agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   documentation:
     role: technical-writer
     profile: gpt-sol
@@ -38,8 +51,14 @@ activities:
     instructions: |-
       Distinguish enrollment, pending approval, active capacity, disconnect and revocation.
       State when the operator must act.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, escalate]
-    standards: [agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source, changes, editing, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   testing:
     role: designer
     profile: gpt-sol
@@ -47,9 +66,23 @@ activities:
     instructions: |-
       Exercise one-use enrollment, competing claims, reconnect and revocation with durable
       state. Check refusal after a stale connection returns.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, escalate]
-    standards: [readable-typescript, agent-operating-protocol]
-    verification: [owner-format, owner-lint, repository-types, repository-build]
+    environment: host
+    shell:
+      include: [source, changes, editing, quality, escalation]
+      commands: [arc-expect]
+      optionalChecks:
+        - npm test -- {owner}
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+    standards: [investigation, readable-typescript, agent-operating-protocol]
   implementation:
     role: systems-engineer
     profile: gpt-sol
@@ -57,9 +90,21 @@ activities:
     instructions: |-
       Recheck the admitted identity and capabilities before dispatch. Reconcile existing
       assignments without treating presence as authority.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, escalate]
-    standards: [readable-typescript, agent-operating-protocol]
-    verification: [owner-format, owner-lint, repository-types, repository-build, owner-tests]
+    environment: host
+    shell:
+      include: [source, changes, editing, quality, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
+    standards: [investigation, readable-typescript, agent-operating-protocol]
   review:
     role: self-reviewer
     profile: gpt-sol
@@ -67,5 +112,11 @@ activities:
     instructions: |-
       Trace reuse after revocation and distinguish stale presence from an available worker.
       Check that enrollment material stays private.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, escalate]
-    standards: [readable-typescript, agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, readable-typescript, agent-operating-protocol]

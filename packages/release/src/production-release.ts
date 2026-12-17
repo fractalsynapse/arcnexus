@@ -334,9 +334,9 @@ function sourceResults(
 ) {
   const failed = checks
     .filter((check) => checkMatches(check, 'fail'))
-    .map(({ id, log }) => ({ id, subject: commit, evidence: log }));
+    .map(({ command, log }) => ({ id: command, subject: commit, evidence: log }));
   const missing = expected.filter(
-    (id) => !checks.some((check) => check.id === id && checkMatches(check)),
+    (id) => !checks.some((check) => check.command === id && checkMatches(check)),
   );
   return {
     failed,

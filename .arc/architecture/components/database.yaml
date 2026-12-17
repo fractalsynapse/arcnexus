@@ -26,11 +26,6 @@ constraints:
   - failure: PostgreSQL model migration SQL or registration has another owner, an applied ID, SQL byte or order changes, or migration compatibility is asserted without an executed PostgreSQL observation.
 owns:
   - packages/database
-operationParameters:
-  owner-tests:
-    test-service: tests
-  test-stack-restart:
-    test-service: postgres
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   sequences:
@@ -48,8 +43,15 @@ activities:
     profile: gpt-luna
     conversation: reflection
     instructions: ''
-    operations: [read-execution-history, read-file, list-files]
-    standards: []
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_history
+        - execution_evidence
+    verification: []
+    standards: [investigation]
   research:
     role: researcher
     profile: gpt-astra
@@ -60,8 +62,14 @@ activities:
       contract. Trace exact migration identity and supported predecessor state.
       Use primary PostgreSQL sources when engine behavior decides the question.
       Return complete findings, sources, applicability and unresolved questions.
-    operations: [read-file, list-files]
-    standards: [agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   documentation:
     role: technical-writer
     profile: gpt-sol
@@ -72,8 +80,14 @@ activities:
       and workflow obligations, readiness, and the consumer check before
       behavioral changes. Document the supplier request and dependency path.
       Link operator procedures and domain rules to their respective owners.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, escalate]
-    standards: [agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source, changes, editing, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   testing:
     role: designer
     profile: gpt-sol
@@ -96,9 +110,24 @@ activities:
       build provenance, ledger and retained-state assertions in the supplier
       response. Consumers own public behavior assertions. Database owns
       migration compatibility and the isolated fixture.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-build, owner-tests, test-stack-up, test-stack-status, test-stack-logs, test-stack-restart, test-stack-down, escalate]
-    standards: [readable-typescript, agent-operating-protocol]
-    verification: [owner-format, owner-lint, repository-build]
+    environment: host
+    shell:
+      include: [source, changes, editing, testing, stack, escalation]
+      commands: [arc-expect]
+      optionalChecks:
+        - command: npm test -- {owner}
+          service: tests
+      restartService: postgres
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run build
+    standards: [investigation, readable-typescript, agent-operating-protocol]
   implementation:
     role: systems-engineer
     profile: gpt-sol
@@ -111,9 +140,22 @@ activities:
       through Direction. Use the native PostgreSQL check when you need to diagnose
       migration behavior during implementation. Retain the exact final-input
       observations from Host completion for review.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-build, owner-tests, test-stack-up, test-stack-status, test-stack-logs, test-stack-restart, test-stack-down, escalate]
-    standards: [readable-typescript, agent-operating-protocol]
-    verification: [owner-format, owner-lint, repository-build, owner-tests]
+    environment: host
+    shell:
+      include: [source, changes, editing, testing, stack, escalation]
+      restartService: postgres
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run build
+      - command: npm test -- {owner}
+        service: tests
+    standards: [investigation, readable-typescript, agent-operating-protocol]
   review:
     role: self-reviewer
     profile: gpt-sol
@@ -124,5 +166,11 @@ activities:
       fresh setup, retained upgrade state, readiness and repeat application.
       Verify consumer-level evidence and return precise corrections for skipped
       or failed checks, incompatible history or a duplicate schema path.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, escalate]
-    standards: [readable-typescript, agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, readable-typescript, agent-operating-protocol]

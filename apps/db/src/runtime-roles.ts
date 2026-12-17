@@ -1,4 +1,9 @@
-import type { Client } from 'pg';
+import {
+  withDatabaseSession,
+  grantAnalystHost,
+  lockRuntimeRoles,
+} from '../../../packages/database/src/index.js';
+import { Client } from 'pg';
 import { readSecret } from '../../../packages/platform/src/index.js';
 
 const roles = {
@@ -59,6 +64,7 @@ async function setPassword(database: Client, role: Role, password: string) {
   );
   await database.query('ALTER ROLE ' + role + ' LOGIN PASSWORD ' + rows[0]!.password);
   await database.query(roles[role].grants);
+  if (role === 'arc_host') await grantAnalystHost(database, role);
 }
 
 /** Provision named runtime roles under one isolated setup transaction. */
@@ -67,14 +73,89 @@ export async function configureRuntimeRoles(database: Client) {
     (role) => process.env[roles[role].secret],
   );
   if (!configured.length) return;
+  await withDatabaseSession(database, () =>
+    roleTransaction(database, async () => {
+      for (const role of configured)
+        await setPassword(database, role, readSecret(process.env[roles[role].secret]!));
+    }),
+  );
+}
+
+async function roleTransaction(database: Client, change: () => Promise<void>) {
   await database.query('BEGIN');
   try {
-    await database.query("SELECT pg_advisory_xact_lock(hashtext('arcnexus/roles')::bigint)");
-    for (const role of configured)
-      await setPassword(database, role, readSecret(process.env[roles[role].secret]!));
+    await database.query(lockRuntimeRoles);
+    await change();
     await database.query('COMMIT');
   } catch (error) {
     await database.query('ROLLBACK');
     throw error;
   }
+}
+
+/** Provision a distinct login for an approved project and view set using setup privileges. */
+export async function provisionAnalyst(
+  database: Client,
+  project: string,
+  relations: readonly string[],
+  execution?: string,
+) {
+  const result = await withDatabaseSession(database, () =>
+    database.query<AnalystLogin>(
+      'SELECT * FROM arcnexus_analytics.allocate_reader($1,$2,$3,NULL)',
+      [project, execution, [...new Set(relations)]],
+    ),
+  );
+  return result.rows[0]!;
+}
+
+export interface AnalystLogin {
+  user: string;
+  password: string;
+}
+
+export async function retireAnalyst(database: Client, user: string) {
+  await withDatabaseSession(database, () =>
+    database.query('SELECT arcnexus_analytics.retire_reader($1,NULL)', [user]),
+  );
+}
+
+/** Never propagate the credentials of the connection that requested the lease. */
+export async function connectAnalyst(
+  database: Client,
+  login: AnalystLogin,
+  retire: () => Promise<void>,
+) {
+  const { host, port, ssl } = database;
+  let client: Client | undefined;
+  let closing: Promise<void> | undefined;
+  const close = () =>
+    (closing ??= (async () => {
+      try {
+        await client?.end();
+      } finally {
+        await retire();
+      }
+    })());
+  try {
+    client = new Client({ host, port, ssl, database: database.database, ...login });
+    client.on('error', () => void close().catch(() => undefined));
+    await client.connect();
+    if ((await client.query('SELECT session_user AS role')).rows[0]?.role !== login.user)
+      throw new Error('Unexpected analyst identity');
+    return { client, close };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
+
+export async function openAnalyst(
+  database: Client,
+  project: string,
+  relations: readonly string[],
+  execution?: string,
+) {
+  const login = await provisionAnalyst(database, project, relations, execution);
+  return connectAnalyst(database, login, () => retireAnalyst(database, login.user));
 }

@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -35,7 +34,7 @@ const Dockerfile =
     'RUN install -d -o node -g node /built',
     'WORKDIR /built',
     'USER node',
-    'COPY --chown=node:node package.json package-lock.json ./',
+    'COPY --chown=node:node package.json package-lock.json packages.cjs ./',
     'RUN --mount=from=arc-npm-inputs,target=/arc/npm-inputs set -- /arc/npm-inputs/*.tgz; if [ -f "$1" ]; then npm cache add --offline --ignore-scripts "$@"; fi && npm ci --offline --ignore-scripts --no-audit --no-fund',
   ].join('\n') + '\n';
 
@@ -48,15 +47,15 @@ test(
     const powered = new ComposeScenario(t, builder, [registry]);
     const cold = new ComposeScenario(t, builder);
     await Promise.all([prepare(powered), prepare(cold)]);
-    const missing = await cold.check('package-probe');
+    const missing = await cold.check('node packages.cjs');
     assert.equal(missing.status, null);
     assert.match(missing.diagnostic ?? '', /ENOTCACHED|only-if-cached/);
-    const first = await powered.check('package-probe');
+    const first = await powered.check('node packages.cjs');
     assert.equal(first.status, 0, first.output);
     assert.match(first.output, /1 fetched, 0 reused/);
     assert.match(first.output, /^\{"yocto-queue":"1\.2\.2"\}$/m);
     writeLock(powered, packages);
-    const updated = await powered.check('package-probe');
+    const updated = await powered.check('node packages.cjs');
     assert.equal(updated.status, 0, updated.output);
     assert.match(updated.output, /1 fetched, 1 reused/);
     assert.match(updated.output, /"is-number":"7\.0\.0"/);
@@ -67,7 +66,6 @@ test(
 
 /** Run package inspection from the image built by the same receipt and provider. */
 async function prepare(task: ComposeScenario) {
-  execFileSync('/usr/bin/git', ['init', '-q', task.worktree]);
   writeFileSync(join(task.worktree, 'Dockerfile'), Dockerfile);
   writeFileSync(
     join(task.worktree, 'compose.yaml'),
@@ -89,7 +87,7 @@ async function prepare(task: ComposeScenario) {
       },
     }),
   );
-  Object.assign(task.task.capture.operations, { 'package-probe': packageProbe() });
+  writeFileSync(join(task.worktree, 'packages.cjs'), packageProbe());
   writeLock(task, { 'yocto-queue': packages['yocto-queue'] });
   await task.broker.listen(task.control);
 }
@@ -98,15 +96,7 @@ async function prepare(task: ComposeScenario) {
 function packageProbe() {
   const expression =
     'const {readFileSync}=require("node:fs"); const manifest=require("./package.json"); console.log(JSON.stringify(Object.fromEntries(Object.keys(manifest.dependencies).map(name=>[name, JSON.parse(readFileSync("./node_modules/"+name+"/package.json")).version]))));';
-  return {
-    id: 'package-probe',
-    category: 'integration-test',
-    network: false,
-    command: 'node',
-    args: ['-e', expression],
-    testStack: { action: 'exec', serviceParameter: 'service' },
-    parameters: { service: { type: 'string', default: 'app' } },
-  };
+  return expression;
 }
 
 /** Retain a literal lock tree with only named immutable archive identities. */
@@ -141,14 +131,14 @@ async function rejectBadInputs(task: ComposeScenario, running: string | undefine
   writeLock(task, {
     'yocto-queue': { ...cached, resolved: 'https://unapproved.invalid/dependency.tgz' },
   });
-  const outside = await task.check('up');
+  const outside = await task.check('arc-stack up');
   assert.equal(outside.status, null);
   assert.match(outside.diagnostic ?? '', /outside an approved registry/);
   writeLock(task, {
     'yocto-queue': { ...cached, integrity: 'sha512-' + Buffer.alloc(64).toString('base64') },
   });
-  const mismatch = await task.check('up');
+  const mismatch = await task.check('arc-stack up');
   assert.equal(mismatch.status, null);
   assert.match(mismatch.diagnostic ?? '', /integrity mismatch/);
-  assert.equal((await task.check('status')).images?.app, running);
+  assert.equal((await task.check('arc-stack status')).images?.app, running);
 }

@@ -1,12 +1,19 @@
+import {
+  analyticalRound,
+  postgresRound,
+} from '../../../execution/tests/fixtures/analytical-round.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
+type Read = (path: string) => Promise<string>;
 import { parse } from 'yaml';
 import type { JournalEvent } from '../../../coordination/src/index.js';
-import { RoundConsumptionFixture } from '../../../execution/tests/fixtures/round-consumption.js';
 import type { CompletedRefinementRound, TaskObserver } from '../../src/index.js';
 
-export const suite = { owner: 'workflow', level: 'integration', tags: ['regression'] } as const;
+export const suite = {
+  owner: 'workflow',
+  level: 'integration',
+  tags: ['regression', 'postgresql'],
+} as const;
 
 interface Consumption {
   component: string;
@@ -42,18 +49,23 @@ class Observations implements TaskObserver {
 }
 
 /** Require each actual actor request to advertise and read the exact completed report. */
-function assertConsumption(observed: Observations, prior: CompletedRefinementRound, completed = 0) {
+async function assertConsumption(
+  read: Read,
+  observed: Observations,
+  prior: CompletedRefinementRound,
+  completed = 0,
+) {
   for (const actor of ['planner', 'architecture', 'direction']) {
     const attempts = observed.consumers.filter(
       ({ component, completed: position }) => component === actor && position === completed,
     );
     assert.ok(attempts.length, actor + ' must be activated');
-    for (const attempt of attempts) assertAttempt(attempt, prior);
+    for (const attempt of attempts) await assertAttempt(read, attempt, prior);
   }
 }
 
 /** Check the prepared assignment and the complete sources actually read by this actor. */
-function assertAttempt(attempt: Consumption, prior: CompletedRefinementRound) {
+async function assertAttempt(read: Read, attempt: Consumption, prior: CompletedRefinementRound) {
   const assignment = parse(
     attempt.input.split('\n\n## Activity')[0]!.slice(attempt.input.indexOf('\n\nassignment:') + 2),
   ).assignment;
@@ -72,46 +84,53 @@ function assertAttempt(attempt: Consumption, prior: CompletedRefinementRound) {
   assert.equal(consumed.round, prior.round);
   assert.deepEqual(consumed.findings, prior.findings);
   assert.deepEqual(consumed.measurements, prior.measurements);
-  assertSources(attempt, consumed, prior);
+  await assertSources(read, attempt, consumed, prior);
 }
 
 /** Verify the report and complete originating artifacts were read. */
-function assertSources(
+async function assertSources(
+  read: Read,
   attempt: Consumption,
   consumed: CompletedRefinementRound & { sources: string[] },
   prior: CompletedRefinementRound,
 ) {
-  const sources = consumed.sources
-    .map((source) => {
-      assert.ok(attempt.reads.includes(source));
-      return readFileSync(source, 'utf8');
-    })
-    .join('\n');
+  const sources = (
+    await Promise.all(
+      consumed.sources.map((source) => {
+        assert.ok(attempt.reads.includes(source));
+        return read(source);
+      }),
+    )
+  ).join('\n');
   for (const origin of ['planner finding ', 'architecture finding ', 'direction finding '])
     assert.ok(sources.includes(origin), 'the complete originating ' + origin + ' is readable');
   assert.ok(sources.includes('complete second line and final conclusion survive.'));
-  const report = readFileSync(prior.report, 'utf8');
+  const report = await read(prior.report);
   for (const sequence of prior.findings)
     assert.ok(report.includes('"sequence":"' + sequence + '"'));
 }
 
-test('completed refinement reports reach real prepared assessments across invocations', async (t) => {
-  const fixture = new RoundConsumptionFixture(t);
-  const first = new Observations();
-  const result = await fixture
-    .reopen()
-    .refine(fixture.root, '2', first, new AbortController().signal);
-  assert.equal(result.kind, 'planned', JSON.stringify(result));
-  assert.equal(first.rounds.length, 2);
-  const prior = first.rounds[0]!;
-  assert.ok(prior.findings.length);
-  assert.ok(prior.measurements.length);
-  assertConsumption(first, prior, 1);
-  const next = new Observations();
-  const resumed = await fixture
-    .reopen()
-    .refine(fixture.root, '1', next, new AbortController().signal);
-  assert.equal(resumed.kind, 'planned', JSON.stringify(resumed));
-  assert.notEqual(next.rounds[0]!.invocation, prior.invocation);
-  assertConsumption(next, prior);
-});
+test(
+  'completed refinement reports reach real prepared assessments across invocations',
+  postgresRound,
+  async (t) => {
+    const fixture = await analyticalRound(t);
+    const first = new Observations();
+    const result = await fixture
+      .reopen()
+      .refine(fixture.root, '2', first, new AbortController().signal);
+    assert.equal(result.kind, 'planned', JSON.stringify(result));
+    assert.equal(first.rounds.length, 2);
+    const prior = first.rounds[0]!;
+    assert.ok(prior.findings.length);
+    assert.ok(prior.measurements.length);
+    await assertConsumption(fixture.read, first, prior, 1);
+    const next = new Observations();
+    const resumed = await fixture
+      .reopen()
+      .refine(fixture.root, '1', next, new AbortController().signal);
+    assert.equal(resumed.kind, 'planned', JSON.stringify(resumed));
+    assert.notEqual(next.rounds[0]!.invocation, prior.invocation);
+    await assertConsumption(fixture.read, next, prior);
+  },
+);

@@ -4,6 +4,32 @@
 
 ### Workflow reliability
 
+- Accept literal Bash strict-mode flags under a full Bash grant and explain how to correct refused commands (#842).
+
+- Share the report invocation across eligible targets and compact schema-bearing tasks while retaining the exact activity, grants and verification (#842).
+
+- Clarify where research reports cite local evidence when no public URLs were consulted (#842).
+
+- Keep reusable command and script changes in Architect’s exact proposal. Only a missing parser or analytical relation can request Director planning during an architecture update (#842).
+
+- Group component IDs by assignment eligibility in agent requests. Show the shared source path pattern once, retain summaries and contributions, and list verification commands with the resolved grants (#842).
+
+- Accept an Architect-owned TypeScript script together with its provisioning and grants through the same exact proposal and approval path as other architecture changes. Reject unprovisioned scripts and steward publication (#842).
+
+- Select an Architect assessment with `arcnexus architecture update --activity optimize` or `--activity refine` and optional feedback. The Host records the selection and preserves it during correction. All agent roles now plan evidence collection and use disposable programs for repeated comparisons. Architect assessments can also run the approved `arc-compare` script (#842).
+
+- Inspect compact analytical schemas and scoped `arc-sql --describe` output. Query outcome fields without retrieving entire events. Script examples in `arc-sql --help` demonstrate local validation (#842).
+
+- Support inherited command groups for shell-enabled activities. Disposable Bash programs can use `arc-sql` to process scoped JSON results locally while retaining the original queries and responses. Data discovery describes analytical expressions, functions and casts. Indexed activity lookups preserve unfinished attempts (#842).
+
+- Add the scoped Shell and Data MCP endpoint, isolated Bash runner and PostgreSQL analytical views for the operational replacement. The Host binds grants and Architect scripts to a fixed Git revision. Architecture checks scripts against the packaged TypeScript and Node declarations. The guest checks syntax before activation without executing the script. Exact local checks run the approved script even when a candidate edits its working copy. The Host revokes analytical logins when a worker loses its receipt. Concurrent SQL requests have separate transactions. An execution-scoped evidence view exposes retained text and binary artifacts without exposing sibling tasks. Backup refuses active reader leases and restore reapplies private function permissions. Verification hashes the original log bytes, records the actual guest directory and refuses managed checks when the source differs from the admitted snapshot. Scoped Git diffs compare exported tracked files with the captured revision. Director and Reviewer activities reject steward workflow commands and managed services. Checks that declare Git inventory can audit ownership without exposing the Host repository. The managed Shell and Data endpoint prepares the same model request for inspection and activation. Conversation updates reject changes of actor, component, conversation group or captured revision. Managed project turns reopen Shell and Data with the current grants, drain pending calls and reject answers from a lost claim. The Host checks the captured activity checklist against retained local evidence, runs missing checks and revalidates the claim between commands. Architect previews show which activities and stage checks would change when scripts, instructions or grants change together. Managed documentation discovery reads regular files at the captured revision without inquiry commands or SQL access. Verification exposes the latest intact failed command for correction while keeping acceptance separate. Host checkpoints resolve exact checks without granting a model session. The project catalog now uses Shell and Data for every agent activity. The Host routes repair by resolved command and retains checked edits and scoped evidence across recovery (#842).
+
+- Give Testing stewards an authorized `arc-expect` command for a predicted regression. The Host checks the criterion, exact optional command, assertion and failing exit against the complete TAP report. A revised prediction cannot claim an observed failure on unchanged inputs. A fresh passing Shell recheck can correct an unexpected success. Required passing checks remain independent (#842).
+
+- Show the submitted command and recorded inputs in SQL verification history while preserving original records from earlier runs (#842).
+
+- Name the parser actions in project tool descriptions. On refusal, show only the actions available to the current activity. Data discovery lists supported SQL functions and excluded clauses (#842).
+
 - Preview guide changes across their consumers, compare measured contribution paths and trace adopted decisions through later outcomes (#842).
 
 - Simplify steward guidance, expose repeated instructions and measure execution repairs, tool refusals and independent acceptance. Estimate delivery cost from complete usage and approved profile pricing when supplied. Offer integrated work with separate review for settled Coordination and Database changes (#842).

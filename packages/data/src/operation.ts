@@ -3,6 +3,7 @@ import type { z } from 'zod';
 export interface DataScope {
   readonly principal: string;
   readonly project: string;
+  readonly execution?: string;
 }
 
 export interface DataOperation<
