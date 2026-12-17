@@ -24,6 +24,9 @@ type Assignment = Parameters<typeof hostedAnalystPlugin>[1] & { directory: strin
 type Inputs = Parameters<typeof claimedProjectTools>;
 type Task = Omit<TaskContext, 'worktree'>;
 type Runtime = { task: Task } & Omit<Inputs[2], 'scope' | 'validate' | 'openAnalyst'>;
+type TurnRuntime = Omit<Runtime, 'task' | 'services'> & {
+  bindServices?(selection: ActivitySelection, task: Task): Runtime['services'];
+};
 declare module 'cordis' {
   interface Context {
     hostedTools: {
@@ -34,7 +37,7 @@ declare module 'cordis' {
       ): ReturnType<typeof verifyActivityCommands>;
       withTurns<T>(
         harness: CodexHarness,
-        runtime: Omit<Runtime, 'task'>,
+        runtime: TurnRuntime,
         work: (run: ProjectTurn) => Promise<T>,
       ): Promise<T>;
       inspect(selection: ActivitySelection, task?: Task): ActivityInspection;
@@ -76,13 +79,15 @@ function service(
     },
     verify: verification(readers, capture),
     withTurns(harness, runtime, work) {
-      const assigned = { ...runtime };
+      const { bindServices, ...assigned } = runtime;
+      const open = activation(agent, readers, capture, bindServices);
       return withProjectTurns(
         {
           capture: capture(),
           config: { harness },
           signal: assigned.signal,
-          open: (selection, task, observe) => activate(selection, { ...assigned, task }, observe),
+          open: (selection, task, observe) =>
+            open(selection, { ...assigned, task, services: undefined }, observe),
         },
         work,
       );
@@ -113,6 +118,7 @@ function activation(
   agent: Agent,
   readers: Context,
   capture: () => ActivityAuthority,
+  bindServices?: TurnRuntime['bindServices'],
 ): Context['hostedTools']['activate'] {
   return async ({ component, activity }, { task, ...runtime }, observe) => {
     const authority = capture();
@@ -123,7 +129,10 @@ function activation(
         authority.inspect(component, activity).grants.resources,
         binding.scope,
       );
-      const input = { ...runtime, ...binding };
+      const services = bindServices
+        ? bindServices({ component, activity }, task)
+        : runtime.services;
+      const input = { ...runtime, ...binding, services };
       const endpoint = await claimedProjectTools(plugins, selection, input, observe);
       return Object.assign(endpoint, { view, validate: binding.validate });
     };

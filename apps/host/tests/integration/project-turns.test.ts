@@ -143,3 +143,61 @@ function probe(sockets: string) {
   });
   return { server, urls };
 }
+
+test('EX-16 workflow clients receive only their own correction turn', { skip }, async (t) => {
+  const f = await setup(t, { ...options, commands: ['arc-question'] });
+  try {
+    const { service, runtime, task, sockets, log } = await bind(f, t.signal);
+    const received: string[] = [];
+    const server = new InspectionServer(async (url) => {
+      const command = { action: 'bash', exec: 'arc-question ask' };
+      const result = await invoke(sockets, url, 'shell', command);
+      assert.ok(!result.isError, result.content[0]?.text);
+    });
+    const harness = new AppServerHarness(server, 'worker', sockets);
+    await service.withTurns(
+      harness,
+      {
+        ...runtime,
+        bindServices({ activity }, { goal }) {
+          return questionService(received, activity, goal);
+        },
+      },
+      async (run) => {
+        for (const goal of ['first', 'second'])
+          await run(f.selection, { ...task, goal }, { log, executable: 'codex' }, () => {});
+      },
+    );
+    assert.deepEqual(received, ['maintenance/first/ask', 'maintenance/second/ask']);
+  } finally {
+    await cleanup(f);
+  }
+});
+
+function questionService(received: string[], activity: string, goal: string | undefined) {
+  const ask = async ([arg]: string[]) => {
+    received.push([activity, goal, arg].join('/'));
+    return { status: 0, stdout: 'accepted', stderr: '' };
+  };
+  return new Map([['arc-question', ask]]);
+}
+
+test('EX-16 recovery before activation prevents workflow binding', { skip }, async (t) => {
+  const f = await setup(t, options);
+  try {
+    const { service, runtime, task, sockets, log } = await bind(f, t.signal);
+    await f.requests.recover(f.owner, () => true);
+    const server = new InspectionServer(async () => assert.fail('unexpected model turn'));
+    const harness = new AppServerHarness(server, 'worker', sockets);
+    const bindServices = () => assert.fail('unexpected workflow binding');
+    await assert.rejects(
+      service.withTurns(harness, { ...runtime, bindServices }, (run) =>
+        run(f.selection, task, { log, executable: 'codex' }, () => {}),
+      ),
+      /claim/,
+    );
+    assert.deepEqual(server.calls, []);
+  } finally {
+    await cleanup(f);
+  }
+});
