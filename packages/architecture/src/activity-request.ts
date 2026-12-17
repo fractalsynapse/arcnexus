@@ -38,7 +38,7 @@ export function activityRequest(
     actor,
     component,
     name,
-    activity: { ...entry, verification: shell.verification },
+    activity: entry,
   };
   return prepareView(
     {

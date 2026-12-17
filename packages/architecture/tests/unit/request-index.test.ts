@@ -133,12 +133,10 @@ test('component index exposes authored summaries and sources without foreign def
   const index = decodedSection(result.request.input, 'Component index');
   assert.equal(index.source, 'Source: .arc/architecture/components/');
   assert.deepEqual(index.value, {
-    other: {
-      acceptsAssignments: false,
-      source: '.arc/architecture/components/other.yaml',
-      summary: 'A deliberately authored summary.',
-    },
-    plain: { acceptsAssignments: false, source: '.arc/architecture/components/plain.yaml' },
+    source: '.arc/architecture/components/<id>.yaml',
+    acceptsAssignments: [],
+    otherComponents: ['other', 'plain'],
+    summaries: { other: 'A deliberately authored summary.' },
   });
   const decoded = JSON.stringify(index.value);
   assert.ok(!decoded.includes(foreignPurpose));

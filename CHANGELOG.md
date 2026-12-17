@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Group component IDs by assignment eligibility in agent requests. Show the shared source path pattern once, retain summaries and contributions, and list verification commands with the resolved grants (#842).
+
 - Accept an Architect-owned TypeScript script together with its provisioning and grants through the same exact proposal and approval path as other architecture changes. Reject unprovisioned scripts and steward publication (#842).
 
 - Select an Architect assessment with `arcnexus architecture update --activity optimize` or `--activity refine` and optional feedback. The Host records the selection and preserves it during correction. All agent roles now plan evidence collection and use disposable programs for repeated comparisons. Architect assessments can also run the approved `arc-compare` script (#842).

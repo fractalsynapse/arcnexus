@@ -93,7 +93,7 @@ interface RequestContext {
     activity: Pick<
       ReturnType<typeof resolveActivity>['activity'],
       'instructions' | 'conversation' | 'purpose' | 'role' | 'profile' | 'standards'
-    > & { verification: string[] };
+    >;
   };
   task: TaskContext;
   context: ReturnType<typeof resolveTask>['context'];
@@ -149,7 +149,7 @@ function sharedContext({ capture, selected }: RequestContext) {
       section(
         'Human-facing messages',
         'ArcNexus response formatting',
-        'Always write human-facing responses in Markdown, including status updates, questions, and final summaries. A simple statement or a single paragraph is fine. For longer responses, lead with the decision or finding and use paragraphs, lists, tables, headings, links, code blocks, or other Markdown elements as useful. Use real line breaks and blank lines to separate blocks. When the host supplies a schema, preserve the required machine-readable format and write the human-facing text fields in Markdown. For human questions, lead with the decision the operator must make. Keep the question separate from background and offer concrete choices where possible.',
+        'Always write human-facing responses in Markdown, including progress and schema text fields. Use real line breaks and preserve the required machine-readable format. Lead with the finding or decision. Use paragraphs, lists, tables, headings, links or code as useful. Separate operator questions from background and offer concrete choices when possible.',
       ),
     ],
     references: [
@@ -213,7 +213,6 @@ function activityDescription(
     ...(activity.conversation && { conversation: activity.conversation }),
     activityPurpose: activity.purpose,
     instructions: activity.instructions,
-    ...(activity.verification?.length ? { verification: activity.verification } : {}),
   });
 }
 
@@ -295,20 +294,26 @@ function contractReferences(capture: Capture) {
 
 /** Keep other owners discoverable without including their full definitions. */
 function componentIndex(capture: Capture, current: string) {
-  return Object.fromEntries(
-    team
-      .list<Capture['components'][string]>(capture.components)
-      .filter(({ id }) => id !== current)
-      .map(({ id, summary, activityFlow }) => [
-        id,
-        {
-          source: definitionPath('components', id),
-          ...(summary === undefined ? {} : { summary }),
-          ...(activityFlow?.sequences && { contributions: activityFlow.sequences }),
-          ...(activityFlow && { acceptsAssignments: activityFlow.sequence.length > 0 }),
-        },
-      ]),
-  );
+  const acceptsAssignments: string[] = [];
+  const otherComponents: string[] = [];
+  const summaries = new Map<string, string>();
+  const contributions = new Map<string, unknown>();
+  for (const { id, summary, activityFlow } of team.list<Capture['components'][string]>(
+    capture.components,
+  )) {
+    if (id === current) continue;
+    const members = activityFlow?.sequence.length ? acceptsAssignments : otherComponents;
+    members.push(id);
+    if (summary !== undefined) summaries.set(id, summary);
+    if (activityFlow?.sequences) contributions.set(id, activityFlow.sequences);
+  }
+  return {
+    source: definitionPath('components', '<id>'),
+    acceptsAssignments,
+    otherComponents,
+    ...(summaries.size && { summaries: Object.fromEntries(summaries) }),
+    ...(contributions.size && { contributions: Object.fromEntries(contributions) }),
+  };
 }
 
 /** Use YAML block scalars for multiline values in structured context. */
