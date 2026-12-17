@@ -50,3 +50,32 @@ test('EX-16 strict discovery and parser calls refuse malformed input before disp
     await assert.rejects(shell(args));
   }
 });
+
+test('SH-2 strict mode requires a Bash grant and preserves nested authorization', async () => {
+  const context = new Context();
+  await context.use(shellPlugin);
+  const commands = [...grants.commands, 'bash'];
+  const calls: string[] = [];
+  const shell = context.shell.bind({ ...grants, commands }, async (source) => calls.push(source));
+  const exec = 'set -euo pipefail; set -eu; set -o pipefail; printf ok';
+  await shell({ action: 'bash', exec });
+  for (const command of [
+    'set',
+    'set -x',
+    'set -o',
+    'set -eu extra',
+    'set -o "$option"',
+    'set +e',
+  ]) {
+    await assert.rejects(shell({ action: 'bash', exec: command }), /set -euo pipefail/);
+  }
+  await assert.rejects(
+    shell({ action: 'bash', exec: 'set -eu; printf "$(hidden)"' }),
+    /Command not authorized: hidden/,
+  );
+  for (const grant of [grants.commands, ['bash -c']]) {
+    const limited = context.shell.bind({ ...grants, commands: grant }, async () => assert.fail());
+    await assert.rejects(limited({ action: 'bash', exec }), /requires.*bash grant/);
+  }
+  assert.deepEqual(calls, [exec]);
+});

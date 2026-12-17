@@ -49,9 +49,19 @@ export function validateScriptGrants(
     throw new Error('Project scripts require an authorized node runtime');
 }
 
+/** Allow only literal error handling options under an existing interpreter grant. */
+function validateStrictMode(words: (string | undefined)[], bash: boolean) {
+  if (!bash) throw new Error('Command not authorized: set requires a full bash grant');
+  const flags = words[1] ?? '';
+  if (words.length === 2 && /^-[eu]+$/.test(flags)) return;
+  if (words.length === 3 && /^-[eu]*o$/.test(flags) && words[2] === 'pipefail') return;
+  throw new Error('Unsupported set options. Use literal strict flags such as set -euo pipefail');
+}
+
 /** Inspect nested calls as well as top-level statements before entering the confined runtime. */
 export function bashAdapter(grants: ShellGrants, run: ParserAdapter): ParserAdapter {
   const prefixes = [...grants.commands, ...grants.scripts].map(commandPrefix);
+  const bash = grants.commands.includes('bash');
   return async (source) => {
     const program = await parse(source);
     walk(program, (node) => {
@@ -65,8 +75,13 @@ export function bashAdapter(grants: ShellGrants, run: ParserAdapter): ParserAdap
         throw new Error('Unsupported Bash construct: ' + node.type);
       if (node.type !== 'CallExpr' || !node.args.length) return;
       const words = node.args.map(literal);
-      if (!prefixes.some((prefix) => prefix.every((part, i) => words[i] === part)))
-        throw new Error('Command not authorized: ' + (words[0] ?? 'dynamic name'));
+      if (prefixes.some((prefix) => prefix.every((part, i) => words[i] === part))) return;
+      if (words[0] === 'set') return validateStrictMode(words, bash);
+      throw new Error(
+        'Command not authorized: ' +
+          (words[0] ?? 'dynamic name') +
+          '. Check shell index for granted command prefixes',
+      );
     });
     return run(source);
   };

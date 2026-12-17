@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Accept literal Bash strict-mode flags under a full Bash grant and explain how to correct refused commands (#842).
+
 - Share the report invocation across eligible targets and compact schema-bearing tasks while retaining the exact activity, grants and verification (#842).
 
 - Clarify where research reports cite local evidence when no public URLs were consulted (#842).
