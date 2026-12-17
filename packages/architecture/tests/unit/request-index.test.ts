@@ -362,6 +362,9 @@ test('nested assignment schemas round-trip without expanded YAML indentation', (
     { assignment: { schema } },
   ).request;
   assert.ok(input.includes(JSON.stringify(schema)));
+  const body = input.split('\n\n## Activity')[0]!.split('\n\nassignment:')[1];
+  assert.ok(body);
+  assert.deepEqual(parse('assignment:' + body).assignment, { schema });
 });
 
 test('working instructions end with the exact compact grants after shared references', () => {

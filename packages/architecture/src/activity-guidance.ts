@@ -32,7 +32,7 @@ export function activityGuidance(guide: Guide, operations: readonly MappedTool[]
       delegation: {
         tool: supplier.id,
         instructions:
-          'For foreign public changes identify the owner through Team. Give contract, observable change, criterion and evidence in reason. Reuse work by milestone and covering supplier criterion ID. The owner chooses implementation.',
+          'Use for a needed change to a public contract owned by another component. Identify its owner through Team. Give contract, observable change, criterion and evidence in reason. Reuse work by milestone and covering supplier criterion ID. The owner chooses implementation.',
       },
     }),
   };

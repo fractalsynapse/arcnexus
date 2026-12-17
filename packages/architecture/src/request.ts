@@ -320,7 +320,7 @@ function componentIndex(capture: Capture, current: string) {
 
 /** Preserve nested machine schemas as compact JSON rather than deeply indented YAML. */
 function renderTask(task: Omit<RequestContext['context'], 'goal' | 'worktree'>) {
-  const { assignment } = task;
+  const { assignment, ...position } = task;
   if (
     assignment &&
     typeof assignment === 'object' &&
@@ -328,7 +328,7 @@ function renderTask(task: Omit<RequestContext['context'], 'goal' | 'worktree'>) 
       (value: unknown) => value && typeof value === 'object' && Object.hasOwn(value, '$schema'),
     )
   )
-    return JSON.stringify(task);
+    return `assignment: ${JSON.stringify(assignment)}\n${renderData(position)}`;
   return renderData(task);
 }
 
