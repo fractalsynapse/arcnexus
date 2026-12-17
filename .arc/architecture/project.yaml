@@ -27,6 +27,9 @@ architect:
   component: architecture
   activity: updating
   feedbackActivity: refining
+  selections:
+    optimize: updating
+    refine: refining
 planner:
   component: planner
   activity: planning
@@ -101,11 +104,14 @@ capabilities:
         - bash
         - printf
         - arc-sql
-      scripts: []
+        - node
+      scripts: [arc-compare]
       services:
         - tests
         - postgres
   groups:
+    analysis:
+      commands: [node, arc-compare]
     basic:
       commands:
         - pwd

@@ -92,9 +92,11 @@ forwards its authenticated project scope to the same Data and Commands services.
 It preserves argument meaning, admission, durable human approvals, cancellation,
 and outcomes. Terminal output and exit codes remain the responsibility of CLI.
 
-`arcnexus architecture update [<feedback>]` assesses the approved guides, captured
+`arcnexus architecture update [--activity <selection>] [<feedback>]` assesses the approved guides, captured
 architecture, implementation and relevant prior observations. Feedback focuses the
-assessment. A no-change assessment can complete without a merge. Proposed changes
+assessment by default. Explicit selection resolves only a named Architect mapping
+from the captured catalog. Preserve the selected activity through corrections and
+resume. A no-change assessment can complete without a merge. Proposed changes
 show a purpose, consequences and exact diff for human approval. Required
 implementation is delivered within the Architect phase before Run begins.
 
@@ -201,7 +203,7 @@ cannot establish delivery of this candidate's CLI.
 | GW-25 | Inspection prints the full ordered context and request from the activation builder. With matching inputs the payload matches the Codex adapter's input. Before admission it prints `<goal>` and names unavailable task-only values. |
 | GW-26 | Both permitted placements of `--json` return the same structured inspection result. Its `request.input` equals the default rendered prompt. Duplicate or misplaced flags exit 2 with stderr diagnostics and empty stdout. |
 | GW-27 | Bare `task plan` maps the captured project. Explicit `task plan "<objective>"` retains its verbatim submission and can resume a clarification. Recommendation mode reads the captured sources and resumes the exact objective review. Authorized wording feeds goal alignment and resulting changes enter reviewed delivery. |
-| GW-28 | Both architecture update forms assess through the same SDK and return a no-change result or an exact proposed diff. Approval and required prerequisite delivery complete before the following Run phase. |
+| GW-28 | Default, feedback and explicitly selected architecture updates assess through the same SDK. Unknown selectors fail before agent invocation. Valid updates return a no-change result or an exact proposed diff. Approval and required prerequisite delivery complete before the following Run phase. |
 | GW-29 | refine defaults to one round and accepts a positive integer --rounds value. Invalid, duplicate or unsupported arguments exit 2 before admission. Every completed round runs Plan, Architect and all captured goals in priority order. |
 | GW-30 | Interrupting a refinement phase or awaiting approval retains its identity and cursor. The same invocation resumes without replaying completed phases, losing answers, repeating edits or creating a duplicate PR. Changed round totals are refused while it is unfinished. |
 | GW-31 | Human and JSONL task modes display observations before completion from the same structured observer. JSONL stdout contains only typed event/result records in order; inspect --json remains one result and exit semantics remain unchanged. |

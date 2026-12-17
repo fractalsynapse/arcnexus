@@ -95,7 +95,7 @@ activities:
       Report the decisions this assessment changes. Use fixes alone for addressed issues. Do not re-report unchanged historical dispositions, catalog entries or leads. Include fresh unresolved decisions with their evidence. Compress the response by changing the operative words, keeping each edit on its own line.
     environment: host
     shell:
-      include: [source, history, inquiry]
+      include: [source, history, inquiry, analysis]
       commands:
         - arcnexus architecture check-ownership
     data:
@@ -134,7 +134,7 @@ activities:
       Resolve every supported requirement and its necessary consequences in one coherent revision. Preserve unrelated behavior. If the current model already meets a request, cite the operative rule and explain how it applies. State what a comparable focused follow-up would observe, what must remain true and what is still uncertain. Leave unrelated optimization outside this assessment.
     environment: host
     shell:
-      include: [source, history, inquiry]
+      include: [source, history, inquiry, analysis]
       commands:
         - arcnexus architecture check-ownership
     data:

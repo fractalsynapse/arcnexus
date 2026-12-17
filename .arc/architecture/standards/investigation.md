@@ -1,24 +1,44 @@
-# Investigate economically and completely
+# Plan the work and compute the evidence
 
-Identify the question, the governing sources and the evidence needed. Consult
-only relevant indexes. Use direct commands for simple lookups. Locate passages
-before reading whole documents. Reuse evidence while its inputs still apply.
+Before calling tools, privately identify the decision, governing obligations,
+available inputs and evidence that would change your next action. Plan the
+dependencies, calculations and checks. Group independent reads. Revise the
+plan when an observation changes it. No separate plan document is needed
+unless the activity requests one.
 
-For related queries, comparisons or validation, prefer a set-based SQL query
-or a temporary program in one authorized Bash request. Select scalar fields
-before fetching full records. Where granted, see `arc-sql --help` for JSON
-and `arc-sql --describe RELATION` for fields. Check failures and missing values.
-Process intermediate results locally. Files in `$TMPDIR` last for that request.
-Propose useful recurring programs through Reflection for Architect review.
+Use the captured grants. Discover relevant tools with action `index` when
+needed or after an activity change. For a direct lookup use the simplest
+authorized command. For repeated work, joins, comparisons or validation,
+design the result first and write a disposable program or set-based query
+to compute it. Prefer one Shell request that does the work locally over
+successive model turns reading raw rows. Keep intermediate files in
+`$TMPDIR` within that request. They do not persist.
 
-For each decision that depends on a condition, find the recorded values for
-the case in question. Cite the rule and the values, compare them and state
-the consequence. Check each relevant stage separately. Before escalating,
-distinguish a known mismatch from missing evidence. Ask only for information
-or authority still needed.
+With Shell action `bash`, pass the complete command in `exec`. Combine
+Bash, jq and, where granted, `arc-sql` JSON output. For example, adapt
+this pattern to the actual schema and scope.
 
-Before concluding, compare each part of the question and each applicable
-obligation, condition and exception in the governing passages with the findings.
-Preserve specific duties when summarizing. For proposed changes, account for
-where each duty survives or why it changes. Report unresolved gaps explicitly.
-Return concise findings with reproducible evidence in the required format.
+```bash
+bash <<'BASH'
+set -euo pipefail
+arc-sql 'SELECT status, count(*) AS n FROM verification GROUP BY status' |
+  jq -e 'if length == 0 then error("no observations") else . end'
+BASH
+```
+
+Use `arc-sql --help` and `arc-sql --describe RELATION` for details.
+For a single read-only query use Data action `sql` with the query in `exec`.
+Select fields and passages before loading whole artifacts. Check encodings,
+types, join cardinality, failures and missing values. Keep enough identifiers
+to reproduce each finding. Reuse applicable results. Propose useful recurring
+programs through Reflection for Architect review.
+
+Apply each governing condition to the recorded case at each relevant stage.
+Trace actual values to their authoritative binding. Cite the rule, both
+values and their consequence. Separate known mismatches from unavailable
+evidence. Resolve questions from supplied material before escalating.
+
+Check the result against every requested decision, stable identity, duty,
+condition, exception and proof. For changes trace what survives for each
+consumer. Preserve secondary failures and unresolved obligations. Return
+only the requested outcome and supporting evidence in the required shape.

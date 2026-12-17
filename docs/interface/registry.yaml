@@ -171,14 +171,19 @@ contracts:
     file: apps/cli/contract.md
     owner: cli-app
     stage: locked
-    digest: 32036a2a1dafe80dda1e7d96652df22b176a5a18f749f7ae99b5f807e82aa6a0
+    digest: 63df632d196fe3df91f1f0abd6834577f0b5dfdd104775a05cb357b530a8ac34
     dependsOn:
       - arcnexus/project
       - arcnexus/commands
     scenarios: 30
     acceptedBy: Adrian Webb (architect)
-    acceptedAt: '2026-12-16'
+    acceptedAt: '2026-12-17'
     history:
+      - stage: locked
+        digest: 32036a2a1dafe80dda1e7d96652df22b176a5a18f749f7ae99b5f807e82aa6a0
+        file: apps/cli/contract.md
+        revision: aa860217cf292279a009688605554b16d7f62bf1
+        note: Superseded by the explicit Architect activity selection amendment for issue 842.
       - stage: locked
         digest: ce61c0eed36f1eb3e12d983c72d07d54df12491535d0bf71ac8555595f54a24b
         file: apps/cli/contract.md
@@ -393,7 +398,7 @@ contracts:
     efficiencyAmendmentRecord: >-
       Conditional on exact human approval in Codex chat for issue 615; approved
       host/editor delegation must be recorded before this proposal is applied.
-    approvalRecord: Issue 842 proposal 9a412363e830c5f6ff438559ef63feead85b869e8e4aad69389ff19f5f8d4924 requires exact architect approval in Codex chat delegating application to Codex on 842-operational-foundation.
+    approvalRecord: Issue 842 explicit Architect selection requires exact human approval in Codex chat and delegation to Codex on 842-operational-foundation.
   - id: arcnexus/architecture-model
     type: library
     file: packages/architecture/contract.md
