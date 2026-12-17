@@ -1,4 +1,4 @@
-import { verifyStage } from '../../../verification/src/index.js';
+import { verifyStage, verifyActivityCommands } from '../../../verification/src/index.js';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 import type { CommandObservation } from '../../src/index.js';
@@ -164,23 +164,7 @@ function stageRuntime(t: TestContext, staging?: unknown[]) {
   const { capture, local } = stageFixture(project);
   const authority = capture(staging ?? [local, 'npm test -- later']);
   const worktree = project.root;
-  const events: CommandObservation[] = [];
-  const inputs = {
-    source: 'other',
-    authority: 'other',
-    runtime: 'image',
-    parser: 'bash',
-    scripts: 'none',
-    dependencies: 'none',
-    services: 'none',
-  };
-  const checks = {
-    inputs: () => inputs,
-    retain: (event: CommandObservation) => {
-      events.push(event);
-    },
-    log: () => join(worktree, '.git', 'log-' + events.length),
-  };
+  const { checks, events, inputs } = verificationRuntime(worktree);
   const run = () => verifyStage(authority, 'staging', { worktree, signal: t.signal, checks });
   return { project, run, authority, inputs, checks, events };
 }
@@ -248,3 +232,51 @@ test(
     assert.equal((await run()).accepted, false);
   },
 );
+
+test(
+  'VI-1 losing a claim between activity commands prevents the next execution',
+  { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' },
+  async (t) => {
+    const project = new OwnershipProject(t);
+    const commands = ['npm test', 'npm test -- later'];
+    const revision = prepare(project, { commands: ['npm test'], verification: commands });
+    const authority = new Architecture().captureAuthority(project.root, revision);
+    project.write('package.json', JSON.stringify({ name: 'fixture', scripts: { test: 'echo' } }));
+    const worktree = project.root;
+    const { checks, events } = verificationRuntime(worktree);
+    const validate = async () => {
+      if (events.length) throw new Error('The worker lost its claim');
+    };
+    const runtime = { checks, validate, worktree, signal: t.signal };
+    const selection = { component: 'beta', activity: 'maintenance' };
+    await assert.rejects(
+      verifyActivityCommands(authority, selection, runtime, events),
+      /lost its claim/,
+    );
+    assert.deepEqual(
+      events.map((e) => e.command),
+      [commands[0]],
+    );
+  },
+);
+
+function verificationRuntime(worktree: string) {
+  const events: CommandObservation[] = [];
+  const inputs = {
+    source: 'other',
+    authority: 'other',
+    runtime: 'image',
+    parser: 'bash',
+    scripts: 'none',
+    dependencies: 'none',
+    services: 'none',
+  };
+  const checks = {
+    inputs: () => inputs,
+    retain: (event: CommandObservation) => {
+      events.push(event);
+    },
+    log: () => join(worktree, '.git', 'log-' + events.length),
+  };
+  return { checks, events, inputs };
+}

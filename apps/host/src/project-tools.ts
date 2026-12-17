@@ -1,3 +1,4 @@
+import { verifyActivityCommands } from '../../../packages/verification/src/index.js';
 import { Agent } from '../../../packages/agent/src/index.js';
 import { Context } from 'cordis';
 import type { Client } from 'pg';
@@ -26,6 +27,11 @@ type Runtime = { task: Task } & Omit<Inputs[2], 'scope' | 'validate' | 'openAnal
 declare module 'cordis' {
   interface Context {
     hostedTools: {
+      verify(
+        selection: ActivitySelection,
+        runtime: Omit<Parameters<typeof verifyActivityCommands>[2], 'validate'>,
+        history: Parameters<typeof verifyActivityCommands>[3],
+      ): ReturnType<typeof verifyActivityCommands>;
       withTurns<T>(
         harness: CodexHarness,
         runtime: Omit<Runtime, 'task'>,
@@ -68,6 +74,7 @@ function service(
     inspect(selection, task) {
       return agent.inspectActivity(capture(), selection, prepare(task));
     },
+    verify: verification(readers, capture),
     withTurns(harness, runtime, work) {
       const assigned = { ...runtime };
       return withProjectTurns(
@@ -126,4 +133,22 @@ function activation(
 
 function prepare(task?: Task) {
   return { ...task, worktree: guestWorkspace };
+}
+
+function verification(
+  readers: Context,
+  capture: () => ActivityAuthority,
+): Context['hostedTools']['verify'] {
+  return async ({ component, activity }, runtime, history) => {
+    const authority = capture();
+    const selection = { authority, component, activity };
+    const { validate } = await readers.hostedAnalyst.bind(selection);
+    const result = await verifyActivityCommands(
+      authority,
+      selection,
+      { ...runtime, validate },
+      history,
+    );
+    return result;
+  };
 }

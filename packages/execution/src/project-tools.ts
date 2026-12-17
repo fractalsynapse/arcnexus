@@ -2,6 +2,7 @@ export * from './project-turns.js';
 import { mkdtempSync, rmSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { guestWorkspace } from './check-sandbox.js';
 import { git } from './git.js';
 import { writeSnapshot, stackCommands, snapshotDigest } from './test-stack.js';
 import { isDeepStrictEqual } from 'node:util';
@@ -10,7 +11,7 @@ import {
   commandChecks,
   admitChecks,
   completeInputs,
-  stageInputs,
+  commandInputs,
   type CommandObservation,
 } from './command-checks.js';
 import type { CommandService } from './command-channel.js';
@@ -176,10 +177,56 @@ async function withSnapshot<T>(
 
 type Stage = Parameters<ActivityAuthority['inspectChecks']>[0];
 
+type Checklist = Parameters<typeof commandInputs>[0];
+type Reuse = (
+  required: Pick<CommandObservation, 'command' | 'inputs' | 'cwd'>,
+) => CommandObservation | undefined;
+type Execute = (command: string) => Promise<CommandObservation>;
+
 /** Run a stage without model services or a steward's expected-failure policy. */
 export function runStage(authority: ActivityAuthority, stage: Stage, runtime: ExportRuntime) {
+  return checklist(authority, authority.inspectChecks(stage), runtime, (execute) =>
+    orderedStageChecks(authority, stage, execute, (event) => event.status !== 0),
+  );
+}
+
+/** Only the activity's required commands can satisfy advancement. Resolve optional services separately. */
+export function runActivityChecks(
+  authority: ActivityAuthority,
+  selection: ActivitySelection,
+  runtime: ExportRuntime & Pick<ClaimedRuntime, 'validate'>,
+  reuse: Reuse,
+) {
+  const { grants, scripts } = authority.inspect(selection.component, selection.activity);
+  const shell = { ...grants.shell, optionalChecks: [] };
+  if (!shell.verification.length) {
+    runtime.signal.throwIfAborted();
+    return Promise.resolve([]);
+  }
+  return checklist(authority, { ...grants, shell, scripts }, runtime, async (execute, initial) => {
+    const results: CommandObservation[] = [];
+    for (const command of shell.verification) {
+      await runtime.validate();
+      runtime.signal.throwIfAborted();
+      const required = { command, inputs: initial.get(command)!, cwd: guestWorkspace };
+      const managed = Object.hasOwn(shell.checkServices ?? {}, command);
+      const prior = managed ? undefined : reuse(required);
+      results.push(prior ?? (await execute(command)));
+    }
+    return results;
+  });
+}
+
+function checklist(
+  authority: ActivityAuthority,
+  grants: Checklist,
+  runtime: ExportRuntime,
+  schedule: (
+    execute: Execute,
+    initial: ReadonlyMap<string, CommandObservation['inputs']>,
+  ) => Promise<CommandObservation[]>,
+) {
   return withSnapshot(authority, runtime, async (snapshot, source) => {
-    const grants = authority.inspectChecks(stage);
     const { checks, signal } = snapshot;
     if (!checks) throw new Error('Missing Host verification context');
     const events = new Map<string, CommandObservation>();
@@ -188,16 +235,10 @@ export function runStage(authority: ActivityAuthority, stage: Stage, runtime: Ex
       checks.retain(event);
     };
     const context = { ...checks, ...snapshot, expected: undefined, retain };
-    const validate = stageValidator(grants, context);
+    const { validate, initial } = checklistInputs(grants, context);
     const clients = commandChecks(grants, context);
     await admitChecks(grants, context);
-    const execute = stageExecutor(clients, events, signal);
-    const results = await orderedStageChecks(
-      authority,
-      stage,
-      execute,
-      (event) => event.status !== 0,
-    );
+    const results = await schedule(checkExecutor(clients, events, signal), initial);
     signal.throwIfAborted();
     if (snapshotDigest(runtime.worktree) !== source) throw new Error('Stage source changed');
     for (const event of results) validate(event);
@@ -205,26 +246,27 @@ export function runStage(authority: ActivityAuthority, stage: Stage, runtime: Ex
   });
 }
 
-function stageValidator(
-  grants: Parameters<typeof stageInputs>[0],
-  context: Parameters<typeof stageInputs>[1],
+function checklistInputs(
+  grants: Parameters<typeof commandInputs>[0],
+  context: Parameters<typeof commandInputs>[1],
 ) {
   const initial = new Map<string, CommandObservation['inputs']>();
   for (const command of grants.shell.verification) {
-    const inputs = stageInputs(grants, context, command);
+    const inputs = commandInputs(grants, context, command);
     if (!completeInputs(inputs)) throw new Error('Incomplete stage inputs: ' + command);
     initial.set(command, inputs);
   }
-  return ({ command, inputs }: CommandObservation) => {
+  const validate = ({ command, inputs }: CommandObservation) => {
     if (
       !isDeepStrictEqual(inputs, initial.get(command)) ||
-      !isDeepStrictEqual(inputs, stageInputs(grants, context, command))
+      !isDeepStrictEqual(inputs, commandInputs(grants, context, command))
     )
       throw new Error('Stage inputs changed: ' + command);
   };
+  return { validate, initial };
 }
 
-function stageExecutor(
+function checkExecutor(
   clients: Map<string, CommandService>,
   events: Map<string, CommandObservation>,
   signal: AbortSignal,

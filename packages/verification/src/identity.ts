@@ -4,6 +4,7 @@ import { textDigest } from '../../foundation/src/index.js';
 import type { Plan } from '../../direction/src/index.js';
 import {
   runStage,
+  runActivityChecks,
   hostTask,
   retainedCommand,
   completeInputs,
@@ -84,14 +85,35 @@ export async function verifyStage(...args: Parameters<typeof runStage>) {
   const [authority, stage] = args;
   const required = authority.inspectChecks(stage).shell.verification;
   const checks = await runStage(...args);
-  const accepted =
-    required.length > 0 &&
+  return { accepted: required.length > 0 && passed(required, checks), checks };
+}
+
+/** Resolve exact obligations independently and consult only trusted, applicable observations. */
+export async function verifyActivityCommands(
+  authority: Parameters<typeof runActivityChecks>[0],
+  selection: Parameters<typeof runActivityChecks>[1],
+  runtime: Parameters<typeof runActivityChecks>[2],
+  history: readonly CommandObservation[],
+) {
+  const required = authority.inspect(selection.component, selection.activity).grants.shell
+    .verification;
+  const checks = await runActivityChecks(authority, selection, runtime, (request) =>
+    applicableCommand(request, history),
+  );
+  const accepted = passed(required, checks);
+  await runtime.validate();
+  runtime.signal.throwIfAborted();
+  return { accepted, checks };
+}
+
+function passed(required: readonly string[], checks: CommandObservation[]) {
+  return (
     checks.length === required.length &&
     checks.every(
       (event, index) =>
         event.command === required[index] &&
         event.expected === undefined &&
         applicableCommand(event, checks) === event,
-    );
-  return { accepted, checks };
+    )
+  );
 }

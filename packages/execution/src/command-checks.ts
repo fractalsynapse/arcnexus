@@ -124,10 +124,10 @@ export function commandChecks(grants: Grants, runtime: CheckRuntime) {
   const permitted = checkList(grants.shell);
   const inventory = new Set(grants.shell.inventoryChecks);
   if (inventory.size && !runtime.repository) throw new Error('Missing Git inventory provider');
-  if (checkServices && (!runtime.stack?.config.testStackSocket || !runtime.stack.worktree))
-    throw new Error('Missing receipt Compose provider for managed checks');
-  if (existsSync(join(runtime.workspace, '.git')))
-    throw new Error('Checks require an exported snapshot');
+  validateProvider(
+    runtime,
+    permitted.some((command) => targets.has(command)),
+  );
   const unresolved = new Set(permitted);
   for (const prefix of [...commands, ...scripts]) {
     const allowed = permitted.filter(
@@ -181,12 +181,13 @@ function inventoryCheck(runtime: CheckRuntime, command: string) {
 }
 
 /** Derive required inputs separately from the observation retained by the process runner. */
-export function stageInputs(grants: Grants, runtime: CheckRuntime, command: string) {
+export function commandInputs(grants: Grants, runtime: CheckRuntime, command: string) {
   const script = approvedScript(grants, command.split(' ')[0]!);
   const inventory = grants.shell.inventoryChecks?.includes(command)
     ? inventoryInputs(runtime.repository!).digest
     : undefined;
-  return resolvedInputs({ ...runtime, script }, command, inventory);
+  const scope = grants.shell.checkScopes?.[command];
+  return resolvedInputs({ ...runtime, script, scope }, command, inventory);
 }
 
 function capturePolicy(runtime: ObservationRuntime, command: string, current = false) {
@@ -343,4 +344,11 @@ function managedExit(result: Awaited<ReturnType<typeof runStackCheck>>, service:
     cwd: serviceCwd,
     stack: { service, source, images },
   };
+}
+
+function validateProvider(runtime: CheckRuntime, managed: boolean) {
+  if (managed && (!runtime.stack?.config.testStackSocket || !runtime.stack.worktree))
+    throw new Error('Missing receipt Compose provider for managed checks');
+  if (existsSync(join(runtime.workspace, '.git')))
+    throw new Error('Checks require an exported snapshot');
 }

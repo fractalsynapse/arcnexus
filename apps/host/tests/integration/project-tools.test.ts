@@ -34,19 +34,24 @@ test(
     const f = await setup(t, activity);
     try {
       const { requests, owner } = f;
-      const { endpoint, directory, events, bind, drift, phases } = await activate(f, t.signal);
+      const { endpoint, directory, events, bind, drift, phases, gate } = await activate(
+        f,
+        t.signal,
+      );
       const model = new Client({ name: 'host', version: '1' });
       try {
         await model.connect(new StreamableHTTPClientTransport(new URL(await endpoint.start())));
         await inspect(model, f);
         await analyticalOutcomes(model, phases);
         await verify(model, directory, events);
+        await verifyGate(gate, directory, events);
         await verifyInventory(model, f, events);
         drift();
         await verifyDrift(model, events);
         await assert.rejects(bind(join(directory, 'other')), /Compose worktree/);
         await requests.recover(owner, () => true);
         await verifyRevocation(model);
+        await assert.rejects(gate(), /claim/);
       } finally {
         await model.close();
         await endpoint.close();
@@ -76,9 +81,11 @@ async function activate({ owner, requests, host, selection }: Fixture, signal: A
       if (name === 'data' && event) phases.push(event.phase);
     });
   };
+  const gate = () =>
+    context.hostedTools.verify(selection, { worktree: directory, checks, signal }, events);
   const endpoint = await bind(directory);
   assert.deepEqual(endpoint.view, context.hostedTools.inspect(selection, task));
-  return { endpoint, directory, events, bind, drift, phases };
+  return { endpoint, directory, events, bind, drift, phases, gate };
 }
 
 async function verifyRevocation(model: Client) {
@@ -333,15 +340,12 @@ test(
       applicability: { [suites]: 'owner-test-suites', [lint]: 'owner-lint-files' },
     });
     try {
-      const { endpoint, directory, events } = await activate(f, t.signal);
+      const { endpoint, directory, events, gate } = await activate(f, t.signal);
       const model = new Client({ name: 'host', version: '1' });
       try {
         await model.connect(new StreamableHTTPClientTransport(new URL(await endpoint.start())));
         await bash(model, 'npm test -- beta');
-        const event = events.at(-1)!;
-        assert.match(event.notApplicable ?? '', /No test suites for beta/);
-        assert.equal(event.status, null);
-        assert.equal(applicableCommand(event, events), undefined);
+        await assertMissing(events, gate);
         await qualityChecks(model, directory, events);
       } finally {
         await model.close();
@@ -395,4 +399,42 @@ async function analyticalOutcomes(client: Client, phases: string[]) {
   const recovered = await query('SELECT 1 AS status');
   assert.ok(!recovered.isError);
   assert.equal(phases.at(-1), 'completed');
+}
+
+async function verifyGate(
+  gate: Awaited<ReturnType<typeof activate>>['gate'],
+  directory: string,
+  events: CommandObservation[],
+) {
+  const prior = events.at(-1)!;
+  const reused = await gate();
+  assert.equal(reused.accepted, true);
+  assert.deepEqual(reused.checks, [prior]);
+  assert.equal(events.length, 3);
+  writeFileSync(prior.log, 'modified after observation');
+  const replaced = await gate();
+  assert.equal(replaced.accepted, true);
+  assert.notEqual(replaced.checks[0]!.log, prior.log);
+  assert.equal(events.length, 4);
+  writeFileSync(
+    join(directory, 'package.json'),
+    JSON.stringify({ name: 'test', scripts: { test: 'exit 1' } }),
+  );
+  const failed = await gate();
+  assert.equal(failed.accepted, false);
+  assert.equal(failed.checks[0]?.status, 1);
+  assert.equal(events.length, 5);
+}
+
+async function assertMissing(
+  events: CommandObservation[],
+  gate: Awaited<ReturnType<typeof activate>>['gate'],
+) {
+  const event = events.at(-1)!;
+  assert.match(event.notApplicable ?? '', /No test suites for beta/);
+  assert.equal(event.status, null);
+  assert.equal(applicableCommand(event, events), undefined);
+  const missing = await gate();
+  assert.equal(missing.accepted, false);
+  assert.match(missing.checks[0]?.notApplicable ?? '', /No test suites for beta/);
 }
