@@ -3,6 +3,7 @@ import { analyticalHistoryMigration } from './analytical-history.js';
 import {
   analyticalViewsMigration,
   activityLookupMigration,
+  outcomeFieldsMigration,
   executionHistoryMigration,
   verificationInputsMigration,
 } from './analytics.js';
@@ -76,5 +77,6 @@ export const migrations = Object.freeze(
     executionEvidenceMigration,
     verificationInputsMigration,
     activityLookupMigration,
+    outcomeFieldsMigration,
   ].map((migration) => Object.freeze(migration)),
 );

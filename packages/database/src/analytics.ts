@@ -29,11 +29,7 @@ export const analyticalViewsMigration = {
       FROM arcnexus_coordination.runs r
       JOIN arcnexus_analytics.principals p USING (project)
       WHERE p.role_id = session_user::regrole::oid;
-    CREATE VIEW arcnexus_analytics.observations WITH (security_barrier) AS
-      SELECT e.id AS sequence, e.run, e.recorded_at, e.content::jsonb AS event
-      FROM arcnexus_coordination.events e
-      JOIN arcnexus_analytics.principals p USING (project)
-      WHERE p.role_id = session_user::regrole::oid;
+    ${observationsView('CREATE', '')}
     CREATE VIEW arcnexus_analytics.evidence WITH (security_barrier) AS
       SELECT a.reference, a.execution, a.digest, a.contents, a.text_content
       FROM arcnexus_coordination.artifacts a
@@ -106,4 +102,21 @@ export const activityLookupMigration = {
  CREATE INDEX activity_finishes ON ${events} (project,run,(content::jsonb#>>'{nativeFinished,activation}'))
  WHERE content::jsonb ? 'nativeFinished';
  ${activitiesView('CREATE OR REPLACE', scopedEvents, "f.project=a.project AND f.event ? 'nativeFinished' AND ")}`,
+};
+
+/** Keep the original journal and reader scope identical across the append-only migration. */
+function observationsView(verb: 'CREATE' | 'CREATE OR REPLACE', columns: string) {
+  return `${verb} VIEW arcnexus_analytics.observations WITH (security_barrier) AS
+      SELECT e.id AS sequence, e.run, e.recorded_at, e.content::jsonb AS event${columns}
+      FROM arcnexus_coordination.events e
+      JOIN arcnexus_analytics.principals p USING (project)
+      WHERE p.role_id = session_user::regrole::oid;`;
+}
+
+export const outcomeFieldsMigration = {
+  id: 'database/outcome-fields',
+  sql: `${observationsView('CREATE OR REPLACE', ", e.content::jsonb#>>'{outcome,kind}' AS outcome_kind, e.content::jsonb#>>'{outcome,reason}' AS outcome_reason")}
+ COMMENT ON COLUMN arcnexus_analytics.observations.event IS 'Complete original journal event. Prefer scalar fields for summaries';
+ COMMENT ON COLUMN arcnexus_analytics.observations.outcome_kind IS 'Recorded outcome at this sequence, null when absent';
+ COMMENT ON COLUMN arcnexus_analytics.receipts.outcome IS 'Complete workflow outcome document, distinct from journal events';`,
 };

@@ -65,7 +65,11 @@ async function verifyDiscovery(query: (input: unknown) => Promise<unknown>) {
   const index = await query({ action: 'index' });
   assert.ok(index && typeof index === 'object' && 'sql' in index);
   const { sql, ...scope } = index;
-  assert.deepEqual(scope, { parsers: ['sql'], relations });
+  assert.deepEqual(scope, {
+    parsers: ['sql'],
+    relations: [{ ...relations[0], fields: [['component', 'text', 'Owner']] }],
+    fieldFormat: ['name', 'type', 'meaning (defaults to name with spaces)'],
+  });
   assert.partialDeepStrictEqual(sql, {
     statement: 'SELECT',
     constructs: ['WITH (read-only)', 'OVER, WINDOW', 'CAST, ::'],

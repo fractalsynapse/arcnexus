@@ -29,14 +29,12 @@ export async function discoverRelations(client: Client, scope: DataScope) {
   const { rows } = await client.query<Omit<Relation, 'relationships'>>(discovery);
   return rows.map((row) => ({
     ...row,
-    relationships: rows.flatMap((other) => {
-      if (other.name === row.name) return [];
-      return ['run', 'execution', 'sequence', 'activation']
-        .filter(
-          (key) =>
-            row.fields.some((f) => f.name === key) && other.fields.some((f) => f.name === key),
-        )
-        .map((key) => key + ' = ' + other.name + '.' + key);
+    relationships: ['run', 'execution', 'sequence', 'activation'].flatMap((key) => {
+      if (!row.fields.some((f) => f.name === key)) return [];
+      const related = rows
+        .filter((other) => other !== row && other.fields.some((f) => f.name === key))
+        .map((other) => other.name);
+      return related.length ? [key + ' shared with ' + related.join(', ')] : [];
     }),
   }));
 }

@@ -244,9 +244,25 @@ bash "$TMPDIR/read"`);
       assert.ok((await run("arc-sql 'DELETE FROM activities'")).isError);
       assert.ok((await run("arc-sql 'SELECT * FROM observations'")).isError);
       assert.ok((await run('cat "$TMPDIR/read"')).isError);
-      assert.match(JSON.stringify((await run('arc-sql --index')).content), /activities/);
+      await verifyDiscovery(run);
     } finally {
       await host.close();
     }
   },
 );
+
+async function verifyDiscovery(run: (exec: string) => ReturnType<McpClient['callTool']>) {
+  const help = await run('arc-sql --help');
+  const [{ text }] = help.content as [{ text: string }];
+  const { stdout } = JSON.parse(text);
+  assert.match(stdout, /set -euo pipefail/);
+  const example = stdout.slice(stdout.indexOf('bash <<'));
+  const checked = await run(example);
+  assert.ok(!checked.isError, JSON.stringify(checked.content));
+  assert.match(JSON.stringify((await run('arc-sql --index')).content), /activities/);
+  assert.match(
+    JSON.stringify((await run('arc-sql --describe activities')).content),
+    /finished_sequence/,
+  );
+  assert.ok((await run('arc-sql --describe observations')).isError);
+}

@@ -286,3 +286,32 @@ test(
     assert.match(JSON.stringify(await query({ action: 'index' })), /duplicate/i);
   },
 );
+
+test(
+  'DATA-2 scoped outcome scalars preserve sequence and original events',
+  { skip: !isolatedPostgresUrl },
+  async (t) => {
+    const { context, client, database } = await reader(t, ['observations', 'executions']);
+    await context.use(dataPlugin(() => true));
+    await database.query(`INSERT INTO arcnexus_coordination.runs(project,id,goal_id,goal,active) VALUES ('a',1,'fixture','one',0),('b',1,'fixture','foreign',0);
+ INSERT INTO arcnexus_coordination.events(project,id,run,content)
+ SELECT project,1,1,json_build_object('outcome',json_build_object('kind','cancelled','reason',goal))::text FROM arcnexus_coordination.runs;
+ INSERT INTO arcnexus_coordination.events(project,id,run,content) VALUES ('a',2,1,'{}')`);
+    const query = await context.data.postgres({ project: 'a', principal: 'reviewer' }, client);
+    assert.deepEqual(
+      await query({
+        action: 'sql',
+        exec: 'SELECT sequence,outcome_kind,outcome_reason,event FROM observations ORDER BY sequence',
+      }),
+      [
+        {
+          sequence: '1',
+          outcome_kind: 'cancelled',
+          outcome_reason: 'one',
+          event: { outcome: { kind: 'cancelled', reason: 'one' } },
+        },
+        { sequence: '2', outcome_kind: null, outcome_reason: null, event: {} },
+      ],
+    );
+  },
+);

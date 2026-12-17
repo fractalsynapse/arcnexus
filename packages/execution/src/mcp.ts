@@ -136,16 +136,34 @@ export class LocalMcp {
 
   /** Nested script reads use the same validation, authorization, diagnostics and full evidence. */
   async query(args: string[]) {
-    const usage = 'arc-sql SQL | arc-sql --stdin | arc-sql --index (JSON rows on stdout)\n';
-    const [input] = args;
-    if (args.length !== 1 || !input) throw new Error(usage.trim());
+    const usage = `arc-sql SQL | arc-sql --stdin | arc-sql --index | arc-sql --describe RELATION
+Read-only. JSON rows on stdout. Prefer scalar projections and grouped queries.
+Example with Bash and jq when authorized (substitute an available relation):
+bash <<'SCRIPT'
+set -euo pipefail
+rows=$(arc-sql --stdin <<'SQL'
+SELECT run, count(*) AS attempts FROM activities GROUP BY run
+SQL
+)
+jq -e 'all(.[]; (.attempts | tonumber) > 0)' <<< "$rows" >/dev/null
+jq -c '.[] | [ .run, .attempts ]' <<< "$rows"
+SCRIPT
+`;
+    const [input, relation] = args;
+    const describe = input === '--describe';
+    if (!input || (describe ? args.length !== 2 || !relation : args.length !== 1))
+      throw new Error(usage.trim());
     if (input === '--help' || input === '-h') return { status: 0, stdout: usage, stderr: '' };
-    const request = input === '--index' ? { action: 'index' } : { action: 'sql', exec: input };
+    const request =
+      describe || input === '--index' ? { action: 'index' } : { action: 'sql', exec: input };
     const result = await this.call('data', request);
     const text = result.content[0]!.text + '\n';
-    return 'isError' in result && result.isError
-      ? { status: 1, stderr: text, stdout: '' }
-      : { status: 0, stdout: text, stderr: '' };
+    if ('isError' in result && result.isError) return { status: 1, stderr: text, stdout: '' };
+    if (!describe) return { status: 0, stdout: text, stderr: '' };
+    const { relations, fieldFormat } = JSON.parse(text);
+    const match = relations.find((entry: { name: string }) => entry.name === relation);
+    if (!match) throw new Error('Relation unavailable: ' + relation);
+    return { status: 0, stdout: JSON.stringify({ ...match, fieldFormat }) + '\n', stderr: '' };
   }
 
   /** Validate the captured binding and propagate its call identity through nested commands. */

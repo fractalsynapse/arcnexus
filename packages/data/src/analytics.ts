@@ -161,6 +161,11 @@ export function analyticsEndpoint(relations: readonly Relation[], read: ParserAd
       authorize(statement, names);
       return read(source);
     });
+  return parserEndpoint(names.size ? discovery(relations) : { relations }, parsers);
+}
+
+/** Preserve custom meanings and avoid repeating field labels and inferred descriptions. */
+function discovery(relations: readonly Relation[]) {
   const sql = {
     statement: 'SELECT',
     columns:
@@ -170,5 +175,16 @@ export function analyticsEndpoint(relations: readonly Relation[], read: ParserAd
     functions: [...functions],
     exclusions: Object.values(exclusions),
   };
-  return parserEndpoint(names.size ? { relations, sql } : { relations }, parsers);
+
+  const compact = relations.map(({ fields, ...relation }) => ({
+    ...relation,
+    fields: fields.map(({ name, type, meaning }) =>
+      meaning === name.replaceAll('_', ' ') ? [name, type] : [name, type, meaning],
+    ),
+  }));
+  return {
+    relations: compact,
+    fieldFormat: ['name', 'type', 'meaning (defaults to name with spaces)'],
+    sql,
+  };
 }
