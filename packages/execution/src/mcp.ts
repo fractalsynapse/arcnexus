@@ -1,5 +1,6 @@
 import { QueryFailure } from '../../data/src/index.js';
 import { InterruptedProcess } from './process.js';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
@@ -14,6 +15,7 @@ type Arguments = Record<string, unknown>;
 
 export interface McpObservation {
   call: string;
+  parentCall?: string;
   phase: 'started' | 'completed' | 'refused' | 'failed' | 'interrupted';
   args?: Arguments;
   result?: unknown;
@@ -27,6 +29,7 @@ function validateArguments(tool: Binding) {
 
 /** Expose only the tool bindings captured for one native activation. */
 export class LocalMcp {
+  private readonly active = new AsyncLocalStorage<string>();
   private path = `/${randomUUID()}`;
   private readonly listener = createServer((request, response) => {
     // The next turn can bind a new listener at the same relay path.
@@ -131,22 +134,43 @@ export class LocalMcp {
     return chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : undefined;
   }
 
+  /** Nested script reads use the same validation, authorization, diagnostics and full evidence. */
+  async query(args: string[]) {
+    const usage = 'arc-sql SQL | arc-sql --stdin | arc-sql --index (JSON rows on stdout)\n';
+    const [input] = args;
+    if (args.length !== 1 || !input) throw new Error(usage.trim());
+    if (input === '--help' || input === '-h') return { status: 0, stdout: usage, stderr: '' };
+    const request = input === '--index' ? { action: 'index' } : { action: 'sql', exec: input };
+    const result = await this.call('data', request);
+    const text = result.content[0]!.text + '\n';
+    return 'isError' in result && result.isError
+      ? { status: 1, stderr: text, stdout: '' }
+      : { status: 0, stdout: text, stderr: '' };
+  }
+
+  /** Validate the captured binding and propagate its call identity through nested commands. */
+  private async dispatch(call: string, name: string, args: Arguments) {
+    const binding = this.bindings.get(name);
+    if (!binding) throw new Error(`Tool ${name} is not mapped to this activity`);
+    const validation = binding.validate(args);
+    if (!validation.valid) throw new Error(validation.errorMessage);
+    const output = await this.active.run(call, this.invoke, binding.tool, validation.data);
+    const response = { content: [{ type: 'text' as const, text: JSON.stringify(output) }] };
+    const failed = binding.tool.handler === 'shell' && hasFailedExit(output);
+    const result = failed ? { ...response, isError: true } : response;
+    return { failed, result };
+  }
+
   /** Refuse unmapped tools and invalid input before dispatch and retain their diagnostics. */
   private async call(name: string, args: Arguments) {
-    const call = randomUUID();
+    const parentCall = this.active.getStore();
+    const identity = { call: randomUUID(), ...(parentCall && { parentCall }) };
     const start = performance.now();
     try {
-      this.observe(name, undefined, { call, phase: 'started', args });
-      const binding = this.bindings.get(name);
-      if (!binding) throw new Error(`Tool ${name} is not mapped to this activity`);
-      const validation = binding.validate(args);
-      if (!validation.valid) throw new Error(validation.errorMessage);
-      const output = await this.invoke(binding.tool, validation.data);
-      const response = { content: [{ type: 'text' as const, text: JSON.stringify(output) }] };
-      const failed = binding.tool.handler === 'shell' && hasFailedExit(output);
-      const result = failed ? { ...response, isError: true } : response;
+      this.observe(name, undefined, { ...identity, phase: 'started', args });
+      const { failed, result } = await this.dispatch(identity.call, name, args);
       this.observe(name, undefined, {
-        call,
+        ...identity,
         phase: failed ? 'failed' : 'completed',
         result,
         durationMs: performance.now() - start,
@@ -154,7 +178,12 @@ export class LocalMcp {
       return result;
     } catch (error) {
       const { reason, phase, result } = errorResponse(error);
-      this.observe(name, reason, { call, phase, result, durationMs: performance.now() - start });
+      this.observe(name, reason, {
+        ...identity,
+        phase,
+        result,
+        durationMs: performance.now() - start,
+      });
       return result;
     }
   }

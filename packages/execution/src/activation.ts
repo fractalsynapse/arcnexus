@@ -234,6 +234,7 @@ function recordTools(task: HostTask, view: AgentInspection): Parameters<TaskActi
           name,
           refusal,
           call: event?.call,
+          parentCall: event?.parentCall,
           phase: event?.phase,
           durationMs: event?.durationMs,
           source,

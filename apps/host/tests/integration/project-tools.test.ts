@@ -89,6 +89,7 @@ async function activate({ owner, requests, host, selection }: Fixture, signal: A
 }
 
 async function verifyRevocation(model: Client) {
+  assert.match(JSON.stringify((await bash(model, "arc-sql 'SELECT 1'")).content), /claim/);
   for (const name of ['shell', 'data']) {
     const result = await model.callTool({ name, arguments: { action: 'index' } });
     assert.equal(result.isError, true);
@@ -97,7 +98,7 @@ async function verifyRevocation(model: Client) {
 }
 
 const activity = {
-  commands: ['cat', 'git diff', 'npm test'],
+  commands: ['cat', 'git diff', 'npm test', 'arc-sql'],
   verification: ['npm test'],
   services: ['tests'],
   optionalChecks: [
@@ -396,6 +397,12 @@ async function analyticalOutcomes(client: Client, phases: string[]) {
   assert.equal(failed.isError, true);
   assert.match(JSON.stringify(failed.content), /missing_field/);
   assert.equal(phases.at(-1), 'failed');
+  assert.ok((await bash(client, "arc-sql 'SELECT * FROM activities'")).isError);
+  assert.equal(phases.at(-1), 'refused');
+  const empty = await bash(client, "arc-sql 'SELECT * FROM execution_history'");
+  assert.deepEqual(empty.content, [
+    { type: 'text', text: JSON.stringify({ status: 0, stdout: '[]\n', stderr: '' }) },
+  ]);
   const recovered = await query('SELECT 1 AS status');
   assert.ok(!recovered.isError);
   assert.equal(phases.at(-1), 'completed');

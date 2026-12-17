@@ -163,3 +163,27 @@ test('ARC-25 scopes exact checks only when the captured owner is an argument', (
   assert.throws(() => resolve('npm test -- example'), /owner/);
   assert.throws(() => resolve('npm test'), /owner/);
 });
+
+test('ARC-18 basic groups apply once to enabled shells and SQL requires relations', () => {
+  const input = {
+    ...catalog,
+    defaults: ['basic'],
+    groups: { ...catalog.groups, basic: { commands: ['rg', 'arc-sql'] } },
+    environments: {
+      development: {
+        ...catalog.environments.development,
+        commands: [...catalog.environments.development.commands, 'arc-sql'],
+      },
+    },
+  };
+  const resolve = (commands: string[], resources: string[]) =>
+    resolveCapabilities(
+      input,
+      { environment: 'development', shell: { commands }, data: { resources }, verification: [] },
+      'example',
+    ).shell.commands;
+  assert.deepEqual(resolve(['rg'], ['activities']), ['rg', 'arc-sql']);
+  assert.deepEqual(resolve(['git diff'], []), ['rg', 'git diff']);
+  assert.deepEqual(resolve([], ['activities']), []);
+  assert.throws(() => resolve(['arc-sql'], []), /resources/);
+});

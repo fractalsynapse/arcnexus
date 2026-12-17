@@ -6,6 +6,7 @@ export function commandClient(name: string, wire: number) {
   return [
     '#!/usr/bin/bash --noprofile',
     'export LC_ALL=C',
+    ...(name === 'arc-sql' ? ['if (( $# == 0 )); then set -- --stdin; fi'] : []),
     'if (( $# )) && [[ ${!#} == --stdin ]]; then',
     "  if IFS= read -r -d '' input; then printf 'Unexpected NUL in stdin\\n' >&2; exit 1; fi",
     '  set -- "${@:1:$#-1}" "$input"',

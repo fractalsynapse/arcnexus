@@ -77,17 +77,20 @@ async function activate(t: import('node:test').TestContext) {
     scope: { principal: 'reviewer', project: 'a' },
     openAnalyst: context.databaseSetup.openAnalyst,
   };
+  const nested: { parentCall?: string; call: string; result?: unknown }[] = [];
   const host = await nativeProjectTools(
     context,
     projectGrant(t),
     { ...runtime, checks: checkRuntime(t, events) },
-    () => {},
+    (name, _error, event) => {
+      if (event && (name === 'data' || name === 'shell')) nested.push(event);
+    },
   );
   const model = new McpClient({ name: 'project', version: '1' });
   context.isolatedPostgres.beforeDrop(() => model.close());
   try {
     await model.connect(new StreamableHTTPClientTransport(new URL(await host.start())));
-    return { model, events, host };
+    return { model, events, host, nested };
   } catch (error) {
     await host.close();
     throw error;
@@ -208,8 +211,42 @@ test('DATA-2 refused admission leaves no analytical principal', postgres, async 
 
 function projectGrant(t: import('node:test').TestContext) {
   return nativeActivity(t, {
-    commands: ['rg', 'npm test'],
+    commands: ['rg', 'npm test', 'arc-sql', 'jq', 'bash', 'cat'],
     resources: ['activities'],
     verification: ['npm test'],
   });
 }
+
+test(
+  'EX-16 disposable programs query the same scoped Data endpoint and retain full rows',
+  postgres,
+  async (t) => {
+    const { model, host, nested } = await activate(t);
+    const run = (exec: string) =>
+      model.callTool({ name: 'shell', arguments: { action: 'bash', exec } });
+    try {
+      const result = await run(`cat > "$TMPDIR/read" <<'SCRIPT'
+set -euo pipefail
+arc-sql --stdin <<'SQL' | jq -r '.[0].attempts'
+WITH a AS (SELECT * FROM activities) SELECT count(*)::text AS attempts FROM a
+SQL
+arc-sql 'SELECT array_agg(1) AS values' | jq -r '.[0].values[0]'
+SCRIPT
+bash "$TMPDIR/read"`);
+      assert.deepEqual(result.content, [
+        { type: 'text', text: JSON.stringify({ status: 0, stdout: '0\n1\n', stderr: '' }) },
+      ]);
+      assert.equal(nested.length, 6);
+      for (const event of nested.slice(1, -1)) assert.equal(event.parentCall, nested[0]!.call);
+      assert.deepEqual(nested[2]!.result, {
+        content: [{ type: 'text', text: '[{"attempts":"0"}]' }],
+      });
+      assert.ok((await run("arc-sql 'DELETE FROM activities'")).isError);
+      assert.ok((await run("arc-sql 'SELECT * FROM observations'")).isError);
+      assert.ok((await run('cat "$TMPDIR/read"')).isError);
+      assert.match(JSON.stringify((await run('arc-sql --index')).content), /activities/);
+    } finally {
+      await host.close();
+    }
+  },
+);

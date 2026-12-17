@@ -147,7 +147,10 @@ function bindPolicies(catalog: Catalog, { environment, ...stages }: Policies, sc
       if (exact.some((command) => /[{}]/.test(command))) throw new Error('Unbound project check');
       const commands = checkPrefixes(runtime, exact);
       const mapping = { environment, shell: { commands }, data: { resources: [] }, verification };
-      index.set(stage, stageGrants(resolveParsed(catalog, mapping, stage), scripts, verification));
+      index.set(
+        stage,
+        stageGrants(resolveParsed(catalog, mapping, stage, false), scripts, verification),
+      );
     } catch (cause) {
       throw new Error('checks.' + stage + ': ' + String(cause), { cause });
     }
@@ -159,9 +162,22 @@ function bindPolicies(catalog: Catalog, { environment, ...stages }: Policies, sc
   };
 }
 
-function documentCommand(command: string) {
-  return ['cat', 'ls', 'rg'].includes(command);
-}
+const documentCommands = new Set(['cat', 'ls', 'rg']);
+const investigativeCommands = new Set([
+  ...documentCommands,
+  'pwd',
+  'sed',
+  'head',
+  'tail',
+  'nl',
+  'wc',
+  'sort',
+  'uniq',
+  'cut',
+  'jq',
+  'bash',
+  'printf',
+]);
 
 export function readOnlyShell({
   commands,
@@ -173,11 +189,20 @@ export function readOnlyShell({
     !scripts.length &&
     !verification.length &&
     !optionalChecks?.length &&
-    commands.every((command) => documentCommand(command) || command === 'git log')
+    commands.every(
+      (command) =>
+        investigativeCommands.has(command) || command === 'git log' || command === 'arc-sql',
+    )
   );
 }
 
-function resolve(authority: Authority, owner: string, entry: Mapping, readOnly: boolean) {
+function resolve(
+  authority: Authority,
+  owner: string,
+  entry: Mapping,
+  readOnly: boolean,
+  documents: boolean,
+) {
   const { roles, profiles, standards, project } = authority;
   if (!Object.hasOwn(roles, entry.role)) throw new Error('Unknown role: ' + entry.role);
   if (entry.profile && !Object.hasOwn(profiles, entry.profile))
@@ -185,7 +210,7 @@ function resolve(authority: Authority, owner: string, entry: Mapping, readOnly: 
   for (const name of entry.standards)
     if (!Object.hasOwn(standards, name)) throw new Error('Unknown standard: ' + name);
   const mapping = entry.executor ? hostMapping(project.capabilities, entry) : entry;
-  const grants = resolveParsed(project.capabilities, mapping, owner);
+  const grants = resolveParsed(project.capabilities, mapping, owner, !documents && !entry.executor);
   if (readOnly && (entry.executor || !readOnlyShell(grants.shell)))
     throw new Error('Requested and Reflection activities require read-only access');
   return freeze({ entry, grants });
@@ -209,11 +234,12 @@ function selection(
   owner: string,
   name: string,
   entry: Mapping,
+  documents = false,
 ) {
   const flow = authority.components[owner]!.activityFlow;
   const readOnly = flow.requested.includes(name) || flow.reflection === name;
   try {
-    const result = resolve(authority, owner, entry, readOnly);
+    const result = resolve(authority, owner, entry, readOnly, documents);
     const shared = flow.reflection === name && authority.roles[entry.role]?.instructions;
     if (!entry.instructions.trim() && !(shared && shared.some((line) => line.trim())))
       throw new Error('Missing activity instructions');
@@ -263,13 +289,16 @@ function lookups(
     const selected = inspectVerification(owner, name);
     if (selected.entry.executor) throw new Error('Host-only activity: ' + owner + '/' + name);
     if (!documents) return selected;
-    const commands = selected.grants.shell.commands.filter(documentCommand);
-    return selection(authority, scripts, owner, name, {
+    const commands = selected.grants.shell.commands.filter((command) =>
+      documentCommands.has(command),
+    );
+    const entry = {
       ...selected.entry,
       shell: { commands },
       data: { resources: [] },
       verification: [],
-    });
+    };
+    return selection(authority, scripts, owner, name, entry, true);
   }
 }
 

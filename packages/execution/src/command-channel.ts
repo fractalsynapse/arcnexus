@@ -96,3 +96,18 @@ export function commandChannel(routes: Routes, signal: AbortSignal) {
     if (awaitingAck) throw new Error('Missing command acknowledgement');
   };
 }
+
+/** Revalidate the activation before every trusted request, including calls inside scripts. */
+export function authorizedServices(
+  input: ReadonlyMap<string, CommandService>,
+  validate: () => Promise<void>,
+) {
+  const services = new Map<string, CommandService>();
+  for (const [name, service] of input) {
+    services.set(name, async (args) => {
+      await validate();
+      return service(args);
+    });
+  }
+  return services;
+}

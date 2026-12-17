@@ -12,6 +12,7 @@ import { commandPrefix, validateScriptGrants } from '../../shell/src/index.js';
 
 export const capabilityCatalog = z.strictObject({
   environments: z.record(z.string(), environment),
+  defaults: names.optional(),
   groups: z.record(z.string(), commands),
   resources: names,
   applicability: z
@@ -45,10 +46,15 @@ function expand(root: Commands, groups: Record<string, Commands>) {
 }
 
 /** Validate group definitions even when no current activity uses them. */
-export function validateGroups({ groups, environments }: z.output<typeof capabilityCatalog>) {
+export function validateGroups({
+  groups,
+  environments,
+  defaults,
+}: z.output<typeof capabilityCatalog>) {
   const available = new Set(
     Object.values(environments).flatMap(({ commands, scripts }) => [...commands, ...scripts]),
   );
+  if (defaults) expand({ include: defaults }, groups);
   const all = expand({ include: Object.keys(groups) }, groups);
   for (const command of all)
     if (!available.has(command)) throw new Error('Unknown group command: ' + command);
@@ -155,19 +161,18 @@ export function resolveCapabilities(input: unknown, mapping: unknown, owner: str
 }
 
 export function resolveParsed(
-  { environments, groups, resources, applicability }: z.output<typeof capabilityCatalog>,
+  catalog: z.output<typeof capabilityCatalog>,
   activity: Activity,
   owner: string,
+  inherit = true,
 ) {
-  const { environment: name } = activity;
+  const { environments, applicability } = catalog;
+  const name = activity.environment;
   if (!Object.hasOwn(environments, name)) throw new Error('Unknown environment: ' + name);
   const runtime = environments[name]!;
-  const grants = expand(activity.shell, groups);
-  for (const relation of activity.data.resources)
-    if (!resources.includes(relation)) throw new Error('Unknown data.resources: ' + relation);
   const commands: string[] = [],
     scripts: string[] = [];
-  for (const grant of grants) {
+  for (const grant of activityCommands(catalog, activity, inherit)) {
     const script = runtime.scripts.includes(grant);
     if (script === runtime.commands.includes(grant))
       throw new Error('Unknown or ambiguous shell command: ' + grant);
@@ -183,4 +188,21 @@ export function resolveParsed(
     shell: { environment: name, commands, scripts, ...checklist },
     resources: activity.data.resources,
   });
+}
+
+function activityCommands(
+  { groups, defaults, resources }: z.output<typeof capabilityCatalog>,
+  activity: Activity,
+  inherit: boolean,
+) {
+  for (const relation of activity.data.resources)
+    if (!resources.includes(relation)) throw new Error('Unknown data.resources: ' + relation);
+  const explicit = expand(activity.shell, groups);
+  const data = activity.data.resources.length;
+  if (!data && explicit.includes('arc-sql')) throw new Error('arc-sql requires data.resources');
+  if (!inherit || !defaults || !explicit.length) return explicit;
+  const basic = expand({ include: defaults }, groups).filter(
+    (command) => data || command !== 'arc-sql',
+  );
+  return [...new Set([...basic, ...explicit])];
 }

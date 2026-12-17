@@ -355,3 +355,26 @@ test('ARC-25 Host checkpoints resolve exact commands without admitting a model',
     /Unavailable verification/,
   );
 });
+
+test('ARC-18 defaults leave empty activities, documentation and Host verification isolated', (t) => {
+  const project = new OwnershipProject(t);
+  const original = architecture.captureAuthority(
+    project.root,
+    prepare(project, { commands: ['cat'], resources: ['activities'] }),
+  );
+  const { capabilities } = original.project;
+  const host = capabilities.environments.host!;
+  const basic = { commands: ['pwd', 'bash', 'arc-sql'] };
+  const environments = { host: { ...host, commands: [...host.commands, ...basic.commands] } };
+  project.yaml(root + 'project.yaml', {
+    ...original.project,
+    capabilities: { ...capabilities, environments, defaults: ['basic'], groups: { basic } },
+  });
+  const next = architecture.captureAuthority(project.root, commit(project));
+  const inspect = (documents = false) => next.inspect('beta', 'maintenance', documents).grants;
+  assert.deepEqual(inspect().shell.commands, [...basic.commands, 'cat']);
+  assert.deepEqual(inspect(true).shell.commands, ['cat']);
+  assert.deepEqual(inspect(true).resources, []);
+  assert.deepEqual(next.inspect('alpha', 'testing').grants.shell.commands, []);
+  assert.deepEqual(next.inspectChecks('acceptance'), original.inspectChecks('acceptance'));
+});

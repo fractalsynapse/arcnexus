@@ -15,7 +15,7 @@ import {
   commandInputs,
   type CommandObservation,
 } from './command-checks.js';
-import type { CommandService } from './command-channel.js';
+import { authorizedServices, type CommandService } from './command-channel.js';
 import type { Client } from 'pg';
 import type { ProjectScript } from './project-scripts.js';
 import { confinedBash } from './bash.js';
@@ -55,7 +55,8 @@ export async function projectTools(
     shell: context.shell.bind(grants.shell, runtime.bash),
     data: await context.data.analytics(runtime.scope, relations, runtime.sql),
   };
-  return serve(endpoints, observe);
+  const host = serve(endpoints, observe);
+  return { start: host.start.bind(host), close: host.close.bind(host) };
 }
 
 function serve(
@@ -63,14 +64,10 @@ function serve(
   observe: Observe,
   validate?: () => Promise<void>,
 ) {
-  const host = new LocalMcp(async (tool, args) => {
+  return new LocalMcp(async (tool, args) => {
     await validate?.();
     return endpoints[tool.handler](args);
   }, observe);
-  return {
-    start: (directory?: string, path?: string) => host.start(directory, path),
-    close: () => host.close(),
-  };
 }
 
 interface NativeRuntime {
@@ -130,8 +127,13 @@ export async function nativeProjectTools(
   runtime: NativeRuntime,
   observe: Observe,
 ) {
-  const bash = await prepareBash(selection, runtime);
-  return endpoint(context, selection, runtime, bash, observe);
+  return endpoint(
+    context,
+    selection,
+    runtime,
+    (services) => prepareBash(selection, { ...runtime, services }),
+    observe,
+  );
 }
 
 /** A claimed activity can see only a fresh export of its assigned repository. */
@@ -141,21 +143,29 @@ export async function claimedProjectTools(
   runtime: ClaimedRuntime,
   observe: Observe,
 ) {
-  const run = async (input?: string) => {
-    await runtime.validate();
-    return withSnapshot(
-      selection.authority,
-      runtime,
-      async (snapshot) => {
-        const bash = await prepareBash(selection, { ...runtime, ...snapshot });
+  return endpoint(
+    context,
+    selection,
+    runtime,
+    async (services) => {
+      const run = async (input?: string) => {
         await runtime.validate();
-        if (input !== undefined) return bash(input);
-      },
-      selection.documents,
-    );
-  };
-  await run();
-  return endpoint(context, selection, runtime, run, observe);
+        return withSnapshot(
+          selection.authority,
+          runtime,
+          async (snapshot) => {
+            const bash = await prepareBash(selection, { ...runtime, ...snapshot, services });
+            await runtime.validate();
+            if (input !== undefined) return bash(input);
+          },
+          selection.documents,
+        );
+      };
+      await run();
+      return run;
+    },
+    observe,
+  );
 }
 
 type ExportRuntime = Pick<ClaimedRuntime, 'worktree' | 'checks' | 'stack' | 'signal' | 'prepare'>;
@@ -168,7 +178,10 @@ export async function probeCommands(
   runtime: ExportRuntime & Pick<NativeRuntime, 'services'>,
 ) {
   await withSnapshot(authority, runtime, async (snapshot) => {
-    await admitBash(authority, grants, { ...snapshot, services: runtime.services });
+    const services = withAnalyst(runtime.services, async () => {
+      throw new Error('Admission cannot execute SQL');
+    });
+    await admitBash(authority, grants, { ...snapshot, services });
   });
 }
 
@@ -361,45 +374,37 @@ function snapshotChecks(runtime: ExportRuntime, source: string, authority: Activ
   };
 }
 
-function authorizedServices(
-  input: ReadonlyMap<string, CommandService>,
-  validate: () => Promise<void>,
-) {
-  const services = new Map<string, CommandService>();
-  for (const [name, service] of input) {
-    services.set(name, async (args) => {
-      await validate();
-      return service(args);
-    });
-  }
-  return services;
-}
-
 async function endpoint(
   context: Context,
   { authority, component, activity, documents }: Selection,
   runtime: Binding,
-  bash: ParserAdapter,
+  prepare: (services: ReadonlyMap<string, CommandService>) => Promise<ParserAdapter>,
   observe: Observe,
 ) {
   const { grants } = authority.inspect(component, activity, documents);
   const scope = Object.freeze({ ...runtime.scope });
-  const shell = context.shell.bind(grants.shell, bash);
+
   const lease = await acquire(scope, grants.resources, runtime.openAnalyst);
   try {
     const data = lease
       ? await context.data.postgres(scope, lease.client, grants.resources)
       : context.data.emptyAnalytics();
+    const host = serve({ shell: (input) => shell(input), data }, observe, runtime.validate);
+    const services = withAnalyst(runtime.services, (args) => host.query(args));
+    const shell = context.shell.bind(grants.shell, await prepare(services));
     runtime.signal.throwIfAborted();
-    return new ActivityEndpoint(
-      serve({ shell, data }, observe, runtime.validate),
-      runtime.signal,
-      lease,
-    );
+    return new ActivityEndpoint(host, runtime.signal, lease);
   } catch (error) {
     await lease?.close();
     throw error;
   }
+}
+
+function withAnalyst(input: NativeRuntime['services'], query: CommandService) {
+  const services = new Map(input);
+  if (services.has('arc-sql')) throw new Error('Conflicting SQL service');
+  services.set('arc-sql', query);
+  return services;
 }
 
 async function acquire(
