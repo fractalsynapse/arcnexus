@@ -39,19 +39,7 @@ export const analyticalViewsMigration = {
       FROM arcnexus_coordination.artifacts a
       JOIN arcnexus_analytics.principals p USING (project)
       WHERE p.role_id = session_user::regrole::oid;
-    CREATE VIEW arcnexus_analytics.activities WITH (security_barrier) AS
-      SELECT a.run, a.sequence, a.recorded_at,
-             a.event#>>'{nativeStarted,activation}' AS activation,
-             a.event#>>'{nativeStarted,component}' AS component,
-             a.event#>>'{nativeStarted,activity}' AS activity,
-             a.event#>>'{nativeStarted,profile}' AS profile,
-             f.sequence AS finished_sequence,
-             (f.event#>>'{nativeFinished,durationMs}')::numeric AS elapsed_ms,
-             f.event#>>'{nativeFinished,failure}' AS failure
-      FROM arcnexus_analytics.observations a
-      LEFT JOIN arcnexus_analytics.observations f
-        ON f.run=a.run AND f.event#>>'{nativeFinished,activation}'=a.event#>>'{nativeStarted,activation}'
-      WHERE a.event ? 'nativeStarted';
+    ${activitiesView('CREATE', 'arcnexus_analytics.observations', '')}
     ${verificationView('CREATE', executable, historicalInput)}
     COMMENT ON VIEW arcnexus_analytics.activities IS 'Captured agent starts with optional completion evidence';
     COMMENT ON VIEW arcnexus_analytics.executions IS 'Recorded project runs and their parents';
@@ -87,4 +75,35 @@ export const verificationInputsMigration = {
     `CASE WHEN event#>'{check,inputs}' IS NOT NULL THEN COALESCE(event#>>'{check,id}', ${executable}) ELSE ${executable} END`,
     `COALESCE(event#>'{check,inputs}', ${historicalInput})`,
   ),
+};
+
+/** Keep the original view's columns, join semantics, grants and security barrier. */
+function activitiesView(verb: 'CREATE' | 'CREATE OR REPLACE', source: string, scope: string) {
+  return `${verb} VIEW arcnexus_analytics.activities WITH (security_barrier) AS
+      SELECT a.run, a.sequence, a.recorded_at,
+             a.event#>>'{nativeStarted,activation}' AS activation,
+             a.event#>>'{nativeStarted,component}' AS component,
+             a.event#>>'{nativeStarted,activity}' AS activity,
+             a.event#>>'{nativeStarted,profile}' AS profile,
+             f.sequence AS finished_sequence,
+             (f.event#>>'{nativeFinished,durationMs}')::numeric AS elapsed_ms,
+             f.event#>>'{nativeFinished,failure}' AS failure
+      FROM ${source} a
+      LEFT JOIN ${source} f
+        ON ${scope}f.run=a.run AND f.event#>>'{nativeFinished,activation}'=a.event#>>'{nativeStarted,activation}'
+      WHERE a.event ? 'nativeStarted';`;
+}
+
+const events = 'arcnexus_coordination.events';
+const scopedEvents = `(SELECT e.project,e.id AS sequence,e.run,e.recorded_at,e.content::jsonb AS event
+ FROM ${events} e JOIN arcnexus_analytics.identity USING (project))`;
+
+/** Index only activation records so a start never requires scanning the entire event history. */
+export const activityLookupMigration = {
+  id: 'database/activity-lookup',
+  sql: `
+ CREATE INDEX activity_starts ON ${events} (project,run) WHERE content::jsonb ? 'nativeStarted';
+ CREATE INDEX activity_finishes ON ${events} (project,run,(content::jsonb#>>'{nativeFinished,activation}'))
+ WHERE content::jsonb ? 'nativeFinished';
+ ${activitiesView('CREATE OR REPLACE', scopedEvents, "f.project=a.project AND f.event ? 'nativeFinished' AND ")}`,
 };
