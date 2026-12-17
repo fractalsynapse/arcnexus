@@ -250,6 +250,11 @@ function activities(authority: Authority, scripts: Scripts) {
 export function captureAuthority(directory: string, revision: string) {
   const source = openProject(directory, revision);
   if (source.revision !== revision) throw new Error('Expected a fixed authority revision');
+  return resolveAuthority(source);
+}
+
+/** Validate a full set of definitions together, including disposable proposal overlays. */
+export function resolveAuthority(source: ProjectSource) {
   if (source.paths.some((path) => path.startsWith(catalogDirectory('operations') + '/')))
     throw new Error('Legacy operations directory in capability catalog');
   const authority = definitions(source);

@@ -1,5 +1,6 @@
 import type { ArchitectureProposalDetail as ArchitectureProposal } from './review.js';
 import { textDigest, type ContentPatch } from '../../foundation/src/index.js';
+import type { ActivityAuthority } from './authority.js';
 import type { Capture } from './catalog.js';
 import { InvalidAgentResponse } from '../../agent/src/index.js';
 import type { ActivityOutcome } from '../../workflow/src/index.js';
@@ -66,7 +67,11 @@ export function architecturePatch(
 }
 
 /** Resolve a safe path and require the actual captured owner and registry to agree. */
-export function assertArchitectureOwner(capture: Capture, owner: string | undefined, path: string) {
+export function assertArchitectureOwner(
+  capture: Capture | ActivityAuthority,
+  owner: string | undefined,
+  path: string,
+) {
   const parts = path.split('/');
   if (
     parts.some(
@@ -89,7 +94,7 @@ export function assertArchitectureOwner(capture: Capture, owner: string | undefi
 }
 
 /** Classify reviewable guide source while excluding implementation and foreign ordinary documents. */
-export function guidePath(capture: Capture, path: string) {
+export function guidePath(capture: Pick<Capture, 'contracts' | 'standards'>, path: string) {
   return (
     capture.contracts.some((entry) => entry.file === path) ||
     Object.values(capture.standards ?? {}).some((entry) => entry.document === path) ||

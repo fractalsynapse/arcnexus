@@ -26,15 +26,19 @@ export function validateProposalCatalog(capture: Capture, files: readonly Conten
 }
 
 /** Read candidate definitions without changing the active tree or its authority. */
-export function overlay({ source }: Capture, files: readonly ContentPatch[]): Capture['source'] {
+export function overlay(
+  { source }: Pick<Capture, 'source'>,
+  files: readonly ContentPatch[],
+): Capture['source'] {
   const changes = new Map(files.map(({ path, content }) => [path, content]));
+  const regular = new Set(source.files ?? source.paths);
   const paths = [...new Set([...source.paths, ...changes.keys()])].filter(
     (path) => changes.get(path) !== null,
   );
   return {
     ...source,
     paths,
-    files: paths,
+    files: paths.filter((path) => changes.has(path) || regular.has(path)),
     read(path: string) {
       const proposed = changes.get(path);
       if (proposed === null) throw new Error('Removed definition: ' + path);

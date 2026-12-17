@@ -1,3 +1,4 @@
+import type { ActivityAuthority } from './authority.js';
 import { diffLines } from 'diff';
 import { isDeepStrictEqual } from 'node:util';
 import type { z } from 'zod';
@@ -67,7 +68,11 @@ function passages(before: string, after: string) {
   );
 }
 
-function affectedActivities(capture: Capture, next: Capture) {
+export function affectedActivities<T extends Capture | ActivityAuthority>(
+  capture: T,
+  next: T,
+  inspect: (authority: T, component: string, activity: string) => Activation,
+) {
   const affected: Record<string, unknown> = {},
     changes: unknown[] = [];
   const indexes = new Map<string, number>();
@@ -77,8 +82,8 @@ function affectedActivities(capture: Capture, next: Capture) {
       ...next.components[component]?.activities,
     };
     for (const activity of Object.keys(activities)) {
-      const before = activation(capture, component, activity),
-        after = activation(next, component, activity);
+      const before = inspect(capture, component, activity),
+        after = inspect(next, component, activity);
       if (isDeepStrictEqual(before, after)) continue;
       const delta = {
         guidance: passages(before?.input ?? '', after?.input ?? ''),
@@ -92,7 +97,8 @@ function affectedActivities(capture: Capture, next: Capture) {
   return { affected, changes };
 }
 
-type Activation = ReturnType<typeof activation>;
+type Activation =
+  { input: string; options: unknown; grants: unknown; checks: unknown; flow: unknown } | undefined;
 function bindingDelta(before: Activation, after: Activation) {
   return Object.fromEntries(
     (['grants', 'checks', 'flow', 'options'] as const).flatMap((field) =>
@@ -113,7 +119,7 @@ export function impact(capture: Capture, edits: { path: string; before: string; 
   const next = captureProject(overlay(capture, files));
   validateCapture(next);
   return {
-    ...affectedActivities(capture, next),
+    ...affectedActivities(capture, next, activation),
     files: files.map(({ path, before, content }) => ({
       path,
       passages: passages(before ?? '', content ?? ''),

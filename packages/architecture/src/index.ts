@@ -4,6 +4,7 @@ export { improvementProposal, findingReference } from './improvement.js';
 import type { Context } from 'cordis';
 import { checkOwnership, type OwnershipAudit } from './working-tree.js';
 import { openProject, type ProjectSource } from './source.js';
+import { previewAuthority } from './activity-preview.js';
 import { activityRequest } from './activity-request.js';
 export { projectToolBindings } from './activity-request.js';
 export type ActivityInspection = ReturnType<typeof activityRequest>;
@@ -58,6 +59,7 @@ declare module 'cordis' {
 /** Read the captured model and prepare its Codex request. */
 export class Architecture {
   readonly activityRequest = activityRequest;
+  readonly previewAuthority = previewAuthority;
 
   /** Inspect candidate ownership without changing committed capture or active authority. */
   checkOwnership(directory: string): OwnershipAudit {
