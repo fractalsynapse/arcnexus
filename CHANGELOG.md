@@ -10,6 +10,8 @@
 
 - Show the submitted command and recorded inputs in SQL verification history while preserving original records from earlier runs (#842).
 
+- Name the parser actions in project tool descriptions. On refusal, show only the actions available to the current activity (#842).
+
 - Preview guide changes across their consumers, compare measured contribution paths and trace adopted decisions through later outcomes (#842).
 
 - Simplify steward guidance, expose repeated instructions and measure execution repairs, tool refusals and independent acceptance. Estimate delivery cost from complete usage and approved profile pricing when supplied. Offer integrated work with separate review for settled Coordination and Database changes (#842).

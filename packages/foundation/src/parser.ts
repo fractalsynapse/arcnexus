@@ -27,7 +27,10 @@ export function parserEndpoint(index: object, adapters: ReadonlyMap<string, Pars
     const call = request.parse(input);
     if (call.exec === undefined) return structuredClone(discovery);
     const parse = parsers.get(call.action);
-    if (!parse) throw new Error('Parser unavailable: ' + call.action);
+    if (!parse) {
+      const actions = ['index', ...discovery.parsers].join(', ');
+      throw new Error(`Parser unavailable: ${call.action}. Available actions: ${actions}`);
+    }
     if (call.exec.includes('\0')) throw new Error('Invalid null character');
     return parse(call.exec);
   };

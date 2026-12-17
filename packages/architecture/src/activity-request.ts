@@ -10,13 +10,15 @@ export const projectToolBindings = freeze([
   {
     name: 'shell',
     handler: 'shell',
-    description: 'Index commands or run authorized Bash.',
+    description:
+      'action="index" lists commands and parsers. If listed, use action="bash" and exec for a Bash command or script.',
     inputSchema: parserSchema,
   },
   {
     name: 'data',
     handler: 'data',
-    description: 'Index relations or query them with read-only SQL.',
+    description:
+      'action="index" lists relations and parsers. If listed, use action="sql" and exec for a read-only SQL query.',
     inputSchema: parserSchema,
   },
 ] as const);

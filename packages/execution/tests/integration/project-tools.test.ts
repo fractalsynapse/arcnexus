@@ -47,14 +47,19 @@ async function fixture(bash: ParserAdapter = async (text) => text, commands = ['
   return { host, events };
 }
 
-test('EX-16 only shell and data reach the agent and every parser validates its own grant', async (t) => {
-  const { host, events } = await fixture();
+async function connect(t: TestContext, host: Awaited<ReturnType<typeof fixture>>['host']) {
   const client = new Client({ name: 'agent', version: '1' });
   t.after(async () => {
     await client.close();
     await host.close();
   });
   await client.connect(new StreamableHTTPClientTransport(new URL(await host.start())));
+  return client;
+}
+
+test('EX-16 only shell and data reach the agent and every parser validates its own grant', async (t) => {
+  const { host, events } = await fixture();
+  const client = await connect(t, host);
   const { tools } = await client.listTools();
   assert.deepEqual(
     tools.map((tool) => tool.name),
@@ -74,6 +79,35 @@ test('EX-16 only shell and data reach the agent and every parser validates its o
   assert.ok((await call('shell', 'bash', 'unavailable')).isError);
   assert.ok((await call('activity-call', 'bash', 'printf ok')).isError);
   assert.equal(events.filter((event) => event === 'refused').length, 3);
+});
+
+test('EX-16 discovery explains parser actions and corrects an unavailable action', async (t) => {
+  const { host } = await fixture();
+  const client = await connect(t, host);
+  for (const { name, description } of (await client.listTools()).tools) {
+    const parser = name === 'shell' ? 'bash' : 'sql';
+    assert.ok(description && description.includes('action="index"'));
+    assert.ok(description.includes('action="' + parser + '"'));
+    assert.ok(description.includes('exec'));
+    const result = await client.callTool({ name, arguments: { action: 'run', exec: 'x' } });
+    assert.ok(result.isError);
+    assert.deepEqual(result.content, [
+      { type: 'text', text: 'Parser unavailable: run. Available actions: index, ' + parser },
+    ]);
+  }
+});
+
+test('EX-16 a Shell without commands offers only index after a refusal', async (t) => {
+  const { host } = await fixture(undefined, []);
+  const client = await connect(t, host);
+  const result = await client.callTool({
+    name: 'shell',
+    arguments: { action: 'bash', exec: 'printf ok' },
+  });
+  assert.ok(result.isError);
+  assert.deepEqual(result.content, [
+    { type: 'text', text: 'Parser unavailable: bash. Available actions: index' },
+  ]);
 });
 
 async function interruptible(t: TestContext) {
@@ -102,12 +136,7 @@ test(
   { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' },
   async (t) => {
     const { host, events } = await interruptible(t);
-    const client = new Client({ name: 'agent', version: '1' });
-    t.after(async () => {
-      await client.close();
-      await host.close();
-    });
-    await client.connect(new StreamableHTTPClientTransport(new URL(await host.start())));
+    const client = await connect(t, host);
     const run = (exec: string) =>
       client.callTool({ name: 'shell', arguments: { action: 'bash', exec } });
     await run('unavailable');
