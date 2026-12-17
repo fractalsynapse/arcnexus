@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import type { Plan } from '../../direction/src/index.js';
 import type { ActivityCheckpoint, ActivityRepair } from '../../workflow/src/index.js';
-import type { CheckResult } from './check.js';
+import { verifiedCheck, type CheckResult } from './check.js';
 import type { HostTask } from './index.js';
 import { type StewardScope } from './steward-check.js';
 
@@ -161,8 +161,7 @@ function negativeCheck(task: HostTask, event: Event, scope: StewardScope, id?: s
   const check = event.check;
   return (
     check &&
-    !check.prerequisite &&
-    !check.diagnostic &&
+    verifiedCheck(check, 'fail') &&
     typeof check.status === 'number' &&
     check.status > 0 &&
     event.scope?.owner === scope.owner &&

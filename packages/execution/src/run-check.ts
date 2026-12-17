@@ -40,6 +40,11 @@ function select(task: HostTask, context: CheckContext, id: string, scope?: Check
   const { shell } = grants;
   if (!shell.verification.includes(id) && !(scope && shell.optionalChecks?.includes(id)))
     throw new Error('Unavailable verification command: ' + id);
+  if (
+    scope?.regression &&
+    (scope.activity !== 'testing' || scope.expected !== 'fail' || shell.verification.includes(id))
+  )
+    throw new Error('Only optional Testing commands may establish a regression');
   return { ...grants, shell: { ...shell, verification: [id], optionalChecks: [] } };
 }
 
@@ -55,6 +60,7 @@ export async function runCheck(
   const worktree = context.worktree;
   if (!worktree) throw new Error('Missing verification workspace');
   const grants = select(task, context, id, scope);
+  if (scope?.regression) task.note({ regressionIntent: { id, scope } });
   const runtime = await taskCommands(task, context, grants, signal).catch((error) =>
     prerequisiteResult(error, task, id, signal, scope),
   );
@@ -68,11 +74,12 @@ export async function runCheck(
     grants,
     { ...runtime, worktree, signal },
     (required) => (scope?.expected === 'fail' ? undefined : latestCommand(required, history)),
+    scope?.regression,
   ).catch((error) => prerequisiteResult(error, task, id, signal, scope));
   return Array.isArray(result) ? recordCheck(task, signal, id, result[0], history, scope) : result;
 }
 
-function recordCheck(
+async function recordCheck(
   task: HostTask,
   signal: AbortSignal,
   id: string,
@@ -84,6 +91,17 @@ function recordCheck(
   task.journal.assertWriter();
   if (!event || event.command !== id) throw new Error('Missing command observation: ' + id);
   const check = checkResult(event);
+  if (
+    scope?.expected === 'fail' &&
+    typeof check.status === 'number' &&
+    check.status > 0 &&
+    !check.diagnostic
+  ) {
+    const { confirmedRegression } = await import('../../verification/src/index.js');
+    const regression = confirmedRegression(event, scope.regression);
+    if (regression) check.regression = regression;
+    else check.diagnostic = 'Expected assertion was not confirmed in the complete test report';
+  }
   const reusedFrom = history.includes(event) ? event.log : undefined;
   task.note({ check, scope, reusedFrom });
   return check;

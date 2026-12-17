@@ -5,6 +5,7 @@ import { OwnershipProject } from '../integration/ownership-project.js';
 
 interface Options {
   files?: Record<string, string>;
+  assignedActivity?: string;
   paired?: boolean;
   research?: boolean;
   applicability?: import('../../src/index.js').ActivityAuthority['project']['capabilities']['applicability'];
@@ -14,7 +15,9 @@ interface Options {
   verification?: string[];
   bash?: string;
   services?: string[];
-  optionalChecks?: ({ command: string; service: string } | { command: string; git: 'inventory' })[];
+  optionalChecks?: (
+    string | { command: string; service: string } | { command: string; git: 'inventory' }
+  )[];
   restartService?: string;
 }
 
@@ -32,7 +35,7 @@ export function nativeActivity(t: TestContext, options: Options, remote?: string
   const bash = fixtureBash();
   const revision = prepare(project, { ...options, bash });
   const authority = new Architecture().captureAuthority(project.root, revision);
-  return { authority, component: 'beta', activity: 'maintenance' };
+  return { authority, component: 'beta', activity: options.assignedActivity ?? 'maintenance' };
 }
 
 export function prepare(
@@ -65,17 +68,24 @@ export function prepare(
   return commit(project);
 }
 
-function writeComponents(project: OwnershipProject, { paired, research }: Options, grants: object) {
+function writeComponents(
+  project: OwnershipProject,
+  { paired, research, assignedActivity }: Options,
+  grants: object,
+) {
   for (const component of Object.values(project.capture.components)) {
-    const [name, entry] = Object.entries(component.activities)[0]!;
+    const [original, entry] = Object.entries(component.activities)[0]!;
     const { role, profile, standards, instructions } = entry;
     const model = { role, profile, standards, instructions, ...mapping };
     const assigned = component.id === 'beta';
+    const name = assigned && assignedActivity ? assignedActivity : original;
     const conversation = assigned && paired ? 'work' : undefined;
     const task = assigned ? { ...model, ...grants, conversation } : model;
     const activityFlow = conversation
       ? { ...component.activityFlow, sequence: [name, 'documentation'] }
-      : component.activityFlow;
+      : assigned && assignedActivity
+        ? { ...component.activityFlow, sequence: [name] }
+        : component.activityFlow;
     project.yaml(root + 'components/' + component.id + '.yaml', {
       ...component,
       activityFlow:

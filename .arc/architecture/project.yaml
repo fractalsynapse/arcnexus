@@ -66,6 +66,7 @@ capabilities:
         - arc-research archive
         - arc-question
         - arc-edit
+        - arc-expect
         - arc-escalate
         - ls
         - npm run format:check

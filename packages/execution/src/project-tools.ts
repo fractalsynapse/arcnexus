@@ -231,11 +231,18 @@ export function runSelectedCheck(
   grants: Checklist,
   runtime: ExportRuntime,
   reuse: Reuse = () => undefined,
+  regression?: CommandObservation['expected'],
 ) {
   const command = grants.shell.verification[0]!;
-  return checklist(authority, grants, runtime, async (execute, initial) => [
-    await observeRequired(grants.shell, command, initial, execute, reuse),
-  ]);
+  return checklist(
+    authority,
+    grants,
+    runtime,
+    async (execute, initial) => [
+      await observeRequired(grants.shell, command, initial, execute, reuse),
+    ],
+    regression,
+  );
 }
 
 function observeRequired(
@@ -286,6 +293,7 @@ function checklist(
     execute: Execute,
     initial: ReadonlyMap<string, CommandObservation['inputs']>,
   ) => Promise<CommandObservation[]>,
+  regression?: CommandObservation['expected'],
 ) {
   return withSnapshot(authority, runtime, async (snapshot, source) => {
     const { checks, signal } = snapshot;
@@ -295,7 +303,7 @@ function checklist(
       events.set(event.command, structuredClone(event));
       checks.retain(event);
     };
-    const context = { ...checks, ...snapshot, expected: undefined, retain };
+    const context = { ...checks, ...snapshot, expected: () => regression, retain };
     const { validate, initial } = checklistInputs(grants, context);
     const clients = commandChecks(grants, context);
     await admitChecks(grants, context);

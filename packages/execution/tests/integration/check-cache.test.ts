@@ -1,8 +1,9 @@
+import { workerMcp } from '../fixtures/worker-mcp.js';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { CheckCacheFixture, fixtureCommand } from '../fixtures/check-cache.js';
+import { CheckCacheFixture, fixtureCommand, fixtureRegression } from '../fixtures/check-cache.js';
 
 export const suite = {
   owner: 'execution',
@@ -95,5 +96,105 @@ test(
     assert.notEqual(negative.log, first.log);
     writeFileSync(join(task.worktree!, 'fixture.txt'), 'uncommitted');
     assert.notEqual((await run()).log, negative.log);
+  },
+);
+
+const regression = { intent: 'Receipt continuity', assertion: 'missing receipt', status: 1 };
+const predicted = { owner: 'owner', activity: 'testing', expected: 'fail', regression } as const;
+const assertionProbe =
+  "require('node:test')('preserve receipt', () => require('node:assert/strict').fail('missing receipt'));";
+
+test(
+  'VI-9 the Host confirms a predicted assertion in an actual complete test run',
+  native,
+  async (t) => {
+    const { fixture } = setup(t, assertionProbe);
+    const result = await fixture.task.check(fixtureRegression, t.signal, predicted);
+    assert.equal(result.status, 1);
+    assert.equal(result.diagnostic, undefined, readFileSync(result.log, 'utf8'));
+    assert.deepEqual(result.regression, regression);
+    assert.equal(fixture.task.pendingCheck(predicted), undefined);
+    const history = fixture.task.observations<{ command?: { expected?: unknown } }>();
+    assert.deepEqual(history.findLast(({ command }) => command)?.command?.expected, regression);
+  },
+);
+
+for (const [reason, probe] of Object.entries({
+  exit: 'process.exit(1)',
+  unrelated: assertionProbe.replace('missing receipt', 'unrelated'),
+  additional: assertionProbe + assertionProbe,
+  fixture: "require('node:test')('probe', () => {throw Error('missing receipt')})",
+  status: assertionProbe,
+}))
+  test('VI-9 the Host refuses an unconfirmed negative check: ' + reason, native, async (t) => {
+    const { fixture } = setup(t, probe);
+    const expected =
+      reason === 'status' ? { ...predicted, regression: { ...regression, status: 37 } } : predicted;
+    const result = await fixture.task.check(fixtureRegression, t.signal, expected);
+    assert.match(result.diagnostic ?? '', /assertion/);
+    assert.equal(fixture.task.pendingCheck(predicted)?.log, result.log);
+  });
+
+async function testingClient(t: TestContext) {
+  const command = fixtureRegression.replace('probe.cjs', 'src/beta/probe.cjs');
+  const { task, call } = await workerMcp(
+    t,
+    {
+      commands: ['arc-expect', 'node'],
+      assignedActivity: 'testing',
+      files: { 'src/beta/probe.cjs': assertionProbe },
+      optionalChecks: [command],
+      verification: [fixtureCommand],
+    },
+    [{ id: regression.intent, description: 'Keep the original receipt' }],
+  );
+  return { task, call, command };
+}
+
+test(
+  'VI-9 Shell predictions bind a real optional check to the captured milestone',
+  native,
+  async (t) => {
+    const { task, call, command } = await testingClient(t);
+    const request = { ...regression, command };
+    const run = (fields: object) => call('arc-expect', fields);
+    assert.match((await call('arc-expect --help')).stdout, /assertion/);
+    for (const change of [
+      { intent: 'other' },
+      { command: fixtureCommand },
+      { command: command + ' --extra' },
+    ])
+      await assert.rejects(run({ ...request, ...change }));
+    assert.equal(
+      task.observations<{ regressionIntent?: unknown }>().some((e) => e.regressionIntent),
+      false,
+    );
+    const result = await run(request);
+    assert.equal(result.status, 0, result.stdout);
+    assert.deepEqual(JSON.parse(result.stdout).regression, regression);
+    const events = task.observations<{ regressionIntent?: unknown; command?: unknown }>();
+    const before = events.findIndex((e) => e.regressionIntent);
+    assert(before >= 0 && before < events.findIndex((e) => e.command));
+    assert.equal(task.pendingCheck({ owner: 'beta', activity: 'testing' }), undefined);
+  },
+);
+
+test(
+  'VI-9 a plain failing rerun cannot clear a pending prediction after restart',
+  native,
+  async (t) => {
+    const { fixture } = setup(t, assertionProbe);
+    const failed = await fixture.task.check(fixtureRegression, t.signal, {
+      ...predicted,
+      regression: { ...regression, assertion: 'unrelated' },
+    });
+    assert(failed.diagnostic);
+    fixture.restart();
+    const plain = await fixture.task.check(fixtureRegression, t.signal, {
+      ...fixture.scope,
+      activity: 'testing',
+    });
+    assert.equal(plain.status, 1);
+    assert.equal(fixture.task.pendingCheck(predicted)?.log, plain.log);
   },
 );

@@ -1,5 +1,5 @@
 import type { Plan, StewardCheckFailure } from '../../direction/src/index.js';
-import type { CheckResult } from './check.js';
+import { verifiedCheck, type CheckResult } from './check.js';
 import type { HostTask } from './index.js';
 import { checkFailureSignature, type StewardScope } from './steward-check.js';
 
@@ -44,8 +44,7 @@ function matchingCommand(event: Event, current: CheckResult, owner: string) {
   const { check, scope } = event;
   return (
     check &&
-    !check.prerequisite &&
-    !check.diagnostic &&
+    verifiedCheck(check, 'fail') &&
     scope?.owner === owner &&
     scope.activity === 'testing' &&
     scope.expected === 'fail' &&

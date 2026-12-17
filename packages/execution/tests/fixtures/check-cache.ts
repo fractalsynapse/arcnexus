@@ -13,6 +13,7 @@ import { git } from '../../src/git.js';
 import { HostTask } from '../../src/index.js';
 
 export const fixtureCommand = 'node probe.cjs';
+export const fixtureRegression = 'node --test-reporter=tap probe.cjs';
 
 /** Model actual clean task worktrees and durable, controlled check observations across admission. */
 export class CheckCacheFixture {
@@ -88,7 +89,14 @@ export class CheckCacheFixture {
       id: 'owner',
       owns: ['fixture.txt', 'probe.cjs'],
       activityFlow: { sequence: ['testing', 'implementation'], requested: [] },
-      activities: { implementation: activity, testing: activity },
+      activities: {
+        implementation: activity,
+        testing: {
+          ...activity,
+          verification: [fixtureCommand],
+          shell: { ...activity.shell, optionalChecks: [fixtureRegression] },
+        },
+      },
     });
     return {
       ...authority,

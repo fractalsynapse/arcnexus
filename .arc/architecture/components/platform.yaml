@@ -72,6 +72,7 @@ activities:
     environment: host
     shell:
       include: [source, changes, editing, hosted, escalation]
+      commands: [arc-expect]
       optionalChecks:
         - command: npm run test:hosted-delivery -- --path apps/api/tests/acceptance/platform-startup.test.ts
           service: tests

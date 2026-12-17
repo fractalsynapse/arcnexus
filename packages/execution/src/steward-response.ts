@@ -85,13 +85,17 @@ export function escalationCriterionDiagnostic(
   acceptance: readonly unknown[],
 ) {
   if (kind !== 'escalation' || criteria === undefined) return;
-  const accepted = new Set(
+  const accepted = acceptanceIds(acceptance);
+  if (!Array.isArray(criteria) || criteria.some((id) => !accepted.has(id)))
+    return 'Escalation names a criterion outside the accepted assignment';
+}
+
+export function acceptanceIds(acceptance: readonly unknown[]) {
+  return new Set(
     acceptance.flatMap((criterion) =>
       criterion && typeof criterion === 'object' && 'id' in criterion ? [criterion.id] : [],
     ),
   );
-  if (!Array.isArray(criteria) || criteria.some((id) => !accepted.has(id)))
-    return 'Escalation names a criterion outside the accepted assignment';
 }
 
 /** Preserve the decision and affected acceptance IDs for Direction to resolve. */

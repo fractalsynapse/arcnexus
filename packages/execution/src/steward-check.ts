@@ -2,7 +2,7 @@ import { StewardResponseError } from './steward-response.js';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import type { Feedback, Milestone, StewardCheckFailure } from '../../direction/src/index.js';
-import { checkMatches, type CheckResult, type CheckScope } from './check.js';
+import { verifiedCheck, type CheckResult, type CheckScope } from './check.js';
 import { AgentActivityHold, InvalidAgentResponse } from '../../agent/src/index.js';
 import { canEdit, type ActivitySelection, type Capture } from '../../architecture/src/index.js';
 import { localRepairTargets } from '../../workflow/src/index.js';
@@ -103,7 +103,7 @@ function observeCheck<Activity extends string>(
   const expected = pending.get(check.id)?.expected ?? observed.expected;
   if (!expected) return;
   pending.delete(check.id);
-  if (check.prerequisite || check.diagnostic || (check.status === 0) !== (expected === 'pass'))
+  if (!verifiedCheck(check, expected))
     pending.set(check.id, {
       activity: scope.activity,
       id: check.id,
@@ -235,7 +235,7 @@ export async function performChecks<Activity extends string>(
     if (canSkipCheck(task.capture, scope, check, expected, correction)) continue;
     requireExit(check, id, expected, correction);
     if (correction === 'preflight' && !check.prerequisite) continue;
-    if (!checkMatches(check, expected))
+    if (!verifiedCheck(check, expected))
       return {
         id,
         expected,

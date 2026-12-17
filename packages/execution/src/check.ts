@@ -1,7 +1,7 @@
 import type { CommandObservation } from './command-checks.js';
 import { join } from 'node:path';
 import { type Capture, type ActivityAuthority } from '../../architecture/src/index.js';
-import { hasOwnerTestSuites } from '../../foundation/src/index.js';
+import { checkMatches, hasOwnerTestSuites } from '../../foundation/src/index.js';
 import { execute, nextDescriptor } from './process.js';
 import { scriptInvocation } from './bash.js';
 import type { ProjectScript } from './project-scripts.js';
@@ -9,7 +9,17 @@ import { checkMounts } from './check-sandbox.js';
 import { capturedMembers } from './quality-observation.js';
 import type { QualityScope } from '../../foundation/src/index.js';
 export { checkEnvironment } from './check-sandbox.js';
-export { checkMatches } from '../../foundation/src/index.js';
+export { checkMatches };
+
+/** Only the Host's confirmed assertion may close a negative obligation. */
+export function verifiedCheck(check: CheckResult, expected: 'pass' | 'fail') {
+  if (!checkMatches(check, expected)) return false;
+  if (expected === 'pass') return true;
+  const proof = check.regression;
+  return Boolean(
+    proof && proof.status === check.status && proof.intent.trim() && proof.assertion.trim(),
+  );
+}
 
 export const confinedExitPolicy = '--json-status-fd';
 
@@ -17,9 +27,11 @@ export interface CheckScope<Activity extends string = string> {
   owner: string;
   activity: Activity;
   expected?: 'pass' | 'fail';
+  regression?: CommandObservation['expected'];
 }
 
 export interface CheckResult {
+  regression?: CommandObservation['expected'];
   inputs?: import('./command-checks.js').CommandObservation['inputs'];
   id: string;
   status: number | null | 'not-applicable';

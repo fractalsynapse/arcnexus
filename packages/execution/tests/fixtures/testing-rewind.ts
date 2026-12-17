@@ -41,7 +41,7 @@ export class TestingRewindFixture {
     private readonly t: TestContext,
     completed = true,
     redStatus = 37,
-    evidence: { red?: string | null; green?: string | null } = {},
+    evidence: { red?: string | null; green?: string | null; unverified?: boolean } = {},
   ) {
     this.task = new StewardFixture(t, this.root).task;
     this.configureAuthority();
@@ -52,7 +52,13 @@ export class TestingRewindFixture {
         milestones: [rewindMilestone],
       },
     });
-    this.red = this.observation('testing', 'fail', redStatus, evidence.red).log;
+    this.red = this.observation(
+      'testing',
+      'fail',
+      redStatus,
+      evidence.red,
+      evidence.unverified,
+    ).log;
     if (completed) this.completeImplementation(evidence.green);
     this.mockCheck();
     t.after(() => this.task.close());
@@ -173,12 +179,18 @@ export class TestingRewindFixture {
     expected: 'pass' | 'fail',
     status: number,
     contents: string | null = status ? 'not ok 1 - original regression' : 'passed',
+    unverified = false,
   ) {
     const log =
       contents === null
         ? this.task.artifact('fixture-check.log')
         : this.task.store('fixture-check.log', contents);
     const check = {
+      ...(expected === 'fail' &&
+        status > 0 &&
+        !unverified && {
+          regression: { intent: 'fixed', assertion: 'original regression', status },
+        }),
       id: command,
       command: 'npm',
       args: ['test', '--', 'owner'],

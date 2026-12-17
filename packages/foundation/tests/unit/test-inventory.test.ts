@@ -335,3 +335,27 @@ test('FND-5 browser suites finish before Compose changes networks and failures s
   );
   assert.equal(result.status, 1);
 });
+
+test('required-complete selection retains machine-readable assertion evidence and a failing exit', (t) => {
+  const fixture = new InventoryScenario(t);
+  fixture.pair(
+    engine,
+    fixture.metadata('engine-owner', 'integration') +
+      `
+import test from 'node:test';
+import assert from 'node:assert/strict';
+test('public receipt',()=>assert.fail('missing receipt'));
+`,
+  );
+  const runner = fileURLToPath(new URL('../../scripts/test.js', import.meta.url));
+  const result = spawnSync(
+    process.execPath,
+    [runner, 'engine-owner', '--require-complete', 'true'],
+    { cwd: fixture.root, encoding: 'utf8', env: { ...process.env, NODE_TEST_CONTEXT: undefined } },
+  );
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stdout, /^TAP version 13$/m);
+  assert.match(result.stdout, /^not ok \d+ - public receipt$/m);
+  assert.match(result.stdout, /code: 'ERR_ASSERTION'/);
+  assert.match(result.stdout, /^# fail 1$/m);
+});

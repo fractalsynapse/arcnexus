@@ -79,6 +79,7 @@ activities:
     environment: host
     shell:
       include: [source, changes, archiving, quality, escalation]
+      commands: [arc-expect]
       optionalChecks:
         - npm test -- {owner}
     data:

@@ -116,12 +116,14 @@ for (const invalid of [
   'acceptance',
   'missing-log',
   'missing-green',
+  'unverified-red',
   'no-red',
 ] as const) {
   test(`context never claims valid prior red after ${invalid}`, async (t) => {
     const fixture = new TestingRewindFixture(t, true, invalid === 'no-red' ? 0 : 37, {
       red: invalid === 'missing-log' ? null : undefined,
       green: invalid === 'missing-green' ? null : undefined,
+      unverified: invalid === 'unverified-red',
     });
     if (invalid === 'authority')
       Object.assign(fixture.task.capture.source, { revision: 'changed' });

@@ -251,6 +251,10 @@ class InterruptedCheck {
     const status = this.checkStatus(task);
     const log = task.store('owner-tests.log', `fixture diagnostic: exit ${status}\n`);
     const check = {
+      ...(this.expected === 'fail' &&
+        status > 0 && {
+          regression: { intent: criterion.id, assertion: 'Retain the repair', status },
+        }),
       id,
       status,
       command: 'npm',

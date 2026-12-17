@@ -17,6 +17,7 @@ function tool(
 }
 
 export const workflowNames = Object.freeze({
+  expect: 'arc-expect',
   edit: 'arc-edit',
   question: 'arc-question',
   supplier: 'arc-supplier',
@@ -26,6 +27,11 @@ export const workflowNames = Object.freeze({
 } satisfies Record<keyof typeof workflowInputs, string>);
 
 export const workflowInputs = {
+  expect: tool(
+    'Record intent before running an exact optional Testing command. Supply the accepted criterion ID in intent, the exact first line of the predicted Node assertion error in assertion, and its failing exit status. The Host verifies the complete TAP report. Required checks must still pass.',
+    { command: string, intent: string, assertion: string, status: { type: 'integer' } },
+    ['command', 'intent', 'assertion', 'status'],
+  ),
   edit: tool(
     'Apply and retain a checked edit to exactly one owned file. To replace a whole file supply path, expected current hash and actual replacement content; omit transform. Use null expected for creation and null content for deletion. A literal transform.replace needs one nonempty unique before anchor and its after text; empty anchors are refused. Source content must not acquire extra JSON escaping. To inspect a checkpointed deletion supply only path, expected null and historical true. Restore the returned text in a separate checked creation.',
     {

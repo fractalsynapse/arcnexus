@@ -19,7 +19,8 @@ import { selfLinkedSupplier, type ActivityCheckpoint } from '../../workflow/src/
 import { materializeEdits } from './formatter.js';
 import type { HostTask } from './index.js';
 import { callerRevision, inboxIdentity, researchFields, researchTarget } from './research.js';
-import { decodeEdit, escalationCriterionDiagnostic } from './steward-response.js';
+import { expectationRepair } from './steward-check.js';
+import { acceptanceIds, decodeEdit, escalationCriterionDiagnostic } from './steward-response.js';
 type Evidence = {
   editReceipt?: { id: string; path: string; before: string | null; after: string | null };
 };
@@ -115,6 +116,7 @@ export class ActivationTools {
         throw new Error('Read-only activation');
     };
     return workflowCommands(authorize, {
+      expect: (args) => this.regression(args),
       edit: (args) => this.edit(workflowNames.edit, args),
       archive: (args) => this.archive(String(args.id)),
       supplier: (args) => this.request('supplier', args),
@@ -122,6 +124,38 @@ export class ActivationTools {
       question: (args) => this.request('question', args),
       escalate: (args) => this.request('escalation', args),
     });
+  }
+
+  /** Keep negative predictions inside the exact optional command and accepted milestone. */
+  private async regression(args: Record<string, unknown>) {
+    const { component: owner, activity } = this.selection;
+    const command = String(args.command);
+    const { shell } = this.task.capture.inspectVerification(owner, activity).grants;
+    if (
+      !this.milestone ||
+      activity !== 'testing' ||
+      !shell.commands.includes(workflowNames.expect) ||
+      !shell.optionalChecks?.includes(command)
+    )
+      throw new Error('Expected an authorized optional Testing command');
+    const regression = {
+      intent: String(args.intent),
+      assertion: String(args.assertion),
+      status: Number(args.status),
+    };
+    if (
+      !acceptanceIds(this.acceptance).has(regression.intent) ||
+      !regression.intent.trim() ||
+      !regression.assertion.trim() ||
+      regression.status <= 0
+    )
+      throw new Error('Expected a captured criterion, assertion and failing status');
+    const scope = { owner, activity, expected: 'fail', regression } as const;
+    const repair = expectationRepair(this.task, command, scope);
+    if (repair) this.task.note(repair);
+    const result = await this.task.check(command, this.signal, scope);
+    if (!result.regression) throw new Error(JSON.stringify(result));
+    return result;
   }
 
   /** Stop effects on cancellation or after a sequential handoff has been acknowledged. */
