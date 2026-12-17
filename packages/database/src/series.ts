@@ -1,4 +1,4 @@
-import { analystLeaseMigration } from './analyst-lease.js';
+import { analystLeaseMigration, executionEvidenceMigration } from './analyst-lease.js';
 import { analyticalHistoryMigration } from './analytical-history.js';
 import { analyticalViewsMigration, executionHistoryMigration } from './analytics.js';
 import {
@@ -68,5 +68,6 @@ export const migrations = Object.freeze(
     analyticalHistoryMigration,
     executionHistoryMigration,
     analystLeaseMigration,
+    executionEvidenceMigration,
   ].map((migration) => Object.freeze(migration)),
 );

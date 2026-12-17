@@ -209,3 +209,36 @@ test(
     assert.deepEqual(await sql(valid), concurrent.value);
   },
 );
+
+test(
+  'DATA-2 execution evidence preserves exact artifacts without access to siblings',
+  { skip: !isolatedPostgresUrl },
+  async (t) => {
+    const resources = ['execution_evidence', 'execution_history'];
+    const { database, context, client } = await reader(t, resources, 'assigned');
+    await database.query(`INSERT INTO arcnexus_coordination.artifacts
+    (project,reference,execution,digest,contents,text_content) VALUES
+    ('a','original','assigned','one',convert_to('café','UTF8'),true),
+    ('a','binary','assigned','two',decode('00ff','hex'),false),
+    ('a','sibling','another','three','hidden',true),
+    ('b','original','assigned','four','foreign',true)`);
+    await context.use(dataPlugin(() => true));
+    const scope = { principal: 'reviewer', project: 'a', execution: 'assigned' };
+    const endpoint = await context.data.postgres(scope, client, resources);
+    const exec =
+      'SELECT reference,digest,encoding,content FROM execution_evidence ORDER BY reference';
+    assert.deepEqual(await endpoint({ action: 'sql', exec }), [
+      { reference: 'binary', digest: 'two', encoding: 'base64', content: 'AP8=' },
+      { reference: 'original', digest: 'one', encoding: 'utf8', content: 'café' },
+    ]);
+    await assert.rejects(
+      client.query('SELECT * FROM arcnexus_analytics.evidence'),
+      /permission denied/,
+    );
+    await assert.rejects(context.databaseSetup.analyst('a', ['execution_evidence']), /execution/i);
+    await assert.rejects(
+      context.databaseSetup.analyst('a', [...resources, 'evidence'], 'assigned'),
+      /execution/i,
+    );
+  },
+);

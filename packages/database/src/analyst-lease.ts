@@ -23,8 +23,15 @@ export async function grantAnalystHost(database: Client, role: string) {
  GRANT EXECUTE ON FUNCTION ${functions.map((name) => schema + '.' + name).join(', ')} TO ${identifier};`);
 }
 
-const allocate = `
- CREATE FUNCTION arcnexus_analytics.allocate_reader(
+const originalScope = `   IF (task IS NULL AND 'execution_history'=ANY(resources)) OR
+      (task IS NOT NULL AND (btrim(task)='' OR resources IS DISTINCT FROM ARRAY['execution_history'])) THEN
+     RAISE EXCEPTION 'Execution history requires a dedicated execution-scoped login';
+   END IF;`;
+
+/** Reuse the same role provisioning SQL while preserving the original evaluated ledger entry. */
+function allocate(verb: 'CREATE' | 'CREATE OR REPLACE', guard: string) {
+  return `
+ ${verb} FUNCTION arcnexus_analytics.allocate_reader(
    target text, task text, resources text[], claim uuid
  ) RETURNS TABLE ("user" text,password text)
  LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
@@ -33,10 +40,7 @@ const allocate = `
    secret text := gen_random_uuid()::text;
    resource text;
  BEGIN
-   IF (task IS NULL AND 'execution_history'=ANY(resources)) OR
-      (task IS NOT NULL AND (btrim(task)='' OR resources IS DISTINCT FROM ARRAY['execution_history'])) THEN
-     RAISE EXCEPTION 'Execution history requires a dedicated execution-scoped login';
-   END IF;
+${guard}
    PERFORM ${roleLock};
    EXECUTE format('CREATE ROLE %I LOGIN NOINHERIT PASSWORD %L',login,secret);
    EXECUTE format('ALTER ROLE %I SET default_transaction_read_only=on',login);
@@ -52,6 +56,7 @@ const allocate = `
    END LOOP;
    RETURN QUERY SELECT login,secret;
  END $$;`;
+}
 
 const retire = `
  CREATE FUNCTION arcnexus_analytics.retire_reader(login text,claim uuid) RETURNS void
@@ -120,9 +125,36 @@ export const analystLeaseMigration = {
   sql: `
  ALTER TABLE arcnexus_analytics.principals ADD COLUMN receipt uuid
    REFERENCES arcnexus_coordination.workflow_requests(id);
- ${allocate}
+ ${allocate('CREATE', originalScope)}
  ${retire}
  ${claim}
  ${cleanup}
+ ${restrictReaders}`,
+};
+
+export const executionRelations = Object.freeze(['execution_history', 'execution_evidence']);
+const scoped = `ARRAY[${executionRelations.map((name) => "'" + name + "'").join(',')}]`;
+const evidenceScope = `
+   IF resources IS NULL OR cardinality(resources)=0 OR
+      (task IS NULL AND resources && ${scoped}) OR
+      (task IS NOT NULL AND (btrim(task)='' OR NOT resources <@ ${scoped})) THEN
+     RAISE EXCEPTION 'Execution relations require a dedicated execution-scoped login';
+   END IF;`;
+
+/** Preserve exact binary diagnostics while making retained text readable through SQL. */
+export const executionEvidenceMigration = {
+  id: 'database/execution-evidence',
+  sql: `
+ CREATE VIEW arcnexus_analytics.execution_evidence WITH (security_barrier) AS
+   SELECT a.execution,a.reference,a.digest,
+     CASE WHEN a.text_content THEN 'utf8' ELSE 'base64' END AS encoding,
+     CASE WHEN a.text_content THEN convert_from(a.contents,'UTF8')
+          ELSE encode(a.contents,'base64') END AS content
+   FROM arcnexus_analytics.evidence a JOIN arcnexus_analytics.identity USING (execution);
+ COMMENT ON VIEW arcnexus_analytics.execution_evidence IS
+   'Retained artifacts of the assigned execution across resumed runs';
+ COMMENT ON COLUMN arcnexus_analytics.execution_evidence.content IS
+   'Complete original text or base64 of the original binary artifact as indicated by encoding';
+ ${allocate('CREATE OR REPLACE', evidenceScope)}
  ${restrictReaders}`,
 };

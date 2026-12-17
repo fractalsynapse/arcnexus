@@ -188,3 +188,31 @@ test('DB-1 concurrent Host workers grant and retire independent roles', pg, asyn
   );
   assert.equal(remaining.rowCount, 0);
 });
+
+test('DB-1 an evidence-only reader derives execution from the live claim', pg, async (t) => {
+  const resources = ['execution_evidence'];
+  const f = await setup(t, { commands: [], resources });
+  try {
+    const { requests, owner } = f;
+    await requests.claim(owner);
+    await requests.bind(owner, owner.request, 'assigned');
+    const { scope, openAnalyst } = await bind(f);
+    assert.equal(scope.execution, 'assigned');
+    await assert.rejects(openAnalyst(owner.remote, resources, 'other'), /authority/);
+    const lease = await openAnalyst(owner.remote, resources, 'assigned');
+    try {
+      const { rows } = await lease.client.query(
+        'SELECT execution FROM arcnexus_analytics.identity',
+      );
+      assert.deepEqual(rows, [{ execution: 'assigned' }]);
+      await assert.rejects(
+        lease.client.query('SELECT * FROM arcnexus_analytics.execution_history'),
+        /permission denied/,
+      );
+    } finally {
+      await lease.close();
+    }
+  } finally {
+    await cleanup(f);
+  }
+});

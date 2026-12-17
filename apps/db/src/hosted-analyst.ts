@@ -1,4 +1,4 @@
-import { withDatabaseSession } from '../../../packages/database/src/index.js';
+import { executionRelations, withDatabaseSession } from '../../../packages/database/src/index.js';
 import type { Context } from 'cordis';
 import { isDeepStrictEqual } from 'node:util';
 import type { Client } from 'pg';
@@ -36,7 +36,7 @@ async function bind(database: Client, assignment: Assignment, selection: Selecti
   async function validate() {
     if ((await current()).version !== version) throw new Error('Stale analytical claim');
   }
-  const execution = resources.includes('execution_history') ? task : undefined;
+  const execution = resources.some((name) => executionRelations.includes(name)) ? task : undefined;
   const scope = Object.freeze({ principal, project: remote, execution });
   async function openAnalyst(project: string, views: readonly string[], id?: string) {
     if (
