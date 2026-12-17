@@ -18,15 +18,68 @@ const functions = new Set([
   'lower',
   'upper',
   'length',
+  ...'array_agg string_agg bool_and bool_or stddev variance percentile_cont percentile_disc'.split(
+    ' ',
+  ),
+  ...'row_number rank dense_rank percent_rank cume_dist lag lead first_value last_value nth_value ntile'.split(
+    ' ',
+  ),
+  ...'abs floor ceil ceiling trunc power sqrt mod concat concat_ws split_part substring replace btrim left right'.split(
+    ' ',
+  ),
+  ...'date_trunc date_part age make_date to_char timezone'.split(' '),
+  ...'cardinality array_length array_position array_to_string array_append array_remove'.split(' '),
+  ...['json', 'jsonb'].flatMap((type) =>
+    [
+      'agg',
+      'object_agg',
+      'build_object',
+      'build_array',
+      'array_length',
+      'extract_path',
+      'extract_path_text',
+      'typeof',
+    ].map((op) => type + '_' + op),
+  ),
+  'to_json',
+  'to_jsonb',
 ]);
 const exclusions = {
-  withClause: 'WITH',
+  recursive: 'WITH RECURSIVE',
   intoClause: 'INTO',
   lockingClause: 'locking',
-  TypeCast: 'casts',
+  into: 'writes',
+};
+const casts = new Set(
+  'bool int2 int4 int8 numeric float4 float8 text varchar bpchar date interval time timetz timestamp timestamptz json jsonb uuid'.split(
+    ' ',
+  ),
+);
+const constructs = {
+  SelectStmt:
+    'SELECT, DISTINCT, GROUP BY, HAVING, ORDER BY, LIMIT, OFFSET, UNION, INTERSECT, EXCEPT',
+  CommonTableExpr: 'WITH (read-only)',
+  JoinExpr: 'JOIN',
+  RangeSubselect: 'derived tables',
+  SubLink: 'subqueries, EXISTS, IN',
+  WindowDef: 'OVER, WINDOW',
+  FuncCall: 'functions and aggregates with FILTER',
+  CaseExpr: 'CASE',
+  CoalesceExpr: 'COALESCE',
+  MinMaxExpr: 'GREATEST, LEAST',
+  A_ArrayExpr: 'ARRAY',
+  A_Indirection: 'subscripting',
+  TypeCast: 'CAST, ::',
+  A_Expr: 'unqualified operators, BETWEEN, LIKE, NULLIF',
+  NullTest: 'IS NULL',
+  BooleanTest: 'IS TRUE/FALSE/UNKNOWN',
 };
 const expressions = new Set([
-  'SelectStmt',
+  ...Object.keys(constructs),
+  'A_Indices',
+  'RowExpr',
+  'GroupingSet',
+  'GroupingFunc',
   'ResTarget',
   'ColumnRef',
   'String',
@@ -36,33 +89,51 @@ const expressions = new Set([
   'Float',
   'Boolean',
   'RangeVar',
-  'JoinExpr',
-  'FuncCall',
-  'A_Expr',
   'BoolExpr',
-  'NullTest',
-  'BooleanTest',
   'SortBy',
   'List',
-  'SubLink',
-  'RangeSubselect',
-  'CaseExpr',
   'CaseWhen',
-  'CoalesceExpr',
   'Alias',
-  'WindowDef',
 ]);
+
+function withRelations(
+  clause: {
+    recursive?: boolean;
+    ctes: { CommonTableExpr: { ctename: string; ctequery: object } }[];
+  },
+  relations: ReadonlySet<string>,
+) {
+  if (clause.recursive) throw new Error('Unsupported SQL clause: WITH RECURSIVE');
+  const scope = new Set(relations);
+  for (const { CommonTableExpr: cte } of clause.ctes) {
+    if (!('SelectStmt' in cte.ctequery)) throw new Error('Expected a read-only CTE');
+    authorize(cte, scope);
+    scope.add(cte.ctename);
+  }
+  return scope;
+}
+
+function validateCast(names: { String: { sval: string } }[]) {
+  const path = names.map((n) => n.String.sval);
+  if (path.length === 2 && path[0] === 'pg_catalog') path.shift();
+  if (path.length !== 1 || !casts.has(path[0]!))
+    throw new Error('SQL cast unavailable: ' + path.join('.'));
+}
 
 /** Refuse unknown statement and expression nodes, including nested side effects. */
 function authorize(value: unknown, relations: ReadonlySet<string>) {
   if (!value || typeof value !== 'object') return;
-  for (const [key, child] of Object.entries(value)) {
+  const entries = Object.entries(value);
+  const clause = entries.find(([key]) => key === 'withClause');
+  const scope = clause ? withRelations(clause[1], relations) : relations;
+  for (const [key, child] of entries) {
+    if (key === 'withClause') continue;
+    if (key === 'TypeCast') validateCast(child.typeName.names);
+    if (key === 'SortBy' && child.useOp?.length > 1)
+      throw new Error('Qualified operator unavailable');
     if ((/^[A-Z]/.test(key) && !expressions.has(key)) || Object.hasOwn(exclusions, key))
       throw new Error('Unsupported SQL clause: ' + key);
-    if (
-      key === 'RangeVar' &&
-      (child.schemaname || child.catalogname || !relations.has(child.relname))
-    )
+    if (key === 'RangeVar' && (child.schemaname || child.catalogname || !scope.has(child.relname)))
       throw new Error('Relation unavailable: ' + child.relname);
     if (key === 'FuncCall') {
       const name = child.funcname.length === 1 ? child.funcname[0].String?.sval : undefined;
@@ -73,7 +144,7 @@ function authorize(value: unknown, relations: ReadonlySet<string>) {
     }
     if (key === 'A_Expr' && child.name?.length > 1)
       throw new Error('Qualified operator unavailable');
-    authorize(child, relations);
+    authorize(child, scope);
   }
 }
 
@@ -92,6 +163,8 @@ export function analyticsEndpoint(relations: readonly Relation[], read: ParserAd
     });
   const sql = {
     statement: 'SELECT',
+    constructs: Object.values(constructs),
+    casts: [...casts],
     functions: [...functions],
     exclusions: Object.values(exclusions),
   };
