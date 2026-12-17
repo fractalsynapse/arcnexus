@@ -3,14 +3,20 @@ import { readFileSync } from 'node:fs';
 import { Parser } from 'tap-parser';
 import type { CommandObservation } from '../../execution/src/index.js';
 import { textDigest } from '../../foundation/src/index.js';
-import { applicableCommand } from './identity.js';
+import { isDeepStrictEqual } from 'node:util';
+import { applicableCommand, sameCommandInputs } from './identity.js';
 
 /** Corroborate one predicted Node assertion against the original, complete TAP report. */
 export function confirmedRegression(
   event: CommandObservation,
   expected: CommandObservation['expected'],
+  history: readonly CommandObservation[],
 ) {
   if (!expected || event.status !== expected.status || event.diagnostic) return;
+  const first = history.find(
+    (prior) => prior.status !== null && prior.status > 0 && sameCommandInputs(prior, event),
+  );
+  if (first && !isDeepStrictEqual(first.expected, expected)) return;
   try {
     const { log } = event;
     const text = readFileSync(log, 'utf8');

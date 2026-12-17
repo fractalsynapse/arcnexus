@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { textDigest } from '../../foundation/src/index.js';
 import type { Capture, ActivitySelection } from '../../architecture/src/index.js';
 import type { HostTask } from './index.js';
+import { expectationRepair } from './steward-check.js';
 import { CheckDependencies } from './dependencies.js';
 import type { CheckContext } from './run-check.js';
 import type { CommandObservation } from './command-checks.js';
@@ -72,11 +73,23 @@ function commandEvidence(
   return {
     inputs: () => inputs,
     log: () => context.artifact('command.log'),
-    retain: (command: CommandObservation) => {
-      task.retainArtifact(command.log);
-      context.note({ command, ...(scope && { check: checkResult(command), scope }) });
-    },
+    retain: (command: CommandObservation) => retainCommand(task, context, command, scope),
   };
+}
+
+/** Journal an interactive correction before the new observation resolves the pending check. */
+function retainCommand(
+  task: HostTask,
+  context: CheckContext,
+  command: CommandObservation,
+  scope?: ReturnType<typeof interactiveScope>,
+) {
+  task.retainArtifact(command.log);
+  if (!scope) return context.note({ command });
+  const check = checkResult(command);
+  const repair = expectationRepair(task, check.id, scope, check);
+  if (repair) context.note(repair);
+  context.note({ command, check, scope });
 }
 
 function commandStack(context: CheckContext, worktree: string) {

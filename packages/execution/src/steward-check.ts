@@ -190,28 +190,29 @@ export function stewardReplyInput(events: readonly unknown[]) {
 }
 
 /** Correct a prediction against actual evidence, retaining every required recheck and original result. */
-export function expectationRepair(task: HostTask, id: string, scope: StewardScope<string>) {
+export function expectationRepair(
+  task: HostTask,
+  id: string,
+  scope: StewardScope<string>,
+  observed?: CheckResult,
+) {
   const pending = pendingStewardCheck(task.observations(), scope, id);
   if (!pending || pending.expected === scope.expected) return;
   const redLog =
-    scope.expected === 'fail' && scope.activity === 'testing'
-      ? establishedTestingRed(
-          task,
-          { ...scope, activity: 'testing' },
-          { ...pending, activity: 'testing' },
-        )
-      : undefined;
-  const unexpectedPass =
-    scope.expected === 'pass' && pending.expected === 'fail' && pending.status === 0;
+    scope.expected === 'fail' ? establishedTestingRed(task, scope, pending) : undefined;
+  const { expected, log, status } = pending;
+  const unexpectedPass = scope.expected === 'pass' && expected === 'fail' && status === 0;
+  if (observed && (!unexpectedPass || observed.log === log || !verifiedCheck(observed, 'pass')))
+    return;
   if (!unexpectedPass && !redLog)
     throw new StewardResponseError(
-      `Cannot change the required recheck for ${id}: expected ${pending.expected}`,
+      `Cannot change the required recheck for ${id}: expected ${expected}`,
     );
   return {
     checkExpectationRepair: {
       scope,
       id,
-      log: pending.log,
+      log,
       expected: scope.expected,
       ...(redLog ? { redLog } : {}),
     },

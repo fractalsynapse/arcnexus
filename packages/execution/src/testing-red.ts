@@ -14,8 +14,8 @@ interface Event {
 /** Recognize established Testing red without treating a new defect as a satisfied negative test. */
 export function establishedTestingRed(
   task: HostTask,
-  scope: StewardScope,
-  pending: StewardCheckFailure,
+  scope: StewardScope<string>,
+  pending: Pick<StewardCheckFailure, 'status' | 'log'>,
 ) {
   if (scope.activity !== 'testing' || pending.status <= 0) return;
   const events = task.observations<Event>();

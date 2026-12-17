@@ -135,14 +135,14 @@ for (const [reason, probe] of Object.entries({
     assert.equal(fixture.task.pendingCheck(predicted)?.log, result.log);
   });
 
-async function testingClient(t: TestContext) {
+async function testingClient(t: TestContext, probe = assertionProbe) {
   const command = fixtureRegression.replace('probe.cjs', 'src/beta/probe.cjs');
   const { task, call } = await workerMcp(
     t,
     {
       commands: ['arc-expect', 'node'],
       assignedActivity: 'testing',
-      files: { 'src/beta/probe.cjs': assertionProbe },
+      files: { 'src/beta/probe.cjs': probe },
       optionalChecks: [command],
       verification: [fixtureCommand],
     },
@@ -198,3 +198,46 @@ test(
     assert.equal(fixture.task.pendingCheck(predicted)?.log, plain.log);
   },
 );
+
+test(
+  'VI-9 an observed failure cannot supply its own prediction after restart',
+  native,
+  async (t) => {
+    const { fixture } = setup(t, assertionProbe);
+    const run = () => fixture.task.check(fixtureRegression, t.signal, predicted);
+    const failed = await fixture.task.check(fixtureRegression, t.signal, {
+      ...predicted,
+      regression: { ...regression, assertion: 'unrelated' },
+    });
+    assert.ok(failed.diagnostic);
+    fixture.restart();
+    const copied = await run();
+    assert.equal(copied.regression, undefined);
+    assert.match(copied.diagnostic ?? '', /prediction/);
+    assert.equal(fixture.task.pendingCheck(predicted)?.log, copied.log);
+    fixture.change();
+    assert.deepEqual((await run()).regression, regression);
+  },
+);
+
+test('VI-9 Shell corrects unexpected success with a fresh positive recheck', native, async (t) => {
+  const { task, call, command } = await testingClient(
+    t,
+    "require('node:test')('passes', () => {});",
+  );
+  const scope = { owner: 'beta', activity: 'testing' };
+  await assert.rejects(call('arc-expect', { ...regression, command }));
+  const mistaken = task.pendingCheck(scope);
+  assert.equal(mistaken?.status, 0);
+  assert.equal((await call(command)).status, 0);
+  assert.equal(task.pendingCheck(scope), undefined);
+  const history = task.observations<{
+    checkExpectationRepair?: { log: string };
+    check?: { log: string };
+  }>();
+  assert.equal(
+    history.findLast((e) => e.checkExpectationRepair)?.checkExpectationRepair?.log,
+    mistaken.log,
+  );
+  assert.notEqual(history.findLast((e) => e.check)?.check?.log, mistaken.log);
+});

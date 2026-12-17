@@ -98,9 +98,11 @@ async function recordCheck(
     !check.diagnostic
   ) {
     const { confirmedRegression } = await import('../../verification/src/index.js');
-    const regression = confirmedRegression(event, scope.regression);
+    const regression = confirmedRegression(event, scope.regression, history);
     if (regression) check.regression = regression;
-    else check.diagnostic = 'Expected assertion was not confirmed in the complete test report';
+    else
+      check.diagnostic =
+        'Expected assertion was not confirmed by the original prediction and complete test report';
   }
   const reusedFrom = history.includes(event) ? event.log : undefined;
   task.note({ check, scope, reusedFrom });

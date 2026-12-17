@@ -40,18 +40,25 @@ export function applicableCommand(
   if (latest && matchesOutcome(latest, verdict)) return latest;
 }
 
+/** Match the execution inputs independently of the caller's requested outcome. */
+export function sameCommandInputs(
+  event: CommandObservation,
+  required: Parameters<typeof applicableCommand>[0],
+) {
+  return (
+    event.command === required.command &&
+    event.cwd === required.cwd &&
+    isDeepStrictEqual(event.inputs, required.inputs)
+  );
+}
+
 /** Replay even a failed command to its caller without turning it into passing evidence. */
 export function latestCommand(
   required: Parameters<typeof applicableCommand>[0],
   events: readonly CommandObservation[],
 ): CommandObservation | undefined {
   if (!completeInputs(required.inputs)) return;
-  const latest = events.findLast(
-    (event) =>
-      event.command === required.command &&
-      event.cwd === required.cwd &&
-      isDeepStrictEqual(event.inputs, required.inputs),
-  );
+  const latest = events.findLast((event) => sameCommandInputs(event, required));
   if (
     !latest ||
     latest.notApplicable ||
