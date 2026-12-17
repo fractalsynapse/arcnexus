@@ -27,17 +27,7 @@ export async function reflectionAssessment(
   outcome: string,
 ) {
   const { component } = origin;
-  const architect = task.capture.project.architect;
-  const reflector = task.capture.components[component]?.activities[activity];
-  if (
-    architect?.component !== component ||
-    (architect.activity !== origin.activity &&
-      architect.feedbackActivity !== origin.activity &&
-      !Object.values(architect.selections ?? {}).includes(origin.activity)) ||
-    !reflector?.data.resources.includes('assessments') ||
-    !reflector.data.resources.includes('observations')
-  )
-    return;
+  if (!canCompareAssessments(task, origin, activity)) return;
   const events = task.journal.timeline();
   const recorded = recordedAssessment(events, origin);
   if (!recorded) return;
@@ -169,4 +159,19 @@ async function previousAssessment(
   } catch (error) {
     return { unavailable: error instanceof Error ? error.message : String(error) };
   }
+}
+
+function canCompareAssessments(task: HostTask, origin: Contribution, activity: string) {
+  const architect = task.capture.project.architect;
+  if (architect?.component !== origin.component) return false;
+  const resources = task.capture.components[origin.component]?.activities[activity]?.data.resources;
+  return (
+    resources?.includes('assessments') &&
+    resources.includes('observations') &&
+    [
+      architect.activity,
+      architect.feedbackActivity,
+      ...Object.values(architect.selections ?? {}),
+    ].includes(origin.activity)
+  );
 }

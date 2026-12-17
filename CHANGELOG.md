@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Select an Architect assessment with `arcnexus architecture update --activity optimize` or `--activity refine` and optional feedback. The Host records the selection and preserves it during correction. All agent roles now plan evidence collection and use disposable programs for repeated comparisons. Architect assessments can also run the approved `arc-compare` script (#842).
+
 - Inspect compact analytical schemas and scoped `arc-sql --describe` output. Query outcome fields without retrieving entire events. Script examples in `arc-sql --help` demonstrate local validation (#842).
 
 - Support inherited command groups for shell-enabled activities. Disposable Bash programs can use `arc-sql` to process scoped JSON results locally while retaining the original queries and responses. Data discovery describes analytical expressions, functions and casts. Indexed activity lookups preserve unfinished attempts (#842).
