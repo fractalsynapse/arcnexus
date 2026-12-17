@@ -1,7 +1,8 @@
+import { Agent } from '../../../agent/src/index.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { root, mapping, prepare, commit } from '../fixtures/activity.js';
-import { Architecture } from '../../src/index.js';
+import { Architecture, type TaskContext, type ActivityInspection } from '../../src/index.js';
 import { OwnershipProject } from './ownership-project.js';
 
 export const suite = { owner: 'architecture', level: 'integration', tags: ['regression'] } as const;
@@ -212,4 +213,71 @@ test('ARC-18 unused check applicability fails before activation', (t) => {
     applicability: { 'npm test -- obsolete {owner}': 'owner-test-suites' },
   });
   assert.throws(() => architecture.captureAuthority(project.root, revision), /obsolete/);
+});
+
+const task = {
+  assignment: 'assignment',
+  goal: 'goal',
+  milestone: 'work',
+  acceptance: [],
+  evidence: [],
+  worktree: '/workspace',
+};
+function assertRequest(view: ActivityInspection, revision: string) {
+  assert.match(
+    view.continuation!.after(view.continuation!),
+    /"currentCapabilities":\["shell","data"\]/,
+  );
+  const options = view.request.options;
+  assert.deepEqual(
+    options.tools.map((t) => t.name),
+    ['shell', 'data'],
+  );
+  assert.equal(options.model, 'gpt-6.2-sol');
+  assert.equal(options.modelReasoningEffort, 'medium');
+  assert.equal(options.webSearchMode, 'disabled');
+  for (const text of [
+    'npm test -- beta',
+    'arc-edit',
+    'activities',
+    'contracts/guide.md',
+    'src/beta',
+    revision,
+  ])
+    assert.ok(view.request.input.includes(text), text);
+  assert.doesNotMatch(
+    view.request.input,
+    /\.arc\/architecture\/operations|activity-call|\{owner\}/,
+  );
+}
+
+test('ARC-13 agent inspection and activation share captured grants without inheriting a previous activity', async (t) => {
+  const project = new OwnershipProject(t);
+  const revision = prepare(project, {
+    commands: ['npm test', 'arc-edit', 'cat'],
+    verification: ['npm test -- {owner}'],
+    resources: ['activities'],
+  });
+  const authority = architecture.captureAuthority(project.root, revision);
+  const agent = new Agent(architecture);
+  const selection = { component: 'beta', activity: 'maintenance' };
+  project.write(root + 'components/beta.yaml', 'invalid');
+  const view = agent.inspectActivity(authority, selection, task);
+  assertRequest(view, revision);
+  const activate = (input: TaskContext) =>
+    agent.activateActivity(authority, selection, input, async (v) => v, t.signal);
+  assert.deepEqual(await activate(task), view);
+  await assert.rejects(async () => activate({}), /Missing activation inputs/);
+  const reviewer = agent.inspectActivity(
+    authority,
+    { component: 'alpha', activity: 'testing' },
+    task,
+  );
+  assert.equal(reviewer.actor, 'reviewer');
+  assert.throws(() => reviewer.continuation!.after(view.continuation!), /incompatible/i);
+  assert.doesNotMatch(reviewer.request.input, /arc-edit|npm test -- beta/);
+  assert.throws(
+    () => agent.inspectActivity(authority, selection, { ...task, readOnly: true }),
+    /read.only/i,
+  );
 });

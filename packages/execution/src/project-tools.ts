@@ -18,7 +18,8 @@ import type { ProjectScript } from './project-scripts.js';
 import { confinedBash } from './bash.js';
 import type { Context } from 'cordis';
 import type { DataScope, Relation } from '../../data/src/index.js';
-import { parserSchema, type ParserAdapter } from '../../foundation/src/index.js';
+import { type ParserAdapter } from '../../foundation/src/index.js';
+import { projectToolBindings } from '../../architecture/src/index.js';
 import type {
   ActivityAuthority,
   ActivitySelection,
@@ -35,21 +36,6 @@ interface Runtime {
   bash: ParserAdapter;
   sql: ParserAdapter;
 }
-
-const tools = [
-  {
-    name: 'shell',
-    handler: 'shell',
-    description: 'Index commands or run authorized Bash.',
-    inputSchema: parserSchema,
-  },
-  {
-    name: 'data',
-    handler: 'data',
-    description: 'Index relations or query them with read-only SQL.',
-    inputSchema: parserSchema,
-  },
-] as const;
 
 /** Bind trusted executors and the authenticated scope before exposing either parser to a model. */
 export async function projectTools(
@@ -76,7 +62,7 @@ function serve(
   validate?: () => Promise<void>,
 ) {
   const host = new LocalMcp(
-    tools,
+    projectToolBindings,
     async (tool, args) => {
       await validate?.();
       return endpoints[tool.handler](args);

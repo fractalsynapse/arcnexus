@@ -1,4 +1,9 @@
-import { setup, cleanup, type Fixture } from '../../../db/tests/fixtures/hosted-analyst.js';
+import {
+  activityTask,
+  setup,
+  cleanup,
+  type Fixture,
+} from '../../../db/tests/fixtures/hosted-analyst.js';
 import { analyticalDatabase } from '../../../db/tests/fixtures/analyst.js';
 import { hostedToolsPlugin } from '../../../host/src/index.js';
 import assert from 'node:assert/strict';
@@ -211,6 +216,12 @@ async function prepareWorkerTools(context: TestContext, id: string, toolsDirecto
   return { entered, release, binding, url };
 }
 
+const markerSchema = {
+  type: 'object',
+  properties: { marker: { type: 'string' } },
+  required: ['marker'],
+  additionalProperties: false,
+};
 function qualificationPrompt(model: string, input: string, tools: Binding[]): AgentInspection {
   return {
     actor: 'steward',
@@ -225,12 +236,7 @@ function qualificationPrompt(model: string, input: string, tools: Binding[]): Ag
         modelReasoningEffort: 'medium',
         webSearchMode: 'disabled',
         tools,
-        outputSchema: {
-          type: 'object',
-          properties: { marker: { type: 'string' } },
-          required: ['marker'],
-          additionalProperties: false,
-        },
+        outputSchema: markerSchema,
       },
     },
   };
@@ -312,10 +318,11 @@ async function projectTurn(
   try {
     const { lease, relay } = await registerEnvironment(t, bridge, image, id, workspace);
     const port = assertToolConnection(account.connection, relay, ['data', 'shell']);
+    assert.equal(tools.view.request.options.model, model);
     const url = await tools.start(lease.tools);
     const result = await new AppServerHarness(port, lease.environment).activate({
       executable: '/usr/local/bin/codex',
-      view: qualificationPrompt(model, projectPrompt, []),
+      view: tools.view,
       log: join(workspace, 'transcript.jsonl'),
       signal: t.signal,
       tools: { url },
@@ -345,7 +352,11 @@ async function projectEndpoint(
   await context.use(hostedToolsPlugin(host, { ...owner, directory }));
   const tools = await context.hostedTools.activate(
     selection,
-    { worktree: directory, signal: t.signal },
+    {
+      task: { ...activityTask(owner.request, projectPrompt), outputSchema: markerSchema },
+      worktree: directory,
+      signal: t.signal,
+    },
     (name, _, event) => {
       if (event?.phase === 'completed') calls.add(name);
     },

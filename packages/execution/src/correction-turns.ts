@@ -1,6 +1,10 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
-import type { AgentInspection, TaskContext } from '../../architecture/src/index.js';
+import type {
+  ActivityInspection,
+  AgentInspection,
+  TaskContext,
+} from '../../architecture/src/index.js';
 import type { HostTask } from './index.js';
 import type { CodexConversation } from './codex-harness.js';
 
@@ -193,7 +197,7 @@ function contributionKey(
 
 /** Match the captured actor and all resolved options, including tool and model selections. */
 export function activityBinding(
-  { actor, component, activity, request, conversation }: AgentInspection,
+  { actor, component, activity, request, conversation }: AgentInspection | ActivityInspection,
   relay = false,
 ) {
   if (relay && conversation) {

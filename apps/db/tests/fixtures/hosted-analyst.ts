@@ -65,3 +65,7 @@ export async function cleanup({
   await host.end();
   await database.query(lockRuntimeRoles + '; DROP OWNED BY ' + role + '; DROP ROLE ' + role);
 }
+
+export function activityTask(assignment: unknown, goal: string) {
+  return { assignment, goal, milestone: 'proof', acceptance: [goal], evidence: [] };
+}

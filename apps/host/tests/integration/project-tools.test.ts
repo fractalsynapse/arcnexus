@@ -11,7 +11,12 @@ import { join } from 'node:path';
 import { Context } from 'cordis';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { setup, cleanup, type Fixture } from '../../../db/tests/fixtures/hosted-analyst.js';
+import {
+  activityTask,
+  setup,
+  cleanup,
+  type Fixture,
+} from '../../../db/tests/fixtures/hosted-analyst.js';
 import { isolatedPostgresUrl } from '../../../../packages/database/src/index.js';
 import * as app from '../../src/index.js';
 
@@ -63,14 +68,16 @@ async function activate({ owner, requests, host, selection }: Fixture, signal: A
   const storage = join(directory, '.git');
   const config = { storage, testStackSocket: join(storage, 'absent.sock') };
   const phases: string[] = [];
+  const task = activityTask(owner.request, 'Check access');
   const bind = (worktree: string) => {
     const stack = { worktree, config, note: () => assert.fail(), artifact: () => assert.fail() };
-    const runtime = { signal, worktree: directory, checks, stack };
+    const runtime = { task, signal, worktree: directory, checks, stack };
     return context.hostedTools.activate(selection, runtime, (name, _error, event) => {
       if (name === 'data' && event) phases.push(event.phase);
     });
   };
   const endpoint = await bind(directory);
+  assert.deepEqual(endpoint.view, context.hostedTools.inspect(selection, task));
   return { endpoint, directory, events, bind, drift, phases };
 }
 

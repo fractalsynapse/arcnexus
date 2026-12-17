@@ -4,7 +4,10 @@ import { assertOperationCategory, operationID, resolveOperation } from './operat
 import { isReadOnlyOperation } from './tools.js';
 
 /** Resolve the component's research archive under the captured knowledge root. */
-export function researchDirectory(capture: Capture, component: string) {
+export function researchDirectory(
+  capture: { project: { knowledgeRoot?: string } },
+  component: string,
+) {
   return `${capture.project.knowledgeRoot ?? '.arc'}/research/${component}`;
 }
 
@@ -68,7 +71,10 @@ function hasRequestedBindings(
 }
 
 /** Derive a compact component index from the summaries committed with the reports. */
-export function researchIndex(capture: Capture, component: string) {
+export function researchIndex(
+  capture: Pick<Capture, 'source'> & Parameters<typeof researchDirectory>[0],
+  component: string,
+) {
   const directory = researchDirectory(capture, component);
   const reports = capture.source.paths.flatMap((path) => {
     const name = path.slice(directory.length + 1);

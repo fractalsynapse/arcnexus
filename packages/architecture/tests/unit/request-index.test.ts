@@ -253,8 +253,8 @@ test('continued requests retain only applicable sources and carry exact task cha
   assert.ok(!JSON.stringify(next).includes('taskChanges'));
   const current = JSON.parse(delta.split('\n')[1]!);
   assert.equal(current.activity, 'work');
-  assert.deepEqual(current.currentOperations, ['read']);
-  assert.deepEqual(current.newOrChangedOperations, {});
+  assert.deepEqual(current.currentCapabilities, ['read']);
+  assert.deepEqual(current.newOrChangedCapabilities, {});
   assert.deepEqual(current.taskChanges, [
     { path: ['assignment', 'removed'], remove: true },
     { path: ['assignment', 'added'], value: null },

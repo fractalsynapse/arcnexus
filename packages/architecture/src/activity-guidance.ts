@@ -1,22 +1,25 @@
+import type { ActivityAuthority } from './authority.js';
 import type { Capture } from './catalog.js';
-import { requestedActivity, researchDirectory } from './research.js';
+import { researchDirectory } from './research.js';
 
+type Catalog = Capture | ActivityAuthority;
+interface Guide {
+  capture: Catalog;
+  requester: string;
+  actor: string;
+  requestedActivity: (owner: string, name: string) => { purpose?: string } | undefined;
+}
 type MappedTool = { id: string; tool?: string };
 
 /** Help the requester choose the advertised tools without expanding its captured authority. */
-export function activityGuidance(
-  capture: Capture,
-  component: string,
-  actor: string,
-  operations: readonly MappedTool[],
-) {
+export function activityGuidance(guide: Guide, operations: readonly MappedTool[]) {
   const research = operations.find(({ tool }) => tool === 'research');
   const escalate = operations.find(({ tool }) => tool === 'escalate');
   const supplier = operations.find(({ tool }) => tool === 'supplier');
   return {
     localWork: 'Keep ordinary same-owner corrections within the current assignment.',
     ...(research && {
-      requestedActivities: availableReports(capture, component, actor, research.id),
+      requestedActivities: availableReports(guide, research.id),
     }),
     ...(escalate && {
       escalation: {
@@ -36,13 +39,13 @@ export function activityGuidance(
 }
 
 /** Resolve eligible reports from the same authority used by inbox dispatch. */
-function availableReports(capture: Capture, requester: string, actor: string, tool: string) {
+function availableReports(guide: Guide, tool: string) {
+  const { capture, requester, actor, requestedActivity } = guide;
   const components = actor === 'director' ? Object.keys(capture.components) : [requester];
   return components.flatMap((component) => {
-    const historical = component === requester ? ['research'] : [];
-    const ids = capture.components[component]?.activityFlow?.requested ?? historical;
+    const ids = requestedIds(capture, component, requester);
     return ids.flatMap((id) => {
-      const activity = requestedActivity(capture, component, id);
+      const activity = requestedActivity(component, id);
       if (!activity) return [];
       const research = id === 'research';
       return [
@@ -65,4 +68,11 @@ function availableReports(capture: Capture, requester: string, actor: string, to
       ];
     });
   });
+}
+
+function requestedIds(capture: Catalog, component: string, requester: string) {
+  return (
+    capture.components[component]?.activityFlow?.requested ??
+    (component === requester ? ['research'] : [])
+  );
 }

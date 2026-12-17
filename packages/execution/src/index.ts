@@ -38,7 +38,7 @@ export {
   withTaskConversations,
 } from './correction-turns.js';
 export { Execution, Clarifications, boundContributor, prepareContributor };
-export { verifyCheckSandbox } from './check-sandbox.js';
+export { guestWorkspace, verifyCheckSandbox } from './check-sandbox.js';
 export { type CheckedEdit, editFingerprint } from './edits.js';
 export { reconcileCheckpoint, saveCheckpoint } from './checkpoint.js';
 export { citesVerifiedRun, verifiedGoalRun, type VerifiedGoalRun } from './goal-evidence.js';

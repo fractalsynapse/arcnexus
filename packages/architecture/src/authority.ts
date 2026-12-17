@@ -158,6 +158,20 @@ function bindPolicies(catalog: Catalog, { environment, ...stages }: Policies, sc
   };
 }
 
+export function readOnlyShell({
+  commands,
+  scripts,
+  verification,
+  optionalChecks,
+}: ReturnType<typeof resolveParsed>['shell']) {
+  return (
+    !scripts.length &&
+    !verification.length &&
+    !optionalChecks?.length &&
+    commands.every((command) => ['ls', 'cat', 'rg', 'git log'].includes(command))
+  );
+}
+
 function resolve(authority: Authority, owner: string, entry: Mapping, readOnly: boolean) {
   const { roles, profiles, standards, project } = authority;
   if (!Object.hasOwn(roles, entry.role)) throw new Error('Unknown role: ' + entry.role);
@@ -166,17 +180,10 @@ function resolve(authority: Authority, owner: string, entry: Mapping, readOnly: 
   for (const name of entry.standards)
     if (!Object.hasOwn(standards, name)) throw new Error('Unknown standard: ' + name);
   const grants = resolveParsed(project.capabilities, entry, owner);
-  const { commands, scripts, verification, optionalChecks } = grants.shell;
+  const { commands, scripts } = grants.shell;
   if (entry.executor && (commands.length || scripts.length || grants.resources.length))
     throw new Error('Host activity cannot grant model tools');
-  if (
-    readOnly &&
-    (entry.executor ||
-      scripts.length ||
-      verification.length ||
-      optionalChecks?.length ||
-      commands.some((command) => !['ls', 'cat', 'rg', 'git log'].includes(command)))
-  )
+  if (readOnly && (entry.executor || !readOnlyShell(grants.shell)))
     throw new Error('Requested and Reflection activities require read-only access');
   return freeze({ entry, grants });
 }
@@ -210,7 +217,7 @@ function selection(
       ...result,
       actor,
       scripts: boundScripts(result.grants, scripts),
-    });
+    } as const);
   } catch (cause) {
     throw new Error(owner + '/' + name + ': ' + String(cause), { cause });
   }
