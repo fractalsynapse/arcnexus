@@ -230,11 +230,11 @@ set -euo pipefail
 arc-sql --stdin <<'SQL' | jq -r '.[0].attempts'
 WITH a AS (SELECT * FROM activities) SELECT count(*)::text AS attempts FROM a
 SQL
-arc-sql 'SELECT array_agg(1) AS values' | jq -r '.[0].values[0]'
+arc-sql 'SELECT array_agg(1), array_agg(2)' | jq -r '.[0] | .array_agg[0], .array_agg_2[0]'
 SCRIPT
 bash "$TMPDIR/read"`);
       assert.deepEqual(result.content, [
-        { type: 'text', text: JSON.stringify({ status: 0, stdout: '0\n1\n', stderr: '' }) },
+        { type: 'text', text: JSON.stringify({ status: 0, stdout: '0\n1\n2\n', stderr: '' }) },
       ]);
       assert.equal(nested.length, 6);
       for (const event of nested.slice(1, -1)) assert.equal(event.parentCall, nested[0]!.call);

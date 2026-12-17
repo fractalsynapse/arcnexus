@@ -163,6 +163,8 @@ export function analyticsEndpoint(relations: readonly Relation[], read: ParserAd
     });
   const sql = {
     statement: 'SELECT',
+    columns:
+      'JSON objects preserve all columns. Duplicate names use _2, _3, ... skipping existing labels. Use AS for stable keys.',
     constructs: Object.values(constructs),
     casts: [...casts],
     functions: [...functions],

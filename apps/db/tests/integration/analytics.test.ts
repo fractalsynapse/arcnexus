@@ -270,3 +270,19 @@ test(
     );
   },
 );
+
+test(
+  'DATA-1 repeated aggregate labels preserve every projection and explicit alias',
+  { skip: !isolatedPostgresUrl },
+  async (t) => {
+    const { context, client } = await reader(t);
+    await context.use(dataPlugin(() => true));
+    const query = await context.data.postgres({ project: 'a', principal: 'reviewer' }, client);
+    const result = await query({
+      action: 'sql',
+      exec: 'SELECT min(7),max(9),min(11),max(13),null AS min_2,min(15)',
+    });
+    assert.deepEqual(result, [{ min: 7, max: 9, min_3: 11, max_2: 13, min_2: null, min_4: 15 }]);
+    assert.match(JSON.stringify(await query({ action: 'index' })), /duplicate/i);
+  },
+);

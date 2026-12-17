@@ -54,15 +54,34 @@ export class QueryFailure extends Error {
   }
 }
 
+// Reserve explicit aliases first, including ones that already look like generated names.
+function projectionNames(fields: readonly { name: string }[]) {
+  const reserved = new Set(fields.map((field) => field.name));
+  const occurrences = new Map<string, number>();
+  return fields.map(({ name }) => {
+    let index = occurrences.get(name) ?? 0;
+    let label = name;
+    if (index) {
+      do label = name + '_' + ++index;
+      while (reserved.has(label));
+      reserved.add(label);
+    }
+    occurrences.set(name, index || 1);
+    return label;
+  });
+}
+
 /** Execute an admitted statement on a dedicated restricted connection and discard session changes. */
 export async function readAnalytics(client: Client, scope: DataScope, text: string) {
   await client.query('BEGIN READ ONLY');
   try {
     await client.query('SET LOCAL search_path = pg_catalog, arcnexus_analytics');
     await verifyScope(client, scope);
-    const statement = { text, queryMode: 'extended' };
+    const statement = { text, queryMode: 'extended', rowMode: 'array' as const };
     try {
-      return (await client.query(statement)).rows;
+      const { fields, rows } = await client.query<unknown[]>(statement);
+      const names = projectionNames(fields);
+      return rows.map((row) => Object.fromEntries(names.map((name, index) => [name, row[index]])));
     } catch (cause) {
       throw new QueryFailure(cause);
     }
