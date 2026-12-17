@@ -10,7 +10,7 @@
 
 - Show the submitted command and recorded inputs in SQL verification history while preserving original records from earlier runs (#842).
 
-- Name the parser actions in project tool descriptions. On refusal, show only the actions available to the current activity (#842).
+- Name the parser actions in project tool descriptions. On refusal, show only the actions available to the current activity. Data discovery lists supported SQL functions and excluded clauses (#842).
 
 - Preview guide changes across their consumers, compare measured contribution paths and trace adopted decisions through later outcomes (#842).
 

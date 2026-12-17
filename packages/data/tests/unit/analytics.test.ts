@@ -20,6 +20,7 @@ const denied = [
   'DELETE FROM activities',
   'SELECT * FROM activities FOR UPDATE',
   'SELECT pg_sleep(1)',
+  'SELECT component::text FROM activities',
   'WITH x AS (DELETE FROM activities RETURNING *) SELECT * FROM x',
   'SELECT * INTO copy FROM activities',
 ];
@@ -32,7 +33,7 @@ test('DATA-2 authorize analytical reads before calling the scoped database adapt
     relations,
     async (sql) => calls.push(sql),
   );
-  assert.deepEqual(await query({ action: 'index' }), { parsers: ['sql'], relations });
+  await verifyDiscovery(query);
   const exec = 'SELECT component, count(*) FROM activities GROUP BY component';
   await query({ action: 'sql', exec });
   for (const sql of denied) {
@@ -47,3 +48,20 @@ test('DATA-2 authorize analytical reads before calling the scoped database adapt
   assert.deepEqual(await empty({ action: 'index' }), { parsers: [], relations: [] });
   await assert.rejects(empty({ action: 'sql', exec: 'SELECT 1' }), /unavailable/);
 });
+
+async function verifyDiscovery(query: (input: unknown) => Promise<unknown>) {
+  const index = await query({ action: 'index' });
+  assert.deepEqual(index, {
+    parsers: ['sql'],
+    relations,
+    sql: {
+      statement: 'SELECT',
+      functions: ['count', 'sum', 'avg', 'min', 'max', 'round', 'lower', 'upper', 'length'],
+      exclusions: ['WITH', 'INTO', 'locking', 'casts'],
+    },
+  });
+  await assert.rejects(
+    query({ action: 'sql', exec: 'SELECT array_agg(component) FROM activities' }),
+    /array_agg.*index/,
+  );
+}
