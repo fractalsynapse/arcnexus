@@ -76,7 +76,7 @@ test('AGT-11 advertises exact mapped requests, escalation and delegation early',
   );
   assert.match(
     request.input,
-    /activity: compare[\s\S]*?tool: arc-research request[\s\S]*?arguments:\n\s+activity: compare/,
+    /tool: arc-research request[\s\S]*?activity: compare[\s\S]*?arguments:\n\s+activity: compare/,
   );
   assert.match(request.input, /escalation:\n\s+tool: arc-escalate/);
   assert.match(request.input, /delegation:\n\s+tool: arc-supplier/);
@@ -319,4 +319,45 @@ test('structural discovery exposes repeated guidance without returning whole gui
   });
   assert(!JSON.stringify(inventory).includes(actingPurpose));
   assert.throws(() => queryRepository(capture, { structure: true, activities: true }));
+});
+
+test('Director sees one shared report invocation with exact local and foreign mappings', () => {
+  const source = requestAuthority(
+    {
+      activityFlow: { sequence: ['work'], requested: ['research'] },
+      activities: { work: activity, research: { ...activity, purpose: 'Check upstream.' } },
+    },
+    {
+      ...other,
+      owns: ['other', '.arc', 'contracts.yaml', 'plan.md'],
+      activities: {
+        ...other.activities,
+        direct: { ...activity, shell: { commands: ['arc-research request'] } },
+      },
+    },
+    { extra: { 'plan.md': {} } },
+  );
+  const { input } = new Architecture().request(source, {
+    component: 'other',
+    activity: 'direct',
+  }).request;
+  assert.equal(input.split('End this activation after requesting').length, 2);
+  assert.equal(input.split('arc-research request').length, 3);
+  assert.match(input, /Check upstream\./);
+  assert.match(input, /Incorrect foreign report/);
+  assert.match(input, /archive: .arc\/research\/acting/);
+  assert.doesNotMatch(input, /component: plain/);
+});
+
+test('nested assignment schemas round-trip without expanded YAML indentation', () => {
+  const schema = {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    properties: { sample: { enum: ['x', 'y'] } },
+  };
+  const { input } = new Architecture().request(
+    capture,
+    { component: 'acting', activity: 'work' },
+    { assignment: { schema } },
+  ).request;
+  assert.ok(input.includes(JSON.stringify(schema)));
 });

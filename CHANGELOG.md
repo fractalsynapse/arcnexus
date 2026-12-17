@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Share the report invocation across eligible targets and compact schema-bearing tasks while retaining the exact activity, grants and verification (#842).
+
 - Clarify where research reports cite local evidence when no public URLs were consulted (#842).
 
 - Keep reusable command and script changes in Architect’s exact proposal. Only a missing parser or analytical relation can request Director planning during an architecture update (#842).

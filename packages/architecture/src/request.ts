@@ -118,7 +118,7 @@ function renderContext(request: RequestContext) {
     ...shared.actor,
     guidance,
     ...shared.formatting,
-    section('Task', 'Task inputs supplied at activation', `Goal: ${goal}\n\n${renderData(task)}`),
+    section('Task', 'Task inputs supplied at activation', `Goal: ${goal}\n\n${renderTask(task)}`),
     ...activity,
     standards,
     ...shared.references,
@@ -314,6 +314,20 @@ function componentIndex(capture: Capture, current: string) {
     ...(summaries.size && { summaries: Object.fromEntries(summaries) }),
     ...(contributions.size && { contributions: Object.fromEntries(contributions) }),
   };
+}
+
+/** Preserve nested machine schemas as compact JSON rather than deeply indented YAML. */
+function renderTask(task: Omit<RequestContext['context'], 'goal' | 'worktree'>) {
+  const { assignment } = task;
+  if (
+    assignment &&
+    typeof assignment === 'object' &&
+    Object.values(assignment).some(
+      (value: unknown) => value && typeof value === 'object' && Object.hasOwn(value, '$schema'),
+    )
+  )
+    return JSON.stringify(task);
+  return renderData(task);
 }
 
 /** Use YAML block scalars for multiline values in structured context. */

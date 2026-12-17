@@ -40,6 +40,21 @@ export function activityGuidance(guide: Guide, operations: readonly MappedTool[]
 
 /** Resolve eligible reports from the same authority used by inbox dispatch. */
 function availableReports(guide: Guide, tool: string) {
+  const targets = reportTargets(guide);
+  if (!targets.length) return [];
+  return {
+    tool,
+    arguments: {
+      question: 'Focused question the report should answer',
+      decision: 'Pending decision and what would change it',
+    },
+    instructions:
+      'Add the selected target arguments. Consult relevant retained reports first. End this activation after requesting the report. The inbox returns complete findings, sources, evidence and uncertainty to this position.',
+    targets,
+  };
+}
+
+function reportTargets(guide: Guide) {
   const { capture, requester, actor, requestedActivity } = guide;
   const components = actor === 'director' ? Object.keys(capture.components) : [requester];
   return components.flatMap((component) => {
@@ -54,16 +69,10 @@ function availableReports(guide: Guide, tool: string) {
           activity: id,
           purpose: activity.purpose ?? 'Gather external evidence for a pending decision.',
           ...(research && { archive: researchDirectory(capture, component) }),
-          tool,
           arguments: {
             ...(component !== requester && { component }),
             ...(!research && { activity: id }),
-            question: 'Focused question the report should answer',
-            decision: 'Pending decision and what would change it',
           },
-          instructions:
-            (research ? 'Consult relevant retained reports first. ' : '') +
-            'End this activation after requesting the report. The inbox returns complete findings, sources, evidence and uncertainty to this position.',
         },
       ];
     });
