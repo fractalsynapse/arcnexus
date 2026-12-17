@@ -32,7 +32,7 @@ activities:
         - execution_history
         - execution_evidence
     verification: []
-    standards: []
+    standards: [investigation]
   research:
     role: researcher
     profile: gpt-astra
@@ -48,7 +48,7 @@ activities:
       resources:
         - execution_evidence
     verification: []
-    standards: [agent-operating-protocol]
+    standards: [investigation, agent-operating-protocol]
   documentation:
     role: technical-writer
     profile: gpt-sol
@@ -63,7 +63,7 @@ activities:
       resources:
         - execution_evidence
     verification: []
-    standards: [agent-operating-protocol]
+    standards: [investigation, agent-operating-protocol]
   testing:
     role: designer
     profile: gpt-sol
@@ -89,6 +89,7 @@ activities:
       - npm run check
       - npm run build
     standards:
+      - investigation
       - readable-typescript
       - agent-operating-protocol
   implementation:
@@ -116,6 +117,7 @@ activities:
       - npm run build
       - npm test -- {owner}
     standards:
+      - investigation
       - readable-typescript
       - agent-operating-protocol
   review:
@@ -134,5 +136,6 @@ activities:
         - execution_evidence
     verification: []
     standards:
+      - investigation
       - readable-typescript
       - agent-operating-protocol

@@ -28,7 +28,7 @@ activities:
         - execution_history
         - execution_evidence
     verification: []
-    standards: []
+    standards: [investigation]
   research:
     role: researcher
     profile: gpt-astra
@@ -42,7 +42,7 @@ activities:
       resources:
         - execution_evidence
     verification: []
-    standards: [agent-operating-protocol]
+    standards: [investigation, agent-operating-protocol]
   documentation:
     role: technical-writer
     instructions: Explain discovery, native semantics and refusal evidence.
@@ -55,7 +55,7 @@ activities:
       resources:
         - execution_evidence
     verification: []
-    standards: [agent-operating-protocol]
+    standards: [investigation, agent-operating-protocol]
   testing:
     role: designer
     instructions: Compare confined results with native Bash and exercise refused effects.
@@ -76,7 +76,7 @@ activities:
       - command: npm run lint -- {owner}
         git: inventory
       - npm run build
-    standards: [readable-typescript, agent-operating-protocol]
+    standards: [investigation, readable-typescript, agent-operating-protocol]
   implementation:
     role: systems-engineer
     instructions: Keep runtime enforcement with Execution and validate every command in a composition.
@@ -95,7 +95,7 @@ activities:
         git: inventory
       - npm run build
       - npm test -- {owner}
-    standards: [readable-typescript, agent-operating-protocol]
+    standards: [investigation, readable-typescript, agent-operating-protocol]
   review:
     role: self-reviewer
     instructions: Trace grants through nested commands and check retained refusals.
@@ -108,4 +108,4 @@ activities:
       resources:
         - execution_evidence
     verification: []
-    standards: [readable-typescript, agent-operating-protocol]
+    standards: [investigation, readable-typescript, agent-operating-protocol]
