@@ -68,7 +68,7 @@ function instructions(
     guidance: {
       ...context.guidance,
       discovery:
-        'Use shell and data with action index. Use a listed parser action with exec for authorized commands or queries. Use --help for command details.',
+        'Consult action index on the relevant tool when needed. Use a listed parser action with exec and --help for command details.',
     },
   };
 }

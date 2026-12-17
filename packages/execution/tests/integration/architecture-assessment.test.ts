@@ -497,3 +497,28 @@ test('ARC-20 directs feedback to its bound activity and preserves general mode o
   await fixture.architecture.propose(fixture.agent, task, 'review correction', signal);
   assert.deepEqual(selected, ['focused', 'updating']);
 });
+
+test('ARC-20 selects only approved Architect entries and keeps the original through repair', async (t) => {
+  const fixture = new AssessmentFixture(t);
+  const task = fixture.parent;
+  Object.assign(task.capture.project.architect!, {
+    feedbackActivity: 'focused',
+    selections: { survey: 'updating', revise: 'focused' },
+  });
+  for (const key of ['toString', '__proto__', 'implementation'])
+    assert.throws(() => architectInvocation(task, undefined, key), /Unknown Architect/);
+  assert.equal(architectInvocation(task, undefined, 'revise').mode, 'focused');
+  const selected = architectInvocation(task, 'compare', 'survey');
+  assert.deepEqual(selected, {
+    selection: 'survey',
+    mode: 'general',
+    architect: { component: 'architecture', activity: 'updating' },
+  });
+  task.note({ architectureExecution: { revision: task.capture.source.revision, ...selected } });
+  t.mock.method(task, 'activate', async (...[, actor]: Parameters<HostTask['activate']>) => {
+    assert.equal(actor.activity, 'updating');
+    return fixture.noChange();
+  });
+  assert.deepEqual(architectInvocation(task, 'correction'), selected);
+  await fixture.architecture.propose(fixture.agent, task, 'correction', signal);
+});

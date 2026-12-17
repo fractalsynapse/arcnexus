@@ -26,6 +26,7 @@ export class ArchitectRun {
     feedback?: string,
     draft?: ArchitectureDraft,
     continuation?: TaskInput['continuation'],
+    activity?: string,
   ): Promise<TaskOutcome> {
     const task = hostTask(this.session);
     const pending = pendingDelivery(task);
@@ -39,14 +40,18 @@ export class ArchitectRun {
         evidence: [],
       };
     const revision = task.capture.source.revision;
-    task.note({ architectureExecution: { revision, ...architectInvocation(task, feedback) } });
+    const invocation = architectInvocation(task, feedback, activity);
+    task.note({ architectureExecution: { revision, ...invocation } });
     if (pending) return this.deliver(pending);
     if (!this.services.architecture) throw new Error('Architecture assessment is unavailable');
     this.observer.progress({
       phase: 'planning',
       message: draft
         ? 'Preparing the architecture draft for review'
-        : 'Architect is assessing accepted direction and prior findings',
+        : 'Architect is assessing accepted direction and prior findings' +
+          (invocation.selection
+            ? ' (' + invocation.selection + ' → ' + invocation.architect?.activity + ')'
+            : ''),
     });
     return this.assess(feedback, draft);
   }

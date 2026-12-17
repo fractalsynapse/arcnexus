@@ -78,6 +78,15 @@ for (const scenario of ['uncovered', 'collisions', 'mixed'] as const) {
   );
 }
 
+test('ARC-20 rejects unavailable explicit Architect mappings', (t) => {
+  const { capture } = new OwnershipProject(t, 'unique');
+  const architect = { ...capture.project.director, selections: { survey: 'absent' } };
+  assert.throws(
+    () => validateCapture({ ...capture, project: { ...capture.project, architect } }),
+    /zeta\/absent/,
+  );
+});
+
 test('ARC-20 rejects a missing feedback activity before admission', (t) => {
   const { capture } = new OwnershipProject(t, 'unique');
   const architect = { ...capture.project.director, feedbackActivity: 'absent' };

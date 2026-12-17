@@ -169,9 +169,18 @@ async function runCommand(
   json: boolean,
 ) {
   if (command === 'architecture') {
-    if (component !== 'update' || extra.length || (activity !== undefined && !activity.trim()))
-      throw new Error('Usage: arcnexus architecture update ["<feedback>"]');
-    return runForeground({ command: 'architecture_update', feedback: activity }, json);
+    const named = activity === '--activity';
+    const [selection, feedback, ...rest] = named ? extra : [undefined, activity, ...extra];
+    if (
+      component !== 'update' ||
+      rest.length ||
+      (named && !selection?.trim()) ||
+      (feedback !== undefined && !feedback.trim())
+    )
+      throw new Error(
+        'Usage: arcnexus architecture update [--activity <selection>] ["<feedback>"]',
+      );
+    return runForeground({ command: 'architecture_update', activity: selection, feedback }, json);
   }
   if (command === 'task') {
     const request = taskRequest(component, activity, extra);

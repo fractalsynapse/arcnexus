@@ -29,7 +29,7 @@ export interface Project {
   };
   director: Binding;
   verifier: Binding;
-  architect?: Binding & { feedbackActivity?: string };
+  architect?: Binding & { feedbackActivity?: string; selections?: Record<string, string> };
   planner?: Binding;
 }
 

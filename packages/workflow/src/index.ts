@@ -76,6 +76,7 @@ export class Workflow {
     parent?: TaskSession,
     scope = 'architecture:update',
     continuation?: TaskInput['continuation'],
+    activity?: string,
   ) {
     const reporting = (await import('./observer.js')).RunObserver.for(observer);
     const draft = typeof change === 'object' ? change : undefined;
@@ -85,7 +86,11 @@ export class Workflow {
       goal: architectureGoal(draft, feedback),
       architecture: true,
       continuation,
-      scope: draft ? scope + ':' + textDigest(JSON.stringify(draft)) : scope,
+      scope: draft
+        ? scope + ':' + textDigest(JSON.stringify(draft))
+        : activity
+          ? scope + ':activity:' + activity
+          : scope,
     };
     return this.invoke(
       input,
@@ -94,7 +99,7 @@ export class Workflow {
       (session, writer) =>
         new ArchitectRun(this.services!, session, reporting, writer, (child) =>
           this.run(child, reporting, writer, session),
-        ).execute(feedback, draft, continuation),
+        ).execute(feedback, draft, continuation, activity),
       parent,
     );
   }

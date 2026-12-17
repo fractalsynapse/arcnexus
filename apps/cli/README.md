@@ -192,6 +192,13 @@ feedback argument to focus that assessment. The command uses the captured
 `project.architect` activity and the same optional research and human-question
 path as other agents. `--json` retains the normal structured output convention.
 
+Select a catalog entry with `arcnexus architecture update --activity optimize`
+or `arcnexus architecture update --activity refine "Review supplier handoffs"`.
+The optional `activity` field on `architecture_update` names a key in
+`architect.selections`. It overrides automatic selection. Exact file drafts
+remain separate. The journal retains the selection and resolved activity across
+corrections. Unknown names are refused before inference.
+
 A justified no-change result records its source citations. A proposed batch
 shows its purpose, consequences, prerequisite outcomes, exact baseline and full
 diff, including derived registry changes. Enter `approve` or `skip` at the durable

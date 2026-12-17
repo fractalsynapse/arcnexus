@@ -88,6 +88,20 @@ export function actorBindings(capture: Actors) {
   const bound = new Set([validateBinding(capture, director), validateBinding(capture, verifier)]);
   if (architect) {
     bound.add(validateBinding(capture, architect));
+    if (architect.selections !== undefined) {
+      const selections = architect.selections;
+      assert(
+        selections && typeof selections === 'object' && !Array.isArray(selections),
+        'Invalid Architect selections',
+      );
+      for (const [name, activity] of Object.entries(selections)) {
+        assert(
+          /^[a-z][a-z0-9-]*$/.test(name) && typeof activity === 'string',
+          'Invalid Architect selection: ' + name,
+        );
+        bound.add(validateBinding(capture, { component: architect.component, activity }));
+      }
+    }
     if (architect.feedbackActivity !== undefined) {
       assert.equal(
         typeof architect.feedbackActivity,
