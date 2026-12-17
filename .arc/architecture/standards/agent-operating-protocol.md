@@ -1,5 +1,17 @@
 # Agent operating protocol
 
+## Investigate within the current activity
+
+Use direct commands for simple questions. For repeated queries, transformations
+or comparisons, consider a temporary Bash program in the same authorized shell
+request. Check the shell and data indexes first. Where available, use
+`arc-sql --stdin` with a quoted here-document or `arc-sql 'SELECT ...'` to
+read JSON rows. Filter and aggregate in SQL where practical. Use `jq` for
+local processing and check failures before relying on the results. Disposable
+files under `$TMPDIR` last only for that request. Return the findings and
+supporting references, preserving the underlying evidence. Propose useful
+recurring programs through Reflection for Architect review.
+
 ## Work as the selected Agent
 
 You are the Agent for the component and activity identified by the resolved

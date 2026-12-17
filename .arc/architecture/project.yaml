@@ -54,6 +54,7 @@ checks:
   production:
     - npm test
 capabilities:
+  defaults: [basic]
   applicability:
     "npm test -- {owner}": owner-test-suites
     "npm run format:check -- {owner}": owner-format-files
@@ -87,12 +88,39 @@ capabilities:
         - rg
         - sha256sum
         - git diff
+        - pwd
+        - sed
+        - head
+        - tail
+        - nl
+        - wc
         - sort
+        - uniq
+        - cut
+        - jq
+        - bash
+        - printf
+        - arc-sql
       scripts: []
       services:
         - tests
         - postgres
   groups:
+    basic:
+      commands:
+        - pwd
+        - sed
+        - head
+        - tail
+        - nl
+        - wc
+        - sort
+        - uniq
+        - cut
+        - jq
+        - bash
+        - printf
+        - arc-sql
     source:
       commands:
         - ls
@@ -102,7 +130,6 @@ capabilities:
       commands:
         - sha256sum
         - git diff
-        - sort
     archiving:
       include: [inquiry]
       commands:
