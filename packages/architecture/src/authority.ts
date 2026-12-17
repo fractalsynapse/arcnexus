@@ -211,6 +211,9 @@ function selection(
   const readOnly = flow.requested.includes(name) || flow.reflection === name;
   try {
     const result = resolve(authority, owner, entry, readOnly);
+    const shared = flow.reflection === name && authority.roles[entry.role]?.instructions;
+    if (!entry.instructions.trim() && !(shared && shared.some((line) => line.trim())))
+      throw new Error('Missing activity instructions');
     const actor = activityActor(authority.project, { component: owner, activity: name });
     if (actor !== 'steward') validateAssessment(result.grants);
     return freeze({
@@ -228,6 +231,7 @@ function activities(authority: Authority, scripts: Scripts) {
   const unused = new Set(Object.keys(authority.project.capabilities.applicability ?? {}));
   const index = new Map<string, ReturnType<typeof selection>>();
   for (const { id, activities, activityFlow, purpose } of Object.values(authority.components)) {
+    if (!Object.keys(activities).length) throw new Error('Missing activities: ' + id);
     if (!purpose.trim()) throw new Error('Missing purpose: ' + id);
     validateMembership(id, activityFlow, activities, bound);
     for (const [name, entry] of Object.entries(activities)) {

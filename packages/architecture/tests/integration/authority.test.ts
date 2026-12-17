@@ -281,3 +281,53 @@ test('ARC-13 agent inspection and activation share captured grants without inher
     /read.only/i,
   );
 });
+
+test('ARC-25 offline validation resolves tracked working bytes without granting authority', (t) => {
+  const project = new OwnershipProject(t);
+  const revision = prepare(project);
+  const { project: base } = architecture.captureAuthority(project.root, revision);
+  assert.equal(architecture.validateSpecification(project.root), undefined);
+  const checks = { ...base.checks, guide: ['npm testing'] };
+  project.yaml(root + 'project.yaml', { ...base, checks });
+  assert.throws(() => architecture.validateSpecification(project.root), /checks.guide/);
+  assert.deepEqual(architecture.captureAuthority(project.root, revision).project, base);
+});
+
+test('ARC-13 a steward needs instructions before inspection or activation', (t) => {
+  const project = new OwnershipProject(t);
+  const { components } = architecture.captureAuthority(project.root, prepare(project));
+  const beta = components.beta!;
+  const maintenance = { ...beta.activities.maintenance!, instructions: '' };
+  project.yaml(root + 'components/beta.yaml', { ...beta, activities: { maintenance } });
+  assert.throws(
+    () => architecture.validateSpecification(project.root),
+    /beta\/maintenance: .*instructions/,
+  );
+  const revision = commit(project);
+  assert.throws(
+    () => architecture.captureAuthority(project.root, revision),
+    /beta\/maintenance: .*instructions/,
+  );
+});
+
+test('ARC-13 shared role instructions apply only to Reflection', (t) => {
+  const project = new OwnershipProject(t);
+  const revision = prepare(project, { commands: ['cat'] });
+  const beta = architecture.captureAuthority(project.root, revision).components.beta!;
+  const maintenance = { ...beta.activities.maintenance!, instructions: '' };
+  project.yaml(root + 'roles/steward.yaml', {
+    id: 'steward',
+    instructions: ['Reflect on the change.'],
+  });
+  project.yaml(root + 'components/beta.yaml', { ...beta, activities: { maintenance } });
+  assert.throws(() => architecture.validateSpecification(project.root), /instructions/);
+  const activityFlow = { sequence: [], requested: [], reflection: 'maintenance' };
+  project.yaml(root + 'components/beta.yaml', {
+    ...beta,
+    activityFlow,
+    activities: { maintenance },
+  });
+  architecture.validateSpecification(project.root);
+  const capture = architecture.captureAuthority(project.root, commit(project));
+  assert.equal(capture.inspect('beta', 'maintenance').entry.role, 'steward');
+});

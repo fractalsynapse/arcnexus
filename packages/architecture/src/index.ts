@@ -2,7 +2,7 @@ export { historySelections, historyTypes } from './history-selection.js';
 export { queryRepository } from './repository-query.js';
 export { improvementProposal, findingReference } from './improvement.js';
 import type { Context } from 'cordis';
-import { checkOwnership, type OwnershipAudit } from './working-tree.js';
+import { checkOwnership, validateSpecification, type OwnershipAudit } from './working-tree.js';
 import { openProject, type ProjectSource } from './source.js';
 import { previewAuthority } from './activity-preview.js';
 import { activityRequest } from './activity-request.js';
@@ -60,6 +60,7 @@ declare module 'cordis' {
 export class Architecture {
   readonly activityRequest = activityRequest;
   readonly previewAuthority = previewAuthority;
+  readonly validateSpecification = validateSpecification;
 
   /** Inspect candidate ownership without changing committed capture or active authority. */
   checkOwnership(directory: string): OwnershipAudit {
