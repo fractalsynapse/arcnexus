@@ -3,6 +3,7 @@ import type { Client } from 'pg';
 import { discoverRelations, readAnalytics } from './postgres.js';
 import { analyticsEndpoint, type Relation } from './analytics.js';
 import { parserEndpoint, type ParserAdapter } from '../../foundation/src/index.js';
+export { QueryFailure } from './postgres.js';
 export type { Relation } from './analytics.js';
 import type { Context } from 'cordis';
 import { z } from 'zod';

@@ -79,6 +79,7 @@ export async function confinedBash(runtime: BashRuntime) {
       [...args, ...workspaceArguments(workspace), '/usr/bin/bash', '--noprofile', '--norc', '-s'],
       {
         channel: commandChannel(bound.routes, signal),
+        retainInterruption: true,
         cwd: workspace,
         signal,
         input,

@@ -41,6 +41,19 @@ export async function discoverRelations(client: Client, scope: DataScope) {
   }));
 }
 
+/** A statement reached PostgreSQL after both parser and identity checks. */
+export class QueryFailure extends Error {
+  readonly outcome: 'refused' | 'interrupted' | 'failed';
+
+  /** Separate PostgreSQL cancellation and privilege enforcement from SQL evaluation errors. */
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+
+    const code = cause instanceof Error && 'code' in cause ? cause.code : undefined;
+    this.outcome = code === '42501' ? 'refused' : code === '57014' ? 'interrupted' : 'failed';
+  }
+}
+
 /** Execute an admitted statement on a dedicated restricted connection and discard session changes. */
 export async function readAnalytics(client: Client, scope: DataScope, text: string) {
   await client.query('BEGIN READ ONLY');
@@ -48,7 +61,11 @@ export async function readAnalytics(client: Client, scope: DataScope, text: stri
     await client.query('SET LOCAL search_path = pg_catalog, arcnexus_analytics');
     await verifyScope(client, scope);
     const statement = { text, queryMode: 'extended' };
-    return (await client.query(statement)).rows;
+    try {
+      return (await client.query(statement)).rows;
+    } catch (cause) {
+      throw new QueryFailure(cause);
+    }
   } finally {
     await client.query('ROLLBACK');
   }

@@ -17,12 +17,27 @@ interface ProcessOptions {
   env?: NodeJS.ProcessEnv;
   output?(event: ProcessObservation): void;
   captureOutput?: boolean;
+  retainInterruption?: boolean;
   captureStatusPipe?: boolean;
   descriptorInputs?: readonly string[];
   channel?: (wire: Duplex, turn: Duplex) => Promise<void>;
 }
 
 type ProcessResult = { status: number | null; stdout: string; stderr: string; statusPipe?: string };
+
+/** Preserve both drained output streams when a shell activation is cancelled. */
+export class InterruptedProcess extends Error {
+  readonly outcome = 'interrupted';
+
+  /** Preserve the controller reason without assigning a synthetic process exit. */
+  constructor(
+    reason: unknown,
+    readonly output: Pick<ProcessResult, 'stdout' | 'stderr'>,
+  ) {
+    super(reason instanceof Error ? reason.message : String(reason), { cause: reason });
+    this.name = 'AbortError';
+  }
+}
 
 export function nextDescriptor(inputs: readonly string[] = []) {
   return 3 + inputs.length;
@@ -143,8 +158,10 @@ function observe(child: ChildProcessWithoutNullStreams, options: ProcessOptions)
     child.once('error', reject);
     child.once('close', (status) => {
       signal.removeEventListener('abort', stop);
-      if (signal.aborted) reject(signal.reason);
-      else if (output.failure !== undefined) reject(output.failure);
+      if (signal.aborted) {
+        const reason = signal.reason;
+        reject(options.retainInterruption ? new InterruptedProcess(reason, output.text) : reason);
+      } else if (output.failure !== undefined) reject(output.failure);
       else
         resolve({
           status,

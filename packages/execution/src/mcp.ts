@@ -1,3 +1,5 @@
+import { QueryFailure } from '../../data/src/index.js';
+import { InterruptedProcess } from './process.js';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -31,7 +33,7 @@ const relayTools = [
 
 export interface McpObservation {
   call: string;
-  phase: 'started' | 'completed' | 'refused';
+  phase: 'started' | 'completed' | 'refused' | 'failed' | 'interrupted';
   args?: Arguments;
   result?: unknown;
   durationMs?: number;
@@ -169,27 +171,37 @@ export class LocalMcp<T extends { name: string; handler: string; inputSchema: ob
       if (!binding) throw new Error(refusal ?? `Operation ${name} is not mapped to this activity`);
       const validation = binding.validate(args);
       if (!validation.valid) throw new Error(validation.errorMessage);
-      const response = toolResponse(binding.tool, await this.invoke(binding.tool, validation.data));
+      const output = await this.invoke(binding.tool, validation.data);
+      const response = toolResponse(binding.tool, output);
+      const failed = binding.tool.handler === 'shell' && hasFailedExit(output);
+      const result = failed ? { ...response, isError: true } : response;
       this.observe(name, undefined, {
         call,
-        phase: 'completed',
-        result: response,
+        phase: failed ? 'failed' : 'completed',
+        result,
         readPath: response.structuredContent?.path,
         durationMs: performance.now() - start,
       });
-      return response;
+      return result;
     } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      const result = { isError: true, content: [{ type: 'text' as const, text: reason }] };
-      this.observe(name, reason, {
-        call,
-        phase: 'refused',
-        result,
-        durationMs: performance.now() - start,
-      });
+      const { reason, phase, result } = errorResponse(error);
+      this.observe(name, reason, { call, phase, result, durationMs: performance.now() - start });
       return result;
     }
   }
+}
+
+function hasFailedExit(value: unknown) {
+  return value !== null && typeof value === 'object' && 'status' in value && value.status !== 0;
+}
+
+function errorResponse(error: unknown) {
+  const reason = error instanceof Error ? error.message : String(error);
+  const classified = error instanceof InterruptedProcess || error instanceof QueryFailure;
+  const phase = classified ? error.outcome : ('refused' as const);
+  const partial = error instanceof InterruptedProcess ? { status: null, ...error.output } : {};
+  const text = classified ? JSON.stringify({ outcome: phase, ...partial, reason }) : reason;
+  return { reason, phase, result: { isError: true, content: [{ type: 'text' as const, text }] } };
 }
 
 /** Present read bytes literally while retaining their exact machine-readable fields. */

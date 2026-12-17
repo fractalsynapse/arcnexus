@@ -29,11 +29,12 @@ test(
     const f = await setup(t, activity);
     try {
       const { requests, owner } = f;
-      const { endpoint, directory, events, bind, drift } = await activate(f, t.signal);
+      const { endpoint, directory, events, bind, drift, phases } = await activate(f, t.signal);
       const model = new Client({ name: 'host', version: '1' });
       try {
         await model.connect(new StreamableHTTPClientTransport(new URL(await endpoint.start())));
         await inspect(model, f);
+        await analyticalOutcomes(model, phases);
         await verify(model, directory, events);
         await verifyInventory(model, f, events);
         drift();
@@ -61,13 +62,16 @@ async function activate({ owner, requests, host, selection }: Fixture, signal: A
   const { events, checks, drift } = observations(directory);
   const storage = join(directory, '.git');
   const config = { storage, testStackSocket: join(storage, 'absent.sock') };
+  const phases: string[] = [];
   const bind = (worktree: string) => {
     const stack = { worktree, config, note: () => assert.fail(), artifact: () => assert.fail() };
     const runtime = { signal, worktree: directory, checks, stack };
-    return context.hostedTools.activate(selection, runtime, () => {});
+    return context.hostedTools.activate(selection, runtime, (name, _error, event) => {
+      if (name === 'data' && event) phases.push(event.phase);
+    });
   };
   const endpoint = await bind(directory);
-  return { endpoint, directory, events, bind, drift };
+  return { endpoint, directory, events, bind, drift, phases };
 }
 
 async function verifyRevocation(model: Client) {
@@ -370,4 +374,18 @@ async function qualityChecks(model: Client, directory: string, events: CommandOb
     assert.equal(applicableCommand(selected, [{ ...selected, selection }]), undefined);
   }
   assert.equal(applicableCommand(empty, [{ ...empty, notApplicable: undefined }]), undefined);
+}
+
+async function analyticalOutcomes(client: Client, phases: string[]) {
+  const query = (exec: string) =>
+    client.callTool({ name: 'data', arguments: { action: 'sql', exec } });
+  assert.equal((await query('SELECT * FROM activities')).isError, true);
+  assert.equal(phases.at(-1), 'refused');
+  const failed = await query('SELECT missing_field FROM execution_history');
+  assert.equal(failed.isError, true);
+  assert.match(JSON.stringify(failed.content), /missing_field/);
+  assert.equal(phases.at(-1), 'failed');
+  const recovered = await query('SELECT 1 AS status');
+  assert.ok(!recovered.isError);
+  assert.equal(phases.at(-1), 'completed');
 }
