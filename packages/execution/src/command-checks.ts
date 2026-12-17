@@ -1,4 +1,9 @@
-import { withInventory, type RepositoryInventory, type CheckInventory } from './check-inventory.js';
+import {
+  inventoryInputs,
+  withInventory,
+  type RepositoryInventory,
+  type CheckInventory,
+} from './check-inventory.js';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -175,15 +180,33 @@ function inventoryCheck(runtime: CheckRuntime, command: string) {
   );
 }
 
+/** Derive required inputs separately from the observation retained by the process runner. */
+export function stageInputs(grants: Grants, runtime: CheckRuntime, command: string) {
+  const script = approvedScript(grants, command.split(' ')[0]!);
+  const inventory = grants.shell.inventoryChecks?.includes(command)
+    ? inventoryInputs(runtime.repository!).digest
+    : undefined;
+  return resolvedInputs({ ...runtime, script }, command, inventory);
+}
+
 function capturePolicy(runtime: ObservationRuntime, command: string, current = false) {
+  const { inventory } = runtime;
+  const digest = current ? inventory?.current() : inventory?.digest;
+  return {
+    inputs: resolvedInputs(runtime, command, digest),
+    expected: runtime.expected?.(command),
+  };
+}
+
+function resolvedInputs(runtime: ObservationRuntime, command: string, inventory?: string) {
   const inputs = { ...runtime.inputs(command) };
   if (runtime.scope) inputs.scope = runtime.scope;
   else delete inputs.scope;
-  const { inventory } = runtime;
   if (runtime.script)
     inputs.scripts = contentDigest(JSON.stringify([inputs.scripts, runtime.script]));
-  if (inventory) inputs.inventory = current ? inventory.current() : inventory.digest;
-  return { inputs, expected: runtime.expected?.(command) };
+  if (inventory) inputs.inventory = inventory;
+  else delete inputs.inventory;
+  return inputs;
 }
 
 function requestFor(runtime: ObservationRuntime, command: string, cwd: string) {

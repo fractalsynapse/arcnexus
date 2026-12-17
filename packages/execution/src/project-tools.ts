@@ -2,8 +2,16 @@ import { mkdtempSync, rmSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { git } from './git.js';
-import { writeSnapshot, stackCommands } from './test-stack.js';
-import { commandChecks, admitChecks } from './command-checks.js';
+import { writeSnapshot, stackCommands, snapshotDigest } from './test-stack.js';
+import { isDeepStrictEqual } from 'node:util';
+import { orderedStageChecks } from './check-order.js';
+import {
+  commandChecks,
+  admitChecks,
+  completeInputs,
+  stageInputs,
+  type CommandObservation,
+} from './command-checks.js';
 import type { CommandService } from './command-channel.js';
 import type { Client } from 'pg';
 import type { ProjectScript } from './project-scripts.js';
@@ -146,27 +154,107 @@ export async function claimedProjectTools(
   runtime: ClaimedRuntime,
   observe: Observe,
 ) {
-  const { worktree } = runtime;
-  assertRepository(worktree, selection.authority.source.root);
-  const run = async (input?: string) => {
-    runtime.signal.throwIfAborted();
-    const workspace = mkdtempSync(join(tmpdir(), 'arc-shell-'));
-    try {
-      const { digest } = writeSnapshot(worktree, workspace);
-      const checks = snapshotChecks(runtime, digest, selection.authority);
-      const stack = snapshotStack(runtime, digest);
-      const bash = await prepareBash(selection, { ...runtime, workspace, checks, stack });
+  const run = (input?: string) =>
+    withSnapshot(selection.authority, runtime, async (snapshot) => {
+      const bash = await prepareBash(selection, { ...runtime, ...snapshot });
       await runtime.validate();
-      if (input !== undefined) return await bash(input);
-    } finally {
-      rmSync(workspace, { recursive: true, force: true });
-    }
-  };
+      if (input !== undefined) return bash(input);
+    });
   await run();
   return endpoint(context, selection, runtime, run, observe);
 }
 
-function snapshotStack({ stack, worktree }: ClaimedRuntime, expectedSource: string) {
+type ExportRuntime = Pick<ClaimedRuntime, 'worktree' | 'checks' | 'stack' | 'signal'>;
+type Snapshot = Pick<NativeRuntime, 'workspace' | 'signal' | 'checks' | 'stack'>;
+
+/** Use the same assigned export and managed provider binding for Host and model commands. */
+async function withSnapshot<T>(
+  authority: ActivityAuthority,
+  runtime: ExportRuntime,
+  run: (snapshot: Snapshot, source: string) => Promise<T>,
+) {
+  const { worktree, signal } = runtime;
+  signal.throwIfAborted();
+  assertRepository(worktree, authority.source.root);
+  const workspace = mkdtempSync(join(tmpdir(), 'arc-shell-'));
+  try {
+    const { digest } = writeSnapshot(worktree, workspace);
+    const checks = snapshotChecks(runtime, digest, authority);
+    const stack = snapshotStack(runtime, digest);
+    return await run({ workspace, signal, checks, stack }, digest);
+  } finally {
+    rmSync(workspace, { recursive: true, force: true });
+  }
+}
+
+type Stage = Parameters<ActivityAuthority['inspectChecks']>[0];
+
+/** Run a stage without model services or a steward's expected-failure policy. */
+export function runStage(authority: ActivityAuthority, stage: Stage, runtime: ExportRuntime) {
+  return withSnapshot(authority, runtime, async (snapshot, source) => {
+    const grants = authority.inspectChecks(stage);
+    const { checks, signal } = snapshot;
+    if (!checks) throw new Error('Missing Host verification context');
+    const events = new Map<string, CommandObservation>();
+    const retain = (event: CommandObservation) => {
+      events.set(event.command, structuredClone(event));
+      checks.retain(event);
+    };
+    const context = { ...checks, ...snapshot, expected: undefined, retain };
+    const validate = stageValidator(grants, context);
+    const clients = commandChecks(grants, context);
+    await admitChecks(grants, context);
+    const execute = stageExecutor(clients, events, signal);
+    const results = await orderedStageChecks(
+      authority,
+      stage,
+      execute,
+      (event) => event.status !== 0,
+    );
+    signal.throwIfAborted();
+    if (snapshotDigest(runtime.worktree) !== source) throw new Error('Stage source changed');
+    for (const event of results) validate(event);
+    return results;
+  });
+}
+
+function stageValidator(
+  grants: Parameters<typeof stageInputs>[0],
+  context: Parameters<typeof stageInputs>[1],
+) {
+  const initial = new Map<string, CommandObservation['inputs']>();
+  for (const command of grants.shell.verification) {
+    const inputs = stageInputs(grants, context, command);
+    if (!completeInputs(inputs)) throw new Error('Incomplete stage inputs: ' + command);
+    initial.set(command, inputs);
+  }
+  return ({ command, inputs }: CommandObservation) => {
+    if (
+      !isDeepStrictEqual(inputs, initial.get(command)) ||
+      !isDeepStrictEqual(inputs, stageInputs(grants, context, command))
+    )
+      throw new Error('Stage inputs changed: ' + command);
+  };
+}
+
+function stageExecutor(
+  clients: Map<string, CommandService>,
+  events: Map<string, CommandObservation>,
+  signal: AbortSignal,
+) {
+  return async (command: string) => {
+    signal.throwIfAborted();
+    for (const [prefix, execute] of clients) {
+      if (command !== prefix && !command.startsWith(prefix + ' ')) continue;
+      await execute(command.split(' ').slice(prefix.split(' ').length));
+      const event = events.get(command);
+      if (event) return event;
+    }
+    throw new Error('Missing stage observation: ' + command);
+  };
+}
+
+function snapshotStack({ stack, worktree }: ExportRuntime, expectedSource: string) {
   if (!stack) return;
   if (stack.worktree !== worktree) throw new Error('Compose worktree differs from Shell workspace');
   return {
@@ -178,7 +266,7 @@ function snapshotStack({ stack, worktree }: ClaimedRuntime, expectedSource: stri
   };
 }
 
-function snapshotChecks(runtime: ClaimedRuntime, source: string, authority: ActivityAuthority) {
+function snapshotChecks(runtime: ExportRuntime, source: string, authority: ActivityAuthority) {
   const checks = runtime.checks;
   if (!checks) return;
   return {

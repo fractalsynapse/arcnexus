@@ -108,6 +108,12 @@ function sourcedOperation(
 
 /** Export only Git-visible candidate bytes. The provider receives no .git or ignored environment. */
 export function writeSnapshot(worktree: string, directory: string, shared = false) {
+  const digest = snapshotDigest(worktree, directory);
+  if (shared) chmodSync(directory, 0o755);
+  return { directory: basename(directory), digest };
+}
+
+export function snapshotDigest(worktree: string, directory?: string) {
   const digest = createHash('sha256');
   const selected = git(worktree, 'ls-files', '-z', '--cached', '--others', '--exclude-standard');
   for (const path of [...new Set(selected.split('\0').filter(Boolean))].sort()) {
@@ -119,12 +125,12 @@ export function writeSnapshot(worktree: string, directory: string, shared = fals
     const bytes = readFileSync(source);
     const mode = stat.mode & 0o111 ? 0o755 : 0o644;
     digest.update(JSON.stringify([path, mode, bytes.length])).update(bytes);
+    if (!directory) continue;
     const destination = join(directory, path);
     mkdirSync(dirname(destination), { recursive: true });
     writeFileSync(destination, bytes, { mode, flag: 'wx' });
   }
-  if (shared) chmodSync(directory, 0o755);
-  return { directory: basename(directory), digest: digest.digest('hex') };
+  return digest.digest('hex');
 }
 
 /** Disallow a dangling alias while allowing tracked paths removed by a checked edit. */

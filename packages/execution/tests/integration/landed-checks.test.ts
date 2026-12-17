@@ -1,3 +1,7 @@
+import { verifyStage } from '../../../verification/src/index.js';
+import { join } from 'node:path';
+import type { TestContext } from 'node:test';
+import type { CommandObservation } from '../../src/index.js';
 import { Architecture } from '../../../architecture/src/index.js';
 import { OwnershipProject } from '../../../architecture/tests/integration/ownership-project.js';
 import { prepare, root, commit } from '../../../architecture/tests/fixtures/activity.js';
@@ -154,3 +158,93 @@ test('ARC-30 stage failure waits for the independent command before teardown', a
   );
   assert.deepEqual(finished, [hosted]);
 });
+
+function stageRuntime(t: TestContext, staging?: unknown[]) {
+  const project = new OwnershipProject(t);
+  const { capture, local } = stageFixture(project);
+  const authority = capture(staging ?? [local, 'npm test -- later']);
+  const worktree = project.root;
+  const events: CommandObservation[] = [];
+  const inputs = {
+    source: 'other',
+    authority: 'other',
+    runtime: 'image',
+    parser: 'bash',
+    scripts: 'none',
+    dependencies: 'none',
+    services: 'none',
+  };
+  const checks = {
+    inputs: () => inputs,
+    retain: (event: CommandObservation) => {
+      events.push(event);
+    },
+    log: () => join(worktree, '.git', 'log-' + events.length),
+  };
+  const run = () => verifyStage(authority, 'staging', { worktree, signal: t.signal, checks });
+  return { project, run, authority, inputs, checks, events };
+}
+
+test(
+  'VI-1 exact stage commands bind the admitted source and halt after a failed command',
+  { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' },
+  async (t) => {
+    const { project, events, authority, run, inputs } = stageRuntime(t);
+    project.write(
+      'package.json',
+      JSON.stringify({ name: 'test', scripts: { test: 'test ! -e .git && echo' } }),
+    );
+    const success = await run();
+    assert.equal(success.accepted, true);
+    assert.deepEqual(success.checks, events);
+    assert.deepEqual(
+      events.map((e) => e.command),
+      ['npm test', 'npm test -- later'],
+    );
+    assert.equal(events[0]!.inputs.authority, authority.source.revision);
+    assert.notEqual(events[0]!.inputs.source, inputs.source);
+    project.write('package.json', JSON.stringify({ name: 'test', scripts: { test: 'exit 1' } }));
+    const failure = await run();
+    assert.equal(failure.accepted, false);
+    assert.equal(failure.checks.length, 1);
+    assert.equal(failure.checks[0]!.status, 1);
+    inputs.runtime = '';
+    await assert.rejects(run(), /incomplete/i);
+  },
+);
+
+test(
+  'VI-1 a changed candidate cannot inherit stage acceptance',
+  { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' },
+  async (t) => {
+    const { project, run, checks } = stageRuntime(t);
+    project.write('package.json', JSON.stringify({ name: 'test', scripts: { test: 'echo' } }));
+    const retain = checks.retain;
+    checks.retain = (event) => {
+      retain(event);
+      project.write('plan.md', 'changed');
+    };
+    await assert.rejects(run(), /source changed/i);
+  },
+);
+
+test(
+  'VI-18 stages reject mixed runtime evidence and changed Git inventory',
+  { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' },
+  async (t) => {
+    for (const drift of ['runtime', 'index']) {
+      const { project, run, checks, inputs } = stageRuntime(t, [
+        { command: 'npm test', git: 'inventory' },
+        'npm test -- later',
+      ]);
+      project.write('package.json', JSON.stringify({ name: 'test', scripts: { test: 'echo' } }));
+      checks.retain = () => {
+        if (drift === 'runtime') inputs.runtime = 'changed';
+        else project.git('add', 'package.json');
+      };
+      await assert.rejects(run(), /stage inputs changed/i);
+    }
+    const { run } = stageRuntime(t, []);
+    assert.equal((await run()).accepted, false);
+  },
+);

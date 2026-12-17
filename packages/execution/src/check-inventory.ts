@@ -11,7 +11,7 @@ export interface RepositoryInventory {
 }
 
 /** Only the current HEAD object and index entries are needed for an inventory audit. */
-function inputs({ worktree, authority }: RepositoryInventory) {
+export function inventoryInputs({ worktree, authority }: RepositoryInventory) {
   const remote = authority.project.remote;
   const revision = readGit(worktree, 'rev-parse', '--verify', 'HEAD^{commit}').trim();
   const entries = readGit(worktree, '-c', 'core.quotePath=true', 'ls-files', '--stage');
@@ -22,7 +22,7 @@ function inputs({ worktree, authority }: RepositoryInventory) {
 
 /** Never copy checkout configuration, refs, hooks, alternate object paths or private bindings. */
 async function prepare(root: string, repository: RepositoryInventory, signal: AbortSignal) {
-  const { remote, revision, entries, digest } = inputs(repository);
+  const { remote, revision, entries, digest } = inventoryInputs(repository);
   const git = async (args: string[], input?: string) => {
     const env = { PATH: '/usr/bin', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
     const result = await execute('/usr/bin/git', args, { cwd: root, signal, env, input });
@@ -55,9 +55,9 @@ export async function withInventory<T>(
   const root = mkdtempSync(join(tmpdir(), 'arc-inventory-'));
   try {
     const { directory, digest } = await prepare(root, repository, signal);
-    if (inputs(repository).digest !== digest)
+    if (inventoryInputs(repository).digest !== digest)
       throw new Error('Git inventory changed during preparation');
-    return await run({ directory, digest, current: () => inputs(repository).digest });
+    return await run({ directory, digest, current: () => inventoryInputs(repository).digest });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

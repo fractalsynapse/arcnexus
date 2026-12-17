@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { textDigest } from '../../foundation/src/index.js';
 import type { Plan } from '../../direction/src/index.js';
 import {
+  runStage,
   hostTask,
   retainedCommand,
   completeInputs,
@@ -76,4 +77,21 @@ function matchesOutcome(event: CommandObservation, verdict?: AssertionReview) {
     verdict.digest === digest &&
     isDeepStrictEqual(verdict.failures, [expected.assertion])
   );
+}
+
+/** A partial stage or a waived check never establishes assembled acceptance. */
+export async function verifyStage(...args: Parameters<typeof runStage>) {
+  const [authority, stage] = args;
+  const required = authority.inspectChecks(stage).shell.verification;
+  const checks = await runStage(...args);
+  const accepted =
+    required.length > 0 &&
+    checks.length === required.length &&
+    checks.every(
+      (event, index) =>
+        event.command === required[index] &&
+        event.expected === undefined &&
+        applicableCommand(event, checks) === event,
+    );
+  return { accepted, checks };
 }
