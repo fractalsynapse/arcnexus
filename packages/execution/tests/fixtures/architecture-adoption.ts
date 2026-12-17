@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import childProcess from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import fs, { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { TestContext } from 'node:test';
@@ -53,16 +53,21 @@ export class AdoptionFixture {
     });
   }
 
-  /** Control only the availability subprocess for deterministic authority and recovery characterization. */
+  /** Control the guest availability probes for deterministic authority and recovery characterization. */
   controlAvailability(context: TestContext) {
     if (process.env.ARCNEXUS_NATIVE_TESTS === '1') return;
     const version = this.task.capture.project.capabilities.environments.host!.bash;
+    const local = <T>(path: T) => (path === '/usr/bin/node' ? process.execPath : path);
+    const { accessSync } = fs;
+    const access = context.mock.method(fs, 'accessSync', (path: fs.PathLike, mode?: number) =>
+      accessSync(local(path), mode),
+    );
     const spawn = childProcess.spawn;
     const mock = context.mock.method(
       childProcess,
       'spawn',
       (...[command, args, options]: Parameters<typeof childProcess.spawn>) => {
-        if (command === '/usr/bin/ldd') return spawn(command, args, options);
+        if (command === '/usr/bin/ldd') return spawn(command, args.map(local), options);
         assert.equal(command, '/usr/bin/bwrap');
         if (args?.at(-1) === '-s') return spawn('/usr/bin/printf', ['%s', version], options);
         assert.equal(args?.at(-2), 'command-availability');
@@ -72,6 +77,7 @@ export class AdoptionFixture {
     syncBuiltinESMExports();
     context.after(() => {
       mock.mock.restore();
+      access.mock.restore();
       syncBuiltinESMExports();
     });
   }
