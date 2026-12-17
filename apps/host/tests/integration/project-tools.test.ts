@@ -1,3 +1,4 @@
+import { qualityScopePrefix } from '../../../../packages/foundation/src/index.js';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { architecturePlugin } from '../../../../packages/architecture/src/index.js';
@@ -306,4 +307,67 @@ async function verifyScript(f: Fixture, command: string, signal: AbortSignal) {
     await model.close();
     await endpoint.close();
   }
+}
+
+test(
+  'EX-23 and EX-27 bind suite absence and quality selections to the claimed owner',
+  { skip },
+  async (t) => {
+    const suites = 'npm test -- {owner}';
+    const lint = 'npm test -- lint {owner}';
+    const f = await setup(t, {
+      commands: ['npm test'],
+      verification: [suites],
+      optionalChecks: [{ command: lint, git: 'inventory' }],
+      applicability: { [suites]: 'owner-test-suites', [lint]: 'owner-lint-files' },
+    });
+    try {
+      const { endpoint, directory, events } = await activate(f, t.signal);
+      const model = new Client({ name: 'host', version: '1' });
+      try {
+        await model.connect(new StreamableHTTPClientTransport(new URL(await endpoint.start())));
+        await bash(model, 'npm test -- beta');
+        const event = events.at(-1)!;
+        assert.match(event.notApplicable ?? '', /No test suites for beta/);
+        assert.equal(event.status, null);
+        assert.equal(applicableCommand(event, events), undefined);
+        await qualityChecks(model, directory, events);
+      } finally {
+        await model.close();
+        await endpoint.close();
+      }
+    } finally {
+      await cleanup(f);
+    }
+  },
+);
+
+async function qualityChecks(model: Client, directory: string, events: CommandObservation[]) {
+  const pkg = { name: 'test', scripts: { test: 'cat report.txt && true' } };
+  writeFileSync(join(directory, 'package.json'), JSON.stringify(pkg));
+  const check = async (owner: string, files: string[]) => {
+    const selection = { owner, files, operation: 'lint' };
+    writeFileSync(
+      join(directory, 'report.txt'),
+      owner ? qualityScopePrefix + JSON.stringify(selection) : '',
+    );
+    await bash(model, 'npm test -- lint beta');
+    const event = events.at(-1)!;
+    assert.equal(event.status, 0, readFileSync(event.log, 'utf8'));
+    return event;
+  };
+  assert.match((await check('', [])).diagnostic ?? '', /Missing/);
+  assert.match((await check('alpha', [])).diagnostic ?? '', /binding mismatch/);
+  assert.match((await check('beta', ['plan.md'])).diagnostic ?? '', /exceeds/);
+  const empty = await check('beta', []);
+  assert.match(empty.notApplicable ?? '', /No applicable lint/);
+  assert.equal(applicableCommand(empty, events), undefined);
+  const files = ['src/beta/unique.ts'];
+  const selected = await check('beta', files);
+  assert.deepEqual(selected.selection, { owner: 'beta', files, operation: 'lint' });
+  assert.equal(applicableCommand(selected, events), selected);
+  for (const selection of [undefined, { ...selected.selection!, files: ['plan.md'] }]) {
+    assert.equal(applicableCommand(selected, [{ ...selected, selection }]), undefined);
+  }
+  assert.equal(applicableCommand(empty, [{ ...empty, notApplicable: undefined }]), undefined);
 }

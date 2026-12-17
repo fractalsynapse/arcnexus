@@ -1,6 +1,5 @@
 import { writeFileSync } from 'node:fs';
 import { isAbsolute, join, resolve, sep } from 'node:path';
-import { team } from '../../team/src/index.js';
 import {
   activityActor,
   assertOperationCategory,
@@ -8,13 +7,14 @@ import {
   operationID,
   resolveOperation,
   type Capture,
+  type ActivityAuthority,
 } from '../../architecture/src/index.js';
 import { hasOwnerTestSuites } from '../../foundation/src/index.js';
 import { execute, nextDescriptor } from './process.js';
 import { scriptInvocation } from './bash.js';
 import type { ProjectScript } from './project-scripts.js';
 import { checkMounts } from './check-sandbox.js';
-import { qualityObservation } from './quality-observation.js';
+import { capturedMembers, qualityObservation } from './quality-observation.js';
 import type { QualityScope } from '../../foundation/src/index.js';
 export { checkEnvironment } from './check-sandbox.js';
 export { checkMatches } from '../../foundation/src/index.js';
@@ -176,7 +176,15 @@ export function ownerTestInapplicability(
     capture.project.checks?.acceptance.includes(id)
   )
     return;
-  if (!hasOwnerTestSuites(worktree, owner, team.list(capture.components)))
+  return missingSuites(capture, worktree, owner);
+}
+
+export function missingSuites(
+  capture: Capture | ActivityAuthority,
+  worktree: string,
+  owner: string,
+) {
+  if (!hasOwnerTestSuites(worktree, owner, capturedMembers(capture)))
     return `No test suites for ${owner} in the current worktree`;
 }
 

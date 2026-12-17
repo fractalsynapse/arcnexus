@@ -1,3 +1,4 @@
+import { operationApplicability } from './catalog-schema.js';
 import { z } from 'zod';
 import { freeze } from './catalog.js';
 import { commandPrefix, validateScriptGrants } from '../../shell/src/index.js';
@@ -23,6 +24,12 @@ export const capabilityCatalog = z.strictObject({
   environments: z.record(z.string(), environment),
   groups: z.record(z.string(), commands),
   resources: names,
+  applicability: z
+    .record(
+      z.string().regex(/(?:^| )\{owner\}(?: |$)/, 'Expected owner argument'),
+      z.enum(operationApplicability),
+    )
+    .optional(),
 });
 export const activityCapabilities = z.strictObject({
   environment: z.string(),
@@ -102,15 +109,26 @@ function restartBinding(grants: string[], services: string[], restartService?: s
 type Runtime = z.output<typeof environment>;
 type Activity = z.infer<typeof activityCapabilities>;
 
+export function checkTemplate(entry: z.infer<typeof checks>[number]) {
+  const command = typeof entry === 'string' ? entry : entry.command;
+  return command.split(/[ \t]+/).join(' ');
+}
+
+type Rules = z.output<typeof capabilityCatalog>['applicability'];
+type Scope = { owner: string; applicability: (typeof operationApplicability)[number] };
+
 /** Require each verification command to match a resolved prefix on whole words. */
-function resolveChecks(activity: Activity, grants: string[], owner: string, runtime: Runtime) {
+function checkResolver(grants: string[], owner: string, runtime: Runtime, rules: Rules) {
+  const scopes = new Map<string, Scope>();
   const prefixes = grants.map(commandPrefix);
   const seen = new Set<string>();
   const targets = new Map<string, string>();
   const inventoryChecks: string[] = [];
   function resolve(entry: z.infer<typeof checks>[number]) {
-    const command = typeof entry === 'string' ? entry : entry.command;
-    const exact = exactCommand(command, owner, prefixes, seen);
+    const template = checkTemplate(entry);
+    const exact = exactCommand(template, owner, prefixes, seen);
+    if (rules && Object.hasOwn(rules, template))
+      scopes.set(exact, { owner, applicability: rules[template]! });
     if (typeof entry === 'string') return exact;
     if (runtime.scripts.includes(exact.split(' ')[0]!))
       throw new Error('Script checks require the local script environment: ' + exact);
@@ -122,12 +140,29 @@ function resolveChecks(activity: Activity, grants: string[], owner: string, runt
     }
     return exact;
   }
+  return { resolve, scopes, targets, inventoryChecks };
+}
+
+function resolveChecks(
+  activity: Activity,
+  grants: string[],
+  owner: string,
+  runtime: Runtime,
+  rules: Rules,
+) {
+  const { resolve, scopes, targets, inventoryChecks } = checkResolver(
+    grants,
+    owner,
+    runtime,
+    rules,
+  );
   const verification = activity.verification.map(resolve);
   const optionalChecks = activity.shell.optionalChecks?.map(resolve);
   return {
     verification,
     ...restartBinding(grants, runtime.services ?? [], activity.shell.restartService),
     ...(optionalChecks && { optionalChecks }),
+    ...(scopes.size ? { checkScopes: Object.fromEntries(scopes) } : {}),
     ...(inventoryChecks.length ? { inventoryChecks } : {}),
     ...(targets.size ? { checkServices: Object.fromEntries(targets) } : {}),
   };
@@ -140,7 +175,7 @@ export function resolveCapabilities(input: unknown, mapping: unknown, owner: str
 }
 
 export function resolveParsed(
-  { environments, groups, resources }: z.output<typeof capabilityCatalog>,
+  { environments, groups, resources, applicability }: z.output<typeof capabilityCatalog>,
   activity: Activity,
   owner: string,
 ) {
@@ -162,7 +197,7 @@ export function resolveParsed(
   validateScriptGrants(scripts, commands);
   const resolved = [...commands, ...scripts];
   if (new Set(resolved).size !== resolved.length) throw new Error('Duplicate resolved command');
-  const checklist = resolveChecks(activity, resolved, owner, runtime);
+  const checklist = resolveChecks(activity, resolved, owner, runtime, applicability);
   return freeze({
     bash: runtime.bash,
     shell: { environment: name, commands, scripts, ...checklist },

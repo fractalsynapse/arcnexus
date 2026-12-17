@@ -149,3 +149,17 @@ test('ARC-24 restart authority requires the exact provisioned target at capture'
   assert.throws(() => resolve('cache', false), /restart/i);
   assert.equal(resolve('cache').shell.restartService, 'cache');
 });
+
+test('ARC-25 scopes exact checks only when the captured owner is an argument', () => {
+  const resolve = (command: string) =>
+    resolveCapabilities(
+      { ...catalog, applicability: { [command]: 'owner-test-suites' } },
+      { ...activity, verification: [command] },
+      'example',
+    ).shell;
+  assert.deepEqual(resolve('npm test -- {owner}').checkScopes, {
+    'npm test -- example': { owner: 'example', applicability: 'owner-test-suites' },
+  });
+  assert.throws(() => resolve('npm test -- example'), /owner/);
+  assert.throws(() => resolve('npm test'), /owner/);
+});

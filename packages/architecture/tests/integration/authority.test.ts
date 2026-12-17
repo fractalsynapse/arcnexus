@@ -203,3 +203,13 @@ test('ARC-30 project script checks use the approved program and local environmen
     );
   }
 });
+
+test('ARC-18 unused check applicability fails before activation', (t) => {
+  const project = new OwnershipProject(t);
+  const revision = prepare(project, {
+    commands: ['npm test'],
+    verification: ['npm test -- {owner}'],
+    applicability: { 'npm test -- obsolete {owner}': 'owner-test-suites' },
+  });
+  assert.throws(() => architecture.captureAuthority(project.root, revision), /obsolete/);
+});

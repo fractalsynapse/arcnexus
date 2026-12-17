@@ -6,6 +6,7 @@ import { Architecture } from '../../src/index.js';
 import { OwnershipProject } from '../integration/ownership-project.js';
 
 interface Options {
+  applicability?: import('../../src/index.js').ActivityAuthority['project']['capabilities']['applicability'];
   scripts?: Record<string, string>;
   commands: string[];
   resources?: string[];
@@ -50,6 +51,7 @@ export function prepare(
     architect: scripts.length ? project.capture.project.director : undefined,
     checks: { environment: 'host', acceptance: [] },
     capabilities: {
+      applicability: options.applicability,
       environments: { host: { bash, commands, scripts, services } },
       groups: {},
       resources,

@@ -19,6 +19,7 @@ import {
 } from './catalog-schema.js';
 import {
   validateGroups,
+  checkTemplate,
   capabilityCatalog,
   activityCapabilities,
   resolveParsed,
@@ -194,15 +195,19 @@ function selection(
 
 function activities(authority: Authority, scripts: Scripts) {
   const bound = actorBindings(authority);
+  const unused = new Set(Object.keys(authority.project.capabilities.applicability ?? {}));
   const index = new Map<string, ReturnType<typeof selection>>();
   for (const { id, activities, activityFlow, purpose } of Object.values(authority.components)) {
     if (!purpose.trim()) throw new Error('Missing purpose: ' + id);
     validateMembership(id, activityFlow, activities, bound);
     for (const [name, entry] of Object.entries(activities)) {
+      for (const check of [...entry.verification, ...(entry.shell.optionalChecks ?? [])])
+        unused.delete(checkTemplate(check));
       const key = id + '/' + name;
       index.set(key, selection(authority, scripts, id, name, entry));
     }
   }
+  if (unused.size) throw new Error('Unknown applicability commands: ' + [...unused].join(', '));
   return (owner: string, name: string) => {
     const selected = index.get(owner + '/' + name);
     if (!selected) throw new Error('Unknown activity: ' + owner + '/' + name);

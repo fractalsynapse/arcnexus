@@ -4,7 +4,7 @@ import { textDigest } from '../../foundation/src/index.js';
 import type { Plan } from '../../direction/src/index.js';
 import {
   hostTask,
-  logDigest,
+  retainedCommand,
   completeInputs,
   type CommandObservation,
 } from '../../execution/src/index.js';
@@ -41,11 +41,16 @@ export function applicableCommand(
       event.cwd === required.cwd &&
       isDeepStrictEqual(event.inputs, required.inputs),
   );
-  if (!latest || latest.diagnostic || !isDeepStrictEqual(required.expected, latest.expected))
+  if (
+    !latest ||
+    latest.notApplicable ||
+    latest.diagnostic ||
+    !isDeepStrictEqual(required.expected, latest.expected)
+  )
     return;
   if (!isDeepStrictEqual(latest.stack, required.stack) || !matchesOutcome(latest, verdict)) return;
   try {
-    if (logDigest(latest.log) === latest.digest) return latest;
+    if (retainedCommand(latest)) return latest;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }

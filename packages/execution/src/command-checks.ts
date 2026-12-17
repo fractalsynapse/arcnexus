@@ -1,5 +1,5 @@
 import { withInventory, type RepositoryInventory, type CheckInventory } from './check-inventory.js';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import type { resolveCapabilities } from '../../architecture/src/index.js';
@@ -9,11 +9,20 @@ import { runStackCheck } from './test-stack.js';
 import { confinedBash } from './bash.js';
 import type { ProjectScript } from './project-scripts.js';
 import { guestWorkspace } from './check-sandbox.js';
-import { runConfinedCheck, validateCheckExecutable } from './check.js';
+import { qualityEvidence, matchesSelection } from './quality-observation.js';
+import { missingSuites, runConfinedCheck, validateCheckExecutable } from './check.js';
 
 /** Hash retained bytes before decoding so distinct diagnostics cannot collapse to the same text. */
 export function logDigest(path: string) {
   return contentDigest(readFileSync(path));
+}
+
+export function retainedCommand({ inputs, log, digest, selection }: CommandObservation) {
+  const bytes = readFileSync(log);
+  if (contentDigest(bytes) !== digest) return false;
+  const { scope } = inputs;
+  if (!scope || scope.applicability === 'owner-test-suites') return !selection;
+  return matchesSelection(scope.owner, scope.applicability, selection, bytes);
 }
 
 const keys = [
@@ -25,7 +34,8 @@ const keys = [
   'scripts',
   'services',
 ] as const;
-type Inputs = Record<(typeof keys)[number], string> & { inventory?: string };
+type Scope = NonNullable<Grants['shell']['checkScopes']>[string];
+type Inputs = Record<(typeof keys)[number], string> & { inventory?: string; scope?: Scope };
 
 /** Partial runtime, scope or source identities never establish evidence equivalence. */
 export function completeInputs(inputs: Inputs) {
@@ -42,7 +52,7 @@ interface CheckRuntime {
   log: () => string;
   retain: (event: CommandObservation) => void;
 }
-export interface CommandObservation {
+export interface CommandObservation extends ReturnType<typeof qualityEvidence> {
   command: string;
   cwd: string;
   inputs: Inputs;
@@ -103,6 +113,8 @@ export async function admitChecks(grants: Grants, runtime: CheckRuntime) {
 export function commandChecks(grants: Grants, runtime: CheckRuntime) {
   const services = new Map<string, CommandService>();
   const { commands, scripts, checkServices } = grants.shell;
+  const scopes = new Map(Object.entries(grants.shell.checkScopes ?? {}));
+  if (scopes.size && !runtime.repository) throw new Error('Missing scope authority');
   const targets = new Map(Object.entries(checkServices ?? {}));
   const permitted = checkList(grants.shell);
   const inventory = new Set(grants.shell.inventoryChecks);
@@ -119,7 +131,10 @@ export function commandChecks(grants: Grants, runtime: CheckRuntime) {
     if (!allowed.length) continue;
     for (const command of allowed) unresolved.delete(command);
     const script = approvedScript(grants, prefix);
-    services.set(prefix, bindCheck(runtime, prefix, allowed, targets, inventory, script));
+    services.set(
+      prefix,
+      bindCheck(runtime, prefix, allowed, { targets, inventory, scopes }, script),
+    );
   }
   if (unresolved.size)
     throw new Error('Unavailable verification commands: ' + [...unresolved].join(', '));
@@ -130,8 +145,11 @@ function bindCheck(
   runtime: CheckRuntime,
   prefix: string,
   allowed: string[],
-  targets: Map<string, string>,
-  inventory: Set<string>,
+  {
+    targets,
+    inventory,
+    scopes,
+  }: { targets: Map<string, string>; inventory: Set<string>; scopes: Map<string, Scope> },
   script?: ProjectScript,
 ): CommandService {
   const bound = script ? { ...runtime, script: { ...script } } : runtime;
@@ -139,12 +157,17 @@ function bindCheck(
     const argv = [...prefix.split(/\s+/), ...args];
     const command = allowed.find((item) => isDeepStrictEqual(item.split(' '), argv));
     if (!command) throw new Error('Arguments differ from the captured verification command');
-    if (inventory.has(command)) return inventoryCheck(bound, command);
-    return observe(bound, command, targets.get(command));
+    const scoped = { ...bound, scope: scopes.get(command) };
+    if (inventory.has(command)) return inventoryCheck(scoped, command);
+    return observe(scoped, command, targets.get(command));
   };
 }
 
-type ObservationRuntime = CheckRuntime & { inventory?: CheckInventory; script?: ProjectScript };
+type ObservationRuntime = CheckRuntime & {
+  scope?: Scope;
+  inventory?: CheckInventory;
+  script?: ProjectScript;
+};
 
 function inventoryCheck(runtime: CheckRuntime, command: string) {
   return withInventory(runtime.repository!, runtime.signal, (inventory) =>
@@ -154,6 +177,8 @@ function inventoryCheck(runtime: CheckRuntime, command: string) {
 
 function capturePolicy(runtime: ObservationRuntime, command: string, current = false) {
   const inputs = { ...runtime.inputs(command) };
+  if (runtime.scope) inputs.scope = runtime.scope;
+  else delete inputs.scope;
   const { inventory } = runtime;
   if (runtime.script)
     inputs.scripts = contentDigest(JSON.stringify([inputs.scripts, runtime.script]));
@@ -177,6 +202,47 @@ function requestFor(runtime: ObservationRuntime, command: string, cwd: string) {
   };
 }
 
+function absentSuites({ scope, repository, workspace }: ObservationRuntime) {
+  if (scope?.applicability === 'owner-test-suites')
+    return missingSuites(repository!.authority, workspace, scope.owner);
+}
+
+function scopeEvidence(
+  { scope, repository }: ObservationRuntime,
+  status: number | null,
+  stdout: string,
+) {
+  if (!scope) return {};
+  return qualityEvidence(
+    repository!.authority,
+    repository!.worktree,
+    scope.owner,
+    scope.applicability,
+    status,
+    stdout,
+  );
+}
+
+function recordAbsence(
+  runtime: ObservationRuntime,
+  event: Pick<CommandObservation, 'command' | 'cwd' | 'inputs' | 'expected' | 'log'>,
+  start: number,
+  reason: string,
+) {
+  const { log } = event;
+
+  const stdout = 'Not applicable: ' + reason + '\n';
+  writeFileSync(log, stdout, { mode: 0o600, flag: 'wx' });
+  runtime.retain({
+    ...event,
+    digest: logDigest(log),
+    status: null,
+    durationMs: performance.now() - start,
+    notApplicable: reason,
+  });
+  return { stdout, stderr: '', status: 0 };
+}
+
 /** Only the trusted process exit and retained log may satisfy the Host's checklist. */
 async function observe(runtime: ObservationRuntime, command: string, service?: string) {
   const cwd = service ? '' : guestWorkspace;
@@ -184,6 +250,8 @@ async function observe(runtime: ObservationRuntime, command: string, service?: s
   const input = requestFor(runtime, command, cwd);
   const { signal, log } = input;
   const start = performance.now();
+  const reason = absentSuites(runtime);
+  if (reason) return recordAbsence(runtime, { command, cwd, ...policy, log }, start, reason);
   const result = await runCheck(input, runtime.stack, service).catch((error) => {
     const durationMs = performance.now() - start;
     const diagnostic = signal.aborted ? 'Verification interrupted' : String(error);
@@ -193,14 +261,15 @@ async function observe(runtime: ObservationRuntime, command: string, service?: s
   });
   const { stdout, stderr, ...exit } = result;
   const digest = logDigest(log);
-  let diagnostic = exit.diagnostic;
+  const evidence = scopeEvidence(runtime, exit.status, stdout);
+  let diagnostic = exit.diagnostic ?? evidence.diagnostic;
   try {
     if (!isDeepStrictEqual(policy, capturePolicy(runtime, command, true)))
       diagnostic = 'Check inputs changed during execution';
   } catch (error) {
     diagnostic = 'Unavailable check inputs: ' + String(error);
   }
-  runtime.retain({ command, cwd, ...policy, log, digest, ...exit, diagnostic });
+  runtime.retain({ command, cwd, ...policy, log, digest, ...exit, ...evidence, diagnostic });
   if (diagnostic || result.status === null) throw new Error(diagnostic ?? 'Missing command exit');
   return { stdout, stderr, status: result.status };
 }
