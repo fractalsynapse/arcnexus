@@ -122,16 +122,18 @@ function activation(
 ): Context['hostedTools']['activate'] {
   return async ({ component, activity }, { task, ...runtime }, observe) => {
     const authority = capture();
-    const selection = { authority, component, activity };
+    const selection = { authority, component, activity, documents: !!task.capturedDocumentation };
     const binding = await readers.hostedAnalyst.bind(selection);
     const execute = async (view: ActivityInspection) => {
       const plugins = await parsers(
-        authority.inspect(component, activity).grants.resources,
+        authority.inspect(component, activity, selection.documents).grants.resources,
         binding.scope,
       );
-      const services = bindServices
-        ? bindServices({ component, activity }, task)
-        : runtime.services;
+      const services = selection.documents
+        ? undefined
+        : bindServices
+          ? bindServices({ component, activity }, task)
+          : runtime.services;
       const input = { ...runtime, ...binding, services };
       const endpoint = await claimedProjectTools(plugins, selection, input, observe);
       return Object.assign(endpoint, { view, validate: binding.validate });

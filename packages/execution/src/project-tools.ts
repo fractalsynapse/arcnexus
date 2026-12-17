@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { guestWorkspace } from './check-sandbox.js';
-import { git } from './git.js';
+import { git, writeDocuments } from './git.js';
 import { writeSnapshot, stackCommands, snapshotDigest } from './test-stack.js';
 import { isDeepStrictEqual } from 'node:util';
 import { orderedStageChecks } from './check-order.js';
@@ -91,15 +91,15 @@ interface NativeRuntime {
   ) => Promise<{ client: Client; close(): Promise<void> }>;
 }
 
-type Selection = ActivitySelection & { authority: ActivityAuthority };
+type Selection = ActivitySelection & { authority: ActivityAuthority; documents?: boolean };
 type Binding = Omit<NativeRuntime, 'workspace'> & { validate?: () => Promise<void> };
 type ClaimedRuntime = Binding & { worktree: string; validate: () => Promise<void> };
 
 async function prepareBash(
-  { authority, component, activity }: Selection,
+  { authority, component, activity, documents }: Selection,
   runtime: NativeRuntime & Pick<Binding, 'validate'>,
 ) {
-  const { grants, scripts } = authority.inspect(component, activity);
+  const { grants, scripts } = authority.inspect(component, activity, documents);
   const services = await activityServices(grants, runtime, scripts);
   const clients = scripts.filter(({ name }) => services.has(name));
   const commands = clients.map(({ name }) => name);
@@ -143,11 +143,16 @@ export async function claimedProjectTools(
   observe: Observe,
 ) {
   const run = (input?: string) =>
-    withSnapshot(selection.authority, runtime, async (snapshot) => {
-      const bash = await prepareBash(selection, { ...runtime, ...snapshot });
-      await runtime.validate();
-      if (input !== undefined) return bash(input);
-    });
+    withSnapshot(
+      selection.authority,
+      runtime,
+      async (snapshot) => {
+        const bash = await prepareBash(selection, { ...runtime, ...snapshot });
+        await runtime.validate();
+        if (input !== undefined) return bash(input);
+      },
+      selection.documents,
+    );
   await run();
   return endpoint(context, selection, runtime, run, observe);
 }
@@ -160,12 +165,17 @@ async function withSnapshot<T>(
   authority: ActivityAuthority,
   runtime: ExportRuntime,
   run: (snapshot: Snapshot, source: string) => Promise<T>,
+  documents = false,
 ) {
   const { worktree, signal } = runtime;
   signal.throwIfAborted();
   assertRepository(worktree, authority.source.root);
   const workspace = mkdtempSync(join(tmpdir(), 'arc-shell-'));
   try {
+    if (documents) {
+      writeDocuments(authority.source, workspace);
+      return await run({ workspace, signal }, authority.source.revision);
+    }
     const { digest } = writeSnapshot(worktree, workspace);
     const checks = snapshotChecks(runtime, digest, authority);
     const stack = snapshotStack(runtime, digest);
@@ -325,12 +335,12 @@ function authorizedServices(
 
 async function endpoint(
   context: Context,
-  { authority, component, activity }: Selection,
+  { authority, component, activity, documents }: Selection,
   runtime: Binding,
   bash: ParserAdapter,
   observe: Observe,
 ) {
-  const { grants } = authority.inspect(component, activity);
+  const { grants } = authority.inspect(component, activity, documents);
   const scope = Object.freeze({ ...runtime.scope });
   const shell = context.shell.bind(grants.shell, bash);
   const lease = await acquire(scope, grants.resources, runtime.openAnalyst);

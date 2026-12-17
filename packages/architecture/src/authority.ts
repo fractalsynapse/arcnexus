@@ -158,6 +158,10 @@ function bindPolicies(catalog: Catalog, { environment, ...stages }: Policies, sc
   };
 }
 
+function documentCommand(command: string) {
+  return ['cat', 'ls', 'rg'].includes(command);
+}
+
 export function readOnlyShell({
   commands,
   scripts,
@@ -168,7 +172,7 @@ export function readOnlyShell({
     !scripts.length &&
     !verification.length &&
     !optionalChecks?.length &&
-    commands.every((command) => ['ls', 'cat', 'rg', 'git log'].includes(command))
+    commands.every((command) => documentCommand(command) || command === 'git log')
   );
 }
 
@@ -242,11 +246,18 @@ function activities(authority: Authority, scripts: Scripts) {
     }
   }
   if (unused.size) throw new Error('Unknown applicability commands: ' + [...unused].join(', '));
-  return (owner: string, name: string) => {
+  return (owner: string, name: string, documents = false) => {
     const selected = index.get(owner + '/' + name);
     if (!selected) throw new Error('Unknown activity: ' + owner + '/' + name);
     if (selected.entry.executor) throw new Error('Host-only activity: ' + owner + '/' + name);
-    return selected;
+    if (!documents) return selected;
+    const commands = selected.grants.shell.commands.filter(documentCommand);
+    return selection(authority, scripts, owner, name, {
+      ...selected.entry,
+      shell: { commands },
+      data: { resources: [] },
+      verification: [],
+    });
   };
 }
 

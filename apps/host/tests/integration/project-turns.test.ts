@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Context } from 'cordis';
 import { architecturePlugin } from '../../../../packages/architecture/src/index.js';
@@ -126,7 +127,7 @@ test(
   },
 );
 
-function probe(sockets: string) {
+function probe(sockets: string, discovery = false) {
   const urls: string[] = [];
   const server = new InspectionServer(async (url) => {
     urls.push(url);
@@ -138,6 +139,16 @@ function probe(sockets: string) {
       action: 'sql',
       exec: 'SELECT * FROM activities',
     });
+    if (urls.length === 1) {
+      assert.match(JSON.parse(cat.content[0]!.text).stdout, /Fixture guide/);
+      if (discovery) {
+        assert.ok(sql.isError);
+        const index = await invoke(sockets, url, 'shell', { action: 'index' });
+        assert.doesNotMatch(index.content[0]!.text, /arc-question/);
+        return;
+      }
+      assert.ok(Array.isArray(JSON.parse(sql.content[0]!.text)));
+    }
     for (const result of [cat, sql])
       assert.equal(!!result.isError, urls.length > 1, result.content[0]?.text);
   });
@@ -201,3 +212,31 @@ test('EX-16 recovery before activation prevents workflow binding', { skip }, asy
     await cleanup(f);
   }
 });
+
+test(
+  'EX-16 managed discovery excludes mutable files and broader activity grants',
+  { skip },
+  async (t) => {
+    const f = await setup(t, { ...options, commands: ['cat', 'arc-question'] });
+    try {
+      const { service, runtime, task, sockets, log } = await bind(f, t.signal);
+      const { server, urls } = probe(sockets, true);
+      const harness = new AppServerHarness(server, 'worker', sockets);
+      writeFileSync(join(runtime.worktree, 'contracts/guide.md'), 'Uncommitted change');
+      await service.withTurns(
+        harness,
+        { ...runtime, bindServices: () => assert.fail('unexpected services') },
+        (run) =>
+          run(
+            f.selection,
+            { ...task, capturedDocumentation: { type: 'object' } },
+            { log, executable: 'codex' },
+            () => {},
+          ),
+      );
+      assert.equal(urls.length, 1);
+    } finally {
+      await cleanup(f);
+    }
+  },
+);

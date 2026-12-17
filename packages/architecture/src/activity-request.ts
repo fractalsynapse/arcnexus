@@ -31,7 +31,7 @@ export function activityRequest(
   task: TaskContext = {},
 ) {
   const { component: id, activity: name } = selection;
-  const { entry, actor, grants } = capture.inspect(id, name);
+  const { entry, actor, grants } = capture.inspect(id, name, !!task.capturedDocumentation);
   const component = capture.components[id]!;
   const { shell, resources, bash } = grants;
   if ((task.readOnly || task.capturedDocumentation) && !readOnlyShell(shell))
