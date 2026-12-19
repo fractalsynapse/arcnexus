@@ -165,7 +165,7 @@ activities:
   research:
     purpose: Resolve an architectural uncertainty with source-backed findings, applicability and open questions.
     role: researcher
-    profile: gpt-astra
+    profile: gpt-sol
     conversation: research
     instructions: |
       Resolve the caller's named uncertainty. Inspect prior reports, captured interfaces and actual consumers first. For an external dependency use current primary evidence with version and configuration. Separate documented support from observed behavior. Return the supported decision, applicability, exact sources and remaining uncertainty to the requester. Do not expand the inquiry into general design work.

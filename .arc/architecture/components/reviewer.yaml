@@ -53,7 +53,7 @@ activities:
     standards: [investigation]
   research:
     role: researcher
-    profile: gpt-astra
+    profile: gpt-sol
     conversation: research
     purpose: "Investigate the specific external or interpretive uncertainty affecting an independent assessment or Reviewer implementation."
     instructions: |-

@@ -20,7 +20,7 @@ activityFlow:
 activities:
   reflection:
     role: reflector
-    profile: gpt-luna
+    profile: gpt-sol
     conversation: reflection
     instructions: ''
     environment: host
@@ -34,7 +34,7 @@ activities:
     standards: [investigation]
   research:
     role: researcher
-    profile: gpt-astra
+    profile: gpt-sol
     conversation: research
     purpose: "Investigate the exact verification-applicability or evidence question raised by the caller."
     instructions: |-

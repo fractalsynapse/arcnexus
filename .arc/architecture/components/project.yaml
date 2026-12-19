@@ -28,7 +28,7 @@ activityFlow:
 activities:
   reflection:
     role: reflector
-    profile: gpt-luna
+    profile: gpt-sol
     conversation: reflection
     instructions: ''
     environment: host
@@ -42,7 +42,7 @@ activities:
     standards: [investigation]
   research:
     role: researcher
-    profile: gpt-astra
+    profile: gpt-sol
     conversation: research
     purpose: "Investigate the project-direction uncertainty named by the caller using the charter, development document, approved objectives and goals, architecture and actual implementation."
     instructions: |-

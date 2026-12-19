@@ -21,7 +21,7 @@ activityFlow:
 activities:
   reflection:
     role: reflector
-    profile: gpt-luna
+    profile: gpt-sol
     conversation: reflection
     instructions: ''
     environment: host
@@ -35,7 +35,7 @@ activities:
     standards: [investigation]
   research:
     role: researcher
-    profile: gpt-astra
+    profile: gpt-sol
     conversation: research
     purpose: "Investigate a concrete uncertainty about the Agent public boundary: how the selected actor receives context, which observations or operations it needs, or how an installed provider exposes the relevant behavior."
     instructions: |-

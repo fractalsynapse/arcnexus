@@ -26,7 +26,7 @@ activityFlow:
 activities:
   reflection:
     role: reflector
-    profile: gpt-luna
+    profile: gpt-sol
     conversation: reflection
     instructions: ''
     environment: host
@@ -40,7 +40,7 @@ activities:
     standards: [investigation]
   research:
     role: researcher
-    profile: gpt-astra
+    profile: gpt-sol
     conversation: research
     purpose: "Investigate the actual release-infrastructure or CI uncertainty named in the milestone."
     instructions: |-
