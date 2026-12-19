@@ -117,12 +117,12 @@ function renderContext(request: RequestContext) {
   const input = [
     ...shared.actor,
     guidance,
-    ...shared.formatting,
-    ...shared.references,
     section('Task', 'Task inputs supplied at activation', `Goal: ${goal}\n\n${renderTask(task)}`),
     ...activity,
     ...sources,
     standards,
+    ...shared.references,
+    ...shared.formatting,
     grants,
   ].join('\n\n');
   const continuation = new ConversationInput(
@@ -150,7 +150,7 @@ function sharedContext({ capture, selected }: RequestContext) {
       section(
         'Human-facing messages',
         'ArcNexus response formatting',
-        'Always write human-facing responses in Markdown, including progress and schema text. Use real line breaks and preserve the required machine-readable format. Lead with findings or decisions. Use paragraphs, lists, tables, headings, links or code as useful. Separate questions and offer concrete choices when possible.',
+        'Always write human-facing responses in Markdown, including progress and schema text. Lead with the decision or finding. Use real line breaks, paragraphs, lists, tables or code and preserve the required machine-readable format. Separate questions and offer choices.',
       ),
     ],
     references: [
@@ -209,12 +209,12 @@ function activityDescription(
 ) {
   return section('Activity', activitySource, {
     component: component.id,
-    purpose: continued ? undefined : component.purpose,
-    constraints: component.constraints,
     activity: name,
     ...(activity.conversation && { conversation: activity.conversation }),
     activityPurpose: activity.purpose,
     instructions: activity.instructions,
+    purpose: continued ? undefined : component.purpose,
+    constraints: component.constraints,
   });
 }
 

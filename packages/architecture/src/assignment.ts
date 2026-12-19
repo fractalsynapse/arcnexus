@@ -5,6 +5,7 @@ import { ArchitectureResponseError } from './proposal.js';
 import type { HostTask } from '../../execution/src/index.js';
 import { z } from 'zod';
 import {
+  assessmentComponent,
   improvementAssessment,
   requiredImprovementAssessment,
   requiresOptimization,
@@ -20,7 +21,6 @@ export function architectAssignment(
 ) {
   const root = task.capture.project.knowledgeRoot ?? '.arc';
   const required = requiresOptimization(task, feedback);
-  const schema = required ? requiredImprovementAssessment : improvementAssessment;
   return {
     milestone: 'Architecture assessment',
     acceptance: [],
@@ -36,10 +36,21 @@ export function architectAssignment(
       findings,
       answers: architectAnswers(task),
       response: responseShape(),
-      optimizationSchema: z.toJSONSchema(schema),
+      optimizationSchema: optimizationSchema(task.capture, required),
       optimizationRequired: required,
     },
   };
+}
+
+/** Bind the advertised choices to this activation without mutating the reusable decoder. */
+function optimizationSchema(capture: Capture, required: boolean) {
+  const schema = required ? requiredImprovementAssessment : improvementAssessment;
+  return z.toJSONSchema(schema, {
+    reused: 'ref',
+    override({ zodSchema, jsonSchema }) {
+      if (zodSchema === assessmentComponent) jsonSchema.enum = Object.keys(capture.components);
+    },
+  });
 }
 
 /** Preserve the complete answer and its host evidence instead of reducing it to a status. */

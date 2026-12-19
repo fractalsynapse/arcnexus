@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Put the assignment before reference material and show Architect the captured component IDs for assessment and repair (#842).
+
 - Accept literal Bash strict-mode flags under a full Bash grant and explain how to correct refused commands (#842).
 
 - Share the report invocation across eligible targets and compact schema-bearing tasks while retaining the exact activity, grants and verification (#842).

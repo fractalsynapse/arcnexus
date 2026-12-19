@@ -37,32 +37,33 @@ test('Architect repairs an invalid no-change citation in the same caller without
 test('a captured required report repairs an otherwise valid no-change reply', async (t) => {
   const fixture = new AssessmentFixture(t);
   const { parent } = fixture;
-  requireAssessmentReport(parent);
+  fixture.requireReport();
   const inputs: unknown[] = [];
-  const coverage = [{ component: 'architecture', assessment: 'Compared captured contract' }];
+  const assessment = 'Compared assembled result';
   t.mock.method(parent, 'activate', async (_agent: Agent, _selection: unknown, data: unknown) => {
     inputs.push(data);
     const reply = fixture.noChange();
     if (inputs.length === 1) return reply;
-    const findings = [
-      implementationFinding(fixture, inputs.length === 2 ? 'unknown-owner' : 'architecture'),
-    ];
-    return { ...reply, optimization: { coverage, findings } };
+    const owner = inputs.length === 2 ? 'unknown-owner' : 'architecture';
+    const findings = [implementationFinding(fixture, owner)];
+    const component = inputs.length === 3 ? 'assembled' : 'architecture';
+    const optimization = { coverage: [{ component, assessment }], findings };
+    fixture.checkScope(data, optimization, inputs.length === 4);
+    return { ...reply, optimization };
   });
   assert.equal((await fixture.assess()).kind, 'no-change');
-  assert.equal(inputs.length, 3);
+  assert.equal(inputs.length, 4);
   assert.match(JSON.stringify(inputs[1]), /requires a structured optimization report/);
   assert.match(JSON.stringify(inputs[2]), /Unknown implementation owner/);
+  assert.match(
+    JSON.stringify(inputs[3]),
+    /Unknown optimization component: assembled.*assessment text.*architecture/,
+  );
   assert.deepEqual(recordedImplementationInputs(parent), [
     { 'fixture-implementation': { 'contract.md': textDigest(fixture.original) } },
   ]);
   parent.cleanup();
 });
-
-function requireAssessmentReport(parent: HostTask) {
-  const activities = parent.capture.components.architecture!.activities;
-  activities.updating = { ...activities.review!, assessmentReport: 'optimization' };
-}
 
 function recordedImplementationInputs(parent: HostTask) {
   return parent

@@ -367,13 +367,41 @@ test('nested assignment schemas round-trip without expanded YAML indentation', (
   assert.deepEqual(parse('assignment:' + body).assignment, { schema });
 });
 
-test('working instructions end with the exact compact grants after shared references', () => {
+test('routing and assigned outcomes precede reference material', () => {
   const source = requestCapture();
   const { input } = new Architecture().request(source, {
     component: 'acting',
     activity: 'work',
   }).request;
-  assert(input.indexOf('## Component index') < input.indexOf('## Task'));
+  const sections = [
+    'Actor and project',
+    'Request, escalate, or delegate',
+    'Task',
+    'Activity',
+    'Role',
+    'Capabilities',
+    'Standards',
+    'Contract references',
+    'Component index',
+    'Human-facing messages',
+    'Activity grants',
+  ];
+  let previous = -1;
+  for (const name of sections) {
+    const position = input.indexOf('## ' + name + '\n');
+    assert(position > previous, name);
+    previous = position;
+  }
+  const selected = input.split('## Activity\n')[1]!;
+  assert(selected.indexOf('instructions:') < selected.indexOf('purpose:'));
+});
+
+test('the final section states the exact captured grants', () => {
+  const source = requestCapture();
+  const { input } = new Architecture().request(source, {
+    component: 'acting',
+    activity: 'work',
+  }).request;
   const { value } = decodedSection(input, 'Activity grants');
   const { shell, bash, resources } = source.inspect('acting', 'work').grants;
   assert(input.endsWith(JSON.stringify(value)));

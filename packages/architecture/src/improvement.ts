@@ -3,6 +3,8 @@ import { z } from 'zod';
 import type { HostTask } from '../../execution/src/index.js';
 
 const text = z.string().trim().min(1);
+// Distinct schema identity lets the assignment bind component IDs to its capture.
+export const assessmentComponent = text.clone();
 export const findingKey = text.regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 export const findingSequence = z.string().regex(/^[1-9][0-9]*$/);
 export const findingReference = z.strictObject({ execution: text, sequence: findingSequence });
@@ -14,7 +16,7 @@ export const proposalCitation = z.union([findingSequence, findingReference]);
 export const improvementProposal = z.strictObject({
   key: findingKey,
   boundary: text,
-  components: z.array(text).nonempty(),
+  components: z.array(assessmentComponent).nonempty(),
   observation: text,
   improvement: text,
   success: text,
@@ -33,14 +35,14 @@ export const effectComparison = z.strictObject({
 
 const decision = z.strictObject({
   key: findingKey,
-  components: z.array(text).nonempty(),
+  components: z.array(assessmentComponent).nonempty(),
   relatedKeys: z.array(findingKey).optional(),
   reason: text,
 });
 const sources = z.array(z.strictObject({ path: text, quote: text })).nonempty();
 export const implementationDecision = decision.extend({
   decision: z.literal('implementation'),
-  owner: text,
+  owner: assessmentComponent,
   source: sources,
   watchPaths: z.array(text).nonempty(),
   revisit: followUp,
@@ -55,7 +57,7 @@ export const findingDecision = z.discriminatedUnion('decision', [
 export const improvementAssessment = z.strictObject({
   coverage: z.array(
     z.strictObject({
-      component: text,
+      component: assessmentComponent,
       assessment: text,
       source: sources.optional(),
       observations: z.array(findingReference).nonempty().optional(),
