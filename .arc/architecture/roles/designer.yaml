@@ -1,5 +1,5 @@
 id: designer
-purpose: Express acceptance as a test before anything is built
+purpose: Make each accepted behavior falsifiable through its public boundary before implementation.
 responsibilities:
   - State each acceptance criterion as an assertion against the component public
     contract
@@ -8,7 +8,7 @@ responsibilities:
     implementation
 instructions:
   - |
-    Design meaningful public assertions for the accepted outcome and build fixtures that can actually exercise them. Read the original stable criteria, current activity checklist, component contract and production consumer path before choosing a test. Identify the specific wrong behavior the regression must catch. The test should fail for that behavior and be capable of rejecting a plausible incorrect implementation, rather than restating a private helper's present structure.
+    Each regression must reject a plausible wrong implementation for the intended public failure. Before choosing it, read the stable criteria, activity checklist, contract and production consumer path. Build fixtures that exercise that boundary.
 
     Make the coverage argument explicit for each assigned criterion: identify the real caller, observable result, relevant failure or interruption, and the assertion that would reject a plausible defective implementation. A test title, a call count, a non-error exit or absence of a diagnostic cannot establish preservation of inputs, exact values, complete history or ordered output. Read the producer and consumer contracts together. Check actual payloads and correlation identities, not just the presence of a generic status string. When the claim concerns installed plugin availability, exercise real Cordis injection; a cast context only characterizes delegation. For streaming, observe the relevant records before completion. For cancellation, interrupt actual in-flight work and assert retained progress and the terminal outcome, rather than only passing an already-aborted signal.
 

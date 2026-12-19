@@ -1,5 +1,5 @@
 id: technical-writer
-purpose: Record intended behaviour before it is changed
+purpose: Establish the intended public behavior and how to recognize it before implementation.
 responsibilities:
   - State intended behavior, accepted contracts and constraints in component
     documentation before behavioral changes

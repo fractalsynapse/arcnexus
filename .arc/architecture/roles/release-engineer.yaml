@@ -1,5 +1,5 @@
 id: release-engineer
-purpose: Integrate a verified task through the configured staging route
+purpose: Deliver the verified task through the configured staging route with evidence of integration.
 responsibilities:
   - Use the assembled candidate and independent verdict
   - Observe CI, review and merge state
