@@ -36,6 +36,10 @@ its GitHub credentials on its own side of that connection.
 
 ### Managed App Server workers
 
+Launcher forwards the model reported at thread creation. The Host records it
+alongside the requested model and closes the thread before starting a turn
+if the provider omits or substitutes the requested identity.
+
 The launcher uses the shared App Server for every exact workflow receipt. Set
 `ARC_LAUNCHER_CODEX_EXECUTABLE` and `ARC_LAUNCHER_CODEX_HOME` on the launcher service. Sign in once with
 `codex-account login` before connecting. The process owns the private managed
@@ -77,6 +81,85 @@ ARCNEXUS_APP_SERVER_MODEL=supported-model \
 node --test dist/apps/launcher/tests/integration/app-server-account.test.js
 ```
 
+For the live Shell and Data test, also set `ARCNEXUS_NATIVE_TESTS=1` and
+`ARC_TEST_DATABASE_URL` to an isolated PostgreSQL test service with setup
+privileges. The launcher must support the native Bash sandbox. Each worker
+retrieves a unique marker from a separate source snapshot and project view.
+The test checks the two-tool inventory and retirement of the reader logins.
+
 This test qualifies the App Server account and executor boundary. The hosted rollout
 also needs an isolated PostgreSQL exercise of receipt scheduling, approval resume,
 and launcher restart.
+
+### Compose test stacks
+
+Set `testStack` in the provider's trusted project assignment. `compose` is
+the repository-relative test Compose path. `images` maps names from the
+manifest to immutable local Docker image IDs. If the manifest builds an
+image, `builder` supplies the approved local BuildKit image ID. The optional
+`npmRegistries` list grants the provider HTTPS npm registry origins.
+Provision these images with the project's approved build or pull procedure
+and read the IDs with `docker image inspect --format '{{.Id}}' <image>`.
+
+```json
+{
+  "testStack": {
+    "compose": "apps/host/compose.test.yaml",
+    "builder": "<local BuildKit image ID>",
+    "npmRegistries": ["https://registry.npmjs.org"],
+    "images": {
+      "postgres:18.7-bookworm": "<local PostgreSQL image ID>",
+      "arcnexus-test-runner": "<local toolchain image ID>"
+    }
+  }
+}
+```
+
+The manifest declares services, container commands, working directories,
+environment values, dependencies, health checks, and private networks or
+volumes. Long-form bind mounts may refer to read-only candidate paths
+relative to the manifest. A service with an explicit working directory can
+run an activity's declared command. For a service built from the candidate,
+declare the local `build.context`, its `dockerfile`, and any build args,
+target stage, and approved base contexts. For example,
+`arc-tools: docker-image://arcnexus-test-runner` supplies the
+`FROM arc-tools` base as a local OCI image layout. The provider uses the
+approved builder's built-in Dockerfile frontend.
+
+An additional context such as `arc-npm-inputs: npm-lock://package-lock.json`
+selects a lockfile relative to the build context. The provider fetches exact
+tarball URLs from its approved origins and verifies the lockfile integrity
+before exposing the archives. It reuses verified archives within the receipt.
+Redirects and requests outside the approved origins are refused. The
+[runner Dockerfile](../host/Dockerfile.compose-runner) shows how a build can
+mount these archives and populate its npm cache before running `npm ci --offline`.
+An assignment with no registry approval uses an empty context and its
+prewarmed offline toolchain cache.
+
+A changed Dockerfile, context or dependency input rebuilds its service.
+Keep each build context focused on the files that service needs. The
+provider reuses unchanged image inputs and only installs a new Compose
+configuration after its builds succeed. A granted restart restarts one
+named service and waits for the stack to become ready. The provider
+preserves other services and volumes.
+
+For an upgrade check, the trusted assignment may include a
+`testStack.predecessor` with `service`, `revision`, absolute local `archive`,
+`sha256`, `lockfile`, `lockSha256`, and `entry`. Build the archive from that
+exact Git commit with its locked dependencies. Include the executable build,
+its dependencies, and the unchanged lockfile at the declared paths. The
+Launcher checks the archive digest and both copies of the dependency lock
+before mounting the build at `/arc/predecessor` read-only in the selected
+service. The input applies only when the captured revision matches. A check
+can read `ARC_TEST_PREDECESSOR` as JSON for the revision, archive SHA-256,
+lock SHA-256, and absolute entry path. The provider also records this evidence
+in the check transcript.
+
+Use fixture credentials and a dedicated test environment. BuildKit builds
+offline from the snapshot and approved images, with a builder and image
+tags scoped to the receipt. Use vendored dependencies, approved npm archives
+or a prewarmed toolchain image for package inputs. Compose declarations for published
+ports, external volumes, host mounts, privileged settings and imported
+environment files are refused. The provider collects the stack, builder
+and task-local tags when the worker exits and reconciles retained
+resources before replacing that worker.

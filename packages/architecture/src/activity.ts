@@ -54,7 +54,7 @@ export function resolveActivity(capture: Capture, selection: ActivitySelection) 
 
 /** Determine authority from the captured project binding and exact activity. */
 export function activityActor(
-  { director, verifier }: Capture['project'],
+  { director, verifier }: Pick<Capture['project'], 'director' | 'verifier'>,
   { component, activity }: ActivitySelection,
 ) {
   if (matches(director, component, activity)) return 'director';
@@ -63,7 +63,10 @@ export function activityActor(
 }
 
 /** Translate reserved actor selectors while preserving direct component selection. */
-function componentID(capture: Capture, selection: ActivitySelection) {
+export function componentID(
+  capture: { project: Pick<Capture['project'], 'director' | 'verifier'>; components: object },
+  selection: ActivitySelection,
+) {
   const { director, verifier } = capture.project;
   const alias =
     selection.component === 'director'

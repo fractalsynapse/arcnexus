@@ -3,18 +3,16 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { Agent } from '../../../agent/src/index.js';
-import { Architecture, operationTool, type TaskContext } from '../../../architecture/src/index.js';
+import { Architecture, type TaskContext } from '../../../architecture/src/index.js';
 import { Coordination } from '../../../coordination/src/index.js';
 import { activities, type Milestone, type Plan } from '../../../direction/src/index.js';
 import { Workflow, type WorkflowServices } from '../../../workflow/src/index.js';
 import { ActivationTools } from '../../src/activation-tools.js';
 import { HostTask, steward } from '../../src/index.js';
-import { LocalMcp } from '../../src/mcp.js';
 import { inboxIdentity } from '../../src/research.js';
-import { StewardFixture } from '../fixtures/steward.js';
+import { workerMcp, native } from '../fixtures/worker-mcp.js';
+import { checkedEdit, StewardFixture } from '../fixtures/steward.js';
 
 export const suite = { owner: 'execution', level: 'integration', tags: ['recovery'] } as const;
 
@@ -72,59 +70,15 @@ class SupplierLinkScenario {
   private workflowOwnsClose = false;
 
   /** Create accepted owner identities and register cleanup without touching live task state. */
-  constructor(private readonly t: TestContext) {
+  constructor(
+    private readonly t: TestContext,
+    initial = plan,
+  ) {
     this.task = new StewardFixture(t, this.root).task;
-    this.task.record({ plan });
-    Object.assign(this.task.capture.components.other!.activities, {
-      implementation: { profile: 'profile', operations: [] },
-    });
+    this.task.record({ plan: initial });
     t.after(() => {
       if (!this.workflowOwnsClose) this.task.close();
     });
-  }
-
-  /** Open the real mapped supplier boundary; a refusal must not become an acknowledged request. */
-  async mcp() {
-    const actions = new ActivationTools(this.task, selection, input, this.signal);
-    const binding = operationTool('request-supplier', 'supplier');
-    const host = new LocalMcp(
-      [binding],
-      (tool, args) => actions.invoke(tool, args),
-      () => {},
-    );
-    const client = new Client({ name: 'supplier-fixture', version: '1' });
-    try {
-      await client.connect(new StreamableHTTPClientTransport(new URL(await host.start())));
-      await this.reject(client, binding.name, actions);
-      await this.correct(client, binding.name, actions);
-    } finally {
-      await client.close();
-      await host.close();
-    }
-  }
-
-  /** Inspect the wire diagnostic and prove refusal did not end the calling activation. */
-  private async reject(client: Client, name: string, actions: ActivationTools) {
-    const rejected = await client.callTool({ name, arguments: contribution });
-    assert(rejected.isError, 'A mismatched accepted link must return a caller error');
-    assert.match(JSON.stringify(rejected.content), /accepted-owner-work.*owner.*other/);
-    assert(!actions.requestedHandoff);
-    assert(!this.task.observations<any>().some(({ projectRequest }) => projectRequest));
-  }
-
-  /** Correct the refused link in the same tool session without changing ownership or criteria. */
-  private async correct(client: Client, name: string, actions: ActivationTools) {
-    const accepted = await client.callTool({
-      name,
-      arguments: { ...contribution, milestone: 'supplier' },
-    });
-    assert(!accepted.isError);
-    assert.deepEqual(actions.finish({}), { ...request, milestone: 'supplier' });
-    assert.equal(
-      this.task.observations<any>().filter(({ projectRequest }) => projectRequest).length,
-      1,
-    );
-    assert.deepEqual(this.task.history().findLast((event) => 'plan' in event)?.plan, plan);
   }
 
   /** Return a mismatched structured reply, then require the exact diagnostic in its local correction. */
@@ -190,14 +144,11 @@ class SupplierLinkScenario {
   /** Retain an acknowledged edit and complete answer before a legacy invalid supplier activation. */
   async retainInvalid(activation = true) {
     const actions = new ActivationTools(this.task, selection, input, this.signal);
-    await actions.invoke(
-      { name: 'checked-edit', handler: 'edit' },
-      {
-        path: 'fixture.txt',
-        expected: null,
-        content: 'Retained checked content\n',
-      },
-    );
+    await checkedEdit(actions, {
+      path: 'fixture.txt',
+      expected: null,
+      content: 'Retained checked content\n',
+    });
     this.task.note({
       clarification: { scope: 'retained-answer', question: 'Why?', answer: request.question },
     });
@@ -274,7 +225,7 @@ class SupplierLinkScenario {
       plan: async () => assert.fail('The accepted plan must survive restart'),
       revise: async (_session, previous, feedback) => {
         this.calls.push('direction');
-        assert.equal(feedback.kind, 'supplier');
+        assert.equal(feedback.kind, 'supplier', JSON.stringify(feedback));
         assert.equal(feedback.milestone, 'supplier');
         assert.deepEqual(previous, plan);
         return {
@@ -325,9 +276,44 @@ class SupplierLinkScenario {
   }
 }
 
-test('local MCP refuses a mismatched supplier link and accepts its caller correction', async (t) => {
-  await new SupplierLinkScenario(t).mcp();
-});
+const acceptedPlan = {
+  ...plan,
+  milestones: [
+    milestone('accepted-owner-work', 'beta'),
+    milestone('current', 'beta'),
+    milestone('supplier', 'alpha'),
+  ],
+};
+for (const distinct of [false, true])
+  test(
+    'Shell corrects a mismatched supplier link with ' +
+      (distinct ? 'distinct work' : 'an accepted milestone'),
+    native,
+    async (t) => {
+      const { task, activation, call } = await workerMcp(t, { commands: ['arc-supplier'] });
+      task.record({ plan: acceptedPlan });
+      const send = (fields: object) =>
+        call('arc-supplier', { ...contribution, owner: 'alpha', ...fields });
+      await assert.rejects(send({}), /accepted-owner-work.*beta.*alpha/);
+      await assert.rejects(
+        send({ milestone: 'supplier-reply' }),
+        /supplier-reply.*supplier.*distinctOutcome/,
+      );
+      assert(!activation.requestedHandoff);
+      const recorded = () =>
+        task.observations<{ projectRequest?: unknown }>().filter((event) => event.projectRequest);
+      assert.equal(recorded().length, 0);
+      const target = distinct ? 'independent' : 'supplier';
+      const distinctOutcome = 'Add an independent interface';
+      await send({ milestone: target, ...(distinct && { distinctOutcome }) });
+      const reply = activation.finish({}) as typeof request;
+      assert.equal(reply.milestone, target);
+      if (distinct) assert(reply.reason.includes(distinctOutcome));
+      else assert.deepEqual(reply, { ...request, owner: 'alpha', milestone: target });
+      assert.equal(recorded().length, 1);
+      assert.deepEqual(task.history().findLast((event) => 'plan' in event)?.plan, acceptedPlan);
+    },
+  );
 
 test('a structured supplier mismatch repairs in the calling steward with the exact diagnostic', async (t) => {
   await new SupplierLinkScenario(t).structured();
@@ -347,5 +333,86 @@ for (const boundary of ['acknowledgment', 'activation'] as const) {
     await scenario.retainInvalid(boundary === 'activation');
     scenario.restart();
     await scenario.resume();
+  });
+}
+
+test('a steward can link the current supplier before its first handoff', async (t) => {
+  const { task } = new SupplierLinkScenario(t);
+  const requester = plan.milestones[1]!;
+  const supplier = { ...plan.milestones[2]!, id: 'other-migration', intent: 'Upgrade' };
+  task.record({ plan: { ...plan, milestones: [requester, supplier] } });
+  t.mock.method(task, 'activate', async (_agent: Agent, _selection: unknown, data: TaskContext) => {
+    const { supplierLinks } = data.assignment as {
+      supplierLinks: { milestone: string; owner: string; criteria: string[] }[];
+    };
+    assert.deepEqual(supplierLinks, [
+      { milestone: 'other-migration', owner: 'other', criteria: ['supplier'] },
+    ]);
+    const link = supplierLinks[0]!;
+    return { ...request, milestone: link.milestone, criterion: link.criteria[0] };
+  });
+  const result = await steward(
+    new Agent(new Architecture()),
+    task,
+    requester,
+    'implementation',
+    new AbortController().signal,
+  );
+  assert.equal(result.kind, 'supplier');
+  assert.equal(result.milestone, 'other-migration');
+  assert.equal(result.criterion, 'supplier');
+});
+
+/** Replay the request, Director revision and reply in journal order. */
+function suppliedTask(t: TestContext, preassigned: boolean) {
+  const requester = plan.milestones[1]!;
+  const supplier = { ...plan.milestones[2]!, intent: 'Supply the required contract' };
+  const initial = { ...plan, milestones: preassigned ? [requester, supplier] : [requester] };
+  const { task } = new SupplierLinkScenario(t, initial);
+  const link = {
+    ...request,
+    milestone: supplier.id,
+    evidence: [],
+    ...(preassigned && { criterion: supplier.criteria[0]!.id }),
+  };
+  const step = { step: 'implementation', index: 2 } as const;
+  task.record({
+    activation: { ...step, milestone: requester.id, owner: requester.owner, outcome: link },
+  });
+  task.record({
+    plan: { ...plan, milestones: [supplier, requester] },
+    supplier: { milestone: supplier.id, request: { ...link, requester: requester.id } },
+  });
+  task.record({
+    activation: {
+      ...step,
+      milestone: supplier.id,
+      owner: supplier.owner,
+      outcome: { kind: 'completed', answer: 'Contract supplied', evidence: [] },
+    },
+  });
+  return { task, requester };
+}
+
+for (const preassigned of [false, true]) {
+  test(`steward resumes after a ${preassigned ? 'preassigned' : 'late'} supplier without a false repair`, async (t) => {
+    const { task, requester } = suppliedTask(t, preassigned);
+    t.mock.method(
+      task,
+      'activate',
+      async (_agent: Agent, _selection: unknown, data: TaskContext) => {
+        assert.match(JSON.stringify(data.assignment), /Contract supplied/);
+        assert.doesNotMatch(JSON.stringify(data.assignment), /responseRepair/);
+        return { kind: 'completed', edits: [], checks: [] };
+      },
+    );
+    const result = await steward(
+      new Agent(new Architecture()),
+      task,
+      requester,
+      'implementation',
+      t.signal,
+    );
+    assert.equal(result.kind, 'completed');
   });
 }

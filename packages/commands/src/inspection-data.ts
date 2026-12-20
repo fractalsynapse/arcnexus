@@ -8,6 +8,7 @@ const inspection = z.strictObject({
   actor: z.string(),
   component: z.string(),
   activity: z.string(),
+  conversation: z.string().optional(),
   placeholders: z.array(z.string()),
   request: modelRequest,
 });
@@ -32,7 +33,7 @@ export function commandInspectionPlugin(
       );
       const architect = dataOperation(z.strictObject({}), inspection, async (scope) => {
         const project = await projectFor(scope);
-        const { architect } = context.architecture.capture(
+        const { architect } = context.architecture.captureAuthority(
           project.directory,
           project.revision,
         ).project;

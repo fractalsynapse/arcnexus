@@ -2,9 +2,20 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { test } from 'node:test';
+import { textDigest } from '../../../foundation/src/index.js';
+import { git } from '../../src/git.js';
+import { fileChange, saveCheckpoint } from '../../src/index.js';
 import { RecoveryScenario } from '../fixtures/checkpoint.js';
 
 export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
+
+test('a goal and objective sharing both a filename and heading have distinct change descriptions', () => {
+  const title = '# Preserve readable handoffs\n';
+  const goal = fileChange('.arc/goals/handoff/readable.md', 'A', title);
+  const objective = fileChange('.arc/objectives/handoff/readable.md', 'A', title);
+  assert.equal(goal.description, 'Add standing goal “Preserve readable handoffs”');
+  assert.equal(objective.description, 'Add objective “Preserve readable handoffs”');
+});
 
 test('retry confirms a lost checkpoint push, reconstructs the worktree and resumes the next steward', async (t) => {
   const scenario = new RecoveryScenario(t);
@@ -31,11 +42,76 @@ test('retry confirms a lost checkpoint push, reconstructs the worktree and resum
   scenario.checkCleanup();
 });
 
+test('retry retains pending saves recorded before a partial confirmation', async (t) => {
+  const scenario = new RecoveryScenario(t);
+  const saved = stopAfterSaving(scenario);
+  scenario.remote.loseFirstPush = false;
+  scenario.remote.loseRecoveryPush = true;
+
+  const initial = await scenario.run();
+  assert.equal(initial.kind, 'failed');
+  assert.match(initial.reason, /Interrupted before confirming saved edits/);
+  assert.deepEqual(scenario.remote.pushes, []);
+
+  const partial = await scenario.run();
+  assert.equal(partial.kind, 'failed');
+  assert.match(partial.reason, /Checkpoint push reply lost/);
+  assert.deepEqual(scenario.remote.pushes, saved.slice(0, 2));
+  assert.equal(scenario.remote.head, saved[1]);
+
+  const boundary = scenario.remote.events.length;
+  const resumed = await scenario.run();
+  assert.equal(resumed.kind, 'merged', JSON.stringify(resumed));
+  const observations = scenario.remote.events
+    .slice(boundary)
+    .filter(({ branch }) => branch === '7-task');
+  assert.deepEqual(observations[0], { kind: 'observe', branch: '7-task', head: saved[1] });
+  assert.deepEqual(scenario.remote.pushes.slice(0, saved.length), saved);
+  assert.equal(scenario.observe('show', 'refs/heads/7-task:extra.txt'), 'third save');
+  assert.equal(new Set(scenario.identities).size, 1);
+  assert.deepEqual(scenario.activations, ['first', 'second']);
+  scenario.checkCleanup();
+});
+
+/** Keep several real checked commits in the journal before the first publisher is interrupted. */
+function stopAfterSaving(scenario: RecoveryScenario) {
+  const saved: string[] = [];
+  scenario.beforeActivation = (task) => {
+    scenario.beforeActivation = undefined;
+    let previous: string | null = null;
+    for (const content of ['first save', 'second save', 'third save']) {
+      task.edits('owner', 'implementation', [{ path: 'extra.txt', expected: previous, content }]);
+      const checkpoint = saveCheckpoint(task);
+      assert(checkpoint);
+      saved.push(checkpoint.head);
+      previous = textDigest(content);
+    }
+    throw new Error('Interrupted before confirming saved edits');
+  };
+  return saved;
+}
+
+test('a checked checkpoint explains its actual changes and preserves the message after Retry', async (t) => {
+  const scenario = new RecoveryScenario(t);
+  assert.equal((await scenario.run()).kind, 'failed');
+  const head = scenario.remote.head!;
+  const saved = git(scenario.root, 'show', '-s', '--format=%B', head);
+  assert.match(saved, /^fix\(owner\): Add first\.txt \(#7\)/);
+  assert.match(saved, /first\.txt/);
+  assert.match(saved, /#7/);
+  assert.equal((await scenario.run()).kind, 'merged');
+  assert.equal(git(scenario.root, 'show', '-s', '--format=%B', head), saved);
+});
+
 test('single-file tool checkpoints survive a refused write and interrupted push', async (t) => {
   const scenario = new RecoveryScenario(t, true);
   const interrupted = await scenario.run();
   assert.equal(interrupted.kind, 'failed');
   assert.match(interrupted.reason, /Checkpoint push reply lost/);
+  assert.match(
+    git(scenario.root, 'show', '-s', '--format=%s', scenario.remote.head!),
+    /^fix\(owner\): Add first\.txt \(#7\)/,
+  );
   assert.equal((await scenario.run()).kind, 'merged');
   assert.deepEqual(scenario.activations, ['first', 'first', 'second']);
   assert.equal(scenario.remote.pushes.length, 3);

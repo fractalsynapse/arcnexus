@@ -120,9 +120,12 @@ test('keeps a newer review closed by another author and preserves its actual sta
 
 test('requires the exact App comment and trusts the latest closure actor', () => {
   const body = 'verified delivery';
-  assert.equal(hasVerifiedReviewComment([{ body, app: null }], body, 3), false);
-  assert.equal(hasVerifiedReviewComment([{ body: 'different', app: 3 }], body, 3), false);
-  assert.equal(hasVerifiedReviewComment([{ body, app: 3 }], body, 3), true);
+  const app = { id: 3, actor: 'scope[bot]' };
+  const expected = { body, app: app.id, actor: app.actor };
+  assert.equal(hasVerifiedReviewComment([{ ...expected, app: null }], body, app), false);
+  assert.equal(hasVerifiedReviewComment([{ ...expected, actor: 'human' }], body, app), false);
+  assert.equal(hasVerifiedReviewComment([{ ...expected, body: 'different' }], body, app), false);
+  assert.equal(hasVerifiedReviewComment([expected], body, app), true);
   assert.deepEqual(
     latestReviewClose(
       [

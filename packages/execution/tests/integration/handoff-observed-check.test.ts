@@ -1,100 +1,68 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import test, { type TestContext } from 'node:test';
+import test from 'node:test';
 import { Agent } from '../../../agent/src/index.js';
-import { Architecture, type TaskContext } from '../../../architecture/src/index.js';
-import { activities, type Milestone } from '../../../direction/src/index.js';
-import { ActivationTools } from '../../src/activation-tools.js';
-import { steward } from '../../src/index.js';
-import { StewardFixture } from '../fixtures/steward.js';
+import { Architecture } from '../../../architecture/src/index.js';
+import { type Milestone } from '../../../direction/src/index.js';
+import { steward, type CommandObservation } from '../../src/index.js';
+import { native, workerMcp } from '../fixtures/worker-mcp.js';
 
-export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
-
+export const suite = {
+  owner: 'execution',
+  level: 'integration',
+  tags: ['native', 'regression'],
+} as const;
+const scope = { owner: 'beta', activity: 'maintenance' };
 const milestone: Milestone = {
-  id: 'requester',
-  owner: 'owner',
+  id: 'current',
+  owner: scope.owner,
   criteria: [{ id: 'fixture', description: 'Fixture passes' }],
-  steps: activities.map((activity) => ({ activity, checklist: [], inapplicable: 'Fixture' })),
+  steps: [
+    {
+      activity: scope.activity,
+      checklist: [{ id: 'work', criteria: ['fixture'], expected: 'Fixture passes' }],
+    },
+  ],
 };
 
-/** Retain one failed native operation across a supplier handoff through real steward state. */
-class HandoffScenario {
-  readonly root = mkdtempSync(join(tmpdir(), 'arcnexus-handoff-check-'));
-  readonly task;
-  readonly log: string;
-  readonly signal = new AbortController().signal;
-  private calls = 0;
+const command = 'node src/beta/check.mts';
+test(
+  'a supplier handoff preserves an observed failure when the steward resumes',
+  native,
+  async (t) => {
+    const { task, call, activation } = await failingWorker(t);
+    const agent = new Agent(new Architecture());
+    const run = () => steward(agent, task, milestone, scope.activity, t.signal);
+    let resumed = false;
+    t.mock.method(task, 'activate', async () => {
+      if (resumed) return { kind: 'completed', edits: [], checks: [] };
+      resumed = true;
+      assert.equal((await call(command + ' || cat src/beta/check.mts')).status, 0);
+      await call('arc-supplier', {
+        owner: 'alpha',
+        milestone: 'supplier',
+        reason: 'Distinct work',
+      });
+      return activation.finish({});
+    });
+    assert.equal((await run()).kind, 'supplier');
+    const observed = task
+      .observations<{ command?: CommandObservation }>()
+      .findLast((e) => e.command)?.command;
+    assert.equal(observed?.status, 7);
+    assert.equal(task.pendingCheck(scope)?.log, observed.log);
+    assert.equal(task.pendingCheck({ ...scope, owner: 'alpha' }), undefined);
+    const outcome = await run();
+    assert(outcome.kind === 'blocked', JSON.stringify(outcome));
+    assert.equal(outcome.failedCheck?.expected, 'pass');
+    assert.equal(outcome.failedCheck?.status, 7);
+    assert.equal(outcome.failedCheck?.log, observed.log);
+  },
+);
 
-  /** Replace external activity execution and command results while retaining the real journal. */
-  constructor(t: TestContext) {
-    this.task = new StewardFixture(t, this.root).task;
-    this.log = this.task.store('failed.log', 'fixture diagnostic');
-    t.after(() => this.task.close());
-    t.mock.method(
-      this.task,
-      'check',
-      async (id: string, _signal: AbortSignal, scope?: Parameters<typeof this.task.check>[2]) =>
-        this.observe(id, scope),
-    );
-    t.mock.method(
-      this.task,
-      'activate',
-      async (
-        _agent: Agent,
-        selection: Parameters<typeof this.task.activate>[1],
-        input: TaskContext,
-      ) => this.reply(selection, input),
-    );
-  }
-
-  /** Retain a controlled failure using the real host observation ledger. */
-  private observe(id: string, scope?: Parameters<typeof this.task.check>[2]) {
-    const check = {
-      id,
-      status: 7,
-      log: this.log,
-      command: 'fixture',
-      args: [],
-      cwd: this.root,
-      durationMs: 1,
-    };
-    this.task.note({ check, scope });
-    return check;
-  }
-
-  /** Request a supplier after the failed check and preserve that observation on resumption. */
-  private async reply(selection: Parameters<typeof this.task.activate>[1], input: TaskContext) {
-    if (this.calls++ > 0) return { kind: 'completed', edits: [], checks: [] };
-    const tools = new ActivationTools(this.task, selection, input, this.signal);
-    await tools.invoke({ name: 'owner-tests', handler: 'check' }, { expected: 'pass' });
-    await tools.invoke(
-      { name: 'request-supplier', handler: 'supplier' },
-      { owner: 'other', milestone: 'supplier', reason: 'Distinct work' },
-    );
-    return tools.finish({ kind: 'completed' });
-  }
-
-  /** Resume the same accepted caller without changing ownership or its expected pass. */
-  run() {
-    return steward(
-      new Agent(new Architecture()),
-      this.task,
-      milestone,
-      'implementation',
-      this.signal,
-    );
-  }
+function failingWorker(t: import('node:test').TestContext) {
+  return workerMcp(t, {
+    commands: ['node', 'cat', 'arc-supplier'],
+    verification: [command],
+    files: { 'src/beta/check.mts': "console.error('fixture diagnostic'); process.exit(7)" },
+  });
 }
-
-test('a supplier handoff preserves an observed failure when the steward resumes', async (t) => {
-  const scenario = new HandoffScenario(t);
-  assert.equal((await scenario.run()).kind, 'supplier');
-  const resumed = await scenario.run();
-  assert.equal(resumed.kind, 'blocked');
-  assert(resumed.kind === 'blocked');
-  assert.equal(resumed.failedCheck?.expected, 'pass');
-  assert.equal(resumed.failedCheck?.status, 7);
-  assert.equal(resumed.failedCheck?.log, scenario.log);
-});

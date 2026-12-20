@@ -26,12 +26,13 @@ export interface Milestone {
   id: string;
   owner: string;
   criteria: readonly Criterion[];
+  contribution?: string;
   intent?: string;
   dependsOn?: readonly string[];
   steps: readonly Step[];
 }
 
-export interface Assignment extends Pick<Milestone, 'id' | 'owner' | 'criteria'> {
+export interface Assignment extends Pick<Milestone, 'id' | 'owner' | 'criteria' | 'contribution'> {
   intent: string;
   dependsOn: readonly string[];
 }
@@ -111,7 +112,7 @@ export function assignmentPlanning(capture: Capture) {
 /** Attach every activity and derive its checklist from the assignment's stable criteria. */
 export function bindAssignmentSequence(capture: Capture, assignment: Assignment): Milestone {
   const { owner, criteria } = assignment;
-  const sequence = assignmentSequence(capture, owner);
+  const sequence = assignmentSequence(capture, owner, assignment.contribution);
   return {
     ...assignment,
     steps: sequence.map((activity) => ({
@@ -127,13 +128,16 @@ export function bindAssignmentSequence(capture: Capture, assignment: Assignment)
   };
 }
 
-function assignmentSequence(capture: Capture, owner: string) {
+function assignmentSequence(capture: Capture, owner: string, contribution?: string) {
   if (!Object.hasOwn(capture.components, owner))
     throw new Error(`Unknown milestone owner: ${owner}`);
   const flow = capture.components[owner]?.activityFlow;
   if (!flow?.sequence.length)
     throw new Error(`Component ${owner} has no engineering assignment sequence`);
-  return flow.sequence;
+  if (contribution === undefined) return flow.sequence;
+  if (!flow.sequences || !Object.hasOwn(flow.sequences, contribution))
+    throw new Error(`Unknown contribution ${owner}/${contribution}`);
+  return flow.sequences[contribution]!.sequence;
 }
 
 /** Check the Director's proposed work against captured ownership and the plan template. */
@@ -254,7 +258,9 @@ function validateMilestone(capture: Capture, milestone: Milestone) {
 function validateSequence(capture: Capture, milestone: Milestone, assigned: boolean) {
   if (assigned && (!milestone.intent?.trim() || milestone.dependsOn === undefined))
     throw new Error(`Milestone ${milestone.id} needs assignment intent and dependencies`);
-  const sequence = assigned ? assignmentSequence(capture, milestone.owner) : activities;
+  const sequence = assigned
+    ? assignmentSequence(capture, milestone.owner, milestone.contribution)
+    : activities;
   if (
     milestone.steps.length !== sequence.length ||
     milestone.steps.some(({ activity }, index) => activity !== sequence[index])
@@ -307,6 +313,8 @@ export function validateRevision(
     throw new Error('A revised plan must preserve completed milestones');
   for (const milestone of before.milestones) {
     const current = after.milestones.find(({ id }) => id === milestone.id);
+    if (current?.contribution !== milestone.contribution)
+      throw new Error('A revision must retain the captured contribution for ' + milestone.id);
     if (current?.owner !== milestone.owner || !unchanged(current.criteria, milestone.criteria))
       throw new Error(`A revised plan must preserve owner and acceptance for ${milestone.id}`);
     if (

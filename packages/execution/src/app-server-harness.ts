@@ -2,6 +2,7 @@ import type { Context } from 'cordis';
 import { appendFileSync } from 'node:fs';
 import { posix } from 'node:path';
 import { z } from 'zod';
+import { activityBinding } from './correction-turns.js';
 import { CodexEvents } from './codex-events.js';
 import { AppServerEvents, turnResult, type AppServerNotification } from './app-server-events.js';
 import {
@@ -9,6 +10,7 @@ import {
   codexTrustFeatures,
   type CodexActivation,
   type CodexHarness,
+  type CodexConversation,
 } from './codex-harness.js';
 
 export type { AppServerNotification } from './app-server-events.js';
@@ -24,6 +26,8 @@ export interface AppServerPort {
 
 const identity = z.object({ id: z.string().min(1) });
 
+export const appServerThreadIdentity = z.object({ thread: identity, model: z.string().nullish() });
+
 /** Bind every activation to the exact credential-free environment selected by the trusted launcher. */
 export class AppServerHarness implements CodexHarness {
   /** Bind activations to the environment admitted by the trusted launcher. */
@@ -35,20 +39,79 @@ export class AppServerHarness implements CodexHarness {
     if (!environmentId) throw new Error('An explicit App Server worker environment is required');
   }
 
-  /** Subscribe through the turn and unload the ephemeral thread after the last evidence. */
+  /** Unscoped activations retain the one-turn lifecycle. */
   async activate(activation: CodexActivation) {
-    activation.signal.throwIfAborted();
-    const threadId = await this.startThread(activation);
-    const detach = () => this.server.request('thread/unsubscribe', { threadId });
-    let result: unknown;
+    const conversation = this.conversation();
     try {
-      result = await new AppServerTurn(this.server, threadId, activation).run();
-    } catch (error) {
-      await detach().catch(() => {});
-      throw error;
+      return await conversation.activate(activation);
+    } finally {
+      await conversation.close();
     }
-    await detach();
-    return result;
+  }
+
+  /** Allocate a disposable thread for compatible turns within one contribution or correction loop. */
+  conversation(relay = false): CodexConversation {
+    let current: Awaited<ReturnType<typeof this.startThread>> | undefined;
+    let binding: string | undefined;
+    let closed = false;
+    const history: { ordinal: number; previousModel?: string } = { ordinal: 0 };
+    const events = new AppServerEvents();
+    return {
+      activate: async (activation) => {
+        activation.signal.throwIfAborted();
+        const key = JSON.stringify([activityBinding(activation.view, relay), activation.tools.url]);
+        if (closed || (binding && binding !== key))
+          throw new Error('The correction is outside the active conversation binding');
+        binding = key;
+        recordStderr(activation);
+        current ??= await this.startThread(activation);
+        const confirm = this.confirmTurn(activation, current, history);
+        return new AppServerTurn(this.server, current.thread.id, activation, events, confirm).run();
+      },
+      close: async () => {
+        closed = true;
+        if (!current) return;
+        const threadId = current.thread.id;
+        current = undefined;
+        await this.server.request('thread/unsubscribe', { threadId });
+      },
+    };
+  }
+
+  /** Verify the Launcher readback on each managed turn, even when only the effort changes. */
+  private confirmTurn(
+    activation: CodexActivation,
+    { thread, model }: z.output<typeof appServerThreadIdentity>,
+    history: { ordinal: number; previousModel?: string },
+  ) {
+    if (
+      !this.mcpSocketDirectory ||
+      (!history.ordinal && model !== activation.view.request.options.model)
+    )
+      this.verifyModel(activation, thread.id, model);
+    if (!this.mcpSocketDirectory) return;
+    return (actual?: string) => {
+      history.ordinal++;
+      this.verifyModel(activation, thread.id, actual, history);
+      history.previousModel = actual;
+    };
+  }
+
+  /** Preserve the provider response even when the selected model is unavailable. */
+  private verifyModel(
+    activation: CodexActivation,
+    threadId: string,
+    model?: string | null,
+    turn?: { previousModel?: string; ordinal: number },
+  ) {
+    const requested = activation.view.request.options.model;
+    const event = { type: 'thread.model', requested, model: model ?? null, threadId, ...turn };
+    appendFileSync(activation.log, JSON.stringify(event) + '\n', { mode: 0o600 });
+    activation.tools.observe?.({ kind: 'event', event });
+    if (model !== requested)
+      throw new Error(
+        `App Server model mismatch: requested ${requested}, received ${model ?? 'no identity'}`,
+      );
   }
 
   /** Apply the captured model, explicit remote workspace and only the activity's bound tools. */
@@ -56,7 +119,7 @@ export class AppServerHarness implements CodexHarness {
     const { options } = view.request;
     const cwd = options.workingDirectory;
     if (!posix.isAbsolute(cwd)) throw new Error('App Server requires an absolute worker path');
-    const { thread } = z.object({ thread: identity }).parse(
+    return appServerThreadIdentity.parse(
       await this.server.request('thread/start', {
         ...appServerThreadParameters(
           this.environmentId,
@@ -67,8 +130,16 @@ export class AppServerHarness implements CodexHarness {
         ),
       }),
     );
-    return thread.id;
   }
+}
+
+function recordStderr(activation: CodexActivation) {
+  if (activation.tools.stderr)
+    appendFileSync(
+      activation.tools.stderr,
+      'Unavailable: App Server does not expose per-activation process stderr.\n',
+      { mode: 0o600 },
+    );
 }
 
 /** Reconstruct all native capabilities from trusted workspace and activity inputs. */
@@ -107,7 +178,6 @@ type CompletedTurn = z.output<typeof turnResult>;
 
 /** Keep per-turn state out of the shared account and cancel only the named thread and turn. */
 class AppServerTurn {
-  private readonly events = new AppServerEvents();
   private readonly decoder;
   private turn?: string;
   private settled = false;
@@ -126,6 +196,8 @@ class AppServerTurn {
     private readonly server: AppServerPort,
     private readonly threadId: string,
     private readonly activation: CodexActivation,
+    private readonly events: AppServerEvents,
+    private readonly confirm?: (model: string | undefined) => void,
   ) {
     this.decoder = new CodexEvents(activation.log, activation.tools.observe);
     void this.completed.catch(() => {});
@@ -161,15 +233,17 @@ class AppServerTurn {
   /** Pin the new turn and replay observations emitted before the start reply. */
   private async start() {
     const { input, options } = this.activation.view.request;
-    const { turn } = z.object({ turn: identity }).parse(
+    const { turn, model } = z.object({ turn: identity, model: z.string().optional() }).parse(
       await this.server.request('turn/start', {
         threadId: this.threadId,
         input: [{ type: 'text', text: input, text_elements: [] }],
+        ...(this.confirm && { model: options.model }),
         effort: options.modelReasoningEffort,
         outputSchema: options.outputSchema,
       }),
     );
     this.turn = turn.id;
+    this.confirm?.(model);
     for (const event of this.early.splice(0)) this.observe(event);
   }
 
@@ -204,6 +278,14 @@ class AppServerTurn {
     if (completed && completed.id !== this.turn) return;
     try {
       this.record(event);
+      const reported =
+        event.method === 'model/rerouted'
+          ? event.params.toModel
+          : event.method === 'thread/settings/updated'
+            ? (event.params.threadSettings as { model?: string })?.model
+            : undefined;
+      if (reported !== undefined && reported !== this.activation.view.request.options.model)
+        throw new Error('App Server model mismatch during turn: ' + String(reported));
     } finally {
       if (completed) this.finish(completed);
     }

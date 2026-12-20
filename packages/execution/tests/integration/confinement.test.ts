@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import type { Capture } from '../../../architecture/src/index.js';
-import { check } from '../../src/check.js';
+import { scopedCheck } from '../fixtures/owner-quality.js';
 import { applyEdits } from '../../src/edits.js';
 
 export const suite = {
@@ -30,7 +30,6 @@ function capture(root: string) {
     project: { contractRegistry: 'owned/registry.yaml' },
     components: { one: { id: 'one', owns: ['owned'] }, two: { id: 'two', owns: ['other'] } },
     contracts: [{ file: 'owned/contract.md', stage: 'locked' }],
-    operations: {},
   } as unknown as Capture;
 }
 
@@ -109,47 +108,16 @@ test('a mixed-scope checked request preserves earlier receipts and applies none 
   assert(!existsSync(join(workspace, 'other/foreign.txt')));
 });
 
-/** Declare a fixture operation that probes its disposable write and read bounds. */
-function nativeCapture(workspace: string, privatePath: string) {
-  return {
-    ...capture(workspace),
-    operations: {
-      native: {
-        id: 'native',
-        category: 'build',
-        network: false,
-        command: 'node',
-        args: [
-          '-e',
-          `const fs = require('fs'); if (fs.existsSync(${JSON.stringify(privatePath)})) process.exit(46); fs.writeFileSync('owned/file.txt', 'overlay'); console.log('confined');`,
-        ],
-      },
-    },
-  };
-}
-
-/** Give the owner check an observable command and the captured suite prerequisite. */
-function ownerCheckCapture(workspace: string, required = false) {
+function ownerCheck(workspace: string, log: string, required = false) {
   const authority = capture(workspace);
-  return {
-    ...authority,
-    project: { ...authority.project, checks: { acceptance: required ? ['owner-tests'] : [] } },
-    components: {
-      ...authority.components,
-      one: { ...authority.components.one!, owns: ['owned', 'packages/one'] },
-      two: { ...authority.components.two!, owns: ['other', 'packages/two'] },
-    },
-    operations: {
-      'owner-tests': {
-        id: 'owner-tests',
-        category: 'integration-test',
-        command: 'printf',
-        args: ['owner check executed'],
-        network: false,
-        applicability: 'owner-test-suites' as const,
-      },
-    },
-  };
+  authority.components.one!.owns = ['owned', 'packages/one'];
+  authority.components.two!.owns = ['other', 'packages/two'];
+  writeFileSync(join(workspace, 'probe.cjs'), "console.log('owner check executed')");
+  return scopedCheck(authority, workspace, log, {
+    owner: 'one',
+    template: 'node probe.cjs {owner}',
+    applicability: required ? undefined : 'owner-test-suites',
+  });
 }
 
 /** Register a synthetic suite for the owner whose inventory the fixture represents. */
@@ -164,18 +132,8 @@ function writeOwnerSuite(workspace: string, owner: 'one' | 'two', name: string) 
 
 test('an optional owner check without a suite records inapplicability before execution', async (t) => {
   const { root, workspace } = fixture(t);
-  const common = join(root, 'common');
-  mkdirSync(common);
   writeOwnerSuite(workspace, 'two', 'other.test.ts');
-  const result = await check(
-    ownerCheckCapture(workspace),
-    workspace,
-    common,
-    'owner-tests',
-    'one',
-    join(root, 'check.log'),
-    new AbortController().signal,
-  );
+  const result = await ownerCheck(workspace, join(root, 'check.log'));
   assert.equal(result.status, 'not-applicable');
   assert.equal(
     readFileSync(result.log, 'utf8'),
@@ -188,19 +146,9 @@ test(
   { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' },
   async (t) => {
     const { root, workspace } = fixture(t);
-    const common = join(root, 'common');
-    mkdirSync(common);
     for (const required of [true, false]) {
       if (!required) writeOwnerSuite(workspace, 'one', 'new.test.ts');
-      const result = await check(
-        ownerCheckCapture(workspace, required),
-        workspace,
-        common,
-        'owner-tests',
-        'one',
-        join(root, `check-${required}.log`),
-        new AbortController().signal,
-      );
+      const result = await ownerCheck(workspace, join(root, `check-${required}.log`), required);
       assert.equal(result.status, 0);
       assert.match(readFileSync(result.log, 'utf8'), /owner check executed/);
     }
@@ -212,20 +160,16 @@ test(
   { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' },
   async (t) => {
     const { root, workspace, path } = fixture(t);
-    const common = join(root, 'common');
     const privatePath = join(root, 'outside');
-    mkdirSync(common);
     writeFileSync(privatePath, 'outside');
-    const authority = nativeCapture(workspace, privatePath);
-    const result = await check(
-      authority,
-      workspace,
-      common,
-      'native',
-      undefined,
-      join(root, 'check.log'),
-      new AbortController().signal,
+    writeFileSync(
+      join(workspace, 'probe.cjs'),
+      `const fs=require('fs'); if(fs.existsSync(${JSON.stringify(privatePath)})) process.exit(46); fs.writeFileSync('owned/file.txt','overlay');console.log('confined');`,
     );
+    const result = await scopedCheck(capture(workspace), workspace, join(root, 'check.log'), {
+      owner: 'one',
+      template: 'node probe.cjs',
+    });
     assert.equal(
       result.status,
       0,

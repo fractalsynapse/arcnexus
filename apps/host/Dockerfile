@@ -14,14 +14,16 @@ RUN mkdir /tmp/bubblewrap \
 FROM ${ARC_PLATFORM_IMAGE}
 USER root
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates gh git libcap2 libselinux1 \
+    && apt-get install -y --no-install-recommends ca-certificates bash gh git jq libcap2 libselinux1 ripgrep \
     && rm -rf /var/lib/apt/lists/* \
     && ln -s /usr/local/bin/node /usr/local/bin/npm /usr/bin/
 COPY --from=bubblewrap --chmod=0755 /tmp/bubblewrap/build/bwrap /usr/bin/bwrap
 RUN mv /app /usr/local/lib/arcnexus \
     && ln -s /usr/local/lib/arcnexus /app \
     && chmod +x /usr/local/lib/arcnexus/dist/apps/cli/src/index.js \
-    && ln -s /usr/local/lib/arcnexus/dist/apps/cli/src/index.js /usr/local/bin/arcnexus
+    && ln -s /usr/local/lib/arcnexus/dist/apps/cli/src/index.js /usr/local/bin/arcnexus \
+    && test -x "$(command -v arcnexus)"
+RUN bash --noprofile --norc -ec 'for tool in rg jq git node npm; do command -v "$tool"; done; printf "%s\n" "$BASH_VERSION"'
 ARG ARC_CODEX_VERSION
 RUN test -n "${ARC_CODEX_VERSION}" && npm install --global "@openai/codex@${ARC_CODEX_VERSION}"
 LABEL io.arcnexus.worker="host"

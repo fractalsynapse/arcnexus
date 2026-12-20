@@ -1,3 +1,4 @@
+import { stewardCapture } from '../fixtures/steward.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -65,6 +66,10 @@ class CheckRemote extends GitHub {
   }
 
   /** Count issue creation so retries cannot silently allocate another issue. */
+  /** Keep progress effects in the isolated fixture. */
+  override async workComment() {}
+
+  /** Provide the fixture work record. */
   override async issue() {
     this.issues++;
     return '7';
@@ -241,15 +246,19 @@ class InterruptedCheck {
 
   /** Record the exact exit and readable evidence, then interrupt before steward feedback exists. */
   private observeCheck(task: HostTask, id: string, scope: unknown) {
-    assert.equal(id, 'owner-tests');
+    assert.equal(id, 'npm test -- owner');
     assert(task.worktree);
     const status = this.checkStatus(task);
     const log = task.store('owner-tests.log', `fixture diagnostic: exit ${status}\n`);
     const check = {
+      ...(this.expected === 'fail' &&
+        status > 0 && {
+          regression: { intent: criterion.id, assertion: 'Retain the repair', status },
+        }),
       id,
       status,
-      command: 'fixture-check',
-      args: [],
+      command: 'npm',
+      args: ['test', '--', 'owner'],
       cwd: task.worktree,
       durationMs: 1,
       log,
@@ -285,7 +294,7 @@ class InterruptedCheck {
     return {
       kind: 'completed',
       edits: [{ path: 'fixture.txt', expected: null, content: 'checked' }],
-      checks: [{ id: 'owner-tests', expected: this.expected }],
+      checks: [{ id: 'npm test -- owner', expected: this.expected }],
     };
   }
 
@@ -328,21 +337,11 @@ class InterruptedCheck {
     writeFileSync(join(this.root, 'base.txt'), 'base');
     this.git('add', '.');
     this.git('commit', '-m', 'base');
+    const capture = stewardCapture(this.root, ['fixture.txt']);
     return {
-      source: { root: this.root, remote, revision: this.git('rev-parse', 'HEAD') },
-      project: { contractRegistry: 'registry.yaml' },
-      contracts: [],
-      components: {
-        owner: {
-          id: 'owner',
-          owns: ['fixture.txt'],
-          activities: {
-            implementation: { profile: 'fixture', operations: ['owner-tests'] },
-            review: { profile: 'fixture', operations: [] },
-          },
-        },
-      },
-    } as unknown as Capture;
+      ...capture,
+      source: { ...capture.source, remote, revision: this.git('rev-parse', 'HEAD') },
+    };
   }
 
   /** Execute local Git commands without reaching a live remote. */
@@ -378,7 +377,7 @@ for (const expected of ['pass', 'fail'] as const) {
     );
     const first = scenario.checks[0]!;
     assert.deepEqual(scenario.recovered[0], {
-      id: 'owner-tests',
+      id: 'npm test -- owner',
       expected,
       status: first.status,
       log: first.log,
@@ -393,7 +392,7 @@ for (const expected of ['pass', 'fail'] as const) {
     const repeated = await scenario.run('repeat');
     assert.equal(repeated.kind, 'blocked', JSON.stringify(repeated));
     const repeatedStatus = expected === 'pass' ? 43 : 0;
-    assert.match(repeated.reason, new RegExp(`owner-tests.*${repeatedStatus}`));
+    assert.match(repeated.reason, new RegExp(`npm test -- owner.*${repeatedStatus}`));
     assert.deepEqual(
       scenario.checks.map(({ status }) => status),
       [expected === 'pass' ? 37 : 0, repeatedStatus],

@@ -5,6 +5,7 @@ import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
 import {
+  appServerThreadIdentity,
   appServerThreadParameters,
   type AppServerConnection,
 } from '../../../packages/execution/src/app-server.js';
@@ -12,7 +13,7 @@ import { relayManagedTools } from './managed-tool-relay.js';
 
 const call = z.strictObject({ id: z.int().positive(), method: z.string(), params: z.unknown() });
 const identity = z.object({ id: z.string().min(1) });
-const completedTurn = z.object({ turn: identity });
+const completedTurn = z.object({ turn: identity.extend({ status: z.string() }) });
 const threadStart = z.object({
   cwd: z.string(),
   model: z.string().min(1),
@@ -32,6 +33,7 @@ const turnStart = thread.extend({
     }),
   ),
   effort: z.string(),
+  model: z.string().min(1).optional(),
   outputSchema: z.unknown().optional(),
 });
 
@@ -59,15 +61,19 @@ export function workerThreadInput(value: unknown, { root, storage }: WorkspaceSc
   return { cwd, model, toolPath: endpoint.pathname, webSearch: config.web_search };
 }
 
+type WorkerThread = {
+  model: string;
+  id: string;
+  relay: Awaited<ReturnType<typeof relayManagedTools>>;
+  detach: () => void;
+  turn?: string;
+  terminal: AbortController;
+  completed?: string;
+};
+
 /** Give one Host socket one remote workspace, with no account or environment RPC. */
 export class ManagedWorkerSession {
-  private active?: {
-    id: string;
-    relay: Awaited<ReturnType<typeof relayManagedTools>>;
-    detach: () => void;
-    turn?: string;
-    terminal: AbortController;
-  };
+  private readonly threads = new Map<string, WorkerThread>();
   private pending?: Promise<void>;
   private closing?: Promise<void>;
 
@@ -95,14 +101,14 @@ export class ManagedWorkerSession {
   private async shutdown() {
     this.socket.destroy();
     await this.pending;
-    const active = this.active;
-    if (!active) return;
-    await this.stopTurn(active);
-    await this.dispose(active).catch(() => {});
+    for (const active of this.threads.values()) {
+      await this.stopTurn(active);
+      await this.dispose(active).catch(() => {});
+    }
   }
 
   /** Keep the worker's tool relay attached until its interruption is terminal. */
-  private async stopTurn(active: NonNullable<ManagedWorkerSession['active']>) {
+  private async stopTurn(active: WorkerThread) {
     if (!active.turn || active.terminal.signal.aborted || this.server.signal.aborted) return;
     await this.interruptTurn({ threadId: active.id, turnId: active.turn }).catch(() => {});
     const waiting = AbortSignal.any([active.terminal.signal, this.server.signal]);
@@ -170,7 +176,7 @@ export class ManagedWorkerSession {
   /** Bind the activity's tools and force Codex to use exactly this worker's environment. */
   private async openThread(params: unknown) {
     await this.ready;
-    if (this.active) throw new Error('The worker already owns an active thread');
+    this.requireIdle();
     const { cwd, model, toolPath, webSearch } = workerThreadInput(params, this.scope);
     const relay = await relayManagedTools(this.scope.tools, toolPath);
     try {
@@ -181,16 +187,16 @@ export class ManagedWorkerSession {
         webSearch,
         relay.url,
       );
-      const result = z
-        .object({ thread: identity })
-        .parse(await this.server.request('thread/start', binding));
+      const result = appServerThreadIdentity.parse(
+        await this.server.request('thread/start', binding),
+      );
       const id = result.thread.id;
       const detach = this.server.subscribe(
         id,
         (event) => this.observe(event),
         () => this.socket.destroy(),
       );
-      this.active = { id, relay, detach, terminal: new AbortController() };
+      this.threads.set(id, { id, model, relay, detach, terminal: new AbortController() });
       return result;
     } catch (error) {
       relay.close();
@@ -198,16 +204,49 @@ export class ManagedWorkerSession {
     }
   }
 
+  /** Park completed threads while another contribution uses the worker. */
+  private requireIdle() {
+    for (const entry of this.threads.values())
+      if (entry.turn && !entry.terminal.signal.aborted)
+        throw new Error('The worker already owns an active turn');
+  }
+
+  /** Read back native settings before allowing the requested inference. */
+  private async configure(threadId: string, model: string, effort: string) {
+    await this.server.request('thread/settings/update', { threadId, model, effort });
+    const { thread } = z
+      .object({
+        thread: z.object({
+          id: z.literal(threadId),
+          model: z.string(),
+          reasoningEffort: z.string(),
+        }),
+      })
+      .parse(await this.server.request('thread/read', { threadId, includeTurns: false }));
+    if (thread.model !== model || thread.reasoningEffort !== effort)
+      throw new Error(
+        `App Server model mismatch: requested ${model}/${effort}, received ${thread.model}/${thread.reasoningEffort}`,
+      );
+    return thread.model;
+  }
+
   /** Keep the assigned thread and its single current turn attached until it settles. */
   private async beginTurn(value: unknown) {
     const params = turnStart.parse(value);
     const active = this.requireThread(params.threadId);
-    if (active.turn) throw new Error('The worker already owns an active turn');
+    this.requireIdle();
+    if (active.turn && active.completed !== active.turn)
+      throw new Error('Only a completed turn can receive a correction');
+    const model = await this.configure(active.id, params.model ?? active.model, params.effort);
+    active.model = model;
+    active.completed = undefined;
+    active.turn = undefined;
+    active.terminal = new AbortController();
     const result = z
       .object({ turn: identity })
       .parse(await this.server.request('turn/start', params));
     active.turn = result.turn.id;
-    return result;
+    return { ...result, model };
   }
 
   /** Interrupt only the exact active turn pinned by App Server. */
@@ -220,24 +259,26 @@ export class ManagedWorkerSession {
 
   /** Keep observations in their original order and preserve the native provider payload. */
   private observe(event: { method: string; params: Record<string, unknown> }) {
-    const active = this.active;
+    const active = this.threads.get(String(event.params.threadId));
     if (event.method === 'turn/completed' && active) {
       const turn = completedTurn.safeParse(event.params);
-      if (turn.success && (!active.turn || active.turn === turn.data.turn.id))
+      if (turn.success && (!active.turn || active.turn === turn.data.turn.id)) {
+        if (turn.data.turn.status === 'completed') active.completed = turn.data.turn.id;
         active.terminal.abort();
+      }
     }
     this.send(event);
   }
 
   /** Verify that this private socket owns the addressed thread. */
   private requireThread(id: string) {
-    if (!this.active || this.active.id !== id)
-      throw new Error('The thread is outside its worker binding');
-    return this.active;
+    const active = this.threads.get(id);
+    if (!active) throw new Error('The thread is outside its worker binding');
+    return active;
   }
 
   /** Release only this thread and its activity-specific MCP relay. */
-  private async dispose(active: NonNullable<ManagedWorkerSession['active']>) {
+  private async dispose(active: WorkerThread) {
     if (active.turn && !active.terminal.signal.aborted && !this.server.signal.aborted)
       throw new Error('The managed worker turn is still active');
     try {
@@ -245,7 +286,7 @@ export class ManagedWorkerSession {
     } finally {
       active.detach();
       active.relay.close();
-      this.active = undefined;
+      this.threads.delete(active.id);
     }
   }
 

@@ -1,5 +1,320 @@
 # Inspection parity characterization
 
+## Implementation assessment after completed Testing repair
+
+Implementation resumed from Testing checkpoint
+`3ed712ad140627c1521cee9be6da7a1a7088ae81` under captured authority
+`1e5b5d72ad0a4d8c74b71c09d2070a069d3cff42`, issue 797 and branch
+`797-task`. This assessment supersedes the earlier run-270 coverage-gap
+descriptions below; those sections retain their historical observations.
+
+The complete `270-582-owner-tests.log` records 334 tests, 308 passes,
+zero failures and 26 skips. Cases 155–172 compare rendered/structured CLI
+inspection and complete received requests through both the subprocess and actual
+AppServerHarness for Director, steward and Reviewer. The recording protocol port
+queries the actual production MCP endpoint. Its complete thread/start and
+turn/start assertions compare selected context, model, effort, output schema,
+workspace, tool endpoint and independent web policy with shared-builder inspection.
+Populated, disjoint and explicitly empty activity listings compare exact tool
+identities, descriptions and schemas; unmapped calls are refused.
+Cases 178–179 compare complete returning context through both adapters.
+Repeatability/no-effects and listing-retention scenarios remain preserved.
+These observations support `inspection-request-parity`,
+`inspection-project-authority` and `inspection-effects-provider-policy`
+at the controlled adapter boundary.
+
+Testing corrected a demonstrated Execution evidence defect: the App Server
+advertised a stderr artifact that did not exist. AppServerHarness now creates
+that artifact with an explicit notice that per-activation process stderr is
+unavailable. It does not claim an observed empty remote stderr stream.
+The returning-context regression retains artifact readability and exact request
+comparisons. The earlier failure remains in `270-491-owner-tests.log`;
+the diagnosis and scope are retained in `270-447-research.md`.
+
+Applicable Testing quality logs are `270-570-owner-format.log`,
+`270-579-owner-lint.log`, `270-576-repository-types.log` and
+`270-573-repository-build.log`. The timeline retains actual commands, resolved
+parameters, environment and input identities. Implementation uses the mapped
+checks to establish applicability to this evidence-only update.
+This contributes to `inspection-current-evidence`; bulk logs remain outside
+source in the registered run-270 evidence directory.
+
+Review of the retained harness correction and independent protocol expectations
+found no further demonstrated production defect. Implementation preserves the
+completed test and executable bytes. Normal guidance discovery remains enabled
+without pasted guidance, and project MCP grants remain separate from provider
+web policy. Controlled adapter receipts do not establish provider-internal
+received context, authoritative automatic guidance discovery, live empty-tool or
+Reviewer listings, or a Codex executable version. Those unavailable observations
+remain distinct from the passing controlled matrix. Independent assembled
+acceptance, CI, delivery and live qualification remain with the host.
+
+## Historical assessments
+
+## Implementation assessment for run 270
+
+Implementation assessed engineering base and active authority
+`1e5b5d72ad0a4d8c74b71c09d2070a069d3cff42`, continuing issue 797,
+`797-task`, from Testing checkpoint
+`72ce9d94477d48f7851969d4f73f28b4055cbe88`.
+The nativeStarted observation in `270-1-run-timeline.jsonl` records that
+workspace, Execution/implementation, gpt-sol, gpt-6.1-sol, medium effort and
+Node v22.23.5. Complete artifacts remain in the registered task evidence directory.
+
+Fresh expected-pass mapped observations returned status zero for
+`270-129-owner-tests.log`, `270-134-owner-lint.log`,
+`270-139-repository-types.log`, `270-144-repository-build.log` and
+`270-151-owner-format.log`. Complete logs were read through mapped read-file.
+Commands and resolved selections remain the captured owner tests with
+`selectors: []`, Execution format/lint, repository strict types and build.
+The host receipts retain actual cwd, duration, status and resolved selection;
+these are current observations rather than inferred reuse of run 269.
+
+The owner log SHA-256 is
+`7885c07fe80c86cb0856d25fd9912feaaedce1ac869e90384c7b45ffc6981527`.
+It reports 327 tests, 301 passes, zero failures and 26 skips.
+Cases 155–177 establish the criterion-linked controlled comparisons described
+in Testing's assessment below, including returning context, requested empty
+listings and no fabricated listings. Cases 321–325 pass their separate App
+Server protocol assertions. Skips do not establish native results.
+
+Production review of activation, NativeObservation and AppServerHarness confirms
+that activation gives LocalMcp the prepared tools and sends the prepared request
+through the configured harness. App Server sends the complete input as one
+turn/start text item, effort and output schema as turn options, and model,
+workspace, MCP endpoint and independent web setting through thread/start.
+The isolated App Server test uses a handwritten view; its passing result still
+does not establish the complete enriched production actor matrix.
+
+Implementation independently compared the complete
+`270-3-native-request.json` options.tools with the completed requested response
+`270-6-mcp-observation.json`, removing only internal handler fields.
+All 13 identities, exact descriptions, schemas and order match. Call identity is
+`d8799631-4b72-4c8d-a514-71df4391cf36`; attribution is Testing, not a live
+Reviewer or empty-activity observation. Prepared web policy remains live,
+independent of that list.
+
+A later complete read of `270-4-codex.jsonl` now contains turn.completed,
+status completed, and Testing's final typed response. This supersedes only the
+earlier snapshot's absence of a terminal event. The stream exposes settings,
+startup, messages, tools, moderation and usage. It supplies no independent complete
+received-context receipt or authoritative automatic guidance-discovery receipt.
+No subprocess argv/version receipt is inferred from App Server events.
+
+No observed regression demonstrates a production correction is needed for
+`inspection-request-parity`, `inspection-project-authority` or
+`inspection-effects-provider-policy`. Preserve executable and test bytes,
+normal guidance discovery and independent provider policy. This evidence update
+contributes to `inspection-current-evidence`; the full configured-harness parity
+assertion and unavailable provider internals remain explicit gaps for the
+matching independent assessment. This is an engineering no-code-change result,
+not complete goal acceptance, CI, integration or qualification.
+
+## Testing assessment for run 270
+
+Testing resumes the same issue 797 and branch `797-task`. Engineering base and
+captured authority remain `1e5b5d72ad0a4d8c74b71c09d2070a069d3cff42`;
+the evaluated documentation checkpoint is
+`b1d6334c5acbf316c3a507777273b81e884790ee`.
+The current nativeStarted receipt in `270-1-run-timeline.jsonl` identifies
+Execution/testing, gpt-sol, gpt-6.1-sol, medium effort and Node v22.23.5.
+Artifact basenames resolve in the registered task directory identified below.
+
+### Applicable characterization and reuse
+
+Mapped expected-pass requests returned retained status-zero observations, rather
+than executing new processes. The host records matching check-input identities
+and `reusedFrom` in the current timeline. Complete logs were retrieved through
+read-file; the original commands, cwd, duration and selections remain unchanged.
+
+| Operation | Complete original log | Current reuse sequence | Check-input identity |
+| --- | --- | --- | --- |
+| owner-tests | `269-208-owner-tests.log` | 219170 | `31cf290467d9338913249a77ee2a448456e55902db99cdf70819c9d14dd1c9d7` |
+| owner-format | `269-231-owner-format.log` | 219190 | `22349d3120df9f0da7313c7c3bc34609136387683c1f4c7859c11613b5caed05` |
+| owner-lint | `269-234-owner-lint.log` | 219197 | `a2a8fe62daf3d79704e7713956c1ffa4591f339e92c8671e1240a4a620f557b9` |
+| repository-types | `269-237-repository-types.log` | 219204 | `44293ba458036584b5121288163413ef669404a05f4f25a4e96e7a8a6510fea2` |
+| repository-build | `269-240-repository-build.log` | 219211 | `4550502f916f49fef0836499a4f893127003ea9d182f0d931e162427b936ad8d` |
+
+Tests select 68 Execution suites with the captured default `selectors: []`.
+The log reports 327 tests, 301 passes, zero failures and 26 skips. Its SHA-256 is
+`1c852a4c7c4b56a74009ff00e2aeb639d7fd2eb0426f18d50f89466625fb981c`.
+Skipped native scenarios remain unavailable evidence, not native passes.
+Format/lint retain their complete owner file selections. Types runs strict
+`tsc --noEmit`; build compiles the repository and builds the web app.
+Reuse establishes applicability to unchanged checked inputs; it does not turn the
+original run-269 worktree or durations into new run-270 executions.
+
+### Criterion-linked coverage and discriminating assertions
+
+- `inspection-request-parity`: cases 155–166 exercise rendered and structured
+  CLI inspection and the actual controlled subprocess for Director, disjoint
+  steward activities, empty mappings and Reviewer. Exact stdin and options
+  comparisons reject silent prompt or policy changes. Independently authored
+  purpose, procedure and source labels reject shared-builder omissions.
+  Case 172 preserves the returning caller's full multiline answer, assignment,
+  milestone, acceptance and ordered evidence before whole-input equality.
+- `inspection-project-authority`: the matrix compares actual MCP names,
+  descriptions and schemas and refuses unmapped operations before effects.
+  Cases 173–175 compare complete requested responses and durable call/activity
+  attribution between native start and finish, including explicit empty tools.
+  Cases 176–177 reject a fabricated empty response when no listing was requested.
+  These assertions distinguish disjoint mappings, exact metadata and real empty
+  responses from a generic successful activation.
+- `inspection-effects-provider-policy`: case 168 checks repeatability, all six
+  live placeholders, unchanged Git/worktrees and absent storage, with throwing
+  model/admission/upstream sentinels. Matrix argv assertions compare independent
+  cached, disabled and live web settings with populated and empty tools.
+  Guidance and skill bytes remain discoverable without pasted copies or
+  discovery-disabling flags. Cases 169–170 exercise changed-guidance refusal
+  before startup and captured staging guidance for a worktree-free Director.
+  Controlled file visibility does not prove model interpretation.
+- `inspection-current-evidence`: the original logs and current host reuse
+  receipts retain actual outcomes and matching inputs. The assembled CLI case
+  171 passes; App Server cases 321–325 separately characterize event routing,
+  streaming, final-answer selection and cancellation through an isolated port.
+
+### Current configured harness and remaining gaps
+
+Source trace remains Agent preparation → Architecture request builder →
+activation enrichment → NativeObservation → configured AppServerHarness, with
+LocalMcp using the exact prepared tools. The fallback matrix constructs Execution
+without that harness. It proves real subprocess stdin/argv and MCP exchanges,
+not complete App Server request parity.
+
+Complete reads of `270-3-native-request.json` and
+`270-6-mcp-observation.json` establish exact equality of all 13 prepared tool
+names, descriptions, schemas and order after removing only internal `handler`.
+The response is a completed requested `tools/list`, call
+`d8799631-4b72-4c8d-a514-71df4391cf36`, for this Testing activation.
+This supplements Documentation's populated listings; it does not establish an
+empty or Reviewer live listing.
+
+The current stream `270-4-codex.jsonl`, read during this activation, exposes
+settings for environment `b8573720-4505-416c-965a-f33c433ab30f`, matching
+run-270 cwd, model and medium effort, read-only filesystem and networkAccess
+false. Prepared web policy is independently live. The stream contains native
+settings, messages, tools, moderation and usage events, but the inspected snapshot
+has no terminal result. No new invocation/argv artifact or installed Codex version
+is inferred for App Server.
+
+The App Server unit fixture uses a handwritten inspection view and fake protocol
+port. Its executed assertions do not compare the complete enriched actor matrix
+with received thread/start and turn/start parameters. That remains an assertion
+gap for independent assembled verification. Complete model-received context and
+authoritative automatic guidance-discovery receipts also remain unavailable in
+the inspected provider artifacts. Source trace and controlled visibility cannot
+substitute for them.
+
+No executed assertion demonstrates an Execution behavior defect. This assessment
+therefore preserves all executable and test bytes, records characterization
+instead of manufacturing red, and updates only this evidence description.
+The contribution supplies engineering observations with explicit gaps; it does
+not claim complete goal acceptance, independent verification or delivery.
+
+## Documentation assessment for run 269
+
+The current assessment serves Execution maintainers and the independent reviewer
+deciding which observations apply to inspection parity. The engineering base,
+captured authority and initial candidate are
+`1e5b5d72ad0a4d8c74b71c09d2070a069d3cff42`. In
+`269-1-run-timeline.jsonl`, sequence 217768 records the accepted plan,
+217770–217771 record issue 797 and branch `797-task`, and 217777 records
+Execution/documentation starting from that candidate. The Director's
+measure-worktree, the prepared task worktree and a later verification checkout
+are distinct. No independently verified candidate is claimed here.
+
+The supplied complete index is
+`269-78-retained-evidence-dd8b8ad118b3663ea0bcbc8b3b19fe9e5c4c72dbf4ca48676b7666a384100232.json`.
+Artifacts below resolve in its registered task evidence directory
+`651f2e4de7d4f575c4487ac323d6a93842d43928827d545fa52d04ca4f0cdf08`.
+Subsequent observations remain in the same timeline. Bulk logs stay outside source.
+
+### Production trace and evidence decision
+
+The current source still routes Agent inspection and activation through
+Architecture's sole request builder. Activation enriches registered completed
+rounds, timelines, complete returning answers and reviewer diff before preparing
+the request, then supplies its exact tools to LocalMcp. Requested listings retain
+complete metadata and attribution without dispatching handlers. No product defect
+is demonstrated by this documentation assessment; executable and assertion bytes
+are preserved.
+
+A material evidence distinction has changed since run 204.
+`NativeObservation.run` selects the trusted configured harness or the subprocess
+fallback. The current App Server harness sends the single request string as one
+text item in `turn/start`, with effort and schema; `thread/start` selects the
+environment, cwd, model, MCP endpoint and independent web policy.
+It retains normalized events with native frames through the existing transcript.
+It does not emit the subprocess adapter's invocation/argv receipt.
+The current provider streams expose `thread/settings/updated` with assigned
+environment `22066fe1-183f-413e-a53d-ff700b39224a`, matching cwd, model
+`gpt-6.1-sol`, medium effort, read-only filesystem, networkAccess false and
+permission profile `arcnexus`. These are observed provider settings, not a
+receipt of every submitted parameter or the complete model-received context.
+
+The existing subprocess matrix explicitly constructs Execution without an App
+Server harness. Its real stdin/argv assertions remain useful for that adapter,
+but cannot substitute for the configured App Server path. The current
+[App Server unit scenarios](../tests/unit/app-server-harness.test.ts) use a fake
+port and a handwritten view; they cover streaming, schema and cancellation,
+rather than the complete actor/enrichment/tool-listing parity matrix.
+Testing should establish applicable executed evidence at both boundaries and
+identify any remaining assertion gap before changing behavior.
+
+### Current configured-provider observations
+
+Complete mapped reads compared both prepared tool arrays with actual requested
+responses after removing only internal `handler`. Names, exact descriptions,
+schemas and order match.
+
+| Activity | Prepared request / requested response | Attribution |
+| --- | --- | --- |
+| Direction/planning | `269-2-native-request.json` / `269-5-mcp-observation.json` | Four tools; call `e95db6be-df83-4255-a1a5-334e742db967`, completed sequence 216726 after nativeStarted 216724. |
+| Execution/documentation | `269-79-native-request.json` / `269-82-mcp-observation.json` | Eight tools; call `e4a8d811-64aa-4165-8c0c-42a49fd27951`, completed sequence 217779 after nativeStarted 217777. |
+
+Both prepared envelopes independently specify live web policy. Neither populated
+listing establishes live web use, an empty or Reviewer listing, or a complete
+rendered/received-input comparison. No unrequested empty response is inferred.
+The complete Director stream `269-3-codex.jsonl` includes terminal events;
+the Documentation stream `269-80-codex.jsonl` was read while this activity
+was running and has no claimed terminal result. Observed types include settings,
+status, turn, message/tool, moderation and token-usage events. They do not supply
+an independent complete received-context or authoritative automatic guidance
+discovery receipt. No installed Codex version is established by these reads.
+Host Node v22.23.5 is recorded at both nativeStarted observations; sequence
+216715 records runtime image
+`sha256:9833611a46c63d238a0888a9868902fd57d1a0dcc91597edbcd27653b57bf895`.
+This current host receipt retains its provenance separately from historical
+operator reports.
+
+### Criterion-linked handoff
+
+- `inspection-request-parity`: preserve the complete subprocess actor,
+  placeholder and returning-context assertions; establish current applicability
+  and assess the configured App Server request boundary.
+- `inspection-project-authority`: the two current populated listings match
+  exactly. Executed disjoint, explicitly empty and refusal scenarios remain
+  necessary; their source alone is not a pass.
+- `inspection-effects-provider-policy`: source retains captured-guidance
+  validation and normal discovery without pasted AGENTS/skills. App Server
+  configuration separates provider web policy from project tools. Establish
+  applicable no-effects and policy observations; provider internals remain unknown.
+- `inspection-current-evidence`: no check operation is mapped to Documentation.
+  No current test, formatting, lint, strict-types or build pass is claimed.
+  Later activities must retain actual results, complete logs, parameters and
+  environment, or demonstrate matching reuse inputs. Run-204 results below are
+  historical, including their original criterion names.
+
+Documentation corrects the stale current revision, criterion name and exclusive
+subprocess description in the [intent note](inspection-parity.md), preserving
+historical evidence. Facts and local source references were reviewed against
+complete mapped reads of Agent, Architecture request assembly, activation,
+NativeObservation, both harnesses, host composition, guidance validation, MCP and
+the relevant fixtures/assertions. This documentation-only contribution changes
+no behavior, acceptance or authority and requires no manufactured red.
+Checked-edit receipts retain the resulting candidate. Host-managed assembled
+verification and delivery remain pending.
+
 ## Implementation assessment for run 204
 
 Implementation consumes the completed Testing characterization below without

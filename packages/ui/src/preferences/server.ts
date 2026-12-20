@@ -10,16 +10,6 @@ import {
   type UiPreference,
 } from './schema.js';
 
-export const uiPreferencesMigration = {
-  id: 'ui/preferences',
-  sql: `
-    CREATE TABLE arcnexus_platform.ui_preferences (
-      operator text NOT NULL, key text NOT NULL, setting jsonb NOT NULL,
-      PRIMARY KEY (operator, key)
-    );
-  `,
-};
-
 async function read(database: Client, operator: string) {
   const { rows } = await database.query<{ setting: UiPreference }>(
     'SELECT setting FROM arcnexus_platform.ui_preferences WHERE operator = $1 ORDER BY key',

@@ -2,6 +2,9 @@ import type { Agent } from '../../agent/src/index.js';
 import type { Plan } from '../../direction/src/index.js';
 import {
   activityVerificationIDs,
+  candidateChecks,
+  orderedChecks,
+  candidateAuthority,
   checkFailureSignature,
   checkMatches,
   hostTask,
@@ -24,38 +27,46 @@ export async function verify(
   signal: AbortSignal,
 ): Promise<VerificationResult> {
   const task = hostTask(session);
-  const checks = await runChecks(task, signal);
+  const checks = await runChecks(task, signal, candidate.digest);
   const verification = verificationIdentity(session, plan, candidate, checks);
   task.note({ verification: { identity: verification, checks } });
   signal.throwIfAborted();
-  const failure = requiredCheckFailure(verification, checks);
+  const failure = requiredCheckFailure(task, verification, checks);
   return failure ?? assess(agent, session, plan, { ...candidate, verification }, checks, signal);
 }
 
 /** Combine captured project acceptance and the independent activity in one checklist. */
-async function runChecks(task: HostTask, signal: AbortSignal) {
+export function verificationChecks(task: HostTask, tree: string) {
   const { project } = task.capture;
   const scope = {
     owner: project.verifier.component,
     activity: project.verifier.activity,
     expected: 'pass' as const,
   };
-  const requests = [
-    ...(project.checks?.acceptance ?? []).map((id) => ({ id, scope: undefined })),
+  return [
+    ...candidateChecks(task, tree).map((id) => ({ id, scope: undefined })),
     ...activityVerificationIDs(task.capture, scope).map((id) => ({ id, scope })),
   ];
-  const checks: VerifiedCheck[] = [];
-  for (const request of requests) {
-    const result = await task.check(request.id, signal, request.scope);
-    signal.throwIfAborted();
-    checks.push(result);
-    if (unavailable(result) || (request.scope && !checkMatches(result))) break;
-  }
-  return checks;
+}
+
+/** Execute exactly the checklist that Delivery will compare against the verdict. */
+async function runChecks(task: HostTask, signal: AbortSignal, tree: string) {
+  const requests = verificationChecks(task, tree);
+  return orderedChecks(
+    candidateAuthority(task),
+    requests,
+    async (request) => {
+      const result = await task.check(request.id, signal, request.scope);
+      signal.throwIfAborted();
+      return result;
+    },
+    (result, request) => unavailable(result) || Boolean(request.scope && !checkMatches(result)),
+  );
 }
 
 /** Route actual command failures separately from missing or invalid evidence. */
 function requiredCheckFailure(
+  task: HostTask,
   { tree, base, capture }: VerificationIdentity,
   checks: readonly VerifiedCheck[],
 ): VerificationResult | undefined {
@@ -69,6 +80,7 @@ function requiredCheckFailure(
       kind: 'blocked',
       reason: `Required check ${missing.id} is unavailable: ${detail}`,
       evidence,
+      ...(missing.providerFailure && { providerFailure: missing.providerFailure }),
     };
   }
   return {
@@ -76,13 +88,18 @@ function requiredCheckFailure(
     reason: failed.map(({ id, status }) => `Required check ${id} exited ${status}`).join('\n'),
     evidence,
     checks: failed,
-    identity: textDigest(JSON.stringify([tree, base, capture, failed.map(failureInputs)])),
+    identity: textDigest(
+      JSON.stringify([tree, base, capture, failed.map((check) => failureInputs(task, check))]),
+    ),
   };
 }
 
 /** Identify a repeated failure without transient log paths, timing or new repair milestones. */
-function failureInputs({ id, command, args, status, selection, log }: VerifiedCheck) {
-  return { id, command, args, status, selection, diagnostic: checkFailureSignature(log) };
+function failureInputs(
+  task: HostTask,
+  { id, command, args, status, selection, log }: VerifiedCheck,
+) {
+  return { id, command, args, status, selection, diagnostic: checkFailureSignature(log, task) };
 }
 
 /** A prerequisite failure or invalid scope provides no required command evidence. */

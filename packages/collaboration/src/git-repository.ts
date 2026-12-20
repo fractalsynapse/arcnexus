@@ -77,7 +77,7 @@ export class GitRepository {
         '-p',
         expectedTarget,
         '-m',
-        `Publish reviewed source ${reviewedSource}`,
+        draft.message ?? `Publish reviewed source ${reviewedSource}`,
       ],
       { cwd: worktree, signal, environment: landingEnvironment(time) },
     );

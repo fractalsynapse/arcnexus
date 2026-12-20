@@ -1,20 +1,15 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { RoundConsumptionFixture } from '../../../execution/tests/fixtures/round-consumption.js';
+import { parse, stringify } from 'yaml';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { installProvider } from '../fixtures/refinement-install.js';
-import type { Architecture, Capture } from '../../../architecture/src/index.js';
 import { RefinementSupplier } from '../fixtures/refinement-supplier.js';
 import { RefinementPlanner } from '../fixtures/refinement-planner.js';
 import { assertAccounting, assertOrigins, history } from '../fixtures/refinement-history.js';
 import type { CompletedRefinementRound } from '../../src/index.js';
-import { Coordination } from '../../../coordination/src/index.js';
-import { Execution } from '../../../execution/src/index.js';
 import { Workflow, type TaskObserver, type WorkflowServices } from '../../src/index.js';
-
-import { refinementCaptureBindings } from '../../../execution/tests/fixtures/refinement-capture.js';
 
 export const suite = { owner: 'workflow', level: 'integration', tags: ['regression'] } as const;
 
@@ -22,59 +17,27 @@ type State = ReturnType<typeof services>;
 
 /** Build a retained SQLite journal and Git project for a restart across service instances. */
 function fixture(t: TestContext) {
-  const directory = mkdtempSync(join(tmpdir(), 'workflow-refinement-report-'));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
-  const root = join(directory, 'project');
-  mkdirSync(root);
-  const git = (...args: string[]) =>
-    execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
-  git('init', '-b', 'staging');
-  git('config', 'user.name', 'Fixture');
-  git('config', 'user.email', 'fixture@example.invalid');
-  writeFileSync(join(root, 'baseline'), 'durable report evidence\n');
-  git('add', '.');
-  git('commit', '-m', 'baseline');
-  git('remote', 'add', 'origin', root);
+  const f = new RoundConsumptionFixture(t, 'https://github.com/fixture/refinement-report.git');
+  const { directory, root } = f;
+  const catalog = join(root, '.arc/architecture');
+  const copy = (family: string) => parse(readFileSync(join(catalog, family, 'work.yaml'), 'utf8'));
+  const supplier = copy('components');
+  supplier.id = 'supplier';
+  supplier.owns = ['supplier'];
+  supplier.activities.implementation.profile = 'supplier-fixture';
+  writeFileSync(join(catalog, 'components/supplier.yaml'), stringify(supplier));
   writeFileSync(
-    join(root, '.git', 'bindings.yaml'),
-    `schemaVersion: 1\ntools:\n  codex: ${process.execPath}\n`,
+    join(catalog, 'execution-profiles/supplier-fixture.yaml'),
+    stringify({ ...copy('execution-profiles'), id: 'supplier-fixture' }),
   );
-  const revision = git('rev-parse', 'HEAD');
-  return { directory, root, revision, reopen: () => services(root, directory, revision) };
+  f.git('add', '.');
+  f.git('commit', '-m', 'Capture nested supplier');
+  const revision = f.git('rev-parse', 'HEAD');
+  return { directory, root, revision, reopen: () => services(f, revision) };
 }
 
-const bodies = {
-  '.arc/goals/first.md': '---\npriority: 1\n---\nFirst goal\n',
-  baseline: 'durable report evidence\n',
-};
-
-/** Reopen accepted project authority and application storage with fresh service objects. */
-function services(root: string, directory: string, revision: string) {
-  const { actors, components } = refinementCaptureBindings();
-  const capture = {
-    source: {
-      root,
-      revision,
-      remote: 'https://github.com/fixture/refinement-report.git',
-      paths: Object.keys(bodies),
-      read: (path: string) => bodies[path as keyof typeof bodies],
-    },
-    components,
-    project: {
-      ...actors,
-      knowledgeRoot: '.arc',
-      delivery: { baseBranch: 'staging', protectedBranch: 'main' },
-      checks: { acceptance: ['fixture'] },
-      bindings: '.git/bindings.yaml',
-    },
-  } as unknown as Capture;
-  const storage = join(directory, 'state');
-  const execution = new Execution(
-    { capture: () => capture } as unknown as Architecture,
-    new Coordination(storage),
-    storage,
-  );
-  return { revision, capture, execution };
+function services(f: RoundConsumptionFixture, revision: string) {
+  return { revision, capture: f.architecture.capture(f.root), execution: f.localExecution() };
 }
 
 /** Return the successful phase fixtures used after Planner recovery. */
@@ -91,7 +54,7 @@ function successfulPhases() {
       plan: async () => ({
         kind: 'satisfied',
         summary: 'Captured goal outcome retained',
-        evidence: [{ path: 'baseline', quote: 'durable report evidence' }],
+        evidence: [{ path: 'baseline', quote: 'durable evidence' }],
       }),
     },
   };
@@ -312,23 +275,6 @@ function reconcileRounds(
 
 /** Reopen the production child lifecycle with an explicit nested supplier profile. */
 function nestedServices(state: State, planner: RefinementPlanner, supplier: RefinementSupplier) {
-  Object.assign(state.capture.components, {
-    supplier: {
-      id: 'supplier',
-      purpose: 'Answer Architect',
-      owns: [],
-      activityFlow: { sequence: ['implementation'], requested: [] },
-      activities: {
-        implementation: {
-          role: 'steward',
-          profile: 'supplier-fixture',
-          instructions: '',
-          operations: [],
-          standards: [],
-        },
-      },
-    },
-  });
   const services = continuationServices(state, planner);
   services.execution.assemble = state.execution.assemble.bind(state.execution);
   supplier.bind(services, planner);

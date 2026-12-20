@@ -1,3 +1,4 @@
+import { architectInvocation } from '../../architecture/src/index.js';
 import {
   architectureGate,
   architectureIdentity,
@@ -12,7 +13,7 @@ import { assertArchitectureOwner } from '../../architecture/src/proposal.js';
 import { Architecture } from '../../architecture/src/index.js';
 import { git } from './git.js';
 import type { HostTask } from './index.js';
-import { retainedLandedAdoption } from './landed-authority.js';
+import { retainedLandedAdoption, verifiedStagingProgress } from './landed-authority.js';
 import { protectedFingerprint, replaceProtected, StaleCheckedEdit } from './edits.js';
 import { reconcileCheckpoint, saveCheckpoint } from './checkpoint.js';
 import {
@@ -20,8 +21,18 @@ import {
   readArchitectureDecision,
 } from '../../architecture/src/review.js';
 
+type HistoricalRead = 'verified-history' | { parent: string; tree: string };
+
+/** Read the Architect guide bound to the actual admitted parent and delivery checkpoint. */
+export function approvedGuide(task: HostTask, usage?: HistoricalRead) {
+  const id = task.parent
+    ?.observations<{ architectureDelivery?: string }>()
+    .findLast(({ architectureDelivery }) => architectureDelivery)?.architectureDelivery;
+  return id ? approvedArchitecture(task, id, usage) : undefined;
+}
+
 /** Recover a host-owned approval from the actual ancestor, never from candidate-supplied permission data. */
-export function approvedArchitecture(task: HostTask, id: string) {
+export function approvedArchitecture(task: HostTask, id: string, usage?: HistoricalRead) {
   const contribution = task
     .observations<{ architectureProposal?: ArchitectureRecord }>()
     .findLast(
@@ -38,17 +49,26 @@ export function approvedArchitecture(task: HostTask, id: string) {
   if (!parent || !record || task.journal.parent !== parent.journal.run)
     throw new Error('Architecture delivery requires its admitted approval parent');
   const proposal = record.proposal;
-  const selection = parent.capture.project.architect;
+  const selection = architectInvocation(parent).architect;
   if (!selection || proposal.contribution || proposal.id !== architectureIdentity(proposal))
     throw new Error('The exact architecture proposal changed');
   const receipt = approvedReceipt(parent, selection, proposal);
-  if (
-    proposal.baseline !== parent.config.capture.source.revision ||
-    (proposal.baseline !== task.config.capture.source.revision && !retainedLandedAdoption(task, id))
-  )
+  if (!approvedBaseline(task, proposal, usage))
     throw new Error('Architecture proposal baseline changed; renewed approval is required');
   validateOwners(parent.capture, proposal, selection.component);
   return { ...record, receipt: receipt.evidence };
+}
+
+/** Historical reads reuse the approval without changing engineering authority. */
+function approvedBaseline(task: HostTask, proposal: ArchitectureProposal, usage?: HistoricalRead) {
+  const { id, baseline } = proposal;
+  return (
+    baseline === task.parent?.config.capture.source.revision &&
+    (baseline === task.config.capture.source.revision ||
+      retainedLandedAdoption(task, id) ||
+      (usage !== undefined &&
+        verifiedStagingProgress(task, baseline, usage === 'verified-history' ? undefined : usage)))
+  );
 }
 
 /** Match the retained activation, assignment scope and separate human gate before granting a write. */

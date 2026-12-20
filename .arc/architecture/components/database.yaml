@@ -1,0 +1,176 @@
+id: database
+kind: plugin
+purpose: |
+  # Database component purpose
+
+  Database is the sole author of ArcNexus PostgreSQL migrations. It owns the
+  canonical SQL for every model, the ordered series and registration, the
+  migration engine, the ledger and its bootstrap, and migration verification.
+  The DB app applies migrations and verifies readiness through the public
+  Database Cordis service. Preserve the exact deployed IDs, evaluated SQL
+  bytes, SHA-256 digests and order, along with transaction, lock, refusal,
+  rollback and replay behavior.
+
+  Model stewards own domain records, ordinary runtime operations and feature
+  verification. They request migration changes from Database through Direction's
+  supplier and dependency path. A request names the public contract, required
+  behavior, predecessor and upgrade compatibility, consumer-level acceptance
+  check, criterion and evidence. Database authors, registers and verifies the
+  migration. Direction links qualifying accepted Database work or schedules its
+  assignment before the dependent. The consumer proves its feature against the
+  upgraded database through its public entry. SQLite, Redis and external project
+  services retain their current ownership.
+objectives:
+  - measure: On real PostgreSQL, fresh setup reaches readiness with the exact ordered deployed migration identities and digests, a supported predecessor upgrades with exact retained records and an unfinished workflow position, and repeated apply preserves the ledger and retained state.
+constraints:
+  - failure: PostgreSQL model migration SQL or registration has another owner, an applied ID, SQL byte or order changes, or migration compatibility is asserted without an executed PostgreSQL observation.
+owns:
+  - packages/database
+activityFlow:
+  sequence: [documentation, testing, implementation, review]
+  sequences:
+    integrated:
+      purpose: A settled additive supplier change with a known predecessor and verified setup. Combine intent, regression and implementation with separate self-review. Keep engine changes and uncertain compatibility on the default path.
+      sequence: [implementation, review]
+    migration:
+      purpose: A bounded additive migration with settled acceptance and existing setup. Testing records intent first. Use the default for engine, fixture, cutover or unresolved contract changes.
+      sequence: [testing, implementation, review]
+  requested: [research]
+  reflection: reflection
+activities:
+  reflection:
+    role: reflector
+    profile: gpt-sol
+    conversation: reflection
+    instructions: ''
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_history
+        - execution_evidence
+    verification: []
+    standards: [investigation]
+  research:
+    role: researcher
+    profile: gpt-sol
+    conversation: research
+    purpose: Investigate a named PostgreSQL migration, predecessor or compatibility uncertainty.
+    instructions: |-
+      Inspect retained reports, the canonical series and the affected consumer
+      contract. Trace exact migration identity and supported predecessor state.
+      Use primary PostgreSQL sources when engine behavior decides the question.
+      Return complete findings, sources, applicability and unresolved questions.
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
+  documentation:
+    role: technical-writer
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Maintain the public migration contract and owner documentation beside the
+      Database entry. Record intent, the supported predecessor, retained data
+      and workflow obligations, readiness, and the consumer check before
+      behavioral changes. Document the supplier request and dependency path.
+      Link operator procedures and domain rules to their respective owners.
+    environment: host
+    shell:
+      include: [source, changes, editing, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
+  testing:
+    role: designer
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      When Testing opens the migration contribution, first record intent,
+      compatibility and acceptance in Database documentation before editing
+      tests. Correct that intent here if it needs revision. Preserve the
+      pre-change public failure and the separate final owner gate.
+      Use the approved Compose test service and verify that native migration
+      cases execute against PostgreSQL. Exercise fresh setup, a real predecessor
+      with retained records and an unfinished workflow, readiness and repeat
+      apply. Compare exact identities and digests to the captured baseline and
+      assert public workflow observations. Where a predecessor has a drain
+      requirement, exercise a supported unfinished state and preserve refusal
+      evidence for inadmissible state. Retain intended behavioral red separately
+      from quality checks. For extraction, preserve characterization evidence.
+
+      Use the shared operating protocol for predecessor setup. Cite setup,
+      build provenance, ledger and retained-state assertions in the supplier
+      response. Consumers own public behavior assertions. Database owns
+      migration compatibility and the isolated fixture.
+    environment: host
+    shell:
+      include: [source, changes, editing, testing, stack, escalation]
+      commands: [arc-expect]
+      optionalChecks:
+        - command: npm test -- {owner}
+          service: tests
+      restartService: postgres
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run build
+    standards: [investigation, readable-typescript, agent-operating-protocol]
+  implementation:
+    role: systems-engineer
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Implement migration and verification through the Database public Cordis
+      entry, using the existing engine and ledger. Preserve exact deployed IDs,
+      evaluated SQL bytes, digests, order and readiness behavior. Keep runtime
+      queries and model records with their owners. Coordinate consumer edits
+      through Direction. Use the native PostgreSQL check when you need to diagnose
+      migration behavior during implementation. Retain the exact final-input
+      observations from Host completion for review.
+    environment: host
+    shell:
+      include: [source, changes, editing, testing, stack, escalation]
+      restartService: postgres
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run build
+      - command: npm test -- {owner}
+        service: tests
+    standards: [investigation, readable-typescript, agent-operating-protocol]
+  review:
+    role: self-reviewer
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Trace sole authorship, registration and ledger ownership through the DB
+      app and affected consumers. Check baseline SQL identity and order, native
+      fresh setup, retained upgrade state, readiness and repeat application.
+      Verify consumer-level evidence and return precise corrections for skipped
+      or failed checks, incompatible history or a duplicate schema path.
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, readable-typescript, agent-operating-protocol]

@@ -1,33 +1,26 @@
+import { historicalEdit } from './deleted-source.js';
+import { workflowCommands } from './workflow-commands.js';
 import { humanQuestionInput } from '../../architecture/src/browser.js';
 import { createHash } from 'node:crypto';
 import {
+  workflowNames,
   activityActor,
   requestedActivity,
-  isReadOnlyOperation,
-  resolveOperation,
   type ActivitySelection,
-  type AgentInspection,
   type TaskContext,
 } from '../../architecture/src/index.js';
 import { archiveResearch } from './research-archive.js';
 import { saveCheckpoint } from './checkpoint.js';
 import { InvalidCodexResponse } from './codex.js';
+import { supplierLink } from './supplier-context.js';
+import { taskPlan } from './task-records.js';
 import { supplierLinkDiagnostic } from '../../direction/src/index.js';
 import { selfLinkedSupplier, type ActivityCheckpoint } from '../../workflow/src/index.js';
 import { materializeEdits } from './formatter.js';
 import type { HostTask } from './index.js';
 import { callerRevision, inboxIdentity, researchFields, researchTarget } from './research.js';
-import { decodeEdit, escalationCriterionDiagnostic } from './steward-response.js';
-import {
-  capturedToolDirectory,
-  capturedToolFile,
-  listToolDirectory,
-  readToolFile,
-  recordedToolEvidence,
-} from './tool-files.js';
-import { repairCheckExpectation, type StewardScope } from './steward-check.js';
-
-type Tool = Pick<AgentInspection['request']['options']['tools'][number], 'name' | 'handler'>;
+import { expectationRepair } from './steward-check.js';
+import { acceptanceIds, decodeEdit, escalationCriterionDiagnostic } from './steward-response.js';
 type Evidence = {
   editReceipt?: { id: string; path: string; before: string | null; after: string | null };
 };
@@ -85,8 +78,7 @@ export class ActivationTools {
       ({ projectRequest }) => projectRequest?.scope === this.scope,
     );
     const request = events[index]?.projectRequest;
-    if (!request || selfLinkedSupplier(request, this.milestone) || this.requestDiagnostic(request))
-      return;
+    if (!request || selfLinkedSupplier(request, this.milestone)) return;
     const handled = events
       .slice(index + 1)
       .some(({ clarification, researchRequest, activation, projectReply }) => {
@@ -105,90 +97,76 @@ export class ActivationTools {
           activation.outcome.kind === request.kind
         );
       });
-    if (!handled) return request;
+    if (!handled && !this.requestDiagnostic(request)) return request;
   }
 
-  /** Dispatch only the handler selected by the already validated captured binding. */
-  async invoke(tool: Tool, args: Record<string, unknown>): Promise<unknown> {
+  /** Bind the trusted CLI to the same journal, checked writer and handoff cursor. */
+  commands() {
+    const authorize = (handler: keyof typeof workflowNames) => {
+      this.assertActive();
+      if (this.readOnly || this.capturedDocumentation) throw new Error('Read-only activation');
+      if (this.task.inbox && (handler === 'edit' || handler === 'archive'))
+        throw new Error('An inbox contribution is read-only');
+      if (handler === 'research' || handler === 'question') return;
+      const { component, activity } = this.selection;
+      if (
+        activityActor(this.task.capture.project, this.selection) !== 'steward' ||
+        requestedActivity(this.task.capture, component, activity)
+      )
+        throw new Error('Read-only activation');
+    };
+    return workflowCommands(authorize, {
+      expect: (args) => this.regression(args),
+      edit: (args) => this.edit(workflowNames.edit, args),
+      archive: (args) => this.archive(String(args.id)),
+      supplier: (args) => this.request('supplier', args),
+      research: (args) => this.request('research', args),
+      question: (args) => this.request('question', args),
+      escalate: (args) => this.request('escalation', args),
+    });
+  }
+
+  /** Keep negative predictions inside the exact optional command and accepted milestone. */
+  private async regression(args: Record<string, unknown>) {
+    const { component: owner, activity } = this.selection;
+    const command = String(args.command);
+    const { shell } = this.task.capture.inspectVerification(owner, activity).grants;
+    if (
+      !this.milestone ||
+      activity !== 'testing' ||
+      !shell.commands.includes(workflowNames.expect) ||
+      !shell.optionalChecks?.includes(command)
+    )
+      throw new Error('Expected an authorized optional Testing command');
+    const regression = {
+      intent: String(args.intent),
+      assertion: String(args.assertion),
+      status: Number(args.status),
+    };
+    if (
+      !acceptanceIds(this.acceptance).has(regression.intent) ||
+      !regression.intent.trim() ||
+      !regression.assertion.trim() ||
+      regression.status <= 0
+    )
+      throw new Error('Expected a captured criterion, assertion and failing status');
+    const scope = { owner, activity, expected: 'fail', regression } as const;
+    const repair = expectationRepair(this.task, command, scope);
+    if (repair) this.task.note(repair);
+    const result = await this.task.check(command, this.signal, { ...scope, checkOrigin: 'tool' });
+    if (!result.regression) throw new Error(JSON.stringify(result));
+    return result;
+  }
+
+  /** Stop effects on cancellation or after a sequential handoff has been acknowledged. */
+  private assertActive() {
     this.signal.throwIfAborted();
     if (this.handoff) throw new Error('This activation has already requested a handoff');
-    if (this.capturedDocumentation) return this.readCaptured(tool, args);
-    if (this.readOnly) this.assertReadOnly(tool);
-    this.assertAuthority(tool);
-    switch (tool.handler) {
-      case 'read':
-        return readToolFile(this.task, String(args.path), Number(args.offset ?? 0));
-      case 'list':
-        return listToolDirectory(this.task, String(args.path));
-      case 'edit':
-        return this.edit(tool, args);
-      case 'archive':
-        return this.archive(String(args.id));
-      case 'check':
-        return this.check(tool.name, args.expected as 'pass' | 'fail');
-      case 'escalate':
-        return this.request('escalation', args);
-      default:
-        return this.request(tool.handler, args);
-    }
-  }
-
-  /** Read pinned source and scoped evidence, or invoke a captured, confined check. */
-  private readCaptured(tool: Tool, args: Record<string, unknown>) {
-    const { source } = this.task.capture;
-    const path = String(args.path);
-    if (tool.handler === 'read') {
-      const offset = Number(args.offset ?? 0);
-      return recordedToolEvidence(this.task, path)
-        ? readToolFile(this.task, path, offset)
-        : capturedToolFile(source, path, offset);
-    }
-    if (tool.handler === 'list') return capturedToolDirectory(source, path);
-    this.assertReadOnly(tool);
-    return this.check(tool.name, args.expected as 'pass' | 'fail');
-  }
-
-  /** Preserve unresolved expectations before executing another request for the same operation. */
-  private check(id: string, expected: 'pass' | 'fail') {
-    const activity =
-      this.task.capture.components[this.selection.component]?.activities[this.selection.activity];
-    if (expected !== 'pass' && activity?.verification?.includes(id))
-      throw new Error(`Operation ${id} requires pass for declared activity verification`);
-    const scope: StewardScope<string> = {
-      owner: this.selection.component,
-      activity: this.selection.activity,
-      expected,
-    };
-    repairCheckExpectation(this.task, id, scope);
-    if (!this.task.worktree) this.task.planningWorkspace(this.signal);
-    return this.task.check(id, this.signal, { ...scope, checkOrigin: 'tool' });
-  }
-
-  /** Keep special actors and research read-only even if a capture is misconfigured. */
-  private assertAuthority(tool: Tool) {
-    if (this.task.inbox && ['edit', 'archive'].includes(tool.handler))
-      throw new Error(
-        'An inbox contribution is read-only; request explicit implementation through escalation',
-      );
-    if (!['edit', 'archive', 'check', 'supplier', 'escalate'].includes(tool.handler)) return;
-    const actor = activityActor(this.task.capture.project, this.selection);
-    const { component, activity } = this.selection;
-    if (actor !== 'steward' || requestedActivity(this.task.capture, component, activity))
-      this.assertReadOnly(tool);
-  }
-
-  /** Restrict protected assessments to the captured operation's real read-only capability. */
-  private assertReadOnly(tool: Tool) {
-    const { component, activity } = this.selection;
-    if (['read', 'list', 'check'].includes(tool.handler)) {
-      const operation = resolveOperation(this.task.capture, tool.name, component, activity);
-      if (operation.tool === tool.handler && isReadOnlyOperation(operation)) return;
-    }
-    throw new Error(`Operation ${tool.name} is unavailable for ${component}/${activity}`);
   }
 
   /** Apply one proposed edit exactly once and checkpoint before returning its receipt. */
-  private async edit(tool: Tool, args: Record<string, unknown>) {
+  private async edit(name: string, args: Record<string, unknown>) {
+    if (args.historical) return historicalEdit(this.task, this.selection.component, args);
     const proposal = decodeEdit(args);
     const root = this.task.capture.project.knowledgeRoot ?? '.arc';
     if (
@@ -196,7 +174,7 @@ export class ActivationTools {
     )
       throw new Error('Objectives and goals require the exact Planner approval route');
     const id = createHash('sha256')
-      .update(JSON.stringify([this.scope, tool.name, proposal]))
+      .update(JSON.stringify([this.scope, name, proposal]))
       .digest('hex');
     const prior = this.task
       .observations<Evidence>()
@@ -237,7 +215,7 @@ export class ActivationTools {
           ? this.researchFields(args)
           : kind === 'escalation'
             ? escalationFields(args)
-            : requestStrings(args, kind);
+            : this.supplierFields(args);
     const request = { ...fields, kind };
     if (selfLinkedSupplier(request, this.milestone))
       throw new Error(
@@ -253,6 +231,24 @@ export class ActivationTools {
     };
   }
 
+  /** Resolve ambiguity before acknowledgement without reinterpreting historical requests. */
+  private supplierFields(args: Record<string, unknown>) {
+    requestStrings(args, 'supplier');
+    const { distinctOutcome, ...request } = args;
+    const milestones = taskPlan(this.task)?.milestones ?? [];
+    const linked = milestones.some(({ id }) => id === request.milestone);
+    const planned = milestones.filter(({ owner }) => owner === request.owner);
+    if (linked && distinctOutcome)
+      throw new Error('An existing milestone cannot also specify distinctOutcome.');
+    if (planned.length && !linked && !distinctOutcome)
+      throw new Error(
+        `Unknown supplier milestone ${request.milestone}. Accepted links: ${JSON.stringify(planned.map(supplierLink))}. A new milestone for this owner requires distinctOutcome.`,
+      );
+    return distinctOutcome
+      ? { ...request, reason: [request.reason, distinctOutcome].join('\n\n') }
+      : request;
+  }
+
   /** Validate the target before recording an acknowledged inbox handoff. */
   private researchFields(args: Record<string, unknown>) {
     const fields = researchFields(args);
@@ -265,7 +261,7 @@ export class ActivationTools {
     if (request.kind === 'escalation')
       return escalationCriterionDiagnostic(request, this.acceptance);
     if (request.kind !== 'supplier') return;
-    const plan = this.task.history().findLast((event) => 'plan' in event)?.plan;
+    const plan = taskPlan(this.task);
     return supplierLinkDiagnostic(plan, { ...request, requester: this.milestone });
   }
 
@@ -274,11 +270,13 @@ export class ActivationTools {
     if (this.handoff) return this.handoff;
     if (!reply || typeof reply !== 'object' || !('kind' in reply)) return reply;
     if (['research', 'question', 'supplier', 'escalation'].includes(String(reply.kind)))
-      throw new InvalidCodexResponse(`Use the mapped MCP tool for ${String(reply.kind)} requests`);
+      throw new InvalidCodexResponse(
+        `Use the authorized Shell command for ${String(reply.kind)} requests`,
+      );
     if (reply.kind !== 'completed') return reply;
     if (this.hasDirectOperations(reply as Record<string, unknown>))
       throw new InvalidCodexResponse(
-        'Use mapped MCP tools for edits, checks and research archival',
+        'Use authorized Shell commands for edits, checks and research archival',
       );
     return {
       ...reply,

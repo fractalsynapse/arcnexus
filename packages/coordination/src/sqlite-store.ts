@@ -29,6 +29,41 @@ class NativeStore extends DatabaseSync implements JournalStore {
   guard() {
     requireNative(this);
   }
+
+  /** Publish immutable bytes under their recorded artifact reference. */
+  retainArtifact(execution: string, reference: string, digest: string, bytes: Buffer) {
+    this.prepare(
+      'INSERT OR IGNORE INTO artifacts (execution,reference,digest,contents) VALUES (?,?,?,?)',
+    ).run(execution, reference, digest, bytes);
+    const retained = this.prepare('SELECT digest FROM artifacts WHERE reference=?').get(reference);
+    if (retained?.digest !== digest) throw new Error('Retained artifact bytes changed');
+  }
+
+  /** Resolve the original bytes independently of their scratch file. */
+  readArtifact(reference: string) {
+    const contents = this.readEvidence((database) =>
+      database.prepare('SELECT contents FROM artifacts WHERE reference=?').get(reference),
+    );
+    if (contents?.contents instanceof Uint8Array) return Buffer.from(contents.contents);
+  }
+
+  /** Find committed content without loading the BLOB. */
+  hasArtifact(reference: string) {
+    return this.readEvidence((database) =>
+      Boolean(database.prepare('SELECT 1 FROM artifacts WHERE reference=?').get(reference)),
+    );
+  }
+
+  /** Open a read-only connection when the admitted writer has already closed. */
+  private readEvidence<T>(read: (database: DatabaseSync) => T): T {
+    if (this.isOpen) return read(this);
+    const reader = new DatabaseSync(this.key, { readOnly: true });
+    try {
+      return read(reader);
+    } finally {
+      reader.close();
+    }
+  }
 }
 
 export function sqliteBackend(storage: string): JournalBackend {

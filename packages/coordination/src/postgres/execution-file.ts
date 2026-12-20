@@ -13,11 +13,10 @@ import {
 import { selectOutcomeFile, type OutcomeFileSelection } from '../outcome-file-selection.js';
 import { outcomeFile } from '../outcome-schema.js';
 import type { loadExecutionEvents } from './execution-events.js';
-import { readHostText, type EvidenceRoots } from './host-evidence.js';
 
 export interface ExecutionFileReaders {
   source(scope: DataScope, revision: string): Promise<ProjectSource | undefined>;
-  evidence(scope: DataScope): Promise<EvidenceRoots | undefined>;
+  evidence(scope: DataScope, reference: string): Promise<string | undefined>;
 }
 
 type Load = (scope: DataScope, execution: string) => ReturnType<typeof loadExecutionEvents>;
@@ -126,9 +125,9 @@ async function fileContent(
 ) {
   const { path, artifact, content } = selected;
   if (artifact && isAbsolute(artifact)) {
-    const roots = await readers.evidence(scope);
-    if (!roots) throw new Error('This project has no mounted Host evidence');
-    return textFile(path, await readHostText(roots, artifact));
+    const text = await readers.evidence(scope, artifact);
+    if (text === undefined) throw new Error('The recorded evidence is unavailable');
+    return textFile(path, text);
   }
   if (content !== undefined) return proposedFile(readers, scope, selected, content, captured);
   return repositoryFile(readers, scope, selected, revision, captured);

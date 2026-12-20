@@ -1,11 +1,14 @@
+import { DeliveryRecords, gitDraft, verifiedReview } from './collaboration-records.js';
 import type { Context } from 'cordis';
 import {
   boundContributor,
   hostTask,
   type HostTask,
+  publishTaskProgress,
   taskRepository,
   taskReview,
   taskCollaborationScope,
+  taskRecords,
 } from '../../execution/src/index.js';
 import type { Candidate, Verdict } from '../../verification/src/index.js';
 import type { TaskObserver, TaskOutcome, TaskSession } from '../../workflow/src/index.js';
@@ -22,9 +25,8 @@ import {
   githubChecksProvider,
   bareRepositoryPath,
   nativeChecksProvider,
-  type GitPublicationDraft,
   type GitPublicationResult,
-  type GitStagingDispatch,
+  type RepositoryMergeDispatch,
   type ReviewClosureState,
   type StagingCIPolicy,
 } from '../../collaboration/src/index.js';
@@ -44,7 +46,11 @@ import { ProtectedChecks } from './protected-checks.js';
 import { StagingCheckFailure } from './landed-failure.js';
 import { correctiveReview, retainedCorrection, stagedCorrection } from './staging-correction.js';
 
-export { gitDeliveryPlugin, type GitPublicationJournal } from './git-delivery.js';
+export {
+  gitDeliveryPlugin,
+  gitDeliveryWithMerge,
+  type GitPublicationJournal,
+} from './git-delivery.js';
 export { prepareReview, type Publication } from './publication.js';
 export { StagingBaseMoved } from './staging-integration.js';
 export { PublicationCheckFailure } from './check-failure.js';
@@ -55,7 +61,7 @@ export {
 } from './landed-failure.js';
 
 export type HostedStagingPublisher = (
-  input: Omit<GitStagingDispatch, 'receipt' | 'worker'>,
+  input: Omit<RepositoryMergeDispatch, 'receipt' | 'worker'>,
   signal: AbortSignal,
 ) => Promise<GitPublicationResult>;
 
@@ -262,9 +268,9 @@ async function deliver(
     const commit = await publisher.git.land(
       task.journal,
       task.capture.source.root,
-      gitDraft(task, publication),
+      gitDraft(task, publication, true),
       signal,
-      checks.proof(pr),
+      { ...checks.proof(pr), sourceBranch: publication.branch },
       (intent, active) =>
         publisher.dispatch({ publication: intent, run: task.journal.run, review: pr }, active),
     );
@@ -305,7 +311,7 @@ async function recoverGit(
     task.capture.source.root,
     gitDraft(task, publication),
     signal,
-    checks.proof(review.pr),
+    { ...checks.proof(review.pr), sourceBranch: publication.branch },
   );
   if (!commit) return;
   if (retainedCorrection(task)?.commit === commit) return 'correction' as const;
@@ -326,19 +332,6 @@ function stagingChecks(
   );
 }
 
-function gitDraft(task: HostTask, publication: Publication): GitPublicationDraft {
-  const { target, parent, head, candidate, branch, contributor } = publication;
-  const { remote } = task.config.capture.source;
-  return {
-    remote,
-    target,
-    expectedTarget: parent,
-    reviewedSource: head,
-    tree: candidate,
-    ...(contributor && { contributor: { remote, branch } }),
-  };
-}
-
 async function finishGitPublication(
   task: HostTask,
   publication: Publication,
@@ -349,7 +342,14 @@ async function finishGitPublication(
   publisher: HostedGitDelivery,
 ): Promise<TaskOutcome> {
   await checks.verify(pr, commit);
+  const workRecorded = await publishTaskProgress(task, signal, undefined, publication.issue);
   await recordVerifiedReview(task, publication, pr, commit, signal, publisher);
+  if (!workRecorded) {
+    signal.throwIfAborted();
+    throw new StagingProviderUnavailable(
+      'Staging is verified. Retry recording the pending issue progress.',
+    );
+  }
   task.store(
     'staging-merge.json',
     JSON.stringify({ pr, head: publication.head, commit, target: publication.target }),
@@ -371,15 +371,22 @@ async function recordVerifiedReview(
   publisher: HostedGitDelivery,
 ) {
   try {
-    const review = await publicationReview(task, signal, publisher).documentPublication(
-      { url: pr, source: publication.head, target: publication.target, landing: commit },
+    const provider = publicationReview(task, signal, publisher);
+    const records = new DeliveryRecords(task, publication);
+    await records.flushReviewUpdates(pr, provider.workComment?.bind(provider));
+    const record = records.delivered(commit);
+    const journal = taskRecords(task);
+    if (journal.isWritten(record)) return;
+    const review = await provider.documentPublication(
+      verifiedReview(task, publication, pr, commit, record),
       reviewClosure(task, pr, commit),
     );
+    journal.written(record);
     task.note({ gitReviewDocumented: { review, commit } });
   } catch (cause) {
     signal.throwIfAborted();
     throw new StagingProviderUnavailable(
-      'Staging is verified. Retry recording the landed commit on the review.',
+      'Staging is verified. Retry recording the pending updates on the review.',
       { cause },
     );
   }
@@ -421,21 +428,21 @@ function checkedReview(
   externalCI: StagingCIPolicy,
   publisher: HostedGitDelivery,
 ) {
-  const git = taskRepository(task, signal);
+  const { branch, head, parent, candidate } = publication;
+  const records = new DeliveryRecords(task, publication);
+  const review = publicationReview(task, signal, publisher);
   return prepareReview(publication, {
-    repository: git,
-    review: publicationReview(task, signal, publisher),
+    repository: taskRepository(task, signal),
+    review,
     checks: publicationChecks(task, signal, publisher),
     worktree: task.capture.source.root,
-    goal: task.goal,
-    title: task.trackingTitle,
-    validateLocal: () =>
-      task.validatePublication(
-        publication.branch,
-        publication.head,
-        publication.parent,
-        publication.candidate,
-      ),
+    describe: () => records.review(),
+    update: (record) => records.reviewUpdate(record),
+    retainReviewChecks: (url, observation, result) =>
+      records.retainReviewChecks(url, observation, result),
+    flushReviewUpdates: (url) => records.flushReviewUpdates(url, review.workComment?.bind(review)),
+    written: (record) => taskRecords(task).written(record),
+    validateLocal: () => task.validatePublication(branch, head, parent, candidate),
     record: (event) => task.note(event),
     externalCI,
     correctiveReview: correctiveReview(task, publication),

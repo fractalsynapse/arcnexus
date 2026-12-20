@@ -1,3 +1,4 @@
+import { stagePolicy } from '../../../architecture/tests/fixtures/request-authority.js';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,12 +9,14 @@ import type { Capture, TaskContext } from '../../../architecture/src/index.js';
 import { Coordination } from '../../../coordination/src/index.js';
 import type { Plan } from '../../../direction/src/index.js';
 import { HostTask } from '../../../execution/src/index.js';
-import { verificationIdentity, verify } from '../../../verification/src/index.js';
+import { verificationIdentity, verify, type Candidate } from '../../../verification/src/index.js';
+import { validateCitations } from '../../src/index.js';
 
+const policy = stagePolicy({ acceptance: ['npm test'] });
 export const suite = { owner: 'reviewer', level: 'integration', tags: ['regression'] } as const;
 
 const invalid = '../../evidence/candidate.diff';
-const candidate = { digest: 'verified-tree', evidence: [] };
+const candidate: Candidate = { digest: 'verified-tree', evidence: [] };
 const plan: Plan = {
   focus: { purpose: 'Review the fixture', objectives: [], constraints: [] },
   milestones: [
@@ -70,9 +73,9 @@ class CitationScenario {
       components: {},
       project: {
         verifier: { component: 'reviewer', activity: 'assessment' },
-        checks: { acceptance: ['fixture'] },
+        checks: policy.checks,
       },
-      operations: {},
+      inspectChecks: policy.inspectChecks,
     } as unknown as Capture;
     const journal = new Coordination(this.root).admit(capture.source.remote, 'Citation regression');
     assert('close' in journal);
@@ -122,10 +125,10 @@ class CitationScenario {
   /** Describe the exact controlled check observation consumed by Verification. */
   observedCheck() {
     return {
-      id: 'fixture',
+      id: 'npm test',
       status: 0,
-      command: 'fixture',
-      args: [],
+      command: 'npm',
+      args: ['test'],
       cwd: this.root,
       durationMs: 1,
       log: this.checkLog,
@@ -133,10 +136,29 @@ class CitationScenario {
   }
 
   /** Use the normal Verification call so a repeated check would be observable. */
-  run() {
-    return verify({} as Agent, this.task, plan, candidate, new AbortController().signal);
+  run(input = candidate) {
+    return verify({} as Agent, this.task, plan, input, new AbortController().signal);
   }
 }
+
+test('Reviewer distinguishes retained judgment evidence from a readable history locator', async (t) => {
+  const fixture = new CitationScenario(t);
+  const locator = 'journal:parent-execution';
+  const verdict = await fixture.run({ ...candidate, evidence: [fixture.checkLog, locator] });
+  assert.equal(verdict.kind, 'accepted');
+  const request = fixture.requests[0]!;
+  const { citableEvidence } = request.assignment as { citableEvidence: string[] };
+  assert.ok(request.evidence?.includes(locator));
+  assert.ok(citableEvidence.includes(fixture.checkLog));
+  assert.ok(!citableEvidence.includes(locator));
+  assert.doesNotThrow(() =>
+    validateCitations(
+      { ...verdict, evidence: citableEvidence },
+      fixture.task.capture.source.root,
+      fixture.task.evidence,
+    ),
+  );
+});
 
 test('Reviewer repairs an invalid citation on the same candidate and original checklist', async (t) => {
   const fixture = new CitationScenario(t);

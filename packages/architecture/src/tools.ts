@@ -16,21 +16,28 @@ function tool(
   };
 }
 
-const definitions = {
-  read: tool(
-    'Read a complete project file or retained evidence. Returns literal source below its path/hash header and exact path, sha256 and text structured fields. Use source text as written, without adding JSON escaping.',
-    {
-      path: string,
-      offset: { type: 'integer', minimum: 0 },
-    },
-    ['path'],
+export const workflowNames = Object.freeze({
+  expect: 'arc-expect',
+  edit: 'arc-edit',
+  question: 'arc-question',
+  supplier: 'arc-supplier',
+  escalate: 'arc-escalate',
+  research: 'arc-research request',
+  archive: 'arc-research archive',
+} satisfies Record<keyof typeof workflowInputs, string>);
+
+export const workflowInputs = {
+  expect: tool(
+    'Record intent before running an exact optional Testing command. Supply the accepted criterion ID in intent, the exact first line of the predicted Node assertion error in assertion, and its failing exit status. The Host verifies the complete TAP report. Required checks must still pass.',
+    { command: string, intent: string, assertion: string, status: { type: 'integer' } },
+    ['command', 'intent', 'assertion', 'status'],
   ),
-  list: tool('List one project directory. Use . for the project root.', { path: string }, ['path']),
   edit: tool(
-    'Apply and retain a checked edit to exactly one owned file. To replace a whole file supply path, expected current hash and actual replacement content; omit transform. Use null expected for creation and null content for deletion. A literal transform.replace needs one nonempty unique before anchor and its after text; empty anchors are refused. Source content must not acquire extra JSON escaping.',
+    'Apply and retain a checked edit to exactly one owned file. To replace a whole file supply path, expected current hash and actual replacement content; omit transform. Use null expected for creation and null content for deletion. A literal transform.replace needs one nonempty unique before anchor and its after text; empty anchors are refused. Source content must not acquire extra JSON escaping. To inspect a checkpointed deletion supply only path, expected null and historical true. Restore the returned text in a separate checked creation.',
     {
       path: string,
       expected: nullable,
+      historical: { const: true },
       content: nullable,
       transform: {
         type: 'object',
@@ -70,46 +77,17 @@ const definitions = {
   ),
   supplier: tool(
     'Request an owning component contribution through Direction and end the current response. To reuse a known supplier milestone, supply its accepted criterion covering the requested change.',
-    { owner: string, milestone: string, criterion: string, reason: string, question: string },
+    {
+      owner: string,
+      milestone: string,
+      criterion: string,
+      reason: string,
+      question: string,
+      distinctOutcome: {
+        ...string,
+        description: 'New result outside the existing assignments of this owner.',
+      },
+    },
     ['owner', 'milestone', 'reason'],
   ),
-  check: tool(
-    'Request this captured check against the current steward work and declare whether it should pass or fail. The host retains the exact exit status and log.',
-    { expected: { type: 'string', enum: ['pass', 'fail'] } },
-    ['expected'],
-  ),
 };
-
-export type OperationHandler = keyof typeof definitions;
-
-/** A declaration can be reviewed while its handler is still a delivery prerequisite. */
-export class OperationHandlerUnavailable extends Error {}
-
-/** Bind a captured operation ID to a known local handler and its exact input shape. */
-export function operationTool(name: string, handler: string) {
-  if (!Object.hasOwn(definitions, handler))
-    throw new OperationHandlerUnavailable(`Unknown MCP handler ${handler} for ${name}`);
-  return {
-    name,
-    handler: handler as OperationHandler,
-    ...definitions[handler as OperationHandler],
-  };
-}
-
-/** Approve captured reads and networkless commands whose writes stay inside the check overlay. */
-export function isReadOnlyOperation(operation: {
-  tool?: string;
-  command?: string;
-  network?: boolean;
-}) {
-  if (operation.tool === 'check') return Boolean(operation.command && operation.network === false);
-  return !operation.command && (operation.tool === 'read' || operation.tool === 'list');
-}
-
-/** Permit independent reads, handoffs and confined checks without editing or publication. */
-export function isAssessmentOperation(operation: Parameters<typeof isReadOnlyOperation>[0]) {
-  return (
-    isReadOnlyOperation(operation) ||
-    (!operation.command && ['question', 'research'].includes(operation.tool ?? ''))
-  );
-}

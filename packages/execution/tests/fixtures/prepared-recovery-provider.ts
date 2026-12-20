@@ -6,10 +6,10 @@ import { parse } from 'yaml';
 class PreparedRecoveryProvider {
   /** Record the received assignment, secure one edit, and ask once through production MCP. */
   async run() {
-    const { data, tools } = await this.observeRequest();
+    const { data, index } = await this.observeRequest();
     if (!existsSync('checked.txt')) return this.begin();
     const continuation = data.assignment.recoveryContinuation;
-    const recovered = tools.tools.some((tool: { name: string }) => tool.name === 'current-read');
+    const recovered = index.commands.includes('ls');
     if (recovered && continuation === 'replay') await this.replayEdit();
     if (recovered && continuation === 'question') {
       const question = 'Which newly captured requirement governs this continuation?';
@@ -17,7 +17,7 @@ class PreparedRecoveryProvider {
         (gate: { question: string }) => gate.question === question,
       );
       if (!answered) {
-        await this.rpc('tools/call', { name: 'ask-question', arguments: { question } });
+        await this.command('arc-question', { question });
         return this.reply({});
       }
     }
@@ -26,35 +26,33 @@ class PreparedRecoveryProvider {
 
   /** Secure the first contribution and open its original human clarification. */
   private async begin() {
-    const receipt = await this.rpc('tools/call', {
-      name: 'checked-edit',
-      arguments: {
-        path: 'checked.txt',
-        expected: null,
-        content: 'secured checked bytes café\nsecond line\n',
-      },
-    });
-    this.emit({ type: 'fixture.receipt', receipt });
-    await this.rpc('tools/call', {
-      name: 'ask-question',
-      arguments: {
-        question: 'Which requirement must recovery preserve?',
-      },
-    });
+    this.emit({ type: 'fixture.receipt', receipt: await this.edit() });
+    await this.command('arc-question', { question: 'Which requirement must recovery preserve?' });
     return this.reply({});
   }
 
-  /** Replay the identical acknowledged request and expose its complete original receipt. */
+  /** Replay the exact acknowledged edit for comparison. */
   private async replayEdit() {
-    const receipt = await this.rpc('tools/call', {
-      name: 'checked-edit',
-      arguments: {
-        path: 'checked.txt',
-        expected: null,
-        content: 'secured checked bytes café\nsecond line\n',
-      },
+    this.emit({ type: 'fixture.replayed', receipt: await this.edit() });
+  }
+
+  /** Submit identical checked bytes on each attempt. */
+  private edit() {
+    return this.command('arc-edit', {
+      path: 'checked.txt',
+      expected: null,
+      content: 'secured checked bytes café\nsecond line\n',
     });
-    this.emit({ type: 'fixture.replayed', receipt });
+  }
+
+  /** Send structured input through the approved Shell command. */
+  private async command(name: string, fields: object) {
+    const exec = name + " --stdin <<'JSON'\n" + JSON.stringify(fields) + '\nJSON';
+    const reply = await this.rpc('tools/call', {
+      name: 'shell',
+      arguments: { action: 'bash', exec },
+    });
+    return JSON.parse(reply.content[0].text).stdout;
   }
 
   /** Capture the complete actual request and available tools independently of effect replies. */
@@ -63,17 +61,23 @@ class PreparedRecoveryProvider {
     const taskSection = input.split('\n## Activity\n')[0]!;
     const data = parse('assignment:' + taskSection.split('\nassignment:')[1]!);
     const tools = await this.rpc('tools/list');
+    const discovery = await this.rpc('tools/call', {
+      name: 'shell',
+      arguments: { action: 'index' },
+    });
+    const index = JSON.parse(discovery.content[0].text);
     this.emit({
       type: 'fixture.prepared',
       input,
       data,
       tools: tools.tools,
+      index,
       node: process.version,
       args: process.argv.slice(2),
       executable: process.argv[1],
       cwd: process.cwd(),
     });
-    return { data, tools };
+    return { data, index };
   }
 
   /** Invoke the exact local tool mapping and reject an actual host refusal. */

@@ -30,6 +30,11 @@ const sections = [
     description: 'Make these activities available for authorized requests.',
   },
   {
+    value: 'reflection',
+    label: 'Reflection',
+    description: 'Reflect on the recorded work after the component contribution concludes.',
+  },
+  {
     value: 'project',
     label: 'Project-selected activities',
     description: 'Use these activities through explicit project actor bindings.',
@@ -57,6 +62,8 @@ export function ArchitectureActivityFields({
     activities.includes(id)
       ? activitySection(fields, id, group, participation)
       : h('p', { key: id, className: 'arc-form-hint' }, 'Unknown activity ', h('code', null, id));
+  if (read.success && read.data.sequences)
+    return namedActivities(read.data.sequences, activities, section);
   const flow = read.success
     ? read.data
     : !fields.document.has('activityFlow') && fields.update && emptyFlow;
@@ -74,8 +81,9 @@ function flowSections(
   flow: ComponentActivityFlow,
   render: ActivitySection,
 ) {
-  const assigned = new Set([...flow.sequence, ...flow.requested]);
-  const lists = { ...flow, project: activities.filter((id) => !assigned.has(id)) };
+  const reflection = flow.reflection ? [flow.reflection] : [];
+  const assigned = new Set([...flow.sequence, ...flow.requested, ...reflection]);
+  const lists = { ...flow, reflection, project: activities.filter((id) => !assigned.has(id)) };
   return sections.map(({ value, label, description }) =>
     h(FormSection, {
       key: value,
@@ -173,5 +181,23 @@ function participationField(
     options: sections,
     onChange: (target) =>
       update('activityFlow', changeActivityParticipation(document, activity, target)),
+  });
+}
+
+/** Display each declared contribution and preserve shared activity definitions. */
+function namedActivities(
+  sequences: NonNullable<ComponentActivityFlow['sequences']>,
+  activities: string[],
+  section: ActivitySection,
+) {
+  return h(FormSection, {
+    title: 'Activities',
+    children: [
+      ...Object.entries(sequences).map(([id, entry]) =>
+        hint(id + ' — ' + entry.purpose + ' · ' + entry.sequence.join(' → '), id),
+      ),
+      hint('Edit named contribution membership in Raw.', 'named-flow'),
+      ...activities.map((id) => section(id)),
+    ],
   });
 }

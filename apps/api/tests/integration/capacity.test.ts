@@ -8,7 +8,11 @@ import { databaseSetupPlugin } from '../../../db/src/index.js';
 import { launcherPlugin } from '../../../launcher/src/index.js';
 import { capacityApiPlugin, serveApi } from '../../src/index.js';
 
-export const suite = { owner: 'api-app', level: 'integration', tags: ['postgresql'] } as const;
+export const suite = {
+  owner: 'api-app',
+  level: 'integration',
+  tags: ['postgresql', 'hosted-delivery'],
+} as const;
 
 const databaseUrl = process.env.ARC_TEST_DATABASE_URL;
 

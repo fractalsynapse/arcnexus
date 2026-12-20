@@ -1,9 +1,9 @@
+import { workerMcp } from '../fixtures/worker-mcp.js';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import test from 'node:test';
-import { reusableCheck } from '../../src/check-cache.js';
-import { CheckCacheFixture, fixtureOperation } from '../fixtures/check-cache.js';
+import test, { type TestContext } from 'node:test';
+import { CheckCacheFixture, fixtureCommand, fixtureRegression } from '../fixtures/check-cache.js';
 
 export const suite = {
   owner: 'execution',
@@ -11,194 +11,257 @@ export const suite = {
   tags: ['native', 'regression'],
 } as const;
 
-test('a validated observation survives unchanged setup and reconstruction at another worktree path', async (t) => {
-  const fixture = new CheckCacheFixture(t);
-  const result = fixture.observe();
-  fixture.task.note({ checkpoint: 'same checkpoint', baseRevision: 'same base' });
-  assert.deepEqual(
-    await fixture.task.check('fixture-check', new AbortController().signal, fixture.scope),
-    result,
-  );
-  fixture.restart();
-  assert.deepEqual(
-    await fixture.task.check('fixture-check', new AbortController().signal, fixture.scope),
-    result,
-  );
-});
+const native = { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' };
 
-test('completion and revalidation share exact cached evidence within each attempt', async (t) => {
-  const fixture = new CheckCacheFixture(t);
-  const result = fixture.observe();
-  const scope = {
-    ...fixture.scope,
-    activityVerification: { mode: 'revalidation', milestone: 'fixture-milestone' } as const,
-  };
-  const signal = new AbortController().signal;
-  for (const visit of [false, true]) {
-    if (visit) fixture.restart();
-    const first = await fixture.task.check('fixture-check', signal, {
-      ...scope,
-      activityVerification: { ...scope.activityVerification, mode: 'completion' },
-    });
-    const repeated = await fixture.task.check('fixture-check', signal, scope);
-    assert.deepEqual([first, repeated], [result, result]);
-    const records = fixture.task.journal.events() as Array<{
-      activityVerification?: typeof scope.activityVerification;
-      reusedFrom?: string;
-    }>;
-    assert.deepEqual(
-      records
-        .filter(({ activityVerification }) => activityVerification)
-        .map(({ reusedFrom }) => reusedFrom),
-      [result.log],
-    );
-  }
-});
-
-test('a changed actual checkpoint invalidates earlier evidence', (t) => {
-  const fixture = new CheckCacheFixture(t);
-  const before = fixture.input();
-  fixture.observe();
-  fixture.change();
-  const after = fixture.input();
-  assert.notEqual(after, before);
-  assert.equal(reusableCheck(fixture.task.observations(), after), undefined);
-});
-
-test('a later failure remains pending and is returned instead of an earlier success or another execution', async (t) => {
-  const fixture = new CheckCacheFixture(t);
-  const earlier = fixture.observe();
-  const check = {
-    ...earlier,
-    status: 37,
-    log: fixture.task.store('later-failure.log', 'controlled later failure'),
-  };
-  fixture.task.note({ check, scope: fixture.scope, checkInput: fixture.input() });
-  assert.deepEqual(reusableCheck(fixture.task.observations(), fixture.input()), check);
-  const repeated = await fixture.task.check(
-    'fixture-check',
-    new AbortController().signal,
-    fixture.scope,
-  );
-  assert.deepEqual(repeated, check);
-  assert.equal(fixture.task.pendingCheck(fixture.scope)?.log, check.log);
-});
-
-test(
-  'a real confined failure is reused until the actual checkpoint changes',
-  {
-    skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1',
-  },
-  async (t) => {
-    const fixture = new CheckCacheFixture(t);
-    fixture.restart({
-      ...fixtureOperation,
-      command: '/usr/bin/node',
-      args: [
-        '-e',
-        "const status=require('node:fs').readFileSync('fixture.txt','utf8')==='original'?37:0; console.log('fixture exit '+status); process.exit(status)",
-      ],
-    });
-    const signal = new AbortController().signal;
-    const failed = await fixture.task.check('fixture-check', signal, fixture.scope);
-    assert.equal(failed.status, 37);
-    const repeated = await fixture.task.check('fixture-check', signal, fixture.scope);
-    assert.equal(repeated.status, 37);
-    assert.equal(repeated.log, failed.log);
-    assert.equal(readFileSync(failed.log, 'utf8'), 'fixture exit 37\n');
-    fixture.change();
-    const passed = await fixture.task.check('fixture-check', signal, fixture.scope);
-    assert.equal(passed.status, 0);
-    assert.notEqual(passed.log, failed.log);
-  },
-);
-
-test('changed installed dependencies invalidate matching source evidence', (t) => {
-  const fixture = new CheckCacheFixture(t);
-  const before = fixture.input();
-  fixture.observe();
-  mkdirSync(join(fixture.source, 'node_modules'));
-  writeFileSync(
-    join(fixture.source, 'node_modules', '.package-lock.json'),
-    '{"dependencies":"changed"}',
-  );
-  assert.notEqual(fixture.input(), before);
-});
-
-test(
-  'a silent real confined check retains an empty log and reuses its observation',
-  {
-    skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1',
-  },
-  async (t) => {
-    const fixture = new CheckCacheFixture(t);
-    const signal = new AbortController().signal;
-    const result = await fixture.task.check('fixture-check', signal, fixture.scope);
-    assert.equal(result.status, 0);
-    assert.equal(readFileSync(result.log, 'utf8'), '');
-    const repeated = await fixture.task.check('fixture-check', signal, fixture.scope);
-    assert.equal(repeated.log, result.log);
-  },
-);
-
-test(
-  'a confined command that never starts is unavailable rather than a failed operation',
-  {
-    skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1',
-  },
-  async (t) => {
-    const fixture = new CheckCacheFixture(t);
-    fixture.restart({ ...fixtureOperation, command: './executable-that-does-not-exist' });
-    const signal = new AbortController().signal;
-    const result = await fixture.task.check('fixture-check', signal, fixture.scope);
-    assert.equal(result.status, null);
-    assert.match(result.diagnostic ?? '', /without a confirmed check exit/);
-    assert.match(readFileSync(result.log, 'utf8'), /executable-that-does-not-exist/);
-    assert.equal(reusableCheck(fixture.task.observations(), fixture.input()), undefined);
-  },
-);
-
-test('a missing latest failure log cannot expose an older success', (t) => {
-  const fixture = new CheckCacheFixture(t);
-  const earlier = fixture.observe();
-  const log = fixture.task.store('missing-failure.log', 'controlled failure');
-  const check = { ...earlier, status: 37, log };
-  fixture.task.note({ check, scope: fixture.scope, checkInput: fixture.input() });
-  unlinkSync(log);
-  assert.equal(reusableCheck(fixture.task.observations(), fixture.input()), undefined);
-});
-
-test('dirty inputs and legacy observations without input provenance are never reused', (t) => {
-  const fixture = new CheckCacheFixture(t);
-  const check = fixture.observe();
-  assert.equal(reusableCheck([{ check, scope: fixture.scope }], fixture.input()), undefined);
-  writeFileSync(join(fixture.task.worktree!, 'fixture.txt'), 'uncommitted');
-  assert.equal(fixture.input(), undefined);
-});
-
-for (const operation of [
-  { ...fixtureOperation, cwd: '/tmp' },
-  { ...fixtureOperation, cwd: '..' },
-  { ...fixtureOperation, network: true },
-  { ...fixtureOperation, args: [{ context: 'unresolved' }] },
-]) {
-  test(`captured confinement is validated before reuse: ${JSON.stringify(operation)}`, async (t) => {
-    const fixture = new CheckCacheFixture(t);
-    fixture.observe();
-    fixture.restart(operation as typeof fixtureOperation);
-    await assert.rejects(
-      fixture.task.check('fixture-check', new AbortController().signal, fixture.scope),
-      /escapes|Unavailable|Unresolved/,
-    );
-  });
+function setup(t: TestContext, probe = '') {
+  const fixture = new CheckCacheFixture(t, probe);
+  const run = (signal = t.signal) => fixture.task.check(fixtureCommand, signal, fixture.scope);
+  return { fixture, run };
 }
 
-test('a cancelled request cannot reuse an otherwise valid observation', async (t) => {
-  const fixture = new CheckCacheFixture(t);
-  fixture.observe();
-  const controller = new AbortController();
-  controller.abort();
-  await assert.rejects(fixture.task.check('fixture-check', controller.signal, fixture.scope), {
-    name: 'AbortError',
+test(
+  'VI-18 unchanged evidence survives worktree relocation and excludes ambient packages',
+  native,
+  async (t) => {
+    const { fixture, run } = setup(t);
+    const first = await run();
+    assert.equal(first.status, 0);
+    assert.equal(readFileSync(first.log, 'utf8'), '');
+    fixture.task.note({ checkpoint: 'same checkpoint', baseRevision: 'same base' });
+    assert.deepEqual(await run(), first);
+    mkdirSync(join(fixture.source, 'node_modules'));
+    writeFileSync(
+      join(fixture.source, 'node_modules', '.package-lock.json'),
+      '{"dependencies":"changed"}',
+    );
+    fixture.restart();
+    assert.deepEqual(await run(), first);
+    assert.notEqual(fixture.task.worktree, fixture.source);
+    await assert.rejects(run(AbortSignal.abort()), { name: 'AbortError' });
+  },
+);
+
+test('VI-18 retain the latest failed exit until the actual input changes', native, async (t) => {
+  const { fixture, run } = setup(
+    t,
+    "const status=require('node:fs').readFileSync('fixture.txt','utf8')==='original'?37:0; console.log('fixture exit '+status); process.exit(status)",
+  );
+  const failed = await run();
+  assert.equal(failed.status, 37);
+  assert.equal(readFileSync(failed.log, 'utf8'), 'fixture exit 37\n');
+  assert.equal((await run()).log, failed.log);
+  assert.equal(fixture.task.pendingCheck(fixture.scope)?.log, failed.log);
+  fixture.change();
+  const passed = await run();
+  assert.notEqual(passed.log, failed.log);
+  assert.equal(passed.status, 0);
+  assert.equal(fixture.task.pendingCheck(fixture.scope), undefined);
+});
+
+test('VI-18 a missing or modified latest log never exposes an older success', native, async (t) => {
+  const { fixture, run } = setup(t);
+  const first = await run();
+  const events = fixture.task.observations<{
+    command?: import('../../src/index.js').CommandObservation;
+  }>();
+  const command = events.findLast((event) => event.command)?.command;
+  assert(command);
+  const log = fixture.task.store('missing.log', 'failure');
+  fixture.task.note({ command: { ...command, log, status: 37 } });
+  unlinkSync(log);
+  const second = await run();
+  assert.notEqual(second.log, first.log);
+  assert.notEqual(second.log, log);
+  writeFileSync(second.log, 'tampered');
+  const third = await run();
+  assert.notEqual(third.log, first.log);
+  assert.notEqual(third.log, second.log);
+});
+
+test(
+  'VI-18 reject ungranted arguments, missing provenance, changed inputs and expectation drift',
+  native,
+  async (t) => {
+    const { fixture, run } = setup(t);
+    const { task, scope } = fixture;
+    task.note({ check: { id: fixtureCommand, status: 0, log: 'unknown' }, scope });
+    const first = await run();
+    assert.notEqual(first.log, 'unknown');
+    const check = (id: string) => task.check(id, t.signal, scope);
+    for (const suffix of [' /tmp', ' ..', ' {unresolved}', ' && cat fixture.txt', ' --network'])
+      await assert.rejects(check(fixtureCommand + suffix), /Unavailable/);
+    const other = await task.check(fixtureCommand, t.signal, { ...scope, activity: 'testing' });
+    assert.equal(other.log, first.log);
+    const negative = await task.check(fixtureCommand, t.signal, { ...scope, expected: 'fail' });
+    assert.notEqual(negative.log, first.log);
+    writeFileSync(join(task.worktree!, 'fixture.txt'), 'uncommitted');
+    assert.notEqual((await run()).log, negative.log);
+  },
+);
+
+const regression = { intent: 'Receipt continuity', assertion: 'missing receipt', status: 1 };
+const predicted = { owner: 'owner', activity: 'testing', expected: 'fail', regression } as const;
+const assertionProbe =
+  "require('node:test')('preserve receipt', () => require('node:assert/strict').fail('missing receipt'));";
+
+test(
+  'VI-9 the Host confirms a predicted assertion in an actual complete test run',
+  native,
+  async (t) => {
+    const { fixture } = setup(t, assertionProbe);
+    const result = await fixture.task.check(fixtureRegression, t.signal, predicted);
+    assert.equal(result.status, 1);
+    assert.equal(result.diagnostic, undefined, readFileSync(result.log, 'utf8'));
+    assert.deepEqual(result.regression, regression);
+    assert.equal(fixture.task.pendingCheck(predicted), undefined);
+    const history = fixture.task.observations<{ command?: { expected?: unknown } }>();
+    assert.deepEqual(history.findLast(({ command }) => command)?.command?.expected, regression);
+  },
+);
+
+for (const [reason, probe] of Object.entries({
+  exit: 'process.exit(1)',
+  unrelated: assertionProbe.replace('missing receipt', 'unrelated'),
+  additional: assertionProbe + assertionProbe,
+  fixture: "require('node:test')('probe', () => {throw Error('missing receipt')})",
+  status: assertionProbe,
+}))
+  test('VI-9 the Host refuses an unconfirmed negative check: ' + reason, native, async (t) => {
+    const { fixture } = setup(t, probe);
+    const expected =
+      reason === 'status' ? { ...predicted, regression: { ...regression, status: 37 } } : predicted;
+    const result = await fixture.task.check(fixtureRegression, t.signal, expected);
+    assert.match(result.diagnostic ?? '', /assertion/);
+    assert.equal(fixture.task.pendingCheck(predicted)?.log, result.log);
   });
+
+async function testingClient(t: TestContext, probe = assertionProbe) {
+  const command = fixtureRegression.replace('probe.cjs', 'src/beta/probe.cjs');
+  const { task, call } = await workerMcp(
+    t,
+    {
+      commands: ['arc-expect', 'node'],
+      assignedActivity: 'testing',
+      files: { 'src/beta/probe.cjs': probe },
+      optionalChecks: [command],
+      verification: [fixtureCommand],
+    },
+    [{ id: regression.intent, description: 'Keep the original receipt' }],
+  );
+  return { task, call, command };
+}
+
+test(
+  'VI-9 Shell predictions bind a real optional check to the captured milestone',
+  native,
+  async (t) => {
+    const { task, call, command } = await testingClient(t);
+    const request = { ...regression, command };
+    const run = (fields: object) => call('arc-expect', fields);
+    assert.match((await call('arc-expect --help')).stdout, /assertion/);
+    for (const change of [
+      { intent: 'other' },
+      { command: fixtureCommand },
+      { command: command + ' --extra' },
+    ])
+      await assert.rejects(run({ ...request, ...change }));
+    assert.equal(
+      task.observations<{ regressionIntent?: unknown }>().some((e) => e.regressionIntent),
+      false,
+    );
+    const result = await run(request);
+    assert.equal(result.status, 0, result.stdout);
+    assert.deepEqual(JSON.parse(result.stdout).regression, regression);
+    const events = task.observations<{ regressionIntent?: unknown; command?: unknown }>();
+    const before = events.findIndex((e) => e.regressionIntent);
+    assert(before >= 0 && before < events.findIndex((e) => e.command));
+    assert.equal(task.pendingCheck({ owner: 'beta', activity: 'testing' }), undefined);
+  },
+);
+
+test(
+  'VI-9 a plain failing rerun cannot clear a pending prediction after restart',
+  native,
+  async (t) => {
+    const { fixture } = setup(t, assertionProbe);
+    const failed = await fixture.task.check(fixtureRegression, t.signal, {
+      ...predicted,
+      regression: { ...regression, assertion: 'unrelated' },
+    });
+    assert(failed.diagnostic);
+    fixture.restart();
+    const plain = await fixture.task.check(fixtureRegression, t.signal, {
+      ...fixture.scope,
+      activity: 'testing',
+    });
+    assert.equal(plain.status, 1);
+    assert.equal(fixture.task.pendingCheck(predicted)?.log, plain.log);
+  },
+);
+
+test(
+  'VI-9 an observed failure cannot supply its own prediction after restart',
+  native,
+  async (t) => {
+    const { fixture } = setup(t, assertionProbe);
+    const run = () => fixture.task.check(fixtureRegression, t.signal, predicted);
+    const failed = await fixture.task.check(fixtureRegression, t.signal, {
+      ...predicted,
+      regression: { ...regression, assertion: 'unrelated' },
+    });
+    assert.ok(failed.diagnostic);
+    fixture.restart();
+    const copied = await run();
+    assert.equal(copied.regression, undefined);
+    assert.match(copied.diagnostic ?? '', /prediction/);
+    assert.equal(fixture.task.pendingCheck(predicted)?.log, copied.log);
+    fixture.change();
+    assert.deepEqual((await run()).regression, regression);
+  },
+);
+
+test('VI-9 Shell corrects unexpected success with a fresh positive recheck', native, async (t) => {
+  const { task, call, command } = await testingClient(
+    t,
+    "require('node:test')('passes', () => {});",
+  );
+  const scope = { owner: 'beta', activity: 'testing' };
+  await assert.rejects(call('arc-expect', { ...regression, command }));
+  const mistaken = task.pendingCheck(scope);
+  assert.equal(mistaken?.status, 0);
+  assert.equal((await call(command)).status, 0);
+  assert.equal(task.pendingCheck(scope), undefined);
+  const history = task.observations<{
+    checkExpectationRepair?: { log: string };
+    check?: { log: string };
+  }>();
+  assert.equal(
+    history.findLast((e) => e.checkExpectationRepair)?.checkExpectationRepair?.log,
+    mistaken.log,
+  );
+  assert.notEqual(history.findLast((e) => e.check)?.check?.log, mistaken.log);
+});
+
+test('VI-18 one activity proof per exact input and attempt', native, async (t) => {
+  const { fixture, run } = setup(t);
+  const first = await run();
+  for (const restart of [false, true]) {
+    if (restart) fixture.restart();
+    const gate = {
+      ...fixture.scope,
+      activityVerification: { mode: 'completion', milestone: 'fixture' } as const,
+    };
+    for (const mode of ['completion', 'revalidation'] as const) {
+      const scope = { ...gate, activityVerification: { ...gate.activityVerification, mode } };
+      assert.deepEqual(await fixture.task.check(fixtureCommand, t.signal, scope), first);
+    }
+    const events = fixture.task.observations<{
+      activityVerification?: unknown;
+      reusedFrom?: string;
+    }>('current');
+    assert.deepEqual(
+      events.filter((e) => e.activityVerification).map((e) => e.reusedFrom),
+      [first.log],
+    );
+  }
 });

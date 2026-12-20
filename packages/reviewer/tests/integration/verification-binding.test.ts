@@ -14,15 +14,27 @@ const originalAnswer = 'Preserve the original issue.\n  Keep this exact conditio
 for (const kind of ['accepted', 'rejected'] as const) {
   test(`assess exposes unchanged verification in the assignment and ${kind} template`, async (t) => {
     const fixture = new BindingScenario(t);
+    const commitMessage = {
+      subject: 'Preserve verified review binding',
+      body: 'Keep the supplied acceptance identity.',
+    };
     const verdict = await fixture.run((assignment) => {
       assert.deepEqual(assignment.verification, identity);
       assert.deepEqual(assignment.accepted.verification, identity);
       assert.deepEqual(assignment.rejected.verification, identity);
       return kind === 'accepted'
-        ? { ...assignment.accepted, criteria: ['binding'], evidence: [fixture.evidence] }
+        ? {
+            ...assignment.accepted,
+            criteria: ['binding'],
+            evidence: [fixture.evidence],
+            commitMessage,
+          }
         : { ...assignment.rejected, findings: rejection(fixture).findings };
     });
-    assert.deepEqual(verdict, fixture.verdict(kind));
+    assert.deepEqual(verdict, {
+      ...fixture.verdict(kind),
+      ...(kind === 'accepted' && { commitMessage }),
+    });
     assert.equal(fixture.requests.length, 1);
   });
 

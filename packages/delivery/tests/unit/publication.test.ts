@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { GitHubPullObservation, PublishedPull } from '../../../collaboration/src/index.js';
+import {
+  GitHubCheckFailure,
+  type GitHubPullObservation,
+  type PublishedPull,
+} from '../../../collaboration/src/index.js';
 
 import {
   accepted,
@@ -182,6 +186,34 @@ test('cancelling pending verification retains the evidence without recording acc
   assert(
     !events.some((event) => event.publicationVerification || event.publicationAction === 'merge'),
   );
+});
+
+test('a failed review check keeps its original failure when the PR comment is unavailable', async () => {
+  const actions = fixture(undefined, accepted.head);
+  const check = { name: 'repository-ci', conclusion: 'FAILURE' };
+  const evidence = { repository: 'example/target', pr: url, head: accepted.head, checks: [check] };
+  const failure = new GitHubCheckFailure(url, accepted.head, check, 'check log', evidence);
+  const results: unknown[] = [];
+  let flushes = 0;
+  await assert.rejects(
+    prepareReview(accepted, {
+      ...actions,
+      provider: {
+        ...actions.provider,
+        verify: async () => {
+          throw failure;
+        },
+      },
+      retainReviewChecks: (pr, value, result) => results.push({ pr, value, result }),
+      flushReviewUpdates: async () => {
+        flushes++;
+        throw new Error('Comment access is unavailable');
+      },
+    }),
+    (error) => error === failure,
+  );
+  assert.deepEqual(results, [{ pr: url, value: evidence, result: 'failed' }]);
+  assert.equal(flushes, 1);
 });
 
 test('DE-5: conflicting publication identities and unavailable reads stop before mutation', async () => {

@@ -1,3 +1,4 @@
+import { withResponseCorrections, withStewardContribution } from '../../execution/src/index.js';
 import {
   decodeAdmittedDirectorResponse,
   DirectorResponseError,
@@ -22,7 +23,6 @@ import {
   activityCheckpoint,
   activityRepair,
   recordPosition,
-  replayableActivity,
   restorePosition,
   retainedActivityCheck,
   supplierRequestRepair,
@@ -31,32 +31,45 @@ import {
   assessCandidate,
   plannerCorrection,
   requestPlan,
+  initialPlan,
+  planningInput,
+  type PlanningContext,
+  guideRejection,
   prepareTaskWorkspace,
   answerTaskQuestion,
   reviewKey,
 } from './assembly.js';
-import { reviewedHold, supersededReviewedHold } from './reviewed-hold.js';
+import { reviewedHold } from './reviewed-hold.js';
+import { replayOutcomes } from './activity-replay.js';
 import { planCheckpoint, recoverPlanResponse } from './plan-response.js';
+import {
+  answerEscalation,
+  openEscalation,
+  retainedEscalation,
+  type PendingEscalation,
+} from './plan-escalation.js';
 import { adoptedActivityPlan, startAssignmentActivity } from './adopted-activity-plan.js';
 import {
+  assignmentStart,
   stopped,
   type ActivityCheckpoint,
   type Interrupted,
   type Observation,
   type StagingCorrection,
   type StagingRepairRequired,
-  type TaskEvent,
   type TaskInput,
   type TaskObserver,
   type TaskOutcome,
+  type TaskQuestion,
   type TaskSession,
   type WorkflowServices,
 } from './services.js';
-
 /** Advance a task against its retained decisions and position. */
 export class TaskRun {
   readonly evidence: string[] = [];
+  private readonly context: PlanningContext;
   private plan?: Plan;
+  private guideReview = false;
   private standing?: StandingGoalEvidence;
   private readonly publication: TaskPublication;
   private correction?: {
@@ -82,6 +95,7 @@ export class TaskRun {
     private readonly signal: AbortSignal,
     private readonly input: TaskInput,
   ) {
+    this.context = { services, session, input, signal };
     this.correctionVerification = new DirectionRepairVerification(
       services.execution,
       session,
@@ -116,7 +130,9 @@ export class TaskRun {
       if (before !== this.plan) this.session.record({ plan: this.plan });
       const milestone = this.plan.milestones[this.completed];
       if (milestone) {
-        const interrupted = await this.executeMilestone(milestone);
+        const interrupted = await withStewardContribution(milestone, () =>
+          this.executeMilestone(milestone),
+        );
         if (interrupted) return interrupted;
         continue;
       }
@@ -130,14 +146,13 @@ export class TaskRun {
     const saved = this.session.history?.() ?? [];
     const recorded = saved.findLast((event) => 'assessment' in event)?.assessment;
     if (recorded && this.input.planning !== 'exploration') return recorded;
-    this.plan = saved.findLast((event) => 'plan' in event)?.plan;
-    const setup = () => prepareTaskWorkspace(this.services, this.session, this.input, this.signal);
-    if (this.input.guide || this.input.contributor) await setup();
+    ({ plan: this.plan, guideReview: this.guideReview } = await initialPlan(this.context));
     if (!this.plan) {
       const planning = await this.startPlanning();
       if (planning) return planning;
     }
-    if (!this.input.guide && !this.input.contributor) await setup();
+    if (!this.input.guide && !this.input.contributor)
+      await prepareTaskWorkspace(this.services, this.session, this.input, this.signal);
     const held = await this.restore();
     if (held || this.plan!.milestones[this.completed]) return held;
     try {
@@ -150,18 +165,7 @@ export class TaskRun {
   /** Assess the standing goal against staging before admitting work. */
   private async startPlanning() {
     if (this.input.planning) return this.requestPlanner(this.input.planning);
-    if (this.input.standing) {
-      if (!this.services.execution.observeGoal)
-        throw new Error('Standing goal assessment is unavailable in this build');
-      this.standing = this.services.execution.observeGoal(this.session, this.signal);
-    }
-    this.report({
-      phase: 'planning',
-      message: this.standing
-        ? 'Director is assessing the standing goal'
-        : 'Director is planning the goal',
-      evidence: this.standing ? [this.standing.revision] : undefined,
-    });
+    this.standing = planningInput(this.context, this.report.bind(this));
     return this.acceptPlan(() =>
       this.services.direction.plan(this.session, this.signal, this.standing),
     );
@@ -190,28 +194,14 @@ export class TaskRun {
     const events = this.session.history?.() ?? [];
     const restored = restorePosition(events, this.activityPositions, this.rejectedReviews);
     this.completed = restored.completed;
-    return this.replayOutcomes(restored.pending);
-  }
-
-  /** Recover the latest blocked step once and keep ordinary user retries available. */
-  private async replayOutcomes(events: readonly TaskEvent[]) {
-    for (const event of events) {
-      if ('verdict' in event && event.verdict.kind === 'rejected')
-        return this.correct(event.candidate, event.verdict.findings);
-      if ('candidateCheckFailure' in event) return this.repairChecks(event.candidateCheckFailure);
-      if (!('activation' in event)) continue;
-      if (
-        !replayableActivity(
-          this.session.capture,
-          this.plan!.milestones[this.completed],
-          event.activation,
-        )
-      )
-        continue;
-      if (await supersededReviewedHold(this.session, event.activation, this.signal)) continue;
-      const interrupted = await this.applyActivity(event.activation);
-      if (interrupted) return interrupted;
-    }
+    const pending = retainedEscalation(restored.pending);
+    if (pending) return this.resumeEscalation(pending);
+    return replayOutcomes(this.session, restored.pending, this.signal, {
+      milestone: () => this.plan!.milestones[this.completed],
+      correct: this.correct.bind(this),
+      repair: this.repairChecks.bind(this),
+      activity: this.applyActivity.bind(this),
+    });
   }
 
   /** Persist a checkpoint before exposing it to the observer. */
@@ -228,6 +218,11 @@ export class TaskRun {
     reason?: RevisionFeedback,
   ): Promise<TaskOutcome | undefined> {
     let result = await this.planResponse(propose, reason);
+    const pending =
+      result.kind === 'plan' &&
+      this.plan &&
+      openEscalation(this.session, this.plan, result.plan, this.completed, reason);
+    if (pending) return this.resumeEscalation(pending);
     while (result.kind === 'question') {
       const feedback = await this.ask(result);
       if ('reason' in feedback) return feedback;
@@ -244,17 +239,15 @@ export class TaskRun {
   }
 
   /** Repair distinct validation findings with Direction and hold an unchanged repeated finding. */
-  private async planResponse(
+  private planResponse(
     propose: () => Promise<unknown>,
     reason?: RevisionFeedback,
     context = reason,
   ): Promise<DirectionResult | Interrupted> {
-    return recoverPlanResponse(
-      propose,
-      (response) => this.validateProposal(response, reason),
-      (diagnostic) => this.repairPlan(diagnostic, context),
-      this.signal,
-      this.evidence,
+    const validate = (response: unknown) => this.validateProposal(response, reason);
+    const repair = (diagnostic: string) => this.repairPlan(diagnostic, context);
+    return withResponseCorrections(() =>
+      recoverPlanResponse(propose, validate, repair, this.signal, this.evidence),
     );
   }
 
@@ -324,11 +317,17 @@ export class TaskRun {
   }
 
   /** Ask through the foreground observer and retain unanswered questions. */
-  private ask(question: Extract<DirectionResult, { kind: 'question' }>) {
-    return answerTaskQuestion(question, this.observer, this.signal, this.report.bind(this));
+  private ask(question: Extract<DirectionResult, { kind: 'question' }>, gate?: TaskQuestion) {
+    return answerTaskQuestion(question, this.observer, this.signal, this.report.bind(this), gate);
   }
 
-  /** Preserve progress recorded before a supplier request or other interruption. */
+  /** Return the exact external observation to the activity without reopening Direction. */
+  private async resumeEscalation(pending: PendingEscalation) {
+    const blocked = await answerEscalation(this.session, pending, this.ask.bind(this));
+    return blocked ?? this.commitPlan(pending.question.plan);
+  }
+
+  /** Execute the captured sequence and reflect on the completed contribution. */
   private async executeMilestone(milestone: Milestone): Promise<TaskOutcome | undefined> {
     const initialAuthority = this.session.capture;
     if (this.input.guide)
@@ -339,7 +338,6 @@ export class TaskRun {
     for (const [index, step] of milestone.steps.entries()) {
       if (step.inapplicable || (step.activity === 'release' && !milestone.intent)) continue;
       this.signal.throwIfAborted();
-      const authority = this.session.capture;
       const outcome =
         index < start
           ? await recheck?.(milestone, step.activity, this.signal)
@@ -350,12 +348,13 @@ export class TaskRun {
       this.signal.throwIfAborted();
       const interrupted = await this.applyActivity(record);
       if (interrupted || outcome.kind !== 'completed') return interrupted;
-      if (authority !== this.session.capture) return;
+      if (initialAuthority !== this.session.capture) return;
     }
     const repair = this.services.execution.completeAssignment?.(this.session, milestone);
     if (repair) return this.repair(repair);
     const verification = await this.correctionVerification.verify(this.plan!, this.completed + 1);
     if (verification) return verification.outcome;
+    await this.services.reflect?.(this.session, 'completed', this.signal, milestone.id);
     this.completed++;
     recordPosition(this.session, this.completed, this.activityPositions);
   }
@@ -409,7 +408,7 @@ export class TaskRun {
 
   /** Report the selected activity before starting the next scoped Agent activation. */
   private activate(milestone: Milestone, activity: Milestone['steps'][number]['activity']) {
-    this.report({ phase: 'activity', message: `${milestone.owner}/${activity} (${milestone.id})` });
+    this.report(assignmentStart(milestone, activity));
     if (this.planningMode) return this.services.planner!.apply(this.session, this.signal);
     return startAssignmentActivity(this.services, this.session, milestone, activity, this.signal);
   }
@@ -433,14 +432,8 @@ export class TaskRun {
     if (verification) return verification.outcome;
     this.report({ phase: 'verification', message: 'Checking the assembled candidate' });
     try {
-      const result = await assessCandidate(
-        this.services,
-        this.session,
-        this.input,
-        plan,
-        this.signal,
-        this.rejectedReviews,
-      );
+      const result = await assessCandidate(this.context, plan, this.rejectedReviews);
+      if ('kind' in result) return result;
       if ('candidateCheckFailure' in result) return this.repairChecks(result.candidateCheckFailure);
       const { candidate, verdict } = result;
       if (verdict.kind === 'blocked') return stopped('blocked', verdict.reason, verdict.evidence);
@@ -453,6 +446,7 @@ export class TaskRun {
 
   /** Rewind a proven owner or ask Direction to sequence a candidate-wide correction. */
   private repairChecks(failure: CandidateCheckFailure) {
+    if (this.guideReview) return stopped('blocked', failure.reason, failure.evidence);
     const plan = this.plan!;
     const local = !this.planningMode && candidateRepair(this.session.capture, plan, failure);
     if (local) return this.repair(local.activation, local.target);
@@ -470,6 +464,7 @@ export class TaskRun {
     }: Pick<StagingRepairRequired, 'identity' | 'message' | 'evidence' | 'findings'>,
     stagingCorrection?: StagingCorrection,
   ) {
+    if (this.guideReview) return stopped('blocked', message, evidence);
     if (this.session.history?.().some((event) => 'plan' in event && event[kind] === identity))
       return stopped('blocked', message, evidence);
     this.correction = { kind, identity, stagingCorrection };
@@ -487,6 +482,7 @@ export class TaskRun {
     candidate: Candidate,
     findings: Extract<Feedback, { kind: 'rejection' }>['findings'],
   ) {
+    if (this.guideReview) return guideRejection(findings);
     this.rejectedReviews.add(reviewKey(candidate));
     this.report({
       phase: 'verification',

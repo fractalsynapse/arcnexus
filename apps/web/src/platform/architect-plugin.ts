@@ -27,6 +27,12 @@ export const architectPlugin = agentWorkspace({
   launch: {
     operation: 'architect',
     command: 'architecture_update',
-    request: (feedback) => ({ command: 'architecture_update', feedback }),
+    request(instruction) {
+      if (!instruction || !/^--activity(?:\s|$)/.test(instruction))
+        return { command: 'architecture_update', feedback: instruction };
+      const selection = /^--activity\s+(\S+)(?:\s+([\s\S]+))?$/.exec(instruction);
+      if (!selection) throw new Error('Enter an Architect activity after --activity.');
+      return { command: 'architecture_update', activity: selection[1], feedback: selection[2] };
+    },
   },
 });

@@ -16,7 +16,8 @@ export function plannerSelection(capture: Capture): ActivitySelection {
 const citation = { path: 'exact repository-relative path', quote: 'verbatim excerpt' };
 
 const response = {
-  summary: 'concise reason for the disposition',
+  summary:
+    'Lead with the current gap and what the resulting guide changes accomplish. Explain why the inventory stays unchanged when no change is needed.',
   ratings: [
     {
       id: 'existing goal ID',
@@ -62,7 +63,9 @@ export function plannerAssignment(
     diagnostic: undefined as string | undefined,
     refines: objective ? refinement(session) : undefined,
     revision: capture.source.revision,
-    inventory: goalInventory(capture),
+    inventory: objective
+      ? [...guideIndex(capture, 'goals').values()].map(({ id, path }) => ({ id, path }))
+      : goalInventory(capture),
     objectives: [...guideIndex(capture, 'objectives').values()].map(({ path }) => path),
     approvedObjectives,
     instructions: instructions(objective, approvedObjectives.length > 0),
@@ -85,6 +88,7 @@ function instructions(objective: boolean, recommendations: boolean) {
       : []),
     ...(objective
       ? [
+          'Use the inventory paths to read the captured goals relevant to the supplied objective. Rate affected existing goals only. Keep specified boundaries as constraints and identify any locked obligations that Architect must resolve. Ask only about unresolved human intent that changes an outcome, exclusion or success measure.',
           'Check the exact objective against existing objectives and goals. Where a specific choice or scope is unclear, ask a focused human question using local MCP and finish the activation. Use recorded replies on resumption.',
           'Use existing or proposed goal ids when intent is compatible. Return empty links and changes if a conflict is unresolved or no goal can be mapped. Cite the project sources behind the submitted objective in sources. Summarize the interpretation without rewriting the original submission or a human answer.',
         ]

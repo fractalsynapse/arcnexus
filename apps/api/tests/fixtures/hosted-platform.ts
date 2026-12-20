@@ -13,7 +13,12 @@ import { createProject } from './project.js';
 export const hostedDatabase = process.env.ARC_TEST_DATABASE_URL;
 const url = hostedDatabase;
 
-export async function hostedFixture(t: TestContext, withAgent = false, withEvidence = false) {
+export async function hostedFixture(
+  t: TestContext,
+  withAgent = false,
+  withEvidence = false,
+  hosted = false,
+) {
   const root = mkdtempSync(join(tmpdir(), 'arc-platform-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const repository = 'https://github.com/arcnexus-fixtures/' + randomUUID() + '.git';
@@ -24,14 +29,7 @@ export async function hostedFixture(t: TestContext, withAgent = false, withEvide
     createProject(directory, repository);
   }
   const token = randomUUID();
-  const file = join(root, 'bindings.json');
-  writeFileSync(
-    file,
-    JSON.stringify({
-      operator: randomUUID(),
-      projects: [{ directory, remote: repository, ...(withEvidence && { evidence: root }) }],
-    }),
-  );
+  const file = bindings(root, directory, repository, hosted, withEvidence);
   const database = await hostedConnection(t);
   const setup = new Context();
   await setup.use(databaseSetupPlugin(database));
@@ -72,4 +70,30 @@ export async function append(
   } finally {
     await writer.end();
   }
+}
+
+/** Enable hosted commands only for tests that need an assigned provider. */
+function bindings(
+  root: string,
+  directory: string,
+  repository: string,
+  hosted: boolean,
+  withEvidence: boolean,
+) {
+  const file = join(root, 'bindings.json');
+  writeFileSync(
+    file,
+    JSON.stringify({
+      operator: randomUUID(),
+      projects: [
+        {
+          directory,
+          remote: repository,
+          ...(hosted && { hosted }),
+          ...(withEvidence && { evidence: root }),
+        },
+      ],
+    }),
+  );
+  return file;
 }

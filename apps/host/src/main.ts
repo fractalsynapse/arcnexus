@@ -5,7 +5,11 @@ import { Client } from 'pg';
 import { z } from 'zod';
 import { agentPlugin } from '../../../packages/agent/src/index.js';
 import { Architecture, architecturePlugin } from '../../../packages/architecture/src/index.js';
-import { canonicalProjectRemote } from '../../../packages/collaboration/src/index.js';
+import {
+  canonicalProjectRemote,
+  NativeGitHubMerge,
+  type RepositoryMergeBinding,
+} from '../../../packages/collaboration/src/index.js';
 import { commandsPlugin } from '../../../packages/commands/src/index.js';
 import { WorkflowRequests } from '../../../packages/coordination/src/index.js';
 import {
@@ -19,7 +23,7 @@ import { readSecret } from '../../../packages/platform/src/index.js';
 import { hostedReady, runtimeImageSchema } from '../../../packages/foundation/src/runtime-image.js';
 import { teamPlugin } from '../../../packages/team/src/index.js';
 import { verifyPlatformDatabase } from '../../db/src/index.js';
-import { hostedHostPlugin, serveHostedRequests } from './index.js';
+import { hostedToolsPlugin, hostedHostPlugin, serveHostedRequests } from './index.js';
 import { hostedStagingPublisher } from './staging-publisher.js';
 import { configureHostGit } from './github-binding.js';
 import { prepareCodexBinding } from './codex-binding.js';
@@ -51,6 +55,8 @@ function assignedProject() {
     ...assignment,
     worker,
     binding: captured.project.bindings,
+    target: captured.project.delivery?.baseBranch,
+    publisher: hostedStagingPublisher(assignment.request, worker),
     connectionString: readSecret(secret),
   };
 }
@@ -58,7 +64,9 @@ function assignedProject() {
 async function main() {
   if (process.getuid?.() === 0)
     throw new Error('The execution Host must run as a dedicated non-root user');
-  const assignment = assignedProject();
+  const project = assignedProject();
+  const merge = await project.publisher?.verify(project.remote, project.target);
+  const assignment = { ...project, merge };
   verifyCheckSandbox(assignment.storage);
   prepareCodexBinding(assignment.directory, assignment.binding);
   const binding = trustedManagedBinding();
@@ -81,17 +89,31 @@ function trustedManagedBinding() {
   return managedExecutor.parse(JSON.parse(encoded));
 }
 
-async function hostContext(
-  assignment: ReturnType<typeof assignedProject>,
-  requests: WorkflowRequests,
+type HostAssignment = ReturnType<typeof assignedProject> & { merge?: RepositoryMergeBinding };
+
+async function hostServices(
+  database: Client,
+  assignment: HostAssignment,
   managed: ReturnType<typeof appServerHarnessPlugin>,
 ) {
   const context = new Context();
-  for (const dependency of [teamPlugin, architecturePlugin, agentPlugin])
+  for (const dependency of [teamPlugin, architecturePlugin, agentPlugin, managed])
     await context.use(dependency);
-  await context.use(managed);
-  const { remote, storage, worker, runtime, connectionString, request } = assignment;
-  const { publisher, exclusivePublication } = await publicationBinding(assignment, requests);
+  await context.use(hostedToolsPlugin(database, assignment));
+  return context;
+}
+
+async function hostContext(
+  database: Client,
+  assignment: HostAssignment,
+  requests: WorkflowRequests,
+  managed: ReturnType<typeof appServerHarnessPlugin>,
+) {
+  const context = await hostServices(database, assignment, managed);
+  const { remote, storage, worker, runtime, connectionString, request, publisher } = assignment;
+  const exclusivePublication = Boolean(
+    publisher && !assignment.parallel && (await requests.protectsExclusivePublication(assignment)),
+  );
   await context.use(
     hostedHostPlugin(storage, {
       project: remote,
@@ -102,28 +124,32 @@ async function hostContext(
       ...((assignment.parallel || exclusivePublication) && { request }),
       exclusivePublication,
       github: configureHostGit(assignment.directory, remote, Boolean(assignment.githubAppId)),
-      stagingPublisher: assignment.parallel || exclusivePublication ? publisher?.stage : undefined,
+      ...stagingPublisherBinding(assignment, exclusivePublication),
       workCheckpoint: publisher?.work,
+      testStackSocket: process.env.ARC_HOST_TEST_STACK_SOCKET,
     }),
   );
   await context.use(commandsPlugin);
   return { commands: context.commands, publisher };
 }
 
-async function publicationBinding(
-  assignment: ReturnType<typeof assignedProject>,
-  requests: WorkflowRequests,
+/** Bind the staged write and admitted adapter to a publisher-authorized assignment. */
+function stagingPublisherBinding(
+  { parallel, merge, publisher }: HostAssignment,
+  exclusive: boolean,
 ) {
-  const { request, worker, parallel } = assignment;
-  const publisher = hostedStagingPublisher(request, worker);
-  const exclusivePublication = Boolean(
-    publisher && !parallel && (await requests.protectsExclusivePublication(assignment)),
-  );
-  return { publisher, exclusivePublication };
+  if ((!parallel && !exclusive) || !publisher) return;
+  const { observe, stage: stagingPublisher } = publisher;
+  const stagingMerge =
+    merge?.adapter === 'github-pr'
+      ? (git: ConstructorParameters<typeof NativeGitHubMerge>[0]) =>
+          new NativeGitHubMerge(git, merge, observe)
+      : undefined;
+  return { stagingPublisher, stagingMerge };
 }
 
 async function serve(
-  assignment: ReturnType<typeof assignedProject>,
+  assignment: HostAssignment,
   harness: ReturnType<typeof appServerHarnessPlugin>,
   managed: AbortSignal,
 ) {
@@ -140,7 +166,7 @@ async function serve(
     if (process.pid === 1)
       await requests.recover(assignment, (worker) => worker === assignment.worker);
     const signal = AbortSignal.any([managed, controller.signal]);
-    await runHostLoop(assignment, requests, harness, signal);
+    await runHostLoop(database, assignment, requests, harness, signal);
   } finally {
     process.off('SIGINT', stop);
     process.off('SIGTERM', stop);
@@ -150,12 +176,13 @@ async function serve(
 
 /** Start only after native services are composed, retaining the exact publisher capability. */
 async function runHostLoop(
-  assignment: ReturnType<typeof assignedProject>,
+  database: Client,
+  assignment: HostAssignment,
   requests: WorkflowRequests,
   harness: ReturnType<typeof appServerHarnessPlugin>,
   signal: AbortSignal,
 ) {
-  const { commands, publisher } = await hostContext(assignment, requests, harness);
+  const { commands, publisher } = await hostContext(database, assignment, requests, harness);
   const contributorPublication = Boolean(publisher && assignment.parallel);
   console.log(hostedReady);
   await serveHostedRequests(requests, commands, { ...assignment, contributorPublication }, signal);

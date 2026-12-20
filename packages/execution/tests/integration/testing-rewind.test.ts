@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { readFileSync, unlinkSync } from 'node:fs';
 import test from 'node:test';
 import { TestingRewindFixture, rewindMilestone } from '../fixtures/testing-rewind.js';
 
@@ -12,12 +12,21 @@ test('rewound Testing sees prior completion and real original red without changi
   assert.deepEqual(context.previouslyCompletedActivities, ['testing', 'implementation']);
   assert.equal(context.retainedTesting.redLog, fixture.red);
   assert.equal(context.retainedTesting.completedImplementation, true);
-  assert.match(context.repair, /characterize with expected pass/);
+  assert.equal(context.repair, undefined);
+  assert.equal(context.response.repair.kind, 'repair');
 });
 
-test('MCP corrects a repeated-red expectation using prior red and requires a new actual passing observation', async (t) => {
+test('Testing recovers original red and green evidence after both scratch files disappear', async (t) => {
   const fixture = new TestingRewindFixture(t);
-  await fixture.connect();
+  unlinkSync(fixture.red);
+  unlinkSync(fixture.green);
+  const context = await fixture.context();
+  assert.equal(context.retainedTesting.redLog, fixture.red);
+  assert.equal(context.retainedTesting.greenLog, fixture.green);
+});
+
+test('Steward corrects a repeated-red expectation using prior red and requires a new actual passing observation', async (t) => {
+  const fixture = new TestingRewindFixture(t);
   assert(!(await fixture.call('fail')).isError);
   const mistaken = fixture.task.pendingCheck(fixture.scope)!;
   assert.equal(mistaken.status, 0);
@@ -34,7 +43,6 @@ test('MCP corrects a repeated-red expectation using prior red and requires a new
 
 test('correcting a caller prediction records only actual passes and never invents initial red', async (t) => {
   const fixture = new TestingRewindFixture(t, false, 0);
-  await fixture.connect();
   await fixture.call('fail');
   assert(!(await fixture.call('pass')).isError);
   assert.equal(fixture.task.pendingCheck(fixture.scope), undefined);
@@ -56,7 +64,6 @@ test('Implementation can correct an unexpected-pass prediction after completed T
   });
   fixture.task.record({ position: { completed: 0, activities: { original: 2 } } });
   const before = JSON.stringify(fixture.task.history().findLast((event) => 'plan' in event));
-  await fixture.connect();
   await fixture.call('fail');
   const corrected = await fixture.call('pass');
   assert(!corrected.isError, JSON.stringify(corrected));
@@ -67,7 +74,6 @@ test('Implementation can correct an unexpected-pass prediction after completed T
 test('a failed required-pass observation cannot be changed to expected-red after a rewind', async (t) => {
   const fixture = new TestingRewindFixture(t, false, 0);
   fixture.status = 37;
-  await fixture.connect();
   await fixture.call('pass');
   assert((await fixture.call('fail')).isError);
   assert.equal(fixture.task.pendingCheck(fixture.scope)?.expected, 'pass');
@@ -79,14 +85,11 @@ test('unexpected-pass context tells Implementation to correct its prediction wit
   fixture.observation('implementation', 'fail', 0);
   const context = await fixture.context();
   assert.equal(context.failedCheck.status, 0);
-  assert.match(context.correction, /actual check passed/);
-  assert.match(context.correction, /expected pass/);
-  assert.doesNotMatch(context.correction, /original expectation/);
+  assert.deepEqual(context.correction, { required: 'pass', unexpectedPass: true });
 });
 
 test('a correction still requires a passing result when current inputs fail', async (t) => {
   const fixture = new TestingRewindFixture(t, true, 19);
-  await fixture.connect();
   await fixture.call('fail');
   fixture.status = 37;
   await fixture.call('pass');
@@ -97,7 +100,6 @@ test('a correction still requires a passing result when current inputs fail', as
 
 test('interruption after expectation correction retains the required passing recheck for restart', async (t) => {
   const fixture = new TestingRewindFixture(t);
-  await fixture.connect();
   await fixture.call('fail');
   fixture.interrupted = true;
   assert((await fixture.call('pass')).isError);
@@ -105,7 +107,7 @@ test('interruption after expectation correction retains the required passing rec
   await fixture.restart();
   fixture.interrupted = false;
   const context = await fixture.context();
-  assert.match(context.correction, /passing recheck remains pending/);
+  assert.deepEqual(context.correction, { required: 'pass', recheckPending: true });
   assert.equal(fixture.task.pendingCheck(fixture.scope), undefined);
 });
 
@@ -114,14 +116,17 @@ for (const invalid of [
   'acceptance',
   'missing-log',
   'missing-green',
+  'unverified-red',
   'no-red',
 ] as const) {
   test(`context never claims valid prior red after ${invalid}`, async (t) => {
-    const fixture = new TestingRewindFixture(t, true, invalid === 'no-red' ? 0 : 37);
+    const fixture = new TestingRewindFixture(t, true, invalid === 'no-red' ? 0 : 37, {
+      red: invalid === 'missing-log' ? null : undefined,
+      green: invalid === 'missing-green' ? null : undefined,
+      unverified: invalid === 'unverified-red',
+    });
     if (invalid === 'authority')
       Object.assign(fixture.task.capture.source, { revision: 'changed' });
-    if (invalid === 'missing-log') unlinkSync(fixture.red);
-    if (invalid === 'missing-green') unlinkSync(fixture.green);
     if (invalid === 'acceptance') {
       const milestone = structuredClone(rewindMilestone);
       milestone.criteria = [{ id: 'fixed', description: 'Different requirement' }];
@@ -140,7 +145,6 @@ for (const invalid of [
 test('Testing can restore an established red expectation after a mistaken passing prediction', async (t) => {
   const fixture = new TestingRewindFixture(t, false);
   fixture.status = 37;
-  await fixture.connect();
   await fixture.call('pass');
   const failed = fixture.task.pendingCheck(fixture.scope)!;
   const result = await fixture.call('fail');
@@ -157,7 +161,6 @@ test('Testing can restore an established red expectation after a mistaken passin
 test('interrupted established-red correction retains its actual negative recheck on restart', async (t) => {
   const fixture = new TestingRewindFixture(t, false);
   fixture.status = 37;
-  await fixture.connect();
   await fixture.call('pass');
   fixture.interrupted = true;
   assert((await fixture.call('fail')).isError);
@@ -165,7 +168,7 @@ test('interrupted established-red correction retains its actual negative recheck
   await fixture.restart();
   fixture.interrupted = false;
   const context = await fixture.context();
-  assert.match(context.correction, /established red/);
+  assert.equal(context.correction.establishedRed, fixture.red);
   assert.equal(fixture.task.pendingCheck(fixture.scope), undefined);
 });
 
@@ -178,10 +181,14 @@ for (const invalid of [
   'prerequisite',
 ] as const) {
   test(`Testing cannot reuse established red after ${invalid}`, async (t) => {
-    const fixture = new TestingRewindFixture(t, false);
+    const red =
+      invalid === 'missing-log'
+        ? null
+        : invalid === 'new-failure'
+          ? 'not ok 1 - different failure'
+          : undefined;
+    const fixture = new TestingRewindFixture(t, false, 37, { red });
     if (invalid === 'authority') fixture.task.note({ baseRevision: 'different' });
-    if (invalid === 'missing-log') unlinkSync(fixture.red);
-    if (invalid === 'new-failure') writeFileSync(fixture.red, 'not ok 1 - different failure');
     if (invalid === 'acceptance' || invalid === 'milestone') {
       const milestone = structuredClone(rewindMilestone);
       if (invalid === 'milestone') milestone.id = 'different';
@@ -194,7 +201,6 @@ for (const invalid of [
       });
     }
     fixture.status = 37;
-    await fixture.connect();
     await fixture.call('pass');
     if (invalid === 'prerequisite') {
       const event = fixture.task.observations<any>().findLast(({ check }) => check);

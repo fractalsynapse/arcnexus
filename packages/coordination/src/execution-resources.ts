@@ -38,6 +38,19 @@ export function recordedStewardEdits({ owner, activity, edits }: StewardEdits) {
   return owner && activity ? (edits ?? []) : [];
 }
 
+/** Count changed paths once across native, transferred and guide edit records. */
+export function addChangedPaths(changed: Set<string>, record: CandidateEdits) {
+  const { editReceipt, architectureWrite, plannerEdits } = record;
+  for (const edit of [
+    editReceipt,
+    architectureWrite,
+    ...(plannerEdits?.edits ?? []),
+    ...recordedStewardEdits(record),
+  ]) {
+    if (edit?.path) changed.add(edit.path);
+  }
+}
+
 /** Identify a new candidate tree from the same receipts used for the changed-file count. */
 export function candidateEdited(record: CandidateEdits) {
   return Boolean(

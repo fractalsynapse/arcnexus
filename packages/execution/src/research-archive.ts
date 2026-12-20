@@ -39,9 +39,13 @@ export function archiveResearch(task: HostTask, owner: string, ids: readonly str
 /** Check that the retained bytes are still the original host evidence. */
 function reportBytes(task: HostTask, report: ResearchResult) {
   const { evidence, digest } = report;
-  if (!evidence.startsWith(task.config.storage + sep) || realpathSync(evidence) !== evidence)
+  const retained = task.journal.readArtifact(evidence);
+  if (
+    !retained &&
+    (!evidence.startsWith(task.config.storage + sep) || realpathSync(evidence) !== evidence)
+  )
     throw new Error('Research report is outside the trusted application storage path');
-  const content = readFileSync(evidence, 'utf8');
+  const content = retained?.toString('utf8') ?? readFileSync(evidence, 'utf8');
   if (createHash('sha256').update(content).digest('hex') !== digest)
     throw new Error('Retained research report no longer matches its recorded digest');
   return content;

@@ -4,17 +4,30 @@ import type { Client } from 'pg';
 import { z } from 'zod';
 import {
   githubAppContentsWriteToken,
+  githubAppNativeMergeCredential,
+  githubMergePolicy,
+  GitHubMergePublisher,
+  guardedMergeBinding,
+  isNativeGitHubMerge,
   applyWorkCheckpoint,
   gitWorkDispatch,
   githubGitEnvironment,
   gitRepositoryPlugin,
-  gitStagingDispatch,
+  repositoryMergeDispatch,
+  repositoryMergeObservation,
+  reconcileMergeAcknowledgment,
+  gitPublisherProbe,
+  gitPublisherSchema,
+  type GitPublication,
+  type NativeGitHubMergeIntent,
   type GitRepositoryBinding,
-  type GitStagingDispatch,
+  type RepositoryMergeDispatch,
   type GitPublicationResult,
 } from '../../../packages/collaboration/src/index.js';
 import {
   allowsGitWorkCheckpoint,
+  retainedGitMergeObservation,
+  retainGitMergeAcknowledgment,
   claimGitStagingDispatch,
 } from '../../../packages/coordination/src/index.js';
 import { readSecret } from '../../../packages/foundation/src/secret-file.js';
@@ -33,19 +46,56 @@ const config = z.discriminatedUnion('kind', [
     kind: z.literal('github'),
     publisherApp: z.int().positive(),
     appKeyFile: z.string().min(1),
+    mergePolicy: githubMergePolicy.optional(),
   }),
 ]);
 
 export type GitPublisher = (
-  request: GitStagingDispatch,
+  request: RepositoryMergeDispatch,
   signal: AbortSignal,
 ) => Promise<GitPublicationResult>;
 
+type ObserveMerge = (
+  input: z.output<typeof repositoryMergeObservation>,
+  signal: AbortSignal,
+) => Promise<GitPublicationResult>;
+
+type MergeObservation = { profile: GitHubMergePublisher['profile']; read: ObserveMerge };
+
 /** Only an authenticated transport with the exact one-shot receipt claim can dispatch Git. */
-export function gitStagingPublisherApi(secret: string, publish: GitPublisher) {
-  return authenticatedPublisher(secret, (body, signal) =>
-    publish(gitStagingDispatch.parse(body), signal),
+export function gitStagingPublisherApi(
+  secret: string,
+  publish: GitPublisher,
+  binding?: Pick<GitPublication, 'remote' | 'target'>,
+  observe?: MergeObservation,
+) {
+  return authenticatedPublisher(
+    secret,
+    async (body, signal) => {
+      const probe = gitPublisherProbe.safeParse(body);
+      if (probe.success && binding) {
+        const { remote, target } = binding;
+        return {
+          ...probe.data,
+          remote,
+          target,
+          schema: gitPublisherSchema(),
+          merge: observe?.profile ?? guardedMergeBinding,
+        };
+      }
+      const observation = repositoryMergeObservation.safeParse(body);
+      if (observation.success && observe) return observe.read(observation.data, signal);
+      const dispatch = repositoryMergeDispatch.safeParse(body);
+      if (!dispatch.success)
+        return { kind: 'refused', reason: 'Invalid protected Git dispatch envelope' };
+      return publish(dispatch.data, signal);
+    },
+    unconfirmedGitEffect,
   );
+}
+
+function unconfirmedGitEffect() {
+  return { kind: 'uncertain', reason: 'The protected publisher could not confirm the Git effect' };
 }
 
 /** Install the repository credential only in the API process holding the staging authority. */
@@ -63,24 +113,92 @@ export function gitStagingPublisherPlugin(file: string, database: Client) {
 }
 
 function mountPublisher(scope: Context, settings: z.output<typeof config>, database: Client) {
-  const publish: GitPublisher = async (input, signal) => {
-    signal.throwIfAborted();
+  const native = nativePublisher(settings);
+  if (settings.kind === 'bare') mountWorkPublisher(scope, settings, database);
+  scope.provide(
+    'gitStagingPublisherApi',
+    gitStagingPublisherApi(
+      readSecret(settings.workerTokenFile),
+      protectedMerge(scope.gitStagingRepository, settings, database, native),
+      settings,
+      native && { profile: native.profile, read: observeNativeMerge(database, native, settings) },
+    ),
+  );
+}
+
+function observeNativeMerge(
+  database: Client,
+  native: GitHubMergePublisher,
+  binding: Pick<GitPublication, 'remote' | 'target'>,
+): ObserveMerge {
+  return async (input, signal) => {
+    const { publication } = input;
     if (
-      input.publication.remote !== settings.remote ||
-      input.publication.target !== settings.target
+      publication.remote !== binding.remote ||
+      publication.target !== binding.target ||
+      publication.policy !== native.profile.policy
     )
+      return { kind: 'uncertain', reason: 'The retained native merge binding differs' };
+    const retained = await retainedGitMergeObservation(database, input);
+    if (!retained)
+      return { kind: 'uncertain', reason: 'The worker does not own the retained native merge' };
+    const prior = retained.acknowledgment;
+    if (prior?.kind === 'refused' || prior?.kind === 'stale') return prior;
+    return reconcileMergeAcknowledgment(await native.observe(publication, signal), prior);
+  };
+}
+
+function protectedMerge(
+  git: Context['gitStagingRepository'],
+  settings: z.output<typeof config>,
+  database: Client,
+  native?: GitHubMergePublisher,
+): GitPublisher {
+  return async (input, signal) => {
+    signal.throwIfAborted();
+    const { publication } = input;
+    if (publication.remote !== settings.remote || publication.target !== settings.target)
       return {
         kind: 'refused',
         reason: 'The requested ref is outside the trusted Git publisher binding',
       };
+    if (isNativeGitHubMerge(publication) !== Boolean(native))
+      return {
+        kind: 'refused',
+        reason: 'The requested merge adapter is outside the trusted publisher binding',
+      };
     if (!(await claimGitStagingDispatch(database, input, settings.kind === 'github')))
-      throw new Error('The Git staging dispatch is absent or already claimed');
-    return scope.gitStagingRepository.publishRetained(input.publication, signal);
+      return {
+        kind: 'uncertain',
+        reason:
+          'The protected publisher did not claim this receipt and evidence, or the effect was already claimed',
+      };
+    return isNativeGitHubMerge(publication)
+      ? dispatchNativeMerge(database, native!, input.receipt, publication, signal)
+      : git.publishRetained(publication, signal);
   };
-  if (settings.kind === 'bare') mountWorkPublisher(scope, settings, database);
-  scope.provide(
-    'gitStagingPublisherApi',
-    gitStagingPublisherApi(readSecret(settings.workerTokenFile), publish),
+}
+
+async function dispatchNativeMerge(
+  database: Client,
+  publisher: GitHubMergePublisher,
+  receipt: string,
+  publication: NativeGitHubMergeIntent,
+  signal: AbortSignal,
+) {
+  const result = await publisher.dispatch(publication, signal);
+  await retainGitMergeAcknowledgment(database, { receipt, publication }, result);
+  return result;
+}
+
+function nativePublisher(settings: z.output<typeof config>) {
+  if (settings.kind !== 'github' || !settings.mergePolicy) return;
+  const { remote, target, publisherApp, appKeyFile, mergePolicy: policy } = settings;
+  return new GitHubMergePublisher({ remote, target, publisherApp, policy }, () =>
+    githubAppNativeMergeCredential(remote, {
+      appId: String(publisherApp),
+      privateKey: readSecret(appKeyFile),
+    }),
   );
 }
 

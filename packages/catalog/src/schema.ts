@@ -21,21 +21,3 @@ export const projectSchema = z.strictObject({
   remote: z.string(),
   revision: revisionSchema,
 });
-
-export const catalogMigration = {
-  id: 'catalog/projects',
-  sql: `
-    CREATE SCHEMA arcnexus_catalog;
-    CREATE TABLE arcnexus_catalog.projects (
-      id uuid PRIMARY KEY, operator text NOT NULL, remote text NOT NULL,
-      credential text, revision text NOT NULL, retired boolean NOT NULL DEFAULT false,
-      UNIQUE (operator, remote)
-    );
-  `,
-};
-
-/** Store the operator's optional source selection with the stable project identity. */
-export const projectDocumentationMigration = {
-  id: 'catalog/documentation-directories',
-  sql: `ALTER TABLE arcnexus_catalog.projects ADD COLUMN documentation_directories jsonb;`,
-};

@@ -3,7 +3,6 @@ import type { Context } from 'cordis';
 import type { Client } from 'pg';
 import { textDigest } from '../../foundation/src/index.js';
 import { Presence } from './presence.js';
-export { capacityMigration } from './schema.js';
 
 export type CapacityState = 'pending' | 'admitted' | 'revoked';
 

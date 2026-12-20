@@ -11,6 +11,8 @@ import { parse } from 'yaml';
 import type { AgentInspection } from '../../../architecture/src/index.js';
 import { guidance, InspectionFixture, skill } from '../fixtures/inspection.js';
 
+import { InspectionServer } from '../fixtures/inspection-server.js';
+
 export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
 
 interface Probe {
@@ -33,17 +35,8 @@ function assertTools(view: AgentInspection, probe: Probe) {
     inputSchema,
   }));
   assert.deepEqual(probe.tools, expected);
-  const section = view.request.input.split('## Operations\n')[1]!.split('\n\n## Standards')[0]!;
-  const operations = parse(section.slice(section.indexOf('\n\n') + 2));
-  assert.deepEqual(
-    Object.keys(operations),
-    expected.map(({ name }) => name),
-  );
-  for (const tool of expected) assert.equal(operations[tool.name].mcp, tool.description);
-  assert.equal(probe.refusals.length, expected.some(({ name }) => name === 'owned-edit') ? 3 : 2);
+  assert.equal(probe.refusals.length, view.activity === 'testing' ? 3 : 2);
   assert.ok(probe.refusals.every(({ isError }) => isError));
-  for (const refusal of probe.refusals.slice(0, 2))
-    assert.match(refusal.content[0]!.text, /not mapped to this activity/);
   if (probe.refusals[2])
     assert.match(probe.refusals[2].content[0]!.text, /captured owners: reviewer/);
 }
@@ -82,7 +75,7 @@ function context(task: HostTask, review = false) {
     acceptance: [{ id: 'exact' }],
     evidence,
     goal: task.goal,
-    worktree: task.worktree,
+    worktree: task.config.harness ? '/workspace' : task.worktree,
   };
 }
 
@@ -129,10 +122,10 @@ function assertSelected(
   const source = '.arc/architecture/components/' + view.component + '.yaml';
   assert.equal(view.actor, actor);
   assert.deepEqual(view.placeholders, []);
-  assert.deepEqual(
-    view.request.options.tools.map(({ name }) => name),
-    names,
-  );
+  const tools = view.request.options.tools.map(({ name }) => name);
+  assert.deepEqual(tools, ['shell', 'data']);
+  const section = view.request.input.split('## Activity grants\n')[1]!.split('\n\n## ')[0]!;
+  assert.deepEqual(parse(section.slice(section.indexOf('\n\n') + 2)).shell.commands, names);
   assert.equal(view.request.options.webSearchMode, web);
   assert.ok(
     view.request.input.includes(
@@ -150,6 +143,30 @@ function assertSelected(
   assert.ok(view.request.input.includes('Source: .arc/architecture/roles/assessor.yaml'));
 }
 
+/** Compare the active transport receipt and retain its complete controlled observation. */
+function assertReceipt(
+  task: HostTask,
+  view: AgentInspection,
+  server: InspectionServer | undefined,
+  t: TestContext,
+) {
+  if (server) {
+    const receipt = server.assertParity(view);
+    t.diagnostic(JSON.stringify({ controlledAppServer: receipt }));
+    return;
+  }
+  const probe = readProbe(task);
+  t.diagnostic(
+    JSON.stringify({
+      controlledNativeObservation: { revision: task.capture.source.revision, probe },
+    }),
+  );
+  assert.equal(probe.executable, task.config.executable);
+  assert.equal(probe.input, view.request.input);
+  assertTools(view, probe);
+  assertInvocation(view, probe);
+}
+
 /** Read the actual complete subprocess observation from Execution's native transcript. */
 function readProbe(task: HostTask, last = false): Probe {
   const transcripts = task.evidence.filter((path) => path.endsWith('codex.jsonl'));
@@ -165,12 +182,12 @@ function readProbe(task: HostTask, last = false): Probe {
 }
 
 for (const [component, activity, actor, names, web] of [
-  ['director', 'planning', 'director', ['inspect-read'], 'cached'],
-  ['work', 'testing', 'steward', ['inspect-read', 'owned-edit'], 'disabled'],
-  ['work', 'documentation', 'steward', ['inspect-list'], 'disabled'],
+  ['director', 'planning', 'director', ['cat'], 'cached'],
+  ['work', 'testing', 'steward', ['cat', 'arc-edit'], 'disabled'],
+  ['work', 'documentation', 'steward', ['ls'], 'disabled'],
   ['work', 'empty', 'steward', [], 'disabled'],
   ['work', 'empty-web', 'steward', [], 'live'],
-  ['reviewer', 'review', 'reviewer', ['inspect-read'], 'disabled'],
+  ['reviewer', 'review', 'reviewer', ['cat'], 'disabled'],
 ] as const) {
   test('complete CLI inspection parity for ' + component + '/' + activity, (t) => {
     const fixture = new InspectionFixture(t);
@@ -197,35 +214,37 @@ for (const [component, activity, actor, names, web] of [
     assert.equal(rendered.slice(start + marker.length), view.request.input + '\n');
   });
 
-  test('EX-6/EX-16: native inspection parity for ' + component + '/' + activity, async (t) => {
-    const fixture = new InspectionFixture(t);
-    const task = await fixture.open(t);
-    const selection = { component, activity };
-    const enriched = enrichment(task);
-    const supplied = liveContext(task, enriched);
-    const initial = fixture.agent.prepareRequest(task.capture, selection, supplied);
-    assertSelected(initial, actor, names, web);
-    await task.activate(fixture.agent, selection, context(task), new AbortController().signal);
-    const view = fixture.agent.prepareRequest(
-      task.capture,
-      selection,
-      liveContext(task, enriched, actor === 'reviewer'),
+  for (const transport of ['subprocess', 'app-server']) {
+    test(
+      'EX-6/EX-16: native inspection parity for ' +
+        component +
+        '/' +
+        activity +
+        ' via ' +
+        transport,
+      async (t) => {
+        const server = transport === 'app-server' ? new InspectionServer() : undefined;
+        const fixture = new InspectionFixture(t, server?.harness);
+        const task = await fixture.open(t);
+        const selection = { component, activity };
+        const enriched = enrichment(task);
+        const supplied = liveContext(task, enriched);
+        const initial = fixture.agent.prepareRequest(task.capture, selection, supplied);
+        assertSelected(initial, actor, names, web);
+        await task.activate(fixture.agent, selection, context(task), new AbortController().signal);
+        const view = fixture.agent.prepareRequest(
+          task.capture,
+          selection,
+          liveContext(task, enriched, actor === 'reviewer'),
+        );
+        assertReceipt(task, view, server, t);
+        assert.equal(
+          readFileSync(join(task.worktree!, 'review/foreign.txt'), 'utf8'),
+          'foreign original\n',
+        );
+      },
     );
-    const probe = readProbe(task);
-    t.diagnostic(
-      JSON.stringify({
-        controlledNativeObservation: { revision: task.capture.source.revision, probe },
-      }),
-    );
-    assert.equal(probe.executable, task.config.executable);
-    assert.equal(probe.input, view.request.input);
-    assertTools(view, probe);
-    assertInvocation(view, probe);
-    assert.equal(
-      readFileSync(join(task.worktree!, 'review/foreign.txt'), 'utf8'),
-      'foreign original\n',
-    );
-  });
+  }
 }
 
 test('native activation mounts the target of a symlinked Codex executable', async (t) => {
@@ -350,13 +369,8 @@ test('current assembled CLI request-parity and inspection scenarios', (t) => {
 function questionBinding(fixture: InspectionFixture) {
   const path = '.arc/architecture/components/work.yaml';
   const component = parse(readFileSync(join(fixture.root, path), 'utf8'));
-  component.activities.testing.operations.push('inspect-question');
+  component.activities.testing.shell.commands.push('arc-question');
   fixture.write(path, component);
-  fixture.write('.arc/architecture/operations/inspect-question.yaml', {
-    id: 'inspect-question',
-    category: 'read',
-    tool: 'question',
-  });
   fixture.git('add', '.');
   fixture.git('commit', '-m', 'Capture explicit returning-caller question binding');
 }
@@ -375,10 +389,6 @@ function retainedIndex(task: HostTask, before: string[]) {
   const references = JSON.parse(task.readFile(index).text).references;
   const originals = before.filter((path) => path !== index);
   assert.deepEqual(references, originals);
-  for (const path of references) {
-    const contents = task.readFile(path);
-    assert.equal(typeof contents.text, 'string');
-  }
   return index;
 }
 
@@ -408,8 +418,8 @@ function returningContext(
 }
 
 /** Prepare a real returning caller with distinguishable retained and newly observed artifacts. */
-async function returningScenario(t: TestContext) {
-  const fixture = new InspectionFixture(t);
+async function returningScenario(t: TestContext, server?: InspectionServer) {
+  const fixture = new InspectionFixture(t, server?.harness);
   questionBinding(fixture);
   const task = await fixture.open(t);
   const enriched = enrichment(task);
@@ -430,22 +440,32 @@ async function returningScenario(t: TestContext) {
   return { fixture, task, enriched, data, snapshots, answer, start: task.evidence.length };
 }
 
-test('EX-6: returning caller preserves exact enriched native input', async (t) => {
-  const scenario = await returningScenario(t);
-  const { fixture, task, enriched, data, snapshots, answer, start } = scenario;
-  const selection = { component: 'work', activity: 'testing' };
-  await task.activate(fixture.agent, selection, data, new AbortController().signal);
-  assert.equal(snapshots.length, 2, 'the mapped question resumes the same caller exactly once');
-  const expected = returningContext(task, snapshots[1]!, start, enriched, data, answer);
-  const view = fixture.agent.prepareRequest(task.capture, selection, expected);
-  const probe = readProbe(task, true);
-  const actual = taskSection(probe.input);
-  assert.deepEqual(actual.assignment, expected.assignment);
-  assert.deepEqual(actual.evidence, expected.evidence);
-  assert.deepEqual(actual.milestone, data.milestone);
-  assert.deepEqual(actual.acceptance, data.acceptance);
-  assert.equal(probe.input, view.request.input);
-  assertInvocation(view, probe);
-  const observed = { revision: task.capture.source.revision, probe };
-  t.diagnostic(JSON.stringify({ returningNativeObservation: observed }));
-});
+for (const transport of ['subprocess', 'app-server']) {
+  test('EX-6: returning caller preserves exact enriched input via ' + transport, async (t) => {
+    const server = transport === 'app-server' ? new InspectionServer() : undefined;
+    const scenario = await returningScenario(t, server);
+    const { fixture, task, enriched, data, snapshots, answer, start } = scenario;
+    const selection = { component: 'work', activity: 'testing' };
+    await task.activate(fixture.agent, selection, data, new AbortController().signal);
+    assert.equal(snapshots.length, 2, 'the mapped question resumes the same caller exactly once');
+    const expected = returningContext(task, snapshots[1]!, start, enriched, data, answer);
+    const view = fixture.agent.prepareRequest(task.capture, selection, expected);
+    if (server) {
+      const receipt = server.assertParity(view, true);
+      for (const path of snapshots[1]!) assert.equal(typeof task.readFile(path).text, 'string');
+      t.diagnostic(JSON.stringify({ returningAppServer: receipt }));
+      return;
+    }
+    const probe = readProbe(task, true);
+    const actual = taskSection(probe.input);
+    assert.deepEqual(actual.assignment, expected.assignment);
+    assert.deepEqual(actual.evidence, expected.evidence);
+    assert.deepEqual(actual.milestone, data.milestone);
+    assert.deepEqual(actual.acceptance, data.acceptance);
+    assert.equal(probe.input, view.request.input);
+    assertInvocation(view, probe);
+    for (const path of snapshots[1]!) assert.equal(typeof task.readFile(path).text, 'string');
+    const observed = { revision: task.capture.source.revision, probe };
+    t.diagnostic(JSON.stringify({ returningNativeObservation: observed }));
+  });
+}

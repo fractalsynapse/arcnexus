@@ -1,13 +1,6 @@
+import { checkedEdit } from '../../../execution/tests/fixtures/steward.js';
 import assert from 'node:assert/strict';
-import {
-  copyFileSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  unlinkSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { TestContext } from 'node:test';
@@ -44,7 +37,8 @@ export class ReviewedTask {
   readonly directory = mkdtempSync(join(tmpdir(), 'arcnexus-workflow-hold-'));
   readonly root = join(this.directory, 'project');
   readonly storage = join(this.directory, 'state');
-  readonly interpreter = join(this.root, '.git', 'selected node');
+  readonly commandID = 'node reviewed.mjs fixture.txt';
+  private diagnostic = 'Error: reviewed behavior still fails';
   task: HostTask;
   readonly checks: CheckResult[] = [];
   readonly receipts: unknown[] = [];
@@ -53,7 +47,7 @@ export class ReviewedTask {
 
   /** Capture committed authority before retaining an independent rejection and its correction plan. */
   constructor(t: TestContext, retainedReview = true) {
-    controlledCheckLaunch(t);
+    controlledCheckLaunch(t, () => this.diagnostic);
     mkdirSync(this.root);
     this.source();
     this.task = this.open(t);
@@ -97,23 +91,10 @@ export class ReviewedTask {
     git(this.root, 'config', 'user.name', 'Hold fixture');
     git(this.root, 'config', 'user.email', 'hold@example.invalid');
     git(this.root, 'remote', 'add', 'origin', remote);
-    const command = join(this.root, '.git', 'reviewed-command.mjs');
-    copyFileSync(process.execPath, this.interpreter);
-    writeFileSync(
-      command,
+    const files = holdFiles(
       readFileSync(join(import.meta.dirname, 'reviewed-hold-command.js'), 'utf8'),
+      this.commandID,
     );
-    writeFileSync(join(this.root, '.git', 'diagnostic'), 'Error: reviewed behavior still fails');
-    const files = {
-      ...holdFiles,
-      '.arc/architecture/operations/owner-tests.yaml': JSON.stringify({
-        id: 'owner-tests',
-        category: 'test',
-        command: this.interpreter,
-        args: [command, 'fixture.txt', '', join(this.root, '.git', 'diagnostic')],
-        network: false,
-      }),
-    };
     for (const [path, content] of Object.entries(files)) {
       mkdirSync(dirname(join(this.root, path)), { recursive: true });
       writeFileSync(join(this.root, path), content);
@@ -133,6 +114,7 @@ export class ReviewedTask {
         common: join(this.root, '.git'),
         executable: '',
         base: 'staging',
+        runtime: { image: 'fixture', base: 'test' },
         fresh: true,
         storage: this.storage,
       },
@@ -190,10 +172,7 @@ export class ReviewedTask {
       { milestone: { id: correction.id }, acceptance: correction.criteria },
       signal,
     );
-    const receipt = await tools.invoke(
-      { name: 'checked-edit', handler: 'edit' },
-      { path, expected, content },
-    );
+    const receipt = await checkedEdit(tools, { path, expected, content });
     this.receipts.push(receipt);
     return receipt;
   }
@@ -208,9 +187,8 @@ export class ReviewedTask {
    * Neither captured source, acceptance nor secured bytes change; equivalent output still must stop.
    */
   reobserve(diagnostic: string) {
-    writeFileSync(join(this.root, '.git', 'diagnostic'), diagnostic);
-    unlinkSync(this.interpreter);
-    copyFileSync(process.execPath, this.interpreter);
+    this.diagnostic = diagnostic;
+    this.task.config.runtime = { image: 'controlled-' + this.checks.length, base: 'test' };
   }
 
   /** Read secured checkpoint identity directly from Git. */

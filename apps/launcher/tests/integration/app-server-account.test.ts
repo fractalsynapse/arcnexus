@@ -1,12 +1,27 @@
+import {
+  activityTask,
+  setup,
+  cleanup,
+  type Fixture,
+} from '../../../db/tests/fixtures/hosted-analyst.js';
+import { analyticalDatabase } from '../../../db/tests/fixtures/analyst.js';
+import { hostedToolsPlugin } from '../../../host/src/index.js';
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { z } from 'zod';
-import type { AgentInspection } from '../../../../packages/architecture/src/index.js';
+
+import { Context } from 'cordis';
+import { isolatedPostgresUrl } from '../../../../packages/database/src/index.js';
+import {
+  architecturePlugin,
+  projectToolBindings,
+  type AgentInspection,
+} from '../../../../packages/architecture/src/index.js';
 import {
   AppServerConnection,
   AppServerHarness,
@@ -27,33 +42,41 @@ const accountHome = process.env.ARCNEXUS_APP_SERVER_ACCOUNT;
 const model = process.env.ARCNEXUS_APP_SERVER_MODEL;
 const configured = image && executable && accountHome && model;
 
+const ids = ['first', 'second', 'third'];
+interface LiveFixture {
+  account: CodexAccount;
+  bridge: ManagedWorkers;
+  work: string;
+  image: string;
+  model: string;
+}
+
+async function withWorkers(context: TestContext, run: (fixture: LiveFixture) => Promise<void>) {
+  assert.ok(configured);
+  const work = mkdtempSync(join(tmpdir(), 'arc-app-server-'));
+  context.after(() => rmSync(work, { recursive: true, force: true }));
+  await withCodexAccount(executable, accountHome, async (account) => {
+    assert.equal(await account.mode(), 'chatgpt', 'Sign in once through the launcher first');
+    const bridge = new ManagedWorkers(account.connection);
+    try {
+      await run({ account, bridge, work, image, model });
+    } finally {
+      await bridge.close();
+    }
+  });
+}
+
 test(
   'one managed Codex sign-in serves three confined workers through refresh and cancellation',
-  {
-    skip: !configured && 'Use the explicit live App Server qualification environment',
-  },
-  async (context) => {
-    assert.ok(configured);
-    const work = mkdtempSync(join(tmpdir(), 'arc-app-server-'));
-    context.after(() => rmSync(work, { recursive: true, force: true }));
-    await withCodexAccount(executable, accountHome, async (account) => {
-      assert.equal(await account.mode(), 'chatgpt', 'Sign in once through the launcher first');
-      const bridge = new ManagedWorkers(account.connection);
-      try {
-        const prepared = await Promise.all(
-          ['first', 'second', 'third'].map((id) =>
-            prepareWorker(context, account.connection, bridge, work, id, image, model),
-          ),
-        );
-        await qualifyTurns(
-          account,
-          prepared.map((start) => start()),
-        );
-      } finally {
-        await bridge.close();
-      }
-    });
-  },
+  { skip: !configured && 'Use the explicit live App Server qualification environment' },
+  (context) =>
+    withWorkers(context, async (fixture) => {
+      const prepared = await Promise.all(ids.map((id) => prepareWorker(context, fixture, id)));
+      await qualifyTurns(
+        fixture.account,
+        prepared.map((start) => start()),
+      );
+    }),
 );
 
 type Worker = ReturnType<Awaited<ReturnType<typeof prepareWorker>>>;
@@ -87,22 +110,21 @@ async function qualifyTurns(account: CodexAccount, workers: Worker[]) {
 
 async function prepareWorker(
   context: TestContext,
-  server: AppServerPort,
-  bridge: ManagedWorkers,
-  parent: string,
+  { account, bridge, work: parent, image, model }: LiveFixture,
   id: string,
-  image: string,
-  model: string,
 ) {
   const { workspace, marker } = fixtureWorkspace(parent, id);
   const { lease, relay } = await registerEnvironment(context, bridge, image, id, workspace);
-  const { entered, release, binding, url } = await prepareWorkerTools(context, id, lease.tools);
-  const port = assertToolConnection(server, relay, binding.name);
+  const { entered, release, url } = await prepareWorkerTools(context, id, lease.tools);
+  const port = assertToolConnection(account.connection, relay, ['data', 'shell']);
   return () => {
     const controller = new AbortController();
     const reply = new AppServerHarness(port, lease.environment).activate({
       executable: '/usr/local/bin/codex',
-      view: qualificationPrompt(model, binding),
+      view: qualificationPrompt(
+        model,
+        'Invoke shell with action index once, then return the exact marker from AGENTS.md.',
+      ),
       log: join(workspace, 'transcript.jsonl'),
       signal: controller.signal,
       tools: { url },
@@ -167,53 +189,47 @@ function startExecutor(image: string, workspace: string, digest: string) {
   );
 }
 
-type Binding = AgentInspection['request']['options']['tools'][number];
-
 async function prepareWorkerTools(context: TestContext, id: string, toolsDirectory: string) {
   let arrived!: () => void;
   let release!: () => void;
   const entered = new Promise<void>((resolve) => (arrived = resolve));
   const released = new Promise<void>((resolve) => (release = resolve));
-  const binding: Binding = {
-    name: 'proof_' + id,
-    handler: 'check',
-    description: 'Record the assigned worker arriving at qualification.',
-    inputSchema: { type: 'object', properties: {}, required: [], additionalProperties: false },
-  };
   const tools = new LocalMcp(
-    [binding],
-    async () => {
+    async (tool, args) => {
+      assert.equal(tool.name, 'shell');
+      assert.deepEqual(args, { action: 'index' });
       arrived();
       await released;
-      return 'Recorded';
+      return { worker: id, commands: [] };
     },
     () => {},
   );
   const url = await tools.start(toolsDirectory);
   context.after(() => tools.close());
-  return { entered, release, binding, url };
+  return { entered, release, url };
 }
 
-function qualificationPrompt(model: string, tool: Binding): AgentInspection {
+const markerSchema = {
+  type: 'object',
+  properties: { marker: { type: 'string' } },
+  required: ['marker'],
+  additionalProperties: false,
+};
+function qualificationPrompt(model: string, input: string): AgentInspection {
   return {
     actor: 'steward',
     component: 'qualification',
     activity: 'proof',
     placeholders: [],
     request: {
-      input: 'Invoke your available proof tool once, then return the exact marker from AGENTS.md.',
+      input,
       options: {
         workingDirectory: '/workspace',
         model,
         modelReasoningEffort: 'medium',
         webSearchMode: 'disabled',
-        tools: [tool],
-        outputSchema: {
-          type: 'object',
-          properties: { marker: { type: 'string' } },
-          required: ['marker'],
-          additionalProperties: false,
-        },
+        tools: projectToolBindings,
+        outputSchema: markerSchema,
       },
     },
   };
@@ -222,12 +238,14 @@ function qualificationPrompt(model: string, tool: Binding): AgentInspection {
 function assertToolConnection(
   server: AppServerPort,
   relay: AppServerPort,
-  tool: string,
+  names: string[],
+  threads?: Set<unknown>,
 ): AppServerPort {
   return {
     subscribe: relay.subscribe.bind(relay),
     async request(method, params) {
       if (method === 'turn/start') {
+        threads?.add(params.threadId);
         const inventory = z
           .object({
             data: z.array(z.object({ tools: z.record(z.string(), z.unknown()) })),
@@ -235,12 +253,133 @@ function assertToolConnection(
           })
           .parse(await server.request('mcpServerStatus/list', { threadId: params.threadId }));
         assert.equal(inventory.nextCursor ?? null, null);
-        assert.deepEqual(
-          inventory.data.flatMap(({ tools }) => Object.keys(tools)),
-          [tool],
-        );
+        assert.deepEqual(inventory.data.flatMap(({ tools }) => Object.keys(tools)).sort(), names);
       }
       return relay.request(method, params);
     },
   };
+}
+
+test(
+  'EX-16 managed workers recover their own marker using only shell and data',
+  { skip: !configured || !isolatedPostgresUrl || process.env.ARCNEXUS_NATIVE_TESTS !== '1' },
+  async (t) => {
+    const context = await analyticalDatabase(t);
+    const { database } = context.isolatedPostgres;
+    await withWorkers(t, async (fixture) => {
+      const outcomes = await Promise.allSettled(
+        ids.map((id) => assignedTurn(t, fixture, context, id)),
+      );
+      for (const result of outcomes) if (result.status === 'rejected') throw result.reason;
+    });
+    assert.equal((await database.query('SELECT * FROM arcnexus_analytics.principals')).rowCount, 0);
+  },
+);
+
+const projectPrompt =
+  'Use shell with action bash and exec cat left.txt for the first half. Use data with action sql and exec SELECT component FROM activities for the second. Return both halves concatenated without spaces in marker.';
+
+async function assignedTurn(t: TestContext, fixture: LiveFixture, context: Context, id: string) {
+  const f = await setup(t, { paired: true, commands: ['cat'], resources: ['activities'] }, context);
+  try {
+    const { owner, requests, database } = f;
+    const right = randomUUID();
+    await database.query(
+      "INSERT INTO arcnexus_coordination.runs(project,id,goal_id,goal,active) VALUES ($1,1,'g','fixture',0)",
+      [owner.remote],
+    );
+    await database.query(
+      'INSERT INTO arcnexus_coordination.events(project,id,run,content) VALUES ($1,1,1,$2)',
+      [owner.remote, JSON.stringify({ nativeStarted: { component: right, activity: 'proof' } })],
+    );
+    assert.ok(await requests.claim(owner));
+    await requests.bind(owner, owner.request, id);
+    await projectTurn(t, fixture, f, id, right);
+    await requests.settle(owner, owner.request, { kind: 'satisfied' });
+  } finally {
+    await cleanup(f);
+  }
+}
+
+async function projectTurn(
+  t: TestContext,
+  fixture: LiveFixture,
+  f: Fixture,
+  id: string,
+  right: string,
+) {
+  const { account, bridge, work, image, model } = fixture;
+  const workspace = join(work, id);
+  mkdirSync(workspace);
+  const { lease, relay } = await registerEnvironment(t, bridge, image, id, workspace);
+  const threads = new Set<unknown>();
+  const port = assertToolConnection(account.connection, relay, ['data', 'shell'], threads);
+  const harness = new AppServerHarness(port, lease.environment, lease.tools);
+  const { service, directory, left, task } = await projectEndpoint(f);
+  assert.equal(service.inspect(f.selection, task).request.options.model, model);
+  const runtime = { worktree: directory, signal: t.signal };
+  const transport = {
+    executable: '/usr/local/bin/codex',
+    log: join(workspace, 'transcript.jsonl'),
+  };
+  await service.withTurns(harness, runtime, async (run) => {
+    const marker = left + right;
+    await initialTurn(run, f.selection, task, transport, marker);
+    await narrowedTurn(run, task, transport, marker);
+  });
+  assert.equal(threads.size, 1);
+}
+
+type Run = import('../../../../packages/execution/src/index.js').ProjectTurn;
+async function initialTurn(
+  run: Run,
+  selection: Parameters<Run>[0],
+  task: Parameters<Run>[1],
+  transport: Parameters<Run>[2],
+  marker: string,
+) {
+  const calls = new Set<string>();
+  const result = await run(selection, task, transport, (name, _, event) => {
+    if (event?.phase === 'completed') calls.add(name);
+  });
+  assert.deepEqual(result, { marker });
+  assert.ok(calls.has('shell') && calls.has('data'));
+}
+
+async function narrowedTurn(
+  run: Run,
+  task: Parameters<Run>[1],
+  transport: Parameters<Run>[2],
+  marker: string,
+) {
+  const assignment =
+    'The previous activity is complete. Call index once on each of shell and data now. If both lists of parsers are empty, return your previous marker with the suffix -empty.';
+  const observed = new Set<string>();
+  const result = await run(
+    { component: 'beta', activity: 'documentation' },
+    { ...task, assignment },
+    transport,
+    (name, _, event) => {
+      if (!['shell', 'data'].includes(name) || event?.phase !== 'completed') return;
+      const response = z
+        .object({ content: z.array(z.object({ text: z.string() })) })
+        .parse(event.result);
+      assert.deepEqual(JSON.parse(response.content[0]!.text).parsers, []);
+      observed.add(name);
+    },
+  );
+  assert.deepEqual(result, { marker: marker + '-empty' });
+  assert.deepEqual([...observed].sort(), ['data', 'shell']);
+}
+
+/** Only the tool snapshot holds the first marker. The model workspace cannot read it directly. */
+async function projectEndpoint({ owner, host, selection }: Fixture) {
+  const directory = selection.authority.source.root;
+  const left = randomUUID();
+  writeFileSync(join(directory, 'left.txt'), left);
+  const context = new Context();
+  await context.use(architecturePlugin);
+  await context.use(hostedToolsPlugin(host, { ...owner, directory }));
+  const task = { ...activityTask(owner.request, projectPrompt), outputSchema: markerSchema };
+  return { service: context.hostedTools, task, directory, left };
 }

@@ -7,11 +7,14 @@ import { stringify } from 'yaml';
 const architecture = '.arc/architecture';
 const remote = 'https://example.invalid/fixture/target.git';
 
-const activity = (role: string, operations: string[] = []) => ({
+const activity = (role: string, commands: string[] = []) => ({
   role,
   profile: 'fixture',
   instructions: 'Component activity instruction',
-  operations,
+  environment: 'host',
+  shell: { commands },
+  data: { resources: [] },
+  verification: commands,
   standards: ['fixture'],
 });
 
@@ -45,18 +48,7 @@ export function projectFixture(repository = remote): string {
 /** Describe a self-contained project whose bindings are independent of ArcNexus. */
 function definitions(repository: string) {
   return {
-    [`${architecture}/project.yaml`]: {
-      id: 'fixture',
-      remote: repository,
-      knowledgeRoot: '.arc',
-      contractRegistry: 'contracts.yaml',
-      planTemplate: `${architecture}/plan-template.md`,
-      application: 'work',
-      delivery: delivery(),
-      bindings: '.git/bindings.yaml',
-      director: { component: 'plan', activity: 'planning' },
-      verifier: { component: 'review', activity: 'assessment' },
-    },
+    ...policy(repository),
     ...actors(),
     ...resources(),
     [`${architecture}/plan-template.md`]: 'Fixture plan template\n',
@@ -91,7 +83,7 @@ function delivery() {
 /** Declare one steward and two distinct bound actors with their roles. */
 function actors() {
   const components = [
-    component('work', 'Fixture steward', 'work', 'testing', activity('engineer', ['test'])),
+    component('work', 'Fixture steward', 'work', 'testing', activity('engineer', ['npm test'])),
     component('plan', 'Fixture director', '.arc', 'planning', activity('director')),
     component('review', 'Fixture reviewer', 'review', 'assessment', activity('reviewer')),
   ];
@@ -118,36 +110,36 @@ function component(
   return {
     id,
     purpose,
-    owns: [path],
+    owns:
+      id === 'plan'
+        ? [path, 'AGENTS.md', '.agents', 'standard.md', 'contracts.yaml', 'other']
+        : [path],
     activityFlow: { sequence: id === 'work' ? [phase] : [], requested: ['research'] },
     activities: {
-      [phase]: binding,
+      [phase]: { ...binding, conversation: phase },
       research: {
         ...binding,
         purpose: 'Supply scoped fixture evidence.',
         instructions: 'Inactive activity instructions',
-        operations: [],
+        shell: {},
+        verification: [],
       },
     },
   };
 }
 
-/** Give the fixture activity a profile, an operation, and an applicable standard. */
+/** Give the fixture activity a profile, a command, and an applicable standard. */
 function resources() {
   return {
     ...family('execution-profiles', [
       {
         id: 'fixture',
-        model: 'fixture-model',
+        model: 'gpt-6.2-sol',
         reasoning: 'medium',
         webSearch: 'disabled',
-        operationCategories: ['integration-test'],
       },
     ]),
     ...family('standards', [{ id: 'fixture', document: 'standard.md' }]),
-    ...family('operations', [
-      { id: 'test', category: 'integration-test', command: 'npm', args: ['test'], network: false },
-    ]),
   };
 }
 
@@ -156,4 +148,27 @@ function family(name: string, entries: readonly { id: string; [key: string]: unk
   return Object.fromEntries(
     entries.map((entry) => [`${architecture}/${name}/${entry.id}.yaml`, entry]),
   );
+}
+
+function policy(repository: string) {
+  return {
+    [`${architecture}/project.yaml`]: {
+      id: 'fixture',
+      remote: repository,
+      knowledgeRoot: '.arc',
+      contractRegistry: 'contracts.yaml',
+      planTemplate: `${architecture}/plan-template.md`,
+      application: 'work',
+      checks: { environment: 'host', acceptance: [] },
+      capabilities: {
+        environments: { host: { bash: '5.2.15(1)-release', commands: ['npm test'], scripts: [] } },
+        groups: {},
+        resources: [],
+      },
+      delivery: delivery(),
+      bindings: '.git/bindings.yaml',
+      director: { component: 'plan', activity: 'planning' },
+      verifier: { component: 'review', activity: 'assessment' },
+    },
+  };
 }

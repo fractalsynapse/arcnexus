@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { browserPage } from '../fixtures/plan-browser.js';
+import { commandResponses } from '../fixtures/plan-command.js';
+import { browserPage, selectProject } from '../fixtures/plan-browser.js';
 
 export const suite = { owner: 'web-app', level: 'acceptance', tags: ['browser'] } as const;
 
@@ -79,4 +80,21 @@ test('the dock fits the visible viewport when it shrinks independently of the pa
   });
   assert.ok(height <= visibleHeight * 0.75);
   assert.ok(bottom <= visibleBottom, `Panel bottom ${bottom}, visible bottom ${visibleBottom}`);
+});
+
+test('Architect sends an explicit catalog activity separately from feedback', async (t) => {
+  const { page, application } = await browserPage(t);
+  await commandResponses(page);
+  await page.goto(new URL('/architect/', application.url).href);
+  await selectProject(page);
+  const feedback = 'Compare the supplier handoffs.\nPreserve ownership.';
+  const instruction = page.getByRole('textbox', { name: /Instruction/ });
+  await instruction.fill('--activity survey ' + feedback);
+  const submitted = page.waitForRequest('**/commands');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  assert.deepEqual((await submitted).postDataJSON().request, {
+    command: 'architecture_update',
+    activity: 'survey',
+    feedback,
+  });
 });

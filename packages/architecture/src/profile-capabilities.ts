@@ -5,8 +5,10 @@ const webSearch = ['disabled', 'cached', 'live'] as const;
 /** Trusted selections exposed by the ArcNexus Codex execution composition. */
 export const modelCapabilities = [
   codexModel('gpt-6-astra', extendedReasoning),
+  codexModel('gpt-6.2-astra', extendedReasoning),
   codexModel('gpt-6-luna', reasoning),
   codexModel('gpt-6.1-sol', extendedReasoning),
+  codexModel('gpt-6.2-sol', extendedReasoning),
   codexModel('gpt-6.1-terra', extendedReasoning),
 ] as const;
 

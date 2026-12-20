@@ -2,14 +2,16 @@ import type { ArchitectureAssignment } from '../../architecture/src/review.js';
 import { AgentActivityHold } from '../../agent/src/index.js';
 import {
   Architecture,
-  operationID,
+  canEdit,
   type ArchitectureRecord,
   type Capture,
 } from '../../architecture/src/index.js';
 import type { Milestone, Plan } from '../../direction/src/index.js';
+import { team } from '../../team/src/index.js';
 import { localRepairTargets, type ActivityCheckpoint } from '../../workflow/src/index.js';
 import { appliedArchitecture } from './architecture-edits.js';
 import { validateRetainedActivities } from './architecture-adoption.js';
+import { requiresArchitectureApproval } from './edits.js';
 import type { HostTask } from './index.js';
 import { git, gitChangedPaths } from './git.js';
 
@@ -73,11 +75,8 @@ function bindings(capture: Capture, owner: string, activity: string) {
   return JSON.stringify({
     executor: mapping.executor,
     profile: mapping.profile ? capture.profiles[mapping.profile] : undefined,
-    operations: mapping.operations.map((binding) => [
-      binding,
-      capture.operations[operationID(binding)],
-    ]),
-    verification: mapping.verification,
+    grants: capture.inspectVerification(owner, activity).grants,
+    scripts: capture.inspectVerification(owner, activity).scripts,
   });
 }
 
@@ -92,13 +91,24 @@ export function validateAssignmentImplementation(
 }
 
 function missingImplementation(task: HostTask, assignments: readonly ArchitectureAssignment[]) {
-  const targets = assignments.flatMap(({ id, implementationPaths }) =>
-    implementationPaths.map((path) => ({ assignment: id, path })),
+  const targets = assignments.flatMap(({ id, owner, implementationPaths }) =>
+    implementationPaths.map((path) => ({ assignment: id, owner, path })),
   );
   if (!targets.length) return [];
-  const baseline = task.guide?.proposal.baseline ?? task.config.capture.source.revision;
-  const changes = new Set(gitChangedPaths(task.worktree!, baseline, 'HEAD'));
-  return targets.filter(({ path }) => !changes.has(path));
+  const capture = task.config.capture;
+  const baseline = task.guide?.proposal.baseline ?? capture.source.revision;
+  const changes = gitChangedPaths(task.worktree!, baseline, 'HEAD');
+  const components = Object.values(capture.components);
+  return targets.filter(
+    ({ owner, path }) =>
+      !changes.some((changed) => {
+        if (changed === path) return true;
+        if (!changed.startsWith(path + '/') || requiresArchitectureApproval(capture, changed))
+          return false;
+        const ownership = team.ownerFor(components, changed);
+        return ownership.kind === 'owned' && ownership.owner.id === owner;
+      }),
+  );
 }
 
 /** Send a failed completion check to Run's normal same-owner activity repair. */
@@ -136,8 +146,6 @@ export function assignmentImplementationRepair(
 function implementationRepairActivity(capture: Capture, milestone: Milestone) {
   if (milestone.intent === undefined) return 'implementation';
   return localRepairTargets(capture, milestone, milestone.steps.length - 1).find((activity) =>
-    capture.components[milestone.owner]?.activities[activity]?.operations.some(
-      (binding) => capture.operations[operationID(binding)]?.tool === 'edit',
-    ),
+    canEdit(capture, milestone.owner, activity),
   );
 }

@@ -1,24 +1,23 @@
+import { analyticalRound, postgresRound } from '../fixtures/analytical-round.js';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+type Read = (path: string) => Promise<string>;
 import test from 'node:test';
 import { parse } from 'yaml';
 import type { JournalEvent } from '../../../coordination/src/index.js';
 import type { CompletedRefinementRound, TaskObserver } from '../../../workflow/src/index.js';
 import { RoundConsumptionFixture } from '../fixtures/round-consumption.js';
 
-export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
+export const suite = {
+  owner: 'execution',
+  level: 'integration',
+  tags: ['regression', 'postgresql'],
+} as const;
 
 /** Retain complete native diagnostics in the assertion log before temporary storage is removed. */
-function diagnostic(outcome: { evidence: readonly string[] }) {
-  return (
-    JSON.stringify(outcome) +
-    '\n' +
-    outcome.evidence
-      .filter((path) => path.endsWith('codex.stderr.log'))
-      .map((path) => readFileSync(path, 'utf8'))
-      .join('\n')
-  );
+async function diagnostic(outcome: { evidence: readonly string[] }, read: Read) {
+  const logs = outcome.evidence.filter((path) => path.endsWith('codex.stderr.log'));
+  return [JSON.stringify(outcome), ...(await Promise.all(logs.map(read)))].join('\n');
 }
 
 const answer =
@@ -63,7 +62,11 @@ class Observations implements TaskObserver {
 }
 
 /** Inspect all actor attempts so an early Planner failure cannot conceal other missing consumers. */
-function consumptionGaps(observed: Observations, prior: CompletedRefinementRound) {
+async function consumptionGaps(
+  read: Read,
+  observed: Observations,
+  prior: CompletedRefinementRound,
+) {
   const missing: string[] = [];
   for (const actor of ['planner', 'architecture', 'direction']) {
     const attempts = observed.consumers.filter(({ component }) => component === actor);
@@ -84,14 +87,15 @@ function consumptionGaps(observed: Observations, prior: CompletedRefinementRound
       }
       const { invocation, round, report } = prior;
       assert.deepEqual(advertised, { invocation, round, report });
-      assertOrigins(attempt, consumed, prior);
+      await assertOrigins(read, attempt, consumed, prior);
     }
   }
   return missing;
 }
 
-/** Require complete mapped reads, exact event references and distinct source findings. */
-function assertOrigins(
+/** Require complete SQL reads, exact event references and distinct source findings. */
+async function assertOrigins(
+  read: Read,
   attempt: Consumption,
   consumed: Consumption['consumption'][number],
   prior: CompletedRefinementRound,
@@ -100,9 +104,9 @@ function assertOrigins(
   assert.deepEqual(consumed.findings, prior.findings);
   assert.ok(prior.measurements.length, 'the real producer records provider measurement references');
   assert.ok(attempt.reads.includes(prior.report));
-  const report = readFileSync(prior.report, 'utf8');
+  const report = await read(prior.report);
   assert.match(report, /Event-derived measurements/);
-  const messages = originatingMessages(attempt, consumed);
+  const messages = await originatingMessages(read, attempt, consumed);
   for (const actor of ['planner', 'architecture', 'direction'])
     assert.ok(messages.some((finding) => finding.includes(actor + ' finding ')));
   assert.ok(messages.some((finding) => finding.includes(JSON.stringify(answer).slice(1, -1))));
@@ -111,49 +115,59 @@ function assertOrigins(
 }
 
 /** Resolve cited message identities against complete originating artifacts read by the provider. */
-function originatingMessages(attempt: Consumption, consumed: Consumption['consumption'][number]) {
+async function originatingMessages(
+  read: Read,
+  attempt: Consumption,
+  consumed: Consumption['consumption'][number],
+) {
   for (const source of consumed.sources) assert.ok(attempt.reads.includes(source));
-  return consumed.messages.map(({ path, sha256 }) => {
-    assert.ok(consumed.sources.includes(path));
-    const records = readFileSync(path, 'utf8')
-      .trim()
-      .split('\n')
-      .map((line) => JSON.parse(line));
-    const message = records.find(
-      (record) =>
-        record.item?.type === 'agent_message' &&
-        createHash('sha256').update(record.item.text).digest('hex') === sha256,
-    );
-    assert.ok(message, 'the consumed identity resolves to the complete originating message');
-    const reply = JSON.parse(message.item.text);
-    return typeof reply.summary === 'string' ? reply.summary : '';
-  });
+  return Promise.all(
+    consumed.messages.map(async ({ path, sha256 }) => {
+      assert.ok(consumed.sources.includes(path));
+      const records = (await read(path))
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line));
+      const message = records.find(
+        (record) =>
+          record.item?.type === 'agent_message' &&
+          createHash('sha256').update(record.item.text).digest('hex') === sha256,
+      );
+      assert.ok(message, 'the consumed identity resolves to the complete originating message');
+      const reply = JSON.parse(message.item.text);
+      return typeof reply.summary === 'string' ? reply.summary : '';
+    }),
+  );
 }
 
-test('EX-REF-ROUND-CONSUMPTION: real refinement feeds each next-round and fresh-invocation actor', async (t) => {
-  const fixture = new RoundConsumptionFixture(t);
-  const observed = new Observations();
-  const outcome = await fixture
-    .reopen()
-    .refine(fixture.root, '2', observed, new AbortController().signal);
-  assert.equal(outcome.kind, 'planned', diagnostic(outcome));
-  assert.equal(observed.rounds.length, 2, 'both rounds are produced by the public Workflow');
-  const first = observed.rounds[0]!;
-  const fresh = new Observations();
-  const next = await fixture
-    .reopen()
-    .refine(fixture.root, '1', fresh, new AbortController().signal);
-  assert.equal(next.kind, 'planned', JSON.stringify(next));
-  assert.notEqual(fresh.rounds[0]!.invocation, first.invocation);
-  assert.deepEqual(
-    {
-      nextRound: consumptionGaps(secondRound(observed), first),
-      freshInvocation: consumptionGaps(fresh, first),
-    },
-    { nextRound: [], freshInvocation: [] },
-    'all prepared assessments must consume prior rounds',
-  );
-});
+test(
+  'EX-REF-ROUND-CONSUMPTION: real refinement feeds each next-round and fresh-invocation actor',
+  postgresRound,
+  async (t) => {
+    const fixture = await analyticalRound(t);
+    const observed = new Observations();
+    const outcome = await fixture
+      .reopen()
+      .refine(fixture.root, '2', observed, new AbortController().signal);
+    assert.equal(outcome.kind, 'planned', await diagnostic(outcome, fixture.read));
+    assert.equal(observed.rounds.length, 2, 'both rounds are produced by the public Workflow');
+    const first = observed.rounds[0]!;
+    const fresh = new Observations();
+    const next = await fixture
+      .reopen()
+      .refine(fixture.root, '1', fresh, new AbortController().signal);
+    assert.equal(next.kind, 'planned', JSON.stringify(next));
+    assert.notEqual(fresh.rounds[0]!.invocation, first.invocation);
+    assert.deepEqual(
+      {
+        nextRound: await consumptionGaps(fixture.read, secondRound(observed), first),
+        freshInvocation: await consumptionGaps(fixture.read, fresh, first),
+      },
+      { nextRound: [], freshInvocation: [] },
+      'all prepared assessments must consume prior rounds',
+    );
+  },
+);
 
 /** Select provider attempts by their actual journal position relative to the completed marker. */
 function secondRound(observed: Observations) {
@@ -168,36 +182,36 @@ function secondRound(observed: Observations) {
   return later;
 }
 
-test('EX-REF-ROUND-RECOVERY: interrupted real assessment retains prior rounds and full answers on readmission', async (t) => {
-  const fixture = new RoundConsumptionFixture(t);
-  const original = new Observations();
-  const controller = new AbortController();
-  const event = original.event.bind(original);
-  original.event = (frame) => {
-    event(frame);
-    const native = (frame.observation as Record<string, any>).nativeEvent;
-    if (original.rounds.length === 1 && native?.event?.type === 'turn.completed')
-      controller.abort();
-  };
-  const interrupted = await fixture.reopen().refine(fixture.root, '2', original, controller.signal);
-  assert.equal(interrupted.kind, 'cancelled', diagnostic(interrupted));
-  assert.equal(original.rounds.length, 1);
-  const executable = fixture.install('replacement-v2');
-  const resumed = new Observations();
-  const outcome = await fixture
-    .reopen()
-    .refine(fixture.root, '2', resumed, new AbortController().signal);
-  assert.equal(outcome.kind, 'planned', diagnostic(outcome));
-  assert.equal(resumed.rounds.length, 1);
-  assert.equal(resumed.rounds[0]!.invocation, original.rounds[0]!.invocation);
-  assert.ok(resumed.consumers.every((consumer) => consumer.executable === executable));
-  assertRecovery(original, resumed, fixture);
-  assert.deepEqual(
-    consumptionGaps(resumed, original.rounds[0]!),
-    [],
-    'resumed assessments must consume the original completed round',
-  );
-});
+test(
+  'EX-REF-ROUND-RECOVERY: interrupted real assessment retains prior rounds and full answers on readmission',
+  postgresRound,
+  async (t) => {
+    const fixture = await analyticalRound(t);
+    const original = new Observations();
+    const controller = new AbortController();
+    interruptSecondRound(original, controller);
+    const interrupted = await fixture
+      .reopen()
+      .refine(fixture.root, '2', original, controller.signal);
+    assert.equal(interrupted.kind, 'cancelled', await diagnostic(interrupted, fixture.read));
+    assert.equal(original.rounds.length, 1);
+    const executable = fixture.install('replacement-v2');
+    const resumed = new Observations();
+    const outcome = await fixture
+      .reopen()
+      .refine(fixture.root, '2', resumed, new AbortController().signal);
+    assert.equal(outcome.kind, 'planned', await diagnostic(outcome, fixture.read));
+    assert.equal(resumed.rounds.length, 1);
+    assert.equal(resumed.rounds[0]!.invocation, original.rounds[0]!.invocation);
+    assert.ok(resumed.consumers.every((consumer) => consumer.executable === executable));
+    assertRecovery(original, resumed, fixture);
+    assert.deepEqual(
+      await consumptionGaps(fixture.read, resumed, original.rounds[0]!),
+      [],
+      'resumed assessments must consume the original completed round',
+    );
+  },
+);
 
 /** Keep historical identity and the durable answer while admitting the replacement executable. */
 function assertRecovery(
@@ -226,4 +240,14 @@ function assertRecovery(
     'the resumed Planner uses its complete answer without asking it again',
   );
   assert.equal(fixture.git('status', '--porcelain'), '', 'observation never edits accepted goals');
+}
+
+function interruptSecondRound(original: Observations, controller: AbortController) {
+  const event = original.event.bind(original);
+  original.event = (frame) => {
+    event(frame);
+    const native = (frame.observation as Record<string, any>).nativeEvent;
+    if (original.rounds.length === 1 && native?.event?.type === 'turn.completed')
+      controller.abort();
+  };
 }

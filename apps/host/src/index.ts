@@ -1,3 +1,4 @@
+export { hostedToolsPlugin } from './project-tools.js';
 import type { RuntimeImage } from '../../../packages/foundation/src/runtime-image.js';
 import type { Context } from 'cordis';
 import {
@@ -22,13 +23,14 @@ import {
   resume,
   type HostedStagingPublisher,
   type HostedGitDelivery,
-  gitDeliveryPlugin,
+  gitDeliveryWithMerge,
 } from '../../../packages/delivery/src/index.js';
 import {
   applicationStorage,
   approveStewardBatch,
   hostTask,
   executionPluginFor,
+  reflect,
   steward,
 } from '../../../packages/execution/src/index.js';
 import { plannerPlugin } from '../../../packages/planner/src/index.js';
@@ -37,6 +39,8 @@ import { workflowPlugin, type WorkflowServices } from '../../../packages/workflo
 import { hostProductionPlugin, type HostProductionBinding } from './production.js';
 
 export type { HostProductionBinding } from './production.js';
+
+type StagingMerge = Parameters<typeof gitDeliveryWithMerge>[0];
 
 /** Compose the native Host using the selected application storage. */
 export function hostPlugin(storage = applicationStorage(), production?: HostProductionBinding) {
@@ -54,8 +58,10 @@ export function hostedHostPlugin(
     harness?: 'app-server';
     github?: GitHubCredential;
     stagingPublisher?: HostedStagingPublisher;
+    stagingMerge?: StagingMerge;
     collaboration?: CollaborationServices;
     workCheckpoint?: WorkCheckpointPublisher;
+    testStackSocket?: string;
   },
 ) {
   return mountHost(
@@ -66,10 +72,12 @@ export function hostedHostPlugin(
     assignment.stagingPublisher && {
       remote: assignment.project,
       dispatch: assignment.stagingPublisher,
+      merge: assignment.stagingMerge,
     },
     assignment.harness,
     assignment.collaboration,
     assignment.workCheckpoint,
+    assignment.testStackSocket,
   );
 }
 
@@ -78,22 +86,30 @@ function mountHost(
   coordination: (context: Context) => unknown,
   runtime?: RuntimeImage,
   github?: GitHubCredential,
-  publisher?: { remote: string; dispatch: HostedStagingPublisher },
+  publisher?: { remote: string; dispatch: HostedStagingPublisher; merge?: StagingMerge },
   harness?: 'app-server',
   collaboration = projectCollaborationServices(github),
   workCheckpoint?: WorkCheckpointPublisher,
+  testStackSocket?: string,
 ) {
   return async (context: Context) => {
     await context.use(coordination);
     await context.use(collaborationServicesPlugin(collaboration));
-    await context.use(executionPluginFor(storage, runtime, github, harness, workCheckpoint, true));
+    await context.use(
+      executionPluginFor(storage, runtime, github, harness, workCheckpoint, true, testStackSocket),
+    );
     await context.use(plannerPlugin);
-    if (publisher) await installGitDelivery(context, publisher.remote, github);
+    if (publisher) await installGitDelivery(context, publisher.remote, github, publisher.merge);
     await context.use(nativeWorkflow(publisher?.dispatch));
   };
 }
 
-async function installGitDelivery(context: Context, remote: string, github?: GitHubCredential) {
+async function installGitDelivery(
+  context: Context,
+  remote: string,
+  github?: GitHubCredential,
+  merge?: StagingMerge,
+) {
   await context.use(
     gitRepositoryPlugin({
       remote,
@@ -104,7 +120,7 @@ async function installGitDelivery(context: Context, remote: string, github?: Git
       environment: github ? async () => githubGitEnvironment(await github(remote)) : undefined,
     }),
   );
-  await context.use(gitDeliveryPlugin);
+  await context.use(gitDeliveryWithMerge(merge));
 }
 
 function nativeWorkflow(stagingPublisher?: HostedStagingPublisher) {
@@ -131,6 +147,8 @@ function services(context: Context, publisher?: HostedStagingPublisher): Workflo
   const { architecture, agent } = context;
   return {
     execution: context.execution,
+    reflect: (session, outcome, signal, milestone) =>
+      reflect(hostTask(session), agent, outcome, signal, milestone),
     architecture: {
       propose: (session, feedback, signal, documentation) =>
         architecture.propose(agent, hostTask(session), feedback, signal, documentation),

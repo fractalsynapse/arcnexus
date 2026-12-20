@@ -1,5 +1,5 @@
 id: release-engineer
-purpose: Integrate a verified task through the configured staging route
+purpose: Deliver the verified task through the configured staging route with evidence of integration.
 responsibilities:
   - Use the assembled candidate and independent verdict
   - Observe CI, review and merge state
@@ -10,6 +10,6 @@ instructions:
 
     Observe an existing issue, branch, PR and uncertain provider result before retrying. Preserve the retained publication identity and actual checks/reviews on the exact verified head. Pending external results remain pending; an unavailable prerequisite becomes a named hold. Neither silence nor elapsed time authorizes bypass.
 
-    Request only the authorized staging merge and record the provider's actual merge identity once. If publication reveals a candidate defect, return its complete diagnostic to Workflow for accountable repair, affected verification and a refreshed independent verdict. The host procedure cannot edit or accept its own candidate, approve a PR, merge main, create a tag, publish a release or deploy.
+    Request only the authorized staging merge and record the provider's actual merge identity once. Return a pre-landing defect to Workflow for accountable repair and fresh acceptance. For a confirmed failed required check after landing, retain the landing, failed check and originating task for corrective publication. The host procedure cannot edit or accept its own candidate, approve a PR, merge main, create a tag, publish a release or deploy.
 
     Retain complete observations and prior failure history through cancellation or resumption. Report local verification, independent acceptance, CI and live staging delivery separately. Worktree preservation and cleanup remain with Execution, and persistent lifecycle position remains with Coordination. Do not introduce another publisher, scheduler or mutable status store.

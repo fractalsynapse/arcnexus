@@ -1,9 +1,5 @@
 import { Agent } from '../../../agent/src/index.js';
-import type {
-  AgentInspection,
-  Architecture,
-  TaskContext,
-} from '../../../architecture/src/index.js';
+import { Architecture } from '../../../architecture/src/index.js';
 import { hostTask } from '../../../execution/src/index.js';
 import type { TaskSession } from '../../src/index.js';
 
@@ -35,14 +31,11 @@ export class RefinementPlanner {
     this.round = this.unfinished ? (attempt < 3 ? 1 : 2) : attempt;
     this.observe(session);
     this.identities.push(hostTask(session).taskID);
-    const agent = new Agent({
-      request: (_capture: unknown, _selection: unknown, task: TaskContext) =>
-        providerView(session, task, this.selection),
-    } as unknown as Architecture);
+    const agent = new Agent(new Architecture());
     const reply = (await hostTask(session).activate(
       agent,
       this.selection,
-      { assignment: { attempt }, acceptance: [] },
+      { assignment: { attempt }, milestone: { id: 'refine' }, acceptance: [] },
       signal,
     )) as { finding: string; answer: string };
     return {
@@ -53,40 +46,3 @@ export class RefinementPlanner {
     };
   }
 }
-
-/** Supply a controlled prepared request without substituting the native observation path. */
-function providerView(
-  session: TaskSession,
-  task: TaskContext,
-  selection: { component: string; activity: string },
-): AgentInspection {
-  return {
-    ...selection,
-    placeholders: [],
-    request: {
-      input: JSON.stringify(task.assignment),
-      options: {
-        workingDirectory: session.capture.source.root,
-        model: 'fixture-model',
-        modelReasoningEffort: 'high',
-        webSearchMode: 'disabled',
-        tools: clarificationTools,
-      },
-    },
-  } as unknown as AgentInspection;
-}
-
-/** Explicit native clarification capability shared by the controlled fixture actors. */
-const clarificationTools = [
-  {
-    name: 'ask-question',
-    handler: 'question',
-    description: 'Ask the human',
-    inputSchema: {
-      type: 'object',
-      required: ['question'],
-      properties: { question: { type: 'string' } },
-      additionalProperties: false,
-    },
-  },
-];

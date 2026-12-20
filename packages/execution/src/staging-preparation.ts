@@ -159,19 +159,25 @@ async function verifyCompletedActivities(
   const scopes = completedScopes(task);
   for (const { milestone, activity } of scopes.values()) {
     const scope = { owner: milestone.owner, activity };
-    const failure = await verifyAssignmentActivity(task, milestone, scope, signal, 'revalidation');
-    if (failure)
-      throw stagingRepair(
-        task,
-        JSON.stringify([revision, tree, scope, failure.id, checkFailureSignature(failure.log)]),
-        [
-          {
-            ...scope,
-            reason: `Recheck ${scope.owner}/${scope.activity} against moved staging: ${failure.id} failed`,
-          },
-        ],
-        [failure.log],
-      );
+    const failure = await verifyAssignmentActivity(
+      task,
+      milestone,
+      { ...scope, activityVerification: { mode: 'revalidation' } },
+      signal,
+    );
+    if (!failure) continue;
+    const signature = checkFailureSignature(failure.log, task);
+    throw stagingRepair(
+      task,
+      JSON.stringify([revision, tree, scope, failure.id, signature]),
+      [
+        {
+          ...scope,
+          reason: `Recheck ${scope.owner}/${scope.activity} against moved staging: ${failure.id} failed`,
+        },
+      ],
+      [failure.log],
+    );
   }
 }
 

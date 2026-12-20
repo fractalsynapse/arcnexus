@@ -110,6 +110,12 @@ refinement and subsequent use of prior evidence. Justified no change is valid;
 operator repair, bypassed checks and uncontrolled aborts break the streak. Changes
 to the execution path restart qualification. Main and releases remain separate.
 
+## Experiment rules
+
+1. Do not waste time running an experiment that we know has already failed.
+2. Only continue experiments where we have experienced expected or better than
+   expected results so far.
+
 ## Repository delivery
 
 Use [release workflow](.agents/skills/release-workflow/SKILL.md) and the

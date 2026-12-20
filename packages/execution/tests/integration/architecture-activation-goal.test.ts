@@ -1,3 +1,4 @@
+import { mapping } from '../../../architecture/tests/fixtures/activity.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Agent, type ActivationInput } from '../../../agent/src/index.js';
@@ -78,3 +79,50 @@ test('candidate permission claims and declined approval cannot supply an Archite
   );
   assert.equal(calls, 0);
 });
+
+test('terminal activity uses its captured role purpose instead of the approved delivery goal', async (t) => {
+  const fixture = new ArchitectureFixture(t, true, assessment);
+  await fixture.decide('approve');
+  fixture.parent.note({ architectureDelivery: fixture.proposal.id });
+  const task = fixture.child;
+  const purpose = bindTerminalRole(task);
+  const agent = new Agent(new Architecture());
+  const goals: string[] = [];
+  t.mock.method(agent, 'activate', async ({ task }: ActivationInput) => {
+    goals.push(String(task.goal));
+    return { kind: 'completed' };
+  });
+  await task.activate(
+    agent,
+    { component: 'architecture', activity: 'learn' },
+    { ...activity, readOnly: true },
+    signal,
+  );
+  assert.deepEqual(goals, [purpose]);
+  assert.equal(task.goal, assessment);
+});
+
+function bindTerminalRole(task: ArchitectureFixture['child']) {
+  const owner = task.capture.components.architecture!;
+  const purpose = 'Learn from your own contribution';
+  task.capture = {
+    ...task.capture,
+    roles: { coach: { id: 'coach', purpose } },
+    components: {
+      architecture: {
+        ...owner,
+        activityFlow: { sequence: [], requested: [], reflection: 'learn' },
+        activities: {
+          learn: {
+            role: 'coach',
+            profile: 'profile',
+            instructions: '',
+            ...mapping,
+            standards: [],
+          },
+        },
+      },
+    },
+  };
+  return purpose;
+}

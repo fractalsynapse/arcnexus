@@ -1,21 +1,25 @@
-import { writeFileSync } from 'node:fs';
-import { isAbsolute, join, resolve, sep } from 'node:path';
-import { team } from '../../team/src/index.js';
-import {
-  activityActor,
-  assertOperationCategory,
-  isReadOnlyOperation,
-  operationID,
-  resolveOperation,
-  type Capture,
-} from '../../architecture/src/index.js';
-import { hasOwnerTestSuites } from '../../foundation/src/index.js';
-import { execute } from './process.js';
+import type { CommandObservation } from './command-checks.js';
+import { join } from 'node:path';
+import { type Capture, type ActivityAuthority } from '../../architecture/src/index.js';
+import { checkMatches, hasOwnerTestSuites } from '../../foundation/src/index.js';
+import { execute, nextDescriptor } from './process.js';
+import { scriptInvocation } from './bash.js';
+import type { ProjectScript } from './project-scripts.js';
 import { checkMounts } from './check-sandbox.js';
-import { qualityObservation } from './quality-observation.js';
+import { capturedMembers } from './quality-observation.js';
 import type { QualityScope } from '../../foundation/src/index.js';
 export { checkEnvironment } from './check-sandbox.js';
-export { checkMatches } from '../../foundation/src/index.js';
+export { checkMatches };
+
+/** Only the Host's confirmed assertion may close a negative obligation. */
+export function verifiedCheck(check: CheckResult, expected: 'pass' | 'fail') {
+  if (!checkMatches(check, expected)) return false;
+  if (expected === 'pass') return true;
+  const proof = check.regression;
+  return Boolean(
+    proof && proof.status === check.status && proof.intent.trim() && proof.assertion.trim(),
+  );
+}
 
 export const confinedExitPolicy = '--json-status-fd';
 
@@ -23,22 +27,24 @@ export interface CheckScope<Activity extends string = string> {
   owner: string;
   activity: Activity;
   expected?: 'pass' | 'fail';
-  activityVerification?: ActivityVerification;
+  activityVerification?: { mode: 'completion' | 'revalidation'; milestone?: string };
   checkOrigin?: 'tool';
-}
-
-export interface ActivityVerification {
-  mode: 'completion' | 'revalidation';
-  milestone?: string;
+  regression?: CommandObservation['expected'];
 }
 
 export interface CheckResult {
+  regression?: CommandObservation['expected'];
+  inputs?: import('./command-checks.js').CommandObservation['inputs'];
   id: string;
   status: number | null | 'not-applicable';
   reason?: string;
   diagnostic?: string;
   selection?: QualityScope;
   prerequisite?: 'dependencies';
+  serviceCwd?: string;
+  providerFailure?: 'test-stack';
+  source?: string;
+  images?: Record<string, string>;
   command: string;
   args: string[];
   cwd: string;
@@ -46,36 +52,12 @@ export interface CheckResult {
   log: string;
 }
 
-/** Record inapplicability or run the captured operation in a networkless overlay. */
-export async function check(
-  capture: Capture,
-  worktree: string,
-  common: string,
-  id: string,
-  owner: string | undefined,
-  log: string,
-  signal: AbortSignal,
-  dependencies = join(capture.source.root, 'node_modules'),
-  activity?: string,
-): Promise<CheckResult> {
-  signal.throwIfAborted();
-  const { executable, args, cwd } = checkCommand(capture, worktree, id, owner, activity);
-  const parameters = { id, command: executable, args, cwd, log };
-  const reason = ownerTestInapplicability(capture, worktree, id, owner);
-  if (reason) {
-    writeFileSync(log, `Not applicable: ${reason}\n`, { mode: 0o600, flag: 'wx' });
-    return { ...parameters, status: 'not-applicable', reason, durationMs: 0 };
-  }
-  const input = { worktree, common, dependencies, executable, args, cwd, log, signal };
-  const { stdout, ...observed } = await runConfinedCheck(input);
-  const result = { ...parameters, ...observed };
-  return result.diagnostic ? result : qualityObservation(capture, worktree, owner, result, stdout);
-}
-
 type ConfinedCheck = {
+  script?: ProjectScript;
+  inventory?: string;
   worktree: string;
-  common: string;
-  dependencies: string;
+  common?: string;
+  dependencies?: string;
   executable: string;
   args: string[];
   cwd: string;
@@ -83,34 +65,38 @@ type ConfinedCheck = {
   signal: AbortSignal;
 };
 
+type ConfinedResult = Pick<CheckResult, 'durationMs' | 'diagnostic'> & {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+};
+
+async function checkInvocation(input: ConfinedCheck) {
+  const { worktree, common, dependencies, executable, args, cwd, script, signal } = input;
+  if (script) return scriptInvocation(worktree, signal, script, args);
+  const mounts = checkMounts(worktree, common, dependencies);
+  if (input.inventory) mounts.push('--ro-bind', input.inventory, join(cwd, '.git'));
+  return { invocation: [...mounts, '--chdir', cwd, '--', executable, ...args], inputs: [] };
+}
+
 /** Require an exit from the executed check rather than Bubblewrap's launcher. */
-async function runConfinedCheck(input: ConfinedCheck) {
-  const { worktree, common, dependencies, executable, args, cwd, log, signal } = input;
+export async function runConfinedCheck(input: ConfinedCheck): Promise<ConfinedResult> {
   const start = performance.now();
-  const sandbox = checkMounts(worktree, common, dependencies);
-  const invocation = [
-    confinedExitPolicy,
-    '3',
-    ...sandbox,
-    '--chdir',
-    cwd,
-    '--',
-    executable,
-    ...args,
-  ];
-  const { status, stdout, statusPipe } = await execute('/usr/bin/bwrap', invocation, {
-    cwd: worktree,
-    log,
-    signal,
+  const { invocation, inputs } = await checkInvocation(input);
+  const args = [confinedExitPolicy, String(nextDescriptor(inputs)), ...invocation];
+  const { status, stdout, stderr, statusPipe } = await execute('/usr/bin/bwrap', args, {
+    cwd: input.worktree,
+    log: input.log,
+    signal: input.signal,
     captureStatusPipe: true,
+    descriptorInputs: inputs,
   });
-  const durationMs = Math.round(performance.now() - start);
+  const output = { durationMs: Math.round(performance.now() - start), stdout, stderr };
   return confirmedCheckExit(status, statusPipe)
-    ? { status, durationMs, stdout }
+    ? { status, ...output }
     : {
         status: null,
-        durationMs,
-        stdout,
+        ...output,
         diagnostic: 'Check sandbox ended without a confirmed check exit.',
       };
 }
@@ -133,13 +119,13 @@ function confirmedCheckExit(status: number | null, records = '') {
   }
 }
 
-/** Probe the resolved executable inside the same filesystem and PATH used by operation checks. */
-export async function validateCheckExecutable(
-  command: ReturnType<typeof checkCommand>,
+/** Probe the resolved executable inside the same filesystem and PATH used by captured checks. */
+export async function validateCheckExecutable<Log extends string | undefined>(
+  command: Pick<ConfinedCheck, 'executable' | 'cwd'>,
   worktree: string,
-  common: string,
-  dependencies: string,
-  log: string,
+  common: string | undefined,
+  dependencies: string | undefined,
+  log: Log,
   signal: AbortSignal,
 ) {
   const args = [
@@ -150,27 +136,19 @@ export async function validateCheckExecutable(
     '/usr/bin/sh',
     '-ec',
     'executable=$(command -v -- "$1") && test -f "$executable" && test -x "$executable"',
-    'operation-availability',
+    'command-availability',
     command.executable,
   ];
   const result = await execute('/usr/bin/bwrap', args, { cwd: worktree, log, signal });
   return { ...result, command: '/usr/bin/bwrap', args, cwd: worktree, log };
 }
 
-/** Check the captured prerequisite only for optional, owner-scoped operations. */
-export function ownerTestInapplicability(
-  capture: Capture,
+export function missingSuites(
+  capture: Capture | ActivityAuthority,
   worktree: string,
-  id: string,
-  owner?: string,
-): string | undefined {
-  if (
-    !owner ||
-    capture.operations[id]?.applicability !== 'owner-test-suites' ||
-    capture.project.checks?.acceptance.includes(id)
-  )
-    return;
-  if (!hasOwnerTestSuites(worktree, owner, team.list(capture.components)))
+  owner: string,
+) {
+  if (!hasOwnerTestSuites(worktree, owner, capturedMembers(capture)))
     return `No test suites for ${owner} in the current worktree`;
 }
 
@@ -197,50 +175,35 @@ export async function formatContents(
   if (result.status !== 0) throw new Error(`Formatter exited ${result.status}; evidence: ${log}`);
   return result.stdout;
 }
-
-/** A captured operation cannot provide confined command evidence. */
-export class CheckCommandUnavailable extends Error {}
-
-/** Resolve a captured operation and owner-dependent arguments in the sealed workspace. */
-export function checkCommand(
-  capture: Capture,
-  worktree: string,
-  id: string,
-  owner?: string,
-  activity?: string,
-) {
-  const operation = resolveOperation(capture, id, owner, activity);
-  if (!operation.command)
-    throw new CheckCommandUnavailable(`Unavailable confined operation: ${id}`);
-  if (operation.network !== false) throw new Error(`Unavailable confined operation: ${id}`);
-  if (
-    owner &&
-    activity &&
-    activityActor(capture.project, { component: owner, activity }) !== 'steward'
-  )
-    assertAssessmentCheck(capture, owner, activity, id, operation);
-  const args = operation.args;
-  const cwd = resolve(worktree, operation.cwd ?? '.');
-  if (isAbsolute(operation.cwd ?? '.') || (cwd !== worktree && !cwd.startsWith(worktree + sep)))
-    throw new Error(`Operation working directory escapes the worktree: ${id}`);
-  return { executable: operation.command, args, cwd, parameters: operation.parameterValues };
+/** Keep the durable check fields used by review and workflow correction. */
+export function checkResult(event: CommandObservation): CheckResult {
+  const {
+    command: id,
+    status,
+    notApplicable,
+    diagnostic,
+    selection,
+    cwd,
+    log,
+    durationMs,
+    stack,
+  } = event;
+  const [command, ...args] = id.split(' ');
+  return {
+    id,
+    inputs: event.inputs,
+    ...(event.providerFailure && { providerFailure: event.providerFailure }),
+    command: command!,
+    args,
+    cwd,
+    log,
+    durationMs,
+    ...(selection !== undefined && { selection }),
+    ...(diagnostic !== undefined && { diagnostic }),
+    ...(stack && { source: stack.source, images: stack.images, serviceCwd: cwd }),
+    ...(notApplicable ? { status: 'not-applicable', reason: notApplicable } : { status }),
+  };
 }
 
-/** Enforce the bound assessment capability before automatic or model-requested execution. */
-function assertAssessmentCheck(
-  capture: Capture,
-  owner: string,
-  activity: string,
-  id: string,
-  operation: ReturnType<typeof resolveOperation>,
-) {
-  const binding = capture.components[owner]?.activities[activity];
-  const profile = binding?.profile && capture.profiles[binding.profile];
-  if (
-    !profile ||
-    !isReadOnlyOperation(operation) ||
-    !binding.operations.some((entry) => operationID(entry) === id)
-  )
-    throw new Error(`Operation ${id} is unavailable for ${owner}/${activity}`);
-  assertOperationCategory(operation, profile);
-}
+/** A required check cannot start without the admitted execution environment. */
+export class UnavailableCheck extends Error {}

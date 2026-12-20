@@ -1,3 +1,4 @@
+import { commitWording } from '../../collaboration/src/index.js';
 import type { ActivityOutcome } from '../../workflow/src/index.js';
 import { InvalidAgentResponse } from '../../agent/src/index.js';
 import type { StewardCheckFailure } from '../../direction/src/index.js';
@@ -13,6 +14,7 @@ export type StewardResult =
       archiveResearch?: string[];
       answer?: string;
       summary?: string;
+      commitMessage?: { subject: string; body: string };
     }
   | Exclude<ActivityOutcome, { kind: 'completed' }>;
 
@@ -57,8 +59,10 @@ function completedReply(
   correction: StewardCheckFailure | undefined,
   hostChecks: readonly string[],
 ): StewardResult {
+  const wording = commitWording.safeParse(value.commitMessage);
   return {
     kind: 'completed',
+    ...(wording.success && { commitMessage: wording.data }),
     edits: edits(value.edits),
     checks: checks(value.checks, allowed, correction, hostChecks),
     ...archiveSelection(value.archiveResearch),
@@ -81,13 +85,17 @@ export function escalationCriterionDiagnostic(
   acceptance: readonly unknown[],
 ) {
   if (kind !== 'escalation' || criteria === undefined) return;
-  const accepted = new Set(
+  const accepted = acceptanceIds(acceptance);
+  if (!Array.isArray(criteria) || criteria.some((id) => !accepted.has(id)))
+    return 'Escalation names a criterion outside the accepted assignment';
+}
+
+export function acceptanceIds(acceptance: readonly unknown[]) {
+  return new Set(
     acceptance.flatMap((criterion) =>
       criterion && typeof criterion === 'object' && 'id' in criterion ? [criterion.id] : [],
     ),
   );
-  if (!Array.isArray(criteria) || criteria.some((id) => !accepted.has(id)))
-    return 'Escalation names a criterion outside the accepted assignment';
 }
 
 /** Preserve the decision and affected acceptance IDs for Direction to resolve. */
@@ -207,10 +215,7 @@ function checks(
     .map((entry, index) => checkRequest(entry, index, allowed, hostChecks))
     .filter((operation) => operation !== undefined);
   if (!correction) return requested;
-  if (
-    !allowed.includes(correction.id) ||
-    requested.some(({ id, expected }) => id === correction.id && expected !== correction.expected)
-  )
+  if (!allowed.includes(correction.id))
     throw new StewardResponseError(
       `Cannot change the required recheck for ${correction.id}: expected ${correction.expected}`,
     );

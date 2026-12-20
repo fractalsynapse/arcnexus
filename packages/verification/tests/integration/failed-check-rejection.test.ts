@@ -45,7 +45,7 @@ function assertFailedEvidence(
   assert.deepEqual(failed, fixture.checks.slice(historical.length));
   assert.deepEqual(
     failed.map(({ id }) => id),
-    ['required', 'newly-required'],
+    ['node original-tag', 'node new-tag'],
   );
   assert.deepEqual(
     evidence,
@@ -58,6 +58,22 @@ function assertFailedEvidence(
     assert(log.startsWith('Controlled check: '));
     const observation = JSON.parse(log.slice('Controlled check: '.length));
     assert.deepEqual(observation.result, { status: 1 });
-    assert.deepEqual(observation.operation.args, check.args);
+    assert.deepEqual(observation.args, check.args);
   }
 }
+
+test('a provider startup failure is a recoverable hold without a check exit or a verdict', async (t) => {
+  const fixture = new RecoveredAssessment(t);
+  fixture.checkState = {
+    status: null,
+    diagnostic:
+      'Docker test network unavailable: all predefined address pools have been fully subnetted',
+    providerFailure: 'test-stack',
+  };
+  const result = await fixture.run();
+  assert(result.kind === 'blocked');
+  assert.equal(result.providerFailure, 'test-stack');
+  assert.match(result.reason, /all predefined address pools/);
+  assert.equal(fixture.checks[0]?.status, null);
+  assert.equal(fixture.requests.length, 0);
+});

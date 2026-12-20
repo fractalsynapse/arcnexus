@@ -13,11 +13,11 @@ import { AdoptionFixture } from '../fixtures/architecture-adoption.js';
 
 export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
 const signal = new AbortController().signal;
-const edit = { name: 'checked-edit', handler: 'edit' } as const;
+import { checkedEdit } from '../fixtures/steward.js';
 
 test('adoption preserves checked receipts and changes subsequent captured edit scope', async (t) => {
   const fixture = new AdoptionFixture(t);
-  fixture.controlAvailability(t);
+
   const proposal = scopeProposal(fixture);
   fixture.parent.note({ architectureProposal: { proposal, report: 'controlled scope fixture' } });
   Object.assign(fixture, { proposal });
@@ -90,7 +90,7 @@ async function adoptedEdits(f: AdoptionFixture, input: TaskContext) {
       const tools = new ActivationTools(task, selection, input, signal);
       const observation = new NativeObservation(task, view, input);
       tools.activation = observation.activation;
-      const receipt = await tools.invoke(edit, {
+      const receipt = await checkedEdit(tools, {
         path: 'adopted/new.txt',
         expected: null,
         content: 'Adopted scope',
@@ -113,14 +113,14 @@ async function originalEdits(f: AdoptionFixture, view: AgentInspection, input: T
   );
   tools.activation = observation.activation;
   const proposal = { path: 'src/retained.txt', expected: null, content: 'Original authority' };
-  const receipt = await tools.invoke(edit, proposal);
+  const receipt = await checkedEdit(tools, proposal);
   await assert.rejects(
-    tools.invoke(edit, { path: 'adopted/new.txt', expected: null, content: 'Premature authority' }),
+    checkedEdit(tools, { path: 'adopted/new.txt', expected: null, content: 'Premature authority' }),
     /captured owners: none/,
   );
   assert.equal(existsSync(join(f.workspace, 'adopted/new.txt')), false);
   assert.equal(readFileSync(join(f.workspace, 'src/retained.txt'), 'utf8'), 'Original authority');
-  assert.deepEqual(await tools.invoke(edit, proposal), receipt);
+  assert.deepEqual(await checkedEdit(tools, proposal), receipt);
   return receipt;
 }
 

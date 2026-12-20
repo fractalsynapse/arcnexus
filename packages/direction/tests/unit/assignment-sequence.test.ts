@@ -31,6 +31,9 @@ const components = Object.fromEntries(
       activityFlow: {
         sequence: id === 'observer' ? [] : id === 'host' ? ['record-handoff'] : sequence,
         requested: ['research'],
+        sequences: {
+          fixture: { purpose: 'Prepare public test inputs', sequence: ['schema-check'] },
+        },
       },
       activities: {
         documentation: profile,
@@ -276,4 +279,29 @@ test('DI-5: a completed supplier must cover the linked contract criterion', () =
   const qualifying = { ...request, criterion: 'supplier-coverage' };
   assert.equal(scheduledSupplier(plan, plan, unrelated, 1, new Map(), capture), undefined);
   assert.equal(scheduledSupplier(plan, plan, qualifying, 1, new Map(), capture), 'supplier');
+});
+
+test('DI-1 selects a complete captured contribution and refuses invented types', () => {
+  const supplied = { ...assignment('supplier'), contribution: 'fixture' };
+  const [entry] = decode(supplied).milestones;
+  assert.deepEqual(
+    entry!.steps.map((step) => step.activity),
+    ['schema-check'],
+  );
+  assert.throws(() => decode({ ...supplied, contribution: 'absent' }), /unknown contribution/i);
+  assert.throws(() => decode({ ...supplied, steps: [] }), /not permitted/);
+});
+
+test('DI-1 supplier insertion preserves the selected contribution on the returning assignment', () => {
+  const accepted = decode({ ...assignment('consumer'), contribution: 'fixture' });
+  const consumer = { id: 'consumer', dependsOn: ['supplier'] };
+  const result = supplierRevision(accepted, assignment('supplier'), consumer);
+  assert(result.kind === 'plan');
+  assert.equal(result.plan.milestones[1]?.contribution, 'fixture');
+  assert.deepEqual(result.plan.milestones[1]?.steps, accepted.milestones[0]?.steps);
+  assert.throws(
+    () =>
+      supplierRevision(accepted, assignment('supplier'), { ...consumer, contribution: 'other' }),
+    /not permitted/,
+  );
 });

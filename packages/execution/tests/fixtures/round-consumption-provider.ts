@@ -13,7 +13,7 @@ interface Completion {
   report: string;
 }
 
-/** Exercise real request preparation and mapped complete-file consumption with controlled responses. */
+/** Exercise real request preparation and SQL evidence consumption with controlled responses. */
 class RoundConsumer {
   readonly input = readFileSync(0, 'utf8');
   readonly task = parse(
@@ -27,7 +27,7 @@ class RoundConsumer {
 
   /** Read advertised evidence before responding, preserving exactly what each subprocess consumed. */
   async run() {
-    for (const completion of this.task.assignment.completedRounds ?? []) {
+    for (const completion of await this.advertisedReports()) {
       this.completions.set(completion.invocation + ':' + completion.round, completion);
       await this.discover(completion.report);
     }
@@ -41,13 +41,23 @@ class RoundConsumer {
       executable: process.argv[1],
     });
     if (!this.task.assignment.clarifications?.length) {
-      await this.call('ask-question', {
-        question: 'Clarify accepted intent for ' + this.component,
+      const body = JSON.stringify({ question: 'Clarify accepted intent for ' + this.component });
+      await this.call('shell', {
+        action: 'bash',
+        exec: "arc-question --stdin <<'JSON'\n" + body + '\nJSON',
       });
       this.emit({ type: 'item.completed', item: { type: 'agent_message', text: '{}' } });
       return;
     }
     this.respond(consumption);
+  }
+
+  /** A standalone writer with no SQL grants can advertise reports without granting raw file access. */
+  private async advertisedReports(): Promise<Completion[]> {
+    const index = await this.call('data', { action: 'index' });
+    const { relations } = JSON.parse(index.content[0].text);
+    if (!relations.some(({ name }: { name: string }) => name === 'evidence')) return [];
+    return this.task.assignment.completedRounds ?? [];
   }
 
   /** Emit a complete validated actor reply and independently reported usage for this invocation. */
@@ -72,8 +82,12 @@ class RoundConsumer {
   /** Follow complete registered indexes and journal frames, never filesystem aliases or previews. */
   private async discover(path: unknown) {
     if (typeof path !== 'string' || !path.startsWith('/') || this.reads.has(path)) return;
-    const result = await this.call('read-file', { path });
-    const text = result.structuredContent.text as string;
+    const exec =
+      "SELECT contents FROM evidence WHERE reference = '" + path.replaceAll("'", "''") + "'";
+    const result = await this.call('data', { action: 'sql', exec });
+    const rows = JSON.parse(result.content[0].text);
+    if (rows.length !== 1) throw new Error('Missing unique retained evidence: ' + path);
+    const text = Buffer.from(rows[0].contents.data).toString('utf8');
     this.reads.set(path, text);
   }
 
@@ -193,7 +207,7 @@ class RoundConsumer {
     });
     const result = (await response.json()) as any;
     if (!response.ok || result.error || result.result?.isError)
-      throw new Error('Mapped operation refused: ' + JSON.stringify(result));
+      throw new Error('Project tool refused: ' + JSON.stringify(result));
     return result.result;
   }
 

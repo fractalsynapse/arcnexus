@@ -53,9 +53,12 @@ Direction cannot change authority through a plan revision.
 Malformed revision output returns to the same Director call with the exact
 validation finding, without discarding the existing accepted plan.
 
-## Architect assignments
+## Missing-capability prerequisites
 
-Use the committed Architect checkpoint before planning its approved assignments.
+Only a missing capability required for the next architecture revision can
+trigger Task Run within Architect. Use the approved Architect checkpoint
+before Director creates the assignments for that capability. A capability-only
+request retains the unmodified approved baseline as its checkpoint.
 Resolve affected paths through Team and sequence assignments with explicit
 dependencies, stable criteria and a sole accountable owner per assignment.
 Supply each steward with the latest committed workspace and approved intent.
@@ -69,11 +72,22 @@ proposal or verification finding to its accountable owner and resequence work
 as required. Director and steward assignments share the parent issue and PR
 identity. An assignment cannot confer a source write grant or change ownership.
 
+### Work record baseline
+
+For work admitted to delivery, supply the concise work title, original goal or
+instruction, problem and intended outcome, scope, accountable components, and
+accepted observable criteria with their planned checks to the Collaboration
+work template. Preserve the original baseline as Direction revises a plan.
+When an existing authorized workflow creates its work record before full
+assignment admission, mark the outstanding fields pending and document the
+accepted assignment on that same record when available. Keep observed results
+separate from intent and planned verification.
+
 ## Acceptance scenarios
 
 | ID | Observation |
 | --- | --- |
-| DI-1 | A goal requiring engineering work produces a Focus and an ordered plan of milestones, each with one owner and stable acceptance IDs. The host binds each complete owner sequence. A Director reply that selects, omits or reorders sequence activities is refused. |
+| DI-1 | A goal requiring engineering work produces a Focus and an ordered plan of milestones, each with one owner and stable acceptance IDs. Director may name a captured contribution type for the owner. The host binds its complete sequence or the complete default when omitted. Unknown types and changes to a started assignment’s type are refused. A Director reply that selects, omits or reorders sequence activities is refused. |
 | DI-2 | Planning writes no source change and starts no issue branch or task worktree. An explicit Director inbox request can run read-only research using its mapped component and resume planning with the report. A plan without a request runs no research activation. |
 | DI-3 | A goal naming work for an owner that does not exist emits a `component` proposal milestone and a gate awaiting the architect, not a milestone assigned to a guessed owner. |
 | DI-4 | A milestone whose work spans two owners is refused at validation with both owners named. |
@@ -92,9 +106,10 @@ identity. An assignment cannot confer a source write grant or change ownership.
 | DI-19 | The first build refuses a component-scoped workday directive with a stated reason. |
 | DI-20 | The director selects a supplier from a Team view. An unowned resource or ownership collision is reported with affected resources and owners instead of guessing a recipient. A supplier request grants no write authority. |
 | DI-21 | A revision consumes the retained plan and complete relevant finding and proposes changes to pending work. The host rejects changes that remove completed outcomes, alter original acceptance or grant authority. A recorded human-approved model adoption can update subsequent activity capabilities in the same run. |
-| DI-22 | Architect’s approved commit precedes Director planning. Team resolves distinct assignments with stable owner criteria. Each dependent steward receives the latest committed predecessor files. Revision preserves unaffected assignments and evidence. |
+| DI-22 | Architect’s approved checkpoint precedes Director planning for a missing capability. Director creates distinct assignments using Team with stable owner criteria. Each dependent steward receives the latest committed predecessor files. Revision preserves unaffected assignments and evidence. |
 | DI-23 | Direction can request a captured read-only requested activity. An attempt to dispatch a sequence activity as a request is refused. The result returns to the requesting position without completing assignment work. |
 | DI-24 | Missing information or an invalidated assumption reaches Direction with evidence and the needed decision. A separate request to change a foreign public contract sequences the owning component and grants the requester no foreign write authority. |
+| DI-25 | Direction supplies a readable issue baseline with the original instruction, scope, accountable owners and acceptance. An accepted plan revision links its changed intent and affected criteria on the same work record. |
 
 ## Deferred
 

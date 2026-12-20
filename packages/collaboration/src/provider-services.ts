@@ -1,4 +1,5 @@
 import type { Context } from 'cordis';
+import { collaborationRecordsPlugin, type RenderedRecord } from './records.js';
 import type { GitHub, GitHubCredential } from './index.js';
 import { GitHub as GitHubAdapter } from './index.js';
 import { bareRepositoryPath } from './repository-identity.js';
@@ -18,13 +19,15 @@ export interface WorkRecord {
 export interface WorkTracker {
   find(task: string, goal: string): Promise<WorkRecord | undefined>;
   read(id: string): Promise<WorkRecord>;
+  comment?(id: string, record: RenderedRecord): Promise<void>;
   open(goal: string, taskID: string, goalID: string, subject: string): Promise<WorkRecord>;
 }
 
 export type ChangeReview = Pick<
   GitHub,
   'publication' | 'boundPublication' | 'contributorPullRequest' | 'pull' | 'documentPublication'
->;
+> &
+  Partial<Pick<GitHub, 'workComment'>>;
 
 export interface ChecksProvider {
   verifyCandidate: GitHub['verify'];
@@ -48,6 +51,7 @@ export interface CollaborationServices {
 /** Select and replace tracking, review and checks independently of the Git transport. */
 export function collaborationServicesPlugin(services: CollaborationServices) {
   return (context: Context) => {
+    collaborationRecordsPlugin.apply(context);
     context.provide('workRepository', services.workRepository);
     context.provide('workTracker', services.workTracker);
     context.provide('reviewProvider', services.reviewProvider);
@@ -118,6 +122,7 @@ export function githubWorkTracker(provider: GitHub): WorkTracker {
       await provider.verifyIssue(id);
       return ref(id);
     },
+    comment: (issue, record) => provider.workComment(issue, record),
     async open(goal, task, identity, subject) {
       return ref(await provider.issue(goal, task, identity, subject));
     },

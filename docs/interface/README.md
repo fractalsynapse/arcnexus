@@ -16,7 +16,9 @@ architect alone accepts, changes or supersedes a lock. A named delegation can
 authorize an editor to apply the specified change on a review branch. Agent checked edits refuse locked files and the registry. An exact recorded
 human delegation can name the trusted host as the editor for an Architecture
 proposal inside the automated Architect phase. Host application verifies the
-approved baseline and bytes and leaves active captured authority unchanged.
+approved baseline and bytes. Under [ARC-8](../../packages/architecture/contract.md#acceptance-scenarios),
+the trusted host can adopt the validated model at an activity boundary. Earlier
+activations keep their recorded authority.
 
 On an authorized change, retain the previous digest and path in registry history,
 record acceptance and the reason, and recompute the digest from the accepted bytes.

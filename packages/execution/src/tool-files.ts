@@ -1,3 +1,4 @@
+import { evidenceLookup } from './context-evidence.js';
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
@@ -7,8 +8,18 @@ import { deletedSource } from './deleted-source.js';
 
 /** Return complete permitted source from the requested offset and its current byte digest. */
 export function readToolFile(task: HostTask, path: string, offset: number) {
-  const file = accessibleFile(task, path);
-  const bytes = readFileSync(file);
+  const timeline = timelineTask(task, path);
+  if (timeline)
+    return fileContents(
+      path,
+      timeline.journal
+        .timeline()
+        .map((event) => JSON.stringify(event) + '\n')
+        .join(''),
+      offset,
+    );
+  const stored = recordedToolEvidence(task, path) ? task.journal.readArtifact(path) : undefined;
+  const bytes = stored ?? readFileSync(accessibleFile(task, path));
   const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
   return fileContents(path, text, offset);
 }
@@ -44,7 +55,15 @@ function fileContents(path: string, text: string, offset: number) {
 
 /** Recognize retained host artifacts without admitting alternate paths into the capture. */
 export function recordedToolEvidence(task: HostTask, path: string) {
-  return isAbsolute(path) && (task.evidence.includes(path) || task.journal.artifactRecorded(path));
+  return (
+    Boolean(timelineTask(task, path)) ||
+    (isAbsolute(path) && (task.evidence.includes(path) || task.journal.artifactRecorded(path)))
+  );
+}
+
+function timelineTask(task: HostTask, path: string) {
+  if (path === task.timeline) return task;
+  if (path === task.parent?.timeline) return task.parent;
 }
 
 /** Refuse absent or aliased files while making a known checked deletion's preimage discoverable. */
@@ -55,10 +74,10 @@ function accessibleFile(task: HostTask, path: string) {
     stat = lstatSync(file);
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      const artifact = deletedSource(task, path);
+      const artifact = deletedSource(task, path)?.artifact;
       if (artifact)
         throw new Error(
-          `${error.message}\nHistorical source: ${JSON.stringify(artifact)}\nCurrent expected hash: null. This is the exact prior checkpoint source, not current contents. Read the artifact with read-file, then restore only through an owned checked-edit with expected null and the retained text.`,
+          `${error.message}\nHistorical source: ${JSON.stringify(artifact)}\nCurrent expected hash: null. The artifact retains the prior checkpoint source. ${evidenceLookup} Restore only through authorized arc-edit with expected null and the retained text.`,
           { cause: error },
         );
     }

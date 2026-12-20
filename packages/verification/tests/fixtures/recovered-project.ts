@@ -61,14 +61,12 @@ export class RecoveredProject {
         id: 'auditor',
         instructions: ['Assess recovered ownership and preserve historical authority'],
       });
-    if (change === 'mapping') this.operation('required', 'current-tag');
+    if (change === 'mapping') this.project(['node current-tag']);
     if (change === 'required') {
-      this.project(['required', 'newly-required']);
-      this.operation('newly-required', 'new-tag');
+      this.project(['node original-tag', 'node new-tag']);
     }
     if (change === 'activity') {
-      this.configureAssessment(['assessment-check']);
-      this.operation('assessment-check', 'default-tag');
+      this.configureAssessment(['node activity-tag']);
     }
     this.commit(this.root, 'New approved staging capture');
     return this.architecture.capture(this.root);
@@ -110,13 +108,11 @@ export class RecoveredProject {
   }
 
   /** Replace installed dependency identity outside the candidate, as a changed assessment environment. */
+  environment = 'original';
+
+  /** Change the controlled dependency identity independently of source. */
   changeEnvironment() {
-    const directory = join(this.root, 'node_modules');
-    mkdirSync(directory, { recursive: true });
-    writeFileSync(
-      join(directory, '.package-lock.json'),
-      JSON.stringify({ fixture: 'changed installation' }),
-    );
+    this.environment = 'changed';
   }
 
   /** Commit fixture data without depending on global Git identity or a remote network. */
@@ -143,27 +139,46 @@ export class RecoveredProject {
     writeFileSync(target, typeof value === 'string' ? value : stringify(value));
   }
 
-  /** Resolve source, owner, profile, role and operations through Architecture.capture. */
+  /** Resolve source, owner, profile, role and commands through Architecture.capture. */
   private configure() {
-    this.project(['required']);
+    this.project(['node original-tag']);
     this.write('registry.yaml', { contracts: [] });
     this.write('plan.md', '# Fixture ordered plan\n');
     this.write('baseline.txt', 'Original staging bytes\n');
     this.write('.arc/architecture/components/work.yaml', {
       id: 'work',
+      activityFlow: { sequence: ['implementation'], requested: [] },
       purpose: 'Own the checked contribution',
       owns: ['checked.txt', 'baseline.txt'],
-      activities: {},
+      activities: {
+        implementation: {
+          ...this.actor(),
+          instructions: 'Implement',
+          shell: { commands: ['arc-edit'] },
+        },
+        planning: { ...this.actor(), instructions: 'Plan the work' },
+      },
     });
     this.write('.arc/architecture/execution-profiles/reviewer.yaml', {
       id: 'reviewer',
-      model: 'controlled',
+      model: 'gpt-6.2-sol',
       reasoning: 'high',
       webSearch: 'disabled',
-      operationCategories: ['read', 'test'],
     });
     this.configureAssessment();
-    this.operation('required', 'original-tag');
+  }
+
+  /** Provide common scoped profile and environment declarations. */
+  private actor() {
+    return {
+      role: 'auditor',
+      profile: 'reviewer',
+      standards: [],
+      environment: 'host',
+      shell: { commands: ['node'] },
+      data: { resources: [] },
+      verification: [],
+    };
   }
 
   /** Declare independent assessment role, profile and read-only activity together. */
@@ -171,16 +186,12 @@ export class RecoveredProject {
     this.write('.arc/architecture/components/auditor.yaml', {
       id: 'auditor',
       purpose: 'Independently assess',
-      owns: [],
+      activityFlow: { sequence: [], requested: [] },
+      owns: ['.arc', 'registry.yaml', 'plan.md'],
       activities: {
         assessment: {
-          role: 'auditor',
-          profile: 'reviewer',
+          ...this.actor(),
           instructions: 'Preserve original requirements',
-          operations: verification.map((operation) => ({
-            operation,
-            parameters: { tag: 'activity-tag' },
-          })),
           verification,
           standards: [],
         },
@@ -192,7 +203,7 @@ export class RecoveredProject {
     });
   }
 
-  /** Declare assembled operations independently of optional owner test suites. */
+  /** Declare assembled commands independently of optional owner test suites. */
   private project(acceptance: string[]) {
     this.write('.arc/architecture/project.yaml', {
       id: 'fixture',
@@ -201,21 +212,14 @@ export class RecoveredProject {
       planTemplate: 'plan.md',
       director: { component: 'work', activity: 'planning' },
       verifier: { component: 'auditor', activity: 'assessment' },
-      checks: { acceptance },
-    });
-  }
-
-  /** Model effective typed argv through the actual operation resolver. */
-  private operation(id: string, tag: string) {
-    this.write('.arc/architecture/operations/' + id + '.yaml', {
-      id,
-      category: 'test',
-      tool: 'check',
-      command: '/usr/bin/printf',
-      network: false,
-      args: ['%s', { parameter: 'tag' }],
-      cwd: '.',
-      parameters: { tag: { type: 'string', default: tag } },
+      capabilities: {
+        environments: {
+          host: { bash: '5.2.15(1)-release', commands: ['node', 'arc-edit'], scripts: [] },
+        },
+        resources: [],
+        groups: {},
+      },
+      checks: { environment: 'host', acceptance },
     });
   }
 

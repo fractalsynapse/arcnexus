@@ -1,17 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import type { TestContext } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { parse, stringify } from 'yaml';
 import { Agent } from '../../../agent/src/index.js';
 import { GitHub } from '../../../collaboration/src/index.js';
 import { textDigest } from '../../../foundation/src/index.js';
-import { Coordination } from '../../../coordination/src/index.js';
 import { activities, track, type Plan } from '../../../direction/src/index.js';
 import { Workflow, type WorkflowServices } from '../../../workflow/src/index.js';
 import { Execution, hostTask, type HostTask } from '../../src/index.js';
-import { RoundConsumptionFixture } from './round-consumption.js';
+import { RecoveryProject } from './recovery-project.js';
 
 export const answer = '  Preserve the original requirement.\n\nKeep café and trailing spaces.  \n';
 export const continuationQuestion = 'Which newly captured requirement governs this continuation?';
@@ -27,7 +23,7 @@ const signal = new AbortController().signal;
 const goal = 'Recover one prepared task after staging moves';
 
 /** Exercise real admission, preparation, activation, SQLite and Git with controlled publication. */
-export class PreparedRecoveryFixture extends RoundConsumptionFixture {
+export class PreparedRecoveryFixture extends RecoveryProject {
   readonly tasks: HostTask[] = [];
   private readonly retainedArtifacts = new Set<string>();
   readonly observed: Array<ReturnType<HostTask['observations']>> = [];
@@ -49,25 +45,12 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
   constructor(private readonly context: TestContext) {
     super(context);
     this.configure();
-    const source = readFileSync(
-      fileURLToPath(new URL('./prepared-recovery-provider.js', import.meta.url)),
-      'utf8',
-    );
-    const executable = join(this.root, '.git', 'prepared-provider.mjs');
-    writeFileSync(executable, source.replace(/^#![^\n]*/, '#!' + process.execPath), {
-      mode: 0o700,
-    });
-    this.write('.git/bindings.yaml', { schemaVersion: 1, tools: { codex: executable } });
     this.mockProvider();
   }
 
   /** Reopen production services against the same durable project identity. */
   run() {
-    const execution = new Execution(
-      this.architecture,
-      new Coordination(this.storage),
-      this.storage,
-    );
+    const execution = this.localExecution();
     const agent = new Agent(this.architecture);
     return new Workflow({
       execution: this.execution(execution),
@@ -121,41 +104,12 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
     };
   }
 
-  /** Move staging with a committed contribution, new operation and new applicable check. */
-  advance(path = 'staging.txt', content = 'independent staging contribution\n') {
-    const oldBase = this.git('rev-parse', 'HEAD');
-    const checkpoint = this.git('rev-parse', '7-task');
-    this.write(path, content);
-    this.write(catalog + '/operations/current-read.yaml', {
-      id: 'current-read',
-      category: 'read',
-      tool: 'read',
-    });
-    const owner = this.definition('components/work');
-    owner.activities.implementation.operations.push('current-read');
-    this.write(catalog + '/components/work.yaml', owner);
-    const project = this.definition('project');
-    project.checks.acceptance.push('current-check');
-    this.write(catalog + '/project.yaml', project);
-    this.write(catalog + '/operations/current-check.yaml', {
-      id: 'current-check',
-      category: 'check',
-      tool: 'check',
-      command: process.execPath,
-      args: ['--version'],
-      network: false,
-    });
-    this.git('add', '.');
-    this.git('commit', '-m', 'Advance accepted staging capture');
-    return { oldBase, checkpoint, staging: this.git('rev-parse', 'HEAD') };
-  }
-
   /** Commit changed ownership or missing activity instead of mutating a synthetic capture. */
   changeOwner(unavailable = false) {
     const owner = this.definition('components/work');
     if (unavailable) {
-      owner.activities = {};
-      owner.activityFlow.sequence = [];
+      owner.activities = { replacement: owner.activities.implementation };
+      owner.activityFlow.sequence = ['replacement'];
     } else owner.owns = ['baseline'];
     this.write(catalog + '/components/work.yaml', owner);
     if (!unavailable) {
@@ -259,6 +213,7 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
       this.issues += 1;
       return '7';
     });
+    mock.method(this.provider, 'workComment', async () => {});
     mock.method(this.provider, 'verifyIssue', async (issue: string) => assert.equal(issue, '7'));
     mock.method(this.provider, 'remoteHead', async (branch: string) =>
       branch === 'staging' ? this.git('rev-parse', 'HEAD') : this.head,
@@ -268,40 +223,6 @@ export class PreparedRecoveryFixture extends RoundConsumptionFixture {
       this.checkpoints.push(head);
       this.head = head;
     });
-  }
-
-  /** Commit a complete steward activity with actual mapped edit and question handlers. */
-  private configure() {
-    const work = this.definition('components/work');
-    work.owns = ['baseline', 'checked.txt', 'staging.txt'];
-    work.activities = {
-      implementation: {
-        role: 'assessor',
-        profile: 'work',
-        instructions: 'Preserve original acceptance',
-        operations: ['checked-edit', 'ask-question'],
-        standards: [],
-      },
-    };
-    this.write(catalog + '/components/work.yaml', work);
-    this.write(catalog + '/operations/checked-edit.yaml', {
-      id: 'checked-edit',
-      category: 'read',
-      tool: 'edit',
-    });
-    this.git('add', '.');
-    this.git('commit', '-m', 'Explicit prepared recovery activity');
-  }
-
-  /** Read the complete authored definition before changing the next captured revision. */
-  private definition(path: string) {
-    return parse(readFileSync(join(this.root, catalog, path + '.yaml'), 'utf8'));
-  }
-
-  /** Write explicit fixture records before their committed capture. */
-  private write(path: string, data: unknown) {
-    mkdirSync(dirname(join(this.root, path)), { recursive: true });
-    writeFileSync(join(this.root, path), typeof data === 'string' ? data : stringify(data));
   }
 }
 
