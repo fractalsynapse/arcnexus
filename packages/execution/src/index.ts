@@ -24,6 +24,7 @@ import type { HostConfig } from './host-config.js';
 import { runCheck } from './run-check.js';
 import { pendingStewardCheck, type StewardScope } from './steward-check.js';
 import type { CheckScope } from './check.js';
+export type { CheckResult, CheckScope } from './check.js';
 import { cleanCandidate, ownerReviewObservations } from './review-observations.js';
 import { Execution } from './execution.js';
 import {
@@ -221,8 +222,9 @@ export class HostTask implements TaskSession {
   }
 
   /** Read one activity stream across previous attempts and the current writer. */
-  observations<T>(): T[] {
-    return [...(this.journal.retained?.events ?? []), ...this.journal.events()] as T[];
+  observations<T>(source: 'all' | 'current' = 'all'): T[] {
+    const retained = source === 'all' ? this.journal.retained?.events : undefined;
+    return [...(retained ?? []), ...this.journal.events()] as T[];
   }
 
   /** Materialize a read-only planning snapshot at the captured revision. */

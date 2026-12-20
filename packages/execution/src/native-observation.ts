@@ -18,7 +18,7 @@ export class NativeObservation {
     input: TaskContext,
   ) {
     const request = task.store('native-request.json', JSON.stringify(view.request, null, 2));
-    const milestone = (input.milestone as { id?: string })?.id;
+    const milestone = input.milestone as { id?: string; step?: { activity?: string } } | undefined;
     this.activation = task.artifact('codex.jsonl');
     this.stderr = task.artifact('codex.stderr.log');
     task.note({
@@ -29,8 +29,11 @@ export class NativeObservation {
         stderr: this.stderr,
         workspace:
           task.branch && task.worktree ? git(task.worktree, 'rev-parse', 'HEAD') : undefined,
-        milestone,
-        assignment: input.readOnly ? milestone : undefined,
+        milestone: milestone?.id,
+        assignment: input.readOnly ? milestone?.id : undefined,
+        orderedActivity: Boolean(
+          milestone?.id && !input.readOnly && milestone.step?.activity === view.activity,
+        ),
       },
     });
   }

@@ -1,11 +1,12 @@
 import { taskRepository } from './repository.js';
 import type { Architecture, Capture } from '../../architecture/src/index.js';
+import type { Milestone } from '../../direction/src/index.js';
 import { mergeCheckpoint } from './prepared-recovery.js';
 import { stagingRepair } from './staging-repair.js';
 import { validateRetainedWork } from './architecture-adoption.js';
 import { git } from './git.js';
 import type { HostTask } from './index.js';
-import { checkFailureSignature, verifyActivity } from './steward-check.js';
+import { checkFailureSignature, verifyAssignmentActivity } from './steward-check.js';
 import {
   failedLandingAdoption,
   failedChildLanding,
@@ -156,26 +157,27 @@ async function verifyCompletedActivities(
   signal: AbortSignal,
 ) {
   const scopes = completedScopes(task);
-  for (const scope of scopes.values()) {
-    const failure = await verifyActivity(task, scope, signal);
-    if (failure)
-      throw stagingRepair(
-        task,
-        JSON.stringify([
-          revision,
-          tree,
-          scope,
-          failure.id,
-          checkFailureSignature(failure.log, task),
-        ]),
-        [
-          {
-            ...scope,
-            reason: `Recheck ${scope.owner}/${scope.activity} against moved staging: ${failure.id} failed`,
-          },
-        ],
-        [failure.log],
-      );
+  for (const { milestone, activity } of scopes.values()) {
+    const scope = { owner: milestone.owner, activity };
+    const failure = await verifyAssignmentActivity(
+      task,
+      milestone,
+      { ...scope, activityVerification: { mode: 'revalidation' } },
+      signal,
+    );
+    if (!failure) continue;
+    const signature = checkFailureSignature(failure.log, task);
+    throw stagingRepair(
+      task,
+      JSON.stringify([revision, tree, scope, failure.id, signature]),
+      [
+        {
+          ...scope,
+          reason: `Recheck ${scope.owner}/${scope.activity} against moved staging: ${failure.id} failed`,
+        },
+      ],
+      [failure.log],
+    );
   }
 }
 
@@ -184,12 +186,12 @@ function completedScopes(task: HostTask) {
   const history = task.history();
   const plan = history.findLast((event) => 'plan' in event)?.plan;
   const position = history.findLast((event) => 'position' in event)?.position;
-  const scopes = new Map<string, { owner: string; activity: string }>();
+  const scopes = new Map<string, { milestone: Milestone; activity: string }>();
   for (const milestone of plan?.milestones.slice(0, position?.completed ?? 0) ?? [])
     for (const step of milestone.steps)
-      if (!step.inapplicable && step.activity !== 'release')
-        scopes.set(JSON.stringify([milestone.owner, step.activity]), {
-          owner: milestone.owner,
+      if (!step.inapplicable && (step.activity !== 'release' || milestone.intent !== undefined))
+        scopes.set(JSON.stringify([milestone.id, step.activity]), {
+          milestone,
           activity: step.activity,
         });
   return scopes;

@@ -13,7 +13,11 @@ import {
   type StandingGoalEvidence,
 } from '../../direction/src/index.js';
 import type { Candidate, CandidateCheckFailure } from '../../verification/src/index.js';
-import { candidateRepair, directionCheckRepair } from './candidate-repair.js';
+import {
+  candidateRepair,
+  directionCheckRepair,
+  DirectionRepairVerification,
+} from './candidate-repair.js';
 import { TaskPublication } from './task-publication.js';
 import {
   activityCheckpoint,
@@ -24,6 +28,7 @@ import {
   supplierRequestRepair,
 } from './activity-repair.js';
 import {
+  applyApprovedGuide,
   assessCandidate,
   plannerCorrection,
   requestPlan,
@@ -76,6 +81,7 @@ export class TaskRun {
   private completed = 0;
   private readonly activityPositions = new Map<string, number>();
   private readonly rejectedReviews = new Set<string>();
+  private readonly correctionVerification: DirectionRepairVerification;
 
   /** Apply approved Plan records through Planner, then use normal steward repair after landing. */
   private get planningMode() {
@@ -91,6 +97,11 @@ export class TaskRun {
     private readonly input: TaskInput,
   ) {
     this.context = { services, session, input, signal };
+    this.correctionVerification = new DirectionRepairVerification(
+      this.context,
+      () => Boolean(this.planningMode),
+      this.repair.bind(this),
+    );
     this.publication = new TaskPublication(
       services,
       session,
@@ -180,11 +191,8 @@ export class TaskRun {
   /** Recover the accepted cursor and resume pending recorded outcomes. */
   private async restore(): Promise<TaskOutcome | undefined> {
     const events = this.session.history?.() ?? [];
-    const restored = restorePosition(events, this.activityPositions);
+    const restored = restorePosition(events, this.activityPositions, this.rejectedReviews);
     this.completed = restored.completed;
-    for (const event of events)
-      if ('verdict' in event && event.verdict.kind === 'rejected')
-        this.rejectedReviews.add(reviewKey(event.candidate));
     const pending = retainedEscalation(restored.pending);
     if (pending) return this.resumeEscalation(pending);
     return replayOutcomes(this.session, restored.pending, this.signal, {
@@ -256,13 +264,8 @@ export class TaskRun {
 
   /** Carry the same accepted plan and assessment inputs into each Direction reply. */
   private directionReply(feedback: Feedback) {
-    return this.services.direction.revise(
-      this.session,
-      this.plan,
-      feedback,
-      this.signal,
-      this.assessmentInput(),
-    );
+    const { services, session, plan, signal } = this;
+    return services.direction.revise(session, plan, feedback, signal, this.assessmentInput());
   }
 
   /** Check proposal shape, plan rules and preservation of any already accepted work. */
@@ -334,7 +337,6 @@ export class TaskRun {
     for (const [index, step] of milestone.steps.entries()) {
       if (step.inapplicable || (step.activity === 'release' && !milestone.intent)) continue;
       this.signal.throwIfAborted();
-      const authority = this.session.capture;
       const outcome =
         index < start
           ? await recheck?.(milestone, step.activity, this.signal)
@@ -345,10 +347,12 @@ export class TaskRun {
       this.signal.throwIfAborted();
       const interrupted = await this.applyActivity(record);
       if (interrupted || outcome.kind !== 'completed') return interrupted;
-      if (authority !== this.session.capture) return;
+      if (initialAuthority !== this.session.capture) return;
     }
     const repair = this.services.execution.completeAssignment?.(this.session, milestone);
     if (repair) return this.repair(repair);
+    const verification = await this.correctionVerification.verify(this.plan!, this.completed + 1);
+    if (verification) return verification.outcome;
     await this.services.reflect?.(this.session, 'completed', this.signal, milestone.id);
     this.completed++;
     recordPosition(this.session, this.completed, this.activityPositions);
@@ -390,6 +394,7 @@ export class TaskRun {
       this.session.history?.() ?? [],
     );
     if ('kind' in result) return result;
+    result.repair.revalidateDownstream = target < this.completed || undefined;
     this.completed = target;
     this.activityPositions.set(milestone.id, result.index);
     recordPosition(this.session, this.completed, this.activityPositions, result.repair);
@@ -422,23 +427,13 @@ export class TaskRun {
 
   /** Evaluate one assembled candidate and keep a rejected candidate out of delivery. */
   private async review(plan: Plan): Promise<TaskOutcome | undefined> {
-    this.report({
-      phase: 'verification',
-      message: 'Checking the assembled candidate',
-    });
     try {
-      const result = await assessCandidate(
-        this.services,
-        this.session,
-        { ...this.input, planning: this.planningMode },
-        plan,
-        this.signal,
-        this.rejectedReviews,
-      );
-      if ('kind' in result)
-        return result.kind === 'retained-check-repair'
-          ? this.repair(result.activation, result.target)
-          : result;
+      await applyApprovedGuide(this.context);
+      const verification = await this.correctionVerification.verify(plan);
+      if (verification) return verification.outcome;
+      this.report({ phase: 'verification', message: 'Checking the assembled candidate' });
+      const result = await assessCandidate(this.context, plan, this.rejectedReviews);
+      if ('kind' in result) return result;
       if ('candidateCheckFailure' in result) return this.repairChecks(result.candidateCheckFailure);
       const { candidate, verdict } = result;
       if (verdict.kind === 'blocked') return stopped('blocked', verdict.reason, verdict.evidence);

@@ -12,7 +12,7 @@ import {
   requestAuthority,
 } from '../../../architecture/tests/fixtures/request-authority.js';
 import { steward } from '../../src/index.js';
-import { verifyHostActivity } from '../../src/steward.js';
+import { recheckStewardActivity, verifyHostActivity } from '../../src/steward.js';
 import { StewardFixture } from '../fixtures/steward.js';
 import { ArchitectVerificationFixture, selection } from '../fixtures/architect-verification.js';
 
@@ -30,7 +30,10 @@ function assign(task: StewardFixture['task'], mode = 'required') {
   const verification = ['npm test -- {owner}'];
   const review = { ...requestActivity, shell: { commands: ['npm test'] }, verification };
   const checkpoint = { ...review, profile: undefined, executor: 'host', shell: {} };
-  const implementation = { ...review, shell: { commands: ['npm test', 'arc-edit'] } };
+  const implementation = {
+    ...review,
+    shell: { commands: ['npm test', 'arc-edit'], optionalChecks: ['npm test'] },
+  };
   const activities = {
     implementation,
     review: mode === 'host' ? checkpoint : mode === 'gate' ? review : requestActivity,
@@ -53,6 +56,7 @@ function assign(task: StewardFixture['task'], mode = 'required') {
 class VerificationScenario {
   readonly task: StewardFixture['task'];
   readonly checks: string[] = [];
+  readonly requests: { id: string; expected: 'pass' }[] = [];
   readonly calls: string[] = [];
   status: number | 'not-applicable';
   private ownedByWorkflow = false;
@@ -71,7 +75,12 @@ class VerificationScenario {
       'activate',
       async (_agent: Agent, { activity }: { activity: string }) => {
         this.calls.push(activity);
-        return { kind: 'completed', summary: 'Check evidence recorded', edits: [], checks: [] };
+        return {
+          kind: 'completed',
+          summary: 'Check evidence recorded',
+          edits: [],
+          checks: this.requests,
+        };
       },
     );
     this.observeChecks(t, diagnostic);
@@ -185,7 +194,6 @@ test('WFL-12: a required verification failure repeats the activity before activa
     'implementation',
     'check:1',
     'implementation',
-    'check:0',
     'check:0',
     'review',
     'independent-review',
@@ -304,4 +312,34 @@ test('EX-27: a model assignment respects a captured optional owner test applicab
     new AbortController().signal,
   );
   assert.equal(result.kind, 'completed');
+});
+
+test('requested verification fails in steward order even for mandatory checks', async (t) => {
+  const scenario = new VerificationScenario(t, 1);
+  scenario.requests.push({ id: command, expected: 'pass' }, { id: 'npm test', expected: 'pass' });
+  assert.equal((await scenario.run()).kind, 'repair');
+  assert.deepEqual(scenario.checks, [command]);
+});
+
+test('a deferred passing gate preserves an older unresolved failure', async (t) => {
+  const scenario = new VerificationScenario(t, 0);
+  const scope = { owner: 'owner', activity: 'implementation', expected: 'pass' };
+  for (const id of ['npm test', command]) {
+    const log = scenario.task.store('failed.log', id + ' failed');
+    scenario.task.note({ scope, check: { id, status: 1, log } });
+  }
+  const outcome = await scenario.run();
+  assert.equal(outcome.kind, 'repair');
+  assert.equal(outcome.failedCheck?.id, 'npm test');
+});
+
+test('retained verification cannot erase an outstanding optional failure', async (t) => {
+  const scenario = new VerificationScenario(t, 0);
+  const log = scenario.task.store('optional.log', 'failed');
+  scenario.task.note({
+    scope: { owner: 'owner', activity: 'implementation', expected: 'pass' },
+    check: { id: 'npm test', status: 1, log },
+  });
+  const result = await recheckStewardActivity(scenario.task, milestone, 'implementation', t.signal);
+  assert.equal(result?.failedCheck?.id, 'npm test');
 });

@@ -22,17 +22,23 @@ export function EventFlow({
   const index = new Map(handoffs.map((item) => [item.id, item]));
   return h(RunFlow, {
     handoffs,
-    detail: ({ id }) => {
-      const handoff = index.get(id)!;
-      const related = relatedActivities(handoff, activities, descendsFrom);
-      return [
-        handoff.reason && h(TimelineMessage, { key: 'reason', message: handoff.reason }),
-        related.length
-          ? h(RunActivityList, { key: 'activities', scope, activities: related })
-          : h('p', { key: 'empty' }, 'No related activity has been recorded.'),
-      ];
-    },
+    detail: ({ id }) => handoffDetail(index.get(id)!, activities, descendsFrom, scope),
   });
+}
+
+function handoffDetail(
+  handoff: RecordedHandoff,
+  activities: readonly RunActivity[],
+  descendsFrom: ReturnType<typeof runLineage>,
+  scope: RunViewScope,
+) {
+  const related = relatedActivities(handoff, activities, descendsFrom);
+  return [
+    handoff.reason && h(TimelineMessage, { key: 'reason', message: handoff.reason }),
+    related.length
+      ? h(RunActivityList, { key: 'activities', scope, activities: related })
+      : h('p', { key: 'empty' }, 'No related activity has been recorded.'),
+  ];
 }
 
 function relatedActivities(

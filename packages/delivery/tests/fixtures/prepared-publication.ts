@@ -191,8 +191,6 @@ export class PreparedRecoveryFixture extends RecoveryProject {
         execution.refreshStaging(task, expected, observed, cancellation),
       checkpoint: (task, activity, cancellation) =>
         execution.checkpoint(task, activity, cancellation),
-      refreshCandidateEvidence: (task, candidate) =>
-        execution.refreshCandidateEvidence(task, candidate),
       recheckCompleted: (task, milestone, activity, cancellation) =>
         execution.recheckCompleted(task, milestone, activity, cancellation),
       assemble: (task, cancellation) => execution.assemble(task, cancellation),
