@@ -193,17 +193,23 @@ test('DATA-2 cancellation retires the reader during endpoint drain', postgres, a
       name: 'data',
       arguments: { action: 'sql', exec: 'SELECT count(*) FROM activities' },
     })
-    .catch(() => undefined);
-  await started;
-  const draining = host.close();
+    .catch((error: unknown) => error);
   try {
+    await Promise.race([
+      started,
+      request.then((result) => {
+        if (result instanceof Error) throw result;
+        assert.fail('MCP request completed before validation: ' + JSON.stringify(result));
+      }),
+    ]);
+    void host.close().catch(() => undefined);
     await new Promise<void>((resolve) => setImmediate(resolve));
     controller.abort();
     await new Promise<void>((resolve) => setImmediate(resolve));
     assert.equal(close.mock.callCount(), 1);
   } finally {
     release();
-    await Promise.all([draining, request, client.close()]);
+    await Promise.all([host.close(), request, client.close()]);
   }
   assert.equal(close.mock.callCount(), 1);
 });
