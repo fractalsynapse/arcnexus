@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Present the current retained check diagnostics to authorized repair activities while preserving the original log reference (#842).
+
 - Show applicable command hints before the assignment and reduce wrapping in agent requests (#842).
 
 - Put the assignment before reference material and show Architect the captured component IDs for assessment and repair (#842).

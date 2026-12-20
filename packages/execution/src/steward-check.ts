@@ -114,13 +114,30 @@ function observeCheck<Activity extends string>(
     });
 }
 
-/** Compare actual failure diagnostics while ignoring TAP numbering and transient process paths. */
-export function checkFailureSignature(log: string, task?: Pick<HostTask, 'journal'>) {
-  const text = task?.journal.readArtifact(log)?.toString('utf8') ?? readFileSync(log, 'utf8');
+/** Read only this execution's retained failure, never an arbitrary file named by a check. */
+export function currentDiagnostics(task: HostTask, scope: StewardScope, log: string) {
+  if (!task.evidence.includes(log)) return;
+  const { resources } = task.capture.inspect(scope.owner, scope.activity).grants;
+  if (!resources.includes('execution_evidence')) return;
+  const text = task.journal.readArtifact(log)?.toString('utf8');
+  if (!text) return;
+  const { lines, details } = failureDiagnostics(text);
+  const unique = new Set([...lines, ...details.flatMap((detail) => detail.split('\n'))]);
+  if (unique.size) return [...unique];
+}
+
+function failureDiagnostics(text: string) {
   const lines = text
     .split('\n')
     .filter((line) => /(?:^not ok \d+ - |error TS\d+:|^\s*(?:error:|Error:|FAIL\b))/.test(line));
   const details = text.match(/^ {2}error:[^\n]*(?:\n(?: {4}.*|[ \t]*))*/gm) ?? [];
+  return { lines, details };
+}
+
+/** Compare actual failure diagnostics while ignoring TAP numbering and transient process paths. */
+export function checkFailureSignature(log: string, task?: Pick<HostTask, 'journal'>) {
+  const text = task?.journal.readArtifact(log)?.toString('utf8') ?? readFileSync(log, 'utf8');
+  const { lines, details } = failureDiagnostics(text);
   const normalized = (lines.length ? [...lines, ...details].join('\n') : text)
     .replace(/not ok \d+ - /g, 'not ok - ')
     .replace(/\([^\n]*?\d+,\d+\)/g, '')

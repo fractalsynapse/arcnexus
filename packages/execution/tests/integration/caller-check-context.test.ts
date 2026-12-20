@@ -22,10 +22,15 @@ class CallerCheckContext {
   constructor(
     t: TestContext,
     private readonly resolved: boolean,
+    private readonly authorized = true,
   ) {
-    this.task = new StewardFixture(t, mkdtempSync(join(tmpdir(), 'arcnexus-check-context-'))).task;
+    this.task = new StewardFixture(
+      t,
+      mkdtempSync(join(tmpdir(), 'arcnexus-check-context-')),
+      authorized ? ['execution_evidence'] : [],
+    ).task;
     t.after(() => this.task.close());
-    this.observe(1, 'Old syntax failure');
+    this.observe(1, 'error TS1234: Old syntax failure');
     t.mock.method(
       this.task,
       'activate',
@@ -33,16 +38,25 @@ class CallerCheckContext {
     );
   }
 
+  /** Only the authorized pending observation belongs in this repair turn. */
+  private expectedDiagnostics() {
+    if (!this.authorized) return;
+    if (this.calls === 1) return ['error TS1234: Old syntax failure'];
+    return this.resolved ? undefined : ['Error: Current observation'];
+  }
+
   /** Require the same-caller retry to use current diagnostics, without erasing prior evidence. */
   private reply(data: TaskContext) {
     const assignment = data.assignment as {
       failedCheck?: { log: string; expected: string };
       responseRepair?: string;
+      correction?: { diagnosticLines?: string[] };
     };
     this.calls++;
+    assert.deepEqual(assignment.correction?.diagnosticLines, this.expectedDiagnostics());
     if (this.calls === 1) {
       assert.equal(assignment.failedCheck?.log, this.logs[0]);
-      this.observe(this.resolved ? 0 : 37, 'Current observation');
+      this.observe(this.resolved ? 0 : 37, 'Error: Current observation');
       return { kind: 'blocked', reason: 'Repair the ordinary defect' };
     }
     assert.match(assignment.responseRepair!, /ordinary defect/);
@@ -91,8 +105,8 @@ class CallerCheckContext {
     );
     assert.equal(result.kind, 'completed');
     assert.equal(this.calls, 2);
-    assert.equal(readFileSync(this.logs[0]!, 'utf8'), 'Old syntax failure');
-    assert.equal(readFileSync(this.logs[1]!, 'utf8'), 'Current observation');
+    assert.equal(readFileSync(this.logs[0]!, 'utf8'), 'error TS1234: Old syntax failure');
+    assert.equal(readFileSync(this.logs[1]!, 'utf8'), 'Error: Current observation');
   }
 }
 
@@ -102,4 +116,8 @@ test('caller reply recovery receives the newest pending check and preserves its 
 
 test('caller reply recovery keeps a resolved check in history without obsolete repair instructions', async (t) => {
   await new CallerCheckContext(t, true).run();
+});
+
+test('pending log diagnostics require activity evidence access', async (t) => {
+  await new CallerCheckContext(t, false, false).run();
 });

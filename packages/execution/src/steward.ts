@@ -28,6 +28,7 @@ import {
   verifyAssignmentActivity,
   repairCheckTarget,
   checkFailureSignature,
+  currentDiagnostics,
   correctionMadeProgress,
   stewardInput,
   stewardReplyInput,
@@ -57,7 +58,14 @@ function correctionState(task: HostTask, scope: StewardScope, failed: StewardChe
       ? { required: 'pass', unexpectedPass: true }
       : { required: 'pass', recheckPending: true };
   const establishedRed = failed.diagnostic ? undefined : establishedTestingRed(task, scope, failed);
-  return { required: failed.expected, ...(establishedRed && { establishedRed }) };
+  const diagnosticLines = failed.diagnostic
+    ? undefined
+    : currentDiagnostics(task, scope, failed.log);
+  return {
+    required: failed.expected,
+    ...(establishedRed && { establishedRed }),
+    ...(diagnosticLines && { diagnosticLines }),
+  };
 }
 
 /** Run one Steward Agent activity and perform only the checked actions it requested. */

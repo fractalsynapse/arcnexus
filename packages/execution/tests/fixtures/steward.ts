@@ -20,6 +20,7 @@ export function stewardCapture(
   root: string,
   owns = ['fixture.txt', 'earlier.txt'],
   foreign = ['other.txt'],
+  resources: string[] = [],
 ): ReturnType<typeof requestAuthority> {
   const owner = {
     id: 'owner',
@@ -31,20 +32,24 @@ export function stewardCapture(
     activities: {
       documentation: requestActivity,
       testing: implementation,
-      implementation,
+      implementation: { ...implementation, data: { resources } },
       review: requestActivity,
       research: { ...requestActivity, purpose: 'Investigate evidence' },
     },
   };
-  const authority = requestAuthority(owner, {
+  const authority = requestAuthority(owner, supplier(foreign), { resources });
+  return { ...authority, source: { ...authority.source, root } };
+}
+
+function supplier(foreign: string[]) {
+  return {
     activityFlow: { sequence: ['implementation'], requested: [] },
     activities: {
       direct: requestActivity,
       implementation: { ...requestActivity, shell: { commands: ['arc-edit'] } },
     },
     owns: [...foreign, '.arc', 'contracts.yaml'],
-  });
-  return { ...authority, source: { ...authority.source, root } };
+  };
 }
 
 /** Share an isolated real task journal and write scope across steward boundary scenarios. */
@@ -52,8 +57,8 @@ export class StewardFixture {
   readonly task: HostTask;
 
   /** Bind a private fixture worktree; each consumer closes its task before fixture removal. */
-  constructor(t: TestContext, root: string) {
-    const capture = stewardCapture(root);
+  constructor(t: TestContext, root: string, resources: string[] = []) {
+    const capture = stewardCapture(root, undefined, undefined, resources);
     const goal = 'Exercise failed steward check correction';
     const journal = new Coordination(root).admit(capture.source.remote, goal);
     assert('close' in journal);
