@@ -37,7 +37,7 @@ import { readToolFile } from './tool-files.js';
 import { HostArtifacts } from './host-artifacts.js';
 import { approvedGuide, recoverArchitectureWrites } from './architecture-edits.js';
 import { boundContributor, prepareContributor } from './contributor-import.js';
-export { stackCommands } from './test-stack.js';
+export { stackCommands, snapshotDigest } from './test-stack.js';
 export {
   withResponseCorrections,
   withStewardContribution,
@@ -493,5 +493,6 @@ export { candidateChecks, candidateAuthority } from './guide-checks.js';
 export * from './task-records.js';
 export { confinedBash } from './bash.js';
 export * from './command-checks.js';
+export { privateInput, type PostgreSQLBinding } from './postgresql.js';
 export * from './project-tools.js';
 export { foregroundTools, projectParsers } from './foreground-tools.js';

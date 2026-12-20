@@ -177,4 +177,9 @@ export const migrationFingerprints = [
     bytes: 802,
     digest: 'd59a80c1e15b909ec640829d2003d9cd8276bb3a16b1e134c00b473250547509',
   },
+  {
+    id: 'coordination/required-check-contribution',
+    bytes: 4676,
+    digest: 'e009a238e5e3db07580a6558117500348e05f56e872a6ed49c92a73080d32b36',
+  },
 ];

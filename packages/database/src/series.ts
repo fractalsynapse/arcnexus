@@ -1,3 +1,4 @@
+import { requiredCheckMigration } from './required-check.js';
 import { analystLeaseMigration, executionEvidenceMigration } from './analyst-lease.js';
 import { analyticalHistoryMigration } from './analytical-history.js';
 import {
@@ -78,5 +79,6 @@ export const migrations = Object.freeze(
     verificationInputsMigration,
     activityLookupMigration,
     outcomeFieldsMigration,
+    requiredCheckMigration,
   ].map((migration) => Object.freeze(migration)),
 );

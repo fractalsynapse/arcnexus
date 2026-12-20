@@ -1,3 +1,4 @@
+import { privateCheck } from './postgresql.js';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { textDigest } from '../../foundation/src/index.js';
@@ -27,6 +28,7 @@ export async function taskCommands(
   grants: Grants,
   signal: AbortSignal,
   selection?: ActivitySelection,
+  scope?: { owner: string; activity: string },
 ) {
   const { config, worktree } = context;
   if (!worktree) throw new Error('Missing verification workspace');
@@ -35,29 +37,22 @@ export async function taskCommands(
   const commands = [...shell.verification, ...(shell.optionalChecks ?? [])];
   if (!commands.length) return { stack };
   if (!config.runtime) throw new UnavailableCheck('Missing admitted runtime identity');
-  const local = commands.some((command) => !Object.hasOwn(shell.checkServices ?? {}, command));
-  const dependencies =
-    local && existsSync(join(worktree, 'package.json'))
-      ? new CheckDependencies(context)
-      : undefined;
-  const prepare = async () => {
-    const failure = await dependencies?.prepare(signal);
-    if (failure) throw new DependencyFailure(failure);
-    return dependencies?.directory;
-  };
-  const checks = commandEvidence(task, context, grants, dependencies, selection);
+  const dependencies = localDependencies(context, commands, shell, worktree);
+  const prepare = () => prepareDependencies(dependencies, signal);
+  const checks = await commandEvidence(task, context, grants, dependencies, selection, scope);
   return {
     stack,
     checks: selection ? { ...checks, prepare } : { ...checks, dependencies: await prepare() },
   };
 }
 
-function commandEvidence(
+async function commandEvidence(
   task: HostTask,
   context: CheckContext,
   grants: Grants,
   dependencies?: CheckDependencies,
   selection?: ActivitySelection,
+  position?: { owner: string; activity: string },
 ) {
   const { capture, config } = context;
   const scope = selection && interactiveScope(selection);
@@ -71,6 +66,7 @@ function commandEvidence(
     services: textDigest(JSON.stringify(grants.shell.checkServices ?? {})),
   };
   return {
+    privateDatabase: await privateCheck(task, grants.shell, scope ?? position),
     inputs: () => inputs,
     log: () => context.artifact('command.log'),
     retain: (command: CommandObservation) => retainCommand(task, context, command, scope),
@@ -103,4 +99,24 @@ function commandStack(context: CheckContext, worktree: string) {
 
 function interactiveScope({ component: owner, activity }: ActivitySelection) {
   return { owner, activity, expected: 'pass' } as const;
+}
+
+function localDependencies(
+  context: CheckContext,
+  commands: string[],
+  shell: Grants['shell'],
+  worktree: string,
+) {
+  const local = commands.some((command) => !Object.hasOwn(shell.checkServices ?? {}, command));
+  return local && existsSync(join(worktree, 'package.json'))
+    ? new CheckDependencies(context)
+    : undefined;
+}
+async function prepareDependencies(
+  dependencies: CheckDependencies | undefined,
+  signal: AbortSignal,
+) {
+  const failure = await dependencies?.prepare(signal);
+  if (failure) throw new DependencyFailure(failure);
+  return dependencies?.directory;
 }

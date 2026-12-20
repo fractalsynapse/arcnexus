@@ -1,3 +1,4 @@
+export { requiredCheckAssignment, requiredCheckResult } from './required-check.js';
 import { textDigest as digest } from '../../foundation/src/index.js';
 import { createHash } from 'node:crypto';
 import type { Context } from 'cordis';
@@ -468,3 +469,4 @@ export function coordinationPlugin(storage: string) {
     context.provide('coordination', new Coordination(storage));
   };
 }
+export type { RequiredCheckAssignment, RequiredCheckResult } from './required-check.js';

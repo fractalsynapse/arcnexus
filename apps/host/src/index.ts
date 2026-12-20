@@ -1,3 +1,4 @@
+export { hostedPrivateCheck } from './private-check.js';
 export { hostedToolsPlugin } from './project-tools.js';
 import type { RuntimeImage } from '../../../packages/foundation/src/runtime-image.js';
 import type { Context } from 'cordis';
@@ -50,20 +51,26 @@ export function hostPlugin(storage = applicationStorage(), production?: HostProd
   };
 }
 
+type HostedAssignment = HostedProject & {
+  runtime?: RuntimeImage;
+  harness?: 'app-server';
+  github?: GitHubCredential;
+  stagingPublisher?: HostedStagingPublisher;
+  stagingMerge?: StagingMerge;
+  collaboration?: CollaborationServices;
+  workCheckpoint?: WorkCheckpointPublisher;
+  testStackSocket?: string;
+  postgresql?: import('../../../packages/execution/src/index.js').PostgreSQLBinding;
+};
 /** Use a PostgreSQL writer with the same Execution and Workflow plugins. */
-export function hostedHostPlugin(
-  storage: string,
-  assignment: HostedProject & {
-    runtime?: RuntimeImage;
-    harness?: 'app-server';
-    github?: GitHubCredential;
-    stagingPublisher?: HostedStagingPublisher;
-    stagingMerge?: StagingMerge;
-    collaboration?: CollaborationServices;
-    workCheckpoint?: WorkCheckpointPublisher;
-    testStackSocket?: string;
-  },
-) {
+export function hostedHostPlugin(storage: string, assignment: HostedAssignment) {
+  const binding = assignment.postgresql;
+  if (
+    binding &&
+    (binding.admission?.project !== assignment.project ||
+      binding.admission.receipt !== assignment.request)
+  )
+    throw new Error('Foreign PostgreSQL receipt');
   return mountHost(
     storage,
     (context) => context.provide('coordination', hostedProjectCoordination(assignment)),
@@ -77,7 +84,7 @@ export function hostedHostPlugin(
     assignment.harness,
     assignment.collaboration,
     assignment.workCheckpoint,
-    assignment.testStackSocket,
+    assignment,
   );
 }
 
@@ -90,14 +97,22 @@ function mountHost(
   harness?: 'app-server',
   collaboration = projectCollaborationServices(github),
   workCheckpoint?: WorkCheckpointPublisher,
-  testStackSocket?: string,
+  checks?: Pick<HostedAssignment, 'testStackSocket' | 'postgresql'>,
 ) {
   return async (context: Context) => {
     await context.use(coordination);
     await context.use(collaborationServicesPlugin(collaboration));
-    await context.use(
-      executionPluginFor(storage, runtime, github, harness, workCheckpoint, true, testStackSocket),
+    const execution = executionPluginFor(
+      storage,
+      runtime,
+      github,
+      harness,
+      workCheckpoint,
+      true,
+      checks?.testStackSocket,
+      checks?.postgresql,
     );
+    await context.use(execution);
     await context.use(plannerPlugin);
     if (publisher) await installGitDelivery(context, publisher.remote, github, publisher.merge);
     await context.use(nativeWorkflow(publisher?.dispatch));

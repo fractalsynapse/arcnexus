@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Fence required checks on the original PostgreSQL receipt and verify isolated database commands through a private socket when explicitly bound by the Host (#821, #835).
+
 - Keep hosted Git checkpoint confirmations independent of slow history panel reads (#848).
 - Report dependency setup failures before attributing a failure to an unstarted verification command (#822).
 - Include protected staging and production checks in execution economics without charging them to the active steward (#809).

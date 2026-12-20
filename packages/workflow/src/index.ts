@@ -1,3 +1,4 @@
+export { requiredCheckContinuation } from './required-check.js';
 import { withTaskConversations } from '../../execution/src/index.js';
 import { roundCount, type RoundCount } from './round-count.js';
 import type { Context } from 'cordis';

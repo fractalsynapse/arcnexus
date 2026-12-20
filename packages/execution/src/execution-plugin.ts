@@ -19,25 +19,25 @@ export function executionPluginFor(
   workCheckpoint?: WorkCheckpointPublisher,
   bindCollaboration = false,
   testStackSocket?: string,
+  postgresql?: import('./postgresql.js').PostgreSQLBinding,
 ) {
   return {
     inject: executionDependencies(binding, bindCollaboration),
     apply(context: Context) {
-      context.provide(
-        'execution',
-        new Execution(
-          context.architecture,
-          context.coordination,
-          storage ?? applicationStorage(),
-          runtime,
-          github,
-          binding ? context.codexHarness : undefined,
-          workCheckpoint,
-          bindCollaboration ? collaborationBinding(context) : undefined,
-          testStackSocket,
-          binding ? context.hostedTools.activate : undefined,
-        ),
+      const execution = new Execution(
+        context.architecture,
+        context.coordination,
+        storage ?? applicationStorage(),
+        runtime,
+        github,
+        binding ? context.codexHarness : undefined,
+        workCheckpoint,
+        bindCollaboration ? collaborationBinding(context) : undefined,
+        testStackSocket,
+        binding ? context.hostedTools.activate : undefined,
+        postgresql,
       );
+      context.provide('execution', execution);
     },
   };
 }

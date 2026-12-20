@@ -1,3 +1,4 @@
+import { requiredCheckAssignment } from '../../coordination/src/index.js';
 import {
   inventoryInputs,
   withInventory,
@@ -45,13 +46,19 @@ const keys = [
   'services',
 ] as const;
 type Scope = NonNullable<Grants['shell']['checkScopes']>[string];
-type Inputs = Record<(typeof keys)[number], string> & { inventory?: string; scope?: Scope };
+type Inputs = {
+  postgresql?: import('../../coordination/src/index.js').RequiredCheckAssignment;
+} & Record<(typeof keys)[number], string> & { inventory?: string; scope?: Scope };
 
 /** Partial runtime, scope or source identities never establish evidence equivalence. */
 export function completeInputs(inputs: Inputs) {
-  return keys.every((key) => typeof inputs?.[key] === 'string' && inputs[key].trim());
+  return (
+    (!inputs?.postgresql || requiredCheckAssignment.safeParse(inputs.postgresql).success) &&
+    keys.every((key) => typeof inputs?.[key] === 'string' && inputs[key].trim())
+  );
 }
 interface CheckRuntime {
+  privateDatabase?: import('./postgresql.js').PrivateCheck;
   availability?: (result: Awaited<ReturnType<typeof validateCheckExecutable>>) => void;
   repository?: RepositoryInventory;
   workspace: string;
@@ -65,6 +72,7 @@ interface CheckRuntime {
   retain: (event: CommandObservation) => void;
 }
 export interface CommandObservation extends ReturnType<typeof qualityEvidence> {
+  contribution?: import('../../coordination/src/index.js').RequiredCheckResult;
   command: string;
   cwd: string;
   inputs: Inputs;
@@ -225,6 +233,8 @@ function resolvedInputs(runtime: ObservationRuntime, command: string, inventory?
     inputs.scripts = contentDigest(JSON.stringify([inputs.scripts, runtime.script]));
   if (inventory) inputs.inventory = inventory;
   else delete inputs.inventory;
+  if (runtime.privateDatabase?.demand.command === command)
+    inputs.postgresql = runtime.privateDatabase.identity(inputs);
   return inputs;
 }
 
@@ -297,25 +307,24 @@ async function observe(runtime: ObservationRuntime, command: string, service?: s
   const start = performance.now();
   const reason = absentSuites(runtime);
   if (reason) return recordAbsence(runtime, { command, cwd, ...policy, log }, start, reason);
-  const result = await runCheck(input, runtime.stack, service).catch((error) => {
-    const durationMs = performance.now() - start;
-    const diagnostic = signal.aborted ? 'Verification interrupted' : String(error);
-    const digest = existsSync(log) ? logDigest(log) : '';
-    runtime.retain({ command, cwd, ...policy, log, digest, status: null, durationMs, diagnostic });
-    throw error;
-  });
+  const result = await runCheck(input, runtime, service, policy.inputs.postgresql).catch(
+    (error) => {
+      const durationMs = performance.now() - start;
+      const diagnostic = signal.aborted ? 'Verification interrupted' : String(error);
+      const digest = existsSync(log) ? logDigest(log) : '';
+      const fact = { command, cwd, ...policy, log, digest };
+      runtime.retain({ ...fact, status: null, durationMs, diagnostic });
+      throw error;
+    },
+  );
   const { stdout, stderr, ...exit } = result;
   const digest = logDigest(log);
   const evidence = scopeEvidence(runtime, exit.status, stdout);
-  let diagnostic = exit.diagnostic ?? evidence.diagnostic;
-  try {
-    if (!isDeepStrictEqual(policy, capturePolicy(runtime, command, true)))
-      diagnostic = 'Check inputs changed during execution';
-  } catch (error) {
-    diagnostic = 'Unavailable check inputs: ' + String(error);
-  }
+  const reasonFound = exit.diagnostic ?? evidence.diagnostic;
+  const diagnostic = checkDiagnostic(runtime, policy, command, reasonFound);
   runtime.retain({ command, cwd, ...policy, log, digest, ...exit, ...evidence, diagnostic });
-  if (service && result.status === null) throw new UnavailableServiceCheck(diagnostic);
+  if ((service || policy.inputs.postgresql) && result.status === null)
+    throw new UnavailableServiceCheck(diagnostic);
   if (diagnostic || result.status === null) throw new Error(diagnostic ?? 'Missing command exit');
   return { stdout, stderr, status: result.status };
 }
@@ -323,9 +332,16 @@ async function observe(runtime: ObservationRuntime, command: string, service?: s
 /** Use the same receipt provider as the lifecycle commands. Never retry a service check locally. */
 async function runCheck(
   request: Parameters<typeof runConfinedCheck>[0],
-  task: CheckRuntime['stack'],
+  runtime: CheckRuntime,
   service?: string,
+  assignment?: Inputs['postgresql'],
 ) {
+  const task = runtime.stack;
+  if (assignment) {
+    if (!runtime.privateDatabase || request.script || service)
+      throw new UnavailableCheck('Unavailable private PostgreSQL check');
+    return runtime.privateDatabase.execute(request, assignment);
+  }
   if (!service) return runConfinedCheck(request);
   if (!task?.worktree) throw new Error('Missing managed check worktree');
   const { executable, args, log, signal } = request;
@@ -398,4 +414,19 @@ export function checkExecutor(
     }
     throw new Error('Missing stage observation: ' + command);
   };
+}
+
+function checkDiagnostic(
+  runtime: ObservationRuntime,
+  policy: ReturnType<typeof capturePolicy>,
+  command: string,
+  diagnostic?: string,
+) {
+  try {
+    if (!isDeepStrictEqual(policy, capturePolicy(runtime, command, true)))
+      diagnostic = 'Check inputs changed during execution';
+  } catch (error) {
+    diagnostic = 'Unavailable check inputs: ' + String(error);
+  }
+  return diagnostic;
 }
