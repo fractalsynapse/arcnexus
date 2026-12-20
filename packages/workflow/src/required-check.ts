@@ -7,6 +7,7 @@ type Recorded = Awaited<ReturnType<WorkflowRequests['requiredCheckHistory']>>[nu
 export function requiredCheckContinuation(
   saved: Recorded | undefined,
   current: RequiredCheckAssignment,
+  retainedRun?: number,
 ) {
   if (!saved || saved.released) return;
   const { assignment, result } = saved;
@@ -17,7 +18,9 @@ export function requiredCheckContinuation(
   if (!isDeepStrictEqual(context(assignment), context(current))) return;
   if (!isDeepStrictEqual(result.assignment, assignment))
     return { hold: 'Reconcile inconsistent PostgreSQL receipt evidence' };
-  if (result.outcome.kind !== 'passed')
+  // Returning a failed observation to its replacement is not an acceptance decision.
+  const replayFailure = result.outcome.kind === 'failed' && retainedRun === assignment.run;
+  if (result.outcome.kind !== 'passed' && !replayFailure)
     return {
       hold:
         'Reconcile unchanged PostgreSQL ' +

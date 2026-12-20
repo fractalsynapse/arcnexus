@@ -65,7 +65,6 @@ export async function runCheck(
     (error) => prerequisiteResult(error, task, id, signal, scope),
   );
   if ('id' in runtime) return runtime;
-  const { latestCommand } = await import('../../verification/src/index.js');
   const history = task
     .observations<{ command?: CommandObservation }>()
     .flatMap(({ command }) => (command?.inputs ? [command] : []));
@@ -73,10 +72,25 @@ export async function runCheck(
     context.capture,
     grants,
     { ...runtime, worktree, signal },
-    (required) => (scope?.expected === 'fail' ? undefined : latestCommand(required, history)),
+    await reuseObservation(task, history, scope),
     scope?.regression,
   ).catch((error) => prerequisiteResult(error, task, id, signal, scope));
   return Array.isArray(result) ? recordCheck(task, signal, id, result[0], history, scope) : result;
+}
+
+/** Replay a predicted failure only from the original private run and exact assertion. */
+async function reuseObservation(
+  task: HostTask,
+  history: CommandObservation[],
+  scope?: CheckScope,
+): Promise<NonNullable<Parameters<typeof runSelectedCheck>[3]>> {
+  const { latestCommand } = await import('../../verification/src/index.js');
+  return (required) => {
+    if (scope?.expected !== 'fail') return latestCommand(required, history);
+    const prior = required.inputs.postgresql;
+    if (prior && prior.run === task.journal.retained?.run && scope.regression)
+      return latestCommand({ ...required, expected: scope.regression }, history);
+  };
 }
 
 async function recordCheck(

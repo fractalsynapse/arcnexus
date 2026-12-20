@@ -46,10 +46,12 @@ export class PrivatePostgres {
     const { root, directory, label } = this.identity(input);
     const { uid, gid } = userInfo();
     if (!uid) throw new Error('Private PostgreSQL requires an unprivileged provider');
-    mkdirSync(root, { mode: 0o700 });
-    mkdirSync(directory, { mode: 0o700 });
+    // Register the mount before creating either directory so a replacement can always find it.
+    if (directory.includes(':')) throw new Error('Invalid PostgreSQL exchange path');
     const id = await this.create(directory, label, uid, gid);
     signal.throwIfAborted();
+    mkdirSync(root, { mode: 0o700 });
+    mkdirSync(directory, { mode: 0o700 });
     await docker('start', id);
     await ready(id, signal);
     chmodSync(directory, 0o700);
@@ -73,8 +75,8 @@ export class PrivatePostgres {
         'PGDATA=/tmp/data',
         '-e',
         'POSTGRES_HOST_AUTH_METHOD=trust',
-        '--mount',
-        'type=bind,src=' + directory + ',dst=/var/run/postgresql',
+        '--volume',
+        directory + ':/var/run/postgresql',
         this.image,
         '-c',
         'listen_addresses=',

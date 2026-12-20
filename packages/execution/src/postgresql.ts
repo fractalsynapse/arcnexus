@@ -165,7 +165,7 @@ export class PrivateCheck {
   /** Keep the verified process observation separate from acceptance until the fenced commit. */
   async complete(event: CommandObservation) {
     const result = event.contribution!;
-    if (event.status === 0 && !event.diagnostic)
+    if (event.status !== null && !event.diagnostic)
       this.task.note({ pendingPostgresObservation: event });
     const contribution = await this.service.complete(structuredClone(result));
     if (!isDeepStrictEqual(result, contribution))
