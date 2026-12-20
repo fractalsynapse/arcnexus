@@ -468,3 +468,4 @@ export function coordinationPlugin(storage: string) {
     context.provide('coordination', new Coordination(storage));
   };
 }
+export type { RequiredCheckAssignment, RequiredCheckResult } from './required-check.js';
