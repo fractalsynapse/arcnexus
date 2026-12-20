@@ -1,3 +1,4 @@
+import type { PlanningContext } from './assembly.js';
 import type { Capture } from '../../architecture/src/index.js';
 import type { Plan } from '../../direction/src/index.js';
 import { activityVerificationIDs } from '../../execution/src/index.js';
@@ -87,9 +88,7 @@ export class DirectionRepairVerification {
 
   /** Use the task's admitted Host and cancellation signal for all correction checkpoints. */
   constructor(
-    private readonly execution: WorkflowServices['execution'],
-    private readonly session: TaskSession,
-    private readonly signal: AbortSignal,
+    private readonly context: PlanningContext,
     private readonly isPlanning: () => boolean,
     private readonly repair: (
       activation: ReturnType<typeof activityCheckpoint>,
@@ -98,9 +97,18 @@ export class DirectionRepairVerification {
   ) {}
 
   /** Let the Host validate cached inputs and log availability after each restart. */
-  async verify(plan: Plan, completed = plan.milestones.length) {
-    if (this.isPlanning() || completed < plan.milestones.length) return;
-    const { execution, session, signal } = this;
+  async verify(plan: Plan, completed?: number) {
+    const {
+      services: { execution },
+      session,
+      signal,
+      input,
+    } = this.context;
+    if (
+      this.isPlanning() ||
+      (completed !== undefined && (input.guide || completed < plan.milestones.length))
+    )
+      return;
     const retained = retainedMilestones(session.history?.() ?? []);
     if (!retained || this.checkedThrough === retained.change) return;
     const interruption = await checkRetainedActivities(

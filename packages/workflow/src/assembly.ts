@@ -21,19 +21,13 @@ export function reviewKey(candidate: Candidate) {
   return `${candidate.digest}:${candidate.ownerEvidenceDigest ?? ''}`;
 }
 
-/** Apply approved guides after prerequisites, then assemble exactly the tree the independent Reviewer sees. */
-export async function assembleCandidate(
-  services: WorkflowServices,
-  session: TaskSession,
-  input: TaskInput,
-  signal: AbortSignal,
-) {
+/** Adopt the exact guide before revalidating bindings for independent review. */
+export async function applyApprovedGuide({ services, session, input, signal }: PlanningContext) {
   if (input.guide) {
     if (!services.execution.applyGuide)
       throw new Error('Approved architecture application is unavailable');
     await services.execution.applyGuide(session, input.guide, signal);
   }
-  return services.execution.assemble(session, signal, Boolean(input.standing || input.inbox));
 }
 
 type CandidateAssessment = Extract<TaskEvent, { candidate: Candidate }>;
@@ -44,7 +38,11 @@ export async function assessCandidate(
   plan: Plan,
   rejected: ReadonlySet<string>,
 ): Promise<CandidateAssessment | ReturnType<typeof interruptedVerdict>> {
-  const candidate = await assembleCandidate(services, session, input, signal);
+  const candidate = await services.execution.assemble(
+    session,
+    signal,
+    Boolean(input.standing || input.inbox),
+  );
   signal.throwIfAborted();
   if (rejected.has(reviewKey(candidate)))
     throw new Error('Correction repeated a rejected candidate and its review evidence');

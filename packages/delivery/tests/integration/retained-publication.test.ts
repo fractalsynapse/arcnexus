@@ -430,7 +430,8 @@ test('a failed recovered check repairs within the same delivery before review of
   const checked = failedCommand(fixture, result.evidence);
   const completed = checked.findLastIndex((entry) => 'position' in entry);
   assert(completed >= 0);
-  const owner = latestOwnerCheck(checked.slice(completed + 1));
+  const owner = latestOwnerCheck(checked.slice(0, completed));
+  assert.equal(latestOwnerCheck(checked.slice(completed + 1)), undefined);
   assert(owner?.id === 'node recovery-check.mjs original' && owner.status === 0);
   recoveredMerge(fixture, provider, url, reviews, result.commit, staging, true);
   preserved(fixture, original);

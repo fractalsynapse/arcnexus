@@ -28,6 +28,7 @@ import {
   supplierRequestRepair,
 } from './activity-repair.js';
 import {
+  applyApprovedGuide,
   assessCandidate,
   plannerCorrection,
   requestPlan,
@@ -97,9 +98,7 @@ export class TaskRun {
   ) {
     this.context = { services, session, input, signal };
     this.correctionVerification = new DirectionRepairVerification(
-      services.execution,
-      session,
-      signal,
+      this.context,
       () => Boolean(this.planningMode),
       this.repair.bind(this),
     );
@@ -428,10 +427,11 @@ export class TaskRun {
 
   /** Evaluate one assembled candidate and keep a rejected candidate out of delivery. */
   private async review(plan: Plan): Promise<TaskOutcome | undefined> {
-    const verification = await this.correctionVerification.verify(plan);
-    if (verification) return verification.outcome;
-    this.report({ phase: 'verification', message: 'Checking the assembled candidate' });
     try {
+      await applyApprovedGuide(this.context);
+      const verification = await this.correctionVerification.verify(plan);
+      if (verification) return verification.outcome;
+      this.report({ phase: 'verification', message: 'Checking the assembled candidate' });
       const result = await assessCandidate(this.context, plan, this.rejectedReviews);
       if ('kind' in result) return result;
       if ('candidateCheckFailure' in result) return this.repairChecks(result.candidateCheckFailure);

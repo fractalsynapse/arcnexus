@@ -63,6 +63,7 @@ class CandidateRepairScenario {
     { extra: { '.arc/architecture/components/second.yaml': participant('second') } },
   );
   private checks = 0;
+  guide?: string;
   failRetainedCheck = false;
   failProvider = false;
   implementationOnlyCorrection = false;
@@ -77,6 +78,10 @@ class CandidateRepairScenario {
 
   private readonly services: WorkflowServices = {
     execution: {
+      prepare: async () => {},
+      applyGuide: async () => {
+        this.calls.push('apply-guide');
+      },
       admit: async () => ({
         capture: this.capture,
         goal: plan.focus.purpose,
@@ -91,6 +96,7 @@ class CandidateRepairScenario {
         ownerEvidenceDigest: String(this.evidenceRevision),
       }),
       recheckCompleted: async (_session, milestone, activity) => {
+        if (this.guide) this.calls.push('retained');
         this.evidenceRevision++;
         const position = this.events.findLast((event) => 'position' in event)?.position;
         this.retainedCheckPositions.push(position?.completed ?? 0);
@@ -111,6 +117,7 @@ class CandidateRepairScenario {
       },
     },
     direction: {
+      track: async () => '111',
       plan: async () => ({ kind: 'plan', plan }),
       revise: async (_session, previous, feedback) => this.revise(previous, feedback),
     },
@@ -201,7 +208,7 @@ class CandidateRepairScenario {
   /** Drive the public task run through the same retained history. */
   run(signal = this.interrupted.signal) {
     return new Workflow(this.services).run(
-      { directory: '.', goal: plan.focus.purpose },
+      { directory: '.', goal: plan.focus.purpose, guide: this.guide },
       { progress() {} },
       signal,
     );
@@ -375,4 +382,15 @@ test('WFL-12: a restarted Host validates retained evidence once before resuming 
   assert.equal((await scenario.run(new AbortController().signal)).kind, 'merged');
   assert.deepEqual(scenario.retainedCheckPositions, [...observations, ...observations]);
   assert.deepEqual(scenario.calls.slice(-3), ['check', 'reviewer', 'delivery']);
+});
+
+test('WFL-12: the approved guide precedes retained verification of a correction', async () => {
+  const scenario = new CandidateRepairScenario(false);
+  scenario.guide = 'approved';
+  scenario.implementationOnlyCorrection = true;
+  assert.equal((await scenario.run()).kind, 'merged');
+  assert.ok(
+    scenario.calls.indexOf('retained') > scenario.calls.lastIndexOf('apply-guide'),
+    scenario.calls.join(', '),
+  );
 });

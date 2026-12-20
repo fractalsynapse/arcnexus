@@ -23,9 +23,7 @@ import { formatterAvailable, materializeEdits } from './formatter.js';
 import { CheckedEditOwnershipRefusal, StaleCheckedEdit } from './edits.js';
 import { InvalidCodexResponse } from './codex.js';
 import {
-  activityVerificationIDs,
-  performChecks,
-  reconcileCheck,
+  completionChecks,
   expectationRepair,
   verifyAssignmentActivity,
   repairCheckTarget,
@@ -124,14 +122,7 @@ async function completeSteward(
   signal: AbortSignal,
   before: number,
 ): Promise<ActivityOutcome> {
-  const required = activityVerificationIDs(task.capture, scope);
-  const requested = result.checks.filter(
-    ({ id, expected }) => expected !== 'pass' || !required.includes(id),
-  );
-  const failed =
-    (await performChecks(task, scope, requested, correction, signal)) ??
-    (await reconcileCheck(task, scope, correction, required, signal)) ??
-    (await verifyAssignmentActivity(task, milestone, scope, signal));
+  const failed = await completionChecks(task, milestone, scope, result.checks, correction, signal);
   const evidence = task.evidence.slice(before);
   return failed
     ? stewardCheckOutcome(task, milestone, failed, correction, evidence)

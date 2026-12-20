@@ -30,7 +30,10 @@ function assign(task: StewardFixture['task'], mode = 'required') {
   const verification = ['npm test -- {owner}'];
   const review = { ...requestActivity, shell: { commands: ['npm test'] }, verification };
   const checkpoint = { ...review, profile: undefined, executor: 'host', shell: {} };
-  const implementation = { ...review, shell: { commands: ['npm test', 'arc-edit'] } };
+  const implementation = {
+    ...review,
+    shell: { commands: ['npm test', 'arc-edit'], optionalChecks: ['npm test'] },
+  };
   const activities = {
     implementation,
     review: mode === 'host' ? checkpoint : mode === 'gate' ? review : requestActivity,
@@ -53,6 +56,7 @@ function assign(task: StewardFixture['task'], mode = 'required') {
 class VerificationScenario {
   readonly task: StewardFixture['task'];
   readonly checks: string[] = [];
+  readonly requests: { id: string; expected: 'pass' }[] = [];
   readonly calls: string[] = [];
   status: number | 'not-applicable';
   private ownedByWorkflow = false;
@@ -71,7 +75,12 @@ class VerificationScenario {
       'activate',
       async (_agent: Agent, { activity }: { activity: string }) => {
         this.calls.push(activity);
-        return { kind: 'completed', summary: 'Check evidence recorded', edits: [], checks: [] };
+        return {
+          kind: 'completed',
+          summary: 'Check evidence recorded',
+          edits: [],
+          checks: this.requests,
+        };
       },
     );
     this.observeChecks(t, diagnostic);
@@ -303,4 +312,11 @@ test('EX-27: a model assignment respects a captured optional owner test applicab
     new AbortController().signal,
   );
   assert.equal(result.kind, 'completed');
+});
+
+test('requested verification fails in steward order even for mandatory checks', async (t) => {
+  const scenario = new VerificationScenario(t, 1);
+  scenario.requests.push({ id: command, expected: 'pass' }, { id: 'npm test', expected: 'pass' });
+  assert.equal((await scenario.run()).kind, 'repair');
+  assert.deepEqual(scenario.checks, [command]);
 });
