@@ -149,10 +149,7 @@ export function commandChecks(grants: Grants, runtime: CheckRuntime) {
   const permitted = checkList(grants.shell);
   const inventory = new Set(grants.shell.inventoryChecks);
   if (inventory.size && !runtime.repository) throw new Error('Missing Git inventory provider');
-  validateProvider(
-    runtime,
-    permitted.some((command) => targets.has(command)),
-  );
+  validateProvider(runtime, grants.shell, permitted);
   const unresolved = new Set(permitted);
   for (const prefix of [...commands, ...scripts]) {
     const allowed = permitted.filter(
@@ -386,7 +383,15 @@ function managedExit(result: Awaited<ReturnType<typeof runStackCheck>>, service:
   };
 }
 
-function validateProvider(runtime: CheckRuntime, managed: boolean) {
+function validateProvider(runtime: CheckRuntime, shell: Grants['shell'], permitted: string[]) {
+  for (const command of permitted) {
+    if (
+      Boolean(shell.postgresqlChecks?.includes(command)) !==
+      Boolean(runtime.privateDatabase?.has(command))
+    )
+      throw new UnavailableCheck('Missing or unmatched PostgreSQL provider: ' + command);
+  }
+  const managed = permitted.some((command) => Object.hasOwn(shell.checkServices ?? {}, command));
   if (managed && (!runtime.stack?.config.testStackSocket || !runtime.stack.worktree))
     throw new Error('Missing receipt Compose provider for managed checks');
   if (existsSync(join(runtime.workspace, '.git')))

@@ -12,7 +12,8 @@ interface Options {
   scripts?: Record<string, string>;
   commands: string[];
   resources?: string[];
-  verification?: string[];
+  fixtures?: 'postgresql'[];
+  verification?: (string | { command: string; fixture: 'postgresql' })[];
   bash?: string;
   services?: string[];
   optionalChecks?: (
@@ -54,7 +55,7 @@ export function prepare(
     checks: { environment: 'host', acceptance: [] },
     capabilities: {
       applicability: options.applicability,
-      environments: { host: { bash, commands, scripts, services } },
+      environments: { host: { bash, commands, scripts, services, fixtures: options.fixtures } },
       groups: {},
       resources,
     },

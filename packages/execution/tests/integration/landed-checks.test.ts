@@ -367,3 +367,30 @@ test(
     assert.throws(() => authority.inspect('beta', 'maintenance'), /Host-only/);
   },
 );
+
+test(
+  'EX-42 independent activity verification refuses private checks without an admitted provider',
+  { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' },
+  async (t) => {
+    const project = new OwnershipProject(t);
+    const worktree = project.root;
+    const revision = prepare(project, {
+      commands: ['node'],
+      fixtures: ['postgresql'],
+      verification: [{ command: 'node --version', fixture: 'postgresql' }],
+    });
+    const authority = new Architecture().captureAuthority(worktree, revision);
+    const { checks, events } = verificationRuntime(worktree);
+    const runtime = { checks, worktree, signal: t.signal, validate: async () => {} };
+    await assert.rejects(
+      verifyActivityCommands(
+        authority,
+        { component: 'beta', activity: 'maintenance' },
+        runtime,
+        events,
+      ),
+      /PostgreSQL/,
+    );
+    assert.deepEqual(events, []);
+  },
+);
