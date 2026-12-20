@@ -619,7 +619,7 @@ contracts:
     dependsOn:
       - arcnexus/project
       - arcnexus/architecture-model
-    scenarios: 27
+    scenarios: 31
     acceptedBy: Adrian Webb (architect)
     acceptedAt: '2026-12-20'
     evidenceAndReflectionApproval: >-
@@ -776,7 +776,7 @@ contracts:
       - arcnexus/project
       - arcnexus/architecture-model
       - arcnexus/coordination
-    scenarios: 38
+    scenarios: 43
     acceptedBy: Adrian Webb (architect)
     acceptedAt: '2026-12-20'
     portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
