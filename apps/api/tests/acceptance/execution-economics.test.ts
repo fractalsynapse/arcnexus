@@ -270,11 +270,10 @@ test(
   { skip: !hostedDatabase },
   async (t) => {
     const { repository, get } = await historyGateway(t);
-    const execution = 'landed';
     const check = { id: 'build', status: 0, durationMs: 11 };
     const observation = { check, checkInput: 'same' };
     const landed = { commit: 'merged', authority: 'approved', observation };
-    await recordEvents(repository, execution, [
+    await recordEvents(repository, 'landed', [
       { assignmentActivity: { owner: 'producer', activity: 'testing', milestone: 'behavior' } },
       observation,
       { stagingCheck: landed },
@@ -282,7 +281,7 @@ test(
       { stagingCheck: { ...landed, commit: 'corrected' } },
       { productionCheck: landed },
     ]);
-    const response = await get('/economics?execution=' + execution);
+    const response = await get('/economics?execution=landed');
     assert.equal(response.status, 200);
     const value = await response.json();
     assert.equal(value.checks.length, 4);

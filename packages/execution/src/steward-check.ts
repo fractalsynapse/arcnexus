@@ -61,7 +61,7 @@ export function pendingStewardCheck<Activity extends string>(
     const feedback = event.feedback;
     if (
       feedback?.kind === 'supplier' &&
-      feedback.owner === scope.owner &&
+      (feedback.failedCheck?.owner ?? feedback.owner) === scope.owner &&
       feedback.failedCheck?.activity === scope.activity &&
       !pending.has(feedback.failedCheck.id)
     )

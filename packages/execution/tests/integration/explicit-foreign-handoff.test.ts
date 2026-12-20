@@ -44,7 +44,13 @@ test('accepted foreign handoff retains the owned checkpoint and consumes the com
   assert.equal(outcome.question, question);
   assert.deepEqual(scenario.task.history().findLast((event) => 'plan' in event)?.plan, plan);
   scenario.assertRetained();
-  scenario.schedule(outcome);
+  const origin = scenario.schedule(outcome);
+  assert.equal(origin.failedCheck?.owner, requester.owner);
+  assert.equal(origin.failedCheck?.status, 23);
+  assert.equal(
+    scenario.task.pendingCheck({ owner: supplier.owner, activity: 'implementation' }),
+    undefined,
+  );
   const evidence = await scenario.supply();
   scenario.mode = 'resume';
   assert.equal((await scenario.run()).kind, 'completed');
