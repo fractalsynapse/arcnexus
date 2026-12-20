@@ -158,8 +158,11 @@ class RunActivities {
     const state = checkpointState(outcome.kind);
     if (!state) return;
     const key = activityKey(position.scope, actor, milestone);
-    const pending = this.pending.get(key);
-    const target = pending ?? (sameActivity(current?.actor, actor) ? current : undefined);
+    const target =
+      this.pending.get(key) ??
+      (current?.milestone === milestone && sameActivity(current.actor, actor)
+        ? current
+        : undefined);
     if (target) {
       this.pending.delete(key);
       Object.assign(target, { milestone, state });

@@ -134,3 +134,25 @@ function journal(records: readonly unknown[]): TimelineFrame[] {
     timestamp: null,
   }));
 }
+
+test('a retained checkpoint preserves the newer milestone row', () => {
+  const { rows } = projectActivities(
+    journal([start('team', 'testing', 'correction', 'new'), checkpoint('new'), checkpoint('old')]),
+  );
+  assert.deepEqual(
+    rows.map((row) => row.milestone),
+    ['new', 'old'],
+  );
+});
+
+test('a reused proof after an intervening failure remains visible', () => {
+  const check = { id: 'verify', log: 'original', status: 0 };
+  const { view } = projectActivities(
+    journal([
+      { check },
+      { check: { ...check, status: 1, log: 'failed' } },
+      { check, reusedFrom: check.log },
+    ]),
+  );
+  assert.equal(view.entries.length, 3);
+});

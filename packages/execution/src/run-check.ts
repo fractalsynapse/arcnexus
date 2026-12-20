@@ -151,26 +151,5 @@ function unavailable(task: HostTask, id: string, diagnostic: string) {
 /** Attribute Host checks without folding tool calls into the activity gate. */
 function recordProof(task: HostTask, check: CheckResult, scope?: CheckScope, reusedFrom?: string) {
   const { activityVerification, checkOrigin, ...selected } = scope ?? {};
-  if (
-    reusedFrom &&
-    activityVerification &&
-    task
-      .observations<{
-        activityVerification?: CheckScope['activityVerification'];
-        scope?: CheckScope;
-        check?: CheckResult;
-      }>('current')
-      .some(
-        (e) =>
-          e.activityVerification &&
-          e.activityVerification.milestone === activityVerification.milestone &&
-          e.scope?.owner === scope?.owner &&
-          e.scope?.activity === scope?.activity &&
-          e.scope?.expected === scope?.expected &&
-          e.check?.id === check.id &&
-          e.check.log === reusedFrom,
-      )
-  )
-    return;
   task.note({ check, scope: scope && selected, activityVerification, checkOrigin, reusedFrom });
 }

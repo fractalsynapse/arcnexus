@@ -242,26 +242,30 @@ test('VI-9 Shell corrects unexpected success with a fresh positive recheck', nat
   assert.notEqual(history.findLast((e) => e.check)?.check?.log, mistaken.log);
 });
 
-test('VI-18 one activity proof per exact input and attempt', native, async (t) => {
-  const { fixture, run } = setup(t);
-  const first = await run();
-  for (const restart of [false, true]) {
-    if (restart) fixture.restart();
-    const gate = {
-      ...fixture.scope,
-      activityVerification: { mode: 'completion', milestone: 'fixture' } as const,
-    };
-    for (const mode of ['completion', 'revalidation'] as const) {
-      const scope = { ...gate, activityVerification: { ...gate.activityVerification, mode } };
-      assert.deepEqual(await fixture.task.check(fixtureCommand, t.signal, scope), first);
+test(
+  'VI-18 each reused proof remains observable without rerunning the command',
+  native,
+  async (t) => {
+    const { fixture, run } = setup(t);
+    const first = await run();
+    for (const restart of [false, true]) {
+      if (restart) fixture.restart();
+      const gate = {
+        ...fixture.scope,
+        activityVerification: { mode: 'completion', milestone: 'fixture' } as const,
+      };
+      for (const mode of ['completion', 'revalidation'] as const) {
+        const scope = { ...gate, activityVerification: { ...gate.activityVerification, mode } };
+        assert.deepEqual(await fixture.task.check(fixtureCommand, t.signal, scope), first);
+      }
+      const events = fixture.task.observations<{
+        activityVerification?: unknown;
+        reusedFrom?: string;
+      }>('current');
+      assert.deepEqual(
+        events.filter((e) => e.activityVerification).map((e) => e.reusedFrom),
+        [first.log, first.log],
+      );
     }
-    const events = fixture.task.observations<{
-      activityVerification?: unknown;
-      reusedFrom?: string;
-    }>('current');
-    assert.deepEqual(
-      events.filter((e) => e.activityVerification).map((e) => e.reusedFrom),
-      [first.log],
-    );
-  }
-});
+  },
+);

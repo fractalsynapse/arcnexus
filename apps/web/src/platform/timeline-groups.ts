@@ -99,7 +99,7 @@ type Observation = RecordedVerification & {
 class TimelineProjection {
   readonly entries: TimelineEntry[] = [];
   private readonly calls = new Map<string, Operation>();
-  private readonly visibleChecks = new Set<string>();
+  private readonly visibleChecks = new Map<string, string>();
   private readonly questions = new Map<string, TimelineEntry>();
   private readonly answeredQuestions = new Map<string, TimelineEntry>();
   private readonly messages = new Map<string, TimelineEntry>();
@@ -276,11 +276,11 @@ class TimelineProjection {
     { check, scope, reusedFrom, activityVerification }: RecordedVerification,
   ) {
     if (!check) return;
-    if (check.log) {
-      const identity = checkReceipt(frame, check, scope, activityVerification?.milestone);
-      if (reusedFrom === check.log && this.visibleChecks.has(identity)) return;
-      this.visibleChecks.add(identity);
-    }
+    const identity = checkReceipt(frame, check, scope, activityVerification?.milestone);
+    const result = JSON.stringify([check.log, check.status]);
+    if (check.log && reusedFrom === check.log && this.visibleChecks.get(identity) === result)
+      return;
+    this.visibleChecks.set(identity, result);
     const actor = observedActor({ component: scope?.owner, activity: scope?.activity });
     this.add(frame, { actor, verification: true }).operations.push({
       key: frame.sequence,
@@ -307,16 +307,7 @@ function checkReceipt(
   scope?: CheckScope,
   milestone?: string,
 ) {
-  return JSON.stringify([
-    run,
-    check.id,
-    check.log,
-    check.status,
-    scope?.owner,
-    scope?.activity,
-    scope?.expected,
-    milestone,
-  ]);
+  return JSON.stringify([run, check.id, scope?.owner, scope?.activity, scope?.expected, milestone]);
 }
 
 function recordedCheck(observation: Observation): RecordedVerification {
