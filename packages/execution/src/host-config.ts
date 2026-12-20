@@ -21,6 +21,7 @@ import type { CodexHarness } from './codex-harness.js';
 import { git } from './git.js';
 
 export interface HostConfig {
+  postgresql?: import('./postgresql.js').PostgreSQLBinding;
   capture: Capture;
   planning?: import('../../workflow/src/index.js').TaskInput['planning'];
   guide?: string;

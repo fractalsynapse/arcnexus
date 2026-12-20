@@ -87,6 +87,7 @@ export {
   verifyStage,
   verificationIdentity,
   applicableCommand,
+  confirmedContribution,
   latestCommand,
 } from './identity.js';
 

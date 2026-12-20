@@ -76,6 +76,7 @@ export class Execution {
     private readonly collaboration?: HostConfig['collaboration'],
     private readonly testStackSocket?: string,
     private readonly projectTools?: HostConfig['projectTools'],
+    private readonly postgresql?: HostConfig['postgresql'],
   ) {}
 
   /** Resolve the binding and capture the repository before claiming the project lane. */
@@ -161,10 +162,7 @@ export class Execution {
         : capture;
     const goals = recoveryGoalCapture(this.architecture, selected, input, this.runtime);
     requireCapturedGoal(goals, input);
-    if (Object.values(selected.components).some((component) => !component.activityFlow))
-      throw new Error(
-        'Admission requires explicit component activity flows. Update the project catalog first.',
-      );
+    requireActivityFlows(selected);
     validateActivityFlows(selected);
     verifyContinuation(input.continuation, selected, !refresh);
     return {
@@ -179,6 +177,7 @@ export class Execution {
       workCheckpoint: this.workCheckpoint,
       collaboration: this.collaboration,
       testStackSocket: this.testStackSocket,
+      postgresql: this.postgresql,
     };
   }
 
@@ -350,4 +349,11 @@ function requiresFreshCapture(input: TaskInput, parent?: TaskSession) {
     input.productionObservation ||
     input.scope === 'refine',
   );
+}
+
+function requireActivityFlows(selected: HostConfig['capture']) {
+  if (Object.values(selected.components).some((component) => !component.activityFlow))
+    throw new Error(
+      'Admission requires explicit component activity flows. Update the project catalog first.',
+    );
 }

@@ -1,3 +1,4 @@
+export { requiredCheckAssignment, requiredCheckResult } from './required-check.js';
 import { textDigest as digest } from '../../foundation/src/index.js';
 import { createHash } from 'node:crypto';
 import type { Context } from 'cordis';

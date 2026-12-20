@@ -1,3 +1,4 @@
+import { requiredCheckResult } from '../../coordination/src/index.js';
 import { isDeepStrictEqual } from 'node:util';
 
 import { textDigest } from '../../foundation/src/index.js';
@@ -7,6 +8,7 @@ import {
   runActivityChecks,
   hostTask,
   retainedCommand,
+  privateInput,
   completeInputs,
   type CommandObservation,
 } from '../../execution/src/index.js';
@@ -68,7 +70,7 @@ export function latestCommand(
     return;
   if (!isDeepStrictEqual(latest.stack, required.stack) || latest.status === null) return;
   try {
-    if (retainedCommand(latest)) return latest;
+    if (confirmedContribution(latest) && retainedCommand(latest)) return latest;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
@@ -131,5 +133,27 @@ function passed(required: readonly string[], checks: CommandObservation[]) {
         event.expected === undefined &&
         applicableCommand(event, checks) === event,
     )
+  );
+}
+
+/** A process exit alone cannot establish an isolated check after release or loss. */
+export function confirmedContribution(event: CommandObservation) {
+  const { inputs, contribution, status, command, log, digest } = event;
+  const required = inputs.postgresql;
+  if (required === undefined) return contribution === undefined;
+  const saved = requiredCheckResult.safeParse(contribution);
+  if (!saved.success || status === null) return false;
+  const { assignment, outcome, artifacts } = saved.data;
+  return (
+    isDeepStrictEqual(assignment, required) &&
+    assignment.check.command === command &&
+    assignment.check.input === privateInput(inputs) &&
+    assignment.candidate === inputs.source &&
+    assignment.authority === inputs.authority &&
+    assignment.runtime === inputs.runtime &&
+    outcome.kind === (status === 0 ? 'passed' : 'failed') &&
+    outcome.exit === status &&
+    isDeepStrictEqual(artifacts, [log]) &&
+    isDeepStrictEqual(outcome.evidence, [digest])
   );
 }

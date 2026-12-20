@@ -1,3 +1,4 @@
+export { PrivatePostgres } from './private-postgres.js';
 import type { Context } from 'cordis';
 export { hostAssignmentSchema, type HostAssignment } from './host-assignment.js';
 export { startHost } from './host-runtime.js';

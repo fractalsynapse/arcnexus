@@ -61,8 +61,8 @@ export async function runCheck(
   if (!worktree) throw new Error('Missing verification workspace');
   const grants = select(task, context, id, scope);
   if (scope?.regression) task.note({ regressionIntent: { id, scope } });
-  const runtime = await taskCommands(task, context, grants, signal).catch((error) =>
-    prerequisiteResult(error, task, id, signal, scope),
+  const runtime = await taskCommands(task, context, grants, signal, undefined, scope).catch(
+    (error) => prerequisiteResult(error, task, id, signal, scope),
   );
   if ('id' in runtime) return runtime;
   const { latestCommand } = await import('../../verification/src/index.js');
@@ -91,19 +91,7 @@ async function recordCheck(
   task.journal.assertWriter();
   if (!event || event.command !== id) throw new Error('Missing command observation: ' + id);
   const check = checkResult(event);
-  if (
-    scope?.expected === 'fail' &&
-    typeof check.status === 'number' &&
-    check.status > 0 &&
-    !check.diagnostic
-  ) {
-    const { confirmedRegression } = await import('../../verification/src/index.js');
-    const regression = confirmedRegression(event, scope.regression, history);
-    if (regression) check.regression = regression;
-    else
-      check.diagnostic =
-        'Expected assertion was not confirmed by the original prediction and complete test report';
-  }
+  await assess(check, event, history, scope);
   const reusedFrom = history.includes(event) ? event.log : undefined;
   recordProof(task, check, scope, reusedFrom);
   return check;
@@ -152,4 +140,30 @@ function unavailable(task: HostTask, id: string, diagnostic: string) {
 function recordProof(task: HostTask, check: CheckResult, scope?: CheckScope, reusedFrom?: string) {
   const { activityVerification, checkOrigin, ...selected } = scope ?? {};
   task.note({ check, scope: scope && selected, activityVerification, checkOrigin, reusedFrom });
+}
+
+async function assess(
+  check: CheckResult,
+  event: CommandObservation,
+  history: CommandObservation[],
+  scope?: CheckScope,
+) {
+  if (event.inputs.postgresql) {
+    const { confirmedContribution } = await import('../../verification/src/index.js');
+    if (!confirmedContribution(event))
+      check.diagnostic ??= 'Missing independent PostgreSQL evidence';
+  }
+  if (
+    scope?.expected === 'fail' &&
+    typeof check.status === 'number' &&
+    check.status > 0 &&
+    !check.diagnostic
+  ) {
+    const { confirmedRegression } = await import('../../verification/src/index.js');
+    const regression = confirmedRegression(event, scope.regression, history);
+    if (regression) check.regression = regression;
+    else
+      check.diagnostic =
+        'Expected assertion was not confirmed by the original prediction and complete test report';
+  }
 }

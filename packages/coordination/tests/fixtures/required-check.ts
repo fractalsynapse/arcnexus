@@ -41,14 +41,19 @@ export function requiredChecks(requests: WorkflowRequests): WorkflowRequests {
 /** Own isolated setup and real hosted sessions; never mutate retained application storage. */
 export class RequiredCheckFixture {
   readonly directory = mkdtempSync(join(tmpdir(), 'arc-required-check-'));
-  readonly project = 'https://example.invalid/' + randomUUID() + '.git';
-  readonly caller = { remote: this.project, principal: 'isolated-test-operator' };
+  readonly project: string;
+  readonly caller: { remote: string; principal: string };
   readonly database: Client;
   readonly journals: Journal[] = [];
   requests: WorkflowRequests;
 
   /** Bind only the operator supplied isolated database. */
-  constructor(readonly url: string) {
+  constructor(
+    readonly url: string,
+    project = 'https://example.invalid/' + randomUUID() + '.git',
+  ) {
+    this.project = project;
+    this.caller = { remote: project, principal: 'isolated-test-operator' };
     this.database = new Client({ connectionString: url });
     this.requests = new WorkflowRequests(this.database);
   }
