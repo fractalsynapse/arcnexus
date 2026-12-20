@@ -17,6 +17,7 @@ export class HostArtifacts {
     private readonly directory: string,
   ) {}
 
+  /** Create the private evidence directory and refuse aliased storage before writing. */
   private prepareDirectory() {
     mkdirSync(this.directory, { recursive: true, mode: 0o700 });
     if (realpathSync(this.directory) !== this.directory)
