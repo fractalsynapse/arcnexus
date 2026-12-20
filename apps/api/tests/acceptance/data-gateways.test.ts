@@ -1,3 +1,4 @@
+import manifest from '../../../../package.json' with { type: 'json' };
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -103,6 +104,10 @@ test('the REST and MCP adapters expose the same captured goals', async (t) => {
   const spec = await (await fetch(address + '/openapi.json', { headers })).json();
   assert.ok(spec.paths['/projects/{project}/goals']);
   const client = await mcp(context, t);
+  assert.deepEqual(
+    [spec.info.version, client.getServerVersion()?.version],
+    [manifest.version, manifest.version],
+  );
   const listed = await client.listTools();
   assert.ok(listed.tools.some((tool) => tool.name === 'list_goals'));
   assert.deepEqual(

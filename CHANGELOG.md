@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.4.0]
+
+- Report the packaged ArcNexus version in the OpenAPI description and operator MCP handshake (#855).
+
 ### Workflow reliability
 
 - Retire an active SQL reader on cancellation during shutdown and preserve non-UTF-8 commit bytes in verification inventories (#842).

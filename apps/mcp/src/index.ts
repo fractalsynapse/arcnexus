@@ -1,3 +1,4 @@
+import manifest from '../../../package.json' with { type: 'json' };
 import { architectureTools } from './architecture-tools.js';
 import type { Context } from 'cordis';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
@@ -264,7 +265,7 @@ async function call(data: Data, scope: DataScope, params: CallToolRequest['param
 /** Compose an operator MCP protocol endpoint for one verified project. */
 function server(data: Data, scope: DataScope) {
   const endpoint = new Server(
-    { name: 'arcnexus-operator', version: '0.3.0' },
+    { name: 'arcnexus-operator', version: manifest.version },
     { capabilities: { tools: {} } },
   );
   endpoint.setRequestHandler(ListToolsRequestSchema, async () => ({
