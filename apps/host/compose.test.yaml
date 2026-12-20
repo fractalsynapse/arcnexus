@@ -1,0 +1,40 @@
+services:
+  postgres:
+    image: postgres:18.7-bookworm
+    user: '999:999'
+    environment:
+      POSTGRES_USER: arcnexus
+      POSTGRES_DB: arcnexus
+      POSTGRES_PASSWORD: isolated
+    healthcheck:
+      interval: 1s
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'arcnexus']
+  tests:
+    build:
+      context: ../..
+      dockerfile: apps/host/Dockerfile.compose-runner
+      additional_contexts:
+        arc-test-tools: docker-image://arcnexus-test-runner
+        arc-npm-inputs: npm-lock://package-lock.json
+    user: '1000:1000'
+    working_dir: /workspace
+    environment:
+      ARC_TEST_DATABASE_URL: postgresql://arcnexus:isolated@postgres/arcnexus
+    volumes:
+      - type: bind
+        source: ../..
+        target: /candidate
+        read_only: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        cp -a /candidate/. /workspace/
+        touch /tmp/arc-tests-ready
+        exec sleep infinity
+    healthcheck:
+      interval: 1s
+      test: ['CMD', 'test', '-e', '/tmp/arc-tests-ready']

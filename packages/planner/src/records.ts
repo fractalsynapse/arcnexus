@@ -1,10 +1,13 @@
 import { parse, stringify } from 'yaml';
 import type { TaskSession } from '../../workflow/src/index.js';
 import type { Capture, RevisionCitation } from '../../architecture/src/index.js';
+import { collaborationSource } from '../../collaboration/src/index.js';
 import { unifiedDiff, textDigest, type ContentPatch } from '../../foundation/src/index.js';
+import type { WorkBrief } from '../../execution/src/index.js';
 import type { ObjectiveFile, Proposal } from './proposal.js';
 import { guideDirectory, guideIndex } from './guide-index.js';
 import { recordID } from './guide-data.js';
+import type { ObjectiveDraft } from './objective-review.js';
 
 export type GoalPatch = ContentPatch;
 export { textDigest };
@@ -46,6 +49,22 @@ export function refinement(session: TaskSession) {
 /** Render the exact old and proposed bytes without suppressing whitespace. */
 export function showPatch(edits: readonly GoalPatch[]) {
   return edits.map(unifiedDiff).join('\n\n');
+}
+
+/** Pass the accepted planning rationale, recorded decisions and relevant source identities to intake. */
+export function planningBrief(proposal: Proposal, approved: readonly ObjectiveDraft[]): WorkBrief {
+  const relevant = new Set([...proposal.links, ...proposal.changes.map(({ id }) => id)]);
+  const ratings = proposal.ratings.filter(({ id }) => relevant.has(id));
+  const citations = [
+    ...proposal.sources,
+    ...ratings.flatMap(({ sources, observations }) => [...sources, ...observations]),
+    ...approved.flatMap(({ sources }) => sources),
+  ];
+  return {
+    rationale: [...new Set([...proposal.comparison, ...ratings.map(({ reason }) => reason)])],
+    decisions: approved.map(({ title, gap }) => `Approved objective “${title}”. ${gap}`),
+    sources: citations.map(({ path }) => path),
+  };
 }
 
 /** Format every rated goal with durable source and evidence references. */
@@ -142,7 +161,5 @@ function renderCitation(
   { path, quote }: RevisionCitation,
   source: Capture['source'],
 ) {
-  const encoded = path.split('/').map(encodeURIComponent).join('/');
-  const link = `${source.remote?.replace(/\.git$/, '')}/blob/${source.revision}/${encoded}`;
-  return `- ${label} · [${path}](${link})\n\n${fenced(quote)}`;
+  return `- ${label} · ${collaborationSource(source.remote, source.revision, path)}\n\n${fenced(quote)}`;
 }

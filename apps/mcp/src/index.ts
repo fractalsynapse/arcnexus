@@ -1,3 +1,4 @@
+import manifest from '../../../package.json' with { type: 'json' };
 import { architectureTools } from './architecture-tools.js';
 import type { Context } from 'cordis';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
@@ -10,6 +11,61 @@ import type { Data, DataScope } from '../../../packages/data/src/index.js';
 
 const tools: Record<string, { resource: string; operation: string; description: string }> = {
   ...architectureTools,
+  project_history_catalog: {
+    resource: 'project-history',
+    operation: 'catalog',
+    description: 'Discover the searchable types in this project’s database history.',
+  },
+  search_project_history: {
+    resource: 'project-history',
+    operation: 'search',
+    description: 'Find command receipts and retained observations by type, text, or execution.',
+  },
+  list_project_findings: {
+    resource: 'project-history',
+    operation: 'findings',
+    description:
+      'Read grouped project findings, their latest decisions, verified landings and observed effects.',
+  },
+  read_contribution_history: {
+    resource: 'project-history',
+    operation: 'strategies',
+    description: 'Compare historical assignments, contribution costs, verification and outcomes.',
+  },
+  read_execution_economics: {
+    resource: 'project-history',
+    operation: 'economics',
+    description: 'Read the observed execution path, supplier turnaround, checks and usage.',
+  },
+  read_architect_scorecard: {
+    resource: 'project-history',
+    operation: 'scorecard',
+    description:
+      'Read the retained Architecture Update scorecard including all attempts, verified delivery and Reflection.',
+  },
+  compare_project_assessment: {
+    resource: 'project-history',
+    operation: 'comparable-assessment',
+    description:
+      'Read a previous completed assessment and effort by revision relation and actor settings.',
+  },
+  survey_project_activity: {
+    resource: 'project-history',
+    operation: 'survey',
+    description:
+      'Survey attributable handoffs, repairs, verification, provider use and no-change assessments by component or activity.',
+  },
+  read_project_observation: {
+    resource: 'project-history',
+    operation: 'observation',
+    description: 'Read a complete journal observation by execution and sequence.',
+  },
+  read_project_artifact: {
+    resource: 'project-history',
+    operation: 'artifact',
+    description:
+      'Read stored evidence bytes by execution and sequence, with an optional byte range.',
+  },
   submit_workflow: {
     resource: 'workflow-requests',
     operation: 'create',
@@ -209,7 +265,7 @@ async function call(data: Data, scope: DataScope, params: CallToolRequest['param
 /** Compose an operator MCP protocol endpoint for one verified project. */
 function server(data: Data, scope: DataScope) {
   const endpoint = new Server(
-    { name: 'arcnexus-operator', version: '0.3.0' },
+    { name: 'arcnexus-operator', version: manifest.version },
     { capabilities: { tools: {} } },
   );
   endpoint.setRequestHandler(ListToolsRequestSchema, async () => ({

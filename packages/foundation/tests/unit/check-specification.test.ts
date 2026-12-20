@@ -14,7 +14,10 @@ const checker = fileURLToPath(new URL('../../scripts/check-specification.js', im
 const inspect = {
   role: 'inspector',
   instructions: 'Inspect the fixture.',
-  operations: [],
+  environment: 'host',
+  shell: {},
+  data: { resources: [] },
+  verification: [],
   standards: [],
 };
 
@@ -43,16 +46,7 @@ class SpecificationFixture {
     execFileSync('git', ['remote', 'add', 'origin', 'https://example.com/specification.git'], {
       cwd: this.cwd,
     });
-    this.write(
-      '.arc/architecture/project.yaml',
-      stringify({
-        id: 'fixture',
-        contractRegistry: '.arc/contracts.yaml',
-        director: { component: 'project', activity: 'inspect' },
-        verifier: { component: 'project', activity: 'inspect' },
-      }),
-    );
-    this.write('.arc/architecture/roles/inspector.yaml', stringify({ id: 'inspector' }));
+    this.project();
     this.component('project', ['.arc', 'docs']);
     this.component('zeta', collision ? ['packages/zeta', 'shared'] : ['packages/zeta']);
     this.component('alpha', ['packages/alpha', 'shared']);
@@ -62,14 +56,47 @@ class SpecificationFixture {
     this.track();
   }
 
-  /** Declare host activities so ownership validation can proceed through the real catalog checks. */
-  private component(id: string, owns: string[]): void {
+  /** Pin the commands, runtime and actor identities for offline validation. */
+  private project() {
+    this.write(
+      '.arc/architecture/project.yaml',
+      stringify({
+        id: 'fixture',
+        remote: 'https://example.com/specification.git',
+        capabilities: {
+          environments: { host: { bash: '5.2.15(1)-release', commands: ['cat'], scripts: [] } },
+          groups: {},
+          resources: [],
+        },
+        checks: { environment: 'host', acceptance: [] },
+        contractRegistry: '.arc/contracts.yaml',
+        director: { component: 'project', activity: 'inspect' },
+        verifier: { component: 'project', activity: 'inspect' },
+      }),
+    );
+    this.write('.arc/architecture/roles/inspector.yaml', stringify({ id: 'inspector' }));
+    this.definition('execution-profiles', {
+      id: 'fixture',
+      model: 'gpt-6.2-sol',
+      reasoning: 'high',
+      webSearch: 'disabled',
+    });
+  }
+
+  /** Assign only the project actor to the model. */
+  component(id: string, owns: string[], commands: unknown = []): void {
     this.definition('components', {
       id,
       kind: id === 'project' ? 'project' : 'plugin',
       purpose: `Fixture ${id} owner.`,
       owns,
-      activities: { inspect: { ...inspect, executor: 'host' } },
+      activityFlow: { sequence: id === 'project' ? [] : ['inspect'], requested: [] },
+      activities: {
+        inspect:
+          id === 'project'
+            ? { ...inspect, profile: 'fixture', shell: { commands } }
+            : { ...inspect, executor: 'host' },
+      },
     });
   }
 
@@ -95,23 +122,6 @@ class SpecificationFixture {
         ],
       }),
     );
-  }
-
-  /** Bind the same operation in a model activity and a host-only activity. */
-  bindOperation(categories: string | readonly string[]): void {
-    this.definition('operations', { id: 'read-fixture', category: 'project-tool', tool: 'read' });
-    this.definition('execution-profiles', { id: 'fixture', operationCategories: categories });
-    const activity = { ...inspect, operations: ['read-fixture'] };
-    this.definition('components', {
-      id: 'project',
-      kind: 'project',
-      owns: ['.arc', 'docs'],
-      activities: {
-        inspect: { ...activity, executor: 'host' },
-        planning: { ...activity, profile: 'fixture' },
-      },
-    });
-    this.track();
   }
 
   /** Write a catalog entry at the path corresponding to its declared identity. */
@@ -185,29 +195,23 @@ test('uniquely owned tracked specifications pass the real checker without source
   assert.match(result.stdout, /Specification checks passed/);
 });
 
-test('offline validation rejects the operation/profile mismatch without requiring a host profile', (t) => {
+test('offline validation checks model grants without requiring a host profile', (t) => {
   const fixture = new SpecificationFixture(t);
-  fixture.bindOperation(['build']);
+  fixture.component('project', ['.arc', 'docs'], ['unavailable']);
   const invalid = fixture.run();
   assert.equal(invalid.status, 1, invalid.stdout);
-  assert.match(
-    invalid.stderr,
-    /project\/planning: Operation read-fixture is outside profile fixture categories \(project-tool\)/,
-  );
-  fixture.bindOperation(['project-tool']);
+  assert.match(invalid.stderr, /project\/inspect: .*unavailable/);
+  fixture.component('project', ['.arc', 'docs'], ['cat']);
   const valid = fixture.run();
   assert.equal(valid.status, 0, valid.stderr);
 });
 
-test('an operation category requires a list and cannot match text inside a profile scalar', (t) => {
+test('a scalar cannot grant commands by substring', (t) => {
   const fixture = new SpecificationFixture(t);
-  fixture.bindOperation('not-project-tool');
+  fixture.component('project', ['.arc', 'docs'], 'not-cat');
   const invalid = fixture.run();
   assert.equal(invalid.status, 1, invalid.stdout);
-  assert.match(
-    invalid.stderr,
-    /project\/planning: profile fixture operationCategories must be a list of category strings/,
-  );
+  assert.match(invalid.stderr, /commands/);
 });
 
 test('specification collisions identify every conflicting component on each affected path', (t) => {

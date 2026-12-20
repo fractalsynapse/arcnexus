@@ -52,14 +52,12 @@ test('restart consumes a distinct failing recheck without changed secured bytes'
   assert.equal(JSON.stringify(f.holds.slice(0, 2)), original);
 });
 
-/** Require a real Node subprocess at a selected path containing spaces, with exact ordinary output. */
+/** Require a real Node subprocess from the captured workspace, with exact ordinary output. */
 function assertInterpreterLaunch(f: ReviewedWorkflow) {
   const checked = f.fixture.checks.at(-1)!;
-  assert(checked.command.endsWith('/.git/selected node'));
-  assert.notEqual(checked.command, '/usr/bin/node');
-  assert.deepEqual(readFileSync(checked.command), readFileSync(process.execPath));
-  assert(checked.args[0]!.endsWith('/.git/reviewed-command.mjs'));
-  assert(!readFileSync(checked.args[0]!, 'utf8').startsWith('#!'));
+  assert.equal(checked.command, 'node');
+  assert.deepEqual(checked.args, ['reviewed.mjs', 'fixture.txt']);
+  assert(checked.inputs?.runtime);
   assert.equal(checked.status, 37);
   assert.equal(checked.diagnostic, undefined);
   assert.equal(readFileSync(checked.log, 'utf8'), f.diagnostic + '\n');
@@ -134,7 +132,10 @@ function assertRetainedKnowledge(f: ReviewedWorkflow, held: HoldContext) {
 /** Require the new exact failure at native revision and preserve full historical context. */
 function assertNewFinding(f: ReviewedWorkflow, held: HoldContext, log: string) {
   const current = f.holds.at(-1)!;
-  assert.equal(current.failure.diagnostic, 'Operation owner-tests exited 37; expected pass');
+  assert.equal(
+    current.failure.diagnostic,
+    `Operation ${f.fixture.commandID} exited 37; expected pass`,
+  );
   assert.equal(current.failure.check!.status, 37);
   assert(f.fixture.checks.some((check) => check.log === log));
   const actual = f.fixture.checks.find((check) => check.log === current.failure.check!.log)!;

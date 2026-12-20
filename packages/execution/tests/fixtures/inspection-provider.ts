@@ -11,12 +11,15 @@ class InspectionProvider {
       ? undefined
       : await this.rpc('tools/list');
     const refusals =
-      tools && !input.includes('Fixture mode: listing only') ? await this.refuse(tools.tools) : [];
+      tools && !input.includes('Fixture mode: listing only') ? await this.refuse(input) : [];
     this.record(input, tools, refusals);
     if (input.includes('Fixture mode: clarification') && !input.includes('clarifications:'))
       await this.rpc('tools/call', {
-        name: 'inspect-question',
-        arguments: { question: 'Which exact context survives?' },
+        name: 'shell',
+        arguments: {
+          action: 'bash',
+          exec: `arc-question '{"question":"Which exact context survives?"}'`,
+        },
       });
     this.emit({
       type: 'item.completed',
@@ -41,21 +44,18 @@ class InspectionProvider {
   }
 
   /** Probe disjoint activity calls and foreign writes before observing unchanged source. */
-  private async refuse(tools: Array<{ name: string }>) {
+  private async refuse(input: string) {
     const refusals = [];
-    for (const name of [
-      tools.some((tool: { name: string }) => tool.name === 'inspect-read')
-        ? 'inspect-list'
-        : 'inspect-read',
-      'shell',
-    ]) {
+    for (const name of ['unknown-tool', 'shell'])
       refusals.push(await this.rpc('tools/call', { name, arguments: {} }));
-    }
-    if (tools.some((tool: { name: string }) => tool.name === 'owned-edit'))
+    if (input.includes('Selected work/testing procedure'))
       refusals.push(
         await this.rpc('tools/call', {
-          name: 'owned-edit',
-          arguments: { path: 'review/foreign.txt', expected: null, content: 'unauthorized' },
+          name: 'shell',
+          arguments: {
+            action: 'bash',
+            exec: `arc-edit '{"path":"review/foreign.txt","expected":null,"content":"unauthorized"}'`,
+          },
         }),
       );
     return refusals;

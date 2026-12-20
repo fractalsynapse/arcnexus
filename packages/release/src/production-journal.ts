@@ -177,11 +177,10 @@ export function retainFailures(
   failed: readonly FailedProductionCheck[],
   evidence: readonly string[],
 ) {
-  const checks = [
-    ...new Map(
-      [...incident.checks, ...failed].map((check) => [JSON.stringify(check), check]),
-    ).values(),
-  ];
+  const checks = [...incident.checks];
+  for (const failure of failed)
+    if (!checks.some(({ id, subject }) => id === failure.id && subject === failure.subject))
+      checks.push(failure);
   const combined = [...new Set([...incident.evidence, ...evidence])];
   if (checks.length === incident.checks.length && combined.length === incident.evidence.length)
     return incident;

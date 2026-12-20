@@ -1,4 +1,4 @@
-import { readGit as git } from '../../foundation/src/index.js';
+import { readGit as git, readGitLog } from '../../foundation/src/index.js';
 import type { GuidanceSource } from '../../manager/src/index.js';
 
 export interface ProjectSource extends GuidanceSource {
@@ -6,6 +6,10 @@ export interface ProjectSource extends GuidanceSource {
   readonly revision: string;
   readonly remote: string;
   readonly files?: readonly string[];
+  log?(args: readonly string[], signal: AbortSignal): Promise<string>;
+  changedSince?(commit: string): readonly { path: string; kind: string }[];
+  containingAny?(terms: readonly string[]): readonly string[];
+  containing?(literal: string): readonly string[];
   fileHistory?(path: string): FileHistory;
   fileDates?(directory: string): ReadonlyMap<string, string>;
 }
@@ -28,14 +32,25 @@ export function openProject(directory: string, requested = 'HEAD'): ProjectSourc
   const files = Object.freeze(
     paths.filter((_, index) => /^100(?:644|755) blob /.test(entries[index]!)),
   );
-  const byPath = new Set(paths);
+  const containingAny = (terms: readonly string[]) => {
+    if (!terms.length) return [];
+    const patterns = terms.flatMap((term) => ['-e', term]);
+    const matches = git(root, 'grep', '-I', '-F', '-l', '-z', ...patterns, revision, '--');
+    const names = new Set(matches.split('\0'));
+    return files.filter((path) => names.has(revision + ':' + path));
+  };
   return Object.freeze({
     root,
     revision,
     remote,
     paths,
     files,
-    ...capturedFiles(root, revision, byPath),
+    log: (args: readonly string[], signal: AbortSignal) =>
+      capturedLog(root, revision, files, args, signal),
+    changedSince: (commit: string) => changedPaths(root, revision, commit),
+    containingAny,
+    containing: (literal: string) => containingAny([literal]),
+    ...capturedFiles(root, revision, new Set(paths)),
   });
 }
 
@@ -122,4 +137,47 @@ function capturedFiles(root: string, revision: string, byPath: ReadonlySet<strin
     },
     fileDates: (directory: string) => capturedFileDates(root, revision, directory),
   };
+}
+
+/** Compare only commits reachable from the captured tree. Never consult mutable HEAD. */
+function changedPaths(root: string, revision: string, commit: string) {
+  if (git(root, 'merge-base', revision, commit).trim() !== commit)
+    throw new ProjectRevisionUnavailable(
+      'Comparison requires an ancestor of the captured revision',
+    );
+  const changes = git(
+    root,
+    'diff',
+    '--name-status',
+    '--no-renames',
+    '-z',
+    commit,
+    revision,
+    '--',
+  ).split('\0');
+  const paths = [];
+  for (let index = 0; changes[index]; index += 2)
+    paths.push({ kind: changes[index]!, path: changes[index + 1]! });
+  return paths;
+}
+
+/** Never pass caller options or a caller-selected revision through to the Host Git process. */
+async function capturedLog(
+  root: string,
+  revision: string,
+  files: readonly string[],
+  args: readonly string[],
+  signal: AbortSignal,
+) {
+  signal.throwIfAborted();
+  if (args.length === 1 && ['--help', '-h'].includes(args[0]!))
+    return 'git log [--oneline] [-- <tracked file> ...]\n';
+  const oneline = args[0] === '--oneline';
+  const [separator, ...paths] = oneline ? args.slice(1) : args;
+  if (
+    (separator !== undefined && separator !== '--') ||
+    paths.some((path) => !files.includes(path))
+  )
+    throw new Error('Unavailable git log arguments or untracked path');
+  return readGitLog(root, revision, paths, oneline, signal);
 }

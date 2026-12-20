@@ -46,26 +46,50 @@ function activityTabs(fields: YamlFields, path: string[], label: string) {
         content: h(ArchitectureInstructionsField, { fields, path: [...path, 'instructions'] }),
       },
       { title: 'Bindings', content: activityBindings(fields, path) },
-      activityList(fields, path, 'verification', 'Verification'),
+      { title: 'Verification', content: verification(fields, path) },
     ],
   });
 }
 
 function activityBindings(fields: YamlFields, path: string[]) {
-  const operation = activityList(fields, path, 'operations', 'Operations', {
-    textKey: 'operation',
-    reference: 'operations',
-  });
-  const standards = activityList(fields, path, 'standards', 'Standards', {
-    reference: 'standards',
-  });
+  const sections = [
+    activityList(fields, [...path, 'shell'], 'commands', 'Commands', { entry: 'command' }),
+    activityList(fields, [...path, 'shell'], 'include', 'Groups', { entry: 'group' }),
+    activityList(fields, [...path, 'data'], 'resources', 'Relations', { entry: 'relation' }),
+    activityList(fields, path, 'standards', 'Standards', {
+      reference: 'standards',
+      entry: 'standard',
+    }),
+  ];
   return h(
     'div',
     { className: 'arc-platform-stack' },
-    [operation, standards].map(({ title, content }) =>
-      h(FormSection, { key: title, title }, content),
+    h(ArchitectureTextField, { ...fields, path: [...path, 'environment'], label: 'Environment' }),
+    sections.map(section),
+  );
+}
+
+function verification(fields: YamlFields, path: string[]) {
+  return h(
+    'div',
+    { className: 'arc-platform-stack' },
+    section(
+      activityList(fields, path, 'verification', 'Required commands', {
+        textKey: 'command',
+        entry: 'required command',
+      }),
+    ),
+    section(
+      activityList(fields, [...path, 'shell'], 'optionalChecks', 'Optional checks', {
+        textKey: 'command',
+        entry: 'optional check',
+      }),
     ),
   );
+}
+
+function section({ title, content }: ReturnType<typeof activityList>) {
+  return h(FormSection, { key: title, title }, content);
 }
 
 function activityList(
@@ -73,7 +97,7 @@ function activityList(
   path: string[],
   key: string,
   title: string,
-  options?: { textKey?: string; reference?: PurposeFamily },
+  options: { entry: string; textKey?: string; reference?: PurposeFamily },
 ) {
   return {
     title,

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import type { AgentInspection } from '../../../architecture/src/index.js';
-import { ActivationTools } from '../../src/activation-tools.js';
 import type { HostTask } from '../../src/index.js';
 import { InspectionFixture } from '../fixtures/inspection.js';
 
@@ -68,9 +67,6 @@ for (const activity of ['testing', 'documentation', 'empty'] as const) {
     const fixture = new InspectionFixture(t);
     const task = await fixture.open(t);
     task.listen(() => undefined);
-    const handler = t.mock.method(ActivationTools.prototype, 'invoke', async () =>
-      assert.fail('tools/list dispatched a project handler'),
-    );
     const selection = { component: 'work', activity };
     const data = context(task, 'listing only');
     const view = fixture.agent.prepareRequest(task.capture, selection, data);
@@ -79,7 +75,11 @@ for (const activity of ['testing', 'documentation', 'empty'] as const) {
     const expected = view.request.options.tools.map(({ handler: _handler, ...tool }) => tool);
     assert.deepEqual(probe.tools, expected);
     assert.deepEqual(probe.refusals, []);
-    assert.equal(handler.mock.callCount(), 0);
+    assert(
+      !timeline(task).some(
+        (event) => event.observation.operation && event.observation.operation.name !== 'tools/list',
+      ),
+    );
     assertRetained(task, view, probe.tools);
   });
 }
@@ -89,9 +89,6 @@ for (const activity of ['testing', 'empty'] as const) {
     const fixture = new InspectionFixture(t);
     const task = await fixture.open(t);
     task.listen(() => undefined);
-    const handler = t.mock.method(ActivationTools.prototype, 'invoke', async () =>
-      assert.fail('a provider with no MCP requests dispatched a project handler'),
-    );
     await task.activate(
       fixture.agent,
       { component: 'work', activity },
@@ -99,7 +96,11 @@ for (const activity of ['testing', 'empty'] as const) {
       new AbortController().signal,
     );
     assert.equal(Object.hasOwn(receipt(task), 'tools'), false);
-    assert.equal(handler.mock.callCount(), 0);
+    assert(
+      !timeline(task).some(
+        (event) => event.observation.operation && event.observation.operation.name !== 'tools/list',
+      ),
+    );
     assert.deepEqual(
       timeline(task).filter((event) => event.observation.operation),
       [],

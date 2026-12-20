@@ -8,15 +8,18 @@ export const suite = { owner: 'architecture', level: 'unit', tags: ['regression'
 
 const revision = 'a'.repeat(40);
 const remote = 'https://example.com/project.git';
-const catalog = `id: project\nremote: ${remote}\ncontractRegistry: contracts.yaml\nplanTemplate: handbook/overview.md\ndirector: {component: architecture, activity: plan}\nverifier: {component: architecture, activity: review}\nchecks:\n  acceptance:\n  - existing-check\n`;
+const catalog = `id: project\nremote: ${remote}\ncontractRegistry: contracts.yaml\nplanTemplate: handbook/overview.md\ndirector: {component: architecture, activity: plan}\nverifier: {component: architecture, activity: review}\ncapabilities: {environments: {host: {bash: '5.2.15(1)-release', commands: [existing-check], scripts: []}}, groups: {}, resources: []}\nchecks:\n  environment: host\n  acceptance:\n  - existing-check\n`;
 const component = '.arc/architecture/components/architecture.yaml';
 const role = '.arc/architecture/roles/steward.yaml';
 const profile = '.arc/architecture/execution-profiles/model.yaml';
 const activity = {
   role: 'steward',
   profile: 'model',
-  instructions: '',
-  operations: [],
+  instructions: 'Read the accepted guide.',
+  environment: 'host',
+  shell: {},
+  data: { resources: [] },
+  verification: [],
   standards: [],
 };
 
@@ -57,7 +60,7 @@ function catalogFile(path: string, project: string) {
     });
   if (path === role) return 'id: steward\n';
   if (path === profile)
-    return 'id: model\nmodel: model\nreasoning: high\nwebSearch: disabled\noperationCategories: []\n';
+    return 'id: model\nmodel: gpt-6.2-sol\nreasoning: high\nwebSearch: disabled\n';
   return 'contracts: []\n';
 }
 

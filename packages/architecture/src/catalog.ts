@@ -1,5 +1,5 @@
-import type { z } from 'zod';
-import { definitionSchemas, historicalComponent, projectChecks } from './catalog-schema.js';
+import type { ActivityAuthority } from './authority.js';
+export { resolveAuthority as captureProject } from './authority.js';
 import { createHash } from 'node:crypto';
 import { parse } from 'yaml';
 import { bareRepositoryPath } from '../../foundation/src/git-identity.js';
@@ -8,7 +8,7 @@ import { catalogDirectory, definitionPath, projectCatalogPath } from './catalog-
 
 export { catalogRoot, definitionPath, projectCatalogPath } from './catalog-paths.js';
 
-interface Binding {
+export interface Binding {
   component: string;
   activity: string;
 }
@@ -27,32 +27,21 @@ export interface Project {
     requiredGates: string[];
     integrationActivity?: Binding;
   };
-  checks?: z.infer<typeof projectChecks>;
   director: Binding;
   verifier: Binding;
-  architect?: Binding;
+  architect?: Binding & { feedbackActivity?: string; selections?: Record<string, string> };
   planner?: Binding;
 }
 
-export {
-  operationApplicability,
-  type ParameterValue,
-  type OperationBinding,
-  type OperationParameter,
-} from './catalog-schema.js';
-
-export type Component =
-  z.infer<typeof definitionSchemas.components> | z.infer<typeof historicalComponent>;
+export { operationApplicability } from './catalog-schema.js';
+export type Capture = ActivityAuthority;
+export type Component = Capture['components'][string];
 export type Activity = Component['activities'][string];
-type Role = z.infer<typeof definitionSchemas.roles>;
-type Profile = z.infer<(typeof definitionSchemas)['execution-profiles']>;
-type Operation = z.infer<typeof definitionSchemas.operations>;
-type Standard = z.infer<typeof definitionSchemas.standards>;
 interface Definition {
   id: string;
 }
 
-interface Contract {
+export interface Contract {
   id: string;
   owner: string;
   file: string;
@@ -62,49 +51,16 @@ interface Contract {
   acceptedAt?: string;
 }
 
-export interface Capture {
-  readonly source: ProjectSource;
-  readonly project: Readonly<Project>;
-  readonly components: Readonly<Record<string, Component>>;
-  readonly roles: Readonly<Record<string, Role>>;
-  readonly profiles: Readonly<Record<string, Profile>>;
-  readonly operations: Readonly<Record<string, Operation>>;
-  readonly standards: Readonly<Record<string, Standard>>;
-  readonly contracts: readonly Contract[];
-}
-
-/** Read project authority and verify accepted contract bytes at the same revision. */
-export function captureProject(source: ProjectSource): Capture {
-  const project = readProject(source, source.remote);
+export function readLocks(source: ProjectSource, project: Project) {
   const contracts = read<{ contracts: Contract[] }>(source, project.contractRegistry).contracts;
   verifyLocks(source, contracts);
-  return Object.freeze({
-    source,
-    project,
-    contracts: freeze(contracts),
-    components: load<Component>(source, 'components', capturedComponent),
-    roles: load<Role>(source, 'roles'),
-    profiles: load<Profile>(source, 'execution-profiles'),
-    operations: load<Operation>(source, 'operations'),
-    standards: load<Standard>(source, 'standards'),
-  });
+  return freeze(contracts);
 }
 
-/** Apply the live schema whenever activity flow is present, with a separate older read path. */
-function capturedComponent(value: Component) {
-  return freeze(
-    Object.hasOwn(value, 'activityFlow')
-      ? definitionSchemas.components.parse(value)
-      : historicalComponent.parse(value),
-  );
-}
-
-/** Read project identity consistently for committed capture and candidate inspection. */
-export function readProject(source: Pick<ProjectSource, 'read'>, remote: string): Project {
+export function readProjectIdentity(source: Pick<ProjectSource, 'read'>, remote: string) {
   const project = read<Project>(source, projectCatalogPath);
   if (!project.id || !sameRemote(project.remote, remote))
     throw new Error('Git origin does not match the project remote');
-  if (project.checks !== undefined) projectChecks.parse(project.checks);
   return project;
 }
 
@@ -149,7 +105,7 @@ export function load<T extends Definition>(
 }
 
 /** Keep captured definitions immutable across resolution and request assembly. */
-function freeze<T>(value: T): T {
+export function freeze<T>(value: T): T {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
     Object.freeze(value);
     for (const entry of Object.values(value)) freeze(entry);

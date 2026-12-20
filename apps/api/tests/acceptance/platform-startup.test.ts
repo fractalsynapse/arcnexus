@@ -17,7 +17,11 @@ import {
 } from '../fixtures/hosted-platform.js';
 import { apiPlugin, serveApi } from '../../src/index.js';
 
-export const suite = { owner: 'api-app', level: 'acceptance', tags: ['postgresql'] } as const;
+export const suite = {
+  owner: 'api-app',
+  level: 'acceptance',
+  tags: ['postgresql', 'hosted-delivery'],
+} as const;
 
 test(
   'API and MCP platform scopes can share the catalog without exposing arbitrary worktrees',
@@ -190,6 +194,7 @@ test(
     assert.equal(response.status, 200);
     const result: unknown = await response.json();
     assert.deepEqual(result, JSON.parse(expected));
+    assert.equal(JSON.parse(expected).conversation, 'testing');
     assert.deepEqual(await platformCli(t, platform.context, project.id, root, token), result);
   },
 );

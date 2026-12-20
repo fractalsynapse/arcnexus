@@ -27,7 +27,8 @@ export function ArchitectureYamlList(props: Props) {
   const add = entry &&
     editList && {
       label: 'Add ' + entry,
-      action: () => editList(path, { add: textKey ? { [textKey]: '' } : '' }),
+      action: () =>
+        editList(path, { add: textKey && textKey !== 'command' ? { [textKey]: '' } : '' }),
     };
   return h(
     'div',

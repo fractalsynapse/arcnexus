@@ -50,7 +50,12 @@ export class ProtectedChecks {
     checks: ChecksProvider,
   ) {
     try {
-      const authority = await stagingAuthority(task, publication.parent, signal);
+      const authority = await stagingAuthority(
+        task,
+        publication.parent,
+        signal,
+        publication.candidate,
+      );
       const native = stagingOperations(authority);
       const policy = await recordRequirements(task, publication, checks.staging, native);
       return new ProtectedChecks(task, publication, signal, authority, policy, checks.staging);
@@ -110,14 +115,14 @@ export class ProtectedChecks {
   private async check(landing: StagingLanding) {
     const { task, authority, signal } = this;
     const results = await verifyLandedChecks(task, authority, landing.commit, signal);
-    const { failed, unavailable } = classifyHostChecks(results);
+    const { failed, unavailable } = classifyHostChecks(task, results);
     if (failed.length) throw this.failure(landing, failed);
     if (unavailable.length)
       throw new Error(
-        `Staging checks unavailable: ${unavailable.map(({ id, log }) => `${id} (${log})`).join(', ')}`,
+        `Staging checks unavailable: ${unavailable.map(({ command, log }) => `${command} (${log})`).join(', ')}`,
       );
     await this.checkExternal(landing);
-    return results.map(({ id, log }) => ({ id, log }));
+    return results.map(({ command, log }) => ({ id: command, log }));
   }
 
   /** Report a failed external check only when it matches the pinned required context. */
@@ -142,7 +147,7 @@ export class ProtectedChecks {
           id,
           status: check.conclusion ?? check.state ?? 'failed',
           log,
-          signature: checkFailureSignature(log),
+          signature: checkFailureSignature(log, task),
         },
       ]);
     }
@@ -284,13 +289,21 @@ function matchesVerification(
   );
 }
 
-function classifyHostChecks(results: Awaited<ReturnType<typeof verifyLandedChecks>>) {
+function classifyHostChecks(
+  task: HostTask,
+  results: Awaited<ReturnType<typeof verifyLandedChecks>>,
+) {
   const failed: FailedStagingCheck[] = [];
   const unavailable = [];
   for (const check of results) {
     if (checkMatches(check)) continue;
     if (typeof check.status === 'number' && checkMatches(check, 'fail'))
-      failed.push({ ...check, status: check.status, signature: checkFailureSignature(check.log) });
+      failed.push({
+        ...check,
+        id: check.command,
+        status: check.status,
+        signature: checkFailureSignature(check.log, task),
+      });
     else unavailable.push(check);
   }
   return { failed, unavailable };

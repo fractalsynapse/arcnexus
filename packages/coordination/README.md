@@ -5,6 +5,10 @@ following intent supports #615 before behavior changes; it does not establish
 implementation or live qualification. Workflow owns sequencing through its
 [refinement lifecycle](../workflow/contract.md).
 
+When Architect gives two findings separate decisions in one assessment,
+retain both histories even if a related key links them. Landing one guide
+change cannot close the other finding or attribute the same effect to it.
+
 ## Writer and child sessions — CO-21
 
 Use the existing SQLite runs, events and rounds for one verified project.
@@ -55,6 +59,11 @@ answers and later invocations continue the same phase and round; elapsed time
 cannot advance approval. A decline preserves submitted intent and accepted
 authority. Reconcile uncertain external effects against their observations before
 replay, preserving original acceptance and ownership.
+
+An Architect delivery that already has an approved recovery checkpoint retains
+its Retry action if a later preflight fails before delivery resumes. The
+gateway verifies the exact approval baseline against staging before it queues
+the original receipt.
 
 Record the actual runtime identity used and retain validated runtime-adoption
 observations at the existing safe boundary. A validated newer installed runtime
@@ -270,3 +279,49 @@ parent acknowledgement. They must also retain exact decisions, outcomes and
 historical observations for subsequent assessments. Documentation records intent;
 deterministic evidence and the separate production refinement streak establish
 their respective acceptance.
+
+## Following a supplier request in project history
+
+Search for `handoff` on the original execution. For executions with supplier
+requests, compare the recorded plans by sequence to identify which milestones
+were added, retained or reordered. Follow the supplier decision,
+the requested milestone's activity outcomes and the requesting activity's
+subsequent outcomes by execution and sequence. The original request and replies
+remain available. These events describe the work observed, including repairs.
+A supplier review does not establish assembled acceptance.
+
+Search `check` by owner or activity for the actual check and exit status. For an
+unlanded candidate, search `artifact` by file name or literal text and retrieve
+the matching bytes by execution and sequence. The stored digest identifies
+the complete artifact even if the worker used a generic log name.
+
+### Engineering outcome economics
+
+The project history economics operation distinguishes the first independent
+assessment, repairs, escalation, eventual acceptance and a recorded merge.
+Compare equivalent executions using their actual profile mix, inclusive elapsed
+time and all reported usage including retries. A satisfied unchanged tree is
+separate from a merged change. An earlier acceptance does not erase rejection
+or imply delivery. Keep absent billing evidence unknown.
+
+Survey rows include completed activities, edited paths and refused operations
+attributed to the recorded actor. Follow the original event references before
+interpreting a refusal or repeated work. A return to the same assignment is
+observable even if it has no new edit. A return alone does not establish waste.
+
+A captured execution profile may declare verified flat token pricing for its exact model.
+Use the source and effective date in `pricing.basis`, the matching `pricing.model` and
+USD rates per million tokens in `input`, `cachedInput` and `output`. Only use this
+for inclusive input and output counts with cached input billed separately within
+input. Prices cannot represent subscriptions, separate cache writes or tiered billing.
+A receipt estimate includes failed and corrected work. Delivery cost is available
+only with a confirmed merge and complete priced usage. No defaults or retroactive
+rates apply. A profile change requires the normal architecture approval.
+
+### Delivery analysis
+
+Use economics for a serial execution timeline, repeated comparable checks,
+supplier waits, contribution choices and the interval after the last edit.
+Compare another scoped execution explicitly. Nested checks and supplier spans
+overlap work and must never be added to wall time. Project findings retain
+adoption and subsequent effect evidence separately from proposal counts.

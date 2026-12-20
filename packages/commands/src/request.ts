@@ -17,47 +17,69 @@ const contributor = z.strictObject({
   head: z.string().regex(/^[a-f0-9]{40}$/),
 });
 
-export const workflowRequest = z.discriminatedUnion('command', [
-  z
-    .strictObject({
-      command: z.literal('task_plan'),
-      objective: text.optional(),
-      mode: z.literal('recommend-objectives').optional(),
-      focus: text.optional(),
-      draft: guideDraft.optional(),
-    })
-    .refine(
-      ({ objective, draft, mode, focus }) =>
-        mode ? !objective && !draft : !focus && (!objective || !draft),
-      'Submit a recommendation focus, objective, or exact guide edit',
-    ),
-  z
-    .strictObject({
-      command: z.literal('task_run'),
-      goal: text.optional(),
-      standingGoal: z.string().regex(recordID).optional(),
-      contributor: contributor.optional(),
-    })
-    .refine(
-      ({ contributor, goal, standingGoal }) =>
-        contributor
-          ? !standingGoal && goal === 'Review contributor pull request #' + contributor.pr
-          : !standingGoal || goal !== undefined,
-      'Supply a standing goal body or use the contributor pull request as the task identity',
-    ),
-  z
-    .strictObject({
-      command: z.literal('architecture_update'),
-      feedback: text.optional(),
-      documentation: documentationSettings.optional(),
-      draft: architectureFileDraft.optional(),
-    })
-    .refine(
-      ({ feedback, documentation, draft }) =>
-        !(feedback && (documentation || draft)) && !(documentation && draft),
-      'Submit feedback or one exact architecture draft',
-    ),
-  z.strictObject({ command: z.literal('refine'), rounds: z.string().regex(/^[0-9]*[1-9][0-9]*$/) }),
+const plan = z
+  .strictObject({
+    command: z.literal('task_plan'),
+    objective: text.optional(),
+    mode: z.literal('recommend-objectives').optional(),
+    focus: text.optional(),
+    draft: guideDraft.optional(),
+  })
+  .refine(
+    ({ objective, draft, mode, focus }) =>
+      mode ? !objective && !draft : !focus && (!objective || !draft),
+    'Submit a recommendation focus, objective, or exact guide edit',
+  );
+
+const run = z
+  .strictObject({
+    command: z.literal('task_run'),
+    goal: text.optional(),
+    standingGoal: z.string().regex(recordID).optional(),
+    contributor: contributor.optional(),
+  })
+  .refine(
+    ({ contributor, goal, standingGoal }) =>
+      contributor
+        ? !standingGoal && goal === 'Review contributor pull request #' + contributor.pr
+        : !standingGoal || goal !== undefined,
+    'Supply a standing goal body or use the contributor pull request as the task identity',
+  );
+
+const architect = z
+  .strictObject({
+    command: z.literal('architecture_update'),
+    activity: z
+      .string()
+      .regex(/^[a-z][a-z0-9-]*$/)
+      .optional(),
+    feedback: text.optional(),
+    documentation: documentationSettings.optional(),
+    draft: architectureFileDraft.optional(),
+  })
+  .refine(
+    ({ activity, feedback, documentation, draft }) =>
+      !((activity || feedback) && (documentation || draft)) && !(documentation && draft),
+    'Submit feedback or one exact architecture draft',
+  );
+
+const refinement = z.strictObject({
+  command: z.literal('refine'),
+  rounds: z.string().regex(/^[0-9]*[1-9][0-9]*$/),
+});
+
+export const workflowRequest = z.discriminatedUnion('command', [plan, run, architect, refinement]);
+
+/** Keep earlier journal formats readable without extending command admission. */
+export const recordedRequest = z.discriminatedUnion('command', [
+  plan,
+  run.safeExtend({ strategy: z.literal(true).optional() }),
+  architect.safeExtend({
+    evidence: z
+      .strictObject({ receipt: z.uuid(), execution: z.string().regex(/^[a-f0-9]{64}$/) })
+      .optional(),
+  }),
+  refinement,
 ]);
 
 export type WorkflowRequest = z.input<typeof workflowRequest>;
@@ -93,6 +115,7 @@ export async function dispatchWorkflow(
         observer,
         signal,
         retained?.continuation,
+        selection.activity,
       );
     case 'refine':
       return commands.refine(directory, selection.rounds, observer, signal);

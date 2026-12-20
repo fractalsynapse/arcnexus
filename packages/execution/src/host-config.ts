@@ -1,9 +1,14 @@
+import type { Context } from 'cordis';
 import { accessSync, constants, existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { parse } from 'yaml';
 import type { RuntimeImage } from '../../foundation/src/runtime-image.js';
-import type { Capture } from '../../architecture/src/index.js';
+import {
+  isNativeGuidance,
+  isTargetCodexConfig,
+  type Capture,
+} from '../../architecture/src/index.js';
 import {
   bareRepositoryPath,
   canonicalProjectRemote,
@@ -17,9 +22,12 @@ import { git } from './git.js';
 
 export interface HostConfig {
   capture: Capture;
+  planning?: import('../../workflow/src/index.js').TaskInput['planning'];
+  guide?: string;
   common: string;
   executable: string;
   harness?: CodexHarness;
+  projectTools?: import('./project-turns.js').TaskActivation;
   base: string;
   fresh: boolean;
   documentationDirectories?: string[];
@@ -29,7 +37,13 @@ export interface HostConfig {
   runtime?: RuntimeImage;
   github?: GitHubCredential;
   workCheckpoint?: WorkCheckpointPublisher;
-  collaboration?: Pick<CollaborationServices, 'workRepository' | 'reviewProvider'>;
+  testStackSocket?: string;
+  collaboration?: Pick<
+    CollaborationServices,
+    'workRepository' | 'workTracker' | 'reviewProvider'
+  > & {
+    records?: Context['collaborationRecords'];
+  };
 }
 
 /** Refuse dirty or unverified source and executable settings before writing a lane row. */
@@ -92,16 +106,6 @@ function binding(file: string | undefined, common: string) {
     throw new Error('Missing supported executable binding: tools.codex');
   accessSync(executable, constants.X_OK);
   return executable;
-}
-
-/** Match guidance files that native harness discovery can consume. */
-export function isNativeGuidance(path: string) {
-  return /(?:^|\/)(?:AGENTS(?:\.override)?\.md|\.agents\/skills\/)/.test(path);
-}
-
-/** Match target configuration that cannot override the trusted harness binding. */
-export function isTargetCodexConfig(path: string) {
-  return /(?:^|\/)\.codex\/config\.toml$/.test(path);
 }
 
 /** Keep native Codex discovery pinned to the approved input files during activation. */

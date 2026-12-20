@@ -1,59 +1,32 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Architecture, canResearch, type Capture } from '../../src/index.js';
+import { requestActivity, requestAuthority } from '../fixtures/request-authority.js';
+import { canResearch } from '../../src/index.js';
 
 export const suite = { owner: 'architecture', level: 'unit', tags: ['regression'] } as const;
 
-/** Supply only the explicit declaration fields consumed by research capability resolution. */
-function researchCapture(operations: string[] | undefined, extra: Record<string, unknown> = {}) {
-  return {
-    project: {},
-    components: {
-      worker: {
-        id: 'worker',
-        activities: {
-          research: { profile: 'model', operations, ...extra },
-        },
-      },
-    },
-    operations: {
-      read: { kind: 'tool', tool: 'read' },
-      list: { kind: 'tool', tool: 'list' },
-      edit: { kind: 'tool', tool: 'edit' },
-      check: { kind: 'tool', tool: 'check' },
-      audit: { kind: 'command', command: 'audit-tool', tool: 'check', network: false },
-      networkCheck: { kind: 'command', command: 'audit-tool', tool: 'check', network: true },
-      command: { command: 'node', tool: 'read' },
-    },
-  } as unknown as Capture;
-}
-
-for (const operations of [[], ['read', 'list'], ['read', 'audit']]) {
-  test(`model research admits declared read-only mappings: ${JSON.stringify(operations)}`, () => {
-    assert.equal(canResearch(researchCapture(operations), 'worker'), true);
+function researchCapture(commands: string[], extra: Record<string, unknown> = {}) {
+  const research = { ...requestActivity, purpose: 'Compare', shell: { commands }, ...extra };
+  return requestAuthority({
+    activityFlow: { sequence: [], requested: ['research'] },
+    activities: { research },
   });
 }
+for (const grants of [[], ['cat', 'ls'], ['rg', 'git log']])
+  test('read-only research admits ' + JSON.stringify(grants), () =>
+    assert.ok(canResearch(researchCapture(grants), 'acting')),
+  );
 
-for (const operations of [
-  undefined,
-  ['missing'],
-  ['edit'],
-  ['check'],
-  ['networkCheck'],
-  ['command'],
-]) {
-  test(`research refuses unmapped or effectful operations: ${JSON.stringify(operations)}`, () => {
-    const capture = researchCapture(operations);
-    assert.equal(canResearch(capture, 'worker'), false);
-    assert.throws(
-      () => new Architecture().request(capture, { component: 'worker', activity: 'research' }),
-      /read-only/,
-    );
-  });
-}
+for (const command of ['missing', 'arc-edit', 'npm test', 'arc-escalate', 'node'])
+  test('research rejects ' + command, () =>
+    assert.throws(() => researchCapture([command]), /read.only|Unknown/),
+  );
 
-test('research requires a model profile and refuses command executors', () => {
-  assert.equal(canResearch(researchCapture([], { executor: 'host' }), 'worker'), false);
-  assert.equal(canResearch(researchCapture([], { profile: undefined }), 'worker'), false);
+test('research requires a model profile and refuses Host executors', () => {
+  assert.throws(
+    () => researchCapture([], { executor: 'host', profile: undefined }),
+    /read.only|Host/,
+  );
+  assert.throws(() => researchCapture([], { profile: undefined }), /profile/);
   assert.equal(canResearch(researchCapture([]), 'missing'), false);
 });

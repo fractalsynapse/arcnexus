@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import childProcess from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import fs, { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { TestContext } from 'node:test';
@@ -32,19 +32,19 @@ export class AdoptionFixture {
   /** Prepare an exactly approved operation/activity update without using the repository's own policy. */
   constructor(
     context: TestContext,
-    handler = 'check',
-    command = '/usr/bin/true',
+    kind: 'check' | 'checkpoint' = 'check',
+    command = 'cat src/service.txt',
     private readonly verifyArchitect = false,
     private readonly staged = false,
   ) {
-    this.prepare();
+    this.prepare(kind === 'checkpoint');
     const capture = this.architecture.capture(this.workspace);
     this.parent = this.admit(capture);
     const journal = this.parent.journal.child('Deliver a useful guide', 'delivery');
     assert(journal instanceof Journal);
     this.task = new HostTask({ ...this.parent.config }, journal.goal, journal, this.parent);
     Object.assign(this.task, { worktree: this.workspace, branch: '10-task', issue: '10' });
-    this.proposal = this.propose(handler, command);
+    this.proposal = this.propose(command);
     this.parent.note({ architectureProposal: { proposal: this.proposal, report: 'fixture' } });
     this.provider(context);
     context.after(() => {
@@ -53,22 +53,31 @@ export class AdoptionFixture {
     });
   }
 
-  /** Control only the availability subprocess for deterministic authority and recovery characterization. */
-  controlAvailability(context: TestContext, status = 0, executable = '/usr/bin/true') {
+  /** Control the guest availability probes for deterministic authority and recovery characterization. */
+  controlAvailability(context: TestContext) {
+    if (process.env.ARCNEXUS_NATIVE_TESTS === '1') return;
+    const version = this.task.capture.project.capabilities.environments.host!.bash;
+    const local = <T>(path: T) => (path === '/usr/bin/node' ? process.execPath : path);
+    const { accessSync } = fs;
+    const access = context.mock.method(fs, 'accessSync', (path: fs.PathLike, mode?: number) =>
+      accessSync(local(path), mode),
+    );
     const spawn = childProcess.spawn;
     const mock = context.mock.method(
       childProcess,
       'spawn',
       (...[command, args, options]: Parameters<typeof childProcess.spawn>) => {
+        if (command === '/usr/bin/ldd') return spawn(command, args.map(local), options);
         assert.equal(command, '/usr/bin/bwrap');
-        assert.equal(args?.at(-2), 'operation-availability');
-        assert.equal(args?.at(-1), executable);
-        return spawn(status === 0 ? '/usr/bin/true' : '/usr/bin/false', [], options);
+        if (args?.at(-1) === '-s') return spawn('/usr/bin/printf', ['%s', version], options);
+        assert.equal(args?.at(-2), 'command-availability');
+        return spawn('/usr/bin/true', [], options);
       },
     );
     syncBuiltinESMExports();
     context.after(() => {
       mock.mock.restore();
+      access.mock.restore();
       syncBuiltinESMExports();
     });
   }
@@ -84,6 +93,25 @@ export class AdoptionFixture {
       architectureQuestion(proposal),
       new AbortController().signal,
     );
+  }
+
+  /** Link the approved guide change to an exact implementation target. */
+  implementationProposal(path: string) {
+    return prepareArchitectureProposal(this.task.capture, {
+      ...this.proposal,
+      changes: this.proposal.files,
+      implementation: ['Implement the service prerequisite'],
+      assignments: [
+        {
+          id: 'implementation',
+          owner: 'service',
+          purpose: 'Implement the service prerequisite',
+          protectedPaths: [],
+          implementationPaths: [path],
+          dependsOn: [],
+        },
+      ],
+    });
   }
 
   /** Add an ordinary committed candidate edit for unauthorized-authority and ownership scenarios. */
@@ -103,13 +131,14 @@ export class AdoptionFixture {
   }
 
   /** Build a complete architecture rooted in one real Git repository, with ownership for every file. */
-  private prepare() {
+  private prepare(checkpoint: boolean) {
     mkdirSync(this.workspace);
     git(this.workspace, 'init', '-b', '10-task');
     git(this.workspace, 'config', 'user.name', 'Adoption fixture');
     git(this.workspace, 'config', 'user.email', 'fixture@example.invalid');
     git(this.workspace, 'remote', 'add', 'origin', 'https://github.com/example/fixture.git');
-    for (const [path, content] of Object.entries(definitions)) this.write(path, content);
+    for (const [path, content] of Object.entries(definitions(checkpoint)))
+      this.write(path, content);
     this.write('src/service.txt', 'Original implementation');
     const contracts = [this.contract, this.dependent].map((file) => {
       const owner = file === this.contract ? 'service' : 'client';
@@ -132,6 +161,7 @@ export class AdoptionFixture {
         capture,
         common: join(this.workspace, '.git'),
         executable: '',
+        runtime: { image: 'fixture', base: 'test' },
         base: 'staging',
         fresh: true,
         storage,
@@ -142,8 +172,8 @@ export class AdoptionFixture {
   }
 
   /** Propose exact new declarations and a required check without granting candidate-side authority. */
-  private propose(handler: string, command: string) {
-    const changes = this.changes(handler, command);
+  private propose(command: string) {
+    const changes = this.changes(command);
     if (this.verifyArchitect) changes.push(this.architectVerification());
     return prepareArchitectureProposal(this.task.capture, {
       purpose: 'Make the implemented check available to subsequent activities',
@@ -173,53 +203,34 @@ export class AdoptionFixture {
     });
   }
 
-  /** Construct the complete operation and activity bytes that the fixture human actually reviews. */
-  private changes(handler: string, command: string) {
-    const component = this.task.capture.components.service!;
-    const operation = {
-      id: 'service-check',
-      category: 'build',
-      tool: handler,
-      command,
-      network: false,
-    };
-    return [
-      {
-        path: '.arc/architecture/operations/service-check.yaml',
-        content: stringify(operation),
-      },
-      {
-        path: '.arc/architecture/components/service.yaml',
-        content: stringify({
-          ...component,
-          activities: {
-            ...component.activities,
-            implementation: {
-              ...component.activities.implementation,
-              operations: ['service-check'],
-              verification: ['service-check'],
-            },
-          },
-        }),
-      },
-    ];
+  /** Change the exact command only in the proposed activity. */
+  private changes(command: string) {
+    const shell = { commands: ['arc-edit', command.split(' ')[0]!] };
+    return [this.activityChange('service', 'implementation', shell, command)];
   }
 
-  /** Have the exact proposal install its own completion gate on the selected Architect activity. */
+  /** Exercise an approved Architect check on the next authority. */
   private architectVerification() {
-    const architect = this.task.capture.components.architecture!;
+    return this.activityChange(
+      'architecture',
+      'updating',
+      { commands: ['cat'] },
+      'cat src/service.txt',
+    );
+  }
+
+  /** Preserve unrelated declarations in the reviewed component. */
+  private activityChange(
+    owner: string,
+    name: string,
+    shell: { commands: string[] },
+    command: string,
+  ) {
+    const component = this.task.capture.components[owner]!;
+    const entry = { ...component.activities[name], shell, verification: [command] };
     return {
-      path: '.arc/architecture/components/architecture.yaml',
-      content: stringify({
-        ...architect,
-        activities: {
-          updating: {
-            ...architect.activities.updating,
-            operations: ['service-check'],
-            verification: ['service-check'],
-          },
-        },
-      }),
+      path: '.arc/architecture/components/' + owner + '.yaml',
+      content: stringify({ ...component, activities: { ...component.activities, [name]: entry } }),
     };
   }
 
@@ -234,11 +245,39 @@ const activity = {
   role: 'engineer',
   profile: 'worker',
   instructions: 'Perform the accepted responsibility.',
-  operations: [],
+  environment: 'host',
+  shell: {},
+  data: { resources: [] },
+  verification: [],
   standards: [],
 };
 
-const definitions: Record<string, string> = {
+function definitions(checkpoint: boolean): Record<string, string> {
+  const implementation = {
+    ...activity,
+    shell: { commands: checkpoint ? ['arc-edit', 'npm test'] : ['arc-edit'] },
+    verification: checkpoint ? [{ command: 'npm test -- {owner}', service: 'tests' }] : [],
+  };
+  const component = (id: string, purpose: string, owns: string[]) =>
+    stringify({
+      id,
+      purpose,
+      owns,
+      activityFlow: { sequence: ['documentation', 'implementation', 'review'], requested: [] },
+      activities: { documentation: activity, implementation, review: activity },
+    });
+  return {
+    ...base,
+    '.arc/architecture/components/service.yaml': component('service', 'Provide the service', [
+      'src',
+    ]),
+    '.arc/architecture/components/client.yaml': component('client', 'Consume the service', [
+      'client',
+    ]),
+  };
+}
+
+const base = {
   '.arc/architecture/project.yaml': stringify({
     id: 'fixture',
     remote: 'https://github.com/example/fixture.git',
@@ -247,7 +286,21 @@ const definitions: Record<string, string> = {
     director: { component: 'architecture', activity: 'updating' },
     verifier: { component: 'architecture', activity: 'updating' },
     architect: { component: 'architecture', activity: 'updating' },
-    checks: { acceptance: [] },
+    checks: { environment: 'host', acceptance: [] },
+    capabilities: {
+      environments: {
+        host: {
+          bash: childProcess.execFileSync('/usr/bin/bash', ['-c', 'printf %s "$BASH_VERSION"'], {
+            encoding: 'utf8',
+          }),
+          commands: ['arc-edit', 'cat', 'npm test', 'service-check'],
+          services: ['tests'],
+          scripts: [],
+        },
+      },
+      groups: {},
+      resources: [],
+    },
   }),
   '.arc/architecture/plan.md': '# Plan\n',
   '.arc/architecture/components/architecture.yaml': stringify({
@@ -256,20 +309,6 @@ const definitions: Record<string, string> = {
     owns: ['.arc', 'registry.yaml', 'AGENTS.md'],
     activityFlow: { sequence: [], requested: [] },
     activities: { updating: activity },
-  }),
-  '.arc/architecture/components/service.yaml': stringify({
-    id: 'service',
-    purpose: 'Provide the service',
-    owns: ['src'],
-    activityFlow: { sequence: ['documentation', 'implementation', 'review'], requested: [] },
-    activities: { documentation: activity, implementation: activity, review: activity },
-  }),
-  '.arc/architecture/components/client.yaml': stringify({
-    id: 'client',
-    purpose: 'Consume the service',
-    owns: ['client'],
-    activityFlow: { sequence: ['documentation', 'review'], requested: [] },
-    activities: { documentation: activity, review: activity },
   }),
   '.arc/architecture/standards/service-guide.yaml': stringify({
     id: 'service-guide',
@@ -281,9 +320,15 @@ const definitions: Record<string, string> = {
   }),
   '.arc/architecture/execution-profiles/worker.yaml': stringify({
     id: 'worker',
-    model: 'fixture-provider',
+    model: 'gpt-6.2-sol',
     reasoning: 'medium',
     webSearch: 'disabled',
-    operationCategories: ['build'],
   }),
 };
+
+/** Read the actual command from the adopted authority. */
+export function serviceCheck(task: HostTask) {
+  return task.capture
+    .inspect('service', 'implementation')
+    .grants.shell.verification.includes('cat src/service.txt');
+}

@@ -13,7 +13,11 @@ import {
 import type { Capture } from '../../../architecture/src/index.js';
 import { Coordination } from '../../../coordination/src/index.js';
 import { HostTask } from '../../src/index.js';
-import { checkInput, reusableCheck } from '../../src/check-cache.js';
+import { controlledCheck } from '../fixtures/controlled-check.js';
+import {
+  requestActivity,
+  requestAuthority,
+} from '../../../architecture/tests/fixtures/request-authority.js';
 import { archiveResearch, pendingResearch } from '../../src/research-archive.js';
 import { verify } from '../../../verification/src/index.js';
 
@@ -48,10 +52,10 @@ class ResearchScenario {
   private readonly storage = join(this.base, 'state');
   private readonly coordination = new Coordination(this.storage);
   private readonly capture: Capture;
-  checks = 0;
+  readonly checks: Awaited<ReturnType<HostTask['check']>>[] = [];
 
   /** Set up a local Git source without a delivery branch or task worktree. */
-  constructor(t: TestContext, operations = ['read-file', 'list-files'], requested?: string) {
+  constructor(t: TestContext, commands = ['cat', 'ls'], requested?: string) {
     t.after(() => rmSync(this.base, { force: true, recursive: true }));
     mkdirSync(this.root);
     execFileSync('git', ['init', '-q', this.root]);
@@ -67,7 +71,7 @@ class ResearchScenario {
       '-qm',
       'Committed research fixture',
     ]);
-    this.capture = researchCapture(this.root, operations, requested);
+    this.capture = researchCapture(this.root, commands, requested);
   }
 
   /** Run an actor and capture the actual selections and supplied research evidence. */
@@ -112,27 +116,11 @@ class ResearchScenario {
     });
   }
 
-  /** Seed controlled check evidence once; the real host validates and reuses its committed inputs. */
+  /** Exercise the same retained evidence resolver across interrupted Reviewer activations. */
   private prepareReviewCheck(task: HostTask) {
     task.worktree = this.root;
-    const input = checkInput(task, 'build');
-    assert(input, 'Review checks need clean committed fixture inputs');
-    if (reusableCheck(task.observations(), input)) return;
-    this.checks++;
-    const log = task.store(
-      'build.log',
-      'Controlled checklist observation; no native execution claimed',
-    );
-    const check = {
-      id: 'build',
-      log,
-      status: 0,
-      command: '/usr/bin/true',
-      args: [],
-      cwd: this.root,
-      durationMs: 0,
-    };
-    task.note({ check, checkInput: input });
+    task.check = async (id, _signal, scope) =>
+      controlledCheck(task, id, scope, 'original', { status: 0 }, this.checks);
   }
 
   /** Use the same persisted task identity across attempts. */
@@ -178,33 +166,30 @@ class ResearchScenario {
 }
 
 /** Capture the explicit review operation and actors against the fixture's committed source. */
-function researchCapture(root: string, operations: string[], requested?: string): Capture {
-  const project = {
-    knowledgeRoot: '.arc',
-    verifier: { component: 'reviewer', activity: 'assessment' },
-    checks: { acceptance: ['build'] },
-  };
-  return {
-    project,
-    contracts: [],
-    components: researchComponents(operations, requested),
-    roles: { researcher: { id: 'researcher' } },
-    profiles: { fixture: { operationCategories: ['project-tool'] } },
-    standards: {},
-    operations: {
-      build: {
-        id: 'build',
-        kind: 'check',
-        category: 'build',
-        command: '/usr/bin/true',
-        args: [],
-        network: false,
-      },
-      'read-file': { id: 'read-file', kind: 'tool', category: 'project-tool', tool: 'read' },
-      'list-files': { id: 'list-files', kind: 'tool', category: 'project-tool', tool: 'list' },
+function researchCapture(root: string, commands: string[], requested = 'research'): Capture {
+  const extra = Object.fromEntries(
+    ['direction', 'reviewer', 'team'].map((id) => [
+      '.arc/architecture/components/' + id + '.yaml',
+      researchComponent(id, commands, requested),
+    ]),
+  );
+  const authority = requestAuthority(
+    {
+      activityFlow: { sequence: ['direct'], requested: [] },
+      activities: { direct: requestActivity },
     },
-    source: researchSource(root),
-  } as unknown as Capture;
+    {
+      owns: ['contracts.yaml', '.arc/architecture'],
+      activityFlow: { sequence: ['direct'], requested: [] },
+    },
+    {
+      extra,
+      checks: { environment: 'host', acceptance: ['node --version'] },
+      director: { component: 'direction', activity: 'planning' },
+      verifier: { component: 'reviewer', activity: 'assessment' },
+    },
+  );
+  return { ...authority, source: { ...authority.source, ...researchSource(root) } };
 }
 
 /** Use the exact committed fixture revision as the report's source. */
@@ -218,35 +203,46 @@ function researchSource(root: string) {
 }
 
 /** Give each generic actor the same explicit read-only research capability. */
-function researchComponents(operations: string[], requested?: string) {
-  return Object.fromEntries(
-    ['direction', 'reviewer', 'team'].map((id) => [
-      id,
-      {
-        id,
-        owns: [`.arc/research/${id}`],
-        ...(requested && { activityFlow: { sequence: ['testing'], requested: [requested] } }),
-        activities: {
-          [requested ?? 'research']: {
-            purpose: 'Establish documented upstream behavior',
-            role: 'researcher',
-            profile: 'fixture',
-            instructions: 'Verify the documented API behavior.',
-            standards: [],
-            operations,
-          },
-        },
+function researchComponent(id: string, commands: string[], requested: string) {
+  const activity = id === 'direction' ? 'planning' : id === 'team' ? 'testing' : 'assessment';
+  return {
+    id,
+    purpose: 'Investigate upstream behavior',
+    owns: ['.arc/research/' + id],
+    activityFlow: {
+      sequence: id === 'team' ? [activity, 'documentation'] : ['documentation'],
+      requested: [requested],
+    },
+    activities: {
+      [activity]: requestActivity,
+      documentation: { ...requestActivity, shell: { commands: ['arc-edit'] } },
+      [requested]: {
+        ...requestActivity,
+        purpose: 'Establish documented upstream behavior',
+        shell: { commands },
       },
-    ]),
-  );
+    },
+  };
 }
 
-test('legacy model research without project tools remains available', async (t) => {
+test('research without command grants remains available', async (t) => {
   const fixture = new ResearchScenario(t, []);
   assert.deepEqual(
     await fixture.activate('direction', 'planning', [request, report, { kind: 'plan' }]),
     { kind: 'plan' },
   );
+  assert.equal(fixture.activations.length, 3);
+});
+
+test('internal evidence stays in findings without inventing public links', async (t) => {
+  const fixture = new ResearchScenario(t);
+  const findings = 'The project fixture in tests/example.ts sorts the supplied values.';
+  const local = { ...report, summary: 'Project ordering', findings, sources: [], reusable: false };
+  await fixture.activate('direction', 'planning', [request, local, { kind: 'plan' }]);
+  const evidence = fixture.activations
+    .at(-1)
+    ?.task.evidence?.find((path) => String(path).endsWith('research.md'));
+  assert(readFileSync(String(evidence), 'utf8').includes(findings));
   assert.equal(fixture.activations.length, 3);
 });
 
@@ -355,7 +351,7 @@ test('a resumed requester reuses a completed report without launching research a
 });
 
 test('a steward requests a custom activity and resumes Testing with the same acceptance and full report', async (t) => {
-  const fixture = new ResearchScenario(t, ['read-file'], 'upstream-analysis');
+  const fixture = new ResearchScenario(t, ['cat'], 'upstream-analysis');
   const completed = { kind: 'completed' };
   assert.deepEqual(
     await fixture.activate('team', 'testing', [
@@ -406,7 +402,7 @@ test('Reviewer research resumes the same candidate with one checklist and binds 
   assert.equal(verdict.kind, 'accepted');
   assert.equal(verdict.candidate, 'candidate');
   assert.match(verdict.research?.[0] ?? '', /research\.md$/);
-  assert.equal(fixture.checks, 1);
+  assert.equal(fixture.checks.length, 1);
   assert.equal(
     fixture.activations.filter(({ selection }) => selection.activity === 'research').length,
     1,

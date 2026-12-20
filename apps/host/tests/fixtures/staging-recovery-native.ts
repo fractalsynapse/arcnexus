@@ -104,23 +104,13 @@ function initializeGit(project: RoundConsumptionFixture, variant: 'clean' | 'pro
 function enableStagingChecks(project: RoundConsumptionFixture, protectedPath: boolean) {
   const file = join(project.root, '.arc/architecture/project.yaml');
   const updated = parse(readFileSync(file, 'utf8')) as {
-    checks: { acceptance: string[]; staging?: string[] };
+    checks: { staging?: string[] };
+    capabilities: { environments: { host: { commands: string[] } } };
   };
   if (protectedPath) Object.assign(updated, { planTemplate: 'baseline' });
-  updated.checks.staging = ['fixture-check'];
+  updated.capabilities.environments.host.commands.push('grep');
+  updated.checks.staging = ['grep -q retained baseline'];
   writeFileSync(file, stringify(updated));
-  const check = join(project.root, '.arc/architecture/operations/fixture-check.yaml');
-  writeFileSync(
-    check,
-    stringify({
-      id: 'fixture-check',
-      category: 'check',
-      tool: 'check',
-      command: '/usr/bin/test',
-      args: ['-s', 'baseline'],
-      network: false,
-    }),
-  );
 }
 
 /** Drive one retained receipt through its real hosted recovery path. */
@@ -262,7 +252,7 @@ class NativeRecovery {
   private recordHeldPublication(journal: Journal, verification: VerificationIdentity) {
     const { prior, head, candidate } = this.git;
     journal.record({
-      verification: { identity: verification, checks: [{ id: 'fixture-check', status: 0 }] },
+      verification: { identity: verification, checks: [{ id: 'node --version', status: 0 }] },
     });
     journal.record({
       candidate: { digest: candidate },

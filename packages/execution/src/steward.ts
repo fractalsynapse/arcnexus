@@ -1,4 +1,5 @@
-import { team } from '../../team/src/index.js';
+import { withResponseCorrections } from './correction-turns.js';
+
 import { InvalidAgentResponse, type Agent } from '../../agent/src/index.js';
 import {
   supplierLinkDiagnostic,
@@ -18,14 +19,16 @@ import { citedAssemblyChecks, correctionFinding, escalationDecision } from './co
 import type { CheckResult } from './check.js';
 import type { ContextRefresh } from './activation.js';
 import { archiveResearch, pendingResearch } from './research-archive.js';
-import { materializeEdits } from './formatter.js';
+import { formatterAvailable, materializeEdits } from './formatter.js';
 import { CheckedEditOwnershipRefusal, StaleCheckedEdit } from './edits.js';
 import { InvalidCodexResponse } from './codex.js';
 import {
   performChecks,
+  expectationRepair,
   verifyAssignmentActivity,
   repairCheckTarget,
   checkFailureSignature,
+  currentDiagnostics,
   correctionMadeProgress,
   stewardInput,
   stewardReplyInput,
@@ -37,6 +40,7 @@ import {
   StewardResponseError,
   type StewardResult,
 } from './steward-response.js';
+import { taskPlan } from './task-records.js';
 import { retainedSupplierRepair, supplierAssignment } from './supplier-context.js';
 import { stewardProgress } from './steward-progress.js';
 import { retainedTesting } from './testing-rewind.js';
@@ -44,23 +48,24 @@ import { establishedTestingRed } from './testing-red.js';
 import { retainedEvidence } from './context-evidence.js';
 import { retainStewardHold, reviewedReplyInput, type StewardOutcome } from './hold-context.js';
 import { checkedCorrectionProgress } from './hold-progress.js';
-import { operationID } from '../../architecture/src/index.js';
+
 import { approvedAssignment, requireAdoptedBindings } from './guided-work.js';
 
-const correctionInstruction =
-  'Read failedCheck.log and preserve earlier findings and acknowledged edits. Fix owned defects within the assignment. Use the routing guidance for a public contract change or a failed public boundary owned by another component. Resume with affected checks after any contribution. The host preserves the original expectation and required verification.';
-
-/** Distinguish a caller's mistaken prediction from an actual failing required-pass operation. */
-function checkRepairInstruction(task: HostTask, scope: StewardScope, failed: StewardCheckFailure) {
-  if (failed.diagnostic) return correctionInstruction;
-  const redLog = establishedTestingRed(task, scope, failed);
-  if (redLog)
-    return `Read failedCheck.log and established red ${redLog ?? failed.log}. If your passing prediction was mistaken, call the same check with expected fail. The host requires matching actual negative evidence under the same milestone and a fresh recheck. Finish Testing's checklist; Implementation and assembled checks must still pass. Do not ask for a forward local rewind or weaken acceptance.`;
-  if (failed.expected === 'fail' && failed.status === 0)
-    return 'Read failedCheck.log: the actual check passed while you predicted failure. If that prediction was mistaken for this activity, call the same check with expected pass. The host retains the original request/result and requires a current passing recheck. Do not break working code or manufacture a failing assertion. If a relevant new negative regression is required by the goal, retain its actual evidence. Captured acceptance is unchanged.';
-  if (failed.status === 0)
-    return 'A current passing recheck remains pending after an interrupted prediction correction. The earlier pass is retained as evidence; it does not establish a code defect. Run the same check with expected pass, or allow the host to reconcile that required recheck. Captured acceptance is unchanged.';
-  return correctionInstruction;
+/** Expose recorded check facts without assigning a repair procedure to the actor. */
+function correctionState(task: HostTask, scope: StewardScope, failed: StewardCheckFailure) {
+  if (!failed.diagnostic && failed.status === 0)
+    return failed.expected === 'fail'
+      ? { required: 'pass', unexpectedPass: true }
+      : { required: 'pass', recheckPending: true };
+  const establishedRed = failed.diagnostic ? undefined : establishedTestingRed(task, scope, failed);
+  const diagnosticLines = failed.diagnostic
+    ? undefined
+    : currentDiagnostics(task, scope, failed.log);
+  return {
+    required: failed.expected,
+    ...(establishedRed && { establishedRed }),
+    ...(diagnosticLines && { diagnosticLines }),
+  };
 }
 
 /** Run one Steward Agent activity and perform only the checked actions it requested. */
@@ -77,9 +82,10 @@ export async function steward(
   const before = task.evidence.length;
   const scope = { owner: milestone.owner, activity };
   const correction = task.pendingCheck(scope);
-  const result = await requestSteward(task, agent, milestone, scope, signal).catch(
-    (error: unknown) => stewardQuestionOutcome(task, milestone, error, signal),
-  );
+  const result = await withResponseCorrections(
+    () => requestSteward(task, agent, milestone, scope, signal),
+    milestone,
+  ).catch((error: unknown) => stewardQuestionOutcome(task, milestone, error, signal));
   const outcome =
     result.kind === 'completed'
       ? await completeSteward(task, milestone, scope, result, correction, signal, before)
@@ -129,6 +135,7 @@ async function completeSteward(
         evidence,
         ...(result.answer && { answer: result.answer }),
         ...(result.summary && { summary: result.summary }),
+        ...(result.commitMessage && { commitMessage: result.commitMessage }),
       };
 }
 
@@ -189,7 +196,7 @@ function stewardCheckOutcome(
   return {
     kind: 'repair' as const,
     activity,
-    input: `${stewardInput(task.observations())}:${checkFailureSignature(log)}`,
+    input: `${stewardInput(task.observations())}:${checkFailureSignature(log, task)}`,
     reason,
     failedCheck: failed,
     evidence,
@@ -269,12 +276,26 @@ function repairableReply(error: unknown): error is Error {
   );
 }
 
-/** Resolve operation authority from the captured team member and current activity. */
-function stewardOperations(task: ReturnType<typeof hostTask>, scope: StewardScope) {
-  return (
-    team.list(task.capture.components, { component: scope.owner, activity: scope.activity })[0]
-      ?.activities[scope.activity]?.operations ?? []
-  ).map(operationID);
+function scopedReply(
+  task: HostTask,
+  scope: StewardScope,
+  reply: unknown,
+  assignment: Awaited<ReturnType<typeof stewardAssignment>>,
+) {
+  const { shell } = task.capture.inspect(scope.owner, scope.activity).grants;
+  const result = decodeSteward(
+    reply,
+    [...shell.verification, ...(shell.optionalChecks ?? [])],
+    assignment.failedCheck,
+    assignment.currentChecks?.map(({ id }) => id),
+  );
+  if (result.kind === 'completed')
+    for (const { id, expected } of result.checks) {
+      if (expected === 'fail' && shell.verification.includes(id))
+        throw new StewardResponseError('Required command ' + id + ' must pass');
+      expectationRepair(task, id, { ...scope, expected });
+    }
+  return result;
 }
 
 /** Give the owner its exact failing check and log when activating correction work. */
@@ -335,13 +356,7 @@ function stewardContinuation(
 function archiveContext(task: ReturnType<typeof hostTask>, scope: StewardScope) {
   if (scope.activity === 'review') return {};
   const reports = pendingResearch(task, scope.owner);
-  return {
-    researchArchive: {
-      instructions:
-        'Use archive-research with the report ID to retain a reusable report through a single checked edit.',
-      reports,
-    },
-  };
+  return reports.length ? { researchArchive: { reports } } : {};
 }
 
 /** Attach the recorded reason a correction was scheduled, alongside any required recheck. */
@@ -353,23 +368,24 @@ async function stewardAssignment(
 ) {
   const history = task.history();
   const finding = correctionFinding(history, milestone);
-  const suppliers = supplierAssignment(history, milestone, scope.activity, finding);
+  const suppliers = supplierAssignment(history, taskPlan(task), milestone, scope.activity, finding);
   const failedCheck = task.pendingCheck(scope);
   const from = milestone.steps.findIndex(({ activity }) => activity === scope.activity);
   return {
     intent: milestone.intent,
+    contribution: milestone.contribution,
     escalation: escalationDecision(history, milestone.id, scope.activity),
     repairTargets: localRepairTargets(task.capture, milestone, from - 1),
     approvedAssignment: approvedAssignment(task, milestone),
-    ...retainedSupplierRepair(task, milestone, scope.activity),
-    ...responseShape(scope.activity !== 'review' && Boolean(task.formatPreview)),
+    ...retainedSupplierRepair(task, milestone, scope.activity, history),
+    ...responseShape(scope.activity !== 'review' && formatterAvailable(task)),
     ...suppliers,
     ...stewardProgress(history, milestone),
     retainedTesting: retainedTesting(task, scope),
     inbox: task.inbox,
     answerRequired: task.inbox?.owner === milestone.owner || suppliers.answerRequired,
     failedCheck,
-    correction: failedCheck ? checkRepairInstruction(task, scope, failedCheck) : undefined,
+    correction: failedCheck ? correctionState(task, scope, failedCheck) : undefined,
     ...(await correctionChecks(task, scope, finding, signal)),
   };
 }
@@ -387,7 +403,7 @@ async function correctionChecks(
       ? task.ownerReviewChecks().findLast(({ scope: observed }) => observed.owner === scope.owner)
       : undefined;
   if (finding && ['implementation', 'review'].includes(scope.activity)) {
-    const acceptance = task.capture.project.checks?.acceptance ?? [];
+    const acceptance = task.capture.inspectChecks('acceptance').shell.verification;
     for (const id of citedAssemblyChecks(task.observations(), finding, acceptance))
       currentChecks.push(await task.check(id, signal));
   }
@@ -400,10 +416,15 @@ async function correctionChecks(
 /** Describe the bounded steward responses carried by the task prompt. */
 function responseShape(formatter: boolean) {
   return {
-    repair:
-      'Repair tool and check failures within this milestone. Return kind repair only to rewind to an earlier activity from repairTargets, with the exact reason. Continue current-activity corrections directly with mapped tools. Choose the earliest affected activity from the captured rewind targets and explain what it can correct. If localRepair is present, read its diagnostic. When targetCompleted is true, that target already finished; continue the current activity using its results. Completed Testing with a satisfied expected-fail check is valid retained red evidence. A rewind does not require reproducing it against the implemented candidate. For behavior-preserving corrections, characterize with expected pass. If you mistakenly predicted failure but the actual check passed, correct the prediction with expected pass through the same tool. The host retains the original observation and requires a current passing recheck; this neither invents red nor changes goal acceptance. Add new red only for a relevant new behavioral regression. completedActivities comes from the host cursor. Absence of localRepair is normal initially. Follow the routing section for requested activities, escalation and public contract delegation. Return blocked only for an unavailable prerequisite, not for an ordinary repairable defect.',
-    instructions:
-      'Unfinished assigned work is not a blocked outcome: continue the current activity with mapped operations until its checklist is met. Request optional research for missing knowledge. Do not return blocked or a self-repair merely as a progress report. Historical evidence is supplied through a complete readable index; use mapped read-file to retrieve complete relevant observations. Current diagnostics and accepted criteria are authoritative. Use the mapped local MCP tools for project reads, checked edits and owner checks. The read-only filesystem is deliberate. Make authorized changes through the mapped checked-edit MCP tool even when direct writes are unavailable. Attempt that operation for an owned path before reporting that edits are blocked, and report any exact refusal. A successful edit is already recorded. Mapped checks execute during the MCP call and return their actual status and log. Read that result, correct an ordinary defect locally and recheck without weakening a required-pass check. These tools govern this activation; authored product code may use declared public APIs. Put any narration in summary and omit checks from your reply. If another edit is refused, correct the call or use the captured routing guidance. Report a failure of a foreign public interface without proposing internal changes to that component. End with one JSON object with kind completed and a summary citing the evidence. Explain a valid no-change result. For a local rewind, return kind repair with an activity from repairTargets and its reason. For a handoff, use the mapped tool and end this activation. Return kind blocked only for an actually unavailable prerequisite. Include answer in a completed response when answering a supplier question. Read retained evidence with read-file. Checks in currentChecks are host-managed. Preserve accepted work when correcting a diagnostic. Only the host performs assembled verification and delivery.',
+    response: {
+      completed: {
+        kind: 'completed',
+        summary: 'string',
+        answer: 'string if requested',
+        commitMessage: { subject: 'string', body: 'string' },
+      },
+      repair: { kind: 'repair', activity: 'repairTargets member', reason: 'string' },
+    },
     requests: { formatAvailable: formatter },
   };
 }
@@ -417,12 +438,7 @@ async function applyStewardReply(
   signal: AbortSignal,
   milestone: Milestone,
 ) {
-  const result = decodeSteward(
-    reply,
-    stewardOperations(task, scope),
-    assignment.failedCheck,
-    assignment.currentChecks?.map(({ id }) => id),
-  );
+  const result = scopedReply(task, scope, reply, assignment);
   validateActivityTransition(task, milestone, scope, result);
   if (result.kind === 'completed' && assignment.answerRequired && !result.answer)
     throw new StewardResponseError(
@@ -444,13 +460,10 @@ function validateActivityTransition(
   scope: StewardScope,
   result: StewardResult,
 ) {
-  const diagnostic = supplierLinkDiagnostic(
-    task.history().findLast((event) => 'plan' in event)?.plan,
-    {
-      ...result,
-      requester: milestone.id,
-    },
-  );
+  const diagnostic = supplierLinkDiagnostic(taskPlan(task), {
+    ...result,
+    requester: milestone.id,
+  });
   if (diagnostic) throw new StewardResponseError(diagnostic);
   if (result.kind === 'completed' && milestone.intent !== undefined && !result.summary)
     throw new StewardResponseError('Summarize this activity and the evidence for its result.');

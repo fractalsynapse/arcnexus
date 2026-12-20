@@ -1,3 +1,4 @@
+import { withTaskConversations } from '../../execution/src/index.js';
 import { roundCount, type RoundCount } from './round-count.js';
 import type { Context } from 'cordis';
 import { interruptedRun, stopped } from './services.js';
@@ -75,25 +76,23 @@ export class Workflow {
     parent?: TaskSession,
     scope = 'architecture:update',
     continuation?: TaskInput['continuation'],
+    activity?: string,
   ) {
     const reporting = (await import('./observer.js')).RunObserver.for(observer);
     const draft = typeof change === 'object' ? change : undefined;
     const feedback = typeof change === 'string' ? change : undefined;
-    const input = {
-      directory,
-      goal: architectureGoal(draft, feedback),
-      architecture: true,
-      continuation,
-      scope: draft ? scope + ':' + textDigest(JSON.stringify(draft)) : scope,
-    };
     return this.invoke(
-      input,
+      {
+        directory,
+        ...architectureRequest(scope, draft, feedback, activity),
+        continuation,
+      },
       reporting,
       signal,
       (session, writer) =>
         new ArchitectRun(this.services!, session, reporting, writer, (child) =>
           this.run(child, reporting, writer, session),
-        ).execute(feedback, draft, continuation),
+        ).execute(feedback, draft, continuation, activity),
       parent,
     );
   }
@@ -127,7 +126,12 @@ export class Workflow {
   }
 
   /** Share admission, cancellation, evidence, cleanup and terminal recording across foreground phases. */
-  private async invoke(
+  private invoke(...args: Parameters<Workflow['invokeScoped']>) {
+    return withTaskConversations(() => this.invokeScoped(...args));
+  }
+
+  /** Keep execution and terminal reflection inside the same receipt scope. */
+  private async invokeScoped(
     input: TaskInput,
     observer: RunObserver,
     signal: AbortSignal,
@@ -149,19 +153,30 @@ export class Workflow {
       active.throwIfAborted();
       session.listen?.((event) => observer.event?.(event));
       observer.admittedSession(session);
-      outcome = await execute(session, active);
+      outcome = retainedReflectionOutcome(session) ?? (await execute(session, active));
     } catch (error) {
       outcome = interruptedRun(error, active, session?.evidence);
     }
-    return this.complete(session, outcome);
+    return this.complete(session, outcome, active);
   }
 
   /** Release one admitted session only after its cleanup and terminal observation are recorded. */
-  private complete(session: TaskSession | undefined, outcome: TaskOutcome) {
+  private async complete(
+    session: TaskSession | undefined,
+    outcome: TaskOutcome,
+    signal: AbortSignal,
+  ) {
     try {
       if (session?.signal?.aborted)
         return interruptedRun(session.signal.reason, session.signal, session.evidence);
       outcome = this.finalize(session, outcome);
+      if (session && this.services?.reflect) {
+        if (outcome.kind === 'merged' || outcome.kind === 'planned' || outcome.kind === 'satisfied')
+          session.record({ reflectionOutcome: outcome });
+        await this.services.reflect(session, outcome.kind, signal);
+        session.record({ reflectionRecorded: true });
+      }
+      await session?.documentProgress?.(outcome, signal);
       session?.finish(outcome);
       return outcome;
     } finally {
@@ -239,6 +254,14 @@ export class Workflow {
   }
 }
 
+/** Recover a concluded task if its worker departed before Reflection was recorded. */
+function retainedReflectionOutcome(session: TaskSession) {
+  const record = session
+    .history?.()
+    .findLast((event) => 'reflectionOutcome' in event || 'reflectionRecorded' in event);
+  if (record && 'reflectionOutcome' in record) return record.reflectionOutcome;
+}
+
 function inventoryOutcome(
   round: RoundOutcome,
   session: TaskSession,
@@ -266,4 +289,18 @@ function architectureGoal(draft?: ArchitectureDraft, feedback?: string) {
   return 'family' in draft
     ? 'Edit architecture file ' + draft.id
     : 'Update project documentation directories';
+}
+
+function architectureRequest(
+  scope: string,
+  draft?: ArchitectureDraft,
+  feedback?: string,
+  activity?: string,
+) {
+  const suffix = draft
+    ? ':' + textDigest(JSON.stringify(draft))
+    : activity
+      ? ':activity:' + activity
+      : '';
+  return { architecture: true, goal: architectureGoal(draft, feedback), scope: scope + suffix };
 }

@@ -1,3 +1,4 @@
+import { fixtureBash, mapping } from '../../../architecture/tests/fixtures/activity.js';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11,7 +12,7 @@ import { Coordination } from '../../../coordination/src/index.js';
 import { direct, track } from '../../../direction/src/index.js';
 import { Planner } from '../../../planner/src/index.js';
 import { Workflow } from '../../../workflow/src/index.js';
-import { Execution, hostTask, steward } from '../../src/index.js';
+import { Execution, HostTask, hostTask, steward } from '../../src/index.js';
 import { verify } from '../../../verification/src/index.js';
 import { integrate, resume } from '../../../delivery/src/index.js';
 
@@ -31,7 +32,7 @@ export class RoundConsumptionFixture {
   readonly architecture = new Architecture();
 
   /** Supply every catalog binding explicitly without using developer provider configuration. */
-  constructor(t: TestContext, repository = remote) {
+  constructor(t: TestContext, repository = remote, resources: string[] = []) {
     t.after(() => this.cleanup());
     mkdirSync(this.root);
     this.git('init', '-b', 'staging');
@@ -39,7 +40,7 @@ export class RoundConsumptionFixture {
     this.git('config', 'user.email', 'fixture@example.invalid');
     this.git('remote', 'add', 'origin', repository);
     this.git('config', 'url.' + this.root + '.insteadOf', repository);
-    for (const [path, body] of Object.entries(definitions(repository))) {
+    for (const [path, body] of Object.entries(definitions(repository, resources))) {
       mkdirSync(dirname(join(this.root, path)), { recursive: true });
       writeFileSync(join(this.root, path), typeof body === 'string' ? body : stringify(body));
     }
@@ -58,11 +59,31 @@ export class RoundConsumptionFixture {
     rmSync(this.directory, { recursive: true, force: true });
   }
 
+  /** Admit controlled sessions with an explicit test process identity. */
+  localExecution() {
+    return new Execution(this.architecture, new Coordination(this.storage), this.storage, {
+      image: 'fixture',
+      base: 'test',
+    });
+  }
+
+  /** Use production admission and request preparation for a controlled native executable. */
+  async nativeSession(t: TestContext) {
+    const task = await this.localExecution().admit(
+      { directory: this.root, goal: 'Exercise native activation' },
+      new AbortController().signal,
+    );
+    if (!(task instanceof HostTask)) throw new Error(JSON.stringify(task));
+    t.after(() => task.close());
+    const agent = new Agent(this.architecture);
+    return { task, agent };
+  }
+
   /** Resolve the same public plugin services afresh over the existing SQLite/Git state. */
   reopen() {
     const agent = new Agent(this.architecture);
     return new Workflow({
-      execution: new Execution(this.architecture, new Coordination(this.storage), this.storage),
+      execution: this.localExecution(),
       planner: new Planner(agent),
       architecture: {
         propose: (session, feedback, signal) =>
@@ -110,25 +131,24 @@ export class RoundConsumptionFixture {
 }
 
 /** Declare real actor assignments and read/question tools with disjoint captured ownership. */
-function definitions(repository: string): Record<string, unknown> {
+function definitions(repository: string, resources: string[]): Record<string, unknown> {
   return {
-    [catalog + '/project.yaml']: projectDefinition(repository),
+    [catalog + '/project.yaml']: projectDefinition(repository, resources),
     'contracts.yaml': { contracts: [] },
     [catalog + '/plan-template.md']: 'Run the complete captured component sequence.\n',
     '.arc/goals/baseline.md':
       '---\npriority: 1\n---\nPreserve the baseline.\n\n## Success measures\nThe baseline contains durable evidence.\n',
     baseline: 'durable evidence\n',
-    ...actorDefinitions(),
+    ...actorDefinitions(resources),
     [catalog + '/roles/assessor.yaml']: {
       id: 'assessor',
       instructions: ['Assess the supplied assignment.'],
     },
-    ...operationDefinitions(),
   };
 }
 
 /** Give each actual actor a distinguishable profile while keeping the catalog fully owned. */
-function actorDefinitions() {
+function actorDefinitions(resources: string[]) {
   const definitions: Record<string, unknown> = {};
   const owners = {
     planner: ['.arc/goals', '.arc/objectives'],
@@ -138,20 +158,19 @@ function actorDefinitions() {
     work: ['baseline'],
   };
   for (const [id, owns] of Object.entries(owners)) {
-    definitions[catalog + '/components/' + id + '.yaml'] = actorDefinition(id, owns);
+    definitions[catalog + '/components/' + id + '.yaml'] = actorDefinition(id, owns, resources);
     definitions[catalog + '/execution-profiles/' + id + '.yaml'] = {
       id,
-      model: 'explicit-' + id,
+      model: id === 'direction' ? 'gpt-6-luna' : 'gpt-6.2-sol',
       reasoning: 'medium',
       webSearch: 'disabled',
-      operationCategories: ['read'],
     };
   }
   return definitions;
 }
 
 /** Bind foreground assessment roles and the existing staging lifecycle in the committed catalog. */
-function projectDefinition(repository: string) {
+function projectDefinition(repository: string, resources: string[]) {
   return {
     id: 'round-consumption',
     remote: repository,
@@ -164,32 +183,23 @@ function projectDefinition(repository: string) {
     architect: { component: 'architecture', activity: 'assessment' },
     planner: { component: 'planner', activity: 'planning' },
     delivery: { baseBranch: 'staging', protectedBranch: 'main', requiredGates: [] },
-    checks: { acceptance: ['fixture-check'] },
-  };
-}
-
-/** Supply the explicit mapped read and human decision transport plus the admission check. */
-function operationDefinitions() {
-  return {
-    [catalog + '/operations/read-file.yaml']: { id: 'read-file', category: 'read', tool: 'read' },
-    [catalog + '/operations/ask-question.yaml']: {
-      id: 'ask-question',
-      category: 'read',
-      tool: 'question',
-    },
-    [catalog + '/operations/fixture-check.yaml']: {
-      id: 'fixture-check',
-      category: 'check',
-      tool: 'check',
-      command: process.execPath,
-      args: ['--version'],
-      network: false,
+    checks: { environment: 'host', acceptance: ['node --version'] },
+    capabilities: {
+      groups: {},
+      resources,
+      environments: {
+        host: {
+          bash: fixtureBash(),
+          commands: ['cat', 'ls', 'arc-edit', 'arc-question', 'node'],
+          scripts: [],
+        },
+      },
     },
   };
 }
 
 /** Describe the activity that the normal request builder resolves for each actor. */
-function actorDefinition(id: string, owns: string[]) {
+function actorDefinition(id: string, owns: string[], resources: string[]) {
   const activity = actorActivities[id] ?? 'planning';
   return {
     id,
@@ -201,7 +211,9 @@ function actorDefinition(id: string, owns: string[]) {
         role: 'assessor',
         profile: id,
         instructions: 'Use the real assignment and cite prior evidence.',
-        operations: ['read-file', 'ask-question'],
+        ...mapping,
+        data: { resources },
+        shell: { commands: ['cat', 'arc-question'] },
         standards: [],
       },
     },

@@ -1,3 +1,4 @@
+import { workflowRequest } from './request.js';
 import { dataOperation, type DataScope } from '../../data/src/index.js';
 import type { RecoveryDeployment, WorkflowRequests } from '../../coordination/src/index.js';
 import {
@@ -94,6 +95,10 @@ export class HostedRetry {
     NonNullable<Awaited<ReturnType<WorkflowRequests['retryCheckpoint']>>> | { reason: string }
   > {
     if (receipt.state !== 'finished' || receipt.gate) return { reason: noCheckpoint };
+    if (!workflowRequest.safeParse(receipt.request).success)
+      return {
+        reason: 'This historical request cannot be retried with the current command format.',
+      };
     if (!(allowed ?? (await this.allowed(scope))))
       return { reason: 'Connect an admitted capacity provider to retry this run.' };
     const checkpoint = await this.requests.retryCheckpoint(caller, receipt);

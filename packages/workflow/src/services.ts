@@ -43,6 +43,12 @@ export interface TaskInput {
 }
 
 export interface Observation {
+  assignmentActivity?: {
+    owner: string;
+    activity: string;
+    milestone: string;
+    contribution?: string;
+  };
   phase: 'planning' | 'activity' | 'verification' | 'delivery' | 'question';
   message: string;
   evidence?: readonly string[];
@@ -59,6 +65,12 @@ export interface TaskQuestion {
   question: string;
   details?: HumanQuestionDetails;
   review?: import('../../coordination/src/workflow-review.js').WorkflowReview;
+}
+
+export interface EscalationQuestion {
+  gate: TaskQuestion;
+  evidence: readonly string[];
+  plan: Plan;
 }
 
 export interface TaskObserver {
@@ -119,8 +131,16 @@ export type TaskEvent =
   | { candidate: Candidate; verdict: Verdict }
   | { candidate: Candidate; candidateCheckFailure: CandidateCheckFailure }
   | { feedback: Feedback }
+  | { escalationQuestion: EscalationQuestion }
+  | { escalationQuestion: EscalationQuestion; feedback: Extract<Feedback, { kind: 'answer' }> }
+  | {
+      actor: { component: string; activity: string };
+      clarification: TaskQuestion & { answer?: string; evidence?: string };
+    }
   | { activation: ActivityCheckpoint }
   | { reviewedHold: HoldContext }
+  | { reflectionOutcome: Extract<TaskOutcome, { kind: 'merged' | 'planned' | 'satisfied' }> }
+  | { reflectionRecorded: true }
   | { assessment: Extract<TaskOutcome, { kind: 'satisfied' | 'planned' }> };
 
 export interface TaskSession {
@@ -130,6 +150,7 @@ export interface TaskSession {
   readonly evidence?: readonly string[];
   record(event: TaskEvent): void;
   finish(outcome: TaskOutcome): void;
+  documentProgress?(outcome: TaskOutcome, signal: AbortSignal): Promise<void>;
   close(): void;
   cleanup?(): void;
   history?(): readonly TaskEvent[];
@@ -186,7 +207,13 @@ export function interruptedRun(error: unknown, signal: AbortSignal, evidence?: r
 }
 
 export type ActivityOutcome =
-  | { kind: 'completed'; evidence: readonly string[]; answer?: string; summary?: string }
+  | {
+      kind: 'completed';
+      evidence: readonly string[];
+      answer?: string;
+      summary?: string;
+      commitMessage?: { subject: string; body: string };
+    }
   | {
       kind: 'repair';
       activity: PlanActivity;
@@ -258,6 +285,12 @@ export interface RoundOutcome {
 }
 
 export interface WorkflowServices {
+  reflect?(
+    session: TaskSession,
+    outcome: string,
+    signal: AbortSignal,
+    milestone?: string,
+  ): Promise<void>;
   architecture?: {
     propose(
       session: TaskSession,
@@ -269,6 +302,7 @@ export interface WorkflowServices {
   execution: {
     round?(directory: string, namespace?: string): GoalRound;
     applyGuide?(session: TaskSession, id: string, signal: AbortSignal): Promise<void>;
+    guideReview?(session: TaskSession, id: string): Plan | undefined;
     observeGoal?(session: TaskSession, signal: AbortSignal): StandingGoalEvidence;
     prepare?(session: TaskSession, issue: string, signal: AbortSignal): Promise<void>;
     refreshStaging?(
@@ -284,6 +318,12 @@ export interface WorkflowServices {
     ): Promise<void>;
     prepareReadOnly?(session: TaskSession, signal: AbortSignal): void;
     validateAssignments?(session: TaskSession, plan: Plan): void;
+    prepareActivity?(
+      session: TaskSession,
+      milestone: Milestone,
+      activity: PlanActivity,
+      signal: AbortSignal,
+    ): Promise<Extract<ActivityOutcome, { kind: 'blocked' }> | undefined>;
     completeAssignment?(session: TaskSession, milestone: Milestone): ActivityCheckpoint | undefined;
     refreshCandidateEvidence?(session: TaskSession, candidate: Candidate): Candidate;
     recheckCompleted?(
@@ -373,5 +413,19 @@ export interface WorkflowServices {
       verdict: Extract<Verdict, { kind: 'accepted' }>,
       signal: AbortSignal,
     ): Promise<TaskOutcome>;
+  };
+}
+
+/** Bind timing to a stable milestone without parsing progress text. */
+export function assignmentStart(milestone: Milestone, activity: string): Observation {
+  return {
+    phase: 'activity',
+    assignmentActivity: {
+      owner: milestone.owner,
+      activity,
+      milestone: milestone.id,
+      contribution: milestone.contribution,
+    },
+    message: `${milestone.owner}/${activity} (${milestone.id})`,
   };
 }

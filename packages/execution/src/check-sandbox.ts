@@ -1,28 +1,33 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readlinkSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
+
+export const guestWorkspace = '/workspace';
 
 /** Expose system binaries and staged inputs without writable source or host credentials. */
 export function checkMounts(
   worktree: string,
-  common: string,
+  common: string | undefined,
   dependencies?: string,
   writable = false,
 ) {
-  const args = [
-    ...environment,
-    '--overlay-src',
-    worktree,
-    '--tmp-overlay',
-    worktree,
-    '--ro-bind',
-    common,
-    common,
-  ];
-  const bindings = join(common, 'arcnexus');
-  if (existsSync(bindings)) args.push('--tmpfs', bindings);
+  const target = common ? worktree : guestWorkspace;
+  const args = [...environment, '--overlay-src', worktree, '--tmp-overlay', target];
+  if (common) {
+    args.push('--ro-bind', common, common);
+    const bindings = join(common, 'arcnexus');
+    if (existsSync(bindings)) args.push('--tmpfs', bindings);
+  } else args.push(...namespacePolicy());
   if (dependencies && existsSync(dependencies))
-    args.push(writable ? '--bind' : '--ro-bind', dependencies, join(worktree, 'node_modules'));
+    args.push(writable ? '--bind' : '--ro-bind', dependencies, join(target, 'node_modules'));
   return args;
 }
 
@@ -101,3 +106,15 @@ const environment = [
   '/tmp',
   ...Object.entries(checkEnvironment).flatMap(([name, value]) => ['--setenv', name, value]),
 ];
+
+/** The admitted Host stacks arcnexus-check and verifies user namespace denial at startup.
+ * Elsewhere require Bubblewrap to disable further user namespaces itself. */
+export function namespacePolicy() {
+  const current = '/proc/self/attr/current';
+  try {
+    if (readFileSync(current, 'utf8').trim() === 'arcnexus-host (enforce)') return [];
+  } catch (error) {
+    if (!['ENOENT', 'EINVAL'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
+  }
+  return ['--disable-userns'];
+}

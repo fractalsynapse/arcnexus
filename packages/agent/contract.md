@@ -7,13 +7,13 @@ Stage: **proposed**. The [registry](../../docs/interface/registry.yaml) records 
 Agent is the central runtime interface for one actor in an ArcNexus task. The
 director, every component steward and the independent reviewer use the same Agent
 interface. Each receives its own identity and resolved scope. Their differences
-come from the goal, role, activity, evidence access and allowed operations.
+come from the goal, role, activity, evidence access and allowed capabilities.
 
 The Agent view gives consumers the actor's purpose, goal and acceptance references,
 questions, constraints, instructions and applicable standards. It identifies what
 the actor can observe and do. Observations come through scoped capabilities such as
 reading project sources, reading captured evidence, or receiving a recorded answer.
-Operations name the host actions available to this actor and activity, including
+Capabilities name the authorized commands and relations for this activity, including
 checked edits where authorized. An observation or operation result carries evidence
 identity where applicable. Resolve this view from the captured project and plugin
 definitions and the current task position. Keep each rule at its authored source.
@@ -26,7 +26,7 @@ requested activation resolves through the authorized inbox; project actor
 activations use explicit project bindings. The acting component supplies its
 complete activity mapping from the captured
 [catalog](../../.arc/architecture/project.yaml). Resolve the activity's role,
-execution profile, instructions, applicable standards and declared operations
+execution profile, instructions, applicable standards and declared capabilities
 against the actor's captured authority. Actor identity distinguishes director,
 steward and reviewer. The activity determines what that actor is doing and which
 capabilities it receives for that work.
@@ -42,7 +42,7 @@ choose among local work, a requested activity, escalation and delegation.
 Display the actually available requested activity IDs, their purposes and
 their mapped invocations. Give stewards a decision-focused Research example:
 consult related retained reports, name the question and the action its answer
-could change, invoke the mapped operation and wait for the complete report.
+could change, invoke the authorized research command and wait for the complete report.
 Expose no tool or grant absent from the captured requester scope.
 
 Escalate when necessary information is unavailable or evidence invalidates an
@@ -65,8 +65,8 @@ assignment.
 Input identifies the captured project, actor, owner where applicable, activity
 and available task position. Each activation uses the latest host-adopted approved
 model at its start, with full acting purpose, selected activity instructions and
-resolved operation/verification bindings. It can read authorized complete run
-observations and measured profile usage through mapped operations. The run may
+resolved capabilities and verification commands. It can read authorized complete run
+observations and measured profile usage through scoped Data relations. The run may
 adopt approved architecture between activations; the actor cannot approve or
 perform that transition itself. Activation requires an admitted task and resolved
 inputs. Inspection can run before task admission. An activation carries the actor’s identity,
@@ -93,7 +93,7 @@ Agent delegates harness execution and enforcement to [Execution](../execution/co
 It resolves a scope from the authority captured for that actor and activity. A tool
 argument, a role description or another agent's request cannot widen that scope.
 The director and reviewer have read-only access to their captured inputs and cannot
-edit source. The steward's operations follow the current owner and activity. The
+edit source. The steward's capabilities follow the current owner and activity. The
 reviewer receives the complete authorized evidence by reference.
 
 [Coordination](../coordination/contract.md) persists state and evidence. Direction
@@ -105,14 +105,14 @@ separate durable memory, peer scheduler or publication capability.
 
 | ID | Observation |
 | --- | --- |
-| AGT-1 | Inspecting the director, a steward and the reviewer uses one public Agent interface and shows each actor's goal, current activity, resolved role and profile, instructions, standards, observations and allowed operations. |
+| AGT-1 | Inspecting the director, a steward and the reviewer uses one public Agent interface and shows each actor's goal, current activity, resolved role and profile, instructions, standards, observations and allowed capabilities. |
 | AGT-2 | For the same capture, actor and activity, the inspected context matches the request received by the Codex adapter, apart from named runtime-only placeholders. Inspection calls no model and creates no state. |
 | AGT-3 | A director or reviewer write, another owner's edit, and an operation outside the current activity are refused by the host even when requested through Agent. |
 | AGT-4 | In a two-owner task, the first Agent returns a supplier request. Direction sequences the supplier and both run through the same Agent interface, one activation at a time. |
 | AGT-5 | The independent reviewer receives the captured acceptance and complete authorized evidence by reference. The result cites criteria and evidence and gives the reviewer no authoring or delivery authority. |
 | AGT-6 | Cancelling an activation stops managed work through Execution and retains the outcome and observations under the task's evidence identity. |
-| AGT-7 | For the Agent component steward, inspection and activation in `testing` expose the captured `owner-tests` operation. In `documentation`, where that operation is absent, the host refuses it even if the Agent could call it in the earlier activity. |
+| AGT-7 | For the Agent steward, testing permits the captured owner test command. Documentation refuses that command even after a testing turn in the same conversation. |
 | AGT-8 | An Agent attempt to activate the host-only `release` activity is refused. The task lane records integration from the host's delivery result. |
 | AGT-9 | A task starts with the Director, runs its stewards in order and reaches the final Reviewer through the same Agent interface. A rejection returns evidence to Direction for a correction and blocks delivery of the rejected candidate. The corrected candidate uses the same independent review gate. |
-| AGT-10 | After approved in-run model adoption, the next actor inspection/activation uses matching updated instructions and operation parameters. Prior activations keep their original identity and all actors can read their authorized complete run timeline without acquiring write authority. |
+| AGT-10 | After approved in-run model adoption, the next actor inspection/activation uses matching updated instructions and capability grants. Prior activations keep their original identity and all actors can read their authorized complete run timeline without acquiring write authority. |
 | AGT-11 | Inspection and activation show the same early guidance on available requested activities, escalation and contract delegation. A component without a mapped request cannot acquire one from prompt text. |

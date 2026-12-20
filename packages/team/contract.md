@@ -9,7 +9,8 @@ task. Its steward roster comes from the captured component catalog. A member
 identifies its component, the steward that can represent it, its declared
 activities and its eligibility at the recorded task position. An eligible
 steward need not be active. Team uses Coordination for task observations and
-Architecture for catalog and ownership facts.
+Architecture for catalog and ownership facts. An activity grant never changes
+resource ownership or makes an ineligible supplier eligible.
 
 | Operation | Contract |
 | --- | --- |

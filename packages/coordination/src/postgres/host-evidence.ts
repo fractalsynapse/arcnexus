@@ -1,5 +1,7 @@
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, relative, sep } from 'node:path';
+import type { Client } from 'pg';
+import { storedArtifactText } from './artifacts.js';
 
 export type EvidenceRoots = string | readonly string[];
 
@@ -25,17 +27,17 @@ async function canonicalRoot(root: string) {
   return root;
 }
 
-/** Read only recorded JSON files under canonical, trusted evidence mounts. */
-export async function readHostEvidence(roots: EvidenceRoots, sources: readonly string[]) {
-  const directories = await evidenceDirectories(roots);
-  return Promise.all(
-    sources.map(async (source) => JSON.parse(await readArtifact(directories, source)) as unknown),
-  );
-}
-
-/** Read a journal-authorized text artifact through the same mounted evidence boundary. */
-export async function readHostText(roots: EvidenceRoots, source: string) {
-  return readArtifact(await evidenceDirectories(roots), source);
+/** Read stored evidence, falling back to the verified legacy binding during migration. */
+export async function retainedEvidenceText(
+  database: Client,
+  project: string,
+  source: string,
+  legacy?: EvidenceRoots,
+) {
+  const retained = await storedArtifactText(database, project, source);
+  if (retained !== undefined) return retained;
+  if (legacy) return readArtifact(await evidenceDirectories(legacy), source);
+  throw new Error('The registered evidence bytes are unavailable');
 }
 
 function evidenceDirectories(roots: EvidenceRoots) {

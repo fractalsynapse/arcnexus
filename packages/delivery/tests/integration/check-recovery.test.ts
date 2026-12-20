@@ -1,3 +1,8 @@
+import {
+  requestActivity,
+  requestAuthority,
+  stagePolicy,
+} from '../../../architecture/tests/fixtures/request-authority.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -72,6 +77,10 @@ class CheckScenario {
     this.git('config', 'user.name', 'Fixture');
     this.git('config', 'user.email', 'fixture@example.invalid');
     writeFileSync(join(this.root, 'baseline'), 'original\n');
+    writeFileSync(
+      join(this.root, 'probe.cjs'),
+      "console.log('bwrap: fixture diagnostic'); process.exit(17)",
+    );
     this.git('add', '.');
     this.git('commit', '-m', 'baseline');
     const base = this.git('rev-parse', 'HEAD');
@@ -79,15 +88,31 @@ class CheckScenario {
     return base;
   }
 
+  /** Model independent review with no native checks before the simulated provider failure. */
+  private capture() {
+    const capture = requestAuthority(
+      {
+        id: 'work',
+        owns: ['baseline', 'fresh', 'probe.cjs'],
+        activityFlow: { sequence: ['implementation'], requested: [] },
+        activities: { implementation: { ...requestActivity, shell: { commands: ['arc-edit'] } } },
+      },
+      {},
+    );
+    return {
+      ...capture,
+      source: { ...capture.source, root: this.root, revision: this.authority, remote },
+      project: {
+        ...capture.project,
+        remote,
+        delivery: { baseBranch: 'staging', protectedBranch: 'main', requiredGates: [] },
+      },
+    };
+  }
+
   /** Reopen the canonical journal with explicit captured authority and bound provider. */
   private admit() {
-    const capture = {
-      source: { root: this.root, revision: this.authority, remote },
-      project: { delivery: { baseBranch: 'staging', protectedBranch: 'main' } },
-      operations: {},
-      contracts: [],
-      components: { work: { id: 'work', owns: ['baseline'] } },
-    } as unknown as Capture;
+    const capture = this.capture();
     const journal = this.coordination.admit(remote, 'Deliver the fixture');
     assert('close' in journal);
     const task = new HostTask(
@@ -96,6 +121,7 @@ class CheckScenario {
         common: join(this.root, '.git'),
         executable: '',
         base: 'staging',
+        runtime: { image: 'fixture', base: 'test' },
         fresh: true,
         storage: this.storage,
       },
@@ -186,7 +212,7 @@ class CheckScenario {
 
   /** Require the full provider body and immutable candidate identity in retained evidence. */
   private assertFailure(error: unknown, candidate: Candidate) {
-    assert.ok(error instanceof PublicationCheckFailure);
+    assert.ok(error instanceof PublicationCheckFailure, String(error));
     assert.equal(error.candidate, candidate.digest);
     assert.equal(readFileSync(error.evidence[0]!, 'utf8'), log);
     const observation = error.evidence[1];
@@ -313,22 +339,10 @@ async function selectNativeStagingCheck(t: TestContext, scenario: CheckScenario)
   return checks;
 }
 
-/** The operation intentionally prints a string that could also occur in a launcher diagnostic. */
+/** Distinguish a real child exit from a launcher diagnostic with the same text. */
 function nativeStagingAuthority(capture: Capture): Capture {
-  const id = 'landed-fixture';
-  const operation = {
-    id,
-    category: 'test',
-    tool: 'check',
-    command: '/usr/bin/sh',
-    network: false,
-    args: ['-ec', 'printf "bwrap: fixture diagnostic\\n"; exit 17'],
-  };
-  return {
-    ...capture,
-    project: { ...capture.project, checks: { acceptance: [], staging: [id] } },
-    operations: { ...capture.operations, [id]: operation },
-  };
+  const { inspectChecks, checks } = stagePolicy({ acceptance: [], staging: ['node probe.cjs'] });
+  return { ...capture, inspectChecks, project: { ...capture.project, checks } };
 }
 
 for (const change of ['base', 'head'] as const) {

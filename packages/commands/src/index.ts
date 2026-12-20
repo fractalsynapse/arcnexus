@@ -35,6 +35,7 @@ declare module 'cordis' {
         observer: TaskObserver,
         signal: AbortSignal,
         continuation?: TaskInput['continuation'],
+        activity?: string,
       ): ReturnType<Context['workflow']['update']>;
       runTask(
         input: TaskInput,
@@ -79,6 +80,15 @@ export const commandsPlugin = {
 function bindArchitectureUpdate(
   workflow: Context['workflow'],
 ): Context['commands']['updateArchitecture'] {
-  return (directory, input, observer, signal, continuation) =>
-    workflow.update(directory, input, observer, signal, undefined, undefined, continuation);
+  return (directory, input, observer, signal, continuation, activity) =>
+    workflow.update(
+      directory,
+      input,
+      observer,
+      signal,
+      undefined,
+      undefined,
+      continuation,
+      activity,
+    );
 }

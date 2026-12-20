@@ -2,7 +2,7 @@ import type { Client } from 'pg';
 import { z } from 'zod';
 import type { ExecutionPhase } from '../execution-resources.js';
 import { modelRequest } from '../../../foundation/src/model-request.js';
-import { readHostEvidence, type EvidenceRoots } from './host-evidence.js';
+import { retainedEvidenceText, type EvidenceRoots } from './host-evidence.js';
 import { loadExecutionEvents } from './execution-events.js';
 
 const attribution = z.object({
@@ -25,7 +25,7 @@ export async function readExecutionContext(
   remote: string,
   phase: ExecutionPhase,
   execution: string,
-  roots: EvidenceRoots,
+  roots?: EvidenceRoots,
 ) {
   const { events } = await loadExecutionEvents(database, remote, phase, execution);
   for (const frame of events) {
@@ -40,12 +40,12 @@ export async function readExecutionContext(
       )
     )
       throw new Error('Startup context artifact is not retained in this execution');
-    const [captured] = await readHostEvidence(roots, [request]);
+    const captured = await retainedEvidenceText(database, remote, request, roots);
     return {
       timestamp: frame.timestamp,
       component,
       activity,
-      request: modelRequest.parse(captured),
+      request: modelRequest.parse(JSON.parse(captured)),
     };
   }
   return null;

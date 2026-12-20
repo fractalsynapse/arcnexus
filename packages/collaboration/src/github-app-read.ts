@@ -66,6 +66,17 @@ export async function githubAppContentsWriteToken(remote: string, binding: AppBi
   return (await installationToken(remote, binding, { contents: 'write' })).token;
 }
 
+/** Scope native merge writes and review reads to one verified App installation. */
+export async function githubAppNativeMergeCredential(remote: string, binding: AppBinding) {
+  const { token, installation } = await installationToken(remote, binding, {
+    contents: 'write',
+    pull_requests: 'read',
+  });
+  if (!installation.app_slug || String(installation.app_id) !== binding.appId)
+    throw new Error('The native merge App identity could not be confirmed');
+  return { token, actor: installation.app_slug + '[bot]' };
+}
+
 async function installationToken(remote: string, binding: AppBinding, permissions: Permissions) {
   const target = githubRepository(remote);
   if (!target) throw new Error('Invalid GitHub repository binding');

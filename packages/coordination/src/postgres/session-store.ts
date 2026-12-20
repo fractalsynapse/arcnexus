@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isUtf8 } from 'node:buffer';
 import { Coordination } from '../index.js';
 import type {
   JournalBackend,
@@ -9,6 +10,9 @@ import type {
 import { SessionPeer } from './session-peer.js';
 import { postgresStagingIntegration } from './staging-integration.js';
 import { lockHostedProject } from './session-schema.js';
+import { artifactBytes, artifactDigest, insertArtifact } from './artifacts.js';
+import { historyOperations } from './project-history.js';
+import type { QueryResultRow } from 'pg';
 
 export interface HostedProject {
   project: string;
@@ -141,6 +145,49 @@ class PostgresStore implements JournalStore {
   /** Close the writer session while preserving its durable lane if unfinished. */
   close() {
     this.peer.close();
+  }
+
+  /** Publish immutable bytes using this writer's verified project binding. */
+  retainArtifact(execution: string, reference: string, digest: string, bytes: Buffer) {
+    const scope = [this.project.project, reference];
+    const written = this.query(insertArtifact, [
+      ...scope,
+      execution,
+      digest,
+      bytes.toString('base64'),
+      isUtf8(bytes) && !bytes.includes(0) ? 'true' : 'false',
+    ]);
+    if (!written.changes && this.query(artifactDigest, scope).rows[0]?.digest !== digest)
+      throw new Error('Retained artifact bytes changed');
+  }
+
+  /** Resolve the original bytes from the verified project database. */
+  readArtifact(reference: string) {
+    const result = this.query(artifactBytes, [this.project.project, reference]).rows[0]?.base64;
+    if (typeof result === 'string') return Buffer.from(result, 'base64');
+  }
+
+  /** Find committed content using the bound project and evidence identity. */
+  hasArtifact(reference: string) {
+    return Boolean(this.query(artifactDigest, [this.project.project, reference]).rows[0]);
+  }
+
+  /** Reuse the public history operations under the Host's verified project binding. */
+  projectHistory(action: string, input: unknown) {
+    const project = this.project.project;
+    const operations = historyOperations(
+      {
+        query: async <Row extends QueryResultRow>(sql: string, values: (string | null)[]) => ({
+          rows: this.query(sql, values).rows as Row[],
+        }),
+      },
+      async () => project,
+    );
+    if (!Object.hasOwn(operations, action)) throw new Error('Unknown project history operation');
+    return operations[action as keyof typeof operations].execute(
+      { project, principal: this.project.worker },
+      input,
+    );
   }
 
   /** Execute on the dedicated writer and wait for PostgreSQL to acknowledge it. */

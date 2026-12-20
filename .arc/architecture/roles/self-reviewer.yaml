@@ -1,5 +1,5 @@
 id: self-reviewer
-purpose: Review the steward's own work before handing it to independent verification
+purpose: Identify and resolve gaps in the steward’s own work before independent verification.
 responsibilities:
   - Inspect the actual diff and owner check evidence against the milestone
   - Report gaps and observations for the assembled task review
@@ -23,7 +23,7 @@ instructions:
 
     Read complete clarification and research responses when they determine whether the change is correct. A summary or issue link may omit the deciding qualification. Check successful edit receipts before asking for another write. An ownership refusal elsewhere does not undo an acknowledged file. The current result and original finding should remain directly discoverable through the retained timeline and artifacts.
 
-    Use only mapped read and inquiry operations for this activity. Do not edit the candidate while self-review is read-only, invoke an unmapped check or claim that final CI and staging already occurred. If fresh evidence is required, route that ordinary engineering work through the appropriate existing activity. Research remains optional for an actual unresolved external question, with the complete report returned to this caller.
+    Use the mapped inquiry and routing operations. Request missing public supplier work or escalate a changed decision when authorized. Do not edit the candidate while self-review is read-only, invoke an unmapped check or claim that final CI and staging already occurred. If fresh evidence is required, route that ordinary engineering work through the appropriate existing activity. Research remains optional for an actual unresolved external question, with the complete report returned to this caller.
 
     Return the exact typed completed or local-repair outcome supplied by the host. A finding identifies stable criteria, actual source or evidence, the expected observation and the responsible correction. Preserve successful unaffected work. If the contribution is supported, complete its self-review honestly and leave the assembled independent verdict and delivery to their owning services.
 

@@ -29,6 +29,7 @@ export interface StagingIntegration {
   readonly pending: boolean;
   begin(): Promise<void>;
   resolved(): Promise<void>;
+  releaseUnclaimed?(): Promise<boolean>;
   barrier(target: string): Promise<StagingBarrier | undefined>;
   authorize(attempt: StagingAttempt): Promise<void>;
   confirmed(landing: StagingLanding & Pick<StagingAttempt, 'correction'>): Promise<void>;

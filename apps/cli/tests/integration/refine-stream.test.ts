@@ -1,3 +1,4 @@
+import { parse } from 'yaml';
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -32,7 +33,7 @@ class StreamScenario {
     const controlled = holdProvider(source, this.release);
     const withToolResult = controlled.replace(
       'const consumption = await this.consume();',
-      "const consumption = await this.consume();\n    const toolResult = await this.call('read-file', { path: 'baseline' });\n    this.emit({ type: 'item.completed', item: { type: 'mcp_tool_call', id: 'read-tool', result: toolResult } });",
+      "const consumption = await this.consume();\n    const toolResult = await this.call('shell', { action: 'bash', exec:'cat baseline' });\n    this.emit({ type: 'item.completed', item: { type: 'mcp_tool_call', id: 'read-tool', result: toolResult } });",
     );
     assert.notEqual(withToolResult, source);
     const successfulReply = withToolResult.replace(
@@ -211,19 +212,27 @@ function assertProviderRecords(records: Array<Record<string, any>>): void {
   }
 }
 
-/** Distinguish untouched first-round inputs from consumed second-round findings. */
+/** Verify advertised history and retained observations separately from PostgreSQL actor reads. */
 function assertRoundHistory(event: Record<string, any>, index: number): void {
   if (index < 3) {
     assert.deepEqual(event.consumption, []);
     assert.deepEqual(event.reads, []);
     return;
   }
-  assert.ok(event.consumption.length > 0);
-  assert.equal(event.consumption[0].round, '1');
-  assert.ok(event.consumption[0].findings.length > 0);
-  assert.ok(event.consumption[0].measurements.length > 0);
-  assert.ok(event.reads.some((path: string) => path.includes('refinement-round-1.md')));
-  assert.ok(event.reads.some((path: string) => path.endsWith('codex.jsonl')));
+  const input = event.input as string;
+  const assignment = parse(
+    input.split('\n\n## Activity')[0]!.slice(input.indexOf('\n\nassignment:') + 2),
+  ).assignment;
+  const [prior] = assignment.completedRounds;
+  assert.equal(prior.round, '1');
+  assert.match(prior.report, /refinement-round-1\.md$/);
+  const report = readFileSync(prior.report, 'utf8');
+  assert.match(report, /Event-derived measurements/);
+  assert.match(report, /codex\.jsonl/);
+  assert.match(report, /nativeStarted/);
+  assert.match(report, /nativeFinished/);
+  assert.deepEqual(event.reads, []);
+  assert.deepEqual(event.consumption, []);
 }
 
 /** Check complete tool results and their mapped read metadata. */
@@ -241,18 +250,9 @@ function assertToolResults(records: Array<Record<string, any>>): void {
         content: [
           {
             type: 'text',
-            text:
-              'Path: baseline\n' +
-              'SHA-256: 382edde31df119f6a9b8298cecd1d0d3a482ca4becd35b5a80827af11d2b92ac\n' +
-              '\n' +
-              'durable evidence\n',
+            text: JSON.stringify({ status: 0, stdout: 'durable evidence\n', stderr: '' }),
           },
         ],
-        structuredContent: {
-          path: 'baseline',
-          sha256: '382edde31df119f6a9b8298cecd1d0d3a482ca4becd35b5a80827af11d2b92ac',
-          text: 'durable evidence\n',
-        },
       },
     })),
   );

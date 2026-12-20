@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -63,7 +64,10 @@ function advance(root: string, git: (...args: string[]) => string) {
 
 /** Describe the captured authority for the real staging fixture. */
 function authority(root: string, revision: string, historical: boolean): Capture {
-  const { actors, components } = refinementCaptureBindings(historical);
+  const { actors, components } = refinementCaptureBindings();
+  if (historical)
+    for (const component of Object.values(components))
+      Reflect.deleteProperty(component, 'activityFlow');
   return {
     source: {
       root,
@@ -82,7 +86,7 @@ function authority(root: string, revision: string, historical: boolean): Capture
   } as unknown as Capture;
 }
 
-test('fresh engineering needs activity flows while a retained historical admission resumes its identity', async (t) => {
+test('incomplete historical authority preserves journal evidence without resuming execution', async (t) => {
   const { root, execution, coordination } = fixture(t, true);
   const signal = new AbortController().signal;
   const input = { directory: root, goal: 'Retain historical engineering work' };
@@ -90,7 +94,7 @@ test('fresh engineering needs activity flows while a retained historical admissi
   assert.deepEqual(fresh, {
     kind: 'invalid',
     reason:
-      'New assignments require explicit component activity flows. Update the project catalog first.',
+      'Admission requires explicit component activity flows. Update the project catalog first.',
     evidence: [],
   });
   assert.equal(coordination.admit(remote, input.goal, false), undefined);
@@ -102,13 +106,13 @@ test('fresh engineering needs activity flows while a retained historical admissi
   prior.finish({ kind: 'cancelled', reason: 'Retained historical interruption', evidence: [] });
   prior.close();
   const resumed = await execution.admit(input, signal);
-  assert(resumed instanceof HostTask);
-  t.after(() => resumed.close());
-  assert.equal(resumed.taskID, prior.taskID);
-  assert.deepEqual(
-    resumed.history().find((event) => 'position' in event),
-    { position },
-  );
+  if (resumed instanceof HostTask) resumed.close();
+  assert.deepEqual(resumed, fresh);
+  const retained = coordination.admit(remote, input.goal, false);
+  assert(retained && 'record' in retained);
+  t.after(() => retained.close());
+  assert.equal(retained.taskID, prior.taskID);
+  assert(retained.timeline().some((event) => isDeepStrictEqual(event.observation, { position })));
 });
 
 test('refinement root resumes unfinished identity and starts fresh after completion', async (t) => {

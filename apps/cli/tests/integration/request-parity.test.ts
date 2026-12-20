@@ -18,14 +18,13 @@ test('GW-16 and GW-25: the CLI prints the exact prepared model envelope', (t) =>
   const architecture = new Architecture();
   const agent = new Agent(architecture);
   const capture = architecture.capture(root);
-  const selection = { component: 'director', activity: 'planning' };
   const stdout = execFileSync(process.execPath, [cli, 'inspect', 'director', 'planning'], {
     cwd: root,
     encoding: 'utf8',
   });
-  const preview = agent.prepareRequest(capture, selection);
+  const preview = agent.inspectActivity(capture, capture.project.director);
   assertHumanOutput(stdout, preview);
-  const submitted = agent.prepareRequest(capture, selection, {
+  const submitted = agent.inspectActivity(capture, capture.project.director, {
     assignment: 'Fixture assignment',
     goal: 'Implement a fixture change\nUse the checked edit operation.',
     milestone: { id: 'm1' },
@@ -44,7 +43,11 @@ test('GW-16 and GW-25: the CLI prints the exact prepared model envelope', (t) =>
 });
 
 /** Verify that the readable header leads into exactly the prepared prompt. */
-function assertHumanOutput(stdout: string, preview: ReturnType<Agent['prepareRequest']>) {
+function assertHumanOutput(stdout: string, preview: ReturnType<Agent['inspectActivity']>) {
+  assert.deepEqual(
+    preview.request.options.tools.map(({ name }) => name),
+    ['shell', 'data'],
+  );
   const marker = '--- Codex input ---\n';
   const start = stdout.indexOf(marker);
   assert(start >= 0, 'default output marks the start of the prompt');

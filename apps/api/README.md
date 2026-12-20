@@ -65,6 +65,36 @@ structured Commands arguments in `request`. For example, Plan takes
 `arcnexus platform answer <id> <gate>` to submit an answer via stdin.
 `arcnexus platform cancel <id>` requests cancellation.
 
+### Focused Plan, Architect, and Run handoff
+
+Use the feature issue as the work record across the three independent receipts.
+Record the objective, acceptance criteria, and affected component boundaries.
+Keep the exact receipt ID, execution ID, and admitted staging revision from
+`read_workflow` for each phase. Replay the selected execution with
+`read_execution_timeline` and record the decision event cursor. Read observed
+tool inputs and results through `read_operation_evidence` under the same
+project scope.
+
+1. Submit `task_plan` with the focused `objective`. After its verified delivery,
+   add the landed commit and objective ID to the issue. Use `read_objective` at
+   that revision to obtain the accepted text.
+2. Submit `architecture_update` with `feedback` carrying the issue reference,
+   accepted objective text, acceptance criteria, Plan receipt, and any needed
+   observations read through the gateway. Confirm each required supplier has
+   executable work for its own boundary before its consumers. Read the exact
+   batch through `read_architecture_proposal`. Record its identity, approval
+   baseline, decision cursor, delivery receipt, and verified commit.
+3. Submit `task_run` with an explicit `goal` carrying the same issue reference,
+   accepted outcomes and checks, and the exact approved Architect decision and
+   delivered revision. Record the Run receipt, independently verified candidate,
+   and landed check evidence on the issue.
+
+Use repository-relative source paths with their revisions, and evidence
+references with their execution IDs and cursors. Include the relevant authorized
+facts in the next request so its worker can act on the input after the previous
+worker has exited. Approval and evidence access continue to be enforced by the
+original scoped records.
+
 The DB app supports `rehearse-import <project-directory> <journal-storage>`.
 With `ARC_ISOLATED_REVIEW=1`, it also accepts
 `cutover <project-directory> <journal-storage>`. Cutover fences that
@@ -125,6 +155,19 @@ names an authorized captured or delivered revision missing from the cache, the
 gateway fetches and retains that exact commit without moving the checkout's
 HEAD or changing the catalog's selected revision.
 
+For an unpublished Run held because staging had no check policy, an operator
+can add `stagingRecovery` to that project's trusted binding. Set its `revision`
+to the approved upstream staging commit and its `runtime.image` and
+`runtime.base` to the exact approved SHA-256 image identities. The assigned
+provider must have the matching runtime. Keep the original checkout history,
+receipt, journal and checked workspace available.
+
+Retry checks the current upstream head and evidence of the original hold.
+A changed head or incompatible retained work requires reconciliation. A
+replacement candidate needs fresh applicable checks and independent review.
+Dispatched or landed publications retain their original reconciliation path.
+A request cannot supply the deployment binding.
+
 For GitHub App authentication, register a GitHub App with repository
 **Contents** read access and install it on the selected repository. The
 gateway binding uses the app's client ID and a mounted private key.
@@ -166,10 +209,46 @@ bare ref store. Repository permissions still govern whether a ref may advance.
 
 Bind the launcher to the private API endpoint `/internal/staging-publisher`
 with the matching worker transport credential. Use HTTPS across hosts.
+Before becoming ready, each publisher-bound Host probes the same authenticated
+endpoint. The API returns its repository, staging target, adapter and schema identity
+without claiming a receipt or contacting Git. A missing or incompatible
+response prevents that Host from taking work. Deploy compatible API and Host
+images together when changing the publication protocol.
+
 The endpoint claims the exact journaled receipt and Git intent before
-updating the explicit staging ref. Git compares the reviewed staging
-head atomically. Only the trusted bare adapter supports a same-transaction
-comparison of an imported contributor's live source ref.
+updating the explicit staging ref. Guarded Git compares the reviewed staging
+head atomically. The trusted bare binding also compares an imported contributor's
+live source ref in the same transaction.
+
+Set `mergePolicy` in the trusted `kind: "github"` configuration to select native
+GitHub squash merges. The repository-scoped publisher App needs Contents write
+and Pull requests read. The gateway checks the exact pull request author, head,
+source branch, repository and staging ref. The Host and gateway verify the
+selected adapter and dispatch schema before claim.
+
+An operator records the numeric GitHub `repositoryId`, trusted `reviewActor`
+bot login, and the `writer`, `gates` and `otherTargets` ruleset snapshots.
+Each snapshot records the ruleset `id`, `updatedAt` from GitHub, and complete
+`bypassActors` from the operator's authorized ruleset read. The gateway uses a
+repository-scoped App token to verify the active rules and revisions at
+dispatch. The token may omit bypass actors. A changed or unavailable snapshot
+holds native publication. Drain workers and reconcile outstanding effects
+before changing the selected adapter, publisher credential or writer policy.
+
+The writer ruleset covers only staging and restricts branch updates. Its only
+bypass is the publisher App in pull-request-only mode. The gate ruleset covers
+staging, has no bypass, blocks deletion and history rewrites, and requires
+squash PRs and up-to-date required checks. The other-target ruleset restricts
+updates to every branch except staging and excludes the publisher App from
+bypass. Keep the staging publisher unable to write any other existing target.
+Imported contributor work requires a binding that offers the guarded Git source
+transaction. The existing `kind: "github"` configuration without
+`mergePolicy` continues to use guarded Git.
+
+The gateway retains its native merge acknowledgment on the exact PostgreSQL
+publication marker. A replacement Host can recover a known provider request ID
+or definitive refusal after a lost reply. Successful publication still requires
+the attributable PR merge and the exact landed Git object.
 
 In the project's catalog, use `checks.staging` to name existing confined
 operations that verify the landed commit. For example, a project could declare

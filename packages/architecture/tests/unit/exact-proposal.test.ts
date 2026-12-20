@@ -100,6 +100,28 @@ test('proposal identity binds exact bytes, intent and baseline rather than a mod
   );
 });
 
+test('one proposal repair names all observable assignment errors', () => {
+  const fixture = new ProposalFixture();
+  const assignment = {
+    owner: 'architecture',
+    purpose: 'Supply reviewed engineering work',
+    protectedPaths: [],
+    implementationPaths: [],
+    dependsOn: [],
+  };
+  assert.throws(
+    () =>
+      prepareArchitectureProposal(fixture.capture, {
+        ...fixture.request,
+        assignments: [
+          { ...assignment, id: 'empty', dependsOn: ['future'] },
+          { ...assignment, id: 'foreign', implementationPaths: ['unknown.ts'] },
+        ],
+      }),
+    /Invalid assignment dependencies: empty\nAssignment must name its paths: empty\nArchitecture path is outside the approved scope of architecture: unknown.ts/,
+  );
+});
+
 test('registry amendment retains a proposed contract stage', () => {
   const fixture = new ProposalFixture('proposed');
   const proposal = prepareArchitectureProposal(fixture.capture, fixture.request);
@@ -148,5 +170,110 @@ test('unchanged content requests a justified no-change assessment', () => {
         changes: [{ path: 'contracts/architecture.md', content: original }],
       }),
     /no-change/,
+  );
+});
+
+test('a proposal cannot put a registered contract in a checked-edit assignment', () => {
+  const { capture, request } = new ProposalFixture();
+  assert.throws(
+    () =>
+      prepareArchitectureProposal(capture, {
+        ...request,
+        changes: [],
+        assignments: [
+          {
+            id: 'proposal',
+            owner: 'architecture',
+            purpose: 'Amend its locked contract',
+            implementationPaths: ['contracts/architecture.md'],
+            protectedPaths: [],
+            dependsOn: [],
+          },
+        ],
+      }),
+    /requires an exact steward approval/,
+  );
+});
+
+test('anchored architecture edits produce the same approved bytes as a full replacement', () => {
+  const { capture, request } = new ProposalFixture();
+  const path = request.changes[0]!.path;
+  const transform = { replace: { before: original.trim(), after: changed.trim() } };
+  const edit = { path, expected: textDigest(original), transform };
+  const propose = (change: object) =>
+    prepareArchitectureProposal(capture, { ...request, changes: [change] });
+  assert.deepEqual(propose(edit), prepareArchitectureProposal(capture, request));
+  assert.throws(() => propose({ ...edit, expected: 'stale' }), /baseline/);
+  assert.throws(
+    () => propose({ ...edit, transform: { replace: { before: '|', after: 'x' } } }),
+    /match once/,
+  );
+  assert.throws(() => propose({ ...edit, content: 'also' }), /content/);
+});
+
+function integratedProposal() {
+  const { capture, request } = new ProposalFixture();
+  const path = request.changes[0]!.path;
+  const extra = 'docs/interface/guide.md';
+  const input = {
+    ...capture,
+    source: { ...capture.source, paths: [...capture.source.paths, extra] },
+  };
+  const expected = textDigest(original);
+  const other = {
+    path: extra,
+    expected,
+    transform: { replace: { before: '# Contract\n', after: '' } },
+  };
+  const propose = (replace: unknown) =>
+    prepareArchitectureProposal(input, {
+      ...request,
+      changes: [{ path, expected, transform: { replace } }, other],
+    });
+  const full = prepareArchitectureProposal(input, {
+    ...request,
+    changes: [
+      { path, content: '# Contract\nAdditional intent\n\n| FIX-1 | Revised outcome |\n' },
+      { path: extra, content: '\n| FIX-1 | Existing outcome |\n' },
+    ],
+  });
+  return { propose, full };
+}
+
+test('Architect batches independent anchors across files against the original captured bytes', () => {
+  const { propose, full } = integratedProposal();
+  const replacements = [
+    { before: 'Existing outcome', after: 'Revised outcome' },
+    { before: '# Contract', after: '# Contract\nAdditional intent' },
+  ];
+  assert.deepEqual(propose(replacements), full);
+  assert.deepEqual(propose([...replacements].reverse()), full);
+  assert.throws(
+    () => propose([...replacements, { before: 'outcome', after: 'result' }]),
+    /overlap/i,
+  );
+  assert.throws(
+    () => propose([...replacements, { before: 'Additional intent', after: 'result' }]),
+    /match once/i,
+  );
+  assert.throws(() => propose([]));
+});
+
+test('an exact batch revision binds anchored edits without repeating file hashes', () => {
+  const { capture, request } = new ProposalFixture();
+  const edit = {
+    path: request.changes[0]!.path,
+    expected: 'baseline',
+    transform: { replace: { before: original, after: changed } },
+  };
+  const batch = { ...request, baseline: capture.source.revision, changes: [edit] };
+  const prepare = (values: object) => prepareArchitectureProposal(capture, { ...batch, ...values });
+  assert.deepEqual(prepare({}), prepareArchitectureProposal(capture, request));
+  assert.throws(() => prepare({ baseline: 'other' }), /baseline/);
+  assert.throws(() => prepare({ baseline: undefined }), /baseline/);
+  assert.throws(() => prepare({ changes: [{ ...edit, expected: 'wrong' }] }), /baseline/);
+  assert.throws(
+    () => prepare({ changes: [{ ...edit, transform: { replace: { before: '|', after: '!' } } }] }),
+    /match once/,
   );
 });

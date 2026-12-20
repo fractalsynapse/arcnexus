@@ -24,6 +24,14 @@ independent rejection. A local repair does not invoke Direction. The
 [supplier scenarios](tests/unit/supplier-order.test.ts) exercise those distinct
 routes through the public Workflow entry.
 
+An explicit escalation can require an external observation such as a check run
+in a separately provisioned environment. If Direction returns the same pending
+work without resolving the escalation, hold the current activity on its scoped
+question. The hosted worker releases the receipt's claim while the operator
+supplies the observation. Record the complete reply against the original
+milestone and activity before resuming. The accountable activity evaluates that
+reply against the accepted criteria.
+
 ## Recover a steward hold after independent rejection
 
 This explanation is for Workflow implementers and readers deciding whether a

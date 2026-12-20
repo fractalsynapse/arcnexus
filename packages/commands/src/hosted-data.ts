@@ -45,8 +45,11 @@ function operations(data: Data, requests: WorkflowRequests, resolve: Resolve) {
     current: currentOperation(data, requests, resolve),
     create: submitOperation(requests, resolve),
     ...receiptReads(requests, resolve, retry),
-    cancel: dataOperation(workflowSelection, workflowReceipt, async (scope, { id }) =>
-      workflowReceipt.parse(await requests.cancel(await caller(scope, resolve), id)),
+    cancel: dataOperation(
+      workflowSelection.extend({ reason: z.string().trim().min(1).optional() }),
+      workflowReceipt,
+      async (scope, { id, reason }) =>
+        workflowReceipt.parse(await requests.cancel(await caller(scope, resolve), id, reason)),
     ),
     answer: answerOperation(requests, resolve),
     ...retry.operations(),

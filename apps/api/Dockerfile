@@ -7,7 +7,9 @@ RUN npm ci --include=dev
 COPY tsconfig.json ./
 COPY apps ./apps
 COPY packages ./packages
+COPY .github ./.github
 RUN npm run build && npm prune --omit=dev
+RUN node --test dist/packages/execution/tests/integration/project-tools.test.js
 
 FROM node-base
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git && rm -rf /var/lib/apt/lists/*

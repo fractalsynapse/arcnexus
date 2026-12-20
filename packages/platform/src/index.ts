@@ -19,7 +19,9 @@ import {
   hasExecutionRevision,
   importedCoordinationDataPlugin,
   executionDataPlugin,
+  projectHistoryDataPlugin,
   operationEvidenceDataPlugin,
+  retainedEvidenceText,
   postgresTimelineChanges,
   type TimelineChanges,
 } from '../../coordination/src/index.js';
@@ -107,16 +109,22 @@ async function authorized(
   const platformResource = resource === 'projects' || resource === uiPreferencesResource;
   if (scope.project === 'platform' || platformResource)
     return scope.project === 'platform' && platformResource;
-  if (resource !== 'workflow-requests' && resource !== 'operation-evidence') return true;
+  if (
+    resource !== 'workflow-requests' &&
+    resource !== 'operation-evidence' &&
+    resource !== 'project-history'
+  )
+    return true;
   const resolved = await project(scope);
   if (!resolved) return false;
+  if (resource === 'project-history') return true;
   if (resource === 'workflow-requests') {
     if (!configuration.hosted(resolved.remote)) return false;
     if (operation !== 'create') return true;
     const provider = configuration.provider(resolved.remote);
     return provider ? admittedProvider(database, scope.principal, provider) : false;
   }
-  return Boolean(configuration.evidence(resolved.remote));
+  return true;
 }
 
 async function projectResources(
@@ -128,8 +136,9 @@ async function projectResources(
   const journal = async (scope: DataScope) => (await project(scope))?.remote;
   await mountProjectReads(context, database, configuration, project);
   await context.use(importedCoordinationDataPlugin(live?.replay ?? database, journal));
+  await context.use(projectHistoryDataPlugin(database, journal));
   await context.use(
-    executionDataPlugin(database, journal, executionFileReaders(configuration, journal)),
+    executionDataPlugin(database, journal, executionFileReaders(database, configuration, journal)),
   );
   await context.use(operationEvidenceDataPlugin(database, evidenceBinding(configuration, journal)));
   await context.use(
@@ -155,11 +164,12 @@ function evidenceBinding(
   return async (scope: DataScope) => {
     const remote = await journal(scope);
     const roots = remote && configuration.evidence(remote);
-    return roots && remote ? { remote, roots } : undefined;
+    return remote ? { remote, roots: roots || undefined } : undefined;
   };
 }
 
 function executionFileReaders(
+  database: Client,
   configuration: Configuration,
   journal: (scope: DataScope) => Promise<string | undefined>,
 ) {
@@ -169,8 +179,9 @@ function executionFileReaders(
       const remote = await journal(scope);
       if (remote) return (await configuration.capture(remote, revision))?.source;
     },
-    async evidence(scope: DataScope) {
-      return (await evidence(scope))?.roots;
+    async evidence(scope: DataScope, reference: string) {
+      const binding = await evidence(scope);
+      if (binding) return retainedEvidenceText(database, binding.remote, reference, binding.roots);
     },
   };
 }

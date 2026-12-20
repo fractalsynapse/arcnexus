@@ -2,10 +2,18 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Workflow } from '../../../workflow/src/index.js';
-import { ProductionFixture } from '../fixtures/production.js';
+import { ProductionFixture, readiness } from '../fixtures/production.js';
 
 export const suite = { owner: 'release', level: 'integration', tags: ['regression'] } as const;
 const native = { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' };
+
+function assertRetryEvidence(evidence: readonly string[]) {
+  const logs = evidence.filter((path) => path.endsWith('production-command.log'));
+  assert.equal(
+    new Set(logs.filter((path) => readFileSync(path, 'utf8').includes('failing'))).size,
+    2,
+  );
+}
 
 test(
   'RE-21: a failed release retains one incident until a separately authorized correction passes',
@@ -17,11 +25,12 @@ test(
     assert.match(failing.reason, /health/);
     assert.deepEqual(
       failing.incident.checks.map(({ id }) => id),
-      ['check', 'health'],
+      [readiness, 'health'],
     );
     const repeated = await fixture.retry('first');
     assert(repeated.kind === 'blocked' && repeated.incident);
     assert.deepEqual(repeated.incident, failing.incident);
+    assertRetryEvidence(repeated.evidence);
     assert.equal(fixture.admissions.length, 1);
     assert.deepEqual(fixture.priorities, ['production-outage']);
     assert(fixture.admissions[0]?.includes(fixture.goal));
@@ -93,7 +102,7 @@ test(
     assert(
       result.evidence.some(
         (path) =>
-          path.endsWith('production-check.log') && readFileSync(path, 'utf8').includes('passing'),
+          path.endsWith('production-command.log') && readFileSync(path, 'utf8').includes('passing'),
       ),
     );
   },
@@ -147,11 +156,11 @@ test(
     const fixture = new ProductionFixture(t, true);
     const failed = await fixture.observe('first');
     assert(failed.kind === 'blocked' && failed.incident);
-    assert.match(failed.reason, /Production checks failed: check for/);
+    assert(failed.reason.includes('Production checks failed: ' + readiness + ' for'));
     assert(
       failed.evidence.some(
         (path) =>
-          path.endsWith('production-check.log') && readFileSync(path, 'utf8').includes('failing'),
+          path.endsWith('production-command.log') && readFileSync(path, 'utf8').includes('failing'),
       ),
     );
     const passed = await fixture.observe('corrective');
@@ -159,7 +168,7 @@ test(
     assert(
       passed.evidence.some(
         (path) =>
-          path.endsWith('production-check.log') && readFileSync(path, 'utf8').includes('passing'),
+          path.endsWith('production-command.log') && readFileSync(path, 'utf8').includes('passing'),
       ),
     );
     assert.deepEqual(passed.recovered, [failed.incident.id]);

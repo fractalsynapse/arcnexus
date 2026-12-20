@@ -50,8 +50,9 @@ export function taskWorkTracker(
   binding?: CollaborationServices['workTracker'],
 ) {
   const { remote } = task.capture.source;
-  if (binding) return binding(remote, signal, taskCollaborationScope(task, signal));
-  if (bareRepositoryPath(remote)) return journalWorkTracker(collaborationJournal(task));
+  const selected = binding ?? task.config.collaboration?.workTracker;
+  if (selected) return selected(remote, signal, taskCollaborationScope(task, signal));
+  if (bareRepositoryPath(remote)) return journalWorkTracker(taskCollaborationJournal(task));
   return githubWorkTracker(task.provider(signal));
 }
 
@@ -65,15 +66,18 @@ export function taskReview(
   const selected = binding ?? task.config.collaboration?.reviewProvider;
   if (selected) return selected(remote, signal, taskCollaborationScope(task, signal));
   if (bareRepositoryPath(remote))
-    return journalChangeReview(collaborationJournal(task), taskRepository(task, signal));
+    return journalChangeReview(taskCollaborationJournal(task), taskRepository(task, signal));
   return task.provider(signal);
 }
 
 export function taskCollaborationScope(task: HostTask, signal: AbortSignal) {
-  return { journal: collaborationJournal(task), repository: () => taskRepository(task, signal) };
+  return {
+    journal: taskCollaborationJournal(task),
+    repository: () => taskRepository(task, signal),
+  };
 }
 
-function collaborationJournal(task: HostTask): CollaborationJournal {
+export function taskCollaborationJournal(task: HostTask): CollaborationJournal {
   return {
     run: task.journal.run,
     events: () => task.observations(),

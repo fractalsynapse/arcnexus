@@ -3,22 +3,32 @@ name: Work item
 about: Describe an actionable change with observable acceptance criteria
 ---
 
-## Summary
+<!-- Use a standalone title that names the problem or intended outcome. -->
 
-<!-- Describe the concrete problem and intended outcome. Use a concise, descriptive title. -->
+## Problem and outcome
 
-## Scope
+<!-- arcnexus-slot:summary -->
+<!-- Describe what happens today, who it affects, and what should be possible. Include the captured sources and decisions that shaped the plan. For a defect, give the smallest reproduction and expected and observed results. -->
 
-<!-- Identify the behavior and accountable component responsibilities. -->
+## Scope and ownership
 
-## Acceptance criteria
+<!-- arcnexus-slot:scope -->
+<!-- Name the accountable component, affected surfaces, boundaries, and real prerequisites. -->
 
-<!-- List observable outcomes. Leave unchecked until supported by evidence. -->
+## Acceptance
 
-- [ ]
+<!-- arcnexus-slot:criteria -->
+<!-- State observable outcomes. Keep planned checks separate from observed results. -->
 
-## Verification and current status
+## Start or resume
 
-<!-- Record observed results and remaining gaps. Distinguish local checks, CI,
-native enforcement, simulation, and real upstream integration. Link relevant
-issues, PRs, and accessible evidence. Never present a plan as completed work. -->
+<!-- arcnexus-slot:verification -->
+<!-- Give the current blocker, the next action and its owner, and the baseline or evidence needed to act. -->
+
+<details>
+<summary>Original instruction</summary>
+
+<!-- arcnexus-slot:instruction -->
+<!-- Include the shareable original request or standing goal when it adds context. -->
+
+</details>

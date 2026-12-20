@@ -1,3 +1,5 @@
+import { runStage } from './project-tools.js';
+import { taskCommands } from './task-commands.js';
 import { taskRepository } from './repository.js';
 import { existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
@@ -7,13 +9,14 @@ import {
   type Capture,
   type LandedCheckPolicy,
 } from '../../architecture/src/index.js';
+import { guideChecks } from './guide-checks.js';
 import { git } from './git.js';
 import type { HostTask } from './index.js';
-import { runCheck, type CheckContext } from './run-check.js';
+import type { CheckContext } from './run-check.js';
 
 /** Retain the exact observed Git commit without moving any local or remote branch. */
-async function retainCommit(task: HostTask, commit: string, signal: AbortSignal) {
-  if (!/^[a-f0-9]{40}$/.test(commit)) throw new Error('Invalid staging check commit');
+export async function retainCommit(task: HostTask, commit: string, signal: AbortSignal) {
+  if (!/^[a-f0-9]{40}$/.test(commit)) throw new Error('Invalid check commit');
   const { root } = task.config.capture.source;
   try {
     git(root, 'cat-file', '-e', `${commit}^{commit}`);
@@ -21,13 +24,23 @@ async function retainCommit(task: HostTask, commit: string, signal: AbortSignal)
     await taskRepository(task, signal).retainRevision(root, commit);
   }
   if (git(root, 'rev-parse', `${commit}^{commit}`) !== commit)
-    throw new Error('The exact staging check commit is unavailable');
+    throw new Error('The exact check commit is unavailable');
   return root;
 }
 
 /** Resolve policy at the reviewed staging parent so a candidate cannot choose its own checks. */
-export async function stagingAuthority(task: HostTask, parent: string, signal: AbortSignal) {
-  return landedCheckAuthority(task, parent, signal, 'staging');
+export async function stagingAuthority(
+  task: HostTask,
+  parent: string,
+  signal: AbortSignal,
+  tree?: string,
+) {
+  const authority = await landedCheckAuthority(task, parent, signal, 'staging');
+  const guide = tree && guideChecks(task, authority, tree);
+  if (!guide) return authority;
+  const inspectChecks: Capture['inspectChecks'] = (stage) =>
+    authority.inspectChecks(stage === 'staging' ? 'guide' : stage);
+  return { ...authority, inspectChecks };
 }
 
 /** Load the immutable policy citation selected by the trusted delivery caller. */
@@ -45,7 +58,7 @@ export async function landedCheckAuthority(
   return capture;
 }
 
-/** Run declared operations against the exact landed commit in a detached Host checkout. */
+/** Run captured commands against the exact landed commit in a detached Host checkout. */
 export async function verifyLandedChecks(
   task: HostTask,
   capture: Capture,
@@ -58,21 +71,33 @@ export async function verifyLandedChecks(
   const ids = landedOperations(capture, policy);
   if (!ids.length) return [];
   const root = await retainCommit(task, commit, signal);
-  const worktree = landedCheckout(task, policy);
+  return inCheckCheckout(task, root, commit, policy, async (worktree) => {
+    const context = landedContext(task, capture, commit, worktree, policy);
+    const runtime = await taskCommands(task, context, capture.inspectChecks(policy), signal);
+    return runStage(capture, policy, { worktree, signal, ...runtime });
+  });
+}
+
+/** Run a trusted check in a receipt-owned detached checkout, including on cleanup after failure. */
+export async function inCheckCheckout<T>(
+  task: HostTask,
+  root: string,
+  commit: string,
+  purpose: 'checkpoint' | LandedCheckPolicy,
+  run: (worktree: string) => Promise<T>,
+) {
+  const worktree = checkCheckout(task, purpose);
   removeCheckout(root, worktree);
   try {
     git(root, 'worktree', 'add', '--detach', worktree, commit);
-    const context = landedContext(task, capture, commit, worktree, policy);
-    const results = [];
-    for (const id of ids) results.push(await runCheck(context, id, signal));
-    return results;
+    return await run(worktree);
   } finally {
     removeCheckout(root, worktree);
   }
 }
 
 /** Reuse one receipt-owned path so a retry can clean an interrupted detached checkout. */
-function landedCheckout(task: HostTask, policy: LandedCheckPolicy) {
+function checkCheckout(task: HostTask, policy: 'checkpoint' | LandedCheckPolicy) {
   const directory = join(task.config.storage, policy + '-checkouts');
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   if (realpathSync(directory) !== directory)
@@ -87,7 +112,7 @@ function removeCheckout(root: string, worktree: string) {
     git(worktree, 'rev-parse', '--show-toplevel') !== worktree ||
     git(worktree, 'branch', '--show-current')
   )
-    throw new Error('Retained staging check checkout changed');
+    throw new Error('Retained check checkout changed');
   git(root, 'worktree', 'remove', '--force', worktree);
 }
 

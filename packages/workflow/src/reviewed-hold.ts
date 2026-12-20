@@ -111,7 +111,7 @@ function observedHeldCheckProgress(
     !latest.prerequisite &&
     pending?.log === latest.log &&
     pending.expected === held.failure.expected &&
-    checkFailureSignature(latest.log) !== checkFailureSignature(check.log),
+    checkFailureSignature(latest.log, task) !== checkFailureSignature(check.log, task),
   );
 }
 

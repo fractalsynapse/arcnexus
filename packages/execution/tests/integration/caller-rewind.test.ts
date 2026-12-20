@@ -46,9 +46,6 @@ test('Implementation can select Testing for invalid fixtures without clearing it
 
 test('self-review repair targets contain only applicable editable activities', async (t) => {
   const fixture = new TestingRewindFixture(t, false);
-  Object.assign(fixture.task.capture.components.owner!.activities, {
-    review: { profile: 'profile', operations: [] },
-  });
   t.mock.method(
     fixture.task,
     'activate',

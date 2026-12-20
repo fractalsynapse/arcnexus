@@ -1,7 +1,7 @@
 import { isMap, isScalar, isSeq, YAMLMap, YAMLSeq, type Document, type Scalar } from 'yaml';
 import type { ComponentActivityFlow } from '../../../../packages/architecture/src/browser.js';
 
-export type ActivityParticipation = keyof ComponentActivityFlow | 'project';
+export type ActivityParticipation = Exclude<keyof ComponentActivityFlow, 'sequences'> | 'project';
 
 /** Move the captured YAML scalar between memberships, preserving its comments. */
 export function changeActivityParticipation(
@@ -23,11 +23,13 @@ export function changeActivityParticipation(
       return false;
     });
   }
-  if (to !== 'project') lists[to].add(entry);
+  if (flow.get('reflection') === id) flow.delete('reflection');
+  if (to === 'reflection') flow.set('reflection', entry);
+  else if (to !== 'project') lists[to].add(entry);
   return flow;
 }
 
-function flowSequence(flow: YAMLMap, key: keyof ComponentActivityFlow) {
+function flowSequence(flow: YAMLMap, key: 'sequence' | 'requested') {
   const current = flow.get(key, true);
   if (isSeq(current)) return current;
   const sequence = new YAMLSeq();

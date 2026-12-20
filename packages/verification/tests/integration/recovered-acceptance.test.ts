@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Plan } from '../../../direction/src/index.js';
-import { checkInput } from '../../../execution/src/check-cache.js';
+
 import type { Candidate } from '../../src/index.js';
 import { originalRequirement } from '../fixtures/recovered-project.js';
 import { RecoveredAssessment, type CheckState } from '../fixtures/recovered-assessment.js';
@@ -90,17 +90,17 @@ for (const change of ['mapping', 'required'] as const) {
       assignment.checks.map(({ id }) => id),
       current.project.checks!.acceptance,
     );
-    const required = assignment.checks.find(({ id }) => id === 'required')!;
-    assert.deepEqual(required.args, ['%s', change === 'mapping' ? 'current-tag' : 'original-tag']);
-    assert.equal(required.cwd, fixture.task.worktree);
+    const required = assignment.checks[0]!;
+    assert.deepEqual(required.args, [change === 'mapping' ? 'current-tag' : 'original-tag']);
+    assert.equal(required.cwd, '/workspace');
     assert.notEqual(required.log, oldLog);
     assert.match(
       fixture.task.readFile(required.log).text,
       change === 'mapping' ? /current-tag/ : /original-tag/,
     );
     if (change === 'required') {
-      const added = assignment.checks.find(({ id }) => id === 'newly-required')!;
-      assert.deepEqual(added.args, ['%s', 'new-tag']);
+      const added = assignment.checks.find(({ id }) => id === 'node new-tag')!;
+      assert.deepEqual(added.args, ['new-tag']);
       assert.equal(added.status, 0);
     }
     fixture.assertHistory(request);
@@ -125,7 +125,7 @@ test('incomplete retained checklist cannot silently omit newly required evidence
     { checks?: typeof fixture.checks } | undefined;
   assert(
     result.kind !== 'accepted' ||
-      checked?.checks?.some(({ id, status }) => id === 'newly-required' && status === 0),
+      checked?.checks?.some(({ id, status }) => id === 'node new-tag' && status === 0),
     'An empty retained checklist bypassed the required recovered check',
   );
 });
@@ -195,11 +195,11 @@ test('a changed dependency environment invalidates interrupted check evidence on
   const old = fixture.checks[0]!;
   const candidate = await fixture.assemble();
   const capture = fixture.task.capture.source.revision;
-  const input = checkInput(fixture.task, 'required');
+  const input = old.inputs?.dependencies;
   assert(input);
   fixture.changeEnvironment();
   fixture.resume();
-  assert.notEqual(checkInput(fixture.task, 'required'), input);
+  assert.notEqual(fixture.environment, input);
   assert.equal(fixture.task.capture.source.revision, capture);
   assert.equal((await fixture.assemble()).digest, candidate.digest);
   assert.equal((await fixture.run()).kind, 'accepted');
@@ -214,7 +214,7 @@ test('a changed dependency environment invalidates interrupted check evidence on
   assert.notEqual(fixture.task.readFile(current[0]!.log).text, fixture.task.readFile(old.log).text);
 });
 
-test('Reviewer verification uses the scoped operation in the single candidate checklist', async (t) => {
+test('Reviewer verification uses the scoped command in the single candidate checklist', async (t) => {
   const fixture = new RecoveredAssessment(t);
   fixture.resume(fixture.original, fixture.advance('activity'));
   const verdict = await fixture.run();
@@ -222,9 +222,9 @@ test('Reviewer verification uses the scoped operation in the single candidate ch
   const checks = (fixture.requests[0]?.assignment as { checks: typeof fixture.checks }).checks;
   assert.deepEqual(
     checks.map(({ id }) => id),
-    ['required', 'assessment-check'],
+    ['node original-tag', 'node activity-tag'],
   );
-  assert.deepEqual(checks[1]?.args, ['%s', 'activity-tag']);
+  assert.deepEqual(checks[1]?.args, ['activity-tag']);
   const recorded = fixture.task
     .observations<{ verification?: { identity: unknown; checks: unknown } }>()
     .findLast(({ verification }) => verification)?.verification;
@@ -241,47 +241,22 @@ test('a failing Reviewer activity check blocks the verdict and retains its evide
   assert.deepEqual(
     fixture.checks.map(({ id, status }) => [id, status]),
     [
-      ['required', 0],
-      ['assessment-check', 1],
+      ['node original-tag', 0],
+      ['node activity-tag', 1],
     ],
   );
   assert(result.kind === 'check-failed', JSON.stringify(result));
-  assert.match(result.reason, /Required check assessment-check exited 1/);
+  assert.match(result.reason, /Required check node activity-tag exited 1/);
   assert.deepEqual(result.evidence, [fixture.checks[1]?.log]);
   assert.deepEqual(result.checks, [fixture.checks[1]]);
 });
 
-test('VI-3: an unresolved required operation records a named hold and never activates review', async (t) => {
+test('VI-3: a missing confined runtime records a named hold and never activates review', async (t) => {
   const fixture = new RecoveredAssessment(t);
   t.mock.restoreAll();
-  const operations = { ...fixture.task.capture.operations };
-  delete operations.required;
-  fixture.task.capture = { ...fixture.task.capture, operations };
   const outcome = await fixture.run();
   assert(outcome.kind === 'blocked', JSON.stringify(outcome));
-  assert.match(
-    outcome.reason,
-    /Required check required is unavailable: Unknown operation: required/,
-  );
+  assert.match(outcome.reason, /Required check node original-tag is unavailable: .*runtime/i);
   assert.equal(fixture.requests.length, 0);
-  assert.match(fixture.task.readFile(outcome.evidence[0]!).text, /Unknown operation: required/);
-});
-
-test('VI-3: a defined operation without a confined command records a named hold', async (t) => {
-  const fixture = new RecoveredAssessment(t);
-  t.mock.restoreAll();
-  const { capture } = fixture.task;
-  const required = { ...capture.operations.required!, command: undefined, tool: 'read' };
-  fixture.task.capture = { ...capture, operations: { ...capture.operations, required } };
-  const outcome = await fixture.run();
-  assert(outcome.kind === 'blocked', JSON.stringify(outcome));
-  assert.match(
-    outcome.reason,
-    /Required check required is unavailable: Unavailable confined operation/,
-  );
-  assert.equal(fixture.requests.length, 0);
-  assert.match(
-    fixture.task.readFile(outcome.evidence[0]!).text,
-    /Unavailable confined operation: required/,
-  );
+  assert.match(fixture.task.readFile(outcome.evidence[0]!).text, /runtime/i);
 });

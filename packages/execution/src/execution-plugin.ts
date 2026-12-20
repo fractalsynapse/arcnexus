@@ -4,6 +4,12 @@ import type { GitHubCredential, WorkCheckpointPublisher } from '../../collaborat
 import { applicationStorage } from './host-config.js';
 import { Execution } from './execution.js';
 
+declare module 'cordis' {
+  interface Context {
+    execution: Execution;
+  }
+}
+
 /** Give every Host service the same trusted storage root. */
 export function executionPluginFor(
   storage?: string,
@@ -12,10 +18,10 @@ export function executionPluginFor(
   binding?: 'app-server',
   workCheckpoint?: WorkCheckpointPublisher,
   bindCollaboration = false,
+  testStackSocket?: string,
 ) {
   return {
     inject: executionDependencies(binding, bindCollaboration),
-    /** Register the production implementation used by Workflow's host calls. */
     apply(context: Context) {
       context.provide(
         'execution',
@@ -27,9 +33,9 @@ export function executionPluginFor(
           github,
           binding ? context.codexHarness : undefined,
           workCheckpoint,
-          bindCollaboration
-            ? { workRepository: context.workRepository, reviewProvider: context.reviewProvider }
-            : undefined,
+          bindCollaboration ? collaborationBinding(context) : undefined,
+          testStackSocket,
+          binding ? context.hostedTools.activate : undefined,
         ),
       );
     },
@@ -40,9 +46,16 @@ function executionDependencies(binding?: 'app-server', bindCollaboration = false
   return [
     'architecture',
     'coordination',
-    ...(bindCollaboration ? ['workRepository', 'reviewProvider'] : []),
-    ...(binding ? ['codexHarness'] : []),
+    ...(bindCollaboration
+      ? ['workRepository', 'workTracker', 'reviewProvider', 'collaborationRecords']
+      : []),
+    ...(binding ? ['codexHarness', 'hostedTools'] : []),
   ];
 }
 
 export const executionPlugin = executionPluginFor();
+
+function collaborationBinding(context: Context) {
+  const { workRepository, workTracker, reviewProvider, collaborationRecords: records } = context;
+  return { workRepository, workTracker, reviewProvider, records };
+}

@@ -1,3 +1,4 @@
+import { withResponseCorrections } from './correction-turns.js';
 import { InvalidAgentResponse } from '../../agent/src/index.js';
 import { createHash } from 'node:crypto';
 import { stringify } from 'yaml';
@@ -96,7 +97,7 @@ export class ResearchInbox {
     const target = researchTarget(this.task.capture, request.requestedBy, request.target);
     let report: ReturnType<typeof decodeReport>;
     try {
-      report = await this.generateReport(target, request, data);
+      report = await withResponseCorrections(() => this.generateReport(target, request, data));
     } catch (error) {
       this.signal.throwIfAborted();
       return this.unavailable(target.component, request, error);

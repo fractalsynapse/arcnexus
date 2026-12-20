@@ -8,7 +8,7 @@ import { confinedExitPolicy } from '../../../execution/src/check.js';
  * The declared command still runs as a real subprocess in the outer Testing sandbox.
  * This fixture establishes result-shape recovery, not native Bubblewrap confinement.
  */
-export function controlledCheckLaunch(t: TestContext) {
+export function controlledCheckLaunch(t: TestContext, diagnostic: () => string) {
   const spawn = childProcess.spawn;
   const mocked = t.mock.method(
     childProcess,
@@ -21,7 +21,11 @@ export function controlledCheckLaunch(t: TestContext) {
       const statusPipe = args.indexOf(confinedExitPolicy);
       if (statusPipe < 0) return spawn(invocation[0]!, invocation.slice(1), options);
       if (args[statusPipe + 1] !== '3') throw new Error('Expected the dedicated status pipe');
-      return spawn('/usr/bin/sh', ['-c', observedCheck, 'fixture-check', ...invocation], options);
+      return spawn(
+        '/usr/bin/sh',
+        ['-c', observedCheck, 'fixture-check', ...invocation, '', diagnostic()],
+        options,
+      );
     },
   );
   syncBuiltinESMExports();

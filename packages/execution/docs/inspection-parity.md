@@ -54,8 +54,18 @@ request and tools, and keeps model, reasoning, web policy and cwd in options.
 [Actor activation](../src/activation.ts) supplies current task context, validates
 guidance and passes the prepared tool list to LocalMcp.
 [NativeObservation](../src/native-observation.ts) retains the prepared request
-and invocation evidence; the [native adapter](../src/codex.ts) sends the input on
-subprocess stdin and translates options to argv/configuration.
+and selects the trusted configured harness. The subprocess fallback
+[native adapter](../src/codex.ts) sends that input on stdin and translates options
+to argv/configuration. The hosted [App Server harness](../src/app-server-harness.ts)
+instead sends the same complete string as one text item in `turn/start`;
+`thread/start` supplies model, workspace, activity MCP endpoint and independent
+web policy, while `turn/start` supplies effort and output schema.
+[Execution composition](../src/execution-plugin.ts) receives the harness from the
+trusted Host. The run-269 provider events identify the App Server path; the
+controlled subprocess matrix alone cannot verify this configured transport.
+App Server notifications are retained in the existing transcript, but its harness
+does not emit the subprocess adapter's `native-invocation.json` observation.
+Absence of that subprocess receipt is not an observed empty invocation.
 [Guidance validation](../src/host-config.ts) checks native discovery files against
 the capture and refuses target Codex configuration outside the trusted binding.
 
@@ -96,10 +106,11 @@ cannot establish assembled parity.
 
 ## Current evidence scope
 
-This review evaluates revision `ce690126388cd30f8b601b91498e91b586008ff3`
-under run 204's accepted `inspection-current-assessment` milestone, issue 738,
-branch `738-task`. The accepted plan is recorded at sequence 155716 in
-`204-1-run-timeline.jsonl`. The prior run-185/187 assessment at
+This review evaluates revision `1e5b5d72ad0a4d8c74b71c09d2070a069d3cff42`
+under run 269's accepted `inspection-current-assessment` milestone, issue 797,
+branch `797-task`. The accepted plan is recorded at sequence 217768 in
+`269-1-run-timeline.jsonl`. Run 204 evaluated
+`ce690126388cd30f8b601b91498e91b586008ff3`; its results remain historical. The prior run-185/187 assessment at
 `cd5c2b30e596d8da2ad3c9024cf00a6e6ee35ec1` and
 `fe55cd8ec28f25383f30822479c4b8ef8ecd32a7`, and reviews at
 `83acc2f956b3595a2594c6051c3e541928427919`,
@@ -141,18 +152,17 @@ listing-retention red nor the resolved enrichment coverage needs recreation.
 | `inspection-request-parity` | The native actor matrix and returning-caller scenario compare complete stdin and effective options against the shared request using identical enriched inputs. `assertSelected`, named-placeholder and complete CLI cases independently establish purpose, procedure, source labels and rendered/structured parity. Establish applicability of retained results or obtain current results; completed-round and returning-caller assertions already exist. |
 | `inspection-project-authority` | `assertTools` compares actual MCP names, exact descriptions and schemas with inspection for populated, disjoint and empty activity bindings, and checks unavailable-operation refusals and unchanged foreign bytes. `assertRetained` reads complete requested responses with call identity, activity attribution and native-span ordering; no-request cases forbid fabricated listings or handler effects. Obtain or justify applicable observations. |
 | `inspection-effects-provider-policy` | Repeatability/no-effects, `assertInvocation`, the activity matrix and changed-guidance refusal cover no model/admission/upstream/storage/worktree effects, independent cached/disabled/live web policy, approved guidance visibility and unchanged discovery configuration. Establish current applicability. Controlled receipts do not establish automatic real-harness discovery. |
-| `inspection-evidence-quality` | Record actual status/log, source, candidate, authority, parameters and environment for applicable format, lint, strict types, build and behavioral observations. Distinguish controlled receipts, configured-provider artifacts, skipped native cases and unavailable provider internals. Host verification, CI and delivery remain separate. |
+| `inspection-current-evidence` | Record actual status/log, source, candidate, authority, parameters and environment for applicable format, lint, strict types, build and behavioral observations. Distinguish controlled receipts, configured-provider artifacts, skipped native cases and unavailable provider internals. Host verification, CI and delivery remain separate. |
 
-The characterization account preserves run-173 and run-187 criterion-linked logs
-and identifies source hashes reviewed for run 204. Matching those files alone
-does not establish unchanged dependencies, environment, captured authority or
-check parameters. Run 204's accepted plan distinguishes the supplied run-202
-checkpoint verification from parity acceptance: broad repository checks against
-checkpoint criteria cannot discharge these parity measures. Testing must establish
-applicable owner-test results; Implementation must establish applicable owner
-format/lint/tests and repository types/build results. Reuse requires matching
-relevant inputs and environment, or a fresh applicable observation. This
-Documentation activity makes no software-result reuse decision.
+The [current documentation assessment](inspection-characterization.md#documentation-assessment-for-run-269)
+records the source trace and current configured-provider metadata. Earlier
+run-173/187/204 results do not establish applicability on this revision.
+Testing must obtain applicable behavioral observations and assess the configured
+App Server path as well as the subprocess matrix. Implementation must establish
+applicable format, lint, tests, strict types and build results with their complete
+logs, resolved parameters, candidate, authority and environment. Reuse requires
+matching relevant inputs and environment. Documentation has no mapped check
+operation and makes no software-result reuse decision.
 
 ## Provider observations and remaining limitations
 

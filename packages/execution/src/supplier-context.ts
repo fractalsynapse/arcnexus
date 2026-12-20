@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { ActivityCheckpoint, TaskEvent } from '../../workflow/src/index.js';
-import { supplierLinkDiagnostic, type Milestone } from '../../direction/src/index.js';
+import { supplierLinkDiagnostic, type Milestone, type Plan } from '../../direction/src/index.js';
 import type { HostTask } from './index.js';
 import type { correctionFinding } from './correction.js';
 
@@ -38,9 +38,15 @@ export function supplierContext(events: readonly TaskEvent[], milestone: string)
   };
 }
 
+/** Preserve exact accepted identities in both activation context and tool diagnostics. */
+export function supplierLink({ id, owner, criteria }: Milestone) {
+  return { milestone: id, owner, criteria: criteria.map((criterion) => criterion.id) };
+}
+
 /** Use the scheduled request as the canonical copy of an identical originating finding. */
 export function supplierAssignment(
   events: readonly TaskEvent[],
+  plan: Plan | undefined,
   milestone: Milestone,
   activity: string,
   finding: ReturnType<typeof correctionFinding>,
@@ -49,6 +55,9 @@ export function supplierAssignment(
   const requests = context.supplierRequests;
   return {
     ...context,
+    supplierLinks: plan?.milestones
+      .filter(({ owner }) => owner !== milestone.owner)
+      .map(supplierLink),
     finding: requests?.some((request) => isDeepStrictEqual(request, finding)) ? undefined : finding,
     answerRequired: supplierAnswerRequired(events, milestone, activity, requests),
   };
@@ -76,7 +85,12 @@ function supplierAnswerRequired(
 }
 
 /** Return a legacy rejected handoff to its original caller without rewriting journal history. */
-export function retainedSupplierRepair(task: HostTask, milestone: Milestone, activity: string) {
+export function retainedSupplierRepair(
+  task: HostTask,
+  milestone: Milestone,
+  activity: string,
+  history: readonly (TaskEvent & SupplierObservation)[],
+) {
   const scope = task.inboxScope(
     { component: milestone.owner, activity },
     {
@@ -87,21 +101,16 @@ export function retainedSupplierRepair(task: HostTask, milestone: Milestone, act
       acceptance: milestone.criteria,
     },
   );
-  const latest = task
-    .observations<SupplierObservation>()
-    .findLast(
-      ({ projectRequest, activation }) =>
-        projectRequest?.scope === scope ||
-        (activation?.milestone === milestone.id && activation.step === activity),
-    );
-  const request = latest?.projectRequest ?? latest?.activation?.outcome;
-  if (!request) return {};
-  const diagnostic = supplierLinkDiagnostic(
-    task.history().findLast((event) => 'plan' in event)?.plan,
-    {
-      ...request,
-      requester: milestone.id,
-    },
+  const index = history.findLastIndex(
+    ({ projectRequest, activation }) =>
+      projectRequest?.scope === scope ||
+      (activation?.milestone === milestone.id && activation.step === activity),
   );
+  const latest = history[index];
+  const request = latest?.projectRequest ?? latest?.activation?.outcome;
+  if (request?.kind !== 'supplier') return {};
+  // A later plan may introduce this very supplier. Only existing links needed a criterion.
+  const plan = history.slice(0, index).findLast((event) => 'plan' in event)?.plan;
+  const diagnostic = supplierLinkDiagnostic(plan, { ...request, requester: milestone.id });
   return diagnostic ? { responseRepair: diagnostic } : {};
 }

@@ -40,6 +40,12 @@ export const architectureTools: Record<
     operation: 'outcome',
     description: 'Read the outcome of a pinned Architect execution.',
   },
+  read_architect_metrics: {
+    resource,
+    operation: 'metrics',
+    description:
+      'Read time, tokens, coverage, guide changes and recorded effects for an Architect execution.',
+  },
   read_architecture_proposal: {
     resource,
     operation: 'proposal',

@@ -1,3 +1,10 @@
+import { withDatabaseSession } from '../../database/src/index.js';
+import type { Client } from 'pg';
+import { discoverRelations, readAnalytics } from './postgres.js';
+import { analyticsEndpoint, type Relation } from './analytics.js';
+import { parserEndpoint, type ParserAdapter } from '../../foundation/src/index.js';
+export { QueryFailure } from './postgres.js';
+export type { Relation } from './analytics.js';
 import type { Context } from 'cordis';
 import { z } from 'zod';
 import type { DataOperation, DataResource, DataScope } from './operation.js';
@@ -32,6 +39,38 @@ export class Data {
 
   /** Receive the trusted authorization policy used by every adapter. */
   constructor(private readonly authorize: AuthorizeData) {}
+
+  /** Empty activity grants require neither a database session nor a parser. */
+  emptyAnalytics() {
+    return parserEndpoint({ relations: [] }, new Map());
+  }
+
+  /** Bind a dedicated restricted database connection to the authenticated activation. */
+  async postgres(scope: DataScope, client: Client, requested?: readonly string[]) {
+    const identity = { ...scope };
+    const catalog = await withDatabaseSession(client, () => discoverRelations(client, identity));
+    if (
+      requested &&
+      (catalog.some((r) => !requested.includes(r.name)) ||
+        requested.some((name) => !catalog.some((r) => r.name === name)))
+    )
+      throw new Error('Analytical login differs from activity grants');
+    for (const relation of catalog)
+      if (!(await this.authorize({ scope: identity, resource: relation.name, operation: 'sql' })))
+        throw new Error('Analytical login exceeds principal authority');
+    return analyticsEndpoint(catalog, (sql) =>
+      withDatabaseSession(client, () => readAnalytics(client, identity, sql)),
+    );
+  }
+
+  /** Filter the captured analytical catalog with the same principal policy as other Data reads. */
+  async analytics(scope: DataScope, catalog: readonly Relation[], read: ParserAdapter) {
+    const relations: Relation[] = [];
+    for (const relation of catalog)
+      if (await this.authorize({ scope, resource: relation.name, operation: 'sql' }))
+        relations.push(relation);
+    return analyticsEndpoint(relations, read);
+  }
 
   /** Publish each model once and unpublish it when its owner is disposed. */
   register(resource: DataResource) {

@@ -13,6 +13,7 @@ function digest(value: string) {
 export function authenticatedPublisher(
   secret: string,
   publish: (body: unknown, signal: AbortSignal) => Promise<unknown>,
+  unavailable?: () => object,
 ) {
   const credential = digest('Bearer ' + secret);
   return async (request: Request) => {
@@ -24,7 +25,9 @@ export function authenticatedPublisher(
         headers: { 'Cache-Control': 'no-store' },
       });
     } catch {
-      return new Response(null, { status: 409 });
+      return unavailable
+        ? Response.json(unavailable(), { headers: { 'Cache-Control': 'no-store' } })
+        : new Response(null, { status: 409 });
     }
   };
 }

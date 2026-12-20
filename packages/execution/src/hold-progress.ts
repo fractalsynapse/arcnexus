@@ -30,7 +30,7 @@ export function checkedCorrectionProgress(
 ) {
   const finding = correctionFinding(task.history(), milestone);
   if (finding?.kind !== 'rejection') return correctionMadeProgress(task.observations(), previous);
-  if (checkFailureSignature(previous) !== checkFailureSignature(current)) return true;
+  if (checkFailureSignature(previous, task) !== checkFailureSignature(current, task)) return true;
   const check = task
     .observations<{ check?: CheckResult }>()
     .findLast((event) => event.check?.log === current)?.check;
@@ -52,7 +52,7 @@ export function holdProgress(
       .update(gitSource(task.worktree!, 'HEAD', path))
       .digest('hex'),
   }));
-  const finding = check ? checkFailureSignature(check.log) : diagnostic;
+  const finding = check ? checkFailureSignature(check.log, task) : diagnostic;
   const identity = createHash('sha256')
     .update(JSON.stringify([milestone.criteria, inputs, finding, knowledge]))
     .digest('hex');

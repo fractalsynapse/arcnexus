@@ -2,7 +2,149 @@
 
 ## [Unreleased]
 
+## [0.4.0]
+
+- Report the packaged ArcNexus version in the OpenAPI description and operator MCP handshake (#855).
+
+### Workflow reliability
+
+- Recover an unpublished staging-policy hold on its original receipt with an approved runtime, fresh verification and independent review (#788).
+
+- Retire an active SQL reader on cancellation during shutdown and preserve non-UTF-8 commit bytes in verification inventories (#842).
+
+- Present the current retained check diagnostics to authorized repair activities while preserving the original log reference (#842).
+
+- Show applicable command hints before the assignment and reduce wrapping in agent requests (#842).
+
+- Put the assignment before reference material and show Architect the captured component IDs for assessment and repair (#842).
+
+- Accept literal Bash strict-mode flags under a full Bash grant and explain how to correct refused commands (#842).
+
+- Share the report invocation across eligible targets and compact schema-bearing tasks while retaining the exact activity, grants and verification (#842).
+
+- Clarify where research reports cite local evidence when no public URLs were consulted (#842).
+
+- Keep reusable command and script changes in Architect’s exact proposal. Only a missing parser or analytical relation can request Director planning during an architecture update (#842).
+
+- Group component IDs by assignment eligibility in agent requests. Show the shared source path pattern once, retain summaries and contributions, and list verification commands with the resolved grants (#842).
+
+- Accept an Architect-owned TypeScript script together with its provisioning and grants through the same exact proposal and approval path as other architecture changes. Reject unprovisioned scripts and steward publication (#842).
+
+- Select an Architect assessment with `arcnexus architecture update --activity optimize` or `--activity refine` and optional feedback. The Host records the selection and preserves it during correction. All agent roles now plan evidence collection and use disposable programs for repeated comparisons. Architect assessments can also run the approved `arc-compare` script (#842).
+
+- Inspect compact analytical schemas and scoped `arc-sql --describe` output. Query outcome fields without retrieving entire events. Script examples in `arc-sql --help` demonstrate local validation (#842).
+
+- Support inherited command groups for shell-enabled activities. Disposable Bash programs can use `arc-sql` to process scoped JSON results locally while retaining the original queries and responses. Data discovery describes analytical expressions, functions and casts. Indexed activity lookups preserve unfinished attempts (#842).
+
+- Add the scoped Shell and Data MCP endpoint, isolated Bash runner and PostgreSQL analytical views for the operational replacement. The Host binds grants and Architect scripts to a fixed Git revision. Architecture checks scripts against the packaged TypeScript and Node declarations. The guest checks syntax before activation without executing the script. Exact local checks run the approved script even when a candidate edits its working copy. The Host revokes analytical logins when a worker loses its receipt. Concurrent SQL requests have separate transactions. An execution-scoped evidence view exposes retained text and binary artifacts without exposing sibling tasks. Backup refuses active reader leases and restore reapplies private function permissions. Verification hashes the original log bytes, records the actual guest directory and refuses managed checks when the source differs from the admitted snapshot. Scoped Git diffs compare exported tracked files with the captured revision. Director and Reviewer activities reject steward workflow commands and managed services. Checks that declare Git inventory can audit ownership without exposing the Host repository. The managed Shell and Data endpoint prepares the same model request for inspection and activation. Conversation updates reject changes of actor, component, conversation group or captured revision. Managed project turns reopen Shell and Data with the current grants, drain pending calls and reject answers from a lost claim. The Host checks the captured activity checklist against retained local evidence, runs missing checks and revalidates the claim between commands. Architect previews show which activities and stage checks would change when scripts, instructions or grants change together. Managed documentation discovery reads regular files at the captured revision without inquiry commands or SQL access. Verification exposes the latest intact failed command for correction while keeping acceptance separate. Host checkpoints resolve exact checks without granting a model session. The project catalog now uses Shell and Data for every agent activity. The Host routes repair by resolved command and retains checked edits and scoped evidence across recovery (#842).
+
+- Give Testing stewards an authorized `arc-expect` command for a predicted regression. The Host checks the criterion, exact optional command, assertion and failing exit against the complete TAP report. A revised prediction cannot claim an observed failure on unchanged inputs. A fresh passing Shell recheck can correct an unexpected success. Required passing checks remain independent (#842).
+
+- Show the submitted command and recorded inputs in SQL verification history while preserving original records from earlier runs (#842).
+
+- Name the parser actions in project tool descriptions. On refusal, show only the actions available to the current activity. Data discovery lists supported SQL functions and excluded clauses (#842).
+
+- Preview guide changes across their consumers, compare measured contribution paths and trace adopted decisions through later outcomes (#842).
+
+- Simplify steward guidance, expose repeated instructions and measure execution repairs, tool refusals and independent acceptance. Estimate delivery cost from complete usage and approved profile pricing when supplied. Offer integrated work with separate review for settled Coordination and Database changes (#842).
+
+- Batch independent repository searches and expand concise Architect fixes into exact edits and evidence before review (#842).
+
+- Compare matching lines or complete paragraphs across captured files in one repository query, with exact starting lines and ownership (#842).
+
+- Let Architect compare activity bindings and search for several terms together, then bind checked edits to the captured Git revision (#842).
+
+- Focus terminal Reflection on the contributing steward’s decisions and expose its measured work, refused calls and repeated reads (#842).
+
+- Link rejected attempts and retries in Reflection, and compare alternative activity sequences against retained delivery evidence (#842).
+
+- Compare tracked paths since a prior execution, reuse verified PostgreSQL setup and scope migration contributions and independent checks to the work required (#842).
+
+- Centralize all 26 PostgreSQL migrations under Database ownership and preserve their exact ledger identities. Separate unguided Architect optimization from feedback-driven revisions and strengthen evidence-based Reflection (#842).
+
+- Expose the verified predecessor setup and original ledger on a caller-owned disposable PostgreSQL connection (#842).
+
+- Allow declared independent Compose checks to overlap confined checks and opt in to unchanged same-owner build evidence across activities (#842).
+
+- Support named complete contribution sequences with captured activity and assignment validation (#842).
+
+- Expose observed execution timing, supplier waits, check repetition and operator stop rationale through project history (#842).
+
+- Keep the selected Architect activity through revisions and approvals, and distinguish feedback assessments in execution history (#842).
+
+- Distinguish the verified landing from its parent in Reflection inputs and records (#842).
+
+- Return unknown supplier IDs to the caller with the planned links before scheduling another contribution for the same owner (#842).
+
+- Show the original and revised Director plans in project history searches for supplier handoffs (#842).
+
+- Include current supplier milestone and criterion IDs in steward assignments so existing work can be linked directly (#842).
+
+- Close managed tool connections after each response so a shared conversation can change activities without writing to a closed listener (#842).
+
+- Separate expected negative checks from verification failures and surface the recorded reason and return activity for a steward repair in project surveys (#842).
+
+- Preserve whitespace-only context lines in multiline evidence sent to new activity conversations (#842).
+
+- Show Architect Reflection the approved guide diff and merged commit. Keep superseded draft edits in history without treating them as active findings (#842).
+
+- Trace supplier activity outcomes across retries, find checks by owner and distinguish stored evidence matches by name or content (#842).
+
+- Preserve the requesting steward’s shared conversation when Direction adds a supplier after the request (#846).
+
+- Send changed context on shared activity turns while preserving the full request on fresh threads (#842).
+
+- Group managed turns by activity conversation, verify model changes and expose transition usage to Architect (#842).
+
+- Continue compatible steward activities on one managed Codex thread with current activity grants. Report first-inference and overall cache utilization separately in execution measurements, project surveys and Architect scorecards (#842).
+
+- Reuse the managed Codex conversation for compatible same-activity response corrections and account for usage per turn (#842).
+
+- Report Architecture Update scorecards across retries, review, verified delivery and Reflection through project history and execution metrics (#842).
+
+- Preserve approved purpose during read-only recovery and label assessed findings separately from evidence of new discoveries (#842).
+
+- Check guide obligations before investigating queued findings in unguided Architect assessments (#842).
+
+- Accept Reflection citations from the current turn and recover stopped Architect receipts on an approved Host after a verified landing (#842).
+
+- Preserve separate Architect decisions when linked findings have different delivery outcomes (#842).
+
+- Keep earlier Architect evidence and Run strategy receipts readable without enabling obsolete command inputs for submission or retry (#842).
+
+- Validate Markdown standards as documents when Architect revises adjacent YAML definitions (#842).
+
+- Record the App Server model at thread creation and refuse a missing or different identity before inference (#842).
+
+- Use captured guide checks for Plan records and exactly approved architecture updates. Mixed candidates retain full engineering checks (#842).
+
+- Break project surveys down by activity, include Reflection corrections and surface reopened guide findings without rereading an unchanged capture (#842).
+
+- Route exact architecture guides to independent review, reserve engineering assignments for Director, support checked guide replacements and search retained large transcripts (#842).
+
+- Keep comparative Reflection proposals across corrections and worker loss. Architect can correct a retained report and compare earlier revisions (#842).
+
+- Restore the self-development goal and select the admitted GPT-6.2 Sol and Astra profiles while retaining earlier model identities (#842).
+
+- Verify approved producer checkpoints before consumer work, return retained Director answers without reopening a gate, and recover released Hosts after binding changes. Isolated Compose checks can use a verified read-only predecessor build (#809).
+
+- Reserve task Compose networks before Host admission and retain retryable receipts for assembled test stack startup failures (#809).
+
+- Added an opt-in native GitHub squash merge adapter for fenced staging publication. Guarded Git remains available for plain Git repositories (#809).
+
+- Check the configured API publisher's binding and wire schemas before a hosted worker takes a receipt (#809).
+
+- Recover unclaimed staging dispatches, preserve approved Architect delivery after a worker exits, and finish issue progress from an already verified landing. Require hosted delivery tests to exercise their PostgreSQL cases and validate Architect assignments before approval (#809).
+
+- Run declared activity commands against a private, provider-managed Compose test stack with isolated image rebuilds, approved lockfile-based npm fetching, and service-specific restart. Use prepared candidate dependencies for checked formatting (#809).
+- Check Architect runtime availability before model activation, carry historical replies by reference, and preserve exact handoff and publication recovery (#809).
+
 ### Added
+
+- Discover and search hosted project receipts, outcomes, checks, handoffs, proposals and activity records through the API and operator MCP without mounting Host evidence files (#822).
+- Retain run artifacts in the project database, let Architect discover hosted project evidence on demand, and collect evidence-linked improvement proposals through component Reflection (#822).
+- Give Architect a project-wide view of unresolved findings and prior decisions. Record comparable follow-up evidence in Reflection and show assessment coverage, guide changes, and observed effects with Architect run metrics (#842).
+- Require Architect's structured assessment, surface component-level activity evidence and implementation-dependent findings, and give Architect Reflection comparable prior assessments when available (#842).
 
 - Run complete component-owned activity sequences for new assignments, show available ad hoc work in steward context, and return research reports to the requesting activity. Edit each activity instruction as one Markdown document (#793).
 
@@ -75,7 +217,9 @@
 
 ### Changed
 
-- Retry an unpublished Run held for missing staging checks on a verified current staging base with an approved Host, preserving the original receipt, checked work and evidence (#788).
+- Publish issues with the captured planning rationale, source references, decisions and next action. Group PR checks under Verification and keep progress or handoff comments short. Checkpoint and staging commit subjects identify the accountable component when the changed paths have one owner (#799).
+- Keep accepted assignments, repairs, and changing verification results on the original GitHub records. Retry pending documentation after staging verification and keep private Host paths out of public records (#799).
+- Let an operator approve a replacement Host image for a failed Plan before publication, then Retry the same receipt with its approved changes and evidence (#799).
 
 - Resume eligible Plan, Architect, Run, and refinement receipts at their recorded checkpoint, including failures before the first plan. Route failed landed staging checks back to Direction. Expose Retry in the run header (#788).
 
@@ -198,6 +342,14 @@
 - Organize the web UI into individual layout, React component, and Cordis plugin files. Separate theme preferences from color calculations (#704).
 
 ### Fixed
+
+- Preserve pending checkpoints when hosted recovery is interrupted after confirming part of the saved work (#833).
+
+- Keep complete hosted collaboration decisions available through scoped evidence references when activities resume (#822).
+
+- Keep unresolved hosted activity escalations on an answerable question at the current work position (#818).
+
+- Recognize committed source changes inside approved implementation directories when verifying Architect prerequisites (#814).
 
 - Return failed required checks for repair before the next activity or independent review, and hold delivery when required evidence is unavailable (#780).
 

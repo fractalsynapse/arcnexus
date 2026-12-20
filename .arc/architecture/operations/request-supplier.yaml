@@ -1,7 +1,0 @@
-id: request-supplier
-purpose: >
-  Request a required public contract change from its owning component through
-  Direction, linking an accepted supplier assignment when known.
-kind: tool
-category: project-tool
-tool: supplier

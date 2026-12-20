@@ -1,3 +1,4 @@
+import type { RenderedRecord } from './records.js';
 import type { ChangeReview, ChecksProvider, WorkTracker } from './provider-services.js';
 import type { PublishedPull } from './github-pull.js';
 import type { WorkRefs } from './work-refs.js';
@@ -21,6 +22,8 @@ interface Review {
 
 interface Observation {
   gitWork?: Work;
+  gitReviewComment?: { url: string; record: RenderedRecord };
+  gitWorkComment?: { issue: string; record: RenderedRecord };
   gitChangeReview?: Review;
 }
 
@@ -45,6 +48,13 @@ export function journalWorkTracker(journal: CollaborationJournal): WorkTracker {
       if (!history(journal).some(({ gitWork }) => gitWork?.id === id))
         throw new Error('The retained Git work record is unavailable');
       return { id };
+    },
+    async comment(issue, record) {
+      const prior = history(journal);
+      if (!prior.some(({ gitWork }) => gitWork?.id === issue))
+        throw new Error('The retained Git work record is unavailable');
+      if (!prior.some(({ gitWorkComment }) => gitWorkComment?.record.key === record.key))
+        journal.record({ gitWorkComment: { issue, record } });
     },
     async open(description, task, goal, subject) {
       const id = String(journal.run);
@@ -89,12 +99,24 @@ class JournalChangeReview implements ChangeReview {
     return url;
   }
 
+  /** Retain a templated review update using the same identity as an external comment. */
+  async workComment(url: string, record: RenderedRecord) {
+    if (!this.review(undefined, url)) throw new Error('The retained Git review is unavailable');
+    if (
+      !history(this.journal).some(
+        ({ gitReviewComment }) => gitReviewComment?.record.key === record.key,
+      )
+    )
+      this.journal.record({ gitReviewComment: { url, record } });
+  }
+
   /** Close the internal record only after verified staging and when it still matches this delivery. */
   async documentPublication({
     url,
     source,
     target,
     landing,
+    record,
   }: Parameters<ChangeReview['documentPublication']>[0]) {
     const review = this.review(undefined, url);
     if (!review) throw new Error('The retained Git review is unavailable');
@@ -102,6 +124,7 @@ class JournalChangeReview implements ChangeReview {
     if (!observed) throw new Error('The retained Git review has no confirmed source');
     if (observed.state === 'closed' || observed.head !== source || observed.target !== target)
       return observed;
+    if (record) await this.workComment(url, record);
     const closed = { ...observed, state: 'closed' as const, commit: landing };
     this.journal.record({ gitChangeReview: { ...review, closed } });
     return closed;

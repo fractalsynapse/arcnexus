@@ -1,0 +1,397 @@
+diff --git a/docs/interface/registry.yaml b/docs/interface/registry.yaml
+index e385686f591087a549edac47d0a20bfffd694028..37469eec01fefba3f87b7e7c7ef590381e4ea27c 100644
+--- a/docs/interface/registry.yaml
++++ b/docs/interface/registry.yaml
+@@ -650,12 +650,12 @@ contracts:
+     file: packages/execution/contract.md
+     owner: execution
+     stage: locked
+-    digest: 1cefc338cb98af67952d13f90f4ae84d235142058353352ed05dc2ca90be2611
++    digest: 799114c1739fb5898ab9e9c14475d2ac8209ec37ba6a06bf96feed497f7013d9
+     dependsOn:
+       - arcnexus/project
+       - arcnexus/architecture-model
+       - arcnexus/coordination
+-    scenarios: 36
++    scenarios: 37
+     acceptedBy: Adrian Webb (architect)
+     acceptedAt: '2026-12-01'
+     portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
+@@ -663,7 +663,15 @@ contracts:
+     componentSequenceAmendmentRecord: >-
+       Exact proposal intent 71b447f514a53765df2f146edc9e7c56aee3fceebc8b26386f78eb8045cb7eaf. Approval of this exact change and
+       named editor delegation must be recorded before applying it for issue #793.
++    templatedCollaborationRecord: >-
++      Exact human approval and named editor delegation must be recorded before
++      applying the templated collaboration records amendment for issue #799.
+     history:
++      - stage: locked
++        digest: 1cefc338cb98af67952d13f90f4ae84d235142058353352ed05dc2ca90be2611
++        file: packages/execution/contract.md
++        revision: f0623519f9cbdd433eee78084661d02395514f77
++        note: Prior contract revision for the exact templated collaboration records amendment.
+       - stage: locked
+         digest: 17b897c5badf75420827d53befca23a1774a1c261653027fabe8d48d5c82422e
+         file: packages/execution/contract.md
+@@ -802,19 +810,27 @@ contracts:
+     file: packages/direction/contract.md
+     owner: direction
+     stage: locked
+-    digest: 89dbffd4814dd0b8decca9e0c13a078f19224add2386f6be3e7ea5f120f29b51
++    digest: 5666bf5eb68a50c6c97136ce54f881e295fbb155afa5e72be750373125825d33
+     dependsOn:
+       - arcnexus/project
+       - arcnexus/architecture-model
+       - arcnexus/coordination
+       - arcnexus/team
+-    scenarios: 22
++    scenarios: 23
+     acceptedBy: Adrian Webb (architect)
+     acceptedAt: '2026-11-30'
+     componentSequenceAmendmentRecord: >-
+       Exact proposal intent 71b447f514a53765df2f146edc9e7c56aee3fceebc8b26386f78eb8045cb7eaf. Approval of this exact change and
+       named editor delegation must be recorded before applying it for issue #793.
++    templatedCollaborationRecord: >-
++      Exact human approval and named editor delegation must be recorded before
++      applying the templated collaboration records amendment for issue #799.
+     history:
++      - stage: locked
++        digest: 89dbffd4814dd0b8decca9e0c13a078f19224add2386f6be3e7ea5f120f29b51
++        file: packages/direction/contract.md
++        revision: f0623519f9cbdd433eee78084661d02395514f77
++        note: Prior contract revision for the exact templated collaboration records amendment.
+       - stage: locked
+         digest: ff14dab1efda73eebaed932db43484ed174c3f650235fcdf9d5b0cb7cab05937
+         file: packages/direction/contract.md
+@@ -1002,20 +1018,28 @@ contracts:
+     file: packages/delivery/contract.md
+     owner: delivery
+     stage: locked
+-    digest: bf2d7586c58f53ca70fc575ce0caf81dd4a001c10971a6f534e234a49ebb91f1
++    digest: 23b94fe652502c4eadbef6e609b635b627d8cf67c3ba0d31f6c15f82fcfd989b
+     dependsOn:
+       - arcnexus/project
+       - arcnexus/coordination
+       - arcnexus/verification
+       - arcnexus/collaboration-provider
+-    scenarios: 20
++    scenarios: 21
+     acceptedBy: Adrian Webb (architect)
+     acceptedAt: '2026-12-01'
+     portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
+       Codex chat on 2026-12-01 for #774. Codex is authorized to apply the reviewed patch.'
+     postMergeRecoveryApprovalRecord: 'Exact amendment 44951221 approved by Adrian Webb in
+       Codex chat on 2026-12-01 for #788. Codex is authorized to apply the reviewed patch.'
++    templatedCollaborationRecord: >-
++      Exact human approval and named editor delegation must be recorded before
++      applying the templated collaboration records amendment for issue #799.
+     history:
++      - stage: locked
++        digest: bf2d7586c58f53ca70fc575ce0caf81dd4a001c10971a6f534e234a49ebb91f1
++        file: packages/delivery/contract.md
++        revision: f0623519f9cbdd433eee78084661d02395514f77
++        note: Prior contract revision for the exact templated collaboration records amendment.
+       - stage: locked
+         digest: 2c7528992c36a40911aabc9212e601ad3e733b9ff66ea8c9c39e4ff26cba187b
+         file: packages/delivery/contract.md
+@@ -1147,15 +1171,23 @@ contracts:
+     file: packages/collaboration/contract.md
+     owner: collaboration
+     stage: locked
+-    digest: c12ddfbf4cf64e462152a5d221e48ec998345967bac0b585bf8476c08f8bbcb9
++    digest: b517196f2e96a548e39e5513221f6b72e9fcf8a1bb4fa9dbe7bfd569e65b05fc
+     dependsOn:
+       - arcnexus/project
+-    scenarios: 6
++    scenarios: 8
+     acceptedBy: Adrian Webb (architect)
+     acceptedAt: '2026-12-01'
+     portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
+       Codex chat on 2026-12-01 for #774. Codex is authorized to apply the reviewed patch.'
++    templatedCollaborationRecord: >-
++      Exact human approval and named editor delegation must be recorded before
++      applying the templated collaboration records amendment for issue #799.
+     history:
++      - stage: locked
++        digest: c12ddfbf4cf64e462152a5d221e48ec998345967bac0b585bf8476c08f8bbcb9
++        file: packages/collaboration/contract.md
++        revision: f0623519f9cbdd433eee78084661d02395514f77
++        note: Prior contract revision for the exact templated collaboration records amendment.
+       - stage: locked
+         digest: e32f8957258e30f8333fb7d24dd418bd65474a8a0e37f5403613002a9bf1ebc7
+         file: packages/collaboration/contract.md
+@@ -1339,9 +1371,17 @@ contracts:
+     dependsOn:
+       - arcnexus/agent
+       - arcnexus/coordination
+-    digest: 5be62c588fd6b722a62f16d93480d55741eb610724cf5fff4e7ed0215628556b
+-    scenarios: 4
++    digest: eb0b52f34c31555d290566c8a743ad04b564984f24417cc423ee5c55cc8e46db
++    scenarios: 5
++    templatedCollaborationRecord: >-
++      Exact human approval and named editor delegation must be recorded before
++      applying the templated collaboration records amendment for issue #799.
+     history:
++      - stage: locked
++        digest: 5be62c588fd6b722a62f16d93480d55741eb610724cf5fff4e7ed0215628556b
++        file: packages/reviewer/contract.md
++        revision: f0623519f9cbdd433eee78084661d02395514f77
++        note: Prior contract revision for the exact templated collaboration records amendment.
+       - stage: locked
+         digest: 0df6e58eb6508e067dd226760c33e39c7112d543db761bb705c9c5d4546c7034
+         file: packages/reviewer/contract.md
+@@ -1381,8 +1421,8 @@ contracts:
+       - arcnexus/coordination
+       - arcnexus/verification
+       - arcnexus/delivery
+-    digest: bb679e975fa7cb34417859c1ad294ec4afe0a5d4866a3050626d263f4f764281
+-    scenarios: 18
++    digest: 2b05caad221307c5feaa3a63d1e22f258a85e958c6fad53abf736ab2ae95ebde
++    scenarios: 19
+     portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
+       Codex chat on 2026-12-01 for #774. Codex is authorized to apply the reviewed patch.'
+     verificationGateApprovalRecord: 'Exact amendment d779a864 approved by Adrian Webb in
+@@ -1392,7 +1432,15 @@ contracts:
+     componentSequenceAmendmentRecord: >-
+       Exact proposal intent 71b447f514a53765df2f146edc9e7c56aee3fceebc8b26386f78eb8045cb7eaf. Approval of this exact change and
+       named editor delegation must be recorded before applying it for issue #793.
++    templatedCollaborationRecord: >-
++      Exact human approval and named editor delegation must be recorded before
++      applying the templated collaboration records amendment for issue #799.
+     history:
++      - stage: proposed
++        digest: bb679e975fa7cb34417859c1ad294ec4afe0a5d4866a3050626d263f4f764281
++        file: packages/workflow/contract.md
++        revision: f0623519f9cbdd433eee78084661d02395514f77
++        note: Prior contract revision for the exact templated collaboration records amendment.
+       - stage: proposed
+         digest: 25f4bde5441031caf83e1488cc015d14f3a07e26282fd51f45517a5ffe1f2243
+         file: packages/workflow/contract.md
+diff --git a/packages/collaboration/contract.md b/packages/collaboration/contract.md
+index 9ad4bae8fa12749e1e1f257458b0c0129436b2a8..2fa81c38443541745812d22d572e5e791e2a4cde 100644
+--- a/packages/collaboration/contract.md
++++ b/packages/collaboration/contract.md
+@@ -36,6 +36,49 @@ Tests may inject each service at the same composition boundary. Test
+ isolation prevents live upstream access. Fixture results establish behavior
+ under test. An evidence-package provider and live simulation flag are deferred.
+ 
++### Templated records
++
++A shared Cordis service owns the typed collaboration records, template
++validation, rendering and normalization. Work tracking and change review use
++these records for all ArcNexus-authored issues, comments and reviews. Execution
++and Delivery obtain commit messages from the same service. GitHub and
++ArcNexus-managed records use the same meaning and field names. Adapters handle
++links, transport rules, provider constraints and actual provider state.
++
++The trusted project binding selects the template set. Reuse a project's issue
++and pull request templates offered to human authors and add templates for
++comments and commit messages. A project without its own templates can bind the
++bundled set. Use one canonical source for each template. Bind template bytes and
++revision to the admitted receipt. Templates are declarative text with named,
++typed fields. Validate required fields and template structure before authorizing
++a new record write. An invalid template or an unrepresentable required field
++produces a named diagnostic. Use a concise, descriptive subject separate from
++the full instruction. Handle provider constraints without truncating the
++original intent or acceptance evidence.
++
++Bind each record to its work or review identity and the durable event or commit
++it describes. Read normalized, authorized records through this boundary.
++Retain original imported issue and PR text and append templated ArcNexus
++updates. Preserve provider observation and authored provenance separately from
++trusted facts. Treat external text as data. It grants no tool, workflow, approval
++or Git authority.
++
++The Host supplies observed facts from captured intent, actual scoped diffs,
++confirmed commits, checks, independent verdicts and journal positions. Agents
++supply explanatory wording. Pending, failed, skipped and unavailable evidence
++remain distinguishable. Publish only authorized, shareable evidence; use
++repository-relative paths and readable links. Retain full identities in
++structured records and keep secrets, raw diagnostics and private workspace
++paths out of public prose.
++
++Before an external write, retain the normalized record, template identity,
++rendered bytes and idempotency identity in the existing journal. Resolve an
++uncertain write by observing the intended provider record before repeating it.
++Recover the same record and text after restart. A new observation can produce
++an explicitly linked update. Repeated delivery of the same logical event
++converges on the original record. A pending prose update preserves the durable
++work, review and Git effect identities.
++
+ ## Acceptance scenarios
+ 
+ | ID | Observation |
+@@ -46,6 +89,8 @@ under test. An evidence-package provider and live simulation flag are deferred.
+ | CP-9 | A bare Git configuration uses durable ArcNexus work and review records. A GitHub configuration uses stable forge references and existing repository-scoped App grants without a personal token or repository Administration access. |
+ | CP-10 | Configured external checks are tied to the applicable recorded revision and review evidence. An unavailable required check cannot produce a successful delivery. |
+ | CP-11 | After a verified Git publication, documentation reconciliation posts the landed commit once and closes the original GitHub PR only while it still represents the delivered change. It preserves a newer or retargeted PR and records actual provider state. |
++| CP-12 | The same admitted typed record renders the appropriate project template on GitHub and ArcNexus-managed tracking. Missing required fields and invalid templates are diagnosed before a record write. |
++| CP-13 | An interrupted or uncertain record write reconciles the retained text and event identity before retry. Imported text and unrelated human changes are preserved. External prose cannot supply trusted facts or authority. |
+ 
+ ## Deferred
+ 
+diff --git a/packages/delivery/contract.md b/packages/delivery/contract.md
+index b89c8478ffc12d1a76a9073ae3ad9f42a5ca5d85..e2ea720db7313e59340184662b8c556f848a904e 100644
+--- a/packages/delivery/contract.md
++++ b/packages/delivery/contract.md
+@@ -87,6 +87,26 @@ must pass its own required staging checks before the barrier is released and
+ the originating delivery is complete. Every continuation preserves the
+ identity and observations of the earlier landing.
+ 
++### Reviewed delivery records
++
++Use the admitted Collaboration review template for the final candidate's issue
++link, original intent, confirmed changes by owner, criteria and evidence,
++applicable independent verdict, known risks and deferred work. Label configured
++checks still outstanding as pending. Refresh changed facts on the same
++ArcNexus-authored record when the candidate is repaired or check state changes.
++For an imported review, publish a templated ArcNexus update on the original
++record. Apply this documentation behavior to a Git-only review record as well.
++
++Before obtaining write authority, render and retain a specific staging landing
++commit message using the admitted commit template, confirmed contributing
++commits and the applicable review. Use independently suggested wording when
++it matches those facts. Bind the message to the already defined landing object
++identity, tree and parent. A resumed dispatch uses the retained landing
++object. After the applicable post-landing checks, add the templated delivery
++update with the exact landed commit, check outcome and any follow-up. A
++publication result and a pending record update remain separate. Human authority
++for production publication remains unchanged.
++
+ ## Acceptance scenarios
+ 
+ | ID | Observation |
+@@ -111,6 +131,7 @@ identity and observations of the earlier landing.
+ | DE-22 | A write for the wrong repository, ref, source authority, tree or parent is refused. A lost acknowledgment retains the prepared commit identity and never triggers a blind second publication. |
+ | DE-23 | A failed GitHub comment or close is retried independently after verified delivery. The recorded outcome retains the verified landing, real provider state and any still-pending documentation follow-up. |
+ | DE-24 | A failed check on a confirmed staging landing blocks unrelated publication for that target. The same task receives the failed check and repairs it through reviewed conditional publication. After an interruption, retry reconciles the existing landing without another Git write and clears the barrier only after applicable checks pass. |
++| DE-26 | The review record explains the exact accepted candidate and status of its checks. Staging receives a descriptive commit with the reviewed tree and exact parent. A restarted dispatch keeps that commit identity and a repeated update records the landing only once. |
+ 
+ ## Deferred
+ 
+diff --git a/packages/direction/contract.md b/packages/direction/contract.md
+index b9f1c835e0165c135d526009cb79a95627c712d0..61ae9c7f8c51026ca30a9a46a498e3248d1b7195 100644
+--- a/packages/direction/contract.md
++++ b/packages/direction/contract.md
+@@ -69,6 +69,17 @@ proposal or verification finding to its accountable owner and resequence work
+ as required. Director and steward assignments share the parent issue and PR
+ identity. An assignment cannot confer a source write grant or change ownership.
+ 
++### Work record baseline
++
++For work admitted to delivery, supply the concise work title, original goal or
++instruction, problem and intended outcome, scope, accountable components, and
++accepted observable criteria with their planned checks to the Collaboration
++work template. Preserve the original baseline as Direction revises a plan.
++When an existing authorized workflow creates its work record before full
++assignment admission, mark the outstanding fields pending and document the
++accepted assignment on that same record when available. Keep observed results
++separate from intent and planned verification.
++
+ ## Acceptance scenarios
+ 
+ | ID | Observation |
+@@ -95,6 +106,7 @@ identity. An assignment cannot confer a source write grant or change ownership.
+ | DI-22 | Architect’s approved commit precedes Director planning. Team resolves distinct assignments with stable owner criteria. Each dependent steward receives the latest committed predecessor files. Revision preserves unaffected assignments and evidence. |
+ | DI-23 | Direction can request a captured read-only requested activity. An attempt to dispatch a sequence activity as a request is refused. The result returns to the requesting position without completing assignment work. |
+ | DI-24 | Missing information or an invalidated assumption reaches Direction with evidence and the needed decision. A separate request to change a foreign public contract sequences the owning component and grants the requester no foreign write authority. |
++| DI-25 | Direction supplies a readable issue baseline with the original instruction, scope, accountable owners and acceptance. An accepted plan revision links its changed intent and affected criteria on the same work record. |
+ 
+ ## Deferred
+ 
+diff --git a/packages/execution/contract.md b/packages/execution/contract.md
+index d3881ea5b44f57ee385de12046ed19fdface7cde..361138d8f9fe3c0e8c3c739f29b7f990972fdc4a 100644
+--- a/packages/execution/contract.md
++++ b/packages/execution/contract.md
+@@ -163,6 +163,20 @@ reconciliation preserves the recorded import and its original authorization,
+ records new effects separately, and refreshes affected checks and independent
+ verification against the new exact tree and engineering base.
+ 
++### Checkpoint commit messages
++
++Use the admitted Collaboration commit template for checked edits, protected
++applications, recovery checkpoints and staging sync commits written by
++Execution. Select the subject and body from the scoped activity's recorded
++intent and actual changes. Include the purpose, meaningful change, accountable
++owner or activity, and work reference. Use steward summaries and scoped
++reviewers' suggestions as input. The Host validates the wording against observed
++edits and binds the rendered message to the checkpoint. On interrupted work or
++when wording is unavailable, fill the same template from retained intent and
++the changes actually saved. Preserve the distinction between a partial
++checkpoint and a completed activity. Recovery preserves the exact recorded
++commit and its message before advancing the existing branch or activity cursor.
++
+ ## Acceptance scenarios
+ 
+ | ID | Observation |
+@@ -203,6 +217,7 @@ verification against the new exact tree and engineering base.
+ | EX-35 | Native hosted activations for independent tasks overlap. Each uses its own admitted base, worktree, checked writer, evidence scope and authorized provider session. Cancellation or Host loss on one execution cannot stop, adopt authority for or clean up the other. |
+ | EX-36 | A maintainer binds an existing review record and its verified linked work record. External imports preserve the original PR and issue. Execution records the exact authorized imported delta and original provenance before assembly, without treating those bytes as steward edits or granting authority from the candidate. A scoped steward repair continues on the same writable branch using checked receipts. |
+ | EX-37 | Missing maintainer authority, a wrong issue, changed contributor head, a foreign fork, an unwritable branch, or a mixed delta containing protected, ambiguous or unowned paths prevents import or renewed advancement. Prior receipts and reviewed evidence remain historical. |
++| EX-39 | A completed activity, interrupted checked edit and staging sync each produce a specific templated commit message from the retained intent and observed change. Retry reconciles existing checkpoint commits without replacing their messages. |
+ 
+ ## Deferred
+ 
+diff --git a/packages/reviewer/contract.md b/packages/reviewer/contract.md
+index 3a803e7392e7fb43f1a91dbb5977bb7fd9ccf041..26c738648f7a4626f60aa38b652e9f23fd53f41b 100644
+--- a/packages/reviewer/contract.md
++++ b/packages/reviewer/contract.md
+@@ -29,6 +29,16 @@ A run that ends before review retains its observations. The host records the
+ outcome without inventing a verdict or lesson. A reviewer can cite earlier task
+ observations when they belong to its captured evidence scope.
+ 
++### Commit wording from review
++
++Reviewers may return a proposed commit subject and body tied to the exact
++changes and evidence they assessed. The final independent Reviewer can provide
++the wording for the staging landing message alongside its verdict. Retain
++wording separately from the verdict and validate it against observed changes.
++A wording proposal grants no write, approval or publication capability and
++does not change the candidate or the verdict. An unavailable or inapplicable
++suggestion leaves the Host to render the same template from verified facts.
++
+ ## Acceptance scenarios
+ 
+ | ID | Observation |
+@@ -37,3 +47,4 @@ observations when they belong to its captured evidence scope.
+ | RVR-2 | A lesson cites actual execution evidence and carries no authority to weaken acceptance or change active instructions. |
+ | RVR-3 | Recording a lesson through Coordination leaves the accepted candidate digest and its delivery eligibility unchanged. |
+ | RVR-4 | An interruption before review preserves observed evidence with no fabricated verdict or lesson. |
++| RVR-5 | The independent Reviewer can propose specific commit wording for an exact candidate. Missing or unsupported wording leaves the evidence and verdict unchanged and the Host renders a fact-based message. |
+diff --git a/packages/workflow/contract.md b/packages/workflow/contract.md
+index 182aa92df7c8e1dd1a3f392da6d8e1aed8b51ee6..e179dec88560779a2a0fd1c6da17ce3cc0a70087 100644
+--- a/packages/workflow/contract.md
++++ b/packages/workflow/contract.md
+@@ -170,6 +170,27 @@ production incident until Release observes the approved corrective publication
+ and its passing production checks. New production effects still require the
+ maintainer's normal authorization.
+ 
++### Collaboration progress and resume
++
++Use the same templated work, comment, commit and review records for admitted
++Plan, Architect, tasks, goal runs and refinement children that produce
++collaboration effects. Keep one work and review identity per existing delivery
++lifecycle. Record a progress update for a confirmed contribution, a handoff or
++repair that changes the next action, and a material hold or decision. Use the
++responsible agent's intent, confirmed commit descriptions, affected criteria,
++observed checks, unresolved questions and next accountable action. Link the
++actual commits when present. Ordinary model messages and individual tool
++events stay in the journal; a progress comment derives from a durable workflow
++event.
++
++On restart or handoff provide the receiving agent with the original acceptance,
++current assignment, latest confirmed commits, decisions and applicable check
++evidence, open work and next action from the same authorized work and journal
++records. Supply reusable references and their provenance through the existing
++Agent context and reads. Resolve the execution cursor from the journal and use
++authored prose to explain it. Retain these observations even if a provider
++update is pending.
++
+ ## Acceptance scenarios
+ 
+ | ID | Observation |
+@@ -192,3 +213,4 @@ maintainer's normal authorization.
+ | WFL-16 | Explicit hosted task invocations can overlap and each retains its own ordered milestones, question handling, checkpoints, work record and staging review record. Inventory and refinement still preserve their sequential accepted order. |
+ | WFL-17 | A failed landed staging check reaches Direction on the original invocation, and a production incident reaches Direction with release evidence. The Reviewer starts for each corrective candidate only after its required checks pass. |
+ | WFL-18 | Documentation activates first when declared first, even when existing guidance already covers the assignment. Its no-change evidence and mandatory checks precede Testing. A requested Research activation leaves the position intact. Rewind and restart use the retained sequence; a new corrective assignment starts at its first position. |
++| WFL-19 | A resumed steward reads the original acceptance, confirmed commits, decisions, failed and applicable passing checks, and next action from retained records. Replaying the same workflow event creates no duplicate progress comment. |

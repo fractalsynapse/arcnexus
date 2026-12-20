@@ -1,85 +1,79 @@
-import type { Context } from 'cordis';
+export { hostedAnalystPlugin } from './hosted-analyst.js';
+import { openAnalyst, provisionAnalyst, retireAnalyst } from './runtime-roles.js';
+import { Context } from 'cordis';
+export { databasePredecessorPlugin } from './predecessor.js';
 import type { Client } from 'pg';
-import { capacityMigration } from '../../../packages/capacity/src/index.js';
 import {
-  catalogMigration,
-  projectDocumentationMigration,
-} from '../../../packages/catalog/src/index.js';
-import { uiPreferencesMigration } from '../../../packages/ui/src/preferences/server.js';
-import {
-  coordinationMigration,
-  exclusiveStagingMigration,
-  goalStagingMigration,
-  landedStagingMigration,
-  contributorReceiptMigration,
-  importSqliteJournal,
+  adoptPlanRuntime,
+  adoptArchitectRuntime,
+  importHostedArtifacts,
   cutoverSqliteJournal,
-  hostedCoordinationMigration,
-  hostedParallelMigration,
-  stagingPublisherMigration,
-  hostSessionMigration,
-  workflowRequestsMigration,
-  workflowDocumentationMigration,
-  workflowReceiptsMigration,
-  workflowRuntimeMigration,
-  workflowContinuationMigration,
-  workflowAnswersMigration,
-  documentationDiscoveryMigration,
-  retireDocumentationDiscoveryMigration,
-  journalNotificationMigration,
+  importSqliteJournal,
 } from '../../../packages/coordination/src/index.js';
-import { migrate, verifyMigrations } from './migrations.js';
-
-const modelMigrations = [
-  coordinationMigration,
-  journalNotificationMigration,
-  hostedCoordinationMigration,
-  hostSessionMigration,
-  workflowRequestsMigration,
-  workflowDocumentationMigration,
-  workflowReceiptsMigration,
-  workflowRuntimeMigration,
-  documentationDiscoveryMigration,
-  retireDocumentationDiscoveryMigration,
-  capacityMigration,
-  catalogMigration,
-  projectDocumentationMigration,
-  uiPreferencesMigration,
-  workflowContinuationMigration,
-  workflowAnswersMigration,
-  hostedParallelMigration,
-  stagingPublisherMigration,
-  exclusiveStagingMigration,
-  contributorReceiptMigration,
-  goalStagingMigration,
-  landedStagingMigration,
-];
+import { grantAnalystHost, databasePlugin } from '../../../packages/database/src/index.js';
 
 /** Refuse runtime schema mismatches before admitting requests. */
-export function verifyPlatformDatabase(database: Client) {
-  return verifyMigrations(database, modelMigrations);
+export async function verifyPlatformDatabase(database: Client) {
+  const context = new Context();
+  await context.use(databasePlugin(database));
+  await context.database.verify();
 }
 
 declare module 'cordis' {
   interface Context {
     databaseSetup: {
       migrate(): Promise<void>;
+      grantAnalystHost(role: string): Promise<void>;
+      retireAnalyst(user: string): Promise<void>;
+      openAnalyst(
+        project: string,
+        relations: readonly string[],
+        execution?: string,
+      ): ReturnType<typeof openAnalyst>;
+      analyst(
+        project: string,
+        relations: readonly string[],
+        execution?: string,
+      ): ReturnType<typeof provisionAnalyst>;
       cutover(storage: string, remote: string): ReturnType<typeof cutoverSqliteJournal>;
+      importEvidence(storage: string, remote: string): ReturnType<typeof importHostedArtifacts>;
+      adoptArchitectRuntime: Context['databaseSetup']['adoptPlanRuntime'];
       rehearseImport(storage: string, remote: string): ReturnType<typeof importSqliteJournal>;
+      adoptPlanRuntime(
+        remote: string,
+        staging: string,
+        approved: unknown,
+      ): ReturnType<typeof adoptPlanRuntime>;
     };
   }
 }
 
 export function databaseSetupPlugin(database: Client) {
   return {
-    /** Compose owner migrations and rehearsal operations through the DB entry. */
-    apply(context: Context) {
-      context.provide('databaseSetup', {
-        migrate: () => migrate(database, modelMigrations),
-        cutover: (storage: string, remote: string) =>
-          cutoverSqliteJournal(database, storage, remote),
-        rehearseImport: (storage: string, remote: string) =>
-          importSqliteJournal(database, storage, remote),
+    /** Bind Database to the setup connection and expose the maintenance operations. */
+    async apply(context: Context) {
+      await context.use(databasePlugin(database));
+      await context.use({
+        inject: ['database'],
+        /** Publish maintenance with access to the injected migration service. */
+        apply(scope: Context) {
+          scope.provide('databaseSetup', {
+            migrate: () => scope.database.apply(),
+            grantAnalystHost: (role) => grantAnalystHost(database, role),
+            retireAnalyst: (user) => retireAnalyst(database, user),
+            openAnalyst: (project, relations, execution) =>
+              openAnalyst(database, project, relations, execution),
+            analyst: (project, relations, execution) =>
+              provisionAnalyst(database, project, relations, execution),
+            cutover: (storage, remote) => cutoverSqliteJournal(database, storage, remote),
+            importEvidence: (storage, remote) => importHostedArtifacts(database, storage, remote),
+            adoptArchitectRuntime: (remote, staging, approved) =>
+              adoptArchitectRuntime(database, remote, staging, approved),
+            rehearseImport: (storage, remote) => importSqliteJournal(database, storage, remote),
+            adoptPlanRuntime: (remote, staging, approved) =>
+              adoptPlanRuntime(database, remote, staging, approved),
+          });
+        },
       });
     },
   };

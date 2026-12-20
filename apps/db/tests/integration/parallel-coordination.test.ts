@@ -9,7 +9,11 @@ import {
 } from '../../../../packages/coordination/src/index.js';
 import { connect, fixture, url } from '../fixtures/hosted-coordination.js';
 
-export const suite = { owner: 'db-app', level: 'integration', tags: ['postgresql'] } as const;
+export const suite = {
+  owner: 'db-app',
+  level: 'integration',
+  tags: ['postgresql', 'hosted-delivery'],
+} as const;
 
 test(
   'explicit hosted runs admit different goals and refuse incompatible or duplicate work',

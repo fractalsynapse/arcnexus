@@ -4,7 +4,7 @@ import type { Client } from 'pg';
 import { journalPath } from '../journal-path.js';
 import { sqliteBackend } from '../sqlite-store.js';
 import { departed } from '../lease.js';
-import { verifyCutoverArtifacts } from './cutover-artifacts.js';
+import { importCutoverArtifacts } from './cutover-artifacts.js';
 import { importSqliteJournal } from './import.js';
 import { retireWriter } from './reconcile.js';
 import { lockHostedProject } from './session-schema.js';
@@ -67,7 +67,7 @@ export async function cutoverSqliteJournal(database: Client, storage: string, pr
         throw new Error('Native cutover fence is unavailable');
       return writer ? await activate(database, completed, writer) : completed;
     }
-    const artifacts = await verifyCutoverArtifacts(native, storage);
+    const artifacts = await importCutoverArtifacts(native, database, storage, project);
     const receipt = { ...(await importSqliteJournal(database, storage, project)), artifacts };
     fence(native, receipt.digest, target);
     native.exec('COMMIT');

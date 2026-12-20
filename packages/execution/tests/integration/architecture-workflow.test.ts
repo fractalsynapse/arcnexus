@@ -21,7 +21,7 @@ import {
 import type { Candidate, Verdict } from '../../../verification/src/index.js';
 import { approveStewardBatch, Execution } from '../../src/index.js';
 import { git, gitSource } from '../../src/git.js';
-import { AdoptionFixture } from '../fixtures/architecture-adoption.js';
+import { serviceCheck, AdoptionFixture } from '../fixtures/architecture-adoption.js';
 
 export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
 
@@ -40,7 +40,7 @@ class ArchitectureDeliveryScenario {
     this.fixture = new AdoptionFixture(
       t,
       'check',
-      '/usr/bin/true',
+      'cat src/service.txt',
       requiredCheckStatus !== undefined,
       staged,
     );
@@ -57,13 +57,13 @@ class ArchitectureDeliveryScenario {
     const { task } = this.fixture;
     t.mock.method(task, 'check', async (id: string, _signal: AbortSignal, scope: unknown) => {
       this.calls.push('architect-verification');
-      assert.equal(id, 'service-check');
+      assert.equal(id, 'cat src/service.txt');
       assert.deepEqual(scope, { owner: 'architecture', activity: 'updating', expected: 'pass' });
       assert(task.capture.components.architecture?.activities.updating?.verification?.includes(id));
       return {
         id,
-        command: '/usr/bin/true',
-        args: [],
+        command: 'cat',
+        args: ['src/service.txt'],
         cwd: this.fixture.workspace,
         log: task.store('service-check.log', 'Controlled verification fixture'),
         durationMs: 0,
@@ -119,6 +119,7 @@ class ArchitectureDeliveryScenario {
       prepare: native.prepare.bind(native),
       checkpoint: native.checkpoint.bind(native),
       applyGuide: native.applyGuide.bind(native),
+      guideReview: native.guideReview.bind(native),
       assemble: native.assemble.bind(native),
       validateAssignments: native.validateAssignments.bind(native),
       completeAssignment: native.completeAssignment.bind(native),
@@ -184,13 +185,13 @@ class ArchitectureDeliveryScenario {
   /** Inspect actual candidate contents at the independent-review boundary. */
   private review(candidate: Candidate): Verdict {
     this.calls.push('independent-review');
-    assert(this.fixture.task.capture.operations['service-check']);
+    assert(serviceCheck(this.fixture.task));
     return {
       kind: 'accepted',
       candidate: candidate.digest,
-      criteria: (this.fixture.proposal.assignments ?? [{ id: 'prerequisite' }]).map(
-        ({ id }) => id + '-outcome',
-      ),
+      criteria: this.fixture.proposal.assignments?.map(({ id }) => id + '-outcome') ?? [
+        'exact-approved-guide',
+      ],
       evidence: this.fixture.task.evidence,
     };
   }
@@ -215,7 +216,7 @@ class ArchitectureDeliveryScenario {
         `# ${owner} reviewed\n`,
       );
     }
-    assert(this.fixture.task.capture.operations['service-check']);
+    assert(serviceCheck(this.fixture.task));
     assert.equal(this.fixture.task.config.capture, this.fixture.parent.config.capture);
     return { kind: 'completed' as const, evidence: [] };
   }
@@ -269,19 +270,13 @@ class ArchitectureDeliveryScenario {
 }
 
 const serviceActivities = ['service/documentation', 'service/implementation', 'service/review'];
-const clientActivities = ['client/documentation', 'client/review'];
+const clientActivities = ['client/documentation', 'client/implementation', 'client/review'];
 
-test('Architect delivers exact approved guides through the normal Director, steward and independent review sequence', async (t) => {
+test('Architect delivers exact approved guides directly through independent review', async (t) => {
   const scenario = new ArchitectureDeliveryScenario(t);
   const outcome = await scenario.run();
   assert.equal(outcome.kind, 'merged', JSON.stringify(outcome));
-  assert.deepEqual(scenario.calls, [
-    'assessment',
-    'director',
-    ...serviceActivities,
-    'independent-review',
-    'delivery',
-  ]);
+  assert.deepEqual(scenario.calls, ['assessment', 'independent-review', 'delivery']);
 });
 
 test('Architect resumes an approved checkpoint and completes delivery without reassessment', async (t) => {
@@ -296,25 +291,15 @@ test('Architect resumes an approved checkpoint and completes delivery without re
     afterRun: fixture.parent.journal.run,
   });
   assert.equal(result.kind, 'merged', JSON.stringify(result));
-  assert.deepEqual(scenario.calls, [
-    'director',
-    ...serviceActivities,
-    'independent-review',
-    'delivery',
-  ]);
+  assert.deepEqual(scenario.calls, ['independent-review', 'delivery']);
 });
 
 test('a failing Architect verification holds the approved delivery before independent review', async (t) => {
   const scenario = new ArchitectureDeliveryScenario(t, 1);
   const result = await scenario.run();
   assert.equal(result.kind, 'blocked', JSON.stringify(result));
-  if (result.kind === 'blocked') assert.match(result.reason, /service-check.*exit 1/);
-  assert.deepEqual(scenario.calls, [
-    'assessment',
-    'director',
-    ...serviceActivities,
-    'architect-verification',
-  ]);
+  if (result.kind === 'blocked') assert.match(result.reason, /cat src\/service.txt.*exit 1/);
+  assert.deepEqual(scenario.calls, ['assessment', 'architect-verification']);
 });
 
 test('the independent Reviewer receives an approved candidate only after Architect verification', async (t) => {
@@ -322,8 +307,6 @@ test('the independent Reviewer receives an approved candidate only after Archite
   assert.equal((await scenario.run()).kind, 'merged');
   assert.deepEqual(scenario.calls, [
     'assessment',
-    'director',
-    ...serviceActivities,
     'architect-verification',
     'independent-review',
     'delivery',
@@ -405,10 +388,12 @@ test('a definitively rejected Architect issue can retry under the same parent id
   t.mock.method(
     GitHub.prototype,
     'issue',
-    async (_goal: string, id: string, goalID: string, title: string) => {
+    async (body: string, id: string, goalID: string, title: string) => {
       assert.equal(id, parent.taskID);
       assert.equal(goalID, parent.goalID);
-      assert.equal(title, 'Update project architecture');
+      assert.equal(title, proposal.purpose);
+      assert.match(body, /Checkpoint the approved architecture/);
+      assert(proposal.files.every(({ path }) => body.includes(path)));
       return '10';
     },
   );

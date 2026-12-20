@@ -6,7 +6,7 @@ import {
 } from '../../delivery/src/index.js';
 import type { Plan } from '../../direction/src/index.js';
 import type { Candidate, Verdict } from '../../verification/src/index.js';
-import { deliverAcceptedCandidate } from './assembly.js';
+import { deliverAcceptedCandidate, prepareTaskWorkspace } from './assembly.js';
 import { directionCheckRepair } from './candidate-repair.js';
 import {
   StagingRepairRequired,
@@ -14,6 +14,7 @@ import {
   type Observation,
   type StagingCorrection,
   type TaskOutcome,
+  type TaskInput,
   type TaskSession,
   type WorkflowServices,
 } from './services.js';
@@ -53,11 +54,12 @@ export class TaskPublication {
   }
 
   /** Preserve the checked workspace when initial staging preparation needs an owner repair. */
-  async prepareWorkspace(setup: () => Promise<void>, recovering: boolean) {
+  async prepareWorkspace(input: TaskInput) {
+    if (input.guide || input.contributor) return;
     try {
-      await setup();
+      await prepareTaskWorkspace(this.services, this.session, input, this.signal);
     } catch (error) {
-      if (!recovering || !(error instanceof StagingRepairRequired)) throw error;
+      if (!input.stagingRecovery || !(error instanceof StagingRepairRequired)) throw error;
       return error;
     }
   }

@@ -12,6 +12,10 @@ exact file contents, including any registry digest amendment, before human revie
 Approval binds those exact bytes and intent. Unknown approval remains pending;
 changed proposals and baselines require renewed review.
 
+A Markdown standard remains prose when it shares a directory with its YAML
+definition. Validate the definitions and their referenced documents together
+against the complete proposed catalog before review.
+
 After approval, Direction plans prerequisite implementation through the ordinary
 steward lifecycle. The host applies the approved guide batch to that same candidate
 before assembled verification and independent review. Model checked edits cannot
@@ -243,3 +247,90 @@ retained its intended red and passing results, repaired one caller response and
 resumed after a controlled logging correction through one PR. Its staging merge
 `1ebec5bd` passed the [Staging workflow](https://github.com/fractalsynapse/arcnexus/actions/runs/44660298873).
 This establishes the index delivery, not the complete refinement qualification.
+
+### Activity conversations
+
+A model activity may declare `conversation: engineering` or another catalog
+identifier. Inspection exposes that name. Equal names let the same contribution
+return to a parked thread, including after another group or supplier uses the
+worker. A group name has no meaning across owners, assignments or task sessions.
+Omitting it preserves the earlier compatible consecutive-turn behavior.
+Host activities have no conversation.
+
+The profile remains an activity selection. The managed Launcher applies the
+approved model and effort and checks App Server settings before dispatch.
+A reported reroute invalidates the turn. This verifies protocol settings, not
+an independent attestation of the backend. Each turn rebinds the current
+operations and answer schema. Changing workspace, capture, goal, acceptance
+or thread-wide search mode requires a fresh request. A replacement worker
+recovers from the normal checkpoint without depending on retained threads.
+
+Reflection stays terminal and read-only. Giving it the same conversation as
+its source enables reuse. Native web search is fixed at thread creation, so
+sharing a name with Reflection disables native search throughout that group.
+The shipped declarations keep Reflection separate while mixed-model economics
+are evaluated. Independent review is scoped separately from producer work.
+
+### Compare a run with current capabilities
+
+The project-history repository query accepts `{ since: <full ancestor commit> }`
+and an optional `path` substring. Return changed tracked paths, change kinds
+and current owners at the immutable capture, including deleted paths. Renames
+appear as removal and addition. Inspect the relevant public entries, checks
+and guides before deciding whether an earlier workaround remains necessary.
+Divergent or unavailable history is an evidence gap, never an empty comparison.
+
+### Inspect activity bindings and propose a batch
+
+The repository query accepts `{ activities: true }` to group identical activity
+bindings and sequences by component. This is a discovery index. Use the resolved
+request to check an actor's effective authority. A path search with `terms`
+returns each matching line once across literal alternatives. Both queries use
+the captured Git revision and work without execution history.
+
+An Architect transform can bind the whole batch with the exact Git `baseline`
+and `expected: "baseline"` on each anchored edit. The Host resolves original
+bytes from that immutable revision and still requires unique, disjoint matches
+and the same approval identity. Individual SHA-256 preimages remain supported
+and mismatches always fail. Protected steward edits retain their existing rules.
+
+For comparisons across guides, pass `{ paths, terms, excerpts: "lines" }` to
+the repository query. Paths and terms are arrays of literal alternatives.
+Results group original text by captured file and starting line. Choose
+`"paragraphs"` to include the complete blank-line-delimited passages containing
+those hits. Overlapping terms and paths do not repeat evidence. Existing flat
+searches and access to the full captured files remain available.
+The Git source searches alternatives together in the pinned tree. Captures with
+only a single-term search retain their original lookup behavior.
+
+### Group independent reads and proposal evidence
+
+The captured repository query accepts `searches` with independent grouped
+excerpt requests. Results follow request order. Each search retains its own
+path and term scope. No limit or implicit selection is applied.
+
+A revision-bound proposal may use `fixes` instead of repeating the same
+paths, assessments and edit anchors in changes, coverage and findings. Each
+fix names the decision, its reason and follow-up test and explicitly identifies
+the component and source of each replacement. The decoder groups replacements
+by file and citations by component. Full reports remain available for other
+decisions and extra evidence. The original model reply remains the correction
+target. The same proposal, citation and approval validators run after expansion.
+Explicit coverage and finding entries keep their original indexes for correction.
+Derived entries follow them.
+When a fix and additional evidence assess the same component, retain both under its original entry. Duplicate explicit records remain invalid.
+
+### Structural discovery
+
+Request `{structure: true}` from the captured repository to compare purpose and
+activity instruction sizes in UTF-8 bytes and locate repeated paragraphs across
+purposes, roles and activities. Locations use resolved field names and one-based
+lines within the field. Inspect those sources before concluding that repeated
+wording has the same obligations. This view needs no execution history.
+
+### Preview guidance changes
+
+The read-only repository query accepts `impact` with exact baseline replacements
+and returns changed guidance, bindings and affected activities before approval.
+Use `bindings` to compare a component's named paths and actual grants. These
+observations confer no authority and do not establish semantic equivalence.

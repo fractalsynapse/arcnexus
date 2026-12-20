@@ -4,6 +4,7 @@ import {
   type TaskEvent,
   type TaskInput,
   type TaskObserver,
+  type TaskQuestion,
   type TaskSession,
   type WorkflowServices,
 } from './services.js';
@@ -74,7 +75,7 @@ async function recordAssessment(
   plan: Plan,
   candidate: Candidate,
   signal: AbortSignal,
-): Promise<CandidateAssessment> {
+): Promise<CandidateAssessment | ReturnType<typeof interruptedVerdict>> {
   const verdict = await verification.assess(session, plan, candidate, signal);
   signal.throwIfAborted();
   if (verdict.kind !== 'check-failed') validateVerdict(plan, candidate, verdict);
@@ -84,7 +85,12 @@ async function recordAssessment(
       : { candidate, verdict };
   session.record(outcome);
   signal.throwIfAborted();
-  return outcome;
+  return verdict.kind === 'blocked' ? interruptedVerdict(verdict) : outcome;
+}
+
+/** Keep a provider failure recoverable on the ordinary hosted retry path. */
+function interruptedVerdict(verdict: Extract<Verdict, { kind: 'blocked' }>) {
+  return stopped(verdict.providerFailure ? 'failed' : 'blocked', verdict.reason, verdict.evidence);
 }
 
 /** Record an unchanged assessment or publish a changed tree through the existing service. */
@@ -187,11 +193,65 @@ export async function answerTaskQuestion(
   observer: TaskObserver,
   signal: AbortSignal,
   report: TaskObserver['progress'],
+  gate?: TaskQuestion,
 ) {
   report({ phase: 'question', message: question.question, evidence: question.evidence });
-  const answer = await observer.answer?.(question.question, signal);
+  const answer = await observer.answer?.(question.question, signal, gate);
   signal.throwIfAborted();
   return answer?.trim()
     ? { kind: 'answer' as const, question: question.question, answer, evidence: question.evidence }
     : stopped('blocked', question.question, question.evidence);
+}
+
+/** Retain a direct guide review across publication recovery without creating assignments. */
+export interface PlanningContext {
+  services: WorkflowServices;
+  session: TaskSession;
+  input: TaskInput;
+  signal: AbortSignal;
+}
+export async function initialPlan({ services, session, input, signal }: PlanningContext) {
+  const plan = session.history?.().findLast((event) => 'plan' in event)?.plan;
+  if (input.guide || input.contributor)
+    await prepareTaskWorkspace(services, session, input, signal);
+  const guide = input.guide && services.execution.guideReview?.(session, input.guide);
+  if (!guide || plan?.milestones.some(({ steps }) => steps.length))
+    return { plan, guideReview: false };
+  if (!plan)
+    session.record({
+      plan: guide,
+      position: { completed: guide.milestones.length, activities: {} },
+    });
+  return { plan: plan ?? guide, guideReview: true };
+}
+
+/** Keep a rejected exact guide at its approval boundary. */
+export function guideRejection(
+  findings: Extract<
+    import('../../direction/src/index.js').Feedback,
+    { kind: 'rejection' }
+  >['findings'],
+) {
+  return stopped(
+    'blocked',
+    'Independent review rejected the exact approved guide.',
+    findings.flatMap(({ evidence }) => evidence),
+  );
+}
+
+/** Resolve Director assessment inputs and report the corresponding planning mode. */
+export function planningInput(
+  { input, services, session, signal }: PlanningContext,
+  report: (event: Observation) => void,
+) {
+  const observe = services.execution.observeGoal;
+  if (input.standing && !observe)
+    throw new Error('Standing goal assessment is unavailable in this build');
+  const standing = input.standing ? services.execution.observeGoal!(session, signal) : undefined;
+  report({
+    phase: 'planning',
+    message: standing ? 'Director is assessing the standing goal' : 'Director is planning the goal',
+    evidence: standing ? [standing.revision] : undefined,
+  });
+  return standing;
 }

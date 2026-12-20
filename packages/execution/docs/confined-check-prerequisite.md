@@ -55,15 +55,15 @@ not establish the effective kernel policy, Bubblewrap version, container image
 identity or the exact namespace syscall that was refused. Do not infer those
 facts from a temporary path or from the provider's model name.
 
-## Production path and working hypothesis
+## Production path and working hypothesis for Run 194
 
-[owner-tests](../../../.arc/architecture/operations/owner-tests.yaml) resolves the
+[owner-tests](https://github.com/fractalsynapse/arcnexus/blob/650b1a356e1525862717cff8f194ff99e628f214/.arc/architecture/operations/owner-tests.yaml) resolves the
 accountable owner into argv and declares networkless execution.
-[runCheck](../src/run-check.ts) validates the captured operation, prepares candidate
+[runCheck](https://github.com/fractalsynapse/arcnexus/blob/650b1a356e1525862717cff8f194ff99e628f214/packages/execution/src/run-check.ts) validates the captured operation, prepares candidate
 dependencies where applicable and binds observations to their check inputs.
-[check](../src/check.ts) then launches `/usr/bin/bwrap` with
-[checkMounts](../src/check-sandbox.ts), the resolved cwd, executable and argv.
-[execute](../src/process.ts) retains process output and actual status.
+[check](https://github.com/fractalsynapse/arcnexus/blob/650b1a356e1525862717cff8f194ff99e628f214/packages/execution/src/check.ts) then launches `/usr/bin/bwrap` with
+[checkMounts](https://github.com/fractalsynapse/arcnexus/blob/650b1a356e1525862717cff8f194ff99e628f214/packages/execution/src/check-sandbox.ts), the resolved cwd, executable and argv.
+[execute](https://github.com/fractalsynapse/arcnexus/blob/650b1a356e1525862717cff8f194ff99e628f214/packages/execution/src/process.ts) retains process output and actual status.
 
 The common sandbox configuration unshares namespaces, including the user
 namespace, clears the environment, exposes the system toolchain read-only,
