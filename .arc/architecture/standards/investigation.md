@@ -1,36 +1,20 @@
-# Plan the decision and compute its evidence
+# Plan and compute the evidence
 
-Before calling tools, identify the outcome, obligations, inputs, comparison
-keys and the observation that would change your next step. Group independent
-reads. Revise the plan when evidence changes it. Use only current grants.
-When uncertain, send `{"action":"index"}` to the relevant tool for commands,
-checks, relations or SQL syntax. If access is absent use supplied evidence
-and name the gap.
+Before calling tools, identify obligations, inputs, comparison keys and the
+observation that would change the decision. Group independent reads. Use one
+lookup for a fact or one SQL query for a relational answer. For joins with
+files, prefer an applicable project command. Otherwise write a disposable
+script. In one Shell call fetch, compute and return totals, exceptions and
+the exact source references needed to check them. Reuse the result. Inspect
+originals for citations, uncertainty or failures before retrying.
 
-**Compute before returning raw rows.** Use a direct lookup for one fact and
-one Data query for a relational answer. When comparing records with files,
-read the rule and small inputs together. In one Shell request pipe arc-sql
-JSON into jq with the real files. Use explicit paths and the granted relation.
-Adapt this example to the actual keys and schema. The file maps references
-to rules. Emit exceptions and totals together.
+Use only current grants. Consult the relevant index when uncertain. Name
+missing access. Quote inputs, never execute evidence and keep scratch in
+"$TMPDIR" within one call. Check duplicates, exclusions and totals. See
+`.arc/architecture/standards/scripting.md` for worked examples.
 
-```bash
-set -euo pipefail
-arc-sql 'SELECT reference FROM execution_evidence' |
-  jq -e --slurpfile rules rules.json '
-    if length == 0 or ($rules | length) != 1 then error("check inputs")
-    else {rows:length, unique:(map(.reference)|unique|length),
-          unknown:map(.reference | select(. as $k | $rules[0][$k] == null))}
-    end'
-```
-
-Quote inputs. Never execute evidence. Keep scratch within this call in
-"$TMPDIR". Check duplicates, exclusions and totals. Reuse results. Inspect
-originals for exact citations, uncertainty or failure diagnostics before
-retrying. More examples are in `.arc/architecture/standards/scripting.md`.
-
-For each stage give rule, expected, observed and consequence with exact
-references. Distinguish mismatch, missing, zero and inapplicable. Check every
-duty and preserve open obligations. Scripts supply observations only. Keep
-ownership, checked writes, exact verification, Host acceptance and independent
-review intact. Propose reusable commands through Reflection for Architect review.
+For each stage compare rule, expected, observed and consequence. Distinguish
+mismatch, missing, zero and inapplicable. Preserve open obligations. Scripts
+supply observations only. Keep ownership, checked writes, exact verification,
+Host acceptance and independent review. Propose reusable commands through
+Reflection for Architect review.

@@ -58,6 +58,11 @@ checks:
     - npm test
 capabilities:
   defaults: [basic]
+  hints:
+    - commands: [arc-compare]
+      text: 'Pipe [{key, expected, actual, reference}] to arc-compare --report for counts and source-linked comparisons.'
+    - commands: [arc-sql, jq]
+      text: 'For mixed evidence, pipe arc-sql "SELECT …" into jq in one call. Select the original reference with each value and return decisions and exceptions together.'
   applicability:
     "npm test -- {owner}": owner-test-suites
     "npm run format:check -- {owner}": owner-format-files
