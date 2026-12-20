@@ -3,7 +3,7 @@ export const requiredCheckMigration = {
   id: 'coordination/required-check-contribution',
   sql: `
     CREATE FUNCTION arcnexus_coordination.required_check_write(
-      project_key text, worker_key text, receipt_key uuid, assignment jsonb, result jsonb
+      project_key text, worker_key text, receipt_key uuid, assignment jsonb, result jsonb, waiting_gate jsonb
     ) RETURNS jsonb LANGUAGE plpgsql SET search_path = pg_catalog AS $$
     DECLARE
       receipt arcnexus_coordination.workflow_requests%ROWTYPE;
@@ -11,6 +11,7 @@ export const requiredCheckMigration = {
       prior jsonb;
       fence jsonb;
       observation jsonb;
+      released_version bigint;
     BEGIN
       PERFORM pg_advisory_xact_lock(hashtextextended('arcnexus/host/' || project_key, 0));
       SELECT * INTO receipt FROM arcnexus_coordination.workflow_requests
@@ -34,65 +35,50 @@ export const requiredCheckMigration = {
         WHERE project=project_key
           AND content::jsonb->'requiredCheck'->'assignment'->>'id'=assignment->>'id'
         ORDER BY id DESC FETCH FIRST ROW ONLY;
-      IF result IS NULL THEN
-        IF prior IS NOT NULL THEN
-          IF NOT (prior ? 'result') AND prior->'assignment'=assignment AND prior->'fence'=fence THEN
-            RETURN assignment;
-          END IF;
-          RAISE EXCEPTION 'Required-check assignment identity was already used';
-        END IF;
-        IF EXISTS (SELECT 1 FROM arcnexus_coordination.events
-          WHERE project=project_key
-            AND content::jsonb->'requiredCheck'->'assignment'->>'attempt'=assignment->>'attempt') THEN
-          RAISE EXCEPTION 'Required-check attempt identity was already used';
-        END IF;
-      ELSE
-        IF result->'assignment' IS DISTINCT FROM assignment OR prior IS NULL OR prior ? 'result' OR prior ? 'release' OR prior->'assignment'<>assignment
-          OR prior->'fence'<>fence THEN
-          RAISE EXCEPTION 'Required-check completion is stale, duplicate or mismatched';
-        END IF;
-      END IF;
       observation := jsonb_build_object('assignment',assignment,'fence',fence);
-      IF result IS NOT NULL THEN
+      IF result IS NULL AND waiting_gate IS NULL THEN
+        IF prior IS NOT NULL OR EXISTS (
+          SELECT 1 FROM arcnexus_coordination.events
+          WHERE project=project_key
+            AND content::jsonb->'requiredCheck'->'assignment'->>'attempt'=assignment->>'attempt'
+        ) THEN
+          RAISE EXCEPTION 'Required-check assignment or attempt identity was already used';
+        END IF;
+        SELECT content::jsonb->'requiredCheck' INTO prior
+          FROM arcnexus_coordination.events
+          WHERE project=project_key
+            AND content::jsonb#>>'{requiredCheck,assignment,receipt}'=receipt_key::text
+            AND content::jsonb#>>'{requiredCheck,assignment,owner}'=assignment->>'owner'
+            AND content::jsonb#>>'{requiredCheck,assignment,activity}'=assignment->>'activity'
+            AND content::jsonb#>>'{requiredCheck,assignment,check,command}'=assignment#>>'{check,command}'
+          ORDER BY id DESC FETCH FIRST ROW ONLY;
+        IF prior IS NOT NULL AND NOT (prior ? 'result' OR prior ? 'release') THEN
+          RAISE EXCEPTION 'Reconcile pending required check before replacing its attempt';
+        END IF;
+      ELSIF prior IS NULL OR prior ? 'result' OR prior ? 'release'
+        OR prior->'assignment' IS DISTINCT FROM assignment OR prior->'fence' IS DISTINCT FROM fence THEN
+        RAISE EXCEPTION 'Required-check contribution is stale, duplicate or mismatched';
+      ELSIF waiting_gate IS NOT NULL THEN
+        IF result IS NOT NULL OR nullif(btrim(waiting_gate->>'id'),'') IS NULL
+          OR nullif(btrim(waiting_gate->>'question'),'') IS NULL THEN
+          RAISE EXCEPTION 'Required-check release requires an exclusive gate';
+        END IF;
+        UPDATE arcnexus_coordination.workflow_requests
+          SET state='waiting',worker=NULL,reply=NULL,gate=waiting_gate,
+            outcome=jsonb_build_object('kind','blocked','reason','Required check pending')
+          WHERE project=project_key AND id=receipt_key RETURNING version INTO released_version;
+        observation := observation || jsonb_build_object('release',
+          jsonb_build_object('version',released_version,'gate',waiting_gate));
+      ELSE
+        IF result->'assignment' IS DISTINCT FROM assignment THEN
+          RAISE EXCEPTION 'Required-check result has a foreign assignment';
+        END IF;
         observation := observation || jsonb_build_object('result',result);
       END IF;
       INSERT INTO arcnexus_coordination.events(project,run,content,recorded_at)
         VALUES(project_key,origin.id,jsonb_build_object('requiredCheck',observation)::text,
           to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'));
       RETURN COALESCE(result,assignment);
-    END
-    $$;
-
-    CREATE FUNCTION arcnexus_coordination.required_check_release(
-      project_key text, worker_key text, receipt_key uuid, assignment jsonb, waiting_gate jsonb
-    ) RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog AS $$
-    DECLARE
-      retained jsonb;
-      released_version bigint;
-    BEGIN
-      IF waiting_gate->>'id' IS NULL OR waiting_gate->>'question' IS NULL THEN
-        RAISE EXCEPTION 'Required-check release requires a gate';
-      END IF;
-      PERFORM pg_advisory_xact_lock(hashtextextended('arcnexus/host/' || project_key, 0));
-      SELECT content::jsonb->'requiredCheck' INTO retained
-        FROM arcnexus_coordination.events WHERE project=project_key
-          AND content::jsonb->'requiredCheck'->'assignment'->>'id'=assignment->>'id'
-        ORDER BY id DESC FETCH FIRST ROW ONLY;
-      IF retained IS NULL OR retained ? 'result' OR retained ? 'release' THEN
-        RAISE EXCEPTION 'No pending required check';
-      END IF;
-      PERFORM arcnexus_coordination.required_check_write(
-        project_key,worker_key,receipt_key,assignment,NULL);
-      UPDATE arcnexus_coordination.workflow_requests
-        SET state='waiting',worker=NULL,reply=NULL,gate=waiting_gate,
-          outcome=jsonb_build_object('kind','blocked','reason','Required check pending')
-        WHERE project=project_key AND id=receipt_key RETURNING version INTO released_version;
-      retained := retained || jsonb_build_object('release',
-        jsonb_build_object('version',released_version,'gate',waiting_gate));
-      INSERT INTO arcnexus_coordination.events(project,run,content,recorded_at)
-        VALUES(project_key,(assignment->>'run')::bigint,
-          jsonb_build_object('requiredCheck',retained)::text,
-          to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'));
     END
     $$;
   `,

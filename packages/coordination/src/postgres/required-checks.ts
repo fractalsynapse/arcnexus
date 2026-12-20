@@ -28,10 +28,7 @@ export class RequiredCheckContributions {
     gate: { id: string; question: string },
   ) {
     const input = requiredCheckAssignment.parse(assignment);
-    await this.contributions.query(
-      'SELECT arcnexus_coordination.required_check_release($1,$2,$3,$4::jsonb,$5::jsonb)',
-      [owner.remote, owner.worker, owner.request, JSON.stringify(input), JSON.stringify(gate)],
-    );
+    await this.writeContribution(owner, input, undefined, { id: gate.id, question: gate.question });
   }
 
   /** Refuse a second completion and commit the accepted result with its observation. */
@@ -94,15 +91,17 @@ export class RequiredCheckContributions {
     owner: Owner,
     assignment: RequiredCheckAssignment,
     result?: RequiredCheckResult,
+    gate?: { id: string; question: string },
   ) {
     await this.contributions.query(
-      'SELECT arcnexus_coordination.required_check_write($1,$2,$3,$4::jsonb,$5::jsonb)',
+      'SELECT arcnexus_coordination.required_check_write($1,$2,$3,$4::jsonb,$5::jsonb,$6::jsonb)',
       [
         owner.remote,
         owner.worker,
         owner.request,
         JSON.stringify(assignment),
         result === undefined ? null : JSON.stringify(result),
+        gate === undefined ? null : JSON.stringify(gate),
       ],
     );
   }

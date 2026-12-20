@@ -11,7 +11,11 @@ import {
   type CheckResult,
 } from '../fixtures/required-check.js';
 
-export const suite = { owner: 'coordination', level: 'unit', tags: ['postgresql'] } as const;
+export const suite = {
+  owner: 'coordination',
+  level: 'unit',
+  tags: ['postgresql', 'hosted-delivery'],
+} as const;
 
 // The original operator red at 608a367d remains evidence. These contract-shaped
 // calls reject implementations that merely add method names without retaining facts.
@@ -200,4 +204,25 @@ test('CO-33 scope pending history and reject inconsistent evidence before releas
   assert.deepEqual(await history(fixture.caller), [
     { assignment: input, released: false, result: null },
   ]);
+});
+
+test('CO-32 racing workers cannot replace an unresolved command with a different attempt', async (t) => {
+  const url = process.env.ARC_TEST_DATABASE_URL;
+  if (!url) return t.skip('Requires isolated PostgreSQL');
+  const fixture = new RequiredCheckFixture(url);
+  t.after(() => fixture.close());
+  await fixture.open();
+  const { owner, journal } = await fixture.admit('Competing command assignment');
+  const connection = new Client({ connectionString: url });
+  await connection.connect();
+  t.after(() => connection.end());
+  const peer = new WorkflowRequests(connection);
+  const outcomes = await Promise.allSettled(
+    [fixture.requests, peer].map((api) =>
+      api.assignRequiredCheck(owner, assignment(owner.request, journal)),
+    ),
+  );
+  assert.equal(outcomes.filter((result) => result.status === 'fulfilled').length, 1);
+  assert.equal((await peer.claimedRequiredChecks(owner)).length, 1);
+  await assert.rejects(peer.claimedRequiredChecks({ ...owner, worker: randomUUID() }));
 });

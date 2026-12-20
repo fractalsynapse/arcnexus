@@ -14,7 +14,11 @@ import {
   type CheckResult,
 } from '../fixtures/required-check.js';
 
-export const suite = { owner: 'coordination', level: 'unit', tags: ['postgresql'] } as const;
+export const suite = {
+  owner: 'coordination',
+  level: 'unit',
+  tags: ['postgresql', 'hosted-delivery'],
+} as const;
 
 type Snapshot = { result: CheckResult; pending: CheckAssignment; run: number; execution: string };
 
