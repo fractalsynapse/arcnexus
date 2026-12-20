@@ -17,10 +17,11 @@ class MeasurementScenario {
   readonly projection = new coordination.RunMeasurements();
 
   /** Supply ordered journal-shaped observations with a deterministic wall clock. */
-  feed(observation: unknown, milliseconds: number) {
+  feed(observation: unknown, milliseconds: number, run = 1, parent?: number) {
     return this.projection.accept({
       sequence: String(++this.sequence),
-      run: 1,
+      run,
+      parent,
       taskID: 'task',
       goalID: 'goal',
       timestamp: new Date(milliseconds).toISOString(),
@@ -60,6 +61,8 @@ class MeasurementScenario {
 
 test('CO-25: whole-run and profile accounting preserves subsets, failures and unknown usage', () => {
   const result = new MeasurementScenario().run();
+  assert.equal(result.cache.firstInference.utilization, null);
+  assert.equal(result.cache.firstInference.missingTurns, 1);
   assert.equal(result.wallElapsedMs, 100);
   assert.equal(result.nativeElapsedMs, 80);
   assert.equal(result.usage.input_tokens.reported, 100);
@@ -117,4 +120,92 @@ test('CO-25: a terminated unfinished activation is incomplete rather than an eve
   assert.equal(result.profiles[0]!.finishedActivations, 0);
   assert.equal(result.profiles[0]!.elapsedMs, null);
   assert.equal(result.usage.input_tokens.reported, null);
+});
+
+test('processing time stops for approval and resumes without counting the wait', () => {
+  const scenario = new MeasurementScenario();
+  scenario.feed({ invocation: { startedAt: new Date(900).toISOString() } }, 1000);
+  scenario.feed({ nativeStarted: { activation: 'before-review' } }, 1010);
+  scenario.feed({ nativeFinished: { activation: 'before-review', durationMs: 400 } }, 1410);
+  scenario.feed({ outcome: { kind: 'blocked' } }, 1500);
+  const waiting = scenario.projection.snapshot(3000);
+  assert.equal(waiting.wallElapsedMs, 600);
+  assert.equal(waiting.processingElapsedMs, 600);
+  scenario.feed({ invocation: { startedAt: new Date(4000).toISOString() } }, 4010, 2);
+  scenario.feed({ invocation: { startedAt: new Date(4100).toISOString() } }, 4100, 3, 2);
+  scenario.feed({ outcome: { kind: 'planned' } }, 4200, 2);
+  const result = scenario.projection.snapshot(9000);
+  assert.equal(result.wallElapsedMs, 3300);
+  assert.equal(result.processingElapsedMs, 800);
+  assert.equal(result.nativeElapsedMs, 400);
+});
+
+test('first inference cache utilization is independent of whole-turn usage', () => {
+  const scenario = new MeasurementScenario();
+  scenario.feed({ nativeStarted: { activation: 'test' } }, 1);
+  const firstInference = { inputTokens: 20, cachedInputTokens: 0 };
+  const event = { type: 'turn.completed', usage, firstInference };
+  scenario.feed({ nativeEvent: { activation: 'test', kind: 'event', event } }, 2);
+  const snapshot = scenario.projection.snapshot();
+  assert.deepEqual(snapshot.cache, {
+    firstInference: { input: 20, cached: 0, utilization: 0, measuredTurns: 1, missingTurns: 0 },
+    overall: { input: 100, cached: 80, utilization: 0.8, measuredTurns: 1, missingTurns: 0 },
+  });
+  assert.deepEqual(snapshot.profiles[0]?.cache, snapshot.cache);
+});
+
+test('a model switch charges the confirmed transition once and exposes its first inference', () => {
+  const scenario = new MeasurementScenario();
+  scenario.feed(
+    { nativeStarted: { activation: 'second', conversation: 'engineering', model: 'luna' } },
+    0,
+  );
+  const event = (data: object) =>
+    scenario.feed({ nativeEvent: { activation: 'second', event: data } }, 1);
+  event({ type: 'thread.model', model: 'luna', previousModel: 'sol', ordinal: 2, threadId: 'T' });
+  event({
+    type: 'turn.completed',
+    firstInference: { inputTokens: 20, cachedInputTokens: 10 },
+    usage,
+  });
+  scenario.feed({ nativeFinished: { activation: 'second', durationMs: 12 } }, 12);
+  const result = scenario.projection.snapshot();
+  const [transition] = result.transitions;
+  assert.equal(transition?.previousModel, 'sol');
+  assert.equal(transition?.model, 'luna');
+  assert.equal(transition?.conversation, 'engineering');
+  assert.equal(transition?.durationMs, 12);
+  assert.equal(transition?.cache.firstInference.utilization, 0.5);
+  assert.equal(transition?.cache.overall.input, 100);
+  assert.equal(result.usage.input_tokens.reported, 100);
+});
+
+function pricedTurn(
+  scenario: MeasurementScenario,
+  activation: string,
+  model: string,
+  output: number,
+  tokens: Partial<typeof usage>,
+) {
+  const pricing = { basis: 'test schedule', model: 'a', input: 2, cachedInput: 1, output };
+  const event = { type: 'turn.completed', usage: tokens };
+  const failure = activation === 'one' ? 'retry' : undefined;
+  scenario.feed({ nativeStarted: { activation, model, pricing } }, 100);
+  scenario.feed({ nativeEvent: { activation, kind: 'event', event } }, 110);
+  scenario.feed({ nativeFinished: { activation, durationMs: 10, failure } }, 111);
+  return scenario.projection.snapshot();
+}
+
+test('CO-25: estimate complete priced work including corrections at each captured rate', () => {
+  const s = new MeasurementScenario();
+  assert.equal(pricedTurn(s, 'one', 'a', 4, usage).cost.estimate, 0.0002);
+  const total = pricedTurn(s, 'two', 'a', 9, usage);
+  assert.equal(total.profiles.length, 2);
+  assert.equal(total.cost.estimate, 0.0005);
+  assert.match(JSON.stringify(total.cost), /test schedule/);
+  assert.equal(
+    pricedTurn(s, 'three', 'a', 9, { input_tokens: 1, output_tokens: 0 }).cost.estimate,
+    null,
+  );
+  assert.equal(pricedTurn(new MeasurementScenario(), 'other', 'b', 9, usage).cost.estimate, null);
 });

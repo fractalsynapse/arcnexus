@@ -1,11 +1,72 @@
+import { textDigest as digest } from '../../foundation/src/index.js';
 import { createHash } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import type { Context } from 'cordis';
-import { departed, identity } from './lease.js';
-import { verifiedTerminal, recentFindings } from './journal-queries.js';
+import { sqliteBackend } from './sqlite-store.js';
+import type { JournalBackend, JournalStore } from './journal-store.js';
+import { type StagingIntegration, StagingIntegrationUnavailable } from './staging-integration.js';
+export type {
+  StagingAttempt,
+  StagingBarrier,
+  StagingCorrectionBasis,
+  StagingLanding,
+} from './staging-integration.js';
+export { StagingIntegrationUnavailable, type StagingIntegration };
+import { journalPath } from './journal-path.js';
+import {
+  completedRefinementRounds,
+  cycleIdentity,
+  descendantEvents,
+  researchReports,
+  verifiedRun,
+  findings,
+  readTimeline,
+  readTimelineFile,
+  type TimelineWindow,
+} from './journal-queries.js';
+import type { JournalEvent, RetainedRun } from './journal-types.js';
+import { append, finishEvent, isArchitecture, retained, retire } from './journal-retention.js';
 export { RunMeasurements } from './measurements.js';
+export type { TimelineSlice, TimelineWindow } from './journal-queries.js';
+export type { JournalEvent, RetainedRun } from './journal-types.js';
+export {
+  coordinationDataPlugin,
+  importedCoordinationDataPlugin,
+  type ResolveJournalProject,
+} from './data.js';
+export { postgresTimelineChanges } from './postgres/follow.js';
+export { importSqliteJournal } from './postgres/import.js';
+export { readImportedTimeline } from './postgres/read-timeline.js';
+export { hasExecutionRevision } from './postgres/execution-records.js';
+export { executionDataPlugin } from './postgres/execution-data.js';
+export { projectHistoryDataPlugin } from './postgres/project-history.js';
+export { capturedFindings, findingsSelection } from './postgres/project-findings.js';
+export { summarizeComponents } from './component-survey.js';
+export { summarizeAssessment } from './assessment-comparison.js';
+export { retainedEvidenceText } from './postgres/host-evidence.js';
+export { reconcileHosted } from './postgres/reconcile.js';
+export {
+  retainedGitMergeObservation,
+  retainGitMergeAcknowledgment,
+  claimGitStagingDispatch,
+} from './postgres/staging-publisher.js';
+export { allowsGitWorkCheckpoint } from './postgres/work-checkpoint.js';
+export {
+  adoptPlanRuntime,
+  planRuntimeApproval,
+  adoptArchitectRuntime,
+  architectRuntimeApproval,
+} from './postgres/runtime-adoption.js';
+export * from './staging-recovery.js';
+export type { ArchitectureContinuation } from './architecture-continuation.js';
+export {
+  operationEvidenceDataPlugin,
+  readOperationEvidence,
+} from './postgres/operation-evidence.js';
+export { WorkflowRequests, type WorkflowGate } from './postgres/workflow-requests.js';
+export { hostedProjectCoordination, type HostedProject } from './postgres/session-store.js';
+export { cutoverSqliteJournal } from './postgres/cutover.js';
+export { importHostedArtifacts } from './postgres/cutover-artifacts.js';
+export { timelineChanges, type TimelineChanges } from './timeline-feed.js';
 
 declare module 'cordis' {
   interface Context {
@@ -13,27 +74,13 @@ declare module 'cordis' {
   }
 }
 
-export interface JournalEvent {
-  sequence: string;
-  run: number;
-  taskID: string;
-  goalID: string;
-  parent?: number;
-  timestamp: string | null;
-  observation: unknown;
-  detail?: unknown;
-}
-
-export interface RetainedRun {
-  run: number;
-  events: readonly unknown[];
-}
-
 /** Store the ordered observations for a single admitted task. */
 export class Journal {
+  private architecture = false;
+
   /** Bind this writer to the database row claimed at admission. */
   constructor(
-    private readonly database: DatabaseSync,
+    private readonly database: JournalStore,
     readonly run: number,
     readonly goal: string,
     readonly retained?: RetainedRun,
@@ -41,13 +88,69 @@ export class Journal {
     readonly parent?: number,
   ) {}
 
-  /** Check the actual SQLite backing path without registering mutable process-global ownership. */
-  belongsTo(path: string) {
-    const main = this.database
-      .prepare('PRAGMA database_list')
-      .all()
-      .find(({ name }) => name === 'main');
-    return typeof main?.file === 'string' && resolve(main.file) === resolve(path);
+  /** Compare the writer against the selected backend's exact project binding. */
+  belongsTo(key: string) {
+    return this.database.key === key;
+  }
+
+  /** Signal the hosted execution when its dedicated writer connection is lost. */
+  get signal() {
+    return this.database.signal;
+  }
+
+  /** Confirm the live writer before beginning protected Host effects. */
+  assertWriter() {
+    this.database.guard(this.run);
+  }
+
+  /** Retain the bytes of an artifact registered by this writer. */
+  retainArtifact(reference: string, bytes: Buffer) {
+    this.assertWriter();
+    const registered = this.database
+      .prepare("SELECT 1 FROM events WHERE run=? AND json_extract(content, '$.artifact')=?")
+      .get(this.run, reference);
+    if (!registered) throw new Error('Artifact has no recorded reference in the current attempt');
+    this.database.retainArtifact(
+      this.taskID,
+      reference,
+      createHash('sha256').update(bytes).digest('hex'),
+      bytes,
+    );
+  }
+
+  /** Read the authoritative bytes of a retained artifact. */
+  readArtifact(reference: string) {
+    return this.database.readArtifact(reference);
+  }
+
+  /** Check whether original bytes are available without replaying their contents. */
+  hasArtifact(reference: string) {
+    return this.database.hasArtifact(reference);
+  }
+
+  /** Bind a captured project-history read to the current database and project. */
+  get projectHistory() {
+    return this.database.projectHistory?.bind(this.database);
+  }
+
+  /** Use the staging fence shared by independent and project-exclusive hosted tasks. */
+  get parallelPublication() {
+    return Boolean(this.database.stagingIntegration);
+  }
+
+  /** Identify the hosting receipt that owns this task's fenced publication. */
+  get stagingReceipt() {
+    return this.database.stagingReceipt;
+  }
+
+  /** Protect a single staging effect with the backend's durable integration boundary. */
+  withStagingIntegration<T>(
+    integrate: (lease: StagingIntegration) => Promise<T>,
+    signal?: AbortSignal,
+  ) {
+    if (!this.database.stagingIntegration)
+      throw new StagingIntegrationUnavailable('No hosted staging integration lease is available');
+    return this.database.stagingIntegration(this.run, integrate, signal);
   }
 
   /** Expose the content identity independently of the logical task identity. */
@@ -55,32 +158,30 @@ export class Journal {
     return digest(this.goal);
   }
 
-  /** Append an observation in order without changing an earlier entry. */
+  /** Append only while the native backend still owns this project. */
   record(event: unknown) {
-    const timestamp = new Date().toISOString();
-    const content = JSON.stringify(event);
-    const result = this.database
-      .prepare('INSERT INTO events (run, content, recorded_at) VALUES (?, ?, ?)')
-      .run(this.run, content, timestamp);
-    return {
-      sequence: String(result.lastInsertRowid),
-      run: this.run,
-      taskID: this.taskID,
-      goalID: this.goalID,
-      parent: this.parent,
-      timestamp,
-      observation: JSON.parse(content) as unknown,
-    } satisfies JournalEvent;
+    this.database.exec('BEGIN IMMEDIATE');
+    try {
+      this.database.guard(this.run);
+      const frame = append(this.database, this, event);
+      if (isArchitecture(event)) this.architecture = true;
+      this.database.exec('COMMIT');
+      return frame;
+    } catch (error) {
+      this.database.exec('ROLLBACK');
+      throw error;
+    }
   }
 
   /** Admit one nested session while retaining this live writer and its shared connection. */
   child(goal: string, scope: string, fresh = true): Admission | undefined {
     this.database.exec('BEGIN IMMEDIATE');
     try {
+      this.database.guard(this.run);
       const parent = this.database
         .prepare('SELECT active, lease FROM runs WHERE id = ?')
         .get(this.run);
-      if (!parent?.active || parent.lease !== identity(process.pid))
+      if (!parent?.active || parent.lease !== this.database.holder())
         throw new Error('Cannot admit a child from an inactive parent or foreign writer');
       const result = claim(this.database, goal, fresh, JSON.stringify([this.taskID, scope]), {
         parent: this.run,
@@ -99,10 +200,17 @@ export class Journal {
     return retained(this.database, task)?.events ?? [];
   }
 
+  /** Read a child's complete canonical history and every logical descendant across attempts. */
+  childTimeline(goal: string, scope: string): JournalEvent[] {
+    const task = taskIdentity(digest(goal), JSON.stringify([this.taskID, scope]));
+    return descendantEvents(this.database, task);
+  }
+
   /** Store the terminal event and release the lane in one transaction. */
   finish(outcome: unknown) {
     this.database.exec('BEGIN IMMEDIATE');
     try {
+      this.database.guard(this.run);
       if (
         this.database
           .prepare('SELECT id FROM runs WHERE parent_id = ? AND active = 1')
@@ -113,7 +221,7 @@ export class Journal {
         .prepare('UPDATE runs SET active = 0 WHERE id = ? AND active = 1')
         .run(this.run);
       if (!updated.changes) throw new Error('This task already has a terminal outcome');
-      const event = this.record({ outcome });
+      const event = finishEvent(this.database, this, outcome, this.architecture);
       this.database.exec('COMMIT');
       return event;
     } catch (error) {
@@ -164,48 +272,22 @@ export class Journal {
 
   /** Read recent observed failures and repairs for architectural assessment without creating another store. */
   findings() {
-    return this.database
-      .prepare(recentFindings)
-      .all()
-      .map(({ id, run, goal_id, content }) => ({
-        id,
-        run,
-        goal: goal_id,
-        observation: JSON.parse(String(content)) as unknown,
-      }));
+    return findings(this.database);
+  }
+
+  /** Read every completed refinement round across invocations in this verified project's event order. */
+  completedRounds(): JournalEvent[] {
+    return completedRefinementRounds(this.database);
   }
 
   /** Retrieve reusable research by owner from the existing append-only journal. */
   researchReports(component: string, id?: string): unknown[] {
-    return this.database
-      .prepare(
-        `
-      SELECT json_extract(content, '$.researchResult') AS report
-      FROM events
-      WHERE json_extract(content, '$.researchResult.component') = ?
-        AND json_type(content, '$.researchResult.archive') = 'text'
-        AND (? IS NULL OR json_extract(content, '$.researchResult.request.id') = ?)
-      ORDER BY events.id DESC
-    `,
-      )
-      .all(component, id ?? null, id ?? null)
-      .map(({ report }) => JSON.parse(String(report)));
+    return researchReports(this.database, component, id);
   }
 
   /** Read the observed verification and delivery events for this revision. */
   verifiedRun(revision: string) {
-    const terminal = this.database.prepare(verifiedTerminal).get(revision);
-    if (!terminal) return;
-    const events = this.database
-      .prepare(
-        `
-      SELECT content FROM events JOIN runs ON runs.id = events.run
-      WHERE task_id = ? AND events.id <= ? ORDER BY events.id
-    `,
-      )
-      .all(terminal.task_id!, terminal.id!)
-      .map(({ content }) => JSON.parse(String(content)) as unknown);
-    return { id: `run:${terminal.run}`, goalID: String(terminal.goal_id), events };
+    return verifiedRun(this.database, revision);
   }
 
   /** Close the connection. An unfinished task keeps its recorded position and lane. */
@@ -214,14 +296,40 @@ export class Journal {
   }
 }
 
-/** Open the project-local SQLite store and atomically claim its single task lane. */
+/** Manage the native SQLite lane for a verified project. */
 export class Coordination {
-  /** Use trusted application storage outside the maintained project tree. */
-  constructor(private readonly storage: string) {}
+  private readonly backend: JournalBackend;
+
+  /** Bind the native or hosted backend selected by the trusted composition. */
+  constructor(private readonly storage: string | JournalBackend) {
+    this.backend = typeof storage === 'string' ? sqliteBackend(storage) : storage;
+  }
+
+  /** Identify a checkout pinned by a trusted independent Host assignment. */
+  get independentHosted() {
+    return Boolean(this.backend.independentHosted);
+  }
+
+  /** Reopen a protected guide workflow at the exact originally assigned receipt. */
+  get exclusiveReceipt() {
+    return this.backend.exclusiveReceipt;
+  }
 
   /** Verify a supplied parent against this project's actual canonical journal file. */
   owns(remote: string, journal: Journal) {
-    return journal.belongsTo(join(this.storage, digest(remote), 'tasks.sqlite'));
+    return journal.belongsTo(this.backend.key(remote));
+  }
+
+  /** Replay the project journal without creating, migrating or acquiring a writer. */
+  readTaskTimeline(remote: string, task: string, window: TimelineWindow = {}) {
+    if (typeof this.storage === 'string')
+      return readTimelineFile(journalPath(this.storage, remote), task, window);
+    const database = this.backend.open(remote);
+    try {
+      return readTimeline(database, task, window);
+    } finally {
+      database.close();
+    }
   }
 
   /** Claim the lane for a goal when the current staging base permits fresh admission. */
@@ -244,9 +352,10 @@ export class Coordination {
     scope?: string,
     cycle = false,
   ): Admission | undefined {
-    const database = this.open(remote);
+    const database = this.backend.open(remote);
     try {
       database.exec('BEGIN IMMEDIATE');
+      database.guard();
       const result = claim(database, goal, fresh, scope, { cycle });
       database.exec('COMMIT');
       if (!(result instanceof Journal)) database.close();
@@ -257,18 +366,23 @@ export class Coordination {
     }
   }
 
-  /** Reuse the oldest unfinished round or capture the inventory for a new one. */
-  round(remote: string, captureInventory: () => string) {
-    const database = this.open(remote);
+  /** Reuse the oldest unfinished round in its namespace or capture a new inventory. */
+  round(remote: string, captureInventory: () => string, namespace = 'task') {
+    const database = this.backend.open(remote);
     try {
       database.exec('BEGIN IMMEDIATE');
+      database.guard();
       const previous = database
-        .prepare('SELECT id, inventory FROM rounds WHERE finished = 0 ORDER BY id LIMIT 1')
-        .get();
+        .prepare(
+          'SELECT id, inventory FROM rounds WHERE finished = 0 AND namespace = ? ORDER BY id LIMIT 1',
+        )
+        .get(namespace);
       const inventory = previous ? String(previous.inventory) : captureInventory();
       const id =
         previous?.id ??
-        database.prepare('INSERT INTO rounds(inventory) VALUES (?)').run(inventory).lastInsertRowid;
+        database
+          .prepare('INSERT INTO rounds(inventory, namespace) VALUES (?, ?)')
+          .run(inventory, namespace).lastInsertRowid;
       database.exec('COMMIT');
       return { id: Number(id), inventory };
     } finally {
@@ -278,9 +392,12 @@ export class Coordination {
 
   /** Close a round only after each goal has a completed outcome. */
   completeRound(remote: string, id: number) {
-    const database = this.open(remote);
+    const database = this.backend.open(remote);
     try {
+      database.exec('BEGIN IMMEDIATE');
+      database.guard();
       database.prepare('UPDATE rounds SET finished = 1 WHERE id = ?').run(id);
+      database.exec('COMMIT');
     } finally {
       database.close();
     }
@@ -288,7 +405,7 @@ export class Coordination {
 
   /** Read a completed logical task outcome without taking the project writer lane. */
   completedTask(remote: string, goal: string, scope: string) {
-    const database = this.open(remote);
+    const database = this.backend.open(remote);
     try {
       const row = database
         .prepare(
@@ -306,71 +423,16 @@ export class Coordination {
       database.close();
     }
   }
-
-  /** Open the one repository store and apply additive migrations before use. */
-  private open(remote: string) {
-    const folder = join(this.storage, digest(remote));
-    mkdirSync(folder, { recursive: true, mode: 0o700 });
-    const database = new DatabaseSync(join(folder, 'tasks.sqlite'));
-    try {
-      this.initialize(database);
-      return database;
-    } catch (error) {
-      database.close();
-      throw error;
-    }
-  }
-
-  /** Create storage constraints before the first admission. */
-  private initialize(database: DatabaseSync) {
-    database.exec(`
-      PRAGMA foreign_keys = ON;
-      BEGIN IMMEDIATE;
-      CREATE TABLE IF NOT EXISTS runs (
-        id INTEGER PRIMARY KEY, goal_id TEXT NOT NULL, task_id TEXT, goal TEXT NOT NULL,
-        active INTEGER NOT NULL CHECK (active IN (0, 1)), lease TEXT,
-        parent_id INTEGER REFERENCES runs(id)
-      ) STRICT;
-      CREATE TABLE IF NOT EXISTS rounds (
-        id INTEGER PRIMARY KEY, inventory TEXT NOT NULL, finished INTEGER NOT NULL DEFAULT 0
-      ) STRICT;
-      CREATE TABLE IF NOT EXISTS events (
-        id INTEGER PRIMARY KEY, run INTEGER NOT NULL REFERENCES runs(id), content TEXT NOT NULL,
-        recorded_at TEXT
-      ) STRICT;
-    `);
-    migrate(database);
-    database.exec('COMMIT');
-  }
 }
 
 type Admission = Journal | { activeGoal: string; run: number };
 type ClaimOptions = { parent?: number; cycle?: boolean };
-
-/** Upgrade historical task rows and replace the former single-row lane constraint atomically. */
-function migrate(database: DatabaseSync) {
-  const fields = database
-    .prepare('PRAGMA table_info(runs)')
-    .all()
-    .map(({ name }) => name);
-  const events = database.prepare('PRAGMA table_info(events)').all();
-  if (!events.some(({ name }) => name === 'recorded_at'))
-    database.exec('ALTER TABLE events ADD COLUMN recorded_at TEXT');
-  if (!fields.includes('lease')) database.exec('ALTER TABLE runs ADD COLUMN lease TEXT');
-  if (!fields.includes('task_id')) database.exec('ALTER TABLE runs ADD COLUMN task_id TEXT');
-  if (!fields.includes('parent_id'))
-    database.exec('ALTER TABLE runs ADD COLUMN parent_id INTEGER REFERENCES runs(id)');
-  database.exec('UPDATE runs SET task_id = goal_id WHERE task_id IS NULL');
-  database.exec(`
-    DROP INDEX IF EXISTS one_active_goal;
-    CREATE UNIQUE INDEX IF NOT EXISTS one_active_root ON runs (active) WHERE active = 1 AND parent_id IS NULL;
-    CREATE UNIQUE INDEX IF NOT EXISTS one_active_child ON runs (parent_id) WHERE active = 1 AND parent_id IS NOT NULL;
-  `);
-}
+const activeRun =
+  'SELECT id, task_id, goal, lease FROM runs WHERE active = 1 AND parent_id IS NOT DISTINCT FROM ?';
 
 /** Inspect prior evidence and the relevant writer in the same admission transaction. */
 function claim(
-  database: DatabaseSync,
+  database: JournalStore,
   goal: string,
   fresh: boolean,
   scope?: string,
@@ -379,105 +441,28 @@ function claim(
   const goalID = digest(goal);
   const key = taskIdentity(goalID, scope);
   const task = cycle ? cycleIdentity(database, key) : key;
-  const active = database
-    .prepare('SELECT id, task_id, goal, lease FROM runs WHERE active = 1 AND parent_id IS ?')
-    .get(parent ?? null);
-  if (active && (active.task_id !== task || !departed(active.lease)))
+  const active = database.prepare(activeRun).get(parent ?? null);
+  if (active && (active.task_id !== task || !database.canReclaim(active.lease)))
     return { activeGoal: String(active.goal), run: Number(active.id) };
   if (!fresh && !retained(database, task)) return undefined;
   if (active) retire(database, Number(active.id));
   const prior = retained(database, task);
-  const lease = identity(process.pid);
-  if (!lease) throw new Error('Cannot identify the project lane writer');
+  const lease = database.holder();
   const { lastInsertRowid } = database
     .prepare(
       'INSERT INTO runs (goal_id, task_id, goal, active, lease, parent_id) VALUES (?, ?, ?, 1, ?, ?)',
     )
     .run(goalID, task, goal, lease, parent ?? null);
   const journal = new Journal(database, Number(lastInsertRowid), goal, prior, task, parent);
-  if (cycle) journal.record({ cycle: key });
-  if (prior) journal.record({ recovering: prior.run });
+  if (cycle) append(database, journal, { cycle: key });
+  if (prior) append(database, journal, { recovering: prior.run });
   return journal;
 }
 
-/** Resume an unfinished foreground cycle, or give the next completed assessment a fresh identity. */
-function cycleIdentity(database: DatabaseSync, key: string) {
-  const row = database
-    .prepare(
-      `
-    SELECT runs.id, runs.task_id, (
-      SELECT json_extract(terminal.content, '$.outcome') FROM events terminal
-      WHERE terminal.run = runs.id AND json_type(terminal.content, '$.outcome') = 'object'
-      ORDER BY terminal.id DESC LIMIT 1
-    ) AS outcome
-    FROM runs JOIN events marker ON marker.run = runs.id
-    WHERE runs.parent_id IS NULL AND json_extract(marker.content, '$.cycle') = ?
-    ORDER BY runs.id DESC LIMIT 1
-  `,
-    )
-    .get(key);
-  if (!row) return key;
-  const outcome =
-    typeof row.outcome === 'string' ? (JSON.parse(row.outcome) as { kind: string }) : undefined;
-  const completed = outcome?.kind === 'planned' || outcome?.kind === 'merged';
-  return completed ? digest(JSON.stringify([key, Number(row.id)])) : String(row.task_id);
-}
-
-/** Preserve honest terminal observations for a departed writer and its unfinished descendants. */
-function retire(database: DatabaseSync, run: number) {
-  const rows = database
-    .prepare(
-      `
-    WITH RECURSIVE descendants(id) AS (
-      SELECT ? UNION ALL SELECT runs.id FROM runs JOIN descendants ON runs.parent_id = descendants.id
-    ) SELECT runs.id FROM runs JOIN descendants USING(id) WHERE active = 1 ORDER BY runs.id DESC
-  `,
-    )
-    .all(run);
-  for (const { id } of rows) {
-    const outcome = { kind: 'cancelled', reason: 'Task writer exited', evidence: [] };
-    database
-      .prepare('INSERT INTO events (run, content, recorded_at) VALUES (?, ?, ?)')
-      .run(id!, JSON.stringify({ outcome }), new Date().toISOString());
-    database.prepare('UPDATE runs SET active = 0 WHERE id = ?').run(id!);
-  }
-}
-
-/** Restore ordered events from all attempts at the same logical task. */
-function retained(database: DatabaseSync, task: string): RetainedRun | undefined {
-  const attempt = database
-    .prepare(
-      `
-    SELECT runs.id FROM runs
-    WHERE task_id = ?
-    ORDER BY EXISTS (
-      SELECT 1 FROM events WHERE events.run = runs.id AND
-        (json_type(content, '$.publication') = 'object' OR json_extract(content, '$.verdict.kind') = 'accepted')
-    ) DESC, runs.id DESC LIMIT 1
-  `,
-    )
-    .get(task);
-  if (!attempt) return undefined;
-  const events = database
-    .prepare(
-      'SELECT content FROM events JOIN runs ON runs.id = events.run WHERE task_id = ? ORDER BY events.id',
-    )
-    .all(task)
-    .map(({ content }) => JSON.parse(String(content)));
-  return { run: Number(attempt.id), events };
-}
-
-/** Compute the stable identity of a verified project or full goal text. */
-function digest(text: string) {
-  return createHash('sha256').update(text).digest('hex');
-}
-
-/** Bind attempts to the same full goal and optional inventory scope. */
 function taskIdentity(goalID: string, scope?: string) {
   return scope === undefined ? goalID : digest(JSON.stringify([scope, goalID]));
 }
 
-/** Mount the single store service using the trusted storage directory. */
 export function coordinationPlugin(storage: string) {
   return (context: Context) => {
     context.provide('coordination', new Coordination(storage));

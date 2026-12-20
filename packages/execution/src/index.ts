@@ -1,48 +1,63 @@
-import { appendFileSync, existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { publishTaskProgress } from './task-records.js';
+import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import type { Context } from 'cordis';
 import type { Agent, ActivationInput } from '../../agent/src/index.js';
-import type { ActivitySelection, Capture, TaskContext } from '../../architecture/src/index.js';
+import {
+  canEdit,
+  type ActivitySelection,
+  type Capture,
+  type TaskContext,
+} from '../../architecture/src/index.js';
 import type { Journal, JournalEvent } from '../../coordination/src/index.js';
 import type { Candidate } from '../../verification/src/index.js';
 import { reconcileCheckpoint, saveCheckpoint } from './checkpoint.js';
 import type { TaskEvent, TaskOutcome, TaskSession } from '../../workflow/src/index.js';
-import { GitHub } from '../../collaboration/src/index.js';
+import { openGitHubAdapter } from '../../collaboration/src/index.js';
 import { activateActor, type ContextRefresh } from './activation.js';
-import { inboxIdentity, usedResearch } from './research.js';
+import { callerRevision, inboxIdentity, usedResearch } from './research.js';
 import { formatterPreview } from './formatter.js';
-import { recoverPrepared } from './prepared-recovery.js';
+import { observePreparedPublication, recoverPrepared } from './prepared-recovery.js';
 import { applyEdits, type CheckedEdit } from './edits.js';
 import { git } from './git.js';
-import { applicationStorage, type HostConfig } from './host-config.js';
+import type { HostConfig } from './host-config.js';
 import { runCheck } from './run-check.js';
 import { pendingStewardCheck, type StewardScope } from './steward-check.js';
-import {
-  cleanCandidate,
-  ownerReviewObservations,
-  type OwnerObservation,
-} from './review-observations.js';
-
+import type { CheckScope } from './check.js';
+export type { CheckResult, CheckScope } from './check.js';
+import { cleanCandidate, ownerReviewObservations } from './review-observations.js';
 import { Execution } from './execution.js';
-import { Clarifications, type Clarification } from './clarifications.js';
+import {
+  Clarifications,
+  decisionContext,
+  type Clarification,
+  type ReviewOptions,
+} from './clarifications.js';
 import { readToolFile } from './tool-files.js';
-import { approvedArchitecture } from './architecture-edits.js';
-
-export { Execution };
+import { HostArtifacts } from './host-artifacts.js';
+import { approvedGuide, recoverArchitectureWrites } from './architecture-edits.js';
+import { boundContributor, prepareContributor } from './contributor-import.js';
+export { stackCommands } from './test-stack.js';
+export {
+  withResponseCorrections,
+  withStewardContribution,
+  withTaskConversations,
+} from './correction-turns.js';
+export { Execution, Clarifications, boundContributor, prepareContributor };
+export { guestWorkspace, verifyCheckSandbox } from './check-sandbox.js';
 export { type CheckedEdit, editFingerprint } from './edits.js';
-export { Clarifications };
 export { reconcileCheckpoint, saveCheckpoint } from './checkpoint.js';
 export { citesVerifiedRun, verifiedGoalRun, type VerifiedGoalRun } from './goal-evidence.js';
 export { applicationStorage } from './host-config.js';
 export { InvalidCodexResponse } from './codex.js';
-
-declare module 'cordis' {
-  interface Context {
-    execution: Execution;
-  }
-}
-
+export { checkMatches } from './check.js';
+export {
+  checkpointCheckRequest,
+  verifyCheckpointChecks,
+  type CheckpointCheckRequest,
+} from './checkpoint-checks.js';
+export { retainedEvidence } from './context-evidence.js';
+export { reflect } from './reflection.js';
 /** Carry the admitted authority and one worktree through the workflow. */
 export class HostTask implements TaskSession {
   ask?: TaskSession['ask'];
@@ -52,7 +67,7 @@ export class HostTask implements TaskSession {
   branch?: string;
   issue?: string;
   timeline?: string;
-  private sequence = 0;
+  readonly #artifacts: HostArtifacts;
   private listener?: (event: JournalEvent) => void;
 
   /** Bind the session to a captured project and its already claimed journal. */
@@ -64,26 +79,26 @@ export class HostTask implements TaskSession {
     readonly inbox?: { owner: string; question: string },
   ) {
     this.capture = config.capture;
+    this.#artifacts = new HostArtifacts(this, this.evidenceDirectory());
     const prefix = this.evidenceDirectory() + '/';
     const closeEvidence = this.observations<{ outcome?: TaskOutcome; artifact?: string }>().flatMap(
       ({ artifact, outcome }) => [...(outcome?.evidence ?? []), ...(artifact ? [artifact] : [])],
     );
     this.evidence.push(
-      ...new Set(closeEvidence.filter((path) => path.startsWith(prefix) && existsSync(path))),
+      ...new Set(
+        closeEvidence.filter((path) => path.startsWith(prefix) && this.evidenceAvailable(path)),
+      ),
     );
+  }
+
+  /** Propagate hosted writer loss to every active provider and tool. */
+  get signal() {
+    return this.journal.signal;
   }
 
   /** Resolve the exact approved guide from this child's actual architecture-phase ancestor. */
   get guide() {
-    const id = this.parent
-      ?.observations<{ architectureDelivery?: string }>()
-      .findLast(({ architectureDelivery }) => architectureDelivery)?.architectureDelivery;
-    return id ? approvedArchitecture(this, id) : undefined;
-  }
-
-  /** Use the Director's accepted purpose for tracking while retaining the complete goal separately. */
-  get trackingTitle() {
-    return this.history().findLast((event) => 'plan' in event)?.plan.focus.purpose ?? this.goal;
+    return approvedGuide(this);
   }
 
   /** Read the prior attempt and its immutable worktree location. */
@@ -94,23 +109,15 @@ export class HostTask implements TaskSession {
 
   /** Record a delivery intent or provider observation through the task journal. */
   note(event: TaskEvent | Record<string, unknown>, detail?: unknown) {
+    this.#artifacts.retainCheck(event);
     const recorded = this.journal.record(event);
     this.listener?.(detail === undefined ? recorded : { ...recorded, detail });
   }
 
   /** Subscribe the foreground observer to committed task observations. */
   listen(observer: (event: JournalEvent) => void) {
-    if (!this.timeline) {
-      this.timeline = this.artifact('run-timeline.jsonl');
-      const records = this.journal.timeline().map((event) => JSON.stringify(event) + '\n');
-      writeFileSync(this.timeline, records.join(''), { mode: 0o600, flag: 'wx' });
-    }
-    const timeline = this.timeline;
-    this.listener = (event) => {
-      const { detail: _detail, ...recorded } = event;
-      appendFileSync(timeline, JSON.stringify(recorded) + '\n');
-      observer(event);
-    };
+    this.timeline = 'journal:' + this.taskID;
+    this.listener = observer;
   }
 
   /** Read complete project source or a registered immutable artifact from the requested offset. */
@@ -118,20 +125,25 @@ export class HostTask implements TaskSession {
     return readToolFile(this, path, offset);
   }
 
-  /** Identify the durable inbox of an actual captured actor without exposing a model-selected scope. */
+  /** Match actual caller continuity while independent review remains bound to its current capture. */
   inboxScope(selection: ActivitySelection, data: Omit<TaskContext, 'goal' | 'worktree'>) {
-    return inboxIdentity(this, selection, data);
+    return inboxIdentity(this, selection, data, callerRevision(this, selection));
   }
 
-  /** Resolve a legacy publication's parent from the retained Git object. */
-  publicationParent(head: string) {
-    if (!/^[a-f0-9]{40}$/.test(head)) throw new Error('Invalid retained publication commit');
-    return git(this.capture.source.root, 'rev-parse', `${head}^`);
+  /** Read the latest terminal outcome for an exact retained child. */
+  childOutcome(goal: string, scope: string) {
+    const events = this.journal.childEvents(goal, scope) as Array<{ outcome?: TaskOutcome }>;
+    return events.findLast((event) => event?.outcome)?.outcome;
   }
 
   /** Record Workflow observations through Coordination. */
   record(event: TaskEvent) {
     this.note(event);
+  }
+
+  /** Reconcile retained provider documentation independently of the workflow outcome. */
+  async documentProgress(outcome: TaskOutcome, signal: AbortSignal) {
+    await publishTaskProgress(this, signal, outcome);
   }
 
   /** Read journaled Workflow checkpoints, including previously published activities. */
@@ -146,12 +158,15 @@ export class HostTask implements TaskSession {
     proposal: string,
     question: string,
     signal: AbortSignal,
+    options: ReviewOptions & { legacyQuestion?: string } = {},
   ) {
-    await new Clarifications(this, selection, signal).decide(
-      decisionContext(proposal),
-      question,
-      (answer) => /^(approve|skip)$/i.test(answer.trim()),
-    );
+    const assignment = decisionContext(proposal);
+    const clarifications = new Clarifications(this, selection, signal);
+    question = clarifications.reviewQuestion(assignment, question, options.legacyQuestion);
+    await clarifications.decide(assignment, question, {
+      ...options,
+      accepts: options.accepts ?? ((answer) => /^(approve|skip)$/i.test(answer.trim())),
+    });
     const receipt = this.decisionRecord(selection, proposal, question);
     if (!receipt) throw new Error('The human decision has no retained host receipt');
     return receipt;
@@ -168,7 +183,7 @@ export class HostTask implements TaskSession {
       gate.answer === undefined ||
       !gate.evidence ||
       !this.evidence.includes(gate.evidence) ||
-      !existsSync(gate.evidence)
+      !this.evidenceAvailable(gate.evidence)
     )
       return;
     return { scope, question, answer: gate.answer, evidence: gate.evidence };
@@ -176,11 +191,19 @@ export class HostTask implements TaskSession {
 
   /** Retain the terminal outcome and verified native evidence. */
   finish(outcome: TaskOutcome) {
+    this.#artifacts.finish();
+    if (this.journal.projectHistory && ['merged', 'satisfied', 'planned'].includes(outcome.kind))
+      this.#artifacts.discardScratch();
     const event = this.journal.finish({
       ...outcome,
       evidence: [...new Set([...outcome.evidence, ...this.evidence])],
     });
     this.listener?.(event);
+  }
+
+  /** Resolve retained evidence without assuming that its worker cache survives. */
+  private evidenceAvailable(reference: string) {
+    return existsSync(reference) || this.journal.hasArtifact(reference);
   }
 
   /** Close the storage connection without removing retained source or evidence. */
@@ -199,13 +222,15 @@ export class HostTask implements TaskSession {
   }
 
   /** Read one activity stream across previous attempts and the current writer. */
-  observations<T>(): T[] {
-    return [...(this.journal.retained?.events ?? []), ...this.journal.events()] as T[];
+  observations<T>(source: 'all' | 'current' = 'all'): T[] {
+    const retained = source === 'all' ? this.journal.retained?.events : undefined;
+    return [...(retained ?? []), ...this.journal.events()] as T[];
   }
 
   /** Materialize a read-only planning snapshot at the captured revision. */
   planningWorkspace(signal: AbortSignal) {
     signal.throwIfAborted();
+    this.journal.assertWriter();
     const { source } = this.capture;
     this.recoverMeasureWorkspace();
     const path = join(this.directory(), 'measure-worktree');
@@ -231,16 +256,16 @@ export class HostTask implements TaskSession {
   /** Recover the approved base and branch, then create the clean worktree for this attempt. */
   async setupWorkspace(issue: string, signal: AbortSignal) {
     if (this.branch && this.worktree) return;
+    this.journal.assertWriter();
     if (!/^\d+$/.test(issue)) throw new Error('Invalid workspace issue');
     const base = this.capture.source.revision;
     this.recoverMeasureWorkspace();
-    this.branch = `${issue}-task`;
+    this.branch = boundContributor(this)?.branch ?? `${issue}-task`;
     this.issue = issue;
-    if (await this.provider(signal).publication(this.branch))
-      throw new Error('An existing pull request must match a retained accepting publication');
+    await observePreparedPublication(this, signal);
     const ref = `refs/heads/${this.branch}`;
     await reconcileCheckpoint(this, signal);
-    if (this.recoverWorkspace()) await reconcileCheckpoint(this, signal);
+    if (await this.recoverWorkspace(signal)) await reconcileCheckpoint(this, signal);
     await recoverPrepared(this, signal);
     await reconcileCheckpoint(this, signal);
     const { root } = this.capture.source;
@@ -255,7 +280,7 @@ export class HostTask implements TaskSession {
   }
 
   /** Preserve and remove an abandoned task-owned workspace before reconstructing it. */
-  private recoverWorkspace() {
+  private async recoverWorkspace(signal: AbortSignal) {
     const previous = this.observations<{ workspace?: number; baseRevision?: string }>().findLast(
       ({ workspace }) => workspace !== undefined,
     );
@@ -270,6 +295,7 @@ export class HostTask implements TaskSession {
     if (git(path, 'branch', '--show-current') !== this.branch)
       throw new Error('The abandoned worktree belongs to a different branch');
     this.worktree = path;
+    await recoverArchitectureWrites(this, signal);
     const saved = saveCheckpoint(this);
     this.removeWorktree();
     return saved;
@@ -323,7 +349,8 @@ export class HostTask implements TaskSession {
 
   /** Select the captured GitHub provider for this task. */
   provider(signal: AbortSignal) {
-    return new GitHub(this.capture.source.remote, signal);
+    this.journal.assertWriter();
+    return openGitHubAdapter(this.capture.source.remote, signal, this.config.github);
   }
 
   /** Verify the local commit and retained worktree before any new push. */
@@ -364,10 +391,11 @@ export class HostTask implements TaskSession {
   activate(
     agent: Agent,
     selection: ActivationInput['selection'],
-    data: Omit<TaskContext, 'goal' | 'worktree'>,
+    data: Omit<TaskContext, 'worktree'>,
     signal: AbortSignal,
     refresh?: ContextRefresh,
   ) {
+    this.journal.assertWriter();
     return activateActor(this, agent, selection, data, signal, refresh);
   }
 
@@ -380,11 +408,12 @@ export class HostTask implements TaskSession {
   }
 
   /** Apply structured edits only in the admitted steward's editable activities. */
-  edits(owner: string, activity: string, edits: readonly CheckedEdit[]) {
-    if (!this.worktree || !['documentation', 'testing', 'implementation'].includes(activity))
+  edits(owner: string, activity: string, edits: readonly CheckedEdit[], activation?: string) {
+    if (!this.worktree || !canEdit(this.capture, owner, activity))
       throw new Error(`Checked edits are unavailable in ${owner}/${activity}`);
+    const authority = this.capture.source.revision;
     const observed = applyEdits(this.worktree, this.capture, owner, edits, (editIntent) =>
-      this.note({ owner, activity, editIntent }),
+      this.note({ owner, activity, authority, nativeActivation: activation, editIntent }),
     );
     this.note({ owner, activity, edits: observed });
     return observed;
@@ -396,9 +425,8 @@ export class HostTask implements TaskSession {
   }
 
   /** Bind exact owner observations to the clean checkpoint when the edit history permits it. */
-  ownerReviewChecks(): OwnerObservation[] {
-    const events = this.observations<Parameters<typeof ownerReviewObservations>[0][number]>();
-    return ownerReviewObservations(events, cleanCandidate(this), this.capture.operations);
+  ownerReviewChecks() {
+    return ownerReviewObservations(this.observations(), cleanCandidate(this));
   }
 
   /** Read reusable research observations from the same project journal. */
@@ -407,27 +435,24 @@ export class HostTask implements TaskSession {
   }
 
   /** Run a declared check and record its real exit, duration and transcript. */
-  async check(id: string, signal: AbortSignal, scope?: StewardScope) {
+  async check(id: string, signal: AbortSignal, scope?: CheckScope) {
+    this.journal.assertWriter();
     return runCheck(this, id, signal, scope);
   }
 
-  /** Store an immutable artifact outside maintained source. */
+  /** Publish complete artifact bytes through the admitted project writer. */
   store(name: string, contents: string) {
-    const path = this.artifact(name);
-    writeFileSync(path, contents, { mode: 0o600, flag: 'wx' });
-    return path;
+    return this.#artifacts.store(name, contents);
   }
 
-  /** Allocate a recorded evidence name before starting a native operation. */
+  /** Retain the bytes produced by a completed native operation. */
+  retainArtifact(reference: string) {
+    this.#artifacts.retain(reference);
+  }
+
+  /** Allocate scratch space for an artifact-producing native operation. */
   artifact(name: string) {
-    const directory = this.evidenceDirectory();
-    mkdirSync(directory, { recursive: true, mode: 0o700 });
-    if (realpathSync(directory) !== directory) throw new Error('Evidence directory is an alias');
-    const file = name.replaceAll(/[^a-zA-Z0-9_.-]/g, '-');
-    const path = join(directory, `${this.journal.run}-${++this.sequence}-${file}`);
-    this.evidence.push(path);
-    this.note({ artifact: path });
-    return path;
+    return this.#artifacts.allocate(name);
   }
 
   /** Keep evidence mounts stable across attempts and isolated from the worktrees. */
@@ -448,35 +473,25 @@ export class HostTask implements TaskSession {
     return join(this.config.storage, project, 'runs', String(run));
   }
 }
-
 /** Require the execution-owned session at a native service boundary. */
 export function hostTask(session: TaskSession): HostTask {
   if (!(session instanceof HostTask)) throw new Error('Task is not admitted by native execution');
   return session;
 }
-
-/** Author the stable scope of host-owned approval gates independently of model-provided questions. */
-function decisionContext(proposal: string) {
-  return {
-    milestone: proposal,
-    assignment: 'Review exact proposed guide content',
-    acceptance: [],
-    evidence: [],
-  };
-}
-
-/** Mount the native host execution boundary with trusted storage. */
-export const executionPlugin = {
-  inject: ['architecture', 'coordination'],
-  /** Register the production implementation used by Workflow's host calls. */
-  apply(context: Context) {
-    context.provide(
-      'execution',
-      new Execution(context.architecture, context.coordination, applicationStorage()),
-    );
-  },
-};
-
+export * from './repository.js';
+export { executionPlugin, executionPluginFor } from './execution-plugin.js';
 export { steward } from './steward.js';
-
+export { checkFailureSignature } from './steward-check.js';
+export type { HoldContext, StewardOutcome } from './hold-context.js';
 export { approvedArchitecture } from './architecture-edits.js';
+export { approveStewardBatch } from './steward-approval.js';
+export { activityVerificationIDs, requireActivityVerification } from './steward-check.js';
+export * from './app-server.js';
+export { landedCheckAuthority, stagingAuthority, verifyLandedChecks } from './landed-checks.js';
+export { orderedChecks, orderedStageChecks } from './check-order.js';
+export { candidateChecks, candidateAuthority } from './guide-checks.js';
+export * from './task-records.js';
+export { confinedBash } from './bash.js';
+export * from './command-checks.js';
+export * from './project-tools.js';
+export { foregroundTools, projectParsers } from './foreground-tools.js';

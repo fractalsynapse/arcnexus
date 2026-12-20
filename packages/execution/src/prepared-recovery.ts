@@ -1,6 +1,14 @@
+import { checkpointRecord } from './record-changes.js';
+import { taskRepository, taskReview } from './repository.js';
+import { AgentActivityHold } from '../../agent/src/index.js';
+import type { PublishedPull } from '../../collaboration/src/index.js';
+import { resolvedConflictTree, stagingConflict, textConflictPaths } from './staging-repair.js';
 import { git } from './git.js';
 import { validateRetainedWork } from './architecture-adoption.js';
 import type { HostTask } from './index.js';
+import { boundContributor } from './contributor-import.js';
+import type { Candidate, Verdict } from '../../verification/src/index.js';
+import type { Publication } from '../../delivery/src/index.js';
 
 interface Checkpoint {
   head: string;
@@ -10,9 +18,54 @@ interface Checkpoint {
 
 interface History {
   baseRevision?: string;
-  publication?: unknown;
+  publication?: Publication;
+  candidate?: Candidate;
+  verdict?: Verdict;
   checkpoint?: Checkpoint;
   confirmed?: string;
+  stagingPreparation?: { revision: string; preview?: { parent: string; tree: string } };
+}
+
+/** Keep existing PR work bound to either the authorized import or an accepted publication. */
+export async function observePreparedPublication(task: HostTask, signal: AbortSignal) {
+  const provider = taskReview(task, signal);
+  const contributor = boundContributor(task);
+  const pull = contributor
+    ? await provider.boundPublication(contributor.pr, task.branch)
+    : await provider.publication(task.branch!);
+  if (!pull) return;
+  if (!matchesPreparedPull(task, pull, contributor?.pr)) {
+    if (contributor)
+      throw new AgentActivityHold(
+        'Contributor PR changed. Authorize a new head or restore the bound PR.',
+        [],
+      );
+    throw new Error('An existing pull request must match a retained accepting publication');
+  }
+  task.note({ publicationObserved: { branch: task.branch, pull } });
+}
+
+/** Compare the open provider identity to the retained engineering checkpoints. */
+function matchesPreparedPull(task: HostTask, pull: PublishedPull, imported?: string) {
+  if (pull.state !== 'open' || pull.target !== task.config.base) return false;
+  if (imported && pull.url !== imported) return false;
+  const history = task.observations<History>();
+  const publication = history.findLast(({ publication }) => publication)?.publication;
+  const confirmed = history.findLast(({ confirmed }) => confirmed)?.confirmed;
+  const checkpoint = history.findLast(({ checkpoint }) => checkpoint)?.checkpoint;
+  if (![confirmed, checkpoint?.head, publication?.head].includes(pull.head)) return false;
+  if (!publication) return Boolean(imported);
+  return (
+    publication.branch === task.branch &&
+    publication.issue === task.issue &&
+    publication.target === pull.target &&
+    history.some(
+      ({ verdict, candidate }) =>
+        verdict?.kind === 'accepted' &&
+        verdict.candidate === publication.candidate &&
+        candidate?.digest === publication.candidate,
+    )
+  );
 }
 
 /** Confirm the admission and recover compatible prepared work through its existing checkpoint. */
@@ -24,19 +77,14 @@ export async function recoverPrepared(task: HostTask, signal: AbortSignal) {
   if (!before || before === revision) return;
   const parent = await observedCheckpoint(task, before, history, signal);
   validateRetainedWork(task, task.capture);
-  const tree = mergeCheckpoint(root, parent, revision);
-  const head = git(
-    root,
-    'commit-tree',
-    tree,
-    '-p',
-    parent,
-    '-p',
-    revision,
-    '-m',
-    `chore: reconcile prepared checkpoint with staging (#${task.issue})`,
-  );
-  task.note({ checkpoint: { head, parent, previous: parent }, baseRevision: revision });
+  const prior = history.findLast((event) => event.stagingPreparation)?.stagingPreparation;
+  const tree =
+    prior?.revision === revision && prior.preview?.parent === parent
+      ? prior.preview.tree
+      : mergeCheckpoint(task, before, parent, revision);
+  const record = checkpointRecord(task, parent, tree, undefined, revision);
+  const head = git(root, 'commit-tree', tree, '-p', parent, '-p', revision, '-m', record.text);
+  task.note({ checkpoint: { head, parent, previous: parent, record }, baseRevision: revision });
 }
 
 /** Require an already secured branch and the exact observed staging head before preparing recovery. */
@@ -53,13 +101,11 @@ async function observedCheckpoint(
   const branch = git(root, 'for-each-ref', '--format=%(objectname)', ref);
   if (!checkpoint || checkpoint.head !== confirmed || branch !== confirmed)
     throw new Error('Moved staging recovery needs the same secured local checkpoint');
-  if (history.some((event) => event.publication))
-    throw new Error('Moved staging recovery cannot reuse a recorded publication');
   if (git(root, 'worktree', 'list', '--porcelain').split('\n').includes(`branch ${ref}`))
     throw new Error('Moved staging recovery needs the task worktree removed after its checkpoint');
   if (git(root, 'merge-base', checkpoint.head, revision) !== before)
     throw new Error('Moved staging does not descend from the retained checkpoint base');
-  const provider = task.provider(signal);
+  const provider = taskRepository(task, signal);
   if ((await provider.remoteHead(task.branch!)) !== checkpoint.head)
     throw new Error('The observed issue branch differs from its secured checkpoint');
   if ((await provider.remoteHead(task.config.base)) !== revision)
@@ -67,13 +113,55 @@ async function observedCheckpoint(
   return checkpoint.head;
 }
 
-/** Merge retained changes normally and preserve Git's complete conflict output without moving a ref. */
-function mergeCheckpoint(root: string, checkpoint: string, revision: string) {
+/** Compute an exact Git merge tree while keeping the worktree clean and all refs untouched. */
+export function mergeCheckpoint(
+  task: HostTask,
+  expected: string,
+  checkpoint: string,
+  revision: string,
+) {
   try {
-    return git(root, 'merge-tree', '--write-tree', checkpoint, revision);
+    const output = git(
+      task.capture.source.root,
+      'merge-tree',
+      '--write-tree',
+      ...(task.journal.parallelPublication ? ['-z'] : []),
+      checkpoint,
+      revision,
+    );
+    return output.split('\0')[0]!;
   } catch (error) {
-    const failure = error as Error & { stdout?: string | Buffer; stderr?: string | Buffer };
-    const details = [failure.message, failure.stdout?.toString(), failure.stderr?.toString()];
-    throw new Error(details.filter(Boolean).join('\n'), { cause: error });
+    return resolveMergeFailure(task, expected, checkpoint, revision, error);
   }
+}
+
+/** Route genuine conflicts through checked owner work while preserving Git's complete error. */
+function resolveMergeFailure(
+  task: HostTask,
+  expected: string,
+  checkpoint: string,
+  revision: string,
+  error: unknown,
+) {
+  const failure = error as Error & {
+    status?: number;
+    stdout?: string | Buffer;
+    stderr?: string | Buffer;
+  };
+  const output = failure.stdout?.toString() ?? '';
+  const diagnostic = [failure.message, output.replaceAll('\0', '\n'), failure.stderr?.toString()]
+    .filter(Boolean)
+    .join('\n');
+  const [tree, ...entries] = output.split('\0\0')[0]!.split('\0').filter(Boolean);
+  if (!task.journal.parallelPublication || failure.status !== 1 || !entries.length || !tree)
+    throw new Error(diagnostic, { cause: error });
+  const files = textConflictPaths(task, [expected, checkpoint, revision], entries, diagnostic);
+  const resolved = resolvedConflictTree(
+    task,
+    { checkpoint, revision, paths: files },
+    tree,
+    expected,
+  );
+  if (resolved) return resolved;
+  throw stagingConflict(task, expected, checkpoint, revision, files, diagnostic);
 }

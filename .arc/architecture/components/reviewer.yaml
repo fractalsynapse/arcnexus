@@ -1,111 +1,174 @@
 id: reviewer
 kind: plugin
-purpose: Supply the final independent Agent assessment and derive lessons from task evidence.
+purpose: |
+  Reviewer supplies independent read-only assessment of the assembled candidate against
+  original goals and stable criteria. It cites retained evidence and proposes attributable
+  lessons without changing the candidate. Verification owns required check execution and
+  verdict validation.
 objectives:
-- measure: The verdict and any lessons cite observed checks, decisions or outcomes.
+  - measure: The verdict and any lessons cite observed checks, decisions or outcomes.
 constraints:
-- failure: Assessment writes candidate files, changes acceptance or invents an observation.
+  - failure: Assessment writes candidate files, changes acceptance or invents an
+      observation.
 owns:
-- packages/reviewer
-- .arc/learning
-- .arc/research/reviewer
+  - packages/reviewer
+  - .arc/learning
+  - .arc/research/reviewer
+activityFlow:
+  sequence: [documentation, testing, implementation, review]
+  requested: [research]
+  reflection: reflection
 activities:
+  reflection:
+    role: reflector
+    profile: gpt-sol
+    conversation: reflection
+    instructions: |
+      Examine how you reached the independent verdict. Trace your evidence requests to the uncertainties they resolved. Identify work you could have avoided by using the supplied bundle, a source identity or a more precise lookup. Check whether you missed a decisive failure or repeated an owner's work without improving independence. Preserve independent scrutiny of every acceptance criterion. Propose a change to the review procedure when supported.
+    environment: host
+    shell:
+      include: [source, history]
+    data:
+      resources:
+        - activities
+        - architecture_revisions
+        - assessments
+        - assignments
+        - checkpoints
+        - conversations
+        - decisions
+        - evidence
+        - executions
+        - handoffs
+        - landings
+        - model_transitions
+        - observations
+        - proposals
+        - receipts
+        - repairs
+        - source_changes
+        - turn_usage
+        - verification
+    verification: []
+    standards: [investigation]
   research:
     role: researcher
-    profile: gpt-astra
-    instructions:
-    - Investigate external claims relevant to the captured candidate and criteria. Separate external authority from observed task evidence.
-    operations:
-    - read-file
-    - list-files
-    standards: []
+    profile: gpt-sol
+    conversation: research
+    purpose: "Investigate the specific external or interpretive uncertainty affecting an independent assessment or Reviewer implementation."
+    instructions: |-
+      Trace a disputed criterion to original observations and the exact candidate under
+      review. Identify any unverified inference.
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   documentation:
     role: technical-writer
     profile: gpt-sol
-    instructions:
-    - Document the distinction between verdicts, lessons and approved standards.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - checked-edit
-    - archive-research
-    - request-supplier
-    standards: []
+    conversation: engineering
+    instructions: |-
+      Describe the verdict, evidence identity, refusal and correction route. Explain how
+      lessons preserve candidate identity.
+    environment: host
+    shell:
+      include: [source, changes, archiving, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   testing:
     role: designer
-    profile: gpt-terra
-    instructions:
-    - Exercise independent review, rejected criteria and evidence-linked lessons.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - checked-edit
-    - archive-research
-    - request-supplier
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
-    - owner-tests
-    standards:
-    - readable-typescript
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Exercise missing, unrelated, stale and invented citations, partially covered criteria
+      and attempts to write. Confirm precise rejection and valid correction.
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+      commands: [arc-expect]
+      optionalChecks:
+        - npm test -- {owner}
+    data:
+      resources:
+        - execution_evidence
     verification:
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+    standards:
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol
   implementation:
     role: systems-engineer
-    profile: gpt-luna
-    instructions:
-    - Return the projected verdict and lesson records through the shared Agent interface.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - checked-edit
-    - archive-research
-    - request-supplier
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
-    - owner-tests
-    standards:
-    - readable-typescript
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Resolve the independent actor through Agent. Bind each verdict and lesson to actual
+      observations and original criteria. Preserve the assessment through field repair.
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+    data:
+      resources:
+        - execution_evidence
     verification:
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
-    - owner-tests
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
+    standards:
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol
   review:
     role: self-reviewer
     profile: gpt-sol
-    instructions:
-    - Check the plugin change without issuing the task’s independent verdict.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - request-supplier
+    conversation: engineering
+    instructions: |-
+      Check separation from the producing conversation, full criterion coverage, citation
+      identity and absence of candidate effects.
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards:
-    - readable-typescript
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol
   assessment:
     role: reviewer
     profile: gpt-sol
-    instructions:
-    - Bind the verdict to the assembled-candidate digest.
-    - Return any transferable lesson with the execution evidence that supports it.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    standards: []
+    conversation: assessment
+    instructions: |-
+      Act as the final independent Reviewer for the actual assembled candidate, original accepted criteria and supplied complete evidence. Read the changed public behavior and relevant implementation, not merely the steward's summary. Distinguish a passing operation from proof of the required outcome, and distinguish local deterministic, native/provider, staging and production claims.
+
+      Use the exact verdict and citation schema supplied by the host. Cite canonical candidate and evidence identities that actually exist. If a citation or response is malformed, repair that response in the same assessment while retaining the candidate and checks; do not reject engineering merely to escape a formatting error. A substantive rejected criterion returns to Direction with its precise finding and evidence so remaining work can be revised without weakening acceptance.
+
+      Ask for optional research through the mapped request only when a named external uncertainty affects judgment. Resume with the complete report and answer; research is not mandatory and cannot substitute for direct candidate evidence. Preserve observations when the source changes, evaluating only evidence applicable to this candidate.
+
+      Keep this assessment read-only and independent. Verify the Host checklist and retained results against the candidate. Report missing required evidence with the exact criterion and needed observation. Candidate edits, PR approval and publication are outside this activity. Derive reusable lessons from actual findings in the appropriate learning path, not results embedded in goals. A no-change candidate still needs the supplied acceptance to be assessed, and unavailable evidence cannot be invented as success.
+    environment: host
+    shell:
+      include: [source, inquiry]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]

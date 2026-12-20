@@ -1,99 +1,134 @@
 id: project
 kind: project
-purpose: Maintain the charter, project-wide intent and the common development plan.
+purpose: |
+  Project maintains the charter, development direction and shared plans. It links human
+  intent to authoritative contracts and observable qualification. Component procedures,
+  active objectives and execution history remain with their respective owners.
 objectives:
-- measure: The charter and development direction explain the accepted project outcome and link to its
-    owners.
+  - measure: The charter and development direction explain the accepted project
+      outcome and link to its owners.
 constraints:
-- failure: Project guidance contradicts a locked contract or grants authority outside the catalog.
+  - failure: Project guidance contradicts a locked contract or grants authority
+      outside the catalog.
 owns:
-- LICENSE
-- docs/charter.md
-- docs/dev.md
-- docs/plans
-- .arc/research/project
+  - LICENSE
+  - docs/charter.md
+  - docs/dev.md
+  - docs/review.md
+  - docs/review.2.md
+  - docs/review.3.md
+  - docs/review.4.md
+  - docs/review.5.md
+  - docs/plans
+  - .arc/research/project
+activityFlow:
+  sequence: [documentation, testing, implementation, review]
+  requested: [research]
+  reflection: reflection
 activities:
+  reflection:
+    role: reflector
+    profile: gpt-sol
+    conversation: reflection
+    instructions: ''
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_history
+        - execution_evidence
+    verification: []
+    standards: [investigation]
   research:
     role: researcher
-    profile: gpt-astra
-    instructions:
-    - Identify the project objective and relevant locked clauses.
-    operations:
-    - read-file
-    - list-files
-    standards: []
+    profile: gpt-sol
+    conversation: research
+    purpose: "Investigate the project-direction uncertainty named by the caller using the charter, development document, approved objectives and goals, architecture and actual implementation."
+    instructions: |-
+      Compare the charter, approved outcomes, current delivery policy and demonstrated
+      behavior. Distinguish future work from current capability.
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   documentation:
     role: technical-writer
     profile: gpt-sol
-    instructions:
-    - Describe the accepted project direction and link to accountable owners.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - checked-edit
-    - archive-research
-    - request-supplier
-    standards: []
+    conversation: engineering
+    instructions: |-
+      State the intended outcome and how an operator can verify it. Link each obligation to
+      its authoritative source.
+    environment: host
+    shell:
+      include: [source, changes, archiving, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   testing:
     role: designer
-    profile: gpt-terra
-    instructions:
-    - Walk through the stated project outcome and the evidence required to establish it.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - checked-edit
-    - archive-research
-    - request-supplier
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
-    - owner-tests
-    standards: []
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Walk the affected decision from a fresh checkout to its linked contract and actual
+      command. Check misleading success claims and broken references.
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+      commands: [arc-expect]
+      optionalChecks:
+        - npm test -- {owner}
+    data:
+      resources:
+        - execution_evidence
     verification:
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+    standards: [investigation, agent-operating-protocol]
   implementation:
     role: systems-engineer
-    profile: gpt-luna
-    instructions:
-    - Keep the charter and cross-project delivery plan aligned with the accepted direction.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - checked-edit
-    - archive-research
-    - request-supplier
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
-    - owner-tests
-    standards: []
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Reconcile conflicting project direction at its source. Preserve the distinction
+      between bootstrap repairs, isolated demonstrations and qualified self-development.
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+    data:
+      resources:
+        - execution_evidence
     verification:
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
-    - owner-tests
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
+    standards: [investigation, agent-operating-protocol]
   review:
     role: self-reviewer
     profile: gpt-sol
-    instructions:
-    - Check that project documentation preserves owner boundaries and release authority.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - request-supplier
-    standards: []
+    conversation: engineering
+    instructions: |-
+      Check that readers can identify the objective, evidence, remaining uncertainty and
+      next decision without relying on conversation history.
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]

@@ -1,3 +1,7 @@
+import {
+  requestActivity,
+  requestAuthority,
+} from '../../../architecture/tests/fixtures/request-authority.js';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,6 +20,13 @@ import { textDigest } from '../../../foundation/src/index.js';
 import { git } from '../../src/git.js';
 import { HostTask } from '../../src/index.js';
 
+const authority = requestAuthority({
+  id: 'architecture',
+  owns: ['contract.md'],
+  activityFlow: { sequence: ['updating', 'review'], requested: [] },
+  activities: { updating: requestActivity, review: requestActivity },
+});
+
 /** Exercise approvals, protected file writes and checkpoints using a real repository and SQLite journal. */
 export class ArchitectureFixture {
   readonly root = mkdtempSync(join(tmpdir(), 'arcnexus-architecture-'));
@@ -28,7 +39,7 @@ export class ArchitectureFixture {
 
   private readonly contract = {
     id: 'service',
-    owner: 'service',
+    owner: 'architecture',
     stage: 'locked',
     file: 'contract.md',
     digest: textDigest(this.original),
@@ -143,13 +154,15 @@ export class ArchitectureFixture {
         read: (path: string) => (path === 'registry.yaml' ? registry : this.original),
       },
       project: {
+        capabilities: authority.project.capabilities,
         contractRegistry: 'registry.yaml',
         architect: { component: 'architecture', activity: 'updating' },
       },
+      inspectVerification: authority.inspectVerification,
       contracts: [entry],
       components: {
-        service: {
-          id: 'service',
+        architecture: {
+          id: 'architecture',
           owns: ['contract.md'],
           activities: { review: { profile: 'profile' } },
         },

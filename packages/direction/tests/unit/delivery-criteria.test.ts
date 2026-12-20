@@ -1,43 +1,21 @@
+import {
+  requestActivity as activity,
+  requestAuthority,
+} from '../../../architecture/tests/fixtures/request-authority.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Capture } from '../../../architecture/src/index.js';
 import { validateVerdict } from '../../../verification/src/index.js';
 import { activities, validatePlan, type Plan } from '../../src/index.js';
 
 export const suite = { owner: 'direction', level: 'unit', tags: ['regression'] } as const;
 
-const capture: Capture = {
-  source: { root: '.', revision: 'base', remote: '', paths: [], read: () => '' },
-  project: {
-    id: 'fixture',
-    remote: '',
-    contractRegistry: '',
-    planTemplate: '',
-    director: { component: 'docs', activity: 'planning' },
-    verifier: { component: 'docs', activity: 'assessment' },
-  },
-  components: {
-    docs: {
-      id: 'docs',
-      purpose: 'Maintain the guide',
-      owns: ['guide.md'],
-      activities: {
-        documentation: {
-          role: 'writer',
-          profile: 'profile',
-          instructions: [],
-          operations: [],
-          standards: [],
-        },
-      },
-    },
-  },
-  contracts: [],
-  roles: {},
-  profiles: {},
-  operations: {},
-  standards: {},
-};
+const capture = requestAuthority({
+  id: 'docs',
+  purpose: 'Maintain the guide',
+  owns: ['guide.md'],
+  activityFlow: { sequence: ['documentation'], requested: [] },
+  activities: { documentation: activity },
+});
 
 const guide = { id: 'guide', description: 'The guide documents the verified setup command' };
 const delivery = {

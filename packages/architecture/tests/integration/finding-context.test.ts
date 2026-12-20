@@ -21,6 +21,7 @@ class FindingContextScenario {
   private readonly coordination = new Coordination(this.root);
 
   private readonly capture = {
+    components: {},
     project: { architect: { component: 'architecture', activity: 'updating' } },
     source: {
       root: this.root,

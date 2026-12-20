@@ -1,3 +1,7 @@
+import type { HumanQuestionDetails } from '../../architecture/src/browser.js';
+import type { ArchitectureDraft } from '../../architecture/src/file-draft.js';
+import type { HoldContext } from '../../execution/src/index.js';
+import type { RoundCount } from './round-count.js';
 import type { StandingGoal } from '../../planner/src/inventory.js';
 import type { ArchitectureDecision, Capture } from '../../architecture/src/index.js';
 import { AgentActivityHold } from '../../agent/src/index.js';
@@ -12,30 +16,69 @@ import type {
   StandingGoalEvidence,
   StewardCheckFailure,
 } from '../../direction/src/index.js';
-import type { Candidate, Verdict } from '../../verification/src/index.js';
+import type {
+  Candidate,
+  CandidateCheckFailure,
+  Verdict,
+  VerificationResult,
+} from '../../verification/src/index.js';
 
 export interface TaskInput {
   directory: string;
   goal: string;
   scope?: string;
+  priority?: 'production-outage';
   standing?: boolean;
-  planning?: 'exploration' | 'objective';
+  goalRecord?: string;
+  contributor?: { pr: string; head: string; principal: string };
+  planning?: 'exploration' | 'objective' | 'recommendation';
+  documentationDirectories?: string[];
+  guideDraft?: import('../../planner/src/guide-draft.js').GuideDraft;
   architecture?: boolean;
+  productionObservation?: true;
+  continuation?: import('../../coordination/src/architecture-continuation.js').ArchitectureContinuation;
+  stagingRecovery?: import('../../coordination/src/index.js').StagingRecovery;
   guide?: string;
   inbox?: { owner: string; question: string };
 }
 
 export interface Observation {
+  assignmentActivity?: {
+    owner: string;
+    activity: string;
+    milestone: string;
+    contribution?: string;
+  };
   phase: 'planning' | 'activity' | 'verification' | 'delivery' | 'question';
   message: string;
   evidence?: readonly string[];
 }
 
+export interface StagingCorrection {
+  failure: string;
+  tree: string;
+  diagnosis: string;
+}
+
+export interface TaskQuestion {
+  scope: string;
+  question: string;
+  details?: HumanQuestionDetails;
+  review?: import('../../coordination/src/workflow-review.js').WorkflowReview;
+}
+
+export interface EscalationQuestion {
+  gate: TaskQuestion;
+  evidence: readonly string[];
+  plan: Plan;
+}
+
 export interface TaskObserver {
   progress(observation: Observation): void;
+  completeRound?(outcome: RoundOutcome): Promise<void>;
   event?(event: JournalEvent): void;
   measurements?(measurements: ReturnType<RunMeasurements['snapshot']>): void;
-  answer?(question: string, signal: AbortSignal): Promise<string | undefined>;
+  answer?(question: string, signal: AbortSignal, gate?: TaskQuestion): Promise<string | undefined>;
 }
 
 export type TaskOutcome =
@@ -44,34 +87,90 @@ export type TaskOutcome =
   | { kind: 'satisfied'; commit: string; summary: string; evidence: readonly string[] }
   | {
       kind: 'invalid' | 'blocked' | 'failed' | 'cancelled';
+      resume?: 'staging';
       reason: string;
       evidence: readonly string[];
     };
 
+export interface RefinementProgress {
+  invocation: string;
+  total: RoundCount;
+  round: RoundCount;
+  phase: 'Plan' | 'Architect' | 'Run' | 'complete';
+  goal?: number;
+  inventory?: readonly StandingGoal[];
+  outcome?: TaskOutcome;
+}
+
+export interface CompletedRefinementRound {
+  invocation: string;
+  round: RoundCount;
+  report: string;
+  findings: readonly string[];
+  measurements: readonly string[];
+  evidence: readonly string[];
+}
+
 export type TaskEvent =
   | Observation
+  | { retainedVerification: string }
+  | { taskPriority: NonNullable<TaskInput['priority']> }
   | { invocation: { startedAt: string } }
-  | { plan: Plan; supplier?: SupplierLink }
+  | { refinement: RefinementProgress }
+  | { completedRound: CompletedRefinementRound }
+  | {
+      plan: Plan;
+      supplier?: SupplierLink;
+      stagingRepair?: string;
+      candidateCheckRepair?: string;
+      stagingCorrection?: StagingCorrection;
+    }
   | {
       position: { completed: number; activities: Readonly<Record<string, number>> };
       repair?: ActivityRepair;
     }
   | { candidate: Candidate; verdict: Verdict }
+  | { candidate: Candidate; candidateCheckFailure: CandidateCheckFailure }
   | { feedback: Feedback }
+  | { escalationQuestion: EscalationQuestion }
+  | { escalationQuestion: EscalationQuestion; feedback: Extract<Feedback, { kind: 'answer' }> }
+  | {
+      actor: { component: string; activity: string };
+      clarification: TaskQuestion & { answer?: string; evidence?: string };
+    }
   | { activation: ActivityCheckpoint }
+  | { reviewedHold: HoldContext }
+  | { reflectionOutcome: Extract<TaskOutcome, { kind: 'merged' | 'planned' | 'satisfied' }> }
+  | { reflectionRecorded: true }
   | { assessment: Extract<TaskOutcome, { kind: 'satisfied' | 'planned' }> };
 
 export interface TaskSession {
+  readonly signal?: AbortSignal;
   readonly capture: Capture;
   readonly goal: string;
   readonly evidence?: readonly string[];
   record(event: TaskEvent): void;
   finish(outcome: TaskOutcome): void;
+  documentProgress?(outcome: TaskOutcome, signal: AbortSignal): Promise<void>;
   close(): void;
   cleanup?(): void;
   history?(): readonly TaskEvent[];
+  childOutcome?(goal: string, scope: string): TaskOutcome | undefined;
   ask?: TaskObserver['answer'];
   listen?(observer: NonNullable<TaskObserver['event']>): void;
+}
+
+/** Return exact staging findings to the accepted task plan before independent review. */
+export class StagingRepairRequired extends AgentActivityHold {
+  /** Carry the stable input identity and original owner criteria through ordinary correction. */
+  constructor(
+    message: string,
+    evidence: readonly string[],
+    readonly identity: string,
+    readonly findings: readonly Rejection[],
+  ) {
+    super(message, evidence);
+  }
 }
 
 /** Hold the current task position while the requested human answer is unavailable. */
@@ -109,22 +208,30 @@ export function interruptedRun(error: unknown, signal: AbortSignal, evidence?: r
 }
 
 export type ActivityOutcome =
-  | { kind: 'completed'; evidence: readonly string[]; answer?: string }
+  | {
+      kind: 'completed';
+      evidence: readonly string[];
+      answer?: string;
+      summary?: string;
+      commitMessage?: { subject: string; body: string };
+    }
   | {
       kind: 'repair';
-      activity: Exclude<PlanActivity, 'release' | 'review'>;
+      activity: PlanActivity;
       reason: string;
       evidence: readonly string[];
       input?: string;
       failedCheck?: StewardCheckFailure;
     }
   | Omit<Extract<Feedback, { kind: 'supplier' }>, 'requester'>
+  | Omit<Extract<Feedback, { kind: 'escalation' }>, 'requester'>
   | Extract<DirectionResult, { kind: 'question' }>
   | {
       kind: 'blocked';
       reason: string;
       evidence: readonly string[];
       failedCheck?: StewardCheckFailure;
+      holdContext?: HoldContext;
     };
 
 /** Identify an explicit link to the requester while preserving host-generated check corrections. */
@@ -149,11 +256,12 @@ export interface ActivityCheckpoint {
   milestone: string;
   owner: string;
   index: number;
-  step: Exclude<PlanActivity, 'release'>;
+  step: PlanActivity;
   outcome: ActivityOutcome;
 }
 
 export interface ActivityRepair {
+  revalidateDownstream?: true;
   milestone: string;
   activity: string;
   reason: string;
@@ -163,6 +271,7 @@ export interface ActivityRepair {
 
 export interface GoalRound {
   id: number;
+  receiptScoped?: boolean;
   goals: readonly StandingGoal[];
   completed?(goal: StandingGoal, scope: string): CompletedGoalOutcome | undefined;
   finish(): void;
@@ -178,18 +287,58 @@ export interface RoundOutcome {
 }
 
 export interface WorkflowServices {
+  reflect?(
+    session: TaskSession,
+    outcome: string,
+    signal: AbortSignal,
+    milestone?: string,
+  ): Promise<void>;
   architecture?: {
     propose(
       session: TaskSession,
       feedback: string | undefined,
       signal: AbortSignal,
+      draft?: ArchitectureDraft,
     ): Promise<ArchitectureDecision>;
   };
   execution: {
-    round?(directory: string): GoalRound;
+    round?(directory: string, namespace?: string): GoalRound;
     applyGuide?(session: TaskSession, id: string, signal: AbortSignal): Promise<void>;
+    guideReview?(session: TaskSession, id: string): Plan | undefined;
     observeGoal?(session: TaskSession, signal: AbortSignal): StandingGoalEvidence;
     prepare?(session: TaskSession, issue: string, signal: AbortSignal): Promise<void>;
+    refreshStaging?(
+      session: TaskSession,
+      expected: string,
+      observed: string,
+      signal: AbortSignal,
+    ): Promise<void>;
+    prepareStagingCorrection?(
+      session: TaskSession,
+      landing: string,
+      signal: AbortSignal,
+    ): Promise<void>;
+    prepareReadOnly?(session: TaskSession, signal: AbortSignal): void;
+    validateAssignments?(session: TaskSession, plan: Plan): void;
+    prepareActivity?(
+      session: TaskSession,
+      milestone: Milestone,
+      activity: PlanActivity,
+      signal: AbortSignal,
+    ): Promise<Extract<ActivityOutcome, { kind: 'blocked' }> | undefined>;
+    completeAssignment?(session: TaskSession, milestone: Milestone): ActivityCheckpoint | undefined;
+    recheckCompleted?(
+      session: TaskSession,
+      milestone: Milestone,
+      activity: PlanActivity,
+      signal: AbortSignal,
+    ): Promise<Extract<ActivityOutcome, { kind: 'repair' | 'blocked' }> | undefined>;
+    hostActivity?(
+      session: TaskSession,
+      milestone: Milestone,
+      activity: PlanActivity,
+      signal: AbortSignal,
+    ): Promise<ActivityOutcome>;
     checkpoint?(
       session: TaskSession,
       activity: ActivityCheckpoint,
@@ -207,6 +356,7 @@ export interface WorkflowServices {
     ): Promise<Candidate>;
   };
   planner?: {
+    proposeDraft?: import('../../planner/src/index.js').Planner['proposeDraft'];
     propose(
       session: TaskSession,
       mode: NonNullable<TaskInput['planning']>,
@@ -232,10 +382,15 @@ export interface WorkflowServices {
     ): Promise<unknown>;
   };
   agent: {
+    approveProtectedChanges?(
+      session: TaskSession,
+      milestone: Milestone,
+      signal: AbortSignal,
+    ): Promise<void>;
     execute(
       session: TaskSession,
       milestone: Milestone,
-      activity: Exclude<PlanActivity, 'release'>,
+      activity: PlanActivity,
       signal: AbortSignal,
     ): Promise<ActivityOutcome>;
   };
@@ -245,7 +400,7 @@ export interface WorkflowServices {
       plan: Plan,
       candidate: Candidate,
       signal: AbortSignal,
-    ): Promise<Verdict>;
+    ): Promise<VerificationResult>;
   };
   delivery: {
     resume?(
@@ -259,5 +414,19 @@ export interface WorkflowServices {
       verdict: Extract<Verdict, { kind: 'accepted' }>,
       signal: AbortSignal,
     ): Promise<TaskOutcome>;
+  };
+}
+
+/** Bind timing to a stable milestone without parsing progress text. */
+export function assignmentStart(milestone: Milestone, activity: string): Observation {
+  return {
+    phase: 'activity',
+    assignmentActivity: {
+      owner: milestone.owner,
+      activity,
+      milestone: milestone.id,
+      contribution: milestone.contribution,
+    },
+    message: `${milestone.owner}/${activity} (${milestone.id})`,
   };
 }

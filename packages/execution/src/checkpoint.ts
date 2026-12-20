@@ -1,15 +1,21 @@
+import { publishTaskProgress } from './task-records.js';
+import { checkpointRecord } from './record-changes.js';
+import { taskRepository } from './repository.js';
 import type { ActivityCheckpoint } from '../../workflow/src/index.js';
-import { editFingerprint, type ObservedEdit } from './edits.js';
+import { digest, editFingerprint, protectedFingerprint, type ObservedEdit } from './edits.js';
+import { Architecture } from '../../architecture/src/index.js';
 import type { HostTask } from './index.js';
-import { git } from './git.js';
+import { git, gitBlob, gitChangedPaths } from './git.js';
+import { boundContributor } from './contributor-import.js';
+import { AgentActivityHold } from '../../agent/src/index.js';
 import { architectureCheckpoint } from './architecture-edits.js';
-import { protectedFingerprint } from './edits.js';
 
 interface CommitCheckpoint {
   readonly head: string;
   readonly previous: string;
   readonly parent: string;
   readonly activity?: ActivityCheckpoint;
+  readonly record?: ReturnType<typeof checkpointRecord>;
 }
 
 interface CheckpointEvent {
@@ -17,6 +23,7 @@ interface CheckpointEvent {
   confirmed?: string;
   editIntent?: readonly ObservedEdit[];
   owner?: string;
+  authority?: string;
 }
 
 /** Commit checked work and move the activity cursor only after the remote checkpoint is observed. */
@@ -28,9 +35,11 @@ export async function checkpoint(
   const save = saveCheckpoint(task, activity);
   if (save) await reconcileCheckpoint(task, signal);
   else {
-    if (task.branch && pendingCheckpoints(task).length) await reconcileCheckpoint(task, signal);
+    if (task.branch && pendingCheckpoints(task.observations<CheckpointEvent>()).length)
+      await reconcileCheckpoint(task, signal);
     task.note({ activation: activity });
   }
+  await publishTaskProgress(task, signal);
 }
 
 /** Protect checked edits before a workspace is removed, including failure during an operation. */
@@ -41,24 +50,14 @@ export function saveCheckpoint(
 ) {
   const { worktree, branch, issue } = task;
   if (!worktree || !branch || !issue || !git(worktree, 'status', '--porcelain')) return undefined;
-  validateCheckedChanges(task, worktree);
-  git(worktree, 'add', '-A', '--', '.');
   const parent = git(worktree, 'rev-parse', 'HEAD');
-  const tree = git(worktree, 'write-tree');
-  const scope = activity ? `${activity.owner}/${activity.step}` : 'interrupted checked edits';
-  const head = git(
-    worktree,
-    'commit-tree',
-    tree,
-    '-p',
-    parent,
-    '-m',
-    `chore: checkpoint ${scope} (#${issue})`,
-  );
+  const tree = stageCheckedTree(task);
+  const record = checkpointRecord(task, parent, tree, activity);
+  const head = git(worktree, 'commit-tree', tree, '-p', parent, '-m', record.text);
   const previous =
     task.observations<CheckpointEvent>().findLast(({ checkpoint }) => checkpoint)?.checkpoint
       ?.head ?? '';
-  const saved = { head, parent, previous, activity };
+  const saved = { head, parent, previous, activity, record };
   task.note({ checkpoint: saved, ...receipt });
   git(worktree, 'update-ref', `refs/heads/${branch}`, head, parent);
   return saved;
@@ -70,7 +69,7 @@ export async function reconcileCheckpoint(task: HostTask, signal: AbortSignal) {
   if (!branch) throw new Error('Checkpoint requires an issue branch');
   const events = task.observations<CheckpointEvent>();
   const last = events.findLast(({ confirmed }) => confirmed)?.confirmed;
-  const pending = pendingCheckpoints(task);
+  const pending = pendingCheckpoints(events);
   if (pending.length) {
     const latest = pending.at(-1)!;
     for (const saved of pending) {
@@ -84,15 +83,21 @@ export async function reconcileCheckpoint(task: HostTask, signal: AbortSignal) {
   }
   const saved = events.findLast(({ checkpoint }) => checkpoint?.head === last)?.checkpoint;
   if (saved) await observeCheckpoint(task, branch, { ...saved, previous: saved.head }, signal);
-  else if (await task.provider(signal).remoteHead(branch))
+  else if (await taskRepository(task, signal).remoteHead(branch))
     throw new Error(`Untracked issue branch already exists: ${branch}`);
 }
 
-/** Find unpublished checkpoints, including single-file saves within an activity. */
-function pendingCheckpoints(task: HostTask) {
-  const events = task.observations<CheckpointEvent>();
+/** Find saves after the exact commit confirmed, even when its acknowledgement arrived later. */
+function pendingCheckpoints(events: readonly CheckpointEvent[]) {
+  const confirmation = events.findLastIndex(({ confirmed }) => confirmed);
+  const confirmed = events[confirmation]?.confirmed;
+  const saved = confirmed
+    ? events.findLastIndex(
+        ({ checkpoint }, index) => index <= confirmation && checkpoint?.head === confirmed,
+      )
+    : -1;
   return events
-    .slice(events.findLastIndex(({ confirmed }) => confirmed) + 1)
+    .slice((saved === -1 ? confirmation : saved) + 1)
     .flatMap(({ checkpoint }) => (checkpoint ? [checkpoint] : []));
 }
 
@@ -104,24 +109,60 @@ async function observeCheckpoint(
   signal: AbortSignal,
   latest = saved.head,
 ) {
-  const provider = task.provider(signal);
+  const provider = taskRepository(task, signal);
   const observed = await provider.remoteHead(branch);
+  const contributor = boundContributor(task);
+  if (contributor && (!observed || (observed !== saved.head && observed !== saved.previous)))
+    throw new AgentActivityHold(
+      'Contributor branch changed or is unavailable. Authorize a new head to continue.',
+      [],
+    );
   if (observed && observed !== saved.head && observed !== saved.previous)
     throw new Error(`Remote checkpoint changed for ${branch}`);
-  if (observed === saved.head) ensureObject(task, branch, saved.head);
+  if (observed === saved.head) await ensureObject(task, branch, saved.head, signal);
   ensureLocal(task, branch, saved, latest);
   if (observed === saved.head) return;
-  await provider.push(task.capture.source.root, branch, saved.head, observed);
+  await pushCheckpoint(task, signal, branch, saved.head, observed, contributor);
   if ((await provider.remoteHead(branch)) !== saved.head)
-    throw new Error(`GitHub did not confirm checkpoint ${saved.head}`);
+    throw new Error(`Git did not confirm checkpoint ${saved.head}`);
+}
+
+/** Update a contributor ref only through its bound, ancestry-checked transport. */
+async function pushCheckpoint(
+  task: HostTask,
+  signal: AbortSignal,
+  branch: string,
+  head: string,
+  observed: string | undefined,
+  contributor: ReturnType<typeof boundContributor>,
+) {
+  const { root } = task.capture.source;
+  const repository = taskRepository(task, signal);
+  if (contributor) {
+    if (!repository.pushContributor)
+      throw new AgentActivityHold(
+        'The Git binding cannot update the authorized contributor ref',
+        [],
+      );
+    await repository.pushContributor(root, {
+      pr: contributor.pr,
+      issue: contributor.issue,
+      branch,
+      target: task.config.base,
+      head: head,
+      previous: observed!,
+    });
+  } else await repository.push(root, branch, head, observed);
 }
 
 /** Fetch a recorded checkpoint object if the local ref and workspace were removed. */
-function ensureObject(task: HostTask, branch: string, commit: string) {
+async function ensureObject(task: HostTask, branch: string, commit: string, signal: AbortSignal) {
   const { root } = task.capture.source;
   try {
     git(root, 'cat-file', '-e', `${commit}^{commit}`);
   } catch {
+    if (task.journal.parallelPublication)
+      return taskRepository(task, signal).retainRevision(root, commit);
     git(root, 'fetch', '--no-tags', 'origin', `refs/heads/${branch}`);
     if (git(root, 'rev-parse', 'FETCH_HEAD^{commit}') !== commit)
       throw new Error(`Remote checkpoint changed while fetching ${branch}`);
@@ -141,28 +182,95 @@ function ensureLocal(task: HostTask, branch: string, checkpoint: CommitCheckpoin
   git(root, 'update-ref', ref, checkpoint.head, current || '0'.repeat(40));
 }
 
-/** Refuse unexpected local bytes before staging a workspace checkpoint. */
-function validateCheckedChanges(task: HostTask, worktree: string) {
-  const changes = [
-    git(worktree, 'diff', 'HEAD', '--name-only', '--no-renames', '-z'),
-    git(worktree, 'ls-files', '--others', '--exclude-standard', '-z'),
-  ]
-    .flatMap((list) => list.split('\0'))
-    .filter(Boolean);
+/** Use the same Git tree admission before checkpoints and before independent review. */
+export function stageCheckedTree(task: HostTask) {
+  const worktree = task.worktree!;
+  const { root, revision } = task.config.capture.source;
+  const head = git(worktree, 'rev-parse', 'HEAD');
   const events = task.observations<CheckpointEvent>();
-  const intents = events.slice(events.findLastIndex(({ checkpoint }) => checkpoint) + 1);
-  for (const path of new Set(changes)) {
-    const protectedAfter = protectedFingerprint(worktree, path);
-    if (architectureCheckpoint(task, path, protectedAfter)) continue;
-    const intent = intents.findLast(({ editIntent }) =>
-      editIntent?.some((edit) => edit.path === path),
-    );
-    const edit = intent?.editIntent?.find((entry) => entry.path === path);
-    if (
-      !intent?.owner ||
-      !edit ||
-      editFingerprint(worktree, task.capture, intent.owner, path) !== edit.after
-    )
+  const confirmed = events.findLast(({ confirmed }) => confirmed)?.confirmed ?? revision;
+  const saved = events.findLast(({ checkpoint }) => checkpoint)?.checkpoint;
+  if (head !== (saved?.head ?? confirmed)) throw new Error('Unrecorded commit in task workspace');
+  const from = events.findLastIndex(({ checkpoint }) => checkpoint?.head === head);
+  const intents = events.slice(from + 1);
+  const staged = gitChangedPaths(worktree, '--cached', 'HEAD');
+  const paths = pendingPaths(worktree, staged);
+  const expected = [...paths].map((path) => {
+    const before = snapshot(worktree, head, path);
+    const after = protectedFingerprint(worktree, path);
+    const allowed = checkedWrites(task, path, before.digest, after, intents, root);
+    if (staged.includes(path))
+      assertSnapshot(path, snapshot(worktree, '', path), before.mode, allowed);
+    return { path, after, mode: before.mode };
+  });
+  git(worktree, 'add', '-A', '--', '.');
+  for (const { path, after, mode } of expected)
+    assertSnapshot(path, snapshot(worktree, '', path), mode, new Set([after]));
+  return git(worktree, 'write-tree');
+}
+
+function pendingPaths(worktree: string, staged: string[]) {
+  return new Set([
+    ...staged,
+    ...gitChangedPaths(worktree, 'HEAD'),
+    ...git(worktree, 'ls-files', '--others', '--exclude-standard', '-z')
+      .split('\0')
+      .filter(Boolean),
+  ]);
+}
+
+/** Identify the bytes and Git mode of the original tree or current stage-zero entry. */
+function snapshot(worktree: string, revision: string, path: string) {
+  const [mode, type, oid] = (
+    revision
+      ? git(worktree, '--literal-pathspecs', 'ls-tree', revision, '--', path)
+      : git(worktree, '--literal-pathspecs', 'ls-files', '--stage', '--', path)
+  ).split(/\s+/);
+  const blob = revision ? oid : type;
+  if (!mode) return { mode: '100644', digest: null };
+  if (!blob || !['100644', '100755'].includes(mode) || (!revision && oid !== '0'))
+    throw new Error(`Unsafe Git entry in task checkpoint: ${path}`);
+  return { mode, digest: digest(gitBlob(worktree, blob)) };
+}
+
+function assertSnapshot(
+  path: string,
+  entry: ReturnType<typeof snapshot>,
+  mode: string,
+  allowed: Set<string | null>,
+) {
+  if (!allowed.has(entry.digest) || (entry.digest !== null && entry.mode !== mode))
+    throw new Error(`Unrecorded contents or mode in task checkpoint: ${path}`);
+}
+
+/** Reconcile each write using its original ownership and a continuous preimage chain. */
+function checkedWrites(
+  task: HostTask,
+  path: string,
+  before: string | null,
+  after: string | null,
+  intents: readonly CheckpointEvent[],
+  root: string,
+) {
+  const allowed = new Set([before]);
+  if (before !== after && architectureCheckpoint(task, path, before, after))
+    return allowed.add(after);
+  let previous = before;
+  for (const { editIntent, owner, authority } of intents) {
+    const edit = editIntent?.find((entry) => entry.path === path);
+    if (!edit) continue;
+    if (edit.after === previous && allowed.has(edit.before)) continue;
+    if (!owner || !authority || edit.before !== previous)
+      throw new Error(`Broken write receipt chain in task checkpoint: ${path}`);
+    const capture =
+      authority === task.capture.source.revision
+        ? task.capture
+        : new Architecture().capture(root, authority);
+    if (editFingerprint(task.worktree!, capture, owner, path) !== after)
       throw new Error(`Unrecorded contents in task checkpoint: ${path}`);
+    previous = edit.after;
+    allowed.add(previous);
   }
+  if (!allowed.has(after)) throw new Error(`Unrecorded contents in task checkpoint: ${path}`);
+  return allowed;
 }

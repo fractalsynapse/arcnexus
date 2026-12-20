@@ -1,99 +1,141 @@
 id: workflow
 kind: plugin
-purpose: Execute the accepted Agent activity sequence for a task.
+purpose: |
+  Workflow orchestrates focused Plan, Architect and Task Run requests and their parent
+  cycles. It preserves exact gates, accepted plans and durable positions. Director chooses
+  assignments. Host executes the selected complete sequence, including terminal Reflection.
+  Independent acceptance precedes guarded delivery.
 objectives:
-- measure: Each task executes the recorded plan and closes with observed delivery or a recorded terminal
-    outcome.
+  - measure: Each task executes the recorded plan and closes with observed delivery
+      or a recorded terminal outcome.
 constraints:
-- failure: Workflow chooses a new plan, bypasses a gate, or creates a second lane or store.
+  - failure: Workflow chooses a new plan, bypasses a gate, or creates a second lane
+      or store.
 owns:
-- packages/workflow
-- .arc/research/workflow
+  - packages/workflow
+  - .arc/research/workflow
+activityFlow:
+  sequence: [documentation, testing, implementation, review]
+  requested: [research]
+  reflection: reflection
 activities:
+  reflection:
+    role: reflector
+    profile: gpt-sol
+    conversation: reflection
+    instructions: ''
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_history
+        - execution_evidence
+    verification: []
+    standards: [investigation]
   research:
     role: researcher
-    profile: gpt-astra
-    instructions:
-    - Trace the handoff to the component that owns the decision.
-    operations:
-    - read-file
-    - list-files
-    standards: []
+    profile: gpt-sol
+    conversation: research
+    purpose: "Investigate the exact lifecycle question the caller needs to answer: phase sequence, local repair route, parent/child session ownership, durable continuation or application evidence."
+    instructions: |-
+      Reconstruct the original task, parent, activity position, supplier dependencies and
+      pending effect from retained events. Identify the earliest invalidated decision.
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   documentation:
     role: technical-writer
     profile: gpt-sol
-    instructions:
-    - Record task handoffs, feedback and terminal behavior in the Workflow contract.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - checked-edit
-    - archive-research
-    - request-supplier
-    standards: []
+    conversation: engineering
+    instructions: |-
+      Trace ordinary correction, supplier return, explicit escalation, approved adoption and
+      independent rejection. Distinguish staging recovery from a Release-admitted incident.
+    environment: host
+    shell:
+      include: [source, changes, archiving, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   testing:
     role: designer
-    profile: gpt-terra
-    instructions:
-    - Exercise ordered activity execution, correction and interruption through the public task boundary.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - checked-edit
-    - archive-research
-    - request-supplier
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
-    - owner-tests
-    standards:
-    - readable-typescript
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Exercise late supplier insertion, historical plan replay, retry after checkpoint,
+      unanswered gates, interrupted Reflection, stale staging and failed required landing
+      checks. Keep the original receipt and verify completed work survives.
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+      commands: [arc-expect]
+      optionalChecks:
+        - npm test -- {owner}
+    data:
+      resources:
+        - execution_evidence
     verification:
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+    standards:
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol
   implementation:
     role: systems-engineer
-    profile: gpt-luna
-    instructions:
-    - Advance the recorded sequence through the existing Agent, Execution and Coordination services.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - checked-edit
-    - archive-research
-    - request-supplier
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
-    - owner-tests
-    standards:
-    - readable-typescript
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Resume from the first unfinished obligation. Reuse the accountable assignment across
+      supplier repair. Preserve pending work and exact approval until a relevant input
+      changes. Route local repair within the milestone and confirmed staging failures
+      through Direction on the originating task. Keep production incidents open until
+      Release confirms recovery.
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+    data:
+      resources:
+        - execution_evidence
     verification:
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
-    - owner-tests
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
+    standards:
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol
   review:
     role: self-reviewer
     profile: gpt-sol
-    instructions:
-    - Check that Workflow respects captured authority and delegates sequence decisions and acceptance.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - request-supplier
+    conversation: engineering
+    instructions: |-
+      Trace interruptions on both sides of every changed effect. Verify the selected
+      sequence, supplier lineage, retained answers, independent evidence and actual final
+      state. Check that guide-only paths cannot dispatch ordinary engineering.
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards:
-    - readable-typescript
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol

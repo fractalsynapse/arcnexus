@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import type { Plan } from '../../direction/src/index.js';
 import type { ActivityCheckpoint, ActivityRepair } from '../../workflow/src/index.js';
-import { checkCommand, type CheckResult } from './check.js';
+import { verifiedCheck, type CheckResult } from './check.js';
 import type { HostTask } from './index.js';
 import { type StewardScope } from './steward-check.js';
 
@@ -24,7 +24,7 @@ export function retainedTesting(task: HostTask, scope: StewardScope, id?: string
   const milestone = current?.milestones[position?.completed ?? 0];
   if (!milestone || milestone.owner !== scope.owner) return;
   const repair = events.findLast(({ repair }) => repair?.milestone === milestone.id)?.repair;
-  const completed = implemented(events, milestone.id, scope.owner, id);
+  const completed = implemented(task, events, milestone.id, scope.owner, id);
   if (!repair || completed < 0 || position?.activities[milestone.id] !== 1) return;
   const earlier = events.slice(0, completed);
   const red = earlier.findLastIndex(
@@ -34,7 +34,7 @@ export function retainedTesting(task: HostTask, scope: StewardScope, id?: string
   );
   if (red < 0) return;
   const check = earlier[red]!.check!;
-  return completedRed(earlier.slice(red + 1), events[completed]!.activation!, check);
+  return completedRed(task, earlier.slice(red + 1), events[completed]!.activation!, check);
 }
 
 /** Bind the negative observation to original acceptance, captured authority and the actual command. */
@@ -46,20 +46,14 @@ function matchingRed(
   milestone: Plan['milestones'][number],
   id?: string,
 ) {
-  if (!negativeCheck(event, scope, id)) return false;
+  if (!negativeCheck(task, event, scope, id)) return false;
   const check = event.check!;
   if (!sameAuthority(task, before, milestone)) return false;
   try {
-    const command = checkCommand(
-      task.capture,
-      task.worktree!,
-      check.id,
-      scope.owner,
-      scope.activity,
-    );
+    const { shell } = task.capture.inspect(scope.owner, scope.activity).grants;
     return (
-      command.executable === check.command &&
-      JSON.stringify(command.args) === JSON.stringify(check.args)
+      [...shell.verification, ...(shell.optionalChecks ?? [])].includes(check.id) &&
+      [check.command, ...check.args].join(' ') === check.id
     );
   } catch {
     return false;
@@ -80,7 +74,13 @@ function sameAuthority(task: HostTask, before: Event[], milestone: Plan['milesto
 }
 
 /** Locate actual completed Implementation, rather than infer it from a repaired cursor. */
-function implemented(events: Event[], milestone: string, owner: string, id?: string) {
+function implemented(
+  task: HostTask,
+  events: Event[],
+  milestone: string,
+  owner: string,
+  id?: string,
+) {
   const passed = new Set(
     events.flatMap(({ check, scope }) =>
       scope?.owner === owner &&
@@ -90,7 +90,7 @@ function implemented(events: Event[], milestone: string, owner: string, id?: str
       !check.prerequisite &&
       !check.diagnostic &&
       (!id || check.id === id) &&
-      existsSync(check.log)
+      logAvailable(task, check.log)
         ? [check.log]
         : [],
     ),
@@ -106,9 +106,14 @@ function implemented(events: Event[], milestone: string, owner: string, id?: str
 }
 
 /** Associate actual initial red with the completed Testing activation that supplied it. */
-function completedRed(events: Event[], implementation: ActivityCheckpoint, check: CheckResult) {
+function completedRed(
+  task: HostTask,
+  events: Event[],
+  implementation: ActivityCheckpoint,
+  check: CheckResult,
+) {
   const { milestone, owner } = implementation;
-  const green = implementationGreen(events, implementation, check);
+  const green = implementationGreen(task, events, implementation, check);
   const tested = events.some(
     ({ activation }) =>
       activation?.milestone === milestone &&
@@ -130,6 +135,7 @@ function completedRed(events: Event[], implementation: ActivityCheckpoint, check
 
 /** Require the completed Implementation receipt to cite a matching actual passing operation. */
 function implementationGreen(
+  task: HostTask,
   events: Event[],
   implementation: ActivityCheckpoint,
   check: CheckResult,
@@ -145,24 +151,27 @@ function implementationGreen(
       !result.diagnostic &&
       result.command === check.command &&
       JSON.stringify(result.args) === JSON.stringify(check.args) &&
-      existsSync(result.log) &&
+      logAvailable(task, result.log) &&
       implementation.outcome.evidence.includes(result.log),
   )?.check;
 }
 
 /** Exclude unavailable prerequisites, missing logs and another operation or owner's observations. */
-function negativeCheck(event: Event, scope: StewardScope, id?: string) {
+function negativeCheck(task: HostTask, event: Event, scope: StewardScope, id?: string) {
   const check = event.check;
   return (
     check &&
-    !check.prerequisite &&
-    !check.diagnostic &&
+    verifiedCheck(check, 'fail') &&
     typeof check.status === 'number' &&
     check.status > 0 &&
     event.scope?.owner === scope.owner &&
     event.scope.activity === 'testing' &&
     event.scope.expected === 'fail' &&
     (!id || check.id === id) &&
-    existsSync(check.log)
+    logAvailable(task, check.log)
   );
+}
+
+function logAvailable(task: HostTask, path: string) {
+  return existsSync(path) || task.journal.hasArtifact(path);
 }

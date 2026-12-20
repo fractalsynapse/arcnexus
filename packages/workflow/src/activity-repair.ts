@@ -1,12 +1,35 @@
 import type { Capture } from '../../architecture/src/index.js';
-import type { Milestone } from '../../direction/src/index.js';
+import { reviewKey } from './assembly.js';
+import {
+  supplierLinkDiagnostic,
+  type Milestone,
+  type Plan,
+  type PlanActivity,
+} from '../../direction/src/index.js';
 import {
   stopped,
   selfLinkedSupplier,
   type ActivityCheckpoint,
+  type ActivityOutcome,
   type ActivityRepair,
   type TaskEvent,
+  type TaskSession,
+  type WorkflowServices,
 } from './services.js';
+
+/** Resume the caller of an invalid retained supplier request without sending it to Direction. */
+export function supplierRequestRepair(plan: Plan, activation: ActivityCheckpoint) {
+  const diagnostic = supplierLinkDiagnostic(plan, {
+    ...activation.outcome,
+    requester: activation.milestone,
+  });
+  if (diagnostic)
+    return {
+      phase: 'activity' as const,
+      message: diagnostic,
+      evidence: activation.outcome.evidence,
+    };
+}
 
 /** Validate a local rewind without changing accepted work, authority or the Director's sequence. */
 export function activityRepair(
@@ -44,13 +67,15 @@ export function localRepairIndex(
 ) {
   const index = milestone.steps.findIndex((step) => step.activity === activity);
   const step = milestone.steps[index];
+  const mapping = capture.components[milestone.owner]?.activities[activity];
+  const legacyGate = milestone.intent === undefined && ['review', 'release'].includes(activity);
   if (
     !step ||
-    step.activity === 'review' ||
-    step.activity === 'release' ||
+    legacyGate ||
     step.inapplicable ||
     index > from ||
-    !capture.components[milestone.owner]?.activities[activity]
+    !mapping ||
+    mapping.executor === 'host'
   )
     return;
   return index;
@@ -70,7 +95,7 @@ export function replayableActivity(
   activation: ActivityCheckpoint,
 ) {
   return (
-    activation.outcome.kind !== 'blocked' &&
+    (activation.outcome.kind !== 'blocked' || Boolean(activation.outcome.holdContext)) &&
     !selfLinkedSupplier(activation.outcome, activation.milestone) &&
     !invalidRetainedRepair(capture, milestone, activation)
   );
@@ -106,4 +131,85 @@ function seenRepair(events: readonly TaskEvent[], repair: ActivityRepair) {
       event.repair.reason === repair.reason &&
       event.repair.input === repair.input,
   );
+}
+
+/** Save the exact milestone and activity cursor together with any repair finding. */
+export function recordPosition(
+  session: TaskSession,
+  completed: number,
+  activities: ReadonlyMap<string, number>,
+  repair?: ActivityRepair,
+) {
+  session.record({
+    position: { completed, activities: Object.fromEntries(activities) },
+    ...(repair && { repair }),
+  });
+}
+
+/** Recover the committed cursor and only the outcomes that can still change it. */
+export function restorePosition(
+  events: readonly TaskEvent[],
+  activities: Map<string, number>,
+  rejected: Set<string>,
+) {
+  for (const event of events)
+    if ('verdict' in event && event.verdict.kind === 'rejected')
+      rejected.add(reviewKey(event.candidate));
+  const committed = events.findLastIndex((event) => 'position' in event);
+  const event = events[committed];
+  const position = event && 'position' in event ? event.position : undefined;
+  for (const [id, index] of Object.entries(position?.activities ?? {})) activities.set(id, index);
+  const plan = events.findLastIndex((entry) => 'plan' in entry);
+  const pending = events
+    .slice(Math.max(plan, committed) + 1)
+    .filter((entry) => !handledCandidateFailure(events, entry));
+  return { completed: position?.completed ?? 0, pending };
+}
+
+/** Resume with a fresh check when the retained failure already led to a durable correction. */
+function handledCandidateFailure(events: readonly TaskEvent[], entry: TaskEvent) {
+  if (!('candidateCheckFailure' in entry)) return false;
+  const { identity } = entry.candidateCheckFailure;
+  return events.some(
+    (event) =>
+      ('plan' in event && event.candidateCheckRepair === identity) ||
+      ('position' in event && event.repair?.input === identity),
+  );
+}
+
+/** A candidate-induced rewind revalidates retained checks on every subsequent milestone it crosses. */
+function revalidateRetainedChecks(events: readonly TaskEvent[], milestone: number) {
+  const failures = new Set(
+    events.flatMap((event) =>
+      'candidateCheckFailure' in event ? [event.candidateCheckFailure.identity] : [],
+    ),
+  );
+  return events.some(
+    (event) =>
+      'position' in event &&
+      event.position.completed < milestone &&
+      (event.repair?.revalidateDownstream ||
+        (event.repair?.input !== undefined && failures.has(event.repair.input))),
+  );
+}
+
+/** Keep the retained operation result bound to the exact ordered milestone activity. */
+export function activityCheckpoint(
+  milestone: Milestone,
+  index: number,
+  step: PlanActivity,
+  outcome: ActivityOutcome,
+): ActivityCheckpoint {
+  return { milestone: milestone.id, owner: milestone.owner, index, step, outcome };
+}
+
+/** Preserve a completed activity only after the Host checks any newly affected inputs. */
+export function retainedActivityCheck(
+  { execution }: WorkflowServices,
+  session: TaskSession,
+  milestone: number,
+  start: number,
+) {
+  if (start > 0 && revalidateRetainedChecks(session.history?.() ?? [], milestone))
+    return execution.recheckCompleted?.bind(execution, session);
 }

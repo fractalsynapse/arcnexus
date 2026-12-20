@@ -1,62 +1,80 @@
+import { QueryFailure } from '../../data/src/index.js';
+import { InterruptedProcess } from './process.js';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv';
-import type { AgentInspection } from '../../architecture/src/index.js';
-import type { readToolFile } from './tool-files.js';
+import { projectToolBindings } from '../../architecture/src/index.js';
+import { managedToolPath } from './app-server-endpoint.js';
 
-type Binding = AgentInspection['request']['options']['tools'][number];
+type Binding = (typeof projectToolBindings)[number];
 type Arguments = Record<string, unknown>;
 
 export interface McpObservation {
   call: string;
-  phase: 'started' | 'completed' | 'refused';
+  parentCall?: string;
+  phase: 'started' | 'completed' | 'refused' | 'failed' | 'interrupted';
   args?: Arguments;
   result?: unknown;
   durationMs?: number;
 }
 
+const validator = new AjvJsonSchemaValidator();
+function validateArguments(tool: Binding) {
+  return validator.getValidator<Arguments>(tool.inputSchema);
+}
+
 /** Expose only the tool bindings captured for one native activation. */
 export class LocalMcp {
-  private readonly validator = new AjvJsonSchemaValidator();
-  private readonly path = `/${randomUUID()}`;
-  private readonly listener = createServer(
-    (request, response) => void this.serve(request, response),
-  );
+  private readonly active = new AsyncLocalStorage<string>();
+  private path = `/${randomUUID()}`;
+  private readonly listener = createServer((request, response) => {
+    // The next turn can bind a new listener at the same relay path.
+    response.shouldKeepAlive = false;
+    void this.serve(request, response);
+  });
   private readonly bindings;
   private pending: Promise<unknown> = Promise.resolve();
 
   /** Compile the captured argument constraints before accepting any request. */
   constructor(
-    tools: readonly Binding[],
     private readonly invoke: (tool: Binding, args: Arguments) => Promise<unknown>,
     private readonly observe: (name: string, error?: string, event?: McpObservation) => void,
   ) {
-    this.bindings = new Map(
-      tools.map((tool) => [
+    this.bindings = new Map<
+      string,
+      { tool: Binding; validate: ReturnType<typeof validateArguments> }
+    >(
+      projectToolBindings.map((tool) => [
         tool.name,
         {
           tool,
-          validate: this.validator.getValidator<Arguments>(tool.inputSchema),
+          validate: validateArguments(tool),
         },
       ]),
     );
   }
 
-  /** Bind to an ephemeral loopback endpoint owned by this activation. */
-  async start() {
+  /** Bind to loopback or the receipt-local socket exposed to the trusted launcher. */
+  async start(directory?: string, path?: string) {
+    if (directory && path) this.path = path;
+    const socketPath = directory && managedToolPath(directory, this.path);
     await new Promise<void>((resolve, reject) => {
       this.listener.once('error', reject);
-      this.listener.listen(0, '127.0.0.1', () => {
+      const ready = () => {
         this.listener.off('error', reject);
         resolve();
-      });
+      };
+      if (socketPath) this.listener.listen(socketPath, ready);
+      else this.listener.listen(0, '127.0.0.1', ready);
     });
     const address = this.listener.address();
-    if (!address || typeof address === 'string') throw new Error('No local MCP endpoint');
-    return `http://127.0.0.1:${address.port}${this.path}`;
+    if (!address) throw new Error('No local MCP endpoint');
+    const host = typeof address === 'string' ? '127.0.0.1' : `127.0.0.1:${address.port}`;
+    return `http://${host}${this.path}`;
   }
 
   /** Stop accepting calls and wait for effects already in flight. */
@@ -69,7 +87,7 @@ export class LocalMcp {
   /** Serve one MCP exchange with no discoverable endpoint or remote origin. */
   private async serve(request: IncomingMessage, response: ServerResponse) {
     const address = this.listener.address();
-    const host = address && typeof address !== 'string' ? `127.0.0.1:${address.port}` : '';
+    const host = address && typeof address !== 'string' ? `127.0.0.1:${address.port}` : '127.0.0.1';
     if (request.url !== this.path || request.headers.host !== host || request.headers.origin) {
       response.writeHead(404).end();
       return;
@@ -79,9 +97,7 @@ export class LocalMcp {
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
     });
-    server.setRequestHandler(ListToolsRequestSchema, () => ({
-      tools: [...this.bindings.values()].map(({ tool: { handler: _handler, ...tool } }) => tool),
-    }));
+    server.setRequestHandler(ListToolsRequestSchema, () => this.listTools());
     server.setRequestHandler(CallToolRequestSchema, ({ params }) => {
       const result = this.pending.then(() => this.call(params.name, params.arguments ?? {}));
       this.pending = result.catch(() => {});
@@ -97,6 +113,19 @@ export class LocalMcp {
     }
   }
 
+  /** Retain the exact requested discovery response before returning it without dispatching a tool. */
+  private listTools() {
+    const result = {
+      tools: [...this.bindings.values()].map(({ tool: { handler: _handler, ...tool } }) => tool),
+    };
+    this.observe('tools/list', undefined, {
+      call: randomUUID(),
+      phase: 'completed',
+      result,
+    });
+    return result;
+  }
+
   /** Give the SDK complete parsed input instead of imposing its HTTP body-size default on valid tools. */
   private async requestBody(request: IncomingMessage) {
     const chunks: Buffer[] = [];
@@ -105,31 +134,71 @@ export class LocalMcp {
     return chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : undefined;
   }
 
+  /** Nested script reads use the same validation, authorization, diagnostics and full evidence. */
+  async query(args: string[]) {
+    const usage = `arc-sql SQL | arc-sql --stdin | arc-sql --index | arc-sql --describe RELATION
+Read-only. JSON rows on stdout. Prefer scalar projections and grouped queries.
+Example with Bash and jq when authorized (substitute an available relation):
+bash <<'SCRIPT'
+set -euo pipefail
+rows=$(arc-sql --stdin <<'SQL'
+SELECT run, count(*) AS attempts FROM activities GROUP BY run
+SQL
+)
+jq -e 'all(.[]; (.attempts | tonumber) > 0)' <<< "$rows" >/dev/null
+jq -c '.[] | [ .run, .attempts ]' <<< "$rows"
+SCRIPT
+`;
+    const [input, relation] = args;
+    const describe = input === '--describe';
+    if (!input || (describe ? args.length !== 2 || !relation : args.length !== 1))
+      throw new Error(usage.trim());
+    if (input === '--help' || input === '-h') return { status: 0, stdout: usage, stderr: '' };
+    const request =
+      describe || input === '--index' ? { action: 'index' } : { action: 'sql', exec: input };
+    const result = await this.call('data', request);
+    const text = result.content[0]!.text + '\n';
+    if ('isError' in result && result.isError) return { status: 1, stderr: text, stdout: '' };
+    if (!describe) return { status: 0, stdout: text, stderr: '' };
+    const { relations, fieldFormat } = JSON.parse(text);
+    const match = relations.find((entry: { name: string }) => entry.name === relation);
+    if (!match) throw new Error('Relation unavailable: ' + relation);
+    return { status: 0, stdout: JSON.stringify({ ...match, fieldFormat }) + '\n', stderr: '' };
+  }
+
+  /** Validate the captured binding and propagate its call identity through nested commands. */
+  private async dispatch(call: string, name: string, args: Arguments) {
+    const binding = this.bindings.get(name);
+    if (!binding) throw new Error(`Tool ${name} is not mapped to this activity`);
+    const validation = binding.validate(args);
+    if (!validation.valid) throw new Error(validation.errorMessage);
+    const output = await this.active.run(call, this.invoke, binding.tool, validation.data);
+    const response = { content: [{ type: 'text' as const, text: JSON.stringify(output) }] };
+    const failed = binding.tool.handler === 'shell' && hasFailedExit(output);
+    const result = failed ? { ...response, isError: true } : response;
+    return { failed, result };
+  }
+
   /** Refuse unmapped tools and invalid input before dispatch and retain their diagnostics. */
   private async call(name: string, args: Arguments) {
-    const call = randomUUID();
+    const parentCall = this.active.getStore();
+    const identity = { call: randomUUID(), ...(parentCall && { parentCall }) };
     const start = performance.now();
     try {
-      this.observe(name, undefined, { call, phase: 'started', args });
-      const binding = this.bindings.get(name);
-      if (!binding) throw new Error(`Operation ${name} is not mapped to this activity`);
-      const validation = binding.validate(args);
-      if (!validation.valid) throw new Error(validation.errorMessage);
-      const result = await this.invoke(binding.tool, validation.data);
-      const response = toolResponse(binding.tool, result);
+      this.observe(name, undefined, { ...identity, phase: 'started', args });
+      const { failed, result } = await this.dispatch(identity.call, name, args);
       this.observe(name, undefined, {
-        call,
-        phase: 'completed',
-        result: response,
+        ...identity,
+        phase: failed ? 'failed' : 'completed',
+        result,
         durationMs: performance.now() - start,
       });
-      return response;
+      return result;
     } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      const result = { isError: true, content: [{ type: 'text' as const, text: reason }] };
+      const { reason, phase, result } = errorResponse(error);
       this.observe(name, reason, {
-        call,
-        phase: 'refused',
+        ...identity,
+        phase,
         result,
         durationMs: performance.now() - start,
       });
@@ -138,14 +207,15 @@ export class LocalMcp {
   }
 }
 
-/** Present read bytes literally while retaining their exact machine-readable fields. */
-function toolResponse(tool: Binding, result: unknown) {
-  if (tool.handler !== 'read')
-    return { content: [{ type: 'text' as const, text: JSON.stringify(result) }] };
-  const read = result as ReturnType<typeof readToolFile>;
-  const header = `Path: ${read.path}\nSHA-256: ${read.sha256}`;
-  return {
-    structuredContent: read,
-    content: [{ type: 'text' as const, text: `${header}\n\n${read.text}` }],
-  };
+function hasFailedExit(value: unknown) {
+  return value !== null && typeof value === 'object' && 'status' in value && value.status !== 0;
+}
+
+function errorResponse(error: unknown) {
+  const reason = error instanceof Error ? error.message : String(error);
+  const classified = error instanceof InterruptedProcess || error instanceof QueryFailure;
+  const phase = classified ? error.outcome : ('refused' as const);
+  const partial = error instanceof InterruptedProcess ? { status: null, ...error.output } : {};
+  const text = classified ? JSON.stringify({ outcome: phase, ...partial, reason }) : reason;
+  return { reason, phase, result: { isError: true, content: [{ type: 'text' as const, text }] } };
 }

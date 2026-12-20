@@ -5,7 +5,10 @@ import { parse } from 'yaml';
 import { matchesTestFilter, SuiteMetadataReader, type TestFilter } from './test-selection.js';
 import { team } from '../../team/src/index.js';
 
+export { readGit, readGitBytes, readGitLog, readGitDiff, workingTreePaths } from './git-tree.js';
+export { checkMatches } from './check-result.js';
 export { unifiedDiff, type ContentPatch } from './diff.js';
+export { platformEndpoint } from './platform-endpoint.js';
 export { TestSelection, type TestFilter } from './test-selection.js';
 export { Quality, qualityScopePrefix, type QualityScope } from './quality.js';
 
@@ -42,7 +45,11 @@ export function registerSuite(
   const source = file.replace(/^dist\//, '').replace(/\.js$/, '.ts');
   const owners = team.owners(components, source);
   const [owner] = owners;
-  assert(owners.length === 1 && owner, `Expected one test owner for ${source}`);
+  assert(owner, `Missing test owner for ${source}`);
+  assert(
+    owners.length === 1,
+    `Test ownership collision for ${source}: ${owners.map(({ id }) => id).join(', ')}`,
+  );
   const level = source.match(/\/tests\/([^/]+)\//)?.[1];
   assert(
     level && ['unit', 'integration', 'acceptance'].includes(level),
@@ -93,3 +100,33 @@ function discoverSuites(directory: string, pattern: string, components: readonly
     .sort()
     .map((file) => registerSuite(file, components, readFileSync(`${directory}/${file}`, 'utf8')));
 }
+export { readServerEvents } from './server-events.js';
+export { fileDigest } from './file-digest.js';
+
+type Replacement = { before: string; after: string };
+
+/** Resolve each unique anchor in the original bytes, then copy untouched spans exactly once. */
+export function replaceOnce(
+  input: string,
+  change: Replacement | readonly Replacement[],
+  path: string,
+) {
+  const changes = 'before' in change ? [change] : change;
+  const spans = changes
+    .map(({ before, after }) => {
+      const start = input.indexOf(before);
+      if (!before || start < 0 || start !== input.lastIndexOf(before))
+        throw new Error(`Exact replacement must match once: ${path}`);
+      return { start, end: start + before.length, after };
+    })
+    .sort((a, b) => a.start - b.start);
+  let cursor = 0;
+  const parts: string[] = [];
+  for (const { start, end, after } of spans) {
+    if (start < cursor) throw new Error(`Overlapping replacements: ${path}`);
+    parts.push(input.slice(cursor, start), after);
+    cursor = end;
+  }
+  return parts.join('') + input.slice(cursor);
+}
+export { parserEndpoint, parserSchema, type ParserAdapter } from './parser.js';

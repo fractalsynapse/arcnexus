@@ -12,6 +12,10 @@ import { StewardFixture } from '../fixtures/steward.js';
 
 export const suite = { owner: 'execution', level: 'integration', tags: ['recovery'] } as const;
 const answer = '  Preserve the complete approved answer.\n';
+const details = {
+  context: 'The isolated check needs trusted execution evidence.',
+  choices: ['Rerun on the trusted Host', 'Pause and keep the current work'],
+};
 const report = {
   kind: 'research-report',
   summary: 'Existing behavior is documented',
@@ -45,14 +49,11 @@ class InboxCheckContext {
     this.task = new StewardFixture(t, mkdtempSync(join(tmpdir(), 'arcnexus-inbox-context-'))).task;
     execFileSync('git', ['init', '-q', this.task.capture.source.root]);
     Object.assign(this.task.capture.source, { paths: [], revision: 'fixture' });
-    this.task.capture.components.owner!.activities.research = {
-      profile: 'fixture',
-      operations: [],
-      instructions: [],
-      standards: [],
-      role: 'researcher',
+    this.task.ask = async (_prompt, _signal, gate) => {
+      assert(gate && 'details' in gate);
+      assert.deepEqual(gate.details, details);
+      return answer;
     };
-    this.task.ask = async () => answer;
     t.after(() => this.task.close());
     for (let index = 0; index < 150; index++) this.task.store('history.log', `Retained ${index}`);
     this.observe(1, 'Original failure');
@@ -71,7 +72,7 @@ class InboxCheckContext {
       return {
         kind: this.mode,
         question: 'Which behavior applies?',
-        decision: 'Resolve current repair',
+        ...(this.mode === 'question' ? { details } : { decision: 'Resolve current repair' }),
       };
     }
     if (this.resolved) {
@@ -117,11 +118,11 @@ class InboxCheckContext {
     this.logs.push(log);
     this.task.note({
       check: {
-        id: 'owner-tests',
+        id: 'npm test -- owner',
         status,
         log,
-        command: 'fixture',
-        args: [],
+        command: 'npm',
+        args: ['test', '--', 'owner'],
         cwd: '.',
         durationMs: 0,
       },

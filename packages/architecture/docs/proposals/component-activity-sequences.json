@@ -1,0 +1,43 @@
+{
+  "status": "proposed; not applied; no approval asserted",
+  "baseline": "e060319a4ce0ab96374543ba6acf16cd1f89b4c5",
+  "intent": "71b447f514a53765df2f146edc9e7c56aee3fceebc8b26386f78eb8045cb7eaf",
+  "patchSha256": "4d899346c75d8ac2c97f6ec9a1a1c89055aa59e56b19d6894ac4fd493f567382",
+  "changes": [
+    {
+      "path": ".arc/architecture/plan-template.md",
+      "before": "3d46776ce6bf8a5340a1c1953ca309d351775d62fd7a11dea7db1fdfe1471cdb",
+      "after": "78dd9e21c2be1b0d2f151f969cd7cf8047ba3415e42cc52f6e3e693a56a75553"
+    },
+    {
+      "path": "docs/interface/registry.yaml",
+      "before": "a14c0eae63feb680a6204469daf28ba58d69ffdde68375adc3e246efc84cd3d4",
+      "after": "280e44db5d901e209f785f1d4728bb1bba5e54b26a6efe565f2ae90d150f725a"
+    },
+    {
+      "path": "packages/agent/contract.md",
+      "before": "0a0632263ce40592672621c4437a09f43d464039a3650587ae92e1cca20c8279",
+      "after": "4b5aefb61b36fcb1a4275472f892f440e8a514c3efd5b188e953c4491e607ad5"
+    },
+    {
+      "path": "packages/architecture/contract.md",
+      "before": "3ac6b8a7102a7604e6ac92f96571584c8789d14ba6bac651b03c5a6f457c32cd",
+      "after": "125533dc840916bc0e887da011b67eab653a2d2c15b677d7d9ca0bab6138aee5"
+    },
+    {
+      "path": "packages/direction/contract.md",
+      "before": "ff14dab1efda73eebaed932db43484ed174c3f650235fcdf9d5b0cb7cab05937",
+      "after": "89dbffd4814dd0b8decca9e0c13a078f19224add2386f6be3e7ea5f120f29b51"
+    },
+    {
+      "path": "packages/execution/contract.md",
+      "before": "17b897c5badf75420827d53befca23a1774a1c261653027fabe8d48d5c82422e",
+      "after": "1cefc338cb98af67952d13f90f4ae84d235142058353352ed05dc2ca90be2611"
+    },
+    {
+      "path": "packages/workflow/contract.md",
+      "before": "25f4bde5441031caf83e1488cc015d14f3a07e26282fd51f45517a5ffe1f2243",
+      "after": "bb679e975fa7cb34417859c1ad294ec4afe0a5d4866a3050626d263f4f764281"
+    }
+  ]
+}

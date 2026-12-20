@@ -1,3 +1,4 @@
+import { finalCodexMessage } from '../../coordination/src/execution-resources.js';
 import { InvalidAgentResponse } from '../../agent/src/index.js';
 import type { ProcessObservation } from './process.js';
 
@@ -73,7 +74,7 @@ export class CodexEvents {
       return;
     }
     this.observe?.({ kind: 'event', event });
-    if (event?.type === 'item.completed' && event.item?.type === 'agent_message')
-      this.message = typeof event.item.text === 'string' ? event.item.text : undefined;
+    if (event?.type === 'item.completed' && finalCodexMessage(event.item))
+      this.message = event.item.text;
   }
 }

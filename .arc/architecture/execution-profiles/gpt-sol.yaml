@@ -1,12 +1,4 @@
 id: gpt-sol
-model: gpt-6.1-sol
+model: gpt-6.2-sol
 reasoning: medium
 webSearch: live
-operationCategories:
-- project-tool
-- build
-- unit-test
-- integration-test
-- cli-check
-- http-check
-- lint

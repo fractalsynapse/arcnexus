@@ -5,8 +5,38 @@ import type { CheckResult } from './check.js';
 
 type Correction = Extract<RevisionFeedback, { kind: 'supplier' | 'rejection' }>;
 
+/** Give the original caller the latest recorded decision on its explicit escalation. */
+export function escalationDecision(
+  events: readonly TaskEvent[],
+  milestone: string,
+  activity: string,
+) {
+  const start = events.findLastIndex(
+    (event) =>
+      'feedback' in event &&
+      event.feedback.kind === 'escalation' &&
+      event.feedback.requester === milestone &&
+      event.feedback.activity === activity,
+  );
+  if (start < 0) return;
+  const request = events[start];
+  if (!request || !('feedback' in request)) return;
+  const tail = events.slice(start + 1);
+  const end = tail.findIndex((event) => 'plan' in event);
+  const answers = (end < 0 ? tail : tail.slice(0, end)).flatMap((event) =>
+    'feedback' in event && event.feedback.kind === 'answer' ? [event.feedback] : [],
+  );
+  return { request: request.feedback, answers };
+}
+
 /** Recover the specific feedback that first introduced this milestone into the admitted plan. */
 export function correctionFinding(events: readonly TaskEvent[], milestone: Milestone) {
+  const feedback = correctionFeedback(events, milestone);
+  return feedback && feedbackForOwner(feedback, milestone);
+}
+
+/** Retain the complete originating correction before narrowing the steward's assignment. */
+export function correctionFeedback(events: readonly TaskEvent[], milestone: Milestone) {
   const addition = events.findIndex(
     (event) => 'plan' in event && event.plan.milestones.some(({ id }) => id === milestone.id),
   );
@@ -17,7 +47,7 @@ export function correctionFinding(events: readonly TaskEvent[], milestone: Miles
     .slice(previous + 1)
     .findLast((event) => 'feedback' in event && isCorrection(event.feedback));
   if (!event || !('feedback' in event) || !isCorrection(event.feedback)) return undefined;
-  return feedbackForOwner(event.feedback, milestone);
+  return event.feedback;
 }
 
 /** Only a supplier request or reviewer rejection can open correction work. */

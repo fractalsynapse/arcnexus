@@ -10,7 +10,7 @@ const focus = { purpose: 'Deliver', objectives: ['Improve'], constraints: ['Pres
 const profile = {
   role: 'steward',
   profile: 'steward',
-  instructions: [],
+  instructions: '',
   operations: [],
   standards: [],
 };

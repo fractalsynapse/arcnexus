@@ -1,63 +1,81 @@
+import { humanQuestionInput, humanQuestionPrompt } from '../../architecture/src/browser.js';
 import type { ActivitySelection, TaskContext } from '../../architecture/src/index.js';
-import { ClarificationRequired } from '../../workflow/src/index.js';
+import { ClarificationRequired, type TaskQuestion } from '../../workflow/src/index.js';
+import { reviewLabel } from '../../coordination/src/workflow-review.js';
 import { InvalidCodexResponse } from './codex.js';
 import type { HostTask } from './index.js';
 import { inboxIdentity, verificationContext } from './research.js';
 
 type Assignment = Omit<TaskContext, 'goal' | 'worktree'>;
 
-export interface Clarification {
-  scope: string;
-  question: string;
+export interface ReviewOptions {
+  prompt?: string;
+  accepts?: (answer: string) => boolean;
+  review?: TaskQuestion['review'];
+}
+
+export interface Clarification extends TaskQuestion {
   answer?: string;
   evidence?: string;
 }
 
 /** Resume the requesting actor with human answers from the task journal. */
 export class Clarifications {
-  /** Bind questions to one actor, activity and retained task position. */
+  /** Bind the caller to its explicit continuity revision, or the exact admission for host gates. */
   constructor(
     private readonly task: HostTask,
     private readonly selection: ActivitySelection,
     private readonly signal: AbortSignal,
+    private readonly revision?: string,
   ) {}
 
   /** Resolve any retained gate before invoking the actor again. */
   async run(
     data: Assignment,
     invoke: (data: Assignment) => Promise<unknown>,
-    accepts?: (answer: string) => boolean,
+    options: ReviewOptions = {},
   ) {
-    const scope = inboxIdentity(this.task, this.selection, data);
+    const scope = inboxIdentity(this.task, this.selection, data, this.revision);
     const answers = this.retained(scope);
     while (true) {
       for (const [question, gate] of answers)
-        if (gate.answer === undefined) answers.set(question, await this.ask(gate, accepts));
+        if (gate.answer === undefined) answers.set(question, await this.ask(gate, options));
       const reply = await invoke(withClarifications(data, [...answers.values()]));
       this.signal.throwIfAborted();
-      const question = requestedQuestion(reply);
-      if (question === undefined) return reply;
-      if (answers.has(question))
-        throw new InvalidCodexResponse(`Clarification already answered: ${question}`);
-      const clarification = this.openQuestion(scope, question);
-      this.task.note({ clarification, ...verificationContext(this.task, this.selection, data) });
-      answers.set(question, clarification);
+      const requested = requestedQuestion(reply);
+      if (!requested) return reply;
+      if (answers.has(requested.question))
+        throw new InvalidCodexResponse(`Clarification already answered: ${requested.question}`);
+      const clarification = this.openQuestion({ scope, ...requested, review: options.review });
+      this.task.note({
+        clarification,
+        actor: this.selection,
+        ...verificationContext(this.task, this.selection, data),
+      });
+      answers.set(requested.question, clarification);
     }
   }
 
   /** Read answered questions for the original activation without including other gates. */
   answers(data: Assignment) {
-    return [...this.retained(inboxIdentity(this.task, this.selection, data)).values()].flatMap(
-      ({ question, answer }) => (answer === undefined ? [] : [{ question, answer }]),
-    );
+    return [
+      ...this.retained(inboxIdentity(this.task, this.selection, data, this.revision)).values(),
+    ].flatMap(({ question, answer }) => (answer === undefined ? [] : [{ question, answer }]));
+  }
+
+  /** Preserve an already recorded terminal-format question when recovering an earlier review. */
+  reviewQuestion(data: Assignment, question: string, legacy?: string) {
+    if (!legacy) return question;
+    const scope = inboxIdentity(this.task, this.selection, data, this.revision);
+    return this.retained(scope).has(legacy) ? legacy : question;
   }
 
   /** Use the ordinary durable conversation for a host-owned approval question. */
-  async decide(data: Assignment, question: string, accepts?: (answer: string) => boolean) {
+  async decide(data: Assignment, question: string, options: ReviewOptions = {}) {
     await this.run(
       data,
       () => Promise.resolve(this.answers(data).length ? undefined : { kind: 'question', question }),
-      accepts,
+      options,
     );
     return this.answers(data)[0]!.answer;
   }
@@ -71,42 +89,51 @@ export class Clarifications {
   }
 
   /** Keep the exact open question available even before there is an answer. */
-  private openQuestion(scope: string, question: string) {
+  private openQuestion(gate: TaskQuestion) {
     const evidence = this.task.store(
       'clarification-question.json',
-      JSON.stringify({ ...this.selection, question }, null, 2),
+      JSON.stringify({ ...this.selection, ...gate }, null, 2),
     );
-    return { scope, question, evidence };
+    return { ...gate, evidence };
   }
 
   /** Persist a verbatim answer before the activation can continue. */
-  private async ask(gate: Clarification, accepts?: (answer: string) => boolean) {
-    const { scope, question } = gate;
+  private async ask(gate: Clarification, options: ReviewOptions) {
+    const { question } = gate;
     this.signal.throwIfAborted();
-    const answer = await this.requestAnswer(question, accepts);
+    const answer = await this.requestAnswer(gate, options);
     this.signal.throwIfAborted();
     if (!answer?.trim()) {
-      const retained = gate.evidence ? gate : this.openQuestion(scope, question);
-      if (retained !== gate) this.task.note({ clarification: retained });
-      throw new ClarificationRequired(question, [retained.evidence!]);
+      const retained = gate.evidence ? gate : this.openQuestion(gate);
+      if (retained !== gate) this.task.note({ clarification: retained, actor: this.selection });
+      throw new ClarificationRequired(gate.review ? reviewLabel(gate.review) + '.' : question, [
+        retained.evidence!,
+      ]);
     }
     const evidence = this.task.store(
       'clarification.json',
       JSON.stringify({ ...this.selection, question, answer }, null, 2),
     );
-    const clarification = { scope, question, answer, evidence };
-    this.task.note({ clarification });
+    const clarification = { ...gate, answer, evidence };
+    this.task.note({ clarification, actor: this.selection });
     return clarification;
   }
 
   /** Ask again on invalid input without recording it as a decision. */
-  private async requestAnswer(question: string, accepts?: (answer: string) => boolean) {
-    let prompt = question;
+  private async requestAnswer(gate: Clarification, { accepts, prompt: display }: ReviewOptions) {
+    const { question, scope, review, details } = gate;
+    const original = display ?? humanQuestionPrompt(question, details);
+    let prompt = original;
     while (true) {
-      const answer = await this.task.ask?.(prompt, this.signal);
+      const answer = await this.task.ask?.(prompt, this.signal, {
+        question,
+        scope,
+        review,
+        ...(details && { details }),
+      });
       this.signal.throwIfAborted();
       if (!answer?.trim() || !accepts || accepts(answer)) return answer;
-      prompt = `Unrecognized approval response. Enter approve or skip.\n\n${question}`;
+      prompt = `Invalid review response. Follow the review instructions.\n\n${original}`;
     }
   }
 }
@@ -114,7 +141,11 @@ export class Clarifications {
 /** Give the resumed actor both the answer and the reviewable host reference. */
 function withClarifications(data: Assignment, gates: readonly Clarification[]): Assignment {
   if (!gates.length) return data;
-  const clarifications = gates.map(({ question, answer }) => ({ question, answer }));
+  const clarifications = gates.map(({ question, answer, details }) => ({
+    question,
+    answer,
+    ...(details && { details }),
+  }));
   const refs = gates.flatMap(({ evidence }) => (evidence ? [evidence] : []));
   return {
     ...data,
@@ -134,7 +165,22 @@ function assignmentFields(assignment: unknown) {
 function requestedQuestion(reply: unknown) {
   if (!reply || typeof reply !== 'object' || !('kind' in reply) || reply.kind !== 'question')
     return;
-  if (!('question' in reply) || typeof reply.question !== 'string' || !reply.question.trim())
-    throw new InvalidCodexResponse('question: expected a nonempty human question');
-  return reply.question;
+  const { question, details } = reply as Record<string, unknown>;
+  const parsed = humanQuestionInput.safeParse({
+    question,
+    ...(details !== undefined && { details }),
+  });
+  if (!parsed.success)
+    throw new InvalidCodexResponse('question: expected valid question text and optional details');
+  return parsed.data;
+}
+
+/** Author the stable scope of host-owned approval gates independently of model-provided questions. */
+export function decisionContext(proposal: string) {
+  return {
+    milestone: proposal,
+    assignment: 'Review exact proposed guide content',
+    acceptance: [],
+    evidence: [],
+  };
 }

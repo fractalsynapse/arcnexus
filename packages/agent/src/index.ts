@@ -1,6 +1,8 @@
 import type { Context } from 'cordis';
 import type {
   ActivitySelection,
+  ActivityAuthority,
+  ActivityInspection,
   AgentInspection,
   Architecture,
   Capture,
@@ -9,6 +11,7 @@ import type {
 
 export interface InspectionInput extends ActivitySelection {
   directory: string;
+  revision?: string;
 }
 
 export interface ActivationInput {
@@ -52,9 +55,29 @@ export class Agent {
   /** Bind the canonical architecture and request service. */
   constructor(private readonly architecture: Architecture) {}
 
+  /** Inspect the captured activity without reading any mutable candidate definitions. */
+  inspectActivity(authority: ActivityAuthority, selection: ActivitySelection, task?: TaskContext) {
+    return this.architecture.activityRequest(authority, selection, task);
+  }
+
+  /** Require complete task inputs before giving the transport its exact inspected view. */
+  activateActivity<T>(
+    authority: ActivityAuthority,
+    selection: ActivitySelection,
+    task: TaskContext,
+    execute: (view: ActivityInspection, signal: AbortSignal) => Promise<T>,
+    signal: AbortSignal,
+  ) {
+    return activatePrepared(
+      () => this.inspectActivity(authority, selection, task),
+      execute,
+      signal,
+    );
+  }
+
   /** Preview an actor's request before task admission. */
-  inspect(input: InspectionInput): AgentInspection {
-    return this.prepareRequest(this.architecture.capture(input.directory), input);
+  inspect(input: InspectionInput): ActivityInspection {
+    return this.architecture.inspect(input);
   }
 
   /** Prepare the model envelope from a captured project and optional admitted task data. */
@@ -72,12 +95,20 @@ export class Agent {
     execute: (view: AgentInspection, signal: AbortSignal) => Promise<T>,
     signal: AbortSignal,
   ): Promise<T> {
-    signal.throwIfAborted();
-    const view = this.prepareRequest(capture, selection, task);
-    if (view.placeholders.length)
-      throw new Error(`Missing activation inputs: ${view.placeholders.join(', ')}`);
-    return execute(view, signal);
+    return activatePrepared(() => this.prepareRequest(capture, selection, task), execute, signal);
   }
+}
+
+function activatePrepared<View extends { placeholders: string[] }, T>(
+  prepare: () => View,
+  execute: (view: View, signal: AbortSignal) => Promise<T>,
+  signal: AbortSignal,
+) {
+  signal.throwIfAborted();
+  const view = prepare();
+  if (view.placeholders.length)
+    throw new Error('Missing activation inputs: ' + view.placeholders.join(', '));
+  return execute(view, signal);
 }
 
 export const agentPlugin = {

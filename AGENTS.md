@@ -30,9 +30,12 @@ and keeps ArcNexus-specific release rules in this repository.
 - Make every public interface a Cordis plugin. Co-locate its contract, public entry,
   implementation, docs, tests and owner-specific scripts. Compose the CLI in
   [apps/cli](apps/cli/README.md).
-- Use the least code that satisfies the accepted outcome. Define each responsibility,
-  service shape and command once. Reuse its definition directly. Omit boilerplate,
-  duplicate implementations and compatibility machinery for the previous runtime.
+- Code duplication and boilerplate are prohibited everywhere in this repository.
+  Use the least code that satisfies the accepted outcome. Define each responsibility,
+  behavior, schema, component, style and command once, and reuse its canonical
+  implementation directly. When you find duplication or boilerplate, fix it as
+  part of the current work through the existing ownership and approval boundaries.
+  Apply the same rule to production code, prototypes, tests, tooling and guidance.
 - NEVER EVER create or introduce a quantitative limit without the human architect's
   express permission. Every implemented limit must have an entry in the
   [accepted-limits log](.arc/architecture/accepted-limits.md) citing that approval.
@@ -80,8 +83,8 @@ receipts, complete answers and unaffected evidence. Direction engages initially,
 on explicit escalation and after final independent rejection. Link
 already accepted supplier work, or place required supplier work before the dependent
 milestone. Escalate a decision that needs different authority. Human approval concerns
-objectives, goals and architecture. Routine repairs, plan sequencing and authorized
-staging delivery add no approval gates. External prerequisites remain named holds.
+objectives and architecture. Goal changes use independent review and verified
+staging delivery. Routine repairs and plan sequencing add no approval gates. External prerequisites remain named holds.
 The host validates
 authority and persists plan and learning records. Stream and retain complete
 exposed harness and host observations through the existing journal/evidence path.
@@ -107,6 +110,12 @@ refinement and subsequent use of prior evidence. Justified no change is valid;
 operator repair, bypassed checks and uncontrolled aborts break the streak. Changes
 to the execution path restart qualification. Main and releases remain separate.
 
+## Experiment rules
+
+1. Do not waste time running an experiment that we know has already failed.
+2. Only continue experiments where we have experienced expected or better than
+   expected results so far.
+
 ## Repository delivery
 
 Use [release workflow](.agents/skills/release-workflow/SKILL.md) and the
@@ -118,6 +127,23 @@ Record a changelog entry for visible changes. Use
 [verification](.agents/skills/arcnexus-verification/SKILL.md) before claiming readiness.
 Agents integrate only after verified acceptance, green required CI and required
 review. The architect controls production actions.
+
+Before starting replacement work, switching away from an unfinished delivery,
+or cleaning up, inspect the issue, PR, branch commits, and every associated
+worktree for unique changes. Reuse the existing issue and branch for the same
+work. Commit and push intended changes on that issue-linked branch and record
+the exact commit and next step before handing off. Never use stash. When a delivery
+supersedes another branch, compare its changes with staging, including squashed
+changes, and reconcile anything missing before closing it.
+
+After the staging merge and its required checks pass, verify the delivered
+changes, retire the delivery branch locally and on the remote, and remove its
+old worktrees. Preserve unfinished work on an active issue-linked branch or,
+when explicitly deferred, in a verified recovery archive with its issue,
+acceptance criteria, and commit or worktree snapshot recorded. Delete a branch
+or worktree only after verifying that all its unique work is delivered or
+recoverable. Leave the primary checkout clean on staging and keep main and
+staging aligned with their corresponding remote branches.
 
 ## CodeGraph
 

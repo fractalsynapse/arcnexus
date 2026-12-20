@@ -2,7 +2,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { team } from '../../team/src/index.js';
-import type { Capture } from '../../architecture/src/index.js';
+import { requiresArchitectureApproval, type Capture } from '../../architecture/src/index.js';
+
+export { requiresArchitectureApproval } from '../../architecture/src/index.js';
 
 export interface CheckedEdit {
   path: string;
@@ -82,12 +84,7 @@ function authorize(root: string, capture: Capture, owner: string, path: string) 
     capture.contracts.some((entry) => entry.stage === 'locked' && entry.file === path)
   )
     throw new Error(`Locked contract or registry: ${path}`);
-  if (
-    path.startsWith('.arc/architecture/') ||
-    path === capture.project.planTemplate ||
-    capture.contracts.some((entry) => entry.file === path) ||
-    Object.values(capture.standards ?? {}).some((entry) => entry.document === path)
-  )
+  if (requiresArchitectureApproval(capture, path))
     throw new Error(`Captured architecture requires an exact human-approved proposal: ${path}`);
   const found = team.ownerFor(Object.values(capture.components), path);
   if (found.kind !== 'owned' || found.owner.id !== owner) {
@@ -114,7 +111,7 @@ function checkedPath(root: string, path: string) {
 }
 
 /** Parse a repository-relative path while rejecting Git metadata and traversal. */
-function pathSegments(path: string) {
+export function pathSegments(path: string) {
   const segments = path.split('/');
   if (
     segments.some(
@@ -173,7 +170,7 @@ function replace(path: string, content: string | null) {
 }
 
 /** Compute the identity of checked file bytes. */
-function digest(bytes: string | Buffer) {
+export function digest(bytes: string | Buffer) {
   return createHash('sha256').update(bytes).digest('hex');
 }
 

@@ -1,0 +1,97 @@
+.arc-run-outcome,
+.arc-metric-overview {
+  display: grid;
+  gap: var(--gap);
+  min-inline-size: 0;
+}
+.arc-outcome-state {
+  justify-self: start;
+  max-inline-size: 100%;
+  padding: 3px 9px;
+  border-radius: 100vi;
+  color: color-mix(in srgb, var(--run-state, var(--muted)), var(--ink) 18%);
+  background: color-mix(in srgb, var(--paper), var(--run-state, var(--muted)) 13%);
+  font-size: var(--font-label);
+}
+.arc-run-evidence {
+  display: grid;
+  gap: var(--gap);
+  list-style: none;
+  margin: 0;
+  padding: var(--gap) 0 0;
+  border-block-start: 1px solid var(--line);
+}
+.arc-run-evidence li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: start;
+}
+.arc-run-evidence small {
+  grid-column: 2;
+  color: var(--muted);
+}
+.arc-evidence-label {
+  font-weight: 640;
+}
+.arc-evidence-icon {
+  display: inline-flex;
+  border-radius: 50%;
+  color: color-mix(in srgb, var(--run-state, var(--muted)), var(--ink) 18%);
+}
+[data-evidence-state='active'] {
+  --run-state: light-dark(#7b560d, #ffd676);
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-evidence-state='active'] .arc-evidence-icon {
+    animation: arc-active-run 1.8s ease-out infinite;
+  }
+}
+.arc-metric-times {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.arc-metric-times > div {
+  display: grid;
+  align-content: start;
+  padding: 8px var(--gap);
+  border-radius: 8px;
+  background: var(--quiet);
+}
+.arc-metric-times dd {
+  font-size: 1.3em;
+  font-weight: 680;
+  overflow-wrap: anywhere;
+}
+.arc-metric-overview .arc-readouts,
+.arc-tool-frequency .arc-readouts {
+  margin: 0;
+}
+.arc-token-metrics {
+  display: grid;
+  gap: 6px;
+}
+.arc-metric-bar {
+  block-size: 5px;
+  border-radius: 1em;
+  background: var(--quiet);
+  overflow: hidden;
+}
+.arc-metric-bar > span {
+  display: block;
+  block-size: 100%;
+  background: var(--link);
+  border-radius: inherit;
+}
+.arc-tool-frequency {
+  display: grid;
+  gap: var(--gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.arc-tool-frequency li {
+  display: grid;
+  gap: 4px;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}

@@ -1,14 +1,17 @@
+import { withResponseCorrections } from './correction-turns.js';
 import { InvalidAgentResponse } from '../../agent/src/index.js';
 import { createHash } from 'node:crypto';
 import { stringify } from 'yaml';
 import {
-  canResearch,
+  activityActor,
+  requestedActivity,
   researchDirectory,
   type ActivitySelection,
   type TaskContext,
 } from '../../architecture/src/index.js';
 import type { HostTask } from './index.js';
 import { InvalidCodexResponse } from './codex.js';
+import { requireActivityVerification } from './steward-check.js';
 
 type InboxTask = Pick<HostTask, 'capture' | 'taskID' | 'note' | 'observations' | 'store'> &
   Partial<Pick<HostTask, 'config'>>;
@@ -21,6 +24,7 @@ interface Request {
   requestedBy: ActivitySelection;
   question: string;
   decision: string;
+  target?: ActivitySelection;
 }
 
 export interface ResearchResult {
@@ -42,7 +46,7 @@ interface Observation {
 export class ResearchInbox {
   /** Bind the inbox to the captured task and its existing sequential invoker. */
   constructor(
-    private readonly task: InboxTask,
+    private readonly task: HostTask,
     private readonly invoke: Invoke,
     private readonly signal: AbortSignal,
   ) {}
@@ -50,9 +54,9 @@ export class ResearchInbox {
   /** Dispatch research only for a recorded request and resume the original activation. */
   async run(selection: ActivitySelection, data: Assignment) {
     const { capture } = this.task;
-    if (selection.activity === 'research' || !canResearch(capture, selection.component))
+    if (requestedActivity(capture, selection.component, selection.activity))
       return this.invoke(selection, data);
-    const inbox = inboxIdentity(this.task, selection, data);
+    const inbox = inboxIdentity(this.task, selection, data, callerRevision(this.task, selection));
     const requests = this.task
       .observations<Observation>()
       .flatMap(({ researchRequest }) =>
@@ -60,9 +64,9 @@ export class ResearchInbox {
       );
     while (true) {
       this.signal.throwIfAborted();
-      const results = await this.results(selection.component, requests, data);
+      const results = await this.results(requests, data);
       const reply = await this.invoke(selection, withResults(data, results));
-      const request = researchRequest(reply, inbox, selection);
+      const request = researchRequest(this.task.capture, reply, inbox, selection);
       if (!request) return reply;
       if (requests.some(({ id }) => id === request.id))
         throw new InvalidCodexResponse(`Research question already answered: ${request.question}`);
@@ -75,7 +79,7 @@ export class ResearchInbox {
   }
 
   /** Load a completed result or finish the last pending request after interruption. */
-  private async results(component: string, requests: readonly Request[], data: Assignment) {
+  private async results(requests: readonly Request[], data: Assignment) {
     const observed = this.task.observations<Observation>();
     const results: ResearchResult[] = [];
     for (const request of requests) {
@@ -83,36 +87,36 @@ export class ResearchInbox {
       const stored = observed.findLast(
         ({ researchResult }) => researchResult?.request.id === request.id,
       )?.researchResult;
-      results.push(stored ?? (await this.research(component, request, data)));
+      results.push(stored ?? (await this.research(request, data)));
     }
     return results;
   }
 
   /** Return a research report or a retained unavailable observation to the requester. */
-  private async research(component: string, request: Request, data: Assignment) {
+  private async research(request: Request, data: Assignment) {
+    const target = researchTarget(this.task.capture, request.requestedBy, request.target);
     let report: ReturnType<typeof decodeReport>;
     try {
-      report = await this.generateReport(component, request, data);
+      report = await withResponseCorrections(() => this.generateReport(target, request, data));
     } catch (error) {
       this.signal.throwIfAborted();
-      return this.unavailable(component, request, error);
+      return this.unavailable(target.component, request, error);
     }
-    return this.retain(component, request, report);
+    return this.retain(target.component, request, report);
   }
 
   /** Return exact report findings to Research while preserving its original read-only question. */
-  private async generateReport(component: string, request: Request, data: Assignment) {
+  private async generateReport(selection: ActivitySelection, request: Request, data: Assignment) {
     const seen = new Set<string>();
     let diagnostic: string | undefined;
     while (true) {
       this.signal.throwIfAborted();
       try {
-        const response = await this.invoke(
-          { component, activity: 'research' },
-          researchInput(request, data, diagnostic),
-        );
+        const response = await this.invoke(selection, researchInput(request, data, diagnostic));
         this.signal.throwIfAborted();
-        return decodeReport(response);
+        const report = decodeReport(response);
+        await requireActivityVerification(this.task, selection, this.signal, 'repair');
+        return report;
       } catch (error) {
         this.signal.throwIfAborted();
         if (!(error instanceof InvalidAgentResponse)) throw error;
@@ -182,7 +186,7 @@ function researchInput(request: Request, data: Assignment, diagnostic?: string):
 
 /** List the exact reports attached to this candidate's assessment. */
 export function usedResearch(task: InboxTask, selection: ActivitySelection, data: Assignment) {
-  const id = inboxIdentity(task, selection, data);
+  const id = inboxIdentity(task, selection, data, callerRevision(task, selection));
   return task
     .observations<Observation>()
     .flatMap(({ researchResult }) =>
@@ -216,17 +220,30 @@ export function verificationContext(
   };
 }
 
+/** Keep ordinary caller continuity on its original base while independent review uses the current capture. */
+export function callerRevision(task: InboxTask, selection: ActivitySelection) {
+  const verifier = task.capture.project.verifier;
+  if (selection.component === verifier?.component && selection.activity === verifier.activity)
+    return;
+  return task.observations<{ baseRevision?: string }>().find(({ baseRevision }) => baseRevision)
+    ?.baseRevision;
+}
+
 /** Preserve caller answers across approved in-run adoption; exact host gates also bind their proposal baseline. */
-export function inboxIdentity(task: InboxTask, selection: ActivitySelection, data: Assignment) {
+export function inboxIdentity(
+  task: InboxTask,
+  selection: ActivitySelection,
+  data: Assignment,
+  revision = task.config?.capture.source.revision ?? task.capture.source.revision,
+) {
+  const planner = task.capture.project.planner;
   const intent =
-    selection.component === 'planner' &&
-    selection.activity === 'planning' &&
+    selection.component === (planner?.component ?? 'planner') &&
+    selection.activity === (planner?.activity ?? 'planning') &&
     object(data.assignment)?.mode === 'human objective';
   return identity([
     task.taskID,
-    intent
-      ? 'human objective'
-      : (task.config?.capture.source.revision ?? task.capture.source.revision),
+    intent ? 'human objective' : revision,
     selection.component,
     selection.activity,
     data.milestone,
@@ -238,14 +255,18 @@ export function inboxIdentity(task: InboxTask, selection: ActivitySelection, dat
 
 /** Interpret only the explicit request outcome and derive its stable journal identity. */
 function researchRequest(
+  capture: HostTask['capture'],
   value: unknown,
   inbox: string,
   requestedBy: ActivitySelection,
 ): Request | undefined {
   const reply = object(value);
   if (reply?.kind !== 'research') return;
-  const { question, decision } = researchFields(reply);
-  return { id: identity([inbox, question, decision]), inbox, requestedBy, question, decision };
+  const { question, decision, component, activity } = researchFields(reply);
+  const target = researchTarget(capture, requestedBy, { component, activity });
+  const custom = target.component !== requestedBy.component || target.activity !== 'research';
+  const id = identity(custom ? [inbox, question, decision, target] : [inbox, question, decision]);
+  return { id, inbox, requestedBy, question, decision, ...(custom && { target }) };
 }
 
 /** Validate required research fields without restricting the amount of useful direction. */
@@ -253,7 +274,31 @@ export function researchFields(value: Record<string, unknown>) {
   return {
     question: required(value.question, 'question'),
     decision: required(value.decision, 'decision'),
+    ...(value.component !== undefined && { component: required(value.component, 'component') }),
+    ...(value.activity !== undefined && { activity: required(value.activity, 'activity') }),
   };
+}
+
+/** Resolve an explicit requested activity without crossing a steward's component boundary. */
+export function researchTarget(
+  capture: HostTask['capture'],
+  caller: ActivitySelection,
+  requested?: Partial<ActivitySelection>,
+): ActivitySelection {
+  const component = requested?.component ?? caller.component;
+  const activity = requested?.activity ?? 'research';
+  if (component !== caller.component && activityActor(capture.project, caller) !== 'director')
+    throw new Error(`Only Direction can request a read-only activity from ${component}`);
+  if (
+    component !== caller.component &&
+    !capture.components[component]?.activityFlow?.requested.includes(activity)
+  )
+    throw new Error(
+      `Cross-component reports require an explicitly requested activity: ${component}/${activity}`,
+    );
+  if (!requestedActivity(capture, component, activity))
+    throw new Error(`No read-only requested activity ${component}/${activity} is mapped`);
+  return { component, activity };
 }
 
 /** Preserve the requesting assignment and attach the recorded research evidence by reference. */

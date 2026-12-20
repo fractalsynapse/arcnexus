@@ -1,20 +1,46 @@
+export { historySelections, historyTypes } from './history-selection.js';
+export { queryRepository } from './repository-query.js';
+export { improvementProposal, findingReference } from './improvement.js';
 import type { Context } from 'cordis';
-import { captureProject, type Capture } from './catalog.js';
-import type { ActivitySelection } from './activity.js';
-import { buildCodexRequest, type TaskContext } from './request.js';
+import { checkOwnership, validateSpecification, type OwnershipAudit } from './working-tree.js';
+import { openProject, type ProjectSource } from './source.js';
+import { previewAuthority } from './activity-preview.js';
+import { activityRequest } from './activity-request.js';
+export { projectToolBindings } from './activity-request.js';
+export type ActivityInspection = ReturnType<typeof activityRequest>;
+import { captureAuthority, resolveAuthority } from './authority.js';
+export type { ActivityAuthority } from './authority.js';
+import type { Capture } from './catalog.js';
+import { componentID, type ActivitySelection } from './activity.js';
+import type { TaskContext } from './request.js';
 import type { Agent } from '../../agent/src/index.js';
 import type { HostTask } from '../../execution/src/index.js';
 import { ArchitectureAssessment } from './assessment.js';
+import type { ArchitectureDraft } from './file-draft.js';
+
+export { hasObservation } from './optimization-assessment.js';
+export type { OwnershipAudit } from './working-tree.js';
+export type { OwnershipFinding } from './ownership.js';
+export { ownershipDiagnostic } from './ownership.js';
+
+export { projectCatalogPath, type Activity } from './catalog.js';
+export { openProject, ProjectRevisionUnavailable, type ProjectSource } from './source.js';
 
 export type { ActivitySelection, Capture, TaskContext };
+export { architectBinding, architectInvocation } from './architect-binding.js';
+export { activityActor, stewardSelection } from './activity.js';
 export { revisionCitation, type RevisionCitation } from './revision-citation.js';
-export { canResearch, researchDirectory } from './research.js';
-export type AgentInspection = ReturnType<typeof buildCodexRequest>;
-export type { OperationHandler } from './tools.js';
-export { operationTool } from './tools.js';
+export { canResearch, requestedActivity, researchDirectory } from './research.js';
+export type AgentInspection = ActivityInspection;
+export { workflowNames, workflowInputs } from './tools.js';
 export type { ArchitectureProposal, ArchitectureDecision } from './proposal.js';
 export type { ArchitectureRecord } from './approval.js';
-export { architectureIdentity } from './proposal.js';
+export {
+  architectureIdentity,
+  isNativeGuidance,
+  isTargetCodexConfig,
+  requiresArchitectureApproval,
+} from './proposal.js';
 export { architectureGate, architectureQuestion } from './approval.js';
 
 declare module 'cordis' {
@@ -25,19 +51,56 @@ declare module 'cordis' {
 
 /** Read the captured model and prepare its Codex request. */
 export class Architecture {
+  readonly activityRequest = activityRequest;
+  readonly previewAuthority = previewAuthority;
+  readonly validateSpecification = validateSpecification;
+
+  /** Inspect candidate ownership without changing committed capture or active authority. */
+  checkOwnership(directory: string): OwnershipAudit {
+    return checkOwnership(directory);
+  }
+
   /** Assess accepted guides through the real Agent and durable host approval path. */
-  propose(agent: Agent, task: HostTask, feedback: string | undefined, signal: AbortSignal) {
-    return new ArchitectureAssessment(agent, task, feedback, signal).propose();
+  propose(
+    agent: Agent,
+    task: HostTask,
+    feedback: string | undefined,
+    signal: AbortSignal,
+    draft?: ArchitectureDraft,
+  ) {
+    return new ArchitectureAssessment(agent, task, feedback, signal).propose(draft);
+  }
+
+  /** Resolve the committed inspection target once, including the CLI actor selectors. */
+  inspect(input: ActivitySelection & { directory: string; revision?: string }) {
+    const { directory, revision } = input;
+    const capture =
+      revision === undefined ? this.capture(directory) : this.captureAuthority(directory, revision);
+    return this.request(capture, input);
+  }
+
+  /** Resolve replacement activity authority exclusively from the approved Git object. */
+  captureAuthority(directory: string, revision: string) {
+    return captureAuthority(directory, revision);
   }
 
   /** Capture the committed project resolved from a working directory. */
   capture(directory: string, revision?: string): Capture {
-    return captureProject(directory, revision);
+    return this.resolve(openProject(directory, revision));
+  }
+
+  /** Resolve the catalog from an already verified immutable Git tree. */
+  resolve(source: ProjectSource): Capture {
+    return resolveAuthority(source);
   }
 
   /** Prepare the request used by inspection and available to activation. */
   request(capture: Capture, selection: ActivitySelection, task?: TaskContext): AgentInspection {
-    return buildCodexRequest(capture, selection, task);
+    return activityRequest(
+      capture,
+      { component: componentID(capture, selection), activity: selection.activity },
+      task,
+    );
   }
 }
 
@@ -48,6 +111,20 @@ export const architecturePlugin = {
   },
 };
 
-export { prepareArchitectureProposal } from './decode-proposal.js';
-export { operationID, resolveOperation } from './operation.js';
-export { validateCapture } from './validation.js';
+export { canEdit, prepareArchitectureProposal } from './decode-proposal.js';
+export { documentationSettings, type DocumentationSettings } from './documentation-settings.js';
+export {
+  InvalidDocumentationDirectories,
+  validateDocumentationDirectories,
+} from './documentation-proposal.js';
+
+export {
+  landedOperations,
+  stagingOperations,
+  validateActivityFlows,
+  validateCapture,
+  type LandedCheckPolicy,
+} from './validation.js';
+
+export { profilePricing } from './catalog-schema.js';
+export { resolveCapabilities } from './capabilities.js';

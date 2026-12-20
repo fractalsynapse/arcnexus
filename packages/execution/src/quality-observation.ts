@@ -1,8 +1,8 @@
+import { isDeepStrictEqual } from 'node:util';
 import assert from 'node:assert/strict';
-import { appendFileSync } from 'node:fs';
 import { Quality, qualityScopePrefix, type QualityScope } from '../../foundation/src/index.js';
 import { team } from '../../team/src/index.js';
-import type { Capture } from '../../architecture/src/index.js';
+import type { Capture, ActivityAuthority } from '../../architecture/src/index.js';
 import type { CheckResult } from './check.js';
 
 const qualityApplicability = {
@@ -10,35 +10,41 @@ const qualityApplicability = {
   'owner-lint-files': 'lint',
 } as const;
 
-/** Validate confined scope evidence without loading candidate executable configuration in the host. */
-export function qualityObservation(
-  capture: Capture,
+export type Ownership = Pick<Capture | ActivityAuthority, 'components'>;
+export function capturedMembers({ components }: Ownership) {
+  return team.list<Ownership['components'][string]>(components);
+}
+
+/** Require an unambiguous report for the captured owner and command. */
+export function qualityEvidence(
+  capture: Ownership,
   worktree: string,
   owner: string | undefined,
-  result: CheckResult,
+  applicability: string,
+  status: CheckResult['status'],
   stdout: string,
-): CheckResult {
-  const applicability = capture.operations[result.id]?.applicability;
-  if (!applicability || !(applicability in qualityApplicability) || result.status !== 0)
-    return result;
+): { selection?: QualityScope; notApplicable?: string; diagnostic?: string } {
+  if (!Object.hasOwn(qualityApplicability, applicability)) return {};
   try {
     const operation = qualityApplicability[applicability as keyof typeof qualityApplicability];
-    const selection = readSelection(stdout, owner, operation);
+    const records = reports(stdout);
+    if (status !== 0 && !records.length) return {};
+    const selection = readSelection(records, owner, operation);
     validateScope(capture, worktree, selection);
-    const reason = !selection.files.length
-      ? `No applicable ${operation} files for ${owner}`
-      : undefined;
-    return { ...result, selection, ...(reason ? { status: 'not-applicable', reason } : {}) };
+    const reason =
+      status === 0 && !selection.files.length
+        ? `No applicable ${operation} files for ${owner}`
+        : undefined;
+    return { selection, ...(reason ? { notApplicable: reason } : {}) };
   } catch (error) {
     const diagnostic = error instanceof Error ? error.message : String(error);
-    appendFileSync(result.log, `\nError: ${diagnostic}\n`);
-    return { ...result, diagnostic };
+    return { diagnostic };
   }
 }
 
 /** Authorize observed files through the current Team rather than raw component-document equality. */
-function validateScope(capture: Capture, worktree: string, selection: QualityScope) {
-  const members = team.list(capture.components);
+function validateScope(capture: Ownership, worktree: string, selection: QualityScope) {
+  const members = capturedMembers(capture);
   const files = new Quality(worktree).validateOwnership(members);
   for (const path of selection.files) {
     const resolved = team.ownerFor(members, path);
@@ -49,9 +55,32 @@ function validateScope(capture: Capture, worktree: string, selection: QualitySco
   }
 }
 
+function reports(text: string) {
+  return text.split('\n').filter((line) => line.startsWith(qualityScopePrefix));
+}
+
+/** Reconcile the retained selection with the exact bytes whose digest was checked. */
+export function matchesSelection(
+  owner: string,
+  applicability: string,
+  selection: QualityScope | undefined,
+  log: Buffer,
+) {
+  if (!selection?.files.length || !Object.hasOwn(qualityApplicability, applicability)) return false;
+  const operation = qualityApplicability[applicability as keyof typeof qualityApplicability];
+  try {
+    return isDeepStrictEqual(readSelection(reports(log.toString()), owner, operation), selection);
+  } catch {
+    return false;
+  }
+}
+
 /** Require one unambiguous record from the declared command; a successful exit alone does not prove scope. */
-function readSelection(stdout: string, owner: string | undefined, operation: string): QualityScope {
-  const records = stdout.split('\n').filter((line) => line.startsWith(qualityScopePrefix));
+function readSelection(
+  records: string[],
+  owner: string | undefined,
+  operation: string,
+): QualityScope {
   assert(records.length === 1, 'Missing or ambiguous quality selection evidence');
   const scope = JSON.parse(records[0]!.slice(qualityScopePrefix.length));
   assert(

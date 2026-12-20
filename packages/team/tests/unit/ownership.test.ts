@@ -10,6 +10,8 @@ const members = {
   a: { id: 'a', owns: ['src'], activities: { testing: { profile: 'test' } } },
 };
 
+const originalMembers = structuredClone(members);
+
 const rosterCases: {
   name: string;
   query: Parameters<typeof team.list>[1];
@@ -47,7 +49,7 @@ for (const { name, query, ids } of rosterCases) {
         ids,
       );
     }
-    assert.deepEqual(Object.keys(members), ['c', 'b', 'a']);
+    assert.deepEqual(members, originalMembers);
   });
 }
 
@@ -74,6 +76,7 @@ for (const { name, eligible } of eligibilityCases) {
         path: 'docs/file',
         owner: members.c,
       });
+      assert.deepEqual(members, originalMembers);
     }
   });
 

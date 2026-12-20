@@ -1,0 +1,67 @@
+.arc-lane,
+.arc-lane-list {
+  display: grid;
+  gap: var(--gap);
+  min-inline-size: 0;
+}
+.arc-lane h3,
+.arc-lane p,
+.arc-lane-list {
+  margin: 0;
+}
+.arc-lane-list {
+  list-style: none;
+  padding: 0;
+}
+.arc-lane-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--gap);
+  min-inline-size: 0;
+}
+.arc-lane-row,
+.arc-lane-empty {
+  padding: var(--gap);
+  background: var(--quiet);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.arc-lane-empty {
+  color: var(--muted);
+}
+.arc-lane-name {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+.arc-lane-name .arc-icon-wrap {
+  display: block;
+}
+.arc-lane-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 650;
+}
+.arc-lane-meta,
+.arc-lane-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px var(--gap);
+}
+.arc-lane-meta {
+  color: var(--muted);
+}
+.arc-lane-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  align-items: end;
+  gap: var(--gap);
+}
+.arc-goal-history {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}

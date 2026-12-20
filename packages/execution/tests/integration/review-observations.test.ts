@@ -20,24 +20,51 @@ class ReviewObservationsScenario {
       { check: this.check('repository-tests', 0, 'assembly.log') },
     ];
     const candidate = { tree: 'current-tree', base: 'base-revision' };
-    const operation = { id: 'owner-tests', name: 'Owner tests', category: 'test', network: false };
-    const observations = ownerReviewObservations(history, candidate, { 'owner-tests': operation });
+
+    const observations = ownerReviewObservations(history, candidate);
     assert.deepEqual(observations, [
       { scope, check: old, afterLastEdit: false },
-      { scope, check: current, afterLastEdit: true, candidate, operation },
+      { scope, check: current, afterLastEdit: true, candidate },
     ]);
+    assert.equal(
+      ownerReviewObservations(history, { ...candidate, base: 'other' })[1]?.candidate,
+      undefined,
+    );
+    this.assertDigest(observations, candidate.tree);
+  }
+
+  /** Compare command identities independently of evidence storage paths. */
+  private static assertDigest(
+    observations: ReturnType<typeof ownerReviewObservations>,
+    tree: string,
+  ) {
     const record = observations[1]!;
-    const digest = ownerEvidenceDigest(observations, candidate.tree);
+    const current = record.check;
+    const digest = ownerEvidenceDigest(observations, tree);
     assert(digest);
     const repeat = { ...record, check: { ...current, durationMs: 4, log: 'another-run.log' } };
-    assert.equal(ownerEvidenceDigest([repeat], candidate.tree), digest);
+    assert.equal(ownerEvidenceDigest([repeat], tree), digest);
+    const updated = {
+      ...record,
+      check: { ...current, inputs: { ...current.inputs!, runtime: 'new' } },
+    };
+    assert.notEqual(ownerEvidenceDigest([updated], tree), digest);
     const changed = { ...record, check: { ...current, status: 1 } };
-    assert.notEqual(ownerEvidenceDigest([changed], candidate.tree), digest);
+    assert.notEqual(ownerEvidenceDigest([changed], tree), digest);
   }
 
   /** Supply both the exit observation and its separately retained log. */
   private static check(id: string, status: number, log: string): CheckResult {
-    return { id, status, log, command: 'npm', args: ['test'], cwd: '/repo', durationMs: 1 };
+    const inputs = {
+      authority: 'base-revision',
+      source: 'source',
+      runtime: 'host',
+      parser: 'bash',
+      scripts: 'none',
+      services: 'none',
+      dependencies: 'none',
+    };
+    return { id, status, log, inputs, command: 'npm', args: ['test'], cwd: '/repo', durationMs: 1 };
   }
 }
 
@@ -59,7 +86,31 @@ test('protected architecture writes invalidate earlier owner-check freshness', (
     { check, scope },
     { architectureWrite: { path: '.arc/architecture/operations/check.yaml' } },
   ];
-  const observations = ownerReviewObservations(events, { tree: 'changed-tree', base: 'base' }, {});
+  const observations = ownerReviewObservations(events, { tree: 'changed-tree', base: 'base' });
   assert.equal(observations[0]?.afterLastEdit, false);
   assert.equal(observations[0]?.candidate, undefined);
+});
+
+test('a prepared staging change keeps old owner checks historical until refreshed', () => {
+  const scope: StewardScope = { owner: 'execution', activity: 'testing' };
+  const check: CheckResult = {
+    id: 'owner-tests',
+    status: 0,
+    log: 'old.log',
+    command: 'npm',
+    args: ['test'],
+    cwd: '/repo',
+    durationMs: 1,
+  };
+  const candidate = { tree: 'new-tree', base: 'new-base' };
+
+  const observations = ownerReviewObservations(
+    [
+      { check, scope },
+      { stagingPreparation: { expected: 'previous-base', revision: candidate.base } },
+    ],
+    candidate,
+  );
+  assert.deepEqual(observations, [{ check, scope, afterLastEdit: false }]);
+  assert.equal(ownerEvidenceDigest(observations, candidate.tree), undefined);
 });

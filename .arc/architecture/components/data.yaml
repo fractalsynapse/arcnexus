@@ -1,0 +1,123 @@
+id: data
+kind: plugin
+purpose: |
+  Data publishes discoverable owner-defined operations through one scoped Cordis interface.
+  Resource owners supply schemas, handlers and domain behavior. Discovery and invocation
+  must agree under the same caller and project authority.
+objectives:
+  - measure: An authorized caller can discover and execute each supported owner operation through the Cordis Data service.
+constraints:
+  - failure: Data creates a competing store, changes domain ownership, or grants authority to imported source.
+owns:
+  - packages/data
+activityFlow:
+  sequence: [documentation, testing, implementation, review]
+  requested: [research]
+  reflection: reflection
+activities:
+  reflection:
+    role: reflector
+    profile: gpt-sol
+    conversation: reflection
+    instructions: ''
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_history
+        - execution_evidence
+    verification: []
+    standards: [investigation]
+  research:
+    role: researcher
+    profile: gpt-sol
+    conversation: research
+    purpose: "Resolve the named registration, schema, authorization or invocation-parity uncertainty from Data's public service."
+    instructions: |-
+      Compare the registered owner definition with the caller-visible schema and invocation
+      result.
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
+  documentation:
+    role: technical-writer
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Show how the caller discovers a resource, supplies typed parameters and handles
+      absence, invalid input and refusal.
+    environment: host
+    shell:
+      include: [source, changes, editing, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
+  testing:
+    role: designer
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Exercise registration, invocation and disposal with distinct project scopes. Compare
+      advertised schemas to actual validation and test invalid owner output.
+    environment: host
+    shell:
+      include: [source, changes, editing, quality, escalation]
+      commands: [arc-expect]
+      optionalChecks:
+        - npm test -- {owner}
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+    standards: [investigation, readable-typescript, agent-operating-protocol]
+  implementation:
+    role: systems-engineer
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Resolve the scoped registration before invoking its handler. Keep transport and owner
+      persistence outside the shared registry.
+    environment: host
+    shell:
+      include: [source, changes, editing, quality, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
+    standards: [investigation, readable-typescript, agent-operating-protocol]
+  review:
+    role: self-reviewer
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Check for scope bypass, leaked registrations, schema drift and a competing copy of
+      owner state.
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, readable-typescript, agent-operating-protocol]

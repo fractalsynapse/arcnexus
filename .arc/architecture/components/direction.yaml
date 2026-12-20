@@ -1,111 +1,182 @@
 id: direction
 kind: plugin
-purpose: Turn goals and supplier requests into a sequence of accountable milestones.
+purpose: |
+  Direction owns strategy, assignment order and dependency repair for the approved goal.
+  Each milestone has one accountable owner and stable acceptance. Select an available
+  contribution type from the captured catalog. Workflow executes its entire sequence.
+  Direction cannot grant capabilities or modify source.
 objectives:
-- measure: A supplier request preserves the owner and acceptance and places required work first.
+  - measure: A supplier request preserves the owner and acceptance and places
+      required work first.
 constraints:
-- failure: A milestone acquires two owners or the director grants itself write authority.
+  - failure: A milestone acquires two owners or the director grants itself write
+      authority.
 owns:
-- packages/direction
-- .arc/plans
-- .arc/research/direction
+  - packages/direction
+  - .arc/plans
+  - .arc/research/direction
+activityFlow:
+  sequence: [documentation, testing, implementation, review]
+  requested: [research]
+  reflection: reflection
 activities:
+  reflection:
+    role: reflector
+    profile: gpt-sol
+    conversation: reflection
+    instructions: ''
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_history
+        - execution_evidence
+    verification: []
+    standards: [investigation]
   research:
     role: researcher
-    profile: gpt-astra
-    instructions:
-    - Investigate external facts and alternatives that can change goal interpretation, feasibility or sequencing.
-    operations:
-    - read-file
-    - list-files
-    standards: []
+    profile: gpt-sol
+    conversation: research
+    purpose: "Investigate the specific sequencing, scope or planning uncertainty raised by the Director or Direction steward."
+    instructions: |-
+      Trace the current criterion, caller, existing supplier work and the authority needed
+      to change the plan.
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   documentation:
     role: technical-writer
     profile: gpt-sol
-    instructions:
-    - Describe planning, reuse and escalation as observable outcomes and keep the plan file a reviewable
-      render.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - checked-edit
-    - archive-research
-    - request-supplier
-    standards: []
+    conversation: engineering
+    instructions: |-
+      Explain initial planning, escalation, independent rejection, confirmed staging
+      correction and Release-admitted incident routes. Keep ordinary repairs local.
+    environment: host
+    shell:
+      include: [source, changes, archiving, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   testing:
     role: designer
-    profile: gpt-terra
-    instructions:
-    - Exercise a two-owner task, unavailable supplier and preserved acceptance.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - checked-edit
-    - archive-research
-    - request-supplier
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
-    - owner-tests
-    standards:
-    - readable-typescript
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Exercise repeated and late supplier requests, replacement checkpoints, original caller
+      resumption and strategy-only planning. Reject duplicate milestones and selection of
+      private activities.
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+      commands: [arc-expect]
+      optionalChecks:
+        - npm test -- {owner}
+    data:
+      resources:
+        - execution_evidence
     verification:
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+    standards:
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol
   implementation:
     role: systems-engineer
-    profile: gpt-luna
-    instructions:
-    - Author and sequence plans in Direction. Use Coordination’s persisted state and deterministic render.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - checked-edit
-    - archive-research
-    - request-supplier
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
-    - owner-tests
-    standards:
-    - readable-typescript
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Resolve eligible owners through Team. Link accepted supplier evidence or insert
+      missing public work before its dependent. Preserve stable identities and revalidate
+      changed inputs against the plan state that governed each request.
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+    data:
+      resources:
+        - execution_evidence
     verification:
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
-    - owner-tests
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
+    standards:
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol
   review:
     role: self-reviewer
     profile: gpt-sol
-    instructions:
-    - Check that plan changes preserve the goal, one owner per milestone and the one task lane.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - request-supplier
+    conversation: engineering
+    instructions: |-
+      Check the critical dependency path, supplier reuse and return to the original caller.
+      Verify that plan-only execution dispatches no steward and local repair does not invoke
+      planning.
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards:
-    - readable-typescript
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol
   planning:
     role: director
     profile: gpt-sol
-    instructions:
-    - Use the captured Team component IDs in the plan so supplier links resolve to the same owners.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    standards: []
+    conversation: planning
+    instructions: |-
+      For an approved missing capability, use the committed workspace and the original need and acceptance to create the engineering assignments. Resolve owners through Team, order suppliers before consumers and preserve each applicable protected-file approval. Honor the exact bound assignments when resuming an older approved batch.
+
+      Ground the plan in owner strategies and comparable assignments, activities, verification and turn_usage. Use the investigation standard to choose the computation. Compare critical-path effort through review and publication, supplier turnaround, required verification and previously reusable evidence. Prefer a declared integrated contribution when its prerequisites and full acceptance are settled. Record decisive tradeoffs in assignment intent and constraints. Unknown durations stay unknown. The Host alone validates exact check reuse.
+
+      For PostgreSQL upgrades, check the existing DB app predecessor setup and Database fixture before scheduling any fixture work. Keep migration changes with Database. Separate a real missing capability from the consumer's use of the existing service.
+
+      Bind every measure to an observable result and identify its responsible boundary. Include necessary services, migration registration and verification dependencies. Under standingGoal, assess each measure at the supplied revision. Cite exact source excerpts and any applicable verified run, including the operation or reviewed criterion that demonstrates the behavior. When requiresRun is true, cite the matching verified run. Plan uncovered checks if source or a passing suite leaves a measure unproven.
+
+      Follow the response schema for this invocation. For a historical milestone with steps, include the remaining steps from its cursor, marking inactive steps with an empty checklist and an inapplicable reason. New assignments use intent and dependsOn wherever offered. Keep independent review and publication out of engineering criteria. For an inbox question, request a complete read-only answer from the specified owner.
+
+      On plan-repair, correct the diagnostic using the rejected response in retained evidence and the original feedback. Preserve all accepted dependencies and resume at the supplied position. For a failed supplier check use its exit and log to define the correction before the paused requester resumes. Preserve original criterion IDs and descriptions on rejection. Use an authorized question only for unresolved intent or authority.
+    environment: host
+    shell:
+      include: [source, history, inquiry]
+    data:
+      resources:
+        - activities
+        - architecture_revisions
+        - assessments
+        - assignments
+        - checkpoints
+        - conversations
+        - decisions
+        - evidence
+        - executions
+        - handoffs
+        - landings
+        - model_transitions
+        - observations
+        - proposals
+        - receipts
+        - repairs
+        - source_changes
+        - turn_usage
+        - verification
+    verification: []
+    standards: [investigation, agent-operating-protocol]

@@ -6,11 +6,37 @@ governs publication identity, reconciliation, gates and recorded results.
 The scenarios below state intended behavior and required regression evidence;
 they do not establish that a real delivery has occurred.
 
+[Publication recovery](docs/check-recovery.md#current-evidence-assessment-issue-744-run-213)
+assesses issue #744's `retained-publication-evidence` milestone at capture
+`945d4546ace2a55670020d8dd37de3b0d1500eed`. It maps current production services
+and public assertions to the accepted criteria, consumes completed Execution
+recovery evidence and records the [completed characterization](docs/check-recovery.md#executed-characterization-issue-744-run-213).
+The retained Host answer reports 12 native passes at the secured checkpoint;
+ordinary owner evidence separately records 40 passes and 12 native skips.
+The reference retains runtime identities, criterion mapping and external archive
+access limitations. No demonstrated behavioral defect required a code change.
+Preserve the task and its history, require acceptance for the recovered identity,
+inspect provider facts before effects, and reconcile the existing PR.
+
+[Run 194](docs/check-recovery.md#executed-recovered-commands-issue-730-run-194)
+records real confined command processes through production services with controlled
+reviewer and provider responses and real local Git merges. Its scenario/fixture
+hashes still match inspected sources; that alone does not validate reuse for the
+current implementation, capture, bindings and runtime. Ordinary native skips prove
+no execution. Historical fixture results establish neither live independent
+inference nor hosted CI, configured GitHub review or upstream staging integration.
+The host must obtain applicable evidence and independent acceptance for the final
+candidate before its single staging delivery.
+
 ## Retained publication identity
 
 The [public entry](src/index.ts) exposes publication with a retained staging
 `target`, issue `branch`, accepted commit `head`, `issue`, accepted tree digest
-`candidate` and reviewed staging `parent`. Keep these identities fixed throughout
+`candidate`, reviewed staging `parent` and associated `verification` identity.
+The host integration entry validates that identity against the current captured
+plan, required checks and independent verdict before committing the candidate;
+calling the lower-level publication helper alone does not prove this admission.
+Keep these identities fixed throughout
 publication. A changed staging parent requires renewed engineering acceptance;
 Delivery cannot rebase or otherwise change the accepted candidate to continue.
 This implements the contract's candidate-matching obligation and DE-2 through DE-4.
@@ -57,7 +83,15 @@ remote branch, a closed unmerged PR or an unavailable observation before further
 mutation. Uncertainty alone does not create a human gate; DE-5b defines when a
 named external action does.
 
-## Evidence and remaining coverage
+## Historical owner evidence
+
+[Run 145](docs/check-recovery.md#executed-production-service-characterization)
+records the earlier 49-pass owner characterization with controlled check results.
+The subsequent run 194 account distinguishes actual command execution from those
+controlled results. Both retain their original source and environment scope;
+neither automatically accepts the current recovered candidate.
+The result below is historical owner evidence; it does not establish execution of
+the current integration scenarios or apply automatically to the recovered candidate.
 
 The retained `40-1-owner-tests.log` reports 24 passing delivery tests with no
 failures, cancellations or skips from `npm test -- delivery`, including its build.
@@ -88,10 +122,10 @@ identity, including a resumed PR URL distinct from the initial fixture URL and a
 reused merge commit distinct from the accepted head. Call-sequence assertions
 show that refused paths do not perform prohibited subsequent effects.
 
-This documentation correction reuses the retained owner result and inspection of
-the current suite; it changes no executable behavior. These deterministic tests
-use simulated providers without live GitHub access. They establish owner behavior,
-not a real delivery or hosted gate outcomes.
+The earlier documentation correction cited that retained owner result and source
+inspection. This documentation reconciliation changes no executable behavior.
+These deterministic tests use simulated providers without live GitHub access.
+They establish owner behavior, not a real delivery or hosted gate outcomes.
 
 Separate real-delivery evidence remains required under DE-4, DE-6 and DE-14:
 independent acceptance of the exact candidate tree, configured hosted CI and review,

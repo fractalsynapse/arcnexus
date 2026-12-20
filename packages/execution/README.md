@@ -4,6 +4,29 @@ Execution activates scoped stewards, applies checked edits and supervises declar
 operations in one task worktree. Its public obligations are in the
 [locked contract](contract.md).
 
+## Verified delivery in Reflection
+
+For a merged contribution the Host supplies the full verified landing commit,
+its parent, tree and target with the original journal reference. The proof must
+precede the matching merged outcome in the same execution. Earlier approvals,
+candidate revisions and partial publication records cannot establish a landing.
+The Host retains this attribution separately from the generated summary.
+
+## Inspection and activation parity
+
+The [inspection parity intent](docs/inspection-parity.md) records the exact request,
+activity-scoped tool and provider-policy comparisons required for the shared Agent
+path. It links existing CLI coverage and distinguishes source review, controlled
+subprocess observations and live harness evidence.
+
+## Refinement handoffs
+
+The [refinement execution intent](docs/refinement.md) describes shared-writer
+admission, fresh staging authority, retained child outcomes and complete
+observations for #615. It links the accepted Coordination contribution and the
+existing goal, HostTask and activation boundaries; behavioral qualification
+remains separate.
+
 ## Activity-scoped operation recovery
 
 Use the [verified local MCP operations guide](docs/mcp-operations.md) to check one
@@ -15,6 +38,10 @@ execution provider independently controls its built-in web access. A refused
 checked edit tells the requesting steward which path was refused and who owns
 it. A refusal grants no authority. The steward can correct its request or
 request a contribution through the existing Direction path.
+
+A managed conversation can retain its tool endpoint across activities. Each
+relay response must retire its HTTP connection so the next request reaches
+the current activity's listener even when the endpoint path stays the same.
 
 The task journal retains each clarification with its requesting actor and
 position. The same activation resumes with the exact answer. Reopening the task
@@ -77,6 +104,17 @@ milestone and engineering criteria stay unchanged. The host reruns the unresolve
 check even when the next response requests no checks. A distinct failure can
 continue local correction; repeating the same diagnostic without changed inputs
 holds before another identical automatic attempt.
+
+The Host supplies the current plan's other-owner milestone IDs and their
+criterion IDs together in the steward assignment. This lets the caller link an
+existing supplier even when its work record shows only the criterion text.
+The plan remains authoritative for validating the link. On a fresh supplier
+call, an unknown ID for an already assigned owner returns the accepted IDs
+and criteria to the caller before acknowledgement. A genuinely new request
+for that owner identifies its distinct outcome. The Host preserves that
+outcome in the reason sent to Direction. Replaying an acknowledged handoff
+does not impose a new requirement on its original request.
+
 Checked supplier contributions also change the task's check inputs. After that
 contribution, a remaining failure returns to the original caller for local repair;
 the supplier's ownership never grants the caller permission to edit its files.
@@ -129,13 +167,35 @@ refusals and complete supplier answers. The
 exercise each editable target and cancellation after the durable rewind.
 Deterministic scenarios are distinct from live qualification.
 
+## Holds after independent rejection
+
+The [retained hold context intent](docs/reviewed-hold-recovery.md) defines the
+Execution evidence needed by Workflow and Direction for #699: exact diagnostics,
+check results and edit receipts tied to the original rejection, criterion and
+secured task identity. It distinguishes relevant checked progress from unchanged
+repetition and observed prerequisites from model claims. Implementation and
+assembled recovery verification remain pending.
+
 ## Checkpoints and evidence
+
+The [prepared-checkpoint recovery intent](docs/prepared-checkpoint-recovery.md)
+records continuity after staging moves: preserve checked bytes, verbatim answers
+and historical acceptance, capture current authority before continuation, and
+retain conflicts before overwrite. Its [run 145 characterization](docs/prepared-checkpoint-recovery.md#executed-prepared-recovery-characterization-run-145)
+records current passing public recovery and caller-consumer observations, exact
+source identities and quality evidence. Fresh independent acceptance and retained
+publication reconciliation remain with their later owning milestones and the
+host's assembled verification. Its [abrupt-interruption intent](docs/prepared-checkpoint-recovery.md#abrupt-interruption-and-activity-checkpoints)
+also defines the receipt-before-cleanup subprocess boundary, observation before
+retry, pending check evidence and successor resumption required for #708.
 
 An acknowledged MCP edit is secured before its receipt is returned. Cancellation
 and ordinary termination retain checked work and remove the task-owned worktree.
 Restart reconciles the branch, remote checkpoint and abandoned worktree before
-resuming the first unfinished activity. Observe uncertain upstream effects before
-repeating them. A retained failed check is pending until a matching observation
+resuming the first unfinished activity. The confirmed commit identifies the
+reconciled prefix when a retry records confirmations after multiple saves.
+Observe uncertain upstream effects before repeating them. A retained failed check
+is pending until a matching observation
 satisfies its original expectation; no missing feedback implies success.
 
 Failed observations, bulk logs and transcripts remain in external application
@@ -154,6 +214,14 @@ A candidate-side approval claim cannot change the activation goal. Ordinary task
 continue to pass their supplied goal unchanged. This handoff is the bootstrap
 correction tracked in #639; a real retained phase must demonstrate it after checks.
 
+## Production check prerequisite
+
+The [confined recovery-check investigation](docs/confined-check-prerequisite.md)
+records run 194’s namespace setup failure before the declared command starts,
+the production nesting boundary and the evidence required before Delivery resumes.
+The capability and runtime diagnosis remain pending; confinement and captured
+acceptance must remain enforced.
+
 ## Candidate dependencies
 
 Confined checks must use the candidate's dependency manifest and lockfile, rather
@@ -169,6 +237,15 @@ candidate revision. Interrupted preparation is discarded before retry; successfu
 source edits, answers and check observations remain in the journal. The existing
 npm cache supplies packages offline; an unavailable package is an observed failure,
 never permission to use ambient dependencies or enable network access.
+
+For projects with Playwright checks, install the browsers selected by the
+project's lockfile while preparing the approved Host runtime. Set
+`PLAYWRIGHT_BROWSERS_PATH=/usr/local/share/arcnexus/playwright` when running the
+locked Playwright installer and include its system dependencies in the runtime.
+Checks read the prepared directory through the existing read-only toolchain
+mount. The sandbox supplies that path alongside its private home and network.
+Prepare a replacement directory with the updated runtime when upgrading the
+browser assets so check observations keep their preparation identity.
 
 A local rewind does not erase earlier genuine red evidence or completed
 Implementation. The current cursor describes remaining work; prior completion
@@ -214,6 +291,12 @@ not recursively index themselves. Returning callers add newly observed artifacts
 while preserving their explicit inputs and complete inbox answers. Initial explicit
 activation context remains unchanged for inspection/harness parity (#650).
 
+Hosted activity requests carry a scoped reference to their exact collaboration
+decision history. Actors can read the complete feedback, repairs, and their
+evidence through the existing artifact grants. The request carries the current
+checkpoint, active correction, and the reference, so historical evidence lists
+do not accumulate in repeated activations (#822).
+
 Unfinished assigned work is not an unavailable prerequisite. Continue the current
 activity's mapped operations until its checklist is met, request optional research
 for missing knowledge, or explicitly escalate a distinct ownership contribution.
@@ -250,3 +333,63 @@ and reports have no application-imposed character or item caps. Preserve complet
 questions, decisions, findings, references and archived metadata. Invalid structure
 returns to the caller for correction without losing acknowledged work. Retained
 requests rejected only by removed limits resume normally (#658, #659).
+
+## Compose test operations
+
+A project can map its test runner to the existing check tool. Declare a
+`testStack` action of `exec` and a `serviceParameter` naming a captured
+string parameter. Bind that parameter to a Compose service for the
+activities that need the stack. An empty service value keeps an ordinary
+command in the Host check overlay. The `up`, `status`, `logs` and `down`
+actions let an activity start or refresh its stack, inspect running services,
+collect logs, and reset it. Bind a `restart` action to the captured
+service parameter to restart one service and wait for readiness. Grant the corresponding operation IDs explicitly
+on each activity. Probe commands are ordinary captured `exec` operations with
+fixed executable and arguments.
+
+The provider observes the same task and its checked candidate. The provider resolves changed image builds before Compose
+reconciles running services for an `exec` or `restart`. Checks record the candidate
+snapshot, approved image identities, actual command exit, and retained
+transcript. Stack results are fresh observations because service state can
+change independently of source. A provider, readiness, or command-launch
+failure produces no behavioral exit. An activity cannot supply its own
+shell program or another receipt's stack ID.
+
+## Shared conversation inputs
+
+A fresh thread receives the complete inspection. A compatible later turn names
+the current activity, identifies retained guidance and supplies changed task
+fields, removals, new evidence and changed guidance. Current grants and response
+schemas are resolved independently on every turn. A new binding or lost worker
+restores the full request. Compare first-inference and total usage separately.
+
+### Contribution repairs in Reflection
+
+The Host takes the terminal goal from the declared Reflection role. The original
+task remains available as `assignment.originalGoal`. Each `executionProfile` row
+summarizes the contributing activity, measured usage, completed calls, refused
+requests and repeated read paths within its run and milestone. Sequences point
+to the original journal. Repeated paths can refer to different bytes or offsets.
+Use the corresponding observations to establish whether reuse was possible.
+
+The terminal read-only assignment includes `repairs` from the originating
+component and milestone. Each entry identifies the activity, diagnostic,
+rejected attempt and repair event. The following attempt is linked when
+available. A retry alone does not establish success. The retained assessment
+or final outcome establishes disposition. Full responses stay in the journal.
+
+A steward assignment carries the selected contribution, observed cursor,
+applicable recheck and response fields. Standing repair and completion
+procedures come from the captured standard. The execution service enforces
+the actual expected result regardless of the text in a candidate guide.
+
+## Investigation accounting
+
+After building, run `node dist/packages/execution/scripts/context-cost.js < turn.jsonl`
+on a retained single-turn Codex trace. The report counts UTF-8 bytes of each
+project tool's text result or CLI command output. Repetition means an exact
+match within the turn. These bytes describe harness observations. Actual
+model-visible bytes remain unknown. Keep nested SQL evidence separate from
+outer responses. Check `reconciled` before using inference details. Null means
+the provider did not expose the breakdown. Compare totals against elapsed
+time and independently accepted findings, including failed work.

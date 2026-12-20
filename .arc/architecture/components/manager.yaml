@@ -1,100 +1,137 @@
 id: manager
 kind: plugin
-purpose: Maintain project agent directives and supply guidance inputs for authority capture.
+purpose: |
+  Manager resolves project directives and bundled skills from the admitted source and
+  applicable path scope. Preserve provenance, inherited bytes and precedence. Changes to
+  guidance cannot authorize their own application or alter an existing activation.
 objectives:
-- measure: Each scope resolves and validates its directives and skill references from the admitted revision.
+  - measure: Each scope resolves and validates its directives and skill references
+      from the admitted revision.
 constraints:
-- failure: A guidance edit changes active instructions or grants authority outside the captured scope.
+  - failure: A guidance edit changes active instructions or grants authority outside
+      the captured scope.
 owns:
-- packages/manager
-- AGENTS.md
-- .agents
-- .arc/research/manager
+  - packages/manager
+  - AGENTS.md
+  - .agents
+  - .arc/research/manager
+activityFlow:
+  sequence: [documentation, testing, implementation, review]
+  requested: [research]
+  reflection: reflection
 activities:
+  reflection:
+    role: reflector
+    profile: gpt-sol
+    conversation: reflection
+    instructions: ''
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_history
+        - execution_evidence
+    verification: []
+    standards: [investigation]
   research:
     role: researcher
-    profile: gpt-astra
-    instructions:
-    - Identify the applicable directive or skill and trace its authority to the catalog.
-    operations:
-    - read-file
-    - list-files
-    standards: []
+    profile: gpt-sol
+    conversation: research
+    purpose: "Investigate a concrete guidance-discovery, instruction-precedence or skill-reference uncertainty."
+    instructions: |-
+      Identify the active scope and winning directive at its captured revision. Distinguish
+      project-owned guidance from inherited material.
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   documentation:
     role: technical-writer
     profile: gpt-sol
-    instructions:
-    - Explain guidance behavior and link shared project policies from local skills.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - checked-edit
-    - archive-research
-    - request-supplier
-    standards: []
+    conversation: engineering
+    instructions: |-
+      Explain discovery, precedence and update authority. Link to the canonical project rule
+      or procedure.
+    environment: host
+    shell:
+      include: [source, changes, archiving, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   testing:
     role: designer
-    profile: gpt-terra
-    instructions:
-    - Exercise scoped guidance selection, bad metadata and changes after admission.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - checked-edit
-    - archive-research
-    - request-supplier
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
-    - owner-tests
-    standards:
-    - readable-typescript
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Exercise nested paths, inherited bytes, missing references, changed source and an
+      activation retained across adoption.
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+      commands: [arc-expect]
+      optionalChecks:
+        - npm test -- {owner}
+    data:
+      resources:
+        - execution_evidence
     verification:
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+    standards:
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol
   implementation:
     role: systems-engineer
-    profile: gpt-luna
-    instructions:
-    - Keep directives and skill references coherent and expose the resolved guidance inputs.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - checked-edit
-    - archive-research
-    - request-supplier
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
-    - owner-tests
-    standards:
-    - readable-typescript
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Resolve and validate scoped guidance through the public entry. Preserve original
+      source attribution and apply newly approved content only at a trusted boundary.
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+    data:
+      resources:
+        - execution_evidence
     verification:
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
-    - owner-tests
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
+    standards:
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol
   review:
     role: self-reviewer
     profile: gpt-sol
-    instructions:
-    - Check that the same revision resolves the same guidance and preserves captured scope.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - request-supplier
+    conversation: engineering
+    instructions: |-
+      Check rendered guidance against the admitted source and verify that inherited content,
+      required review and ownership remain intact.
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards:
-    - readable-typescript
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol

@@ -1,100 +1,135 @@
 id: agent
 kind: plugin
-purpose: Expose one scoped Agent for inspection and activation of directors, stewards and reviewers.
+purpose: |
+  Agent gives Director, stewards and Reviewer one scoped interface for inspecting and
+  activating a captured role. The request and the actual harness invocation must agree on
+  purpose, sources, tools and applicable options. Execution enforces effects. Agent never
+  grants authority.
 objectives:
-- measure: All three actor roles use the same Agent interface and inspection matches the Codex request
-    for the same inputs.
+  - measure: All three actor roles use the same Agent interface and inspection
+      matches the Codex request for the same inputs.
 constraints:
-- failure: An actor can observe data or perform an operation outside captured authority, or bypass the
-    single execution lane.
+  - failure: An actor can observe data or perform an operation outside captured
+      authority, or bypass the single execution lane.
 owns:
-- packages/agent
-- .arc/research/agent
+  - packages/agent
+  - .arc/research/agent
+activityFlow:
+  sequence: [documentation, testing, implementation, review]
+  requested: [research]
+  reflection: reflection
 activities:
+  reflection:
+    role: reflector
+    profile: gpt-sol
+    conversation: reflection
+    instructions: ''
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_history
+        - execution_evidence
+    verification: []
+    standards: [investigation]
   research:
     role: researcher
-    profile: gpt-astra
-    instructions:
-    - Identify which observation or operation the current actor needs from its captured scope.
-    operations:
-    - read-file
-    - list-files
-    standards: []
+    profile: gpt-sol
+    conversation: research
+    purpose: "Investigate a concrete uncertainty about the Agent public boundary: how the selected actor receives context, which observations or operations it needs, or how an installed provider exposes the relevant behavior."
+    instructions: |-
+      Trace a field from the selected activity through inspection and the actual adapter.
+      Distinguish missing, inherited and explicitly empty settings.
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   documentation:
     role: technical-writer
     profile: gpt-sol
-    instructions:
-    - Describe the shared Agent view and activity boundary before changing activation behavior.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - checked-edit
-    - archive-research
-    - request-supplier
-    standards: []
+    conversation: engineering
+    instructions: |-
+      Follow an option and a refused operation from the catalog to the active turn.
+    environment: host
+    shell:
+      include: [source, changes, archiving, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   testing:
     role: designer
-    profile: gpt-terra
-    instructions:
-    - Exercise inspect-to-harness parity, activity changes and refused capabilities.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - checked-edit
-    - archive-research
-    - request-supplier
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
-    - owner-tests
-    standards:
-    - readable-typescript
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Compare public inspection with the request intercepted at the provider. Exercise empty
+      grants, changed roles, absent activities and read-only review.
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+      commands: [arc-expect]
+      optionalChecks:
+        - npm test -- {owner}
+    data:
+      resources:
+        - execution_evidence
     verification:
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+    standards:
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol
   implementation:
     role: systems-engineer
-    profile: gpt-luna
-    instructions:
-    - Expose the resolved actor and delegate one bounded activation to Execution.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - checked-edit
-    - archive-research
-    - request-supplier
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
-    - owner-tests
-    standards:
-    - readable-typescript
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Resolve the selected actor once. Carry the same request and options to the adapter and
+      attribute observations to the correct turn. Rebind grants on continuation.
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+    data:
+      resources:
+        - execution_evidence
     verification:
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
-    - owner-tests
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
+    standards:
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol
   review:
     role: self-reviewer
     profile: gpt-sol
-    instructions:
-    - Check equivalent inspection and activation, including director and reviewer read-only scope.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - request-supplier
+    conversation: engineering
+    instructions: |-
+      Look for a second prompt builder, stale grants or tests that compare a builder with
+      itself.
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards:
-    - readable-typescript
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol

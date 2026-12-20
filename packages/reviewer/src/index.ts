@@ -1,7 +1,8 @@
 import { AgentActivityHold, InvalidAgentResponse, type Agent } from '../../agent/src/index.js';
 import { resolve } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import type { Plan } from '../../direction/src/index.js';
-import { hostTask } from '../../execution/src/index.js';
+import { withResponseCorrections, hostTask, retainedEvidence } from '../../execution/src/index.js';
 import { validateVerdict, type Candidate, type Verdict } from '../../verification/src/index.js';
 import type { TaskSession } from '../../workflow/src/index.js';
 
@@ -25,7 +26,9 @@ export async function assess(
   const task = hostTask(session);
   const selection = task.capture.project.verifier;
   const data = assessmentInput(task, plan, candidate, checks);
-  const verdict = await reviewWithCitationRepair(task, agent, data, plan, candidate, signal);
+  const verdict = await withResponseCorrections(() =>
+    reviewWithCitationRepair(task, agent, data, plan, candidate, signal),
+  );
   const research = task.researchEvidence(selection, data);
   return research.length ? { ...verdict, research } : verdict;
 }
@@ -37,13 +40,21 @@ function assessmentInput(
   candidate: Candidate,
   checks: unknown,
 ) {
+  const evidence = retainedEvidence(task, candidate.evidence);
   return {
-    assignment: { ...responseShape(candidate, checks), ownerChecks: task.ownerReviewChecks() },
+    assignment: {
+      ...responseShape(candidate, checks),
+      citableEvidence: evidence.filter((path) => task.evidence.includes(path)),
+      ownerChecks: task.ownerReviewChecks(),
+      publicationFailure: task
+        .observations<{ publicationCheckFailure?: unknown }>()
+        .findLast((event) => event.publicationCheckFailure)?.publicationCheckFailure,
+    },
     milestone: plan.milestones,
     acceptance: plan.milestones.flatMap(({ owner, criteria }) =>
       criteria.map((criterion) => ({ owner, ...criterion })),
     ),
-    evidence: [...new Set([...candidate.evidence, ...task.evidence])],
+    evidence,
   };
 }
 
@@ -88,9 +99,9 @@ class ReviewRepair {
   /** Validate response semantics before citations and preserve a pending citation-only decision. */
   validate(reply: Verdict) {
     const verdict = this.bind(reply);
-    if (this.verdict && reviewPosition(verdict) !== reviewPosition(this.verdict))
+    if (this.verdict && !isDeepStrictEqual(reviewPosition(verdict), reviewPosition(this.verdict)))
       throw new ReviewerResponseError(
-        'Reviewer citation repair changed the assessment decision, candidate or criteria',
+        'Reviewer citation repair changed the assessment decision, candidate, verification or criteria',
       );
     try {
       return validateCitations(
@@ -149,12 +160,12 @@ function citationRepairInput(
     diagnostic,
     verdict,
     instructions:
-      'Correct only the evidence citations. Copy exact paths from the evidence list and preserve the decision, candidate, criteria and findings.',
+      'Correct only the evidence citations. Copy exact paths from the evidence list and preserve the decision, candidate, verification identity, criteria and findings.',
   };
   return {
     ...data,
     assignment: { ...data.assignment, citationRepair },
-    evidence: [...new Set([...data.evidence, ...task.evidence])],
+    evidence: retainedEvidence(task, data.evidence),
   };
 }
 
@@ -164,27 +175,42 @@ function reviewPosition(verdict: CitedVerdict) {
     verdict.kind === 'accepted'
       ? [...verdict.criteria].sort()
       : verdict.findings.map(({ criterion, owner, reason }) => [criterion, owner, reason]);
-  return JSON.stringify([verdict.kind, verdict.candidate, criteria]);
+  return [verdict.kind, verdict.candidate, verdict.verification, criteria];
 }
 
 /** Describe the candidate-bound verdict and its required evidence. */
 function responseShape(candidate: Candidate, checks: unknown) {
-  return {
-    instructions:
-      'Read the candidate diff and trusted check evidence to assess the engineering criteria and engineering goal. The ownerChecks field contains exact host operations and statuses. An observation with a candidate tree and captured operation binds to that checkpoint. Compare its tree with the candidate being reviewed. Owner checks run in a networkless overlay. Observations before the last edit remain historical. The host observes GitHub checks, configured PR review, and the staging merge after independent acceptance. Treat those Release items as future delivery observations. Use ask-question if human clarification is required. Once the assessment is complete, return one JSON verdict without code fences. Cite paths from the evidence list.',
+  const binding = {
     candidate: candidate.digest,
+    ...(candidate.verification ? { verification: candidate.verification } : {}),
+  };
+  return {
+    ...binding,
+    ...responseVerdicts(binding),
+    instructions:
+      'Read the candidate diff and trusted check evidence to assess the engineering criteria and engineering goal. The ownerChecks field contains exact host operations and statuses. An observation with a candidate tree and captured operation binds to that checkpoint. Compare its tree with the candidate being reviewed. Owner checks run in a networkless overlay. Observations before the last edit remain historical. The host observes GitHub checks, configured PR review, and the staging merge after independent acceptance. Unperformed Release gates remain future delivery observations. When publicationFailure is present, read its complete evidence and assess whether the actual reported engineering defect remains in the current candidate; reject its affected criteria and name the accountable owner. Preserve historical failure evidence after a correction. Use ask-question if human clarification is required. On acceptance, optionally include commitMessage with a subject and body explaining the exact reviewed changes and their purpose. Once the assessment is complete, return one JSON verdict without code fences. Evidence includes complete retained-task-evidence index files and current artifact paths. Read an index to discover the original references, read the relevant complete artifacts, and cite their exact retained paths.',
     ownerEvidenceDigest: candidate.ownerEvidenceDigest,
     diagnostic: undefined as string | undefined,
     checks,
+  };
+}
+
+/** Build accepted and rejected templates from the same host-supplied binding. */
+function responseVerdicts(binding: Pick<CitedVerdict, 'candidate' | 'verification'>) {
+  return {
     accepted: {
       kind: 'accepted',
-      candidate: candidate.digest,
+      ...binding,
       criteria: ['all accepted criterion IDs'],
+      commitMessage: {
+        subject: 'Standalone imperative naming what the reviewed diff changes',
+        body: 'Describe what the reviewed diff changes and why it matters. Describe guide-only edits as guidance. Leave check results, verdicts and delivery gates to the existing evidence fields.',
+      },
       evidence: ['evidence paths'],
     },
     rejected: {
       kind: 'rejected',
-      candidate: candidate.digest,
+      ...binding,
       findings: [
         {
           criterion: 'criterion ID',

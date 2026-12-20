@@ -12,21 +12,24 @@ export function goalRound(
   architecture: Architecture,
   coordination: Coordination,
   directory: string,
+  namespace = 'task',
 ): GoalRound {
-  const local = architecture.capture(directory);
-  if (!local.project.delivery?.baseBranch && !goalInventory(local).length)
-    throw new Error('No standing goals in the captured project inventory');
-  const capture = stagingCapture(architecture, local);
+  const capture = stagingCapture(architecture, architecture.capture(directory));
   const remote = capture.source.remote;
-  const { id, inventory } = coordination.round(remote, () => {
-    const goals = goalInventory(capture);
-    if (!goals.length) throw new Error('No standing goals in the captured project inventory');
-    return JSON.stringify(goals);
-  });
+  const { id, inventory } = coordination.round(
+    remote,
+    () => {
+      const goals = goalInventory(capture);
+      if (!goals.length) throw new Error('No standing goals in the captured project inventory');
+      return JSON.stringify(goals);
+    },
+    namespace,
+  );
   const goals = JSON.parse(inventory) as GoalRound['goals'];
   return {
     id,
     goals,
+    receiptScoped: Boolean(coordination.exclusiveReceipt),
     completed: ({ body }, scope) => {
       const result = coordination.completedTask(remote, body, scope);
       if (result !== undefined) return JSON.parse(result) as CompletedGoalOutcome;
@@ -41,6 +44,18 @@ export function stagingCapture(
   capture: Capture,
   readRemote = remoteRead,
 ): Capture {
+  const { source } = capture;
+  const { branch, ref, revision } = observeStaging(capture, readRemote);
+  if (revision === source.revision) return capture;
+  ensureStagingCommit(source.root, ref, revision, readRemote);
+  const latest = architecture.capture(source.root, revision);
+  if (latest.project.delivery?.baseBranch !== branch)
+    throw new Error('The observed staging revision changed the configured target');
+  return latest;
+}
+
+/** Observe the captured staging target without loading or applying a different authority. */
+export function observeStaging(capture: Capture, readRemote = remoteRead) {
   const { source, project } = capture;
   const branch = project.delivery?.baseBranch;
   if (!branch) {
@@ -57,12 +72,7 @@ export function stagingCapture(
     '\t',
   )[0]!;
   if (!/^[a-f0-9]{40}$/.test(revision)) throw new Error('Invalid observed staging head');
-  if (revision === source.revision) return capture;
-  ensureStagingCommit(source.root, ref, revision, readRemote);
-  const latest = architecture.capture(source.root, revision);
-  if (latest.project.delivery?.baseBranch !== branch)
-    throw new Error('The observed staging revision changed the configured target');
-  return latest;
+  return { branch, ref, revision };
 }
 
 /** Fetch a new staging object and fail if the branch moved after observation. */
@@ -107,16 +117,24 @@ export function observeGoal(task: HostTask, signal: AbortSignal) {
   };
 }
 
+/** Verify an explicitly selected goal against the admitted revision before granting work. */
+export function requireCapturedGoal(capture: Capture, { goal, goalRecord, scope }: TaskInput) {
+  if (!goalRecord || scope?.startsWith('round:') || scope?.startsWith('refine:')) return;
+  if (!goalInventory(capture).some(({ id, body }) => id === goalRecord && body === goal))
+    throw new Error('The selected standing goal changed. Refresh its file and queue it again.');
+}
+
 /** Refresh a pending planning admission before any issue branch has been prepared. */
-export function recordAdmission(
-  journal: Journal,
-  config: HostConfig,
-  planning?: TaskInput['planning'],
-) {
+export function recordAdmission(journal: Journal, config: HostConfig, input: TaskInput) {
   if (!config.fresh) return;
+  const { planning } = input;
   const revision = config.capture.source.revision;
   if (!journal.retained) {
-    journal.record({ baseRevision: revision });
+    journal.record({
+      baseRevision: revision,
+      ...(planning && { planningExecution: { revision } }),
+      ...runAdmission(journal, input, revision),
+    });
     return;
   }
   if (!planning) return;
@@ -127,5 +145,21 @@ export function recordAdmission(
   }[];
   const previous = events.findLast((event) => event.baseRevision)?.baseRevision;
   if (previous === revision || events.some((event) => event.workspace || event.publication)) return;
-  journal.record({ baseRevision: revision, plannerRefresh: revision });
+  journal.record({
+    baseRevision: revision,
+    plannerRefresh: revision,
+    planningExecution: { revision },
+  });
+}
+
+function runAdmission(journal: Journal, input: TaskInput, revision: string) {
+  if (
+    input.planning ||
+    input.architecture ||
+    input.productionObservation ||
+    input.scope === 'refine'
+  )
+    return {};
+  if (input.scope === 'task:inventory' || (journal.parent && !input.goalRecord)) return {};
+  return { taskExecution: { revision, ...(input.goalRecord && { goalId: input.goalRecord }) } };
 }

@@ -61,13 +61,14 @@ class RecoveryFixture {
   }
 
   /** Record a numeric check observation and retain its distinct status in readable evidence. */
-  observe(id: string, status: number, observed: Scope) {
+  observe(id: string, status: number, observed: Scope, assertion?: string) {
     const log = this.task.store(`${id}.log`, `${id} diagnostic: exit ${status}\n`);
     this.task.note({
       check: {
         id,
         status,
         log,
+        ...(assertion && { regression: { intent: 'fixture', assertion, status } }),
         command: 'fixture-check',
         args: [],
         cwd: this.task.capture.source.root,
@@ -84,7 +85,12 @@ for (const expected of ['pass', 'fail'] as const) {
     const fixture = new RecoveryFixture(t);
     const failed = fixture.feedback();
     const status = expected === 'pass' ? 0 : 43;
-    const log = fixture.observe('check-b', status, { ...scope, expected });
+    const log = fixture.observe(
+      'check-b',
+      status,
+      { ...scope, expected },
+      expected === 'fail' ? 'intended assertion' : undefined,
+    );
     assert.equal(readFileSync(failed.log, 'utf8'), 'check A diagnostic: exit 37\n');
     assert.equal(readFileSync(log, 'utf8'), `check-b diagnostic: exit ${status}\n`);
     assert.deepEqual(fixture.task.pendingCheck(scope), failed);
@@ -123,4 +129,13 @@ test('feedback fallback is discharged by its later matching result without an ex
   const log = fixture.observe('check-a', 0, scope);
   assert.equal(fixture.task.pendingCheck(scope), undefined);
   assert.equal(readFileSync(log, 'utf8'), 'check-a diagnostic: exit 0\n');
+});
+
+test('an unconfirmed negative remains pending beside the earlier supplier check', (t) => {
+  const fixture = new RecoveryFixture(t);
+  const failed = fixture.feedback();
+  const log = fixture.observe('check-b', 43, { ...scope, expected: 'fail' });
+  assert.equal(fixture.task.pendingCheck(scope)?.log, log);
+  fixture.observe('check-b', 43, { ...scope, expected: 'fail' }, 'intended assertion');
+  assert.deepEqual(fixture.task.pendingCheck(scope), failed);
 });

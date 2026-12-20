@@ -1,5 +1,6 @@
+import { stagePolicy } from '../../../architecture/tests/fixtures/request-authority.js';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
@@ -8,12 +9,14 @@ import type { Capture, TaskContext } from '../../../architecture/src/index.js';
 import { Coordination } from '../../../coordination/src/index.js';
 import type { Plan } from '../../../direction/src/index.js';
 import { HostTask } from '../../../execution/src/index.js';
-import { verify } from '../../../verification/src/index.js';
+import { verificationIdentity, verify, type Candidate } from '../../../verification/src/index.js';
+import { validateCitations } from '../../src/index.js';
 
+const policy = stagePolicy({ acceptance: ['npm test'] });
 export const suite = { owner: 'reviewer', level: 'integration', tags: ['regression'] } as const;
 
 const invalid = '../../evidence/candidate.diff';
-const candidate = { digest: 'verified-tree', evidence: [] };
+const candidate: Candidate = { digest: 'verified-tree', evidence: [] };
 const plan: Plan = {
   focus: { purpose: 'Review the fixture', objectives: [], constraints: [] },
   milestones: [
@@ -50,15 +53,7 @@ class CitationScenario {
     });
     t.mock.method(this.task, 'check', async (id: string) => {
       this.checks++;
-      return {
-        id,
-        status: 0,
-        command: 'fixture',
-        args: [],
-        cwd: this.root,
-        durationMs: 1,
-        log: this.checkLog,
-      };
+      return { ...this.observedCheck(), id };
     });
     t.mock.method(
       this.task,
@@ -75,11 +70,12 @@ class CitationScenario {
         revision: 'captured',
         remote: 'https://example.com/citation-repair.git',
       },
+      components: {},
       project: {
         verifier: { component: 'reviewer', activity: 'assessment' },
-        checks: { acceptance: ['fixture'] },
+        checks: policy.checks,
       },
-      operations: {},
+      inspectChecks: policy.inspectChecks,
     } as unknown as Capture;
     const journal = new Coordination(this.root).admit(capture.source.remote, 'Citation regression');
     assert('close' in journal);
@@ -101,11 +97,13 @@ class CitationScenario {
   private respond(data: TaskContext) {
     this.requests.push(data);
     const visit = this.requests.length;
+    const verification = verificationIdentity(this.task, plan, candidate, [this.observedCheck()]);
     if (this.repair === 'native' && visit === 1)
       throw new InvalidAgentResponse('Malformed native JSON');
     if (this.repair === 'successive' && visit <= 2)
       return {
         kind: 'accepted',
+        verification,
         candidate: candidate.digest,
         criteria: ['scope'],
         evidence: [`missing-${visit}.log`],
@@ -113,6 +111,7 @@ class CitationScenario {
     const repairing = visit > 1;
     return {
       kind: 'accepted',
+      verification,
       candidate:
         repairing &&
         (this.repair === 'different' || (this.repair === 'changed-then-corrected' && visit === 2))
@@ -123,11 +122,43 @@ class CitationScenario {
     };
   }
 
+  /** Describe the exact controlled check observation consumed by Verification. */
+  observedCheck() {
+    return {
+      id: 'npm test',
+      status: 0,
+      command: 'npm',
+      args: ['test'],
+      cwd: this.root,
+      durationMs: 1,
+      log: this.checkLog,
+    };
+  }
+
   /** Use the normal Verification call so a repeated check would be observable. */
-  run() {
-    return verify({} as Agent, this.task, plan, candidate, new AbortController().signal);
+  run(input = candidate) {
+    return verify({} as Agent, this.task, plan, input, new AbortController().signal);
   }
 }
+
+test('Reviewer distinguishes retained judgment evidence from a readable history locator', async (t) => {
+  const fixture = new CitationScenario(t);
+  const locator = 'journal:parent-execution';
+  const verdict = await fixture.run({ ...candidate, evidence: [fixture.checkLog, locator] });
+  assert.equal(verdict.kind, 'accepted');
+  const request = fixture.requests[0]!;
+  const { citableEvidence } = request.assignment as { citableEvidence: string[] };
+  assert.ok(request.evidence?.includes(locator));
+  assert.ok(citableEvidence.includes(fixture.checkLog));
+  assert.ok(!citableEvidence.includes(locator));
+  assert.doesNotThrow(() =>
+    validateCitations(
+      { ...verdict, evidence: citableEvidence },
+      fixture.task.capture.source.root,
+      fixture.task.evidence,
+    ),
+  );
+});
 
 test('Reviewer repairs an invalid citation on the same candidate and original checklist', async (t) => {
   const fixture = new CitationScenario(t);
@@ -135,6 +166,7 @@ test('Reviewer repairs an invalid citation on the same candidate and original ch
   assert.deepEqual(verdict, {
     kind: 'accepted',
     candidate: candidate.digest,
+    verification: verificationIdentity(fixture.task, plan, candidate, [fixture.observedCheck()]),
     criteria: ['scope'],
     evidence: [fixture.checkLog],
   });
@@ -146,7 +178,11 @@ test('Reviewer repairs an invalid citation on the same candidate and original ch
   assert.deepEqual(second?.acceptance, first?.acceptance);
   assert(JSON.stringify(citationRepair).includes(invalid));
   assert(JSON.stringify(citationRepair).includes('retained evidence'));
-  assert(second?.evidence?.includes(fixture.checkLog));
+  const catalog = (second?.evidence as string[]).find((path) =>
+    path.includes('-retained-evidence-'),
+  );
+  assert(catalog);
+  assert(JSON.parse(readFileSync(catalog, 'utf8')).references.includes(fixture.checkLog));
 });
 
 test('a second invalid citation and a changed candidate each fail the same gate', async (t) => {
@@ -183,4 +219,22 @@ test('Reviewer repairs a changed citation-only candidate while preserving the or
   assert.equal(fixture.requests.length, 3);
   assert.equal(fixture.checks, 1);
   assert.match(JSON.stringify(fixture.requests[2]), /different candidate/);
+});
+
+test('assessment and successive citation repairs reference the complete historical catalog', async (t) => {
+  const fixture = new CitationScenario(t, 'successive');
+  fixture.task.store('earliest-report.txt', 'Complete original report\nsecond line\n');
+  fixture.task.store('latest-answer.txt', 'Complete clarification answer\nsecond line\n');
+  const expected = [...fixture.task.evidence];
+  assert.equal((await fixture.run()).kind, 'accepted');
+  assert.equal(fixture.requests.length, 3);
+  for (const request of fixture.requests) {
+    const evidence = request.evidence as string[];
+    assert.equal(evidence.length, 1);
+    const index = JSON.parse(readFileSync(evidence[0]!, 'utf8'));
+    assert.equal(index.kind, 'retained-task-evidence');
+    assert.deepEqual(index.references, expected);
+    assert.ok(expected.every((path) => !evidence.includes(path)));
+  }
+  assert.equal(fixture.checks, 1);
 });

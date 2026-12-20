@@ -1,0 +1,27 @@
+{
+  "status": "approved and applied",
+  "baseline": "e855b79f39aade11859bbab4b36507a36bf17cf5",
+  "patchSha256": "a021fcb4719784a7414e3bb8ba6393de5d9793b84d727dab93607039cddac907",
+  "changes": [
+    {
+      "path": "packages/execution/contract.md",
+      "before": "bc5def10a0cd868acbd369eae7d5fd5c669e4603bd2cbfd2279266bbfe5ec677",
+      "after": "477700002cef1fce32606cdec465bc7ca3026cf725d1d2079fddce77c5589cf7"
+    },
+    {
+      "path": "packages/delivery/contract.md",
+      "before": "e674c7d5e34fbde93b7cdfda0ddd4915409c5401845c2e247288937a3528a38f",
+      "after": "fd05b2cd78b19efe9c421fcb212120bd26736747e84273e62910da1286a8d5d4"
+    }
+  ],
+  "acceptance": {
+    "execution": ["EX-33", "EX-36", "EX-37"],
+    "delivery": ["DE-4", "DE-19", "DE-20"]
+  },
+  "registry": "Updated with the approved contract hashes and prior identities.",
+  "approval": {
+    "by": "Adrian Webb (architect)",
+    "date": "2026-11-30",
+    "source": "Exact amendment approved in Codex for issue #774"
+  }
+}

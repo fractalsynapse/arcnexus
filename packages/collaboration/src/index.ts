@@ -1,11 +1,78 @@
+import type { RenderedRecord } from './records.js';
 import { execFile } from 'node:child_process';
-import { setTimeout } from 'node:timers/promises';
+import {
+  checksSatisfyPolicy,
+  reviewOnlyChecks,
+  stagingChecks,
+  waitForGitHubCI,
+  type StagingCIPolicy,
+} from './staging-ci.js';
 import { promisify } from 'node:util';
-import { retryRead } from './read.js';
+import { githubPages, title } from './github-transport.js';
+import { decodeGitHubResponse, retryRead } from './read.js';
+import { GitHubCheckFailure, type ProviderCheck } from './check-failure.js';
+import { readGitHubChecks } from './github-checks.js';
+import { GitHubTransport } from './git-transport.js';
+import { isPublicationBinding, publicationAppIdentity } from './github-app-read.js';
+import {
+  assertContributorAdvance,
+  observeContributor,
+  type ContributorPush,
+} from './contributor-pull.js';
+import { managedRepository } from './managed-checkout.js';
+import {
+  confirmationChanged,
+  failedSuiteDiagnostic,
+  recordEarlierChecks,
+  recordPolledChecks,
+  requireRetainedSuites,
+  type ProviderCISnapshot,
+} from './github-ci-coverage.js';
+import {
+  GitHubPullReadFailure,
+  GitHubReviewRejection,
+  publishedPull,
+  pullNumber,
+  pullQueryArguments,
+  pullReviewQuery,
+  reviewDecision,
+  type GitHubPullObservation,
+  type GitHubVerificationObserver,
+  type PublishedPull,
+} from './github-pull.js';
 
 export { isTransientReadFailure } from './read.js';
+export { verifyBoundCommit } from './repository-read.js';
+export { GitHubCheckFailure } from './check-failure.js';
+export { combineStagingRequirements, type StagingCIPolicy } from './staging-ci.js';
+export { GitHubIssueCreationFailure, legacyIssueTitleRejection } from './issue-failure.js';
+export type { ContributorPull, ContributorPush } from './contributor-pull.js';
+export {
+  GitHubPullReadFailure,
+  GitHubReviewRejection,
+  type GitHubPullObservation,
+  type PublishedPull,
+} from './github-pull.js';
+
+import {
+  documentVerifiedReview,
+  documentWorkComment,
+  documentWorkIssue,
+  githubReviewDocumentation,
+  type ReviewClosureJournal,
+  type VerifiedReview,
+} from './github-delivery-record.js';
+export type { ReviewClosureState } from './github-delivery-record.js';
 
 const run = promisify(execFile);
+export type GitHubCredential = (remote: string) => Promise<string>;
+
+interface VerificationTarget {
+  base: string;
+  state: string;
+  branch?: string;
+  policy?: StagingCIPolicy;
+}
 
 /** Use the trusted GitHub CLI for scoped tracking and publication operations. */
 export class GitHub {
@@ -15,29 +82,27 @@ export class GitHub {
   constructor(
     remote: string,
     private readonly signal: AbortSignal,
+    private readonly credential?: GitHubCredential,
   ) {
     const match = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\.git$/.exec(remote);
     if (!match?.[1]) throw new Error('A canonical GitHub repository is required');
     this.repository = match[1];
   }
 
+  /** Observe applicable CI policy and verify required checks at the exact merged identity. */
+  get stagingChecks() {
+    return stagingChecks(
+      this.repository,
+      this.signal,
+      (path) => this.query(['api', path]),
+      (evidence, prior) => this.checks(evidence, 'checks', prior),
+      this.failedCheck.bind(this),
+    );
+  }
+
   /** Create the issue that identifies this admitted task. */
   async issue(goal: string, taskID: string, goalID: string, subject = goal) {
-    const marker = `<!-- arcnexus-goal:${goalID} -->
-<!-- arcnexus-task:${taskID} -->`;
-    const url = await this.command([
-      'issue',
-      'create',
-      '--title',
-      title(subject),
-      '--body',
-      `${goal}
-
-${marker}`,
-    ]);
-    const issue = /\/issues\/(\d+)$/.exec(url)?.[1];
-    if (!issue) throw new Error('GitHub did not return an issue number');
-    return issue;
+    return documentWorkIssue(goal, taskID, goalID, subject, this.signal, this.command.bind(this));
   }
 
   /** Correlate an uncertain issue creation through the exact hosted task marker. */
@@ -45,9 +110,10 @@ ${marker}`,
     if (![taskID, goalID].every((id) => /^[a-f0-9]{64}$/.test(id)))
       throw new Error('Invalid goal or task identity');
     const search = encodeURIComponent(`repo:${this.repository} ${goalID} in:body`);
-    const issues = await this.pages<{ number: number; body: string }>(
+    const issues = await this.pages(
       `search/issues?q=${search}`,
       '.items[]|{number,body}',
+      (items) => items as { number: number; body: string }[],
     );
     const actual = issues.filter(({ body }) => body.endsWith(`<!-- arcnexus-task:${taskID} -->`));
     if (actual.length > 1) throw new Error(`Ambiguous GitHub issues for task ${taskID}`);
@@ -62,6 +128,32 @@ ${marker}`,
     );
     if (String(observed.number) !== issue || observed.pull_request)
       throw new Error(`GitHub issue #${issue} could not be verified`);
+  }
+
+  /** Reconcile a progress comment through its exact durable identity. */
+  async workComment(issue: string, record: RenderedRecord, original?: RenderedRecord<'review'>) {
+    const id = issue.startsWith('https:') ? String(pullNumber(issue, this.repository)) : issue;
+    return documentWorkComment(
+      this.repository,
+      id,
+      record,
+      this.pages.bind(this),
+      this.command.bind(this),
+      this.workCommentAuthor.bind(this),
+      original,
+    );
+  }
+
+  /** Bind comment recovery to the configured App or the authenticated GitHub CLI actor. */
+  private async workCommentAuthor() {
+    if (isPublicationBinding(this.credential)) {
+      await this.environment();
+      const { id, actor } = publicationAppIdentity(this.credential);
+      return { actor, app: id };
+    }
+    const actor = await this.query(['api', 'user', '--jq', '.login']);
+    if (!/^[\w-]+$/.test(actor)) throw new Error('GitHub work comment requires a verified author');
+    return { actor };
   }
 
   /** Create one staging PR after the checked candidate has been pushed. */
@@ -84,74 +176,37 @@ ${marker}`,
   async publication(branch: string): Promise<PublishedPull | undefined> {
     const owner = this.repository.split('/')[0];
     const head = encodeURIComponent(`${owner}:${branch}`);
-    const matches = await this.pages<ProviderPull>(
-      `repos/${this.repository}/pulls?head=${head}&state=all`,
-      '.[]',
-    );
-    if (matches.length > 1) throw new Error(`Ambiguous GitHub publication for ${branch}`);
-    const match = matches[0];
-    if (!match) return undefined;
-    if (
-      match.head.repo?.full_name !== this.repository ||
-      match.head.ref !== branch ||
-      match.base.repo?.full_name !== this.repository
-    )
-      throw new Error(`GitHub returned a pull request outside the publication scope: ${branch}`);
-    return {
-      url: match.html_url,
-      head: match.head.sha,
-      target: match.base.ref,
-      state: match.merged_at ? 'merged' : match.state,
-      commit: match.merge_commit_sha,
-    };
+    return this.pages(`repos/${this.repository}/pulls?head=${head}&state=all`, '.[]', (matches) => {
+      if (matches.length > 1) throw new Error(`Ambiguous GitHub publication for ${branch}`);
+      if (matches.length === 0) return undefined;
+      return publishedPull(matches[0], this.repository, { branch });
+    });
   }
 
   /** Observe the exact remote ref. An absent ref and an unavailable query are distinct. */
   async remoteHead(branch: string): Promise<string | undefined> {
-    const ref = `refs/heads/${branch}`;
-    const { stdout } = await run(
-      '/usr/bin/git',
-      [
-        '-c',
-        'credential.helper=',
-        '-c',
-        'credential.helper=!/usr/bin/gh auth git-credential',
-        'ls-remote',
-        '--heads',
-        `https://github.com/${this.repository}.git`,
-        ref,
-      ],
-      {
-        signal: this.signal,
-        maxBuffer: Infinity,
-        env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
-      },
-    );
-    return stdout
-      .trim()
-      .split('\n')
-      .map((line) => line.split('\t'))
-      .find(([, name]) => name === ref)?.[0];
+    return this.gitTransport().remoteHead(branch);
   }
 
-  /** Verify the merge contains the reviewed tree and remains in the captured staging branch. */
-  async confirm(commit: string, tree: string, target: string) {
-    if (!/^[a-f0-9]{40}$/.test(commit)) throw new Error('Invalid GitHub merge identity');
-    const entry = JSON.parse(
-      await this.query(['api', `repos/${this.repository}/commits/${commit}`]),
+  /** Inspect the admitted contributor's exact head, branch, destination, and linked issue. */
+  contributorPullRequest(number: string, target: string) {
+    const pr = `https://github.com/${this.repository}/pull/${number}`;
+    return observeContributor(
+      this.query.bind(this),
+      this.repository,
+      pr,
+      target,
+      isPublicationBinding(this.credential),
     );
-    const comparison = JSON.parse(
-      await this.query([
-        'api',
-        `repos/${this.repository}/compare/${commit}...${encodeURIComponent(target)}`,
-      ]),
-    );
-    if (
-      entry.sha !== commit ||
-      entry.commit?.tree?.sha !== tree ||
-      !['identical', 'ahead'].includes(comparison.status)
-    )
-      throw new Error('GitHub staging does not contain the reviewed publication tree');
+  }
+
+  /** Fetch an already observed immutable commit without changing the checkout or branch. */
+  async retainRevision(directory: string, revision: string) {
+    this.signal.throwIfAborted();
+    const remote = `https://github.com/${this.repository}.git`;
+    const token = (await this.environment()).GH_TOKEN;
+    await managedRepository({ directory, remote, token, revision });
+    this.signal.throwIfAborted();
   }
 
   /** Push only the verified task commit to its captured issue branch. */
@@ -162,144 +217,284 @@ ${marker}`,
       (previous && !/^[a-f0-9]{40}$/.test(previous))
     )
       throw new Error('Invalid verified publication identity');
-    await run(
-      '/usr/bin/git',
-      [
-        '-c',
-        'core.hooksPath=/dev/null',
-        '-c',
-        'credential.helper=',
-        '-c',
-        'credential.helper=!/usr/bin/gh auth git-credential',
-        'push',
-        `--force-with-lease=refs/heads/${branch}:${previous}`,
-        `https://github.com/${this.repository}.git`,
-        `${head}:refs/heads/${branch}`,
-      ],
-      {
-        cwd: worktree,
-        signal: this.signal,
-        maxBuffer: Infinity,
-        env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
-      },
+    await this.gitTransport().push(worktree, branch, head, previous);
+  }
+
+  /** Update an admitted contributor ref only when it retains the exact observed head. */
+  async pushContributor(worktree: string, input: ContributorPush) {
+    const number = pullNumber(input.pr, this.repository);
+    const observed = await this.contributorPullRequest(String(number), input.target);
+    assertContributorAdvance(input, observed);
+    const git = this.gitTransport();
+    await git.assertFastForward(worktree, input.previous, input.head);
+    await git.push(worktree, input.branch, input.head, input.previous);
+  }
+
+  /** Reuse the same trusted Git transport for ordinary and contributor publication. */
+  private gitTransport() {
+    return new GitHubTransport(
+      `https://github.com/${this.repository}.git`,
+      this.signal,
+      this.environment.bind(this),
     );
   }
 
-  /** Observe checks and the configured GitHub review decision on the pinned candidate. */
-  async verify(pr: string, head: string, base: string, state = 'OPEN') {
+  /** Verify the pinned candidate and report the complete observation before delivery proceeds. */
+  async verify(
+    pr: string,
+    head: string,
+    base: string,
+    state = 'OPEN',
+    branch?: string,
+    observe?: GitHubVerificationObserver,
+    beforeWait?: () => Promise<void>,
+    policy?: StagingCIPolicy,
+  ) {
+    const pinned = { repository: this.repository, pr, head };
+    const target = { base, state, branch, policy };
+    let earlierChecks: GitHubPullObservation['earlierChecks'];
+    let previous: ProviderCISnapshot | undefined;
     for (;;) {
-      const current = await this.observe(pr);
-      if (current.headRefOid !== head || current.baseRefName !== base || current.state !== state)
-        throw new Error(`GitHub PR changed before integration: ${pr}`);
-      if (current.reviewDecision === 'CHANGES_REQUESTED')
-        throw new Error(`GitHub review requested changes: ${pr}`);
-      const checks = current.statusCheckRollup;
-      const failed = checks.find(
-        ({ status, conclusion, state }) =>
-          (status === 'COMPLETED' && conclusion !== 'SUCCESS') ||
-          ['ERROR', 'FAILURE'].includes(state ?? ''),
-      );
-      if (failed) throw new Error(`Required GitHub checks failed: ${pr}`);
-      if (
-        checks.length &&
-        current.reviewDecision !== 'REVIEW_REQUIRED' &&
-        checks.every(({ conclusion, state }) => conclusion === 'SUCCESS' || state === 'SUCCESS')
-      )
-        return;
-      await setTimeout(5_000, undefined, { signal: this.signal });
+      const evidence: GitHubPullObservation = { ...pinned, earlierChecks };
+      const attempt = await this.verificationAttempt(evidence, target, previous, observe);
+      if (attempt.ready) return observe?.(evidence, 'verified');
+      previous = attempt.snapshot;
+      if (recordPolledChecks(evidence)) observe?.(evidence, 'pending');
+      earlierChecks = evidence.earlierChecks;
+      await beforeWait?.();
+      await waitForGitHubCI(this.signal);
     }
   }
 
-  /** Request a head-pinned squash merge and verify the resulting provider identity. */
-  async merge(pr: string, head: string, issue: string) {
-    await this.command([
-      'pr',
-      'merge',
-      pr,
-      '--squash',
-      '--match-head-commit',
-      head,
-      '--body',
-      `Part of #${issue}.`,
-    ]);
-    const result = await this.observe(pr);
-    if (result.state !== 'MERGED' || result.headRefOid !== head || !result.mergeCommit?.oid)
-      throw new Error(`GitHub did not confirm the verified merge: ${pr}`);
-    return result.mergeCommit.oid;
+  /** Decide from fresh provider facts and retain partial facts when an in-flight read is cancelled. */
+  private async verificationAttempt(
+    evidence: GitHubPullObservation,
+    target: VerificationTarget,
+    previous: ProviderCISnapshot | undefined,
+    observe?: GitHubVerificationObserver,
+  ) {
+    try {
+      const facts = await this.verificationFacts(evidence, target, previous);
+      const { failed, review, suites } = facts;
+      if (review === 'CHANGES_REQUESTED') throw new GitHubReviewRejection(evidence);
+      if (failed) throw await this.failedCheck(failed, evidence);
+      if (facts.confirmationChanged)
+        throw new GitHubPullReadFailure(
+          'CI confirmation',
+          evidence,
+          new Error('GitHub CI changed during review'),
+        );
+      return {
+        ready: facts.reviewCurrent,
+        snapshot: { checks: facts.observedChecks, suites },
+      };
+    } catch (error) {
+      if (this.signal.aborted && evidence.pull) observe?.(evidence, 'pending');
+      throw error;
+    }
   }
 
-  /** Read provider facts rather than trusting local push or merge command completion. */
-  private async observe(pr: string): Promise<Pull> {
-    return JSON.parse(
-      await this.query([
-        'pr',
-        'view',
-        pr,
-        '--json',
-        'state,headRefOid,baseRefName,reviewDecision,mergeCommit,statusCheckRollup',
-      ]),
+  /** Join head-pinned facts while retaining completed reads for an unavailable provider response. */
+  private async verificationFacts(
+    evidence: GitHubPullObservation,
+    target: VerificationTarget,
+    previous?: ProviderCISnapshot,
+  ) {
+    const current = await this.verificationPull(evidence, target, 'pull');
+    const initial =
+      target.policy?.length === 0
+        ? reviewOnlyChecks()
+        : await this.checks(evidence, 'checks', previous);
+    const review = await this.pullRead('review decision', evidence, () => this.review(current));
+    evidence.reviewDecision = review;
+    if (
+      review === 'CHANGES_REQUESTED' ||
+      review === 'REVIEW_REQUIRED' ||
+      !checksSatisfyPolicy(initial, target.policy)
+    )
+      return { ...initial, review, reviewCurrent: false, confirmationChanged: false };
+
+    const confirmed = await this.confirmCI(evidence, target, initial);
+    return { ...confirmed, review };
+  }
+
+  /** Confirm the same CI scope after review or require fresh review after observed CI progress. */
+  private async confirmCI(
+    evidence: GitHubPullObservation,
+    target: VerificationTarget,
+    initial: Awaited<ReturnType<typeof readGitHubChecks>>,
+  ) {
+    const confirmed =
+      target.policy?.length === 0
+        ? initial
+        : await this.checks(evidence, 'confirmedChecks', {
+            checks: initial.observedChecks,
+            suites: initial.suites,
+          });
+    const ready = checksSatisfyPolicy(confirmed, target.policy);
+    // Preserve terminal failures observed after review, even when the provider reread is green.
+    const failed = confirmed.failed ?? confirmed.progress.failure;
+    const changed = !failed && confirmationChanged(initial, confirmed, ready);
+    const reviewCurrent = ready && !failed && !changed && confirmed.progress.suites.size === 0;
+    if (reviewCurrent) await this.verificationPull(evidence, target, 'confirmedPull');
+    return { ...confirmed, failed, reviewCurrent, confirmationChanged: changed };
+  }
+
+  /** Retain the observed PR even when it conflicts with captured publication identity. */
+  private verificationPull(
+    evidence: GitHubPullObservation,
+    { base, state, branch }: VerificationTarget,
+    slot: 'pull' | 'confirmedPull',
+  ) {
+    const read = slot === 'pull' ? 'PR identity' : 'PR confirmation';
+    return this.pullRead(read, evidence, async () => {
+      const current = await this.boundPublication(evidence.pr, branch);
+      evidence[slot] = current;
+      if (
+        current.head !== evidence.head ||
+        current.target !== base ||
+        current.state !== state.toLowerCase()
+      )
+        throw new Error(`GitHub PR changed before integration: ${evidence.pr}`);
+      return current;
+    });
+  }
+
+  /** Keep both CI snapshots and their partial results when verification cannot proceed. */
+  private checks(
+    evidence: GitHubPullObservation,
+    slot: 'checks' | 'confirmedChecks',
+    prior?: ProviderCISnapshot,
+  ) {
+    const read = slot === 'checks' ? 'CI checks' : 'CI confirmation';
+    const suites = slot === 'checks' ? 'suites' : 'confirmedSuites';
+    const observedChecks = slot === 'checks' ? 'observedChecks' : 'confirmedObservedChecks';
+    return this.pullRead(read, evidence, () =>
+      readGitHubChecks(
+        (args) => this.query(args),
+        this.repository,
+        evidence.head,
+        {
+          checks: (observed) => {
+            evidence[slot] = observed;
+          },
+          observedChecks: (observed) => {
+            evidence[observedChecks] = observed;
+          },
+          suites: (observed, phase) => {
+            evidence[suites] = observed;
+            if (phase === 'initial') requireRetainedSuites(observed, prior);
+          },
+          earlier: (checks, suites) => recordEarlierChecks(evidence, read, { checks, suites }),
+        },
+        prior,
+      ),
     );
   }
 
-  /** Retry transient failures only at explicit read-only provider call sites. */
-  private query(args: string[]) {
-    return retryRead(() => this.command(args), this.signal);
+  /** Preserve complete check diagnostics from the authorized repository's provider job. */
+  private async failedCheck(check: ProviderCheck, evidence: GitHubPullObservation) {
+    const job = /\/job\/(\d+)/.exec(check.detailsUrl ?? '')?.[1];
+    const suite = failedSuiteDiagnostic(evidence, check);
+    const log = job
+      ? await this.pullRead('CI job log', evidence, () =>
+          this.query(['api', `repos/${this.repository}/actions/jobs/${job}/logs`], true),
+        )
+      : JSON.stringify(suite ?? check, null, 2);
+    return new GitHubCheckFailure(evidence.pr, evidence.head, check, log, evidence);
   }
 
-  /** Read every provider page, retaining complete JSON values without a local result-count ceiling. */
-  private async pages<T>(endpoint: string, selection: string): Promise<T[]> {
-    const output = await this.query([
-      'api',
-      endpoint,
-      '--paginate',
-      '--jq',
-      `[${selection}]|tojson`,
-    ]);
-    return output
-      .split('\n')
-      .filter(Boolean)
-      .flatMap((page) => JSON.parse(page) as T[]);
+  /** Record the verified Git landing without asking GitHub to merge the review. */
+  documentPublication(input: VerifiedReview, closure: ReviewClosureJournal) {
+    const number = pullNumber(input.url, this.repository);
+    const transport = githubReviewDocumentation(this.repository, number, {
+      observe: () => this.boundPublication(input.url),
+      pages: this.pages.bind(this),
+      command: this.command.bind(this),
+      app: () => publicationAppIdentity(this.credential),
+    });
+    return documentVerifiedReview(this.repository, input, transport, closure);
+  }
+
+  /** Recognize the canonical PR and retrieve only its publication identity. */
+  async boundPublication(pr: string, branch?: string) {
+    const number = pullNumber(pr, this.repository);
+    const value = await this.query(['api', `repos/${this.repository}/pulls/${number}`]);
+    return decodeGitHubResponse(value, `PR ${number}`, () =>
+      publishedPull(JSON.parse(value), this.repository, { branch, number }),
+    );
+  }
+
+  /** Read the authoritative aggregate review decision without expanding CI contexts. */
+  private async review(pr: PublishedPull) {
+    const number = pullNumber(pr.url, this.repository);
+    const value = await this.query(pullQueryArguments(pullReviewQuery, this.repository, number));
+    return decodeGitHubResponse(value, `PR ${number} review`, () =>
+      reviewDecision(JSON.parse(value), pr),
+    );
+  }
+
+  /** Attach the completed observations to a failed read for Delivery to retain. */
+  private async pullRead<T>(
+    read: string,
+    evidence: GitHubPullObservation,
+    operation: () => Promise<T>,
+  ) {
+    try {
+      return await operation();
+    } catch (cause) {
+      if (this.signal.aborted) throw cause;
+      throw new GitHubPullReadFailure(read, evidence, cause);
+    }
+  }
+
+  /** Retry transient failures only at explicit read-only provider call sites. */
+  private query(args: string[], complete = false) {
+    return retryRead(() => this.command(args, complete), this.signal);
+  }
+
+  /** Read all provider pages without truncating their decoded values. */
+  private pages<T>(endpoint: string, selection: string, decode: (items: unknown[]) => T) {
+    return githubPages(this.query.bind(this), endpoint, selection, decode);
   }
 
   /** Run a scoped provider action without interpolating model content into a shell. */
-  private async command(args: string[]) {
+  private async command(args: string[], complete = false) {
     const scoped = args[0] === 'api' ? args : [...args, '--repo', this.repository];
     const { stdout } = await run('/usr/bin/gh', scoped, {
       signal: this.signal,
       maxBuffer: Infinity,
-      env: { ...process.env, GH_PROMPT_DISABLED: '1' },
+      env: { ...(await this.environment()), GH_PROMPT_DISABLED: '1' },
     });
-    return stdout.trim();
+    return complete ? stdout : stdout.trim();
+  }
+
+  /** Give the scoped token only to the trusted GitHub or Git subprocess. */
+  private async environment() {
+    if (!this.credential) return process.env;
+    const token = await this.credential('https://github.com/' + this.repository + '.git');
+    return { ...process.env, GH_TOKEN: token };
   }
 }
 
-export interface PublishedPull {
-  url: string;
-  head: string;
-  target: string;
-  state: 'open' | 'closed' | 'merged';
-  commit: string | null;
-}
+export { boundBranchHead, managedRepository, type CheckoutGit } from './managed-checkout.js';
 
-interface ProviderPull {
-  html_url: string;
-  head: { ref: string; sha: string; repo?: { full_name: string } };
-  base: { ref: string; repo?: { full_name: string } };
-  state: 'open' | 'closed';
-  merged_at: string | null;
-  merge_commit_sha: string | null;
-}
-
-interface Pull {
-  state: string;
-  headRefOid: string;
-  baseRefName: string;
-  reviewDecision: string;
-  mergeCommit?: { oid: string };
-  statusCheckRollup: { status?: string; conclusion?: string; state?: string }[];
-}
-
-/** Use only the first line of the goal as the provider title. */
-function title(goal: string) {
-  return goal.trim().split('\n')[0]!;
-}
+export {
+  githubAppReadToken,
+  githubAppPublication,
+  githubAppContentsWriteToken,
+  githubAppNativeMergeCredential,
+} from './github-app-read.js';
+export {
+  gitRepositoryPlugin,
+  type GitRepositoryBinding,
+  type GitRepositoryService,
+} from './git-repository.js';
+export * from './git-publication.js';
+export * from './repository-merge.js';
+export * from './journal-records.js';
+export { githubGitEnvironment } from './git-transport.js';
+export * from './provider-services.js';
+export * from './repository-identity.js';
+export * from './work-refs.js';
+export * from './records.js';

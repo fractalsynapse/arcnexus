@@ -11,9 +11,12 @@ delivery:
   workBranch: <issue>-<description>
   provider: collaboration
   owner: delivery
+  integrationActivity:
+    component: delivery
+    activity: release
   requiredGates:
-  - CI
-  - configured review
+    - CI
+    - configured review
 director:
   component: direction
   activity: planning
@@ -23,10 +26,191 @@ verifier:
 architect:
   component: architecture
   activity: updating
+  feedbackActivity: refining
+  selections:
+    optimize: updating
+    refine: refining
+planner:
+  component: planner
+  activity: planning
 checks:
+  environment: host
+  guide:
+    - command: arcnexus architecture check-ownership
+      git: inventory
   acceptance:
-  - repository-build
-  - repository-types
-  - repository-format
-  - repository-lint
-  - repository-tests
+    - npm run build
+    - npm run check
+    - command: npm run format:check
+      git: inventory
+    - command: npm run lint
+      git: inventory
+    - npm test
+    - command: npm run test:hosted-delivery --
+      service: tests
+      parallelWith: npm test
+  staging:
+    - npm test
+    - command: npm run test:hosted-delivery --
+      service: tests
+      parallelWith: npm test
+  production:
+    - npm test
+capabilities:
+  defaults: [basic]
+  hints:
+    - commands: [arc-compare]
+      text: 'Pipe [{key, expected, actual, reference}] to arc-compare --report for counts and source-linked comparisons.'
+    - commands: [arc-sql, jq]
+      text: 'For mixed evidence, pipe arc-sql "SELECT …" into jq in one call. Select the original reference with each value and return decisions and exceptions together.'
+  applicability:
+    "npm test -- {owner}": owner-test-suites
+    "npm run format:check -- {owner}": owner-format-files
+    "npm run lint -- {owner}": owner-lint-files
+  environments:
+    host:
+      bash: 5.2.15(1)-release
+      commands:
+        - arcnexus architecture check-ownership
+        - arc-research archive
+        - arc-question
+        - arc-edit
+        - arc-expect
+        - arc-escalate
+        - ls
+        - npm run format:check
+        - npm run lint
+        - npm test
+        - git log
+        - cat
+        - npm run build
+        - npm run test:hosted-delivery
+        - npm run check
+        - arc-research request
+        - arc-supplier
+        - arc-stack down
+        - arc-stack logs
+        - arc-stack restart
+        - arc-stack status
+        - arc-stack up
+        - rg
+        - sha256sum
+        - git diff
+        - pwd
+        - sed
+        - head
+        - tail
+        - nl
+        - wc
+        - sort
+        - uniq
+        - cut
+        - jq
+        - bash
+        - printf
+        - arc-sql
+        - node
+      scripts: [arc-compare]
+      services:
+        - tests
+        - postgres
+  groups:
+    analysis:
+      commands: [node, arc-compare]
+    basic:
+      commands:
+        - pwd
+        - sed
+        - head
+        - tail
+        - nl
+        - wc
+        - sort
+        - uniq
+        - cut
+        - jq
+        - bash
+        - printf
+        - arc-sql
+    source:
+      commands:
+        - ls
+        - cat
+        - rg
+    changes:
+      commands:
+        - sha256sum
+        - git diff
+    archiving:
+      include: [inquiry]
+      commands:
+        - arc-edit
+        - arc-research archive
+        - arc-supplier
+    quality:
+      commands:
+        - npm run format:check
+        - npm run lint
+        - npm run check
+        - npm run build
+        - npm test
+    hosted:
+      commands:
+        - npm run format:check
+        - npm run lint
+        - npm run check
+        - npm run build
+        - npm run test:hosted-delivery
+    stack:
+      commands:
+        - arc-stack up
+        - arc-stack status
+        - arc-stack logs
+        - arc-stack restart
+        - arc-stack down
+    editing:
+      include: [coordination]
+      commands:
+        - arc-edit
+    testing:
+      commands:
+        - npm run format:check
+        - npm run lint
+        - npm run build
+        - npm test
+    coordination:
+      include: [inquiry]
+      commands:
+        - arc-supplier
+    inquiry:
+      commands:
+        - arc-question
+        - arc-research request
+    escalation:
+      commands:
+        - arc-escalate
+    history:
+      commands:
+        - git log
+  resources:
+    - activities
+    - architecture_revisions
+    - assessments
+    - assignments
+    - checkpoints
+    - conversations
+    - decisions
+    - evidence
+    - executions
+    - handoffs
+    - landings
+    - model_transitions
+    - observations
+    - proposals
+    - receipts
+    - repairs
+    - source_changes
+    - turn_usage
+    - verification
+    - execution_history
+    - execution_evidence

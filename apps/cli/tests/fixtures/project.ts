@@ -7,21 +7,24 @@ import { stringify } from 'yaml';
 const architecture = '.arc/architecture';
 const remote = 'https://example.invalid/fixture/target.git';
 
-const activity = (role: string, operations: string[] = []) => ({
+const activity = (role: string, commands: string[] = []) => ({
   role,
   profile: 'fixture',
-  instructions: ['Component activity instruction'],
-  operations,
+  instructions: 'Component activity instruction',
+  environment: 'host',
+  shell: { commands },
+  data: { resources: [] },
+  verification: commands,
   standards: ['fixture'],
 });
 
 /** Create a generic target project with committed guidance and distinct actors. */
-export function projectFixture(): string {
+export function projectFixture(repository = remote): string {
   const root = mkdtempSync(join(tmpdir(), 'arcnexus-inspect-'));
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, stdio: 'ignore' });
   git('init');
-  git('remote', 'add', 'origin', remote);
-  for (const [path, value] of Object.entries(definitions())) {
+  git('remote', 'add', 'origin', repository);
+  for (const [path, value] of Object.entries(definitions(repository))) {
     const file = join(root, path);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, typeof value === 'string' ? value : stringify(value));
@@ -36,23 +39,16 @@ export function projectFixture(): string {
     '-m',
     'fixture',
   );
+  git('branch', 'staging');
+  git('update-ref', 'refs/remotes/origin/staging', 'HEAD');
+  git('config', `url.file://${root}/.insteadOf`, repository);
   return root;
 }
 
 /** Describe a self-contained project whose bindings are independent of ArcNexus. */
-function definitions() {
+function definitions(repository: string) {
   return {
-    [`${architecture}/project.yaml`]: {
-      id: 'fixture',
-      remote,
-      knowledgeRoot: '.arc',
-      contractRegistry: 'contracts.yaml',
-      planTemplate: `${architecture}/plan-template.md`,
-      application: 'work',
-      bindings: '.git/bindings.yaml',
-      director: { component: 'plan', activity: 'planning' },
-      verifier: { component: 'review', activity: 'assessment' },
-    },
+    ...policy(repository),
     ...actors(),
     ...resources(),
     [`${architecture}/plan-template.md`]: 'Fixture plan template\n',
@@ -60,21 +56,34 @@ function definitions() {
     'work/AGENTS.md': 'Fixture owner directive\n',
     'other/AGENTS.md': 'Unrelated directive\n',
     '.agents/skills/fixture/SKILL.md':
-      '---\nname: fixture\ndescription: Fixture skill description\n---\nFixture skill body\n',
+      '---\nname: fixture\ndescription: Fixture\n---\nFixture skill body\n',
     'standard.md': 'Fixture standard body\n',
     'work/contract.md': 'Fixture contract body\n',
-    'contracts.yaml': {
-      contracts: [
-        { id: 'fixture/work', owner: 'work', stage: 'proposed', file: 'work/contract.md' },
-      ],
-    },
+    'contracts.yaml': { contracts: [contract()] },
+  };
+}
+
+/** Declare the fixture's proposed public interface. */
+function contract() {
+  return { id: 'fixture/work', owner: 'work', stage: 'proposed', file: 'work/contract.md' };
+}
+
+/** Provide a staging configuration for the isolated Git fixture. */
+function delivery() {
+  return {
+    baseBranch: 'staging',
+    protectedBranch: 'main',
+    workBranch: '<issue>-<description>',
+    provider: 'collaboration',
+    owner: 'work',
+    requiredGates: ['CI'],
   };
 }
 
 /** Declare one steward and two distinct bound actors with their roles. */
 function actors() {
   const components = [
-    component('work', 'Fixture steward', 'work', 'testing', activity('engineer', ['test'])),
+    component('work', 'Fixture steward', 'work', 'testing', activity('engineer', ['npm test'])),
     component('plan', 'Fixture director', '.arc', 'planning', activity('director')),
     component('review', 'Fixture reviewer', 'review', 'assessment', activity('reviewer')),
   ];
@@ -101,30 +110,36 @@ function component(
   return {
     id,
     purpose,
-    owns: [path],
+    owns:
+      id === 'plan'
+        ? [path, 'AGENTS.md', '.agents', 'standard.md', 'contracts.yaml', 'other']
+        : [path],
+    activityFlow: { sequence: id === 'work' ? [phase] : [], requested: ['research'] },
     activities: {
-      [phase]: binding,
-      research: { ...binding, instructions: ['Inactive activity instructions'] },
+      [phase]: { ...binding, conversation: phase },
+      research: {
+        ...binding,
+        purpose: 'Supply scoped fixture evidence.',
+        instructions: 'Inactive activity instructions',
+        shell: {},
+        verification: [],
+      },
     },
   };
 }
 
-/** Give the fixture activity a profile, an operation, and an applicable standard. */
+/** Give the fixture activity a profile, a command, and an applicable standard. */
 function resources() {
   return {
     ...family('execution-profiles', [
       {
         id: 'fixture',
-        model: 'fixture-model',
+        model: 'gpt-6.2-sol',
         reasoning: 'medium',
         webSearch: 'disabled',
-        operationCategories: ['integration-test'],
       },
     ]),
     ...family('standards', [{ id: 'fixture', document: 'standard.md' }]),
-    ...family('operations', [
-      { id: 'test', category: 'integration-test', command: 'npm', args: ['test'], network: false },
-    ]),
   };
 }
 
@@ -133,4 +148,27 @@ function family(name: string, entries: readonly { id: string; [key: string]: unk
   return Object.fromEntries(
     entries.map((entry) => [`${architecture}/${name}/${entry.id}.yaml`, entry]),
   );
+}
+
+function policy(repository: string) {
+  return {
+    [`${architecture}/project.yaml`]: {
+      id: 'fixture',
+      remote: repository,
+      knowledgeRoot: '.arc',
+      contractRegistry: 'contracts.yaml',
+      planTemplate: `${architecture}/plan-template.md`,
+      application: 'work',
+      checks: { environment: 'host', acceptance: [] },
+      capabilities: {
+        environments: { host: { bash: '5.2.15(1)-release', commands: ['npm test'], scripts: [] } },
+        groups: {},
+        resources: [],
+      },
+      delivery: delivery(),
+      bindings: '.git/bindings.yaml',
+      director: { component: 'plan', activity: 'planning' },
+      verifier: { component: 'review', activity: 'assessment' },
+    },
+  };
 }

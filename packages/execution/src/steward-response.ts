@@ -1,3 +1,4 @@
+import { commitWording } from '../../collaboration/src/index.js';
 import type { ActivityOutcome } from '../../workflow/src/index.js';
 import { InvalidAgentResponse } from '../../agent/src/index.js';
 import type { StewardCheckFailure } from '../../direction/src/index.js';
@@ -12,6 +13,8 @@ export type StewardResult =
       checks: CheckRequest[];
       archiveResearch?: string[];
       answer?: string;
+      summary?: string;
+      commitMessage?: { subject: string; body: string };
     }
   | Exclude<ActivityOutcome, { kind: 'completed' }>;
 
@@ -31,6 +34,8 @@ export function decodeSteward(
       return completedReply(value, allowed, correction, hostChecks);
     case 'supplier':
       return supplier(value);
+    case 'escalation':
+      return escalation(value);
     case 'question':
       return { kind: 'question', question: required(value.question, 'question'), evidence: [] };
     case 'blocked':
@@ -42,7 +47,7 @@ export function decodeSteward(
       return localRepair(value);
     default:
       throw new StewardResponseError(
-        'response.kind: expected a top-level completed, repair, supplier, question, or blocked outcome',
+        'response.kind: expected a top-level completed, repair, supplier, escalation, question, or blocked outcome',
       );
   }
 }
@@ -54,23 +59,57 @@ function completedReply(
   correction: StewardCheckFailure | undefined,
   hostChecks: readonly string[],
 ): StewardResult {
+  const wording = commitWording.safeParse(value.commitMessage);
   return {
     kind: 'completed',
+    ...(wording.success && { commitMessage: wording.data }),
     edits: edits(value.edits),
     checks: checks(value.checks, allowed, correction, hostChecks),
     ...archiveSelection(value.archiveResearch),
     ...(typeof value.answer === 'string' && value.answer.trim() ? { answer: value.answer } : {}),
+    ...(typeof value.summary === 'string' && value.summary.trim()
+      ? { summary: value.summary }
+      : {}),
   };
 }
 
 /** Accept a steward finding without letting it supply progress evidence or new authority. */
 function localRepair(value: Record<string, unknown>): StewardResult {
-  const activity = value.activity;
-  if (activity !== 'documentation' && activity !== 'testing' && activity !== 'implementation')
-    throw new StewardResponseError(
-      'response.activity: expected documentation, testing or implementation',
-    );
+  const activity = required(value.activity, 'activity');
   return { kind: 'repair', activity, reason: required(value.reason, 'reason'), evidence: [] };
+}
+
+/** Check criterion references before acknowledging or replaying an escalation. */
+export function escalationCriterionDiagnostic(
+  { kind, criteria }: { kind: string; criteria?: unknown },
+  acceptance: readonly unknown[],
+) {
+  if (kind !== 'escalation' || criteria === undefined) return;
+  const accepted = acceptanceIds(acceptance);
+  if (!Array.isArray(criteria) || criteria.some((id) => !accepted.has(id)))
+    return 'Escalation names a criterion outside the accepted assignment';
+}
+
+export function acceptanceIds(acceptance: readonly unknown[]) {
+  return new Set(
+    acceptance.flatMap((criterion) =>
+      criterion && typeof criterion === 'object' && 'id' in criterion ? [criterion.id] : [],
+    ),
+  );
+}
+
+/** Preserve the decision and affected acceptance IDs for Direction to resolve. */
+function escalation(value: Record<string, unknown>): StewardResult {
+  const criteria = value.criteria;
+  if (criteria !== undefined && !Array.isArray(criteria))
+    throw new StewardResponseError('response.criteria: expected an array');
+  return {
+    kind: 'escalation',
+    reason: required(value.reason, 'reason'),
+    question: required(value.question, 'question'),
+    ...(criteria && { criteria: criteria.map((id: unknown) => required(id, 'criteria')) }),
+    evidence: [],
+  };
 }
 
 /** Accept only distinct report identities for copying checked evidence into the archive. */
@@ -93,6 +132,7 @@ function supplier(value: Record<string, unknown>): StewardResult {
     owner: required(value.owner, 'owner'),
     milestone: required(value.milestone, 'milestone'),
     reason: required(value.reason, 'reason'),
+    ...(value.criterion !== undefined && { criterion: required(value.criterion, 'criterion') }),
     ...(typeof value.question === 'string' && value.question.trim()
       ? { question: value.question }
       : {}),
@@ -175,10 +215,7 @@ function checks(
     .map((entry, index) => checkRequest(entry, index, allowed, hostChecks))
     .filter((operation) => operation !== undefined);
   if (!correction) return requested;
-  if (
-    !allowed.includes(correction.id) ||
-    requested.some(({ id, expected }) => id === correction.id && expected !== correction.expected)
-  )
+  if (!allowed.includes(correction.id))
     throw new StewardResponseError(
       `Cannot change the required recheck for ${correction.id}: expected ${correction.expected}`,
     );

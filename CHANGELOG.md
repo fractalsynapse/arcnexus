@@ -2,7 +2,533 @@
 
 ## [Unreleased]
 
+## [0.4.0]
+
+- Report the packaged ArcNexus version in the OpenAPI description and operator MCP handshake (#855).
+
+### Workflow reliability
+
+- Recover an unpublished staging-policy hold on its original receipt with an approved runtime, fresh verification and independent review (#788).
+
+- Verify retained activity evidence at correction checkpoints and show each Host proof once in Audit (#791).
+
+- Retire an active SQL reader on cancellation during shutdown and preserve non-UTF-8 commit bytes in verification inventories (#842).
+
+- Present the current retained check diagnostics to authorized repair activities while preserving the original log reference (#842).
+
+- Show applicable command hints before the assignment and reduce wrapping in agent requests (#842).
+
+- Put the assignment before reference material and show Architect the captured component IDs for assessment and repair (#842).
+
+- Accept literal Bash strict-mode flags under a full Bash grant and explain how to correct refused commands (#842).
+
+- Share the report invocation across eligible targets and compact schema-bearing tasks while retaining the exact activity, grants and verification (#842).
+
+- Clarify where research reports cite local evidence when no public URLs were consulted (#842).
+
+- Keep reusable command and script changes in Architect’s exact proposal. Only a missing parser or analytical relation can request Director planning during an architecture update (#842).
+
+- Group component IDs by assignment eligibility in agent requests. Show the shared source path pattern once, retain summaries and contributions, and list verification commands with the resolved grants (#842).
+
+- Accept an Architect-owned TypeScript script together with its provisioning and grants through the same exact proposal and approval path as other architecture changes. Reject unprovisioned scripts and steward publication (#842).
+
+- Select an Architect assessment with `arcnexus architecture update --activity optimize` or `--activity refine` and optional feedback. The Host records the selection and preserves it during correction. All agent roles now plan evidence collection and use disposable programs for repeated comparisons. Architect assessments can also run the approved `arc-compare` script (#842).
+
+- Inspect compact analytical schemas and scoped `arc-sql --describe` output. Query outcome fields without retrieving entire events. Script examples in `arc-sql --help` demonstrate local validation (#842).
+
+- Support inherited command groups for shell-enabled activities. Disposable Bash programs can use `arc-sql` to process scoped JSON results locally while retaining the original queries and responses. Data discovery describes analytical expressions, functions and casts. Indexed activity lookups preserve unfinished attempts (#842).
+
+- Add the scoped Shell and Data MCP endpoint, isolated Bash runner and PostgreSQL analytical views for the operational replacement. The Host binds grants and Architect scripts to a fixed Git revision. Architecture checks scripts against the packaged TypeScript and Node declarations. The guest checks syntax before activation without executing the script. Exact local checks run the approved script even when a candidate edits its working copy. The Host revokes analytical logins when a worker loses its receipt. Concurrent SQL requests have separate transactions. An execution-scoped evidence view exposes retained text and binary artifacts without exposing sibling tasks. Backup refuses active reader leases and restore reapplies private function permissions. Verification hashes the original log bytes, records the actual guest directory and refuses managed checks when the source differs from the admitted snapshot. Scoped Git diffs compare exported tracked files with the captured revision. Director and Reviewer activities reject steward workflow commands and managed services. Checks that declare Git inventory can audit ownership without exposing the Host repository. The managed Shell and Data endpoint prepares the same model request for inspection and activation. Conversation updates reject changes of actor, component, conversation group or captured revision. Managed project turns reopen Shell and Data with the current grants, drain pending calls and reject answers from a lost claim. The Host checks the captured activity checklist against retained local evidence, runs missing checks and revalidates the claim between commands. Architect previews show which activities and stage checks would change when scripts, instructions or grants change together. Managed documentation discovery reads regular files at the captured revision without inquiry commands or SQL access. Verification exposes the latest intact failed command for correction while keeping acceptance separate. Host checkpoints resolve exact checks without granting a model session. The project catalog now uses Shell and Data for every agent activity. The Host routes repair by resolved command and retains checked edits and scoped evidence across recovery (#842).
+
+- Give Testing stewards an authorized `arc-expect` command for a predicted regression. The Host checks the criterion, exact optional command, assertion and failing exit against the complete TAP report. A revised prediction cannot claim an observed failure on unchanged inputs. A fresh passing Shell recheck can correct an unexpected success. Required passing checks remain independent (#842).
+
+- Show the submitted command and recorded inputs in SQL verification history while preserving original records from earlier runs (#842).
+
+- Name the parser actions in project tool descriptions. On refusal, show only the actions available to the current activity. Data discovery lists supported SQL functions and excluded clauses (#842).
+
+- Preview guide changes across their consumers, compare measured contribution paths and trace adopted decisions through later outcomes (#842).
+
+- Simplify steward guidance, expose repeated instructions and measure execution repairs, tool refusals and independent acceptance. Estimate delivery cost from complete usage and approved profile pricing when supplied. Offer integrated work with separate review for settled Coordination and Database changes (#842).
+
+- Batch independent repository searches and expand concise Architect fixes into exact edits and evidence before review (#842).
+
+- Compare matching lines or complete paragraphs across captured files in one repository query, with exact starting lines and ownership (#842).
+
+- Let Architect compare activity bindings and search for several terms together, then bind checked edits to the captured Git revision (#842).
+
+- Focus terminal Reflection on the contributing steward’s decisions and expose its measured work, refused calls and repeated reads (#842).
+
+- Link rejected attempts and retries in Reflection, and compare alternative activity sequences against retained delivery evidence (#842).
+
+- Compare tracked paths since a prior execution, reuse verified PostgreSQL setup and scope migration contributions and independent checks to the work required (#842).
+
+- Centralize all 26 PostgreSQL migrations under Database ownership and preserve their exact ledger identities. Separate unguided Architect optimization from feedback-driven revisions and strengthen evidence-based Reflection (#842).
+
+- Expose the verified predecessor setup and original ledger on a caller-owned disposable PostgreSQL connection (#842).
+
+- Allow declared independent Compose checks to overlap confined checks and opt in to unchanged same-owner build evidence across activities (#842).
+
+- Support named complete contribution sequences with captured activity and assignment validation (#842).
+
+- Expose observed execution timing, supplier waits, check repetition and operator stop rationale through project history (#842).
+
+- Keep the selected Architect activity through revisions and approvals, and distinguish feedback assessments in execution history (#842).
+
+- Distinguish the verified landing from its parent in Reflection inputs and records (#842).
+
+- Return unknown supplier IDs to the caller with the planned links before scheduling another contribution for the same owner (#842).
+
+- Show the original and revised Director plans in project history searches for supplier handoffs (#842).
+
+- Include current supplier milestone and criterion IDs in steward assignments so existing work can be linked directly (#842).
+
+- Close managed tool connections after each response so a shared conversation can change activities without writing to a closed listener (#842).
+
+- Separate expected negative checks from verification failures and surface the recorded reason and return activity for a steward repair in project surveys (#842).
+
+- Preserve whitespace-only context lines in multiline evidence sent to new activity conversations (#842).
+
+- Show Architect Reflection the approved guide diff and merged commit. Keep superseded draft edits in history without treating them as active findings (#842).
+
+- Trace supplier activity outcomes across retries, find checks by owner and distinguish stored evidence matches by name or content (#842).
+
+- Preserve the requesting steward’s shared conversation when Direction adds a supplier after the request (#846).
+
+- Send changed context on shared activity turns while preserving the full request on fresh threads (#842).
+
+- Group managed turns by activity conversation, verify model changes and expose transition usage to Architect (#842).
+
+- Continue compatible steward activities on one managed Codex thread with current activity grants. Report first-inference and overall cache utilization separately in execution measurements, project surveys and Architect scorecards (#842).
+
+- Reuse the managed Codex conversation for compatible same-activity response corrections and account for usage per turn (#842).
+
+- Report Architecture Update scorecards across retries, review, verified delivery and Reflection through project history and execution metrics (#842).
+
+- Preserve approved purpose during read-only recovery and label assessed findings separately from evidence of new discoveries (#842).
+
+- Check guide obligations before investigating queued findings in unguided Architect assessments (#842).
+
+- Accept Reflection citations from the current turn and recover stopped Architect receipts on an approved Host after a verified landing (#842).
+
+- Preserve separate Architect decisions when linked findings have different delivery outcomes (#842).
+
+- Keep earlier Architect evidence and Run strategy receipts readable without enabling obsolete command inputs for submission or retry (#842).
+
+- Validate Markdown standards as documents when Architect revises adjacent YAML definitions (#842).
+
+- Record the App Server model at thread creation and refuse a missing or different identity before inference (#842).
+
+- Use captured guide checks for Plan records and exactly approved architecture updates. Mixed candidates retain full engineering checks (#842).
+
+- Break project surveys down by activity, include Reflection corrections and surface reopened guide findings without rereading an unchanged capture (#842).
+
+- Route exact architecture guides to independent review, reserve engineering assignments for Director, support checked guide replacements and search retained large transcripts (#842).
+
+- Keep comparative Reflection proposals across corrections and worker loss. Architect can correct a retained report and compare earlier revisions (#842).
+
+- Restore the self-development goal and select the admitted GPT-6.2 Sol and Astra profiles while retaining earlier model identities (#842).
+
+- Verify approved producer checkpoints before consumer work, return retained Director answers without reopening a gate, and recover released Hosts after binding changes. Isolated Compose checks can use a verified read-only predecessor build (#809).
+
+- Reserve task Compose networks before Host admission and retain retryable receipts for assembled test stack startup failures (#809).
+
+- Added an opt-in native GitHub squash merge adapter for fenced staging publication. Guarded Git remains available for plain Git repositories (#809).
+
+- Check the configured API publisher's binding and wire schemas before a hosted worker takes a receipt (#809).
+
+- Recover unclaimed staging dispatches, preserve approved Architect delivery after a worker exits, and finish issue progress from an already verified landing. Require hosted delivery tests to exercise their PostgreSQL cases and validate Architect assignments before approval (#809).
+
+- Run declared activity commands against a private, provider-managed Compose test stack with isolated image rebuilds, approved lockfile-based npm fetching, and service-specific restart. Use prepared candidate dependencies for checked formatting (#809).
+- Check Architect runtime availability before model activation, carry historical replies by reference, and preserve exact handoff and publication recovery (#809).
+
 ### Added
+
+- Discover and search hosted project receipts, outcomes, checks, handoffs, proposals and activity records through the API and operator MCP without mounting Host evidence files (#822).
+- Retain run artifacts in the project database, let Architect discover hosted project evidence on demand, and collect evidence-linked improvement proposals through component Reflection (#822).
+- Give Architect a project-wide view of unresolved findings and prior decisions. Record comparable follow-up evidence in Reflection and show assessment coverage, guide changes, and observed effects with Architect run metrics (#842).
+- Require Architect's structured assessment, surface component-level activity evidence and implementation-dependent findings, and give Architect Reflection comparable prior assessments when available (#842).
+
+- Run complete component-owned activity sequences for new assignments, show available ad hoc work in steward context, and return research reports to the requesting activity. Edit each activity instruction as one Markdown document (#793).
+
+- Route failed checks on a confirmed staging landing back to Direction and hold other staging publications until the corrective landing is verified (#788).
+
+- Verify maintainer-authorized production observations through a trusted release binding and retain one incident when checks fail (#788).
+
+- Keep active tasks and goals visible in Run while filtering history, and reuse the shared agent timeline and captured file displays for each execution. Frame empty lanes, reveal complete task instructions and goal names on hover, and hide the launch button for active goals. Fold completed Run activities while keeping sections the reader opens, and distinguish a blocked run from an open question (#777).
+
+- Show suggested answers and a write-in option for agent questions, with the decision separated from supporting context (#783).
+
+- Connect trusted bare Git projects with ArcNexus work and review records, and route standalone publishing commands through the same hosted coordinator (#774).
+
+- Add conditional Git staging updates, exact landing recovery after an uncertain write, and a same-transaction contributor check on bare repositories (#774).
+
+- Configure a provider-wide rolling Host worker pool with a default of three across assigned projects (#774).
+
+- Add a managed Codex App Server binding with one device-code sign-in and receipt-scoped worker and tool transport (#774).
+
+- Add an opt-in staging publisher for hosted tasks, Plan, and Architect with exact candidate fencing, independent ArcNexus review, and landed-commit checks (#774).
+- Let an authorized maintainer submit a contributor's exact PR head through Commands and preserve the linked issue, branch, and PR through staging delivery (#774).
+
+- Admit independent hosted task goals in the same project with separate Host claims, execution workspaces, and receipt controls (#770).
+
+- Share a nested Timeline, handoff Flow, JSONL Audit export, and rooted Folder tree across Plan and Architect (#770).
+
+- Open a standard's linked Markdown in Architect File and submit exact edits through the owning steward's approval and delivery flow (#703).
+
+- Open each file in an Architect proposal on its Diff tab with the full Content view available alongside it (#703).
+
+- Route a missing committed Architect prerequisite back through Run's same-steward repair loop while retaining the approved scope and checkpoint (#703).
+
+- Browse proposal YAML in the standard tree viewer and use the same short GitHub links in review prose and timeline messages (#703).
+
+- Commit approved Architect changes before Director planning, and collect separate steward contract approvals in the same Architect timeline (#703).
+
+- Resume a failed approved Architect delivery from its Outcome panel through the shared REST and MCP workflow operations (#703).
+
+- Review exact Architect batches from the timeline, request revisions, and browse and edit captured architecture definitions in the shared file workspace (#703).
+
+- Show Architect run history, metrics, captured context and the event log using the shared Plan workspace displays (#703).
+
+- Recommend source-cited objectives from project documentation, review selected Markdown drafts, and retain discovery for read-only projects before admission (#746).
+
+- Add a timestamped Messages view, live elapsed clocks, cumulative token reports and captured startup context to Plan (#746).
+
+- Refresh mounted Plan panels on committed journal changes and show the retained Planner assessment in the outcome panel (#746).
+
+- Save site schemes, page layouts and per-display color choices in PostgreSQL for the platform operator (#746).
+
+- Offer optional full-width Top and Bottom display regions in every desktop workspace layout (#746).
+
+- Browse historical executions from the Plan heading, with every panel scoped to the selected project and run (#746).
+
+- Add Plan and Plan File workspaces with live metrics, grouped timeline and check evidence, captured file history, and exact goal edit approvals. Inspect retained and live tool payloads on demand (#746).
+
+- Provision pinned Host checkouts, check gateway reachability, and support explicit provider egress and repository-scoped GitHub App publication for isolated execution (#706).
+
+- Add the shared Data registry and isolated REST and MCP reads for captured Plan guides and execution timelines. Add resumable HTTP event streaming, verified PostgreSQL import rehearsal, operator-scoped project catalog records, and launcher enrollment and revocation (#706).
+
+- Run Web, API, MCP, and DB setup in one local review stack. Give the gateways separate PostgreSQL roles and verify migration digests before serving requests (#706).
+
+- Add isolated PostgreSQL cutover and writer fencing, committed timeline follow, conditional catalog updates, live launcher presence, and scoped inspection across the gateways. Use shared live and fixture views for platform management and independently loaded Plan displays (#706).
+
+- Run isolated hosted workflows through the native Host and PostgreSQL. Add shared command receipts, pinned launcher assignments, durable approval and cancellation, and on-demand tool evidence (#706).
+
+- Connect the browser command dock to retained hosted approvals. Add isolated launcher downloads, managed repository imports, and PostgreSQL archive and restore commands (#706).
+
+- Let isolated gateways obtain repository-scoped read tokens from a GitHub App and provision HTTPS checkouts with the system CA bundle (#706).
+
+### Changed
+
+- Publish issues with the captured planning rationale, source references, decisions and next action. Group PR checks under Verification and keep progress or handoff comments short. Checkpoint and staging commit subjects identify the accountable component when the changed paths have one owner (#799).
+- Keep accepted assignments, repairs, and changing verification results on the original GitHub records. Retry pending documentation after staging verification and keep private Host paths out of public records (#799).
+- Let an operator approve a replacement Host image for a failed Plan before publication, then Retry the same receipt with its approved changes and evidence (#799).
+
+- Resume eligible Plan, Architect, Run, and refinement receipts at their recorded checkpoint, including failures before the first plan. Route failed landed staging checks back to Direction. Expose Retry in the run header (#788).
+
+- Use an exact Git staging lease and repository-scoped GitHub App Contents access for hosted publication (#774).
+
+- Require managed Codex App Server and an exact command receipt for every hosted worker (#774).
+
+- Register Plan, Architect, and Run launch behavior through Cordis feature contributions (#770).
+
+- Give selected Plan and Architect runs stable links and keep file navigation and live controls scoped to the selected run. Ignore late navigation and superseded command receipts (#770).
+
+- Share proposal dialogs, retained drafts, feedback, approval controls, and submission handling across Plan and Architect (#770).
+
+- Configure Plan and Architect from shared agent-run and file workspaces, with reusable file viewers, reviews, and launch options (#770).
+
+- Roll up substantive agent outcomes below Plan and Architect verification evidence. Open a readable result with recorded changes, checks, or review criteria and the original reply. Keep questions, handoffs, and retries in the timeline (#770).
+
+- Browse typed outcome cards and open the recorded files from results or the changed-files count in the shared file tree and expandable reader (#770).
+
+- Show recorded file comparisons inside the Outcome reader and use card layouts for response lists across Plan and Architect (#770).
+
+- Show final model responses in a shared dialog with readable field tabs and a separate JSON viewer. Distinguish milestone groups from agent attempts (#770).
+
+- Share a compact run metrics overview and a live outcome checklist across Plan and Architect, with recorded issue and staging PR links (#770).
+
+- Grow command instructions up to the viewport limit and use shared expandable human questions and reviews in Timeline, Flow, and Audit (#770).
+
+- Restore the readable full event log in Audit, show each delivery merge once, and focus Timeline on agent activities and approvals. The JSONL export retains the full journal (#770).
+
+- Show a concise Architect outcome with proposal and delivery links, while retaining the assessment in the event log (#703).
+
+- Keep commit identifiers in GitHub links and show relative paths in agent messages (#703).
+
+- Share browser live updates through a project feed and replay the selected execution from its last applied cursor (#703).
+
+- Keep idle capacity provider streams open, isolate live gateway reads from panel queries, and log how live streams end (#703).
+
+- Automatically restore browser live updates for commands, run status and events, and keep the last loaded run visible while the gateway reconnects (#703).
+
+- Edit proposed Architect files before requesting a revision, separate the outer review tabs, and scroll the proposal as one pane (#703).
+
+- Read proposed files with the Architect File controls beside their diffs in Architect reviews (#703).
+
+- Expand Architect proposal dialogs to fill the viewport and restore them without losing the selected diff or draft feedback (#703).
+
+- Open the current project files from the latest Plan and Architect runs and preserve exact snapshots for historical runs. Refresh the registered project revision from its verified delivery branch (#703).
+
+- Keep the Markdown editor toolbar above the sticky workspace navigation and the command console above the editor while scrolling (#703).
+
+- Add and remove component guidance in Architect File, edit activity instructions as one Markdown document, and inspect operation and standard purposes from their bindings (#703).
+
+- Organize Architect YAML forms into readable sections and make component guidance, activity instructions and bindings easier to edit (#703).
+
+- Preserve the Architect proposal and approval when delivery resumes, and load verified files from the exact staging revision in managed project checkouts (#703).
+
+- Run native planning against the captured staging tree when the Host checkout is pinned to an older revision (#703).
+
+- Give consequences and prerequisites their own spaced panels in architecture proposal review (#703).
+
+- Use one review action layout with approval on the right in Plan and Architect (#703).
+
+- Show the total changed-file count in architecture proposal review (#703).
+
+- Keep multi-file diff rows compact on desktop and speed up captured revision lookups in the file explorer (#703).
+
+- Accept Architect review responses against the proposal's captured staging baseline when the registered project checkout differs (#703).
+
+- Default the command console to Architect on Architect and Architect File pages (#703).
+
+- Hide Markdown and YAML extensions in the Plan and Architect File Explorer while keeping relative folders visible (#703).
+
+- Preserve retired Plan history through SQLite cutover, keep invalid objective edits open with validation feedback, and follow guide history across Git renames (#746).
+
+- Open newly delivered goals from Planner outcome at the merged revision and retain links to removed goals at their captured revision (#746).
+
+- Keep Plan objective batches evidence-driven, show the recorded actor and activity in both timelines, and label Explorer entries with their relative file paths (#746).
+
+- Reconnect live Plan metrics after a dropped change stream and keep elapsed time scoped to the selected run (#746).
+
+- Carry retained objective approvals straight into goal alignment with instructions scoped to standing goals (#746).
+
+- Save Plan documentation directories directly in Project Settings and show readable labels for older objective files (#746).
+
+- Add project documentation directory settings and use one Plan flow for objective review and goal refinement (#746).
+
+- Show Plan processing time without approval waits. Group recommendation notices in the objective review dialog and label the draft preview in the page header (#746).
+
+- Put objective review requests in the Plan timeline and separate draft wording from its evidence in the review dialog. Select multiple drafts beside the decision actions and confirm retained drafts in the outcome and timeline (#746).
+
+- Keep human approval for Plan objective changes, route goal edits to independent review, and resolve categorized guide files by stable ID (#746).
+
+- Show per-run token usage and a reported total for the active project in the Plan metrics popup (#746).
+
+- Show compact Plan time ranges with a single date for same-day runs (#746).
+
+- Share expansion controls and their right inset across displays and the command dock, and isolate platform state by browser composition (#746).
+
+- Frame the Context viewer and add a subtle divider beneath its section tabs (#746).
+
+- Add expandable YAML mappings and sequences to startup context with exact source available in a dialog (#746).
+
+- Center shared sub-tabs and use syntax-highlighted YAML and rendered Markdown in the Plan context view (#746).
+
+- Open the timestamped token breakdown from the Reported tokens value in Planner metrics (#746).
+
+- Let live Plan events grow with the page, put Stop in the command composer during execution, and move reconnect into the compact round controls (#746).
+
+- Keep the Planner outcome summary visible above report tabs and open detailed ratings and proposed documents in the shared dialog (#746).
+
+- Follow new Plan events while the reader is at the bottom, and color operation rows by recorded status (#746).
+
+- Restore full-width header dividers and content spacing on shared display panels (#746).
+
+- Show numbered unified diffs with three lines of context, and give the read-only Markdown viewer the editor's frame and padding (#746).
+
+- Increase desktop reading sizes across the browser UI and use the ArcNexus brain logo as the favicon (#746).
+
+- Use the full Changes panel for single-file diffs and keep file tabs for release and other multi-file comparisons (#746).
+
+- Organize the web UI into individual layout, React component, and Cordis plugin files. Separate theme preferences from color calculations (#704).
+
+### Fixed
+
+- Preserve pending checkpoints when hosted recovery is interrupted after confirming part of the saved work (#833).
+
+- Keep complete hosted collaboration decisions available through scoped evidence references when activities resume (#822).
+
+- Keep unresolved hosted activity escalations on an answerable question at the current work position (#818).
+
+- Recognize committed source changes inside approved implementation directories when verifying Architect prerequisites (#814).
+
+- Return failed required checks for repair before the next activity or independent review, and hold delivery when required evidence is unavailable (#780).
+
+- Keep ordinary architecture-adoption tests inside the check sandbox and run the real namespace probe from the trusted native test environment (#784).
+
+- Recover an active contributor PR on the same receipt when staging advances, preserving its issue and branch and refreshing independent review before publication (#774).
+
+- Reject operation/profile category mismatches during offline specification checks and report the affected activity (#634).
+- Include an originating supplier request once in steward context, preserving its evidence and the caller's later reply (#674).
+
+- Show readable GitHub issue creation errors in historical timeline entries using the shared message renderer (#767).
+
+- Render Plan outcomes, timeline messages, and clarifications in Markdown with short GitHub commit links (#764).
+
+- Keep clarification questions and answers in their run timeline, render them as Markdown with wrapping, and instruct agents across projects to use Markdown for every human-facing response (#703).
+
+- Reset Plan displays when a new run follows a completed or failed attempt, while retaining historical evidence and the context of a paused approval (#746).
+
+- Keep live gateway streams from blocking saved Plan reports in Firefox (#746).
+
+- Show Back on inner workspaces and keep Refine on the root workspaces (#746).
+
+- Enlarge the Plan File Edit touch target and explain read-only historical revisions through the shared tooltip (#746).
+
+- Let Page Settings control File Information placement and give selector options shared theme colors in Firefox and Chromium (#746).
+
+- Keep workspace headings evenly spaced below breadcrumbs on desktop and mobile (#746).
+
+- Keep Plan and Plan File dropdown rows consistent on narrow screens and reuse common UI controls, display logic, and theme rules (#746).
+
+- Match the mockup's Markdown viewer and editor, use the shared heading selector for Plan File history, and describe token counts with a tooltip (#746).
+
+- Center text and space the arrows in shared selectors, and give the Plan run selector more room beside the title (#746).
+
+- Keep Plan File links pinned to the project and captured revision (#746).
+
+- Use the mockup’s drag behavior in page settings, including a lifted row, visible insertion gap, and drop cancellation (#746).
+
+- Open local review directly in a fresh browser by keeping the operator credential on the loopback Web proxy (#746).
+
+- Restore compact Project and Connection managers and the single expand/collapse control for Plan workspace panels (#746).
+
+- Continue observing the same GitHub pull request when an existing check suite finishes during verification (#734).
+
+- Observe GitHub PR identity, head-pinned CI checks, and the repository's review decision through separate reads before staging publication (#731).
+
+- Retry transient GitHub CLI HTTP responses while observing a staging pull request so an interrupted status read can recover without restarting the refinement run (#724).
+
+- Reconcile prepared-work recovery guidance with the completed Execution, Verification and Delivery characterization, preserving the historical #701 claims. Extend publication regressions for prior-merge reuse after later staging movement, another staging advance after outdated-PR reassessment, and unavailable branch facts after successful PR lookup. Link current accountable observations and distinguish controlled check and Reviewer responses from live recovery, assembled independent acceptance, hosted gates and confirmed staging delivery ([#720](https://github.com/fractalsynapse/arcnexus/issues/720)). See the [current recovery evidence](docs/release/verification.md#current-characterization-issue-720). These contributions demonstrate no production defect requiring a behavioral correction and make no production-release claim.
+
+- Add Workflow regression coverage for independent rejection followed by a checked-edit refusal and restart, verifying exact diagnostic and receipt handoff to Direction while preserving the issue, checkpoint, answers and original acceptance. Revalidate sequential corrections, progress detection and prerequisite gates, and correct stale recovery documentation. Controlled-provider observations with real Git/SQLite state establish deterministic coverage; live qualification, assembled independent acceptance, hosted CI and staging delivery remain separate ([#718](https://github.com/fractalsynapse/arcnexus/issues/718)).
+
+- Retain exact requested activity-scoped MCP `tools/list` responses in activation evidence, including requested empty lists, without invoking project handlers or fabricating unrequested listings (#716).
+
+- Reference complete refinement round reports from agent requests so subsequent rounds can start without replaying every historical evidence index (#712).
+
+- Expose the approved Host's pinned Playwright browsers to offline repository checks through the existing read-only toolchain mount (#709).
+
+- Clear a departed native writer during PostgreSQL cutover so hosted commands can resume the imported task and its retained evidence (#706).
+
+- Read optional owner research history in PostgreSQL so hosted Runs can proceed from the Director's plan to steward work (#706).
+
+- Start the Codex filesystem sandbox inside the confined Docker Host and support Codex installations with a symlinked executable (#706).
+
+- Equip the Docker Host with Bubblewrap overlay support and require the launcher's scoped runtime policy before it can claim work (#706).
+
+- Match the React frame to the approved layout settings and header action, and theme open selectors and tooltips across the app (#704).
+
+- Use the default scheme from the mockup's palette popup for the background behind panels on every page (#703).
+
+- Reveal desktop layout dividers and resize handles on hover or keyboard focus (#703).
+
+- Use one theme color picker with dark-to-light presets and custom hex entry in the mockup's page and panel settings (#703).
+
+- Pad the desktop's pinned workspace links evenly and round the bottom corners (#703).
+
+- Give the header and pinned workspace links a black background and default the command panel to collapsed in the narrow layout (#703).
+
+- Keep Plan, Architect, Run, and Release pinned while the logo and header actions scroll away (#703).
+
+- Give the docked command panel a dark gray finish and let the round metrics row collapse it to a compact status strip (#703).
+
+- Fill the viewport without a site frame and keep the mockup's instruction and round metrics controls at the bottom while scrolling (#703).
+
+- Separate the file path from the revision controls with a divider that matches the breadcrumb spacing (#703).
+
+- Align Progress, Edit, and Save with the bottom of the file revision selector (#703).
+
+- Move file type and Git revisions into a compact dialog opened from the breadcrumb, leaving the title and path visible on file pages (#703).
+
+- Open goal progress from each Plan goal file in a dialog with a Close button (#703).
+
+- Describe each component tab above its list and align editable rows with their reorder and remove buttons (#703).
+
+- Pin the fullscreen Markdown toolbar flush below the popup header while scrolling (#703).
+
+- Group Kind, Summary, and Purpose in the component form, use expandable Markdown fields for prose, and add Objectives, Constraints, and Ownership tabs (#703).
+
+- Grow the mockup's Purpose field with its text, simplify the operation form, and edit Network access with a checkbox (#703).
+
+- Fit the mockup's instruction, operation selector, and Send in one row on wide layouts and give the operation selector the remaining space beside Send on narrow layouts (#703).
+
+- Show unchanged lines as context between separate edits in the mockup's draft diffs (#703).
+
+- Link the mockup's displayed commit refs to GitHub (#703).
+
+- Theme the mockup's selector menus, add keyboard-selectable topic autocomplete, and simplify file information (#703).
+
+- Start mockup page navigation at the destination heading, align wrapped page context to the left, and remove the redundant footer caption. Reuse the expandable file panels for explorers and event logs (#703).
+
+- Use one readable tooltip style for mockup controls, file descriptions, and the Markdown editor toolbar in light and dark mode (#703).
+
+- Match the mockup’s Raw Markdown editor to the blue palette in light and dark mode while keeping syntax highlighting readable (#703).
+
+- Recover prepared work when staging moves while preserving the existing issue and branch, secured checked bytes and receipts, complete evidence and verbatim human answers. Retain original bases, acceptance and review observations as history; capture current staging, ownership and applicable acceptance before continuation, enforce changed ownership and retain conflicts for accountable resolution. Preserve original requirements and architectural decision gates. Require current applicable checks and fresh independent acceptance for the recovered tree, base and capture; earlier approval cannot authorize it ([#701](https://github.com/fractalsynapse/arcnexus/issues/701)).
+  Observe issue-branch and PR facts before retrying uncertain or outdated publication, reconcile and reuse the same PR or confirm its prior merge without duplicate delivery, and refuse conflicting identities. Retain genuine human or external prerequisite gates with evidence. Pin delivery to the newly reviewed tree and staging parent; further staging movement requires renewed reconciliation. See the [publication recovery guide](docs/release/verification.md#publication-recovery-evidence) and its accountable component references.
+  Controlled-provider regressions through production services with real Git and Coordination state cover recovered publication; they do not establish live recovery, hosted CI, configured repository review or actual staging delivery. Staging integration remains distinct from a production release.
+
+- Recover steward holds after independent rejection through Direction’s existing correction plan, preserving the original criterion and finding, issue, branch, secured checkpoint, complete answers, exact diagnostics and retained check exits/logs or checked-edit receipts. Allow smaller sequential corrections with retained evidence and assessment against the original acceptance, without widening authority. Continue meaningful progress; stop unchanged repetition with the unresolved criterion, diagnostic, evidence and required next action. Preserve human-decision and external-prerequisite gates until satisfaction is observed, and never report held work as accepted or delivered ([#699](https://github.com/fractalsynapse/arcnexus/issues/699)).
+  Controlled-provider regressions with real Git/SQLite persistence cover correction, sequential splits, restart, progress and prerequisite gates. These observations do not establish live qualification, assembled independent acceptance, hosted CI or staging delivery.
+
+- Preserve the exact selected check operation, independent review criterion or delivery observation in goal mapping reports alongside the verified run ID and evaluated revision. Keep source coverage distinct from observed results, reject unknown or stale verified citations, and keep standing goals free of component ownership and execution results ([#697](https://github.com/fractalsynapse/arcnexus/issues/697)).
+
+- Distinguish missing test ownership from ownership collisions, naming the source path and every conflicting component ID. Preserve catalog-derived owner selection and emitted suite paths, with regressions covering source/built parity, owners without suites, and invalid placement or metadata refused before filtering or execution ([#695](https://github.com/fractalsynapse/arcnexus/issues/695)).
+
+- Report every uncovered or colliding path and all conflicting component IDs in deterministic Team-derived ownership diagnostics during architecture admission and specification checks. Validation remains read-only, ownership and supplier authority remain unchanged, and supplier requests grant no edit capability (#691).
+
+- Return failed hosted checks with their complete provider logs to independent assessment and accountable repair, retaining checkpoints and the existing staging PR across restarts (#687).
+
+### Added
+
+- Add a local React preview for capacity provider setup and project selection using the shared frame and dialogs (#704).
+
+- Serve the React web frame with Docker Compose and provision a private PostgreSQL service for migration work (#704).
+
+- Add the local React web frame with a reusable Cordis UI plugin, named site schemes and a responsive command panel (#704).
+
+- Create and edit reusable color schemes from the mockup header. Choose a site default for all pages and select individual panel overrides by name and swatches (#703).
+
+- Preview configurable panels across the mockup, with per-page desktop layouts and mobile order, plus site and panel palettes with dark shades for every color family (#703).
+
+- Preview production specialist reviews, exact release approval, merge and publication evidence, and failed-check incident follow-up for a pinned staging candidate (#703).
+
+- Add an independent Release workspace with a verified staging revision selector, an included PR list, and a pinned candidate preview (#703).
+
+- Propose milestone Release checkpoints and show four expandable stages of goal-level release evidence, including post-merge checks, in the Run mockup (#703).
+
+- Propose OGSM governance and preview the link from Plan goal progress to Direction strategy and steward milestone measures (#703).
+
+- Preview direct inbox repair routing for milestone review and release, and show Direction routing for final review and release in the Run mockup (#703).
+
+- Propose configurable component activities and preview milestone ordering, on-request participation, and project-selected activities in the Architect component editor (#703).
+
+- Add bottom Collapse controls and fullscreen Markdown reading and editing for component purpose and instructions (#703).
+
+- Use the shared Form, Raw, and Changes editor for every captured operation and component in the Architect mockup (#703).
+
+- Add a dedicated Purpose section above the operation settings in the `owner-tests.yaml` mockup form (#703).
+
+- Record the decision to remove operation categories and preview the proposed YAML in the `owner-tests.yaml` mockup editor (#703).
+
+- Share topic suggestions between the file explorer and Plan and Architect file editors. Add topics with Enter and reorder YAML arguments and selectors with drag handles and a visible insertion gap (#703).
+
+- Record the draft architecture proposal to remove operation applicability and preview the YAML change in the `owner-tests.yaml` mockup editor (#703).
+
+- Prototype a schema-validated Form editor for `owner-tests.yaml` with Raw YAML and live draft changes in the local mockup (#703).
+
+- Version the mobile-first ArcNexus UI design mockup with refinement metrics, grouped tool calls, and local previews of the shared operator composer. Generate the Codex viewer preview from the current mockup source after each design revision. Refine Plan with distinct phase and Codex timing, a draft-preserving approval view, and a filter for changed files. Open detailed round metrics from an icon beside the footer state readout and format final responses as collapsible JSON. Reuse the file and approval views across Plan and Architect, and apply the shared metrics, expandable timeline and changes panels, delivery references, and active-agent steering to Run (#703).
+- Add MDXEditor with a compact visual toolbar and syntax-highlighted Markdown source editing to mockup file pages (#703).
+
+- Add `arcnexus refine [--rounds N]` through the shared Commands SDK and Workflow lifecycle: default to one round, preserve positive decimal counts exactly without a numeric ceiling, and run Planner, Architect and every captured approved goal in priority order each round. Retain one foreground project writer across sequential child sessions, with fresh staging authority at phase/task admission and the normal Director, steward, independent Reviewer and verified staging delivery path ([#615](https://github.com/fractalsynapse/arcnexus/issues/615)).
+  Resume the first unfinished phase or goal with the same requested total, retaining exact proposals, approvals, answers, checkpoints and the captured Run inventory; reconcile uncertain effects and reuse successful children after an interrupted parent acknowledgement. Completed invocations permit fresh identities. Stream current round/phase, complete provider/tool observations and measurements through human output or ordered JSONL with one terminal result. Retain readable reports outside source and expose prior findings and profile-attributed time/token references to subsequent assessments; unknown usage, pricing and cost remain unknown.
+  Implementation verification and staging delivery are distinct from the outstanding production `arcnexus refine --rounds 3` qualification: deterministic fixtures do not establish three consecutive live rounds with useful approved guide/code refinement and later consumption of prior findings. Staging integration is not a production release.
+
+- Teach discriminating public-boundary testing, evidence-reference fixtures and owner-consistent supplier requests, and make every Architect update assess component purpose and activity instruction effectiveness against objectives, goals and run findings (#678).
+
+- Expand all component purposes and activity operating procedures through the existing single-string builder, retain shared instructions once, and apply the architect-approved Workflow Implementation profile selection of `gpt-sol` (#672, #669).
 
 - Use the same read-only formatting and lint commands for repository and owner scopes, with Git/Team selection, complete scope records and real tool configuration inside confinement (#615, #638).
 
@@ -26,6 +552,16 @@
 - Assess owner-free goals using evidence from the captured staging revision (#587).
 
 ### Fixed
+
+- Supply final Reviewer history and citation repair through the existing complete retained-evidence file index, keeping all artifacts available without repeating the historical path catalog in each request (#684).
+
+- Use the architect-approved `gpt-sol` profile for all activities previously mapped to `gpt-luna` or `gpt-terra` during qualification, preserving Astra research and the original instructions, operations, checks and acceptance (#668).
+
+- Clarify Implementation guidance and host correction feedback to require explicit supplier requests for unfinished foreign prerequisites, linking matching accepted milestones, preserving secured work and acceptance, and refreshing affected required checks after supplier results (#681). Retained #668 delivery and three consecutive Plan -> Architect -> Run qualification rounds remain separate follow-up obligations.
+
+- Refuse supplier requests that link another owner’s accepted milestone, return exact diagnostics to the caller, and resume retained invalid handoffs without Director replanning or discarded checkpoints (#678).
+
+- Keep new research and clarification answers in caller-repair input identity, preserve holds for unchanged replies, and apply the approved Execution Testing `gpt-sol` profile trial (#675).
 
 - Preserve the complete originating local-repair finding and its evidence from the canonical journal alongside later repair diagnostics in activity requests, retaining exact text and avoiding duplicate findings for a single rewind (#660).
 

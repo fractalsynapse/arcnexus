@@ -1,8 +1,13 @@
 import { parse, stringify } from 'yaml';
 import type { TaskSession } from '../../workflow/src/index.js';
 import type { Capture, RevisionCitation } from '../../architecture/src/index.js';
+import { collaborationSource } from '../../collaboration/src/index.js';
 import { unifiedDiff, textDigest, type ContentPatch } from '../../foundation/src/index.js';
-import type { Proposal } from './proposal.js';
+import type { WorkBrief } from '../../execution/src/index.js';
+import type { ObjectiveFile, Proposal } from './proposal.js';
+import { guideDirectory, guideIndex } from './guide-index.js';
+import { recordID } from './guide-data.js';
+import type { ObjectiveDraft } from './objective-review.js';
 
 export type GoalPatch = ContentPatch;
 export { textDigest };
@@ -12,24 +17,30 @@ export interface HumanReply {
   answer: string;
 }
 
-/** Derive the objective filename from the exact submitted text. */
-export function objectivePath(session: TaskSession) {
-  return `${objectiveDirectory(session)}/${textDigest(session.goal)}.md`;
-}
-
-/** Resolve objective storage from the captured project knowledge root. */
-export function objectiveDirectory(session: TaskSession) {
-  return `${session.capture.project.knowledgeRoot ?? '.arc'}/objectives`;
+/** Keep the submission identity while deriving a human-readable path for a new record. */
+export function objectivePath(
+  session: TaskSession,
+  { name, category }: ObjectiveFile = { name: 'objective', category: 'general' },
+  previous?: ReadonlyMap<string, string | null>,
+) {
+  const id = textDigest(session.goal);
+  const existing = guideIndex(session.capture, 'objectives', previous).get(id);
+  if (existing) return existing.path;
+  const base = `${guideDirectory(session.capture, 'objectives')}/${category}/${name}`;
+  const paths = new Set([...session.capture.source.paths, ...(previous?.keys() ?? [])]);
+  let path = `${base}.md`;
+  for (let variant = 2; paths.has(path); variant++) path = `${base}-${variant}.md`;
+  return path;
 }
 
 /** Honor an explicit refinement reference and retain the original objective's stable identity. */
 export function refinement(session: TaskSession) {
-  const previous = /^Refines ([a-f0-9]{64})\s*$/im.exec(session.goal)?.[1];
+  const previous = /^Refines (\S+)[^\S\n]*$/im.exec(session.goal)?.[1];
   if (!previous) return;
-  const path = `${objectiveDirectory(session)}/${previous}.md`;
-  const { source } = session.capture;
-  if (!source.paths.includes(path)) throw new Error(`Unknown objective to refine: ${previous}`);
-  const metadata = parse(source.read(path).split('---', 3)[1] ?? '') as {
+  if (!recordID.test(previous)) throw new Error(`Invalid objective to refine: ${previous}`);
+  const entry = guideIndex(session.capture, 'objectives').get(previous);
+  if (!entry) throw new Error(`Unknown objective to refine: ${previous}`);
+  const metadata = parse(entry.content.split('---', 3)[1] ?? '') as {
     objective?: string;
   } | null;
   return { objective: metadata?.objective ?? previous, supersedes: previous };
@@ -38,6 +49,22 @@ export function refinement(session: TaskSession) {
 /** Render the exact old and proposed bytes without suppressing whitespace. */
 export function showPatch(edits: readonly GoalPatch[]) {
   return edits.map(unifiedDiff).join('\n\n');
+}
+
+/** Pass the accepted planning rationale, recorded decisions and relevant source identities to intake. */
+export function planningBrief(proposal: Proposal, approved: readonly ObjectiveDraft[]): WorkBrief {
+  const relevant = new Set([...proposal.links, ...proposal.changes.map(({ id }) => id)]);
+  const ratings = proposal.ratings.filter(({ id }) => relevant.has(id));
+  const citations = [
+    ...proposal.sources,
+    ...ratings.flatMap(({ sources, observations }) => [...sources, ...observations]),
+    ...approved.flatMap(({ sources }) => sources),
+  ];
+  return {
+    rationale: [...new Set([...proposal.comparison, ...ratings.map(({ reason }) => reason)])],
+    decisions: approved.map(({ title, gap }) => `Approved objective “${title}”. ${gap}`),
+    sources: citations.map(({ path }) => path),
+  };
 }
 
 /** Format every rated goal with durable source and evidence references. */
@@ -69,13 +96,22 @@ function renderRating(rating: Proposal['ratings'][number], source: Capture['sour
     `## ${rating.id} · alignment ${rating.alignment} · evidence ${rating.evidence}`,
     rating.reason,
     ...rating.sources.map((citation) => renderCitation('Source', citation, source)),
-    ...(rating.run
-      ? [
-          `- Verified run · ${rating.run.pull ? `[${rating.run.id}](${rating.run.pull})` : rating.run.id} at \`${rating.run.revision}\``,
-        ]
-      : []),
+    ...(rating.run ? [renderVerifiedRun(rating.run)] : []),
     ...rating.observations.map((citation) => renderCitation('Evidence', citation, source)),
   ].join('\n\n');
+}
+
+/** Identify the selected evidence without implying support from other observations in its run. */
+function renderVerifiedRun(run: NonNullable<Proposal['ratings'][number]['run']>) {
+  const { selection } = run;
+  const observed =
+    'operation' in selection
+      ? `Check · operation \`${selection.operation}\``
+      : 'criterion' in selection
+        ? `Independent review · criterion \`${selection.criterion}\``
+        : `Delivery · ${run.pull}`;
+  const identity = run.pull ? `[${run.id}](${run.pull})` : run.id;
+  return `- ${observed} · Verified run ${identity} at \`${run.revision}\``;
 }
 
 /** Preserve provenance and human wording separately from the Planner's interpretation. */
@@ -87,6 +123,7 @@ export function objectiveRecord(
 ) {
   const { source } = session.capture;
   const metadata = stringify({
+    id: textDigest(session.goal),
     ...refinement(session),
     mapping: proposal.links.length ? 'mapped' : 'unresolved',
     revision: source.revision,
@@ -124,7 +161,5 @@ function renderCitation(
   { path, quote }: RevisionCitation,
   source: Capture['source'],
 ) {
-  const encoded = path.split('/').map(encodeURIComponent).join('/');
-  const link = `${source.remote?.replace(/\.git$/, '')}/blob/${source.revision}/${encoded}`;
-  return `- ${label} · [${path}](${link})\n\n${fenced(quote)}`;
+  return `- ${label} · ${collaborationSource(source.remote, source.revision, path)}\n\n${fenced(quote)}`;
 }

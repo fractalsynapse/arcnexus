@@ -1,0 +1,367 @@
+diff --git a/docs/interface/registry.yaml b/docs/interface/registry.yaml
+index 3ec17286..e8b56dbc 100644
+--- a/docs/interface/registry.yaml
++++ b/docs/interface/registry.yaml
+@@ -298,14 +298,22 @@ contracts:
+     file: packages/architecture/contract.md
+     owner: architecture
+     stage: locked
+-    digest: 84ff34f2b86e30aa35c2638b6a3538e96d69ccc97245e85344b0bea98f2f2fd7
++    digest: cce2ec9ee935ffc38bf7a269cd4a5a909cdc864185de150b6d3dcf4d70e0f2b3
+     dependsOn:
+       - arcnexus/project
+       - arcnexus/foundation
+-    scenarios: 25
++    scenarios: 27
+     acceptedBy: Adrian Webb (architect)
+     acceptedAt: '2026-11-19'
+     history:
++      - stage: locked
++        digest: 84ff34f2b86e30aa35c2638b6a3538e96d69ccc97245e85344b0bea98f2f2fd7
++        file: packages/architecture/contract.md
++        revision: 6822549788fc58643b7277fe8315a20c406b828a
++        acceptedBy: Adrian Webb (architect)
++        acceptedAt: '2026-11-19'
++        note: Superseded upon recorded exact human approval of the staged
++          steward contract approval and write-boundary amendment.
+       - stage: locked
+         digest: bc3617a7dd8499fa1150d8a533b7667ed7904d0014817eb42afb4c1fb49acac3
+         file: packages/architecture/contract.md
+@@ -522,15 +530,23 @@ contracts:
+     file: packages/execution/contract.md
+     owner: execution
+     stage: locked
+-    digest: e2031bb86c09fe081e3dd64109fb42c7457c6ecf2fb066f73cc0a7ed23bbde7b
++    digest: 7c5045440e70e5dfd261f94a71f4904b34198ae4977ca77bd3ed0a1018599af2
+     dependsOn:
+       - arcnexus/project
+       - arcnexus/architecture-model
+       - arcnexus/coordination
+-    scenarios: 29
++    scenarios: 33
+     acceptedBy: Adrian Webb (architect)
+     acceptedAt: '2026-11-24'
+     history:
++      - stage: locked
++        digest: e2031bb86c09fe081e3dd64109fb42c7457c6ecf2fb066f73cc0a7ed23bbde7b
++        file: packages/execution/contract.md
++        revision: 6822549788fc58643b7277fe8315a20c406b828a
++        acceptedBy: Adrian Webb (architect)
++        acceptedAt: '2026-11-24'
++        note: Superseded upon recorded exact human approval of the staged
++          steward contract approval and write-boundary amendment.
+       - stage: locked
+         digest: 6a4d048c3c165da0ea9f15b8e93667ec8bf55a5c2be9c7ba95b67927e2f53f2a
+         file: packages/execution/contract.md
+@@ -617,16 +633,24 @@ contracts:
+     file: packages/direction/contract.md
+     owner: direction
+     stage: locked
+-    digest: 40939c10a70abe3a451fc79a1ec0bb878573fb753e69c3b20ea177b827a7ee82
++    digest: 7c7f6ce526abee8634146c763df7cce6614ff257b862210f26958cf2000207ec
+     dependsOn:
+       - arcnexus/project
+       - arcnexus/architecture-model
+       - arcnexus/coordination
+       - arcnexus/team
+-    scenarios: 19
++    scenarios: 20
+     acceptedBy: Adrian Webb (architect)
+     acceptedAt: '2026-11-17'
+     history:
++      - stage: locked
++        digest: 40939c10a70abe3a451fc79a1ec0bb878573fb753e69c3b20ea177b827a7ee82
++        file: packages/direction/contract.md
++        revision: 6822549788fc58643b7277fe8315a20c406b828a
++        acceptedBy: Adrian Webb (architect)
++        acceptedAt: '2026-11-17'
++        note: Superseded upon recorded exact human approval of the staged
++          steward contract approval and write-boundary amendment.
+       - stage: locked
+         digest: b065e5f7fb4c5701eb8a68ca5a41a5a2cd091373f0b8581a021f465a4418531e
+         file: packages/direction/contract.md
+@@ -1021,9 +1045,15 @@ contracts:
+       - arcnexus/coordination
+       - arcnexus/verification
+       - arcnexus/delivery
+-    digest: 1fc7557dd5b85f39c17c85ba8d0cad55bd4fda8a9af5a32a4e00d0cf2195daf9
+-    scenarios: 12
++    digest: a348623459ef83d5581669774e6cb34e8019e817dac7e0f8777731ba8481b5b5
++    scenarios: 14
+     history:
++      - stage: proposed
++        digest: 1fc7557dd5b85f39c17c85ba8d0cad55bd4fda8a9af5a32a4e00d0cf2195daf9
++        file: packages/workflow/contract.md
++        revision: 6822549788fc58643b7277fe8315a20c406b828a
++        note: Superseded upon recorded exact human approval of the staged
++          steward contract approval and write-boundary amendment.
+       - stage: proposed
+         digest: 63c678e57c25bc787c9b58663ac808c7f5c568b48ac498f52ba0a3ea09b5fbb5
+         file: packages/workflow/contract.md
+diff --git a/packages/architecture/contract.md b/packages/architecture/contract.md
+index b3dd5c67..e30efff0 100644
+--- a/packages/architecture/contract.md
++++ b/packages/architecture/contract.md
+@@ -64,10 +64,11 @@ change cannot authorize it.
+ 
+ The Architecture Agent assesses approved objectives and goals, the current model
+ and implementation, and relevant journal observations and Reviewer lessons. It
+-returns a justified no-change assessment or one exact proposed change batch with
+-its purpose and consequences. Research is optional. Unknown or absent approval
+-leaves that proposal pending. Changed proposal bytes or architectural intent
+-require renewed approval; implementation repair within accepted intent does not.
++returns a justified no-change assessment or an initial exact architecture batch
++with its purpose, consequences and proposed assignments. Research is optional.
++Unknown or absent approval leaves the current batch pending. Changes to approved
++bytes or architectural intent require renewed approval for the affected batch.
++Implementation repair within approved intent retains the applicable approvals.
+ 
+ When approved architecture needs prerequisite implementation, Workflow delivers
+ that work and the approved architecture together through its normal Director,
+@@ -86,6 +87,39 @@ with the model of that accepted delivery. A changed proposal baseline requires
+ reconciliation and a newly reviewable proposal rather than silently rebasing
+ protected edits.
+ 
++## Steward-owned contract changes
++
++Keep contracts with their owning components. For each approval stage, resolve
++the sole owner through Team using the active accepted model and verify that a
++registered contract names that owner. Validate original bytes against the latest
++retained workspace checkpoint used to draft the stage. This applies to proposed
++and locked contracts. Missing or ambiguous ownership and registry disagreement
++block the affected stage. A draft cannot change the authority for its own gate.
++
++Architect proposes its own exact owned changes and the intent and scope of any
++subsequent assignments. Its approval covers the Architect-owned batch and that
++assignment intent. Direction starts assigning work after the approved Architect
++checkpoint is recorded. Each steward authors or explicitly confirms the exact
++draft for its own contracts and eligible protected changes it owns. Present
++that steward's protected batch for separate human approval during its
++assignment. Implementation-only assignments follow ordinary activities and
++checks. Derive the registry delta for each stage from that stage's exact draft.
++
++Bind each steward contribution to its actual scoped activation, parent
++execution, assignment, resolved owner, active model, workspace checkpoint,
++repository path, and original and proposed content digests. Represent creation
++and deletion explicitly. Require matching owner evidence before presenting the
++batch. Bind each human approval to its stage's exact identity and checkpoint.
++Trusted Host application validates both records, current original bytes and
++intended resulting bytes before applying any protected change. Registry edits,
++another owner's approval and unapproved candidate state confer no authority.
++
++Changed draft bytes or a changed checkpoint invalidate the affected evidence.
++Retain earlier applied approvals and checkpoints. Downstream drafts use the
++committed workspace. Changed operations, ownership and instructions become
++execution authority through the validated adoption boundary. Committed files
++remain readable while their adoption is pending.
++
+ ## Acceptance scenarios
+ 
+ | ID | Observation |
+@@ -115,3 +149,5 @@ protected edits.
+ | ARC-23 | The same resolver applies permitted defaults and overrides deterministically, preserves explicit empty arrays and provenance, and refuses an implicit activity or ambiguous ownership. |
+ | ARC-24 | Different components and activities reuse one operation with typed parameter overrides. Inspection and activation expose identical resolved arguments; unknown parameters, invalid types and authority-expanding invocation values are refused. |
+ | ARC-25 | Each activity names completion verification through its operation bindings. The resolved model rejects a missing binding or unavailable handler rather than activating a declaration alone. |
++| ARC-28 | The initial Architect gate covers its own guide changes and assignment intent. Each steward receives a separate exact protected-batch gate during its assignment. Foreign or forged owner evidence, registry disagreement, an unowned path or a collision blocks the affected gate. |
++| ARC-29 | Host application validates the owning steward evidence, that batch’s human approval and its preimages against the current checkpoint. A different owner’s approval or stale draft grants no write. Matching records permit only the exact approved files and derived registry delta for that stage. |
+diff --git a/packages/direction/contract.md b/packages/direction/contract.md
+index 3b79f643..39a58d96 100644
+--- a/packages/direction/contract.md
++++ b/packages/direction/contract.md
+@@ -8,8 +8,9 @@ Turn a goal and captured catalog into an ordered plan with the Focus and five St
+ from the [plan template](../../.arc/architecture/plan-template.md). Use [Team](../team/contract.md)
+ to query eligible stewards and resolve supplier ownership from the captured
+ project and task position. Direction remains responsible for plan order, reuse of
+-accepted work and escalation. After plan acceptance, Direction uses Collaboration
+-to find or create the hosted issue for the task identity, then passes the issue to
++accepted work and escalation. After plan acceptance, or initial Architect
++approval under the Architect workflow, Direction uses Collaboration to find or
++create the hosted issue for the parent task identity, then passes the issue to
+ Execution for workspace preparation. The Director model remains read-only. Choose one
+ accountable owner per milestone. A request links existing accepted work or causes
+ the director to place a supplier milestone before dependent work. A request for an
+@@ -40,6 +41,22 @@ Direction cannot change authority through a plan revision.
+ Malformed revision output returns to the same Director call with the exact
+ validation finding, without discarding the existing accepted plan.
+ 
++## Architect assignments
++
++Use the committed Architect checkpoint before planning its approved assignments.
++Resolve affected paths through Team and sequence assignments with explicit
++dependencies, stable criteria and a sole accountable owner per assignment.
++Supply each steward with the latest committed workspace and approved intent.
++A steward assigned a contract change drafts or confirms its own batch and
++receives a separate human approval through the parent execution. Dependent assignments wait for
++the required approved files and their committed checkpoint. Implementation and
++repair proceed under the approved intent and captured activity write boundary.
++
++Retain earlier accepted assignments across revisions. Return the affected
++proposal or verification finding to its accountable owner and resequence work
++as required. Director and steward assignments share the parent issue and PR
++identity. An assignment cannot confer a source write grant or change ownership.
++
+ ## Acceptance scenarios
+ 
+ | ID | Observation |
+@@ -63,6 +80,7 @@ validation finding, without discarding the existing accepted plan.
+ | DI-19 | The first build refuses a component-scoped workday directive with a stated reason. |
+ | DI-20 | The director selects a supplier from a Team view. An unowned resource or ownership collision is reported with affected resources and owners instead of guessing a recipient. A supplier request grants no write authority. |
+ | DI-21 | A revision consumes the retained plan and complete relevant finding and proposes changes to pending work. The host rejects changes that remove completed outcomes, alter original acceptance or grant authority. A recorded human-approved model adoption can update subsequent activity capabilities in the same run. |
++| DI-22 | Architect’s approved commit precedes Director planning. Team resolves distinct assignments with stable owner criteria. Each dependent steward receives the latest committed predecessor files. Revision preserves unaffected assignments and evidence. |
+ 
+ ## Deferred
+ 
+diff --git a/packages/execution/contract.md b/packages/execution/contract.md
+index e0879774..547cc212 100644
+--- a/packages/execution/contract.md
++++ b/packages/execution/contract.md
+@@ -14,8 +14,12 @@ The caller, imported project files and installed toolchain cannot grant new
+ operation permissions or select an unapproved runtime. Prepare one
+ issue-linked task branch from its recorded staging base and one private worktree
+ per attempt before any steward milestone runs, using the issue selected by
+-Direction. Director-requested research before plan acceptance uses the same
+-read-only source as planning. Research uses the existing sequential lane and
++Direction. Initial Architect drafting uses captured read-only source before a
++delivery branch exists. After initial approval, write and commit the exact
++Architect batch under the shared issue before an assignment starts. Subsequent
++steward contract drafting uses read-only access to the committed issue worktree.
++Director-requested research before plan acceptance uses the same read-only source
++as planning. Research uses the existing sequential lane and
+ can invoke only its mapped read-only project tools. The execution provider controls built-in web access. All milestones contribute in order to the same branch. Record each activation outcome,
+ attribution and evidence. Commit checked changes and push an issue-linked checkpoint
+ through Collaboration before advancing. An unchanged activation records an event. Assemble one candidate by snapshotting the
+@@ -70,12 +74,57 @@ Cost estimates name their verified pricing source and effective basis. Retain
+ complete artifacts and expose authorized read-only access to acting agents.
+ Measurement never introduces a work budget, content cap or automatic profile change.
+ 
+-The only protected-source write exception is Architecture's trusted host
+-application of an exact human-approved proposal. It is separate from model
+-checked edits. At admission or an approved in-run adoption boundary, validate
+-available handlers and any updated runtime, then revalidate retained work against
+-the approved model before its next activation. Preserve original goal acceptance,
+-checkpoints and failed observations; a candidate cannot authorize that transition.
++Only the trusted Host applies protected source under Architecture's exact-batch
++contract. Validate the complete protected batch at each stage before its first
++write, including its recorded human approval and required owner evidence.
++Write the exact bytes into the issue worktree, commit them to the issue branch,
++and retain the Host application receipt, new checkpoint and resulting file
++digests. Require that recorded commit before dispatching dependent work.
++Initialize each handoff's source view and reported revision from the current
++committed checkpoint. Preserve the activity's ability to read its own checked
++edits as they are recorded. Keep activity grants bound to the last validated
++model until adoption succeeds. Expose pending bindings and hold any activity that
++requires an unavailable binding. The Host applies protected changes outside
++the agent's write capability.
++
++At admission or an approved in-run adoption boundary, validate available
++handlers, prerequisite implementation and any updated runtime, then
++revalidate retained work before activation. Preserve original goal
++acceptance, earlier checkpoints and failed observations. A candidate cannot
++authorize that transition.
++
++## Ownership at the write boundary
++
++Every persistent agent-initiated source mutation requires an active write-capable
++activity, a permitted operation and a path for which the activation's captured
++component is the unique Team owner. Resolve the caller from trusted activation
++state and its approved model, never from a supplied owner, role, capability,
++parameter, or proposed catalog. Use one authorization boundary for every durable
++effect, including checked tools, edits returned in responses, formatting, generated
++content and research archives. Authorize creates, replacements, deletions and
++each affected source and destination of a move before the request can modify
++source. Resolve the repository target safely through the write itself. Reject
++aliases, path escapes and targets whose identity or confinement cannot be
++established at the write. Refuse foreign-owned, ambiguous, unowned, protected
++and repository-control paths before changing them. A rejected scope check leaves
++all files in that request unchanged and retains prior authorized receipts.
++
++Give model processes and command checks no direct write access to maintained
++source, a different owner's worktree, repository control data, or trusted Host
++state and credentials. Checks, builds and formatters may write disposable
++outputs in confinement. Any requested persistent source effect returns through
++the same checked authorization boundary. A tool result, process exit or
++handoff cannot grant a write capability. Fail closed when the Host cannot
++establish confinement or validate the bound caller.
++
++Before recording or pushing a checkpoint and at assembled candidate admission,
++reconcile every source delta against the captured baseline, its authorized
++steward write receipts or trusted Host application receipts, and the actual
++resulting tree. Require a continuous digest chain for repeated writes to a path.
++Retain the activation and captured authority used for each steward write. Include staged and untracked effects, deletions, and both paths
++of a move. A later ownership change cannot legalize an earlier unreceipted
++delta. Hold unverified material for diagnosis and keep it outside checkpoint
++publication, independent review and integration. Preserve valid prior work.
+ 
+ ## Acceptance scenarios
+ 
+@@ -110,6 +159,10 @@ checkpoints and failed observations; a candidate cannot authorize that transitio
+ | EX-28 | Run and profile totals reconcile to underlying observations, distinguish missing usage and estimated cost, and avoid double-counting nested timing or token subsets. Agents can read authorized complete run evidence without gaining write or approval authority. |
+ | EX-29 | A registered launcher starts the approved image for the verified project. The Host enforces the same captured activity and native confinement rules; an image mismatch or revoked provider prevents execution. |
+ | EX-30 | Replacing an interrupted Host with the captured image recovers its retained position and reconciles uncertain effects before continuing. The journal retains the original image identity and complete evidence. |
++| EX-31 | Architect and every other steward receive the same write-boundary refusal for foreign-owned, ambiguous, unowned or protected targets across mapped tools and returned edits. A mixed authorized and unauthorized request changes no source and preserves prior valid receipts. |
++| EX-32 | A real confined activation and command check cannot persist changes outside the checked writer, including through generated output, a filesystem alias or a changed target during a write. Positive evidence shows a correctly scoped edit persists with its receipt. |
++| EX-33 | A staged, unstaged or untracked source delta without a matching authorized receipt blocks checkpoint publication and assembled review, even after restart or an approved ownership transition. |
++| EX-34 | The approved Architect and steward batches produce distinct issue-branch commits. Dependent activations and source tools read the current committed bytes, including after restart. A committed definition whose prerequisite is unavailable remains readable while its execution capability stays unavailable. |
+ 
+ ## Deferred
+ 
+diff --git a/packages/workflow/contract.md b/packages/workflow/contract.md
+index 604c6e08..6dda8f43 100644
+--- a/packages/workflow/contract.md
++++ b/packages/workflow/contract.md
+@@ -60,16 +60,39 @@ review. A standing goal can use an independently reviewed check-only candidate
+ when the staging tree remains byte-identical.
+ 
+ `architecture update` assesses through the explicitly selected Architecture Agent.
+-A no-change assessment completes at its captured revision. For a change, retain
+-one exact proposal and await human approval. Use the normal task workflow inside
+-Architect for prerequisite implementation and approved host application. Verify
+-and deliver the combined candidate before the following Run phase. Candidate
+-edits never authorize a change. After exact approved host application and
+-validation of the prerequisite implementation, adopt the new model at an activity
+-boundary in the same run, including during Architect prerequisite work. Reload
+-context, Team, operation bindings and completion requirements together. Revalidate
+-pending work and affected evidence while retaining acceptance, answers and
+-checkpoints. Deliver the combined candidate before the following Run phase.
++A no-change assessment completes at its captured revision. For a change,
++present Architect's own exact batch and proposed assignment intent for the
++initial human approval. Before approval, retain drafts and evidence. A decline
++at this stage ends the assessment without a delivery issue, branch or PR.
++
++After Architect approval, establish the parent issue and branch, apply the
++approved Architect files through the trusted Host, and retain their actual
++commit before invoking Director for assignments. An approved assignment-only
++plan records its unchanged starting tree as the checkpoint. Director sequences
++assignments from that checkpoint. Each steward with contract changes has a
++separate exact human approval during its own assignment. After approval the
++Host applies and commits that steward's batch. Its dependent implementation
++and subsequent assignments start from the current committed checkpoint.
++Unavailable bindings stay pending until the Host validates implementation and
++adopts them. Block dependent work that requires a pending binding.
++
++Preserve one Architect timeline, one issue, one issue branch, and one staging
++PR for combined delivery. Record each approval, Host application, checkpoint,
++steward activity and adoption separately. Keep earlier committed work when a
++later gate needs revision or is declined. A declined required batch holds
++dependent work and integration while its scope is resolved. Resume at the first
++unfinished assignment or gate and reconcile uncertain effects. Ordinary
++implementation repair within approved intent retains its applicable approval.
++Changed exact bytes or original checkpoint require a new review of the
++affected batch.
++
++Reload context, Team, operations and completion requirements together on
++validated adoption. A deployed executable or handler does not replace the
++required implementation evidence for the candidate. Revalidate pending work and
++affected evidence while retaining original acceptance, answers and checkpoints.
++Before independent review, require ownership provenance, all required owner
++approvals and all required Architect checks on the assembled candidate.
++Deliver the combined candidate before the following Run phase.
+ 
+ `refine(directory, rounds, observer, signal)` drives Plan, Architect and Run in
+ order for each requested round. The default count is one. Run captures the
+@@ -116,3 +139,5 @@ separate [release boundary](../release/contract.md).
+ | WFL-10 | Three consecutive live rounds assess every captured goal and show approved guide improvement, a useful staged implementation and later consumption of prior findings. Justified no change is valid. Operator state repair, bypassed checks or uncontrolled aborts break the streak; execution-path changes restart qualification. |
+ | WFL-11 | An approved architecture update can advance the next activity in the same run after implementation availability and retained-work validation. No parallel lifecycle, candidate-side approval or historical evidence rewrite participates. |
+ | WFL-12 | Required activity verification completes before progression, and events/metrics stream throughout the canonical lifecycle. Later refinement assessments consume time, token and profile-cost findings without a separate scheduler or budget mechanism. |
++| WFL-14 | The Architect approval and committed application occur before Director activates for assignments. Each affected steward receives a separate exact human approval. Its approved file commit precedes dependent work. Decline at the initial Architect gate creates no delivery issue or PR. |
++| WFL-15 | An approved multi-owner delivery retains one issue, branch, staging PR and Architect timeline across owner approvals, retries and restart. A later declined required batch holds integration and preserves earlier checkpoints. A failed required Architect check prevents independent review. |

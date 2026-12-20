@@ -2,11 +2,3 @@ id: gpt-luna
 model: gpt-6-luna
 reasoning: medium
 webSearch: live
-operationCategories:
-- project-tool
-- build
-- unit-test
-- integration-test
-- cli-check
-- http-check
-- lint

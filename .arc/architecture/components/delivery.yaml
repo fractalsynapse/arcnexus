@@ -1,105 +1,155 @@
 id: delivery
 kind: plugin
-purpose: Integrate the accepted candidate through one staging PR.
+purpose: |
+  Delivery publishes an independently accepted candidate to guarded staging. It owns landing
+  reconciliation, required staging checks and delivery bookkeeping. Collaboration supplies
+  provider facts and effects. Workflow routes repairs. Production authority remains with
+  Release and the maintainer.
 objectives:
-- measure: The recorded staging merge corresponds to the one verified task candidate.
+  - measure: The recorded staging merge corresponds to the one verified task candidate.
 constraints:
-- failure: Delivery changes an accepted candidate, bypasses a gate or replays an uncertain effect.
+  - failure: Delivery changes an accepted candidate, bypasses a gate or replays an
+      uncertain effect.
 owns:
-- packages/delivery
-- .arc/research/delivery
+  - packages/delivery
+  - .arc/research/delivery
+activityFlow:
+  sequence: [documentation, testing, implementation, review]
+  requested: [research]
+  reflection: reflection
 activities:
+  reflection:
+    role: reflector
+    profile: gpt-sol
+    conversation: reflection
+    instructions: ''
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_history
+        - execution_evidence
+    verification: []
+    standards: [investigation]
   research:
     role: researcher
-    profile: gpt-astra
-    instructions:
-    - Resolve the verified candidate identity and the provider observation needed to deliver it.
-    operations:
-    - read-file
-    - list-files
-    standards: []
+    profile: gpt-sol
+    conversation: research
+    purpose: "Investigate the actual publication or reconciliation question using the accepted candidate, engineering base, independent verdict and retained provider observations."
+    instructions: |-
+      Locate the exact candidate, target, published ref, check policy and any pending
+      provider effect before classifying the failure.
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   documentation:
     role: technical-writer
     profile: gpt-sol
-    instructions:
-    - State the staging gates and failure behavior at the delivery boundary.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - checked-edit
-    - archive-research
-    - request-supplier
-    standards: []
+    conversation: engineering
+    instructions: |-
+      Distinguish pre-landing repair, unknown publication, pending checks, confirmed failed
+      staging checks and verified delivery with pending bookkeeping.
+    environment: host
+    shell:
+      include: [source, changes, archiving, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   testing:
     role: designer
-    profile: gpt-terra
-    instructions:
-    - Exercise a wrong candidate, changed upstream state, pending checks and recorded merge.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - checked-edit
-    - archive-research
-    - request-supplier
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
-    - owner-tests
-    standards:
-    - readable-typescript
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Move the base before publication and lose the response after a successful merge.
+      Require fresh affected checks on changed inputs. Exercise pending and failed checks
+      after landing and retry only outstanding records.
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+      commands: [arc-expect]
+      optionalChecks:
+        - npm test -- {owner}
+    data:
+      resources:
+        - execution_evidence
     verification:
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+    standards:
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol
   implementation:
     role: systems-engineer
-    profile: gpt-luna
-    instructions:
-    - Carry the verified candidate through the configured staging route and retain its attribution.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - checked-edit
-    - archive-research
-    - request-supplier
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
-    - owner-tests
-    standards:
-    - readable-typescript
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Bind independent verdict and required checks to the actual candidate. Reconcile the
+      ref and provider identity before retrying. Return a confirmed post-landing failure
+      with the original task, landing, failed check and evidence to Workflow.
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+    data:
+      resources:
+        - execution_evidence
     verification:
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
-    - owner-tests
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
+    standards:
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol
   review:
     role: self-reviewer
     profile: gpt-sol
-    instructions:
-    - Check exact candidate identity, observed gates, and refusal to perform protected actions.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - request-supplier
+    conversation: engineering
+    instructions: |-
+      Trace stale-head refusal, corrective review on the current base and staging barrier
+      release. Pending or unavailable checks cannot establish a failure. Never edit a
+      candidate in publication.
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards:
-    - readable-typescript
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol
   release:
     role: release-engineer
     executor: host
-    instructions:
-    - Integrate the accepted staging candidate only after configured gates pass.
-    operations: []
+    instructions: |-
+      Execute this activity only as the trusted host delivery procedure; it has no model profile, model prompt or model-facing operations. Receive the assembled candidate and independent accepting verdict, verify exact candidate identity and retained engineering base, and observe the existing task publication before making an effect. A checkpoint alone is not authorization.
+
+      Reuse the stable work and review records and observe applicable checks and configured review on the exact head. Follow the locked Delivery contract's fenced dispatch and reconciliation procedure. Pending results retain the delivery position and unavailable prerequisites retain a named hold. When reconciliation confirms a landing, continue its required staging checks from the retained publication barrier.
+
+      Return provider check failures to Workflow with their exact phase, identity, diagnostic and evidence. Use the locked Delivery contract's corrective publication path for a confirmed failed required staging check. Retain the original landing and review, and link a corrective review when the original cannot represent the new head. Restrict this procedure to authorized staging publication.
+
+      Report verified staging after the reconciled landing and its required staging checks pass. Retry outstanding evidence comments or review closure separately without replaying the merge. Preserve uncertain observations, failure history and checkpoints on a hold or interruption; normal Execution cleanup remains responsible for the worktree.
+    environment: host
+    shell: {}
+    data:
+      resources: []
+    verification: []
     standards: []

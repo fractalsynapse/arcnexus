@@ -1,4 +1,5 @@
 import type { Context } from 'cordis';
+import { dispatchWorkflow, type WorkflowRequest } from '../../../packages/commands/src/index.js';
 import { createInterface } from 'node:readline';
 import type { JournalEvent } from '../../../packages/coordination/src/index.js';
 import type {
@@ -8,18 +9,22 @@ import type {
   TaskObserver,
 } from '../../../packages/workflow/src/index.js';
 
-/** Start a foreground task and forward Ctrl-C through its structured cancellation signal. */
+/** Start a foreground operation and forward Ctrl-C through structured cancellation. */
 export async function runTask(
   commands: Context['commands'],
-  goal: string | undefined,
+  input: WorkflowRequest,
   json: boolean,
-  verb: 'run' | 'plan' | 'update',
 ) {
+  await withInterrupt((signal) => dispatchTask(commands, input, json, signal));
+}
+
+/** Share Ctrl-C handling between local and receipt-coordinated foreground commands. */
+export async function withInterrupt<T>(run: (signal: AbortSignal) => Promise<T>) {
   const controller = new AbortController();
   const abort = () => controller.abort(new Error('Task cancelled by SIGINT'));
   process.on('SIGINT', abort);
   try {
-    await dispatchTask(commands, goal, json, verb, controller.signal);
+    return await run(controller.signal);
   } finally {
     process.off('SIGINT', abort);
   }
@@ -28,9 +33,8 @@ export async function runTask(
 /** Translate this foreground invocation into the corresponding structured SDK operation. */
 async function dispatchTask(
   commands: Context['commands'],
-  goal: string | undefined,
+  input: WorkflowRequest,
   json: boolean,
-  verb: 'run' | 'plan' | 'update',
   signal: AbortSignal,
 ) {
   const observer: TaskObserver = {
@@ -39,14 +43,18 @@ async function dispatchTask(
     measurements: (entry) => reportMeasurements(entry, json),
     answer: ask,
   };
-  const directory = process.cwd();
-  if (verb === 'update')
-    return finish(await commands.updateArchitecture(directory, goal, observer, signal), json);
-  if (verb === 'plan')
-    return finish(await commands.planTask(directory, goal, observer, signal), json);
-  if (goal === undefined)
-    finishRound(await commands.runRound(directory, observer, signal), json, signal);
-  else finish(await commands.runTask({ directory, goal }, observer, signal), json);
+  const outcome = await dispatchWorkflow(commands, process.cwd(), input, observer, signal);
+  finishTask(outcome, json, signal);
+}
+
+/** Render the canonical outcome from either command transport. */
+export function finishTask(
+  outcome: TaskOutcome | RoundOutcome,
+  json: boolean,
+  signal: AbortSignal,
+) {
+  if (outcome.kind === 'round') finishRound(outcome, json, signal);
+  else finish(outcome, json);
 }
 
 /** Stream task progress in the chosen output representation. */
@@ -75,7 +83,7 @@ function reportMeasurements(
 }
 
 /** Ask for input on a terminal and allow a noninteractive caller to leave the gate open. */
-async function ask(question: string, signal: AbortSignal) {
+export async function ask(question: string, signal: AbortSignal) {
   if (!process.stdin.isTTY) return undefined;
   const input = createInterface({ input: process.stdin, output: process.stderr });
   const abort = () => input.close();

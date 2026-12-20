@@ -1,23 +1,31 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { checkMounts } from './check-sandbox.js';
 import { execute } from './process.js';
 import { git } from './git.js';
-import { fileIdentity } from './check-cache.js';
+
 import type { CheckResult } from './check.js';
-import type { HostTask } from './index.js';
+import type { CheckContext } from './run-check.js';
 
 /** Bind a prepared installation to the actual candidate inputs and confined npm toolchain. */
 export class CheckDependencies {
   private readonly worktree: string;
-  private readonly key: string;
+  readonly key: string;
   readonly directory: string;
   private readonly receipt: string;
 
   /** Retain no mutable process-global state; the project writer serializes preparation. */
-  constructor(private readonly task: HostTask) {
+  constructor(private readonly task: CheckContext) {
     this.worktree = task.worktree!;
     this.key = dependencyKey(this.worktree, task.capture.source.remote);
     const root = join(task.config.storage, 'dependencies', this.key);
@@ -132,3 +140,10 @@ const installArgs = [
   '--progress=false',
   '--cache=/tmp/npm-cache',
 ];
+
+function fileIdentity(file?: string) {
+  if (!file || !isAbsolute(file) || !existsSync(file)) return null;
+  const path = realpathSync(file);
+  const { dev, ino, size, mtimeMs } = statSync(path);
+  return { path, dev, ino, size, mtimeMs };
+}

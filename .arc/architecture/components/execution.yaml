@@ -1,98 +1,139 @@
 id: execution
 kind: plugin
-purpose: Activate stewards in one task worktree with scoped edits and supervised host operations.
+purpose: |
+  Execution runs authorized Agent activities through the selected harness. It enforces
+  captured tool grants, checked edits, verification and process lifetime. Each acknowledged
+  effect belongs to a durable checkpoint. Conversations and workspaces are disposable and
+  cannot establish authority or progress.
 objectives:
-- measure: Cancellation leaves one recorded outcome and no live managed descendants.
+  - measure: Cancellation leaves one recorded outcome and no live managed descendants.
 constraints:
-- failure: An edit crosses ownership, changes a lock or overwrites stale content.
+  - failure: An edit crosses ownership, changes a lock or overwrites stale content.
 owns:
-- packages/execution
-- .arc/research/execution
+  - packages/execution
+  - .arc/research/execution
+activityFlow:
+  sequence: [documentation, testing, implementation, review]
+  requested: [research]
+  reflection: reflection
 activities:
+  reflection:
+    role: reflector
+    profile: gpt-sol
+    conversation: reflection
+    instructions: ''
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_history
+        - execution_evidence
+    verification: []
+    standards: [investigation]
   research:
     role: researcher
-    profile: gpt-astra
-    instructions:
-    - Identify which host boundary governs the workspace, activation or operation.
-    operations:
-    - read-file
-    - list-files
-    standards: []
+    profile: gpt-sol
+    conversation: research
+    purpose: "Investigate the actual provider, worktree, operation or checkpoint uncertainty named by the caller."
+    instructions: |-
+      Follow the original activation through provider events, tool calls, checkpoint and
+      recovery. Separate harness failures from tool results.
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   documentation:
     role: technical-writer
     profile: gpt-sol
-    instructions:
-    - Specify the observed execution, refusal and cancellation behavior.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - checked-edit
-    - archive-research
-    - request-supplier
-    standards: []
+    conversation: engineering
+    instructions: |-
+      Describe the actual provider boundary, workspace, operation scope, observation stream
+      and restart position. State which effects need reconciliation.
+    environment: host
+    shell:
+      include: [source, changes, archiving, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   testing:
     role: designer
-    profile: gpt-terra
-    instructions:
-    - Exercise checked edits, stale hashes, host confinement and descendant cancellation.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - checked-edit
-    - archive-research
-    - request-supplier
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
-    - owner-tests
-    standards:
-    - readable-typescript
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Exercise real public activation and checked edits. Vary stale preimages, ownership,
+      model and tool grants. Interrupt after acknowledgement and verify exact replay,
+      cancellation, cleanup and isolation across assignments.
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+      commands: [arc-expect]
+      optionalChecks:
+        - npm test -- {owner}
+    data:
+      resources:
+        - execution_evidence
     verification:
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+    standards:
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol
   implementation:
     role: systems-engineer
-    profile: gpt-luna
-    instructions:
-    - Use one task worktree and supervise only captured operations and harness capabilities.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - checked-edit
-    - archive-research
-    - request-supplier
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
-    - owner-tests
-    standards:
-    - readable-typescript
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Resolve grants for the current turn, including continued conversations. Validate
+      captured path ownership, preimages and protected files before edits. Retain answers,
+      complete provider observations and check exits. Secure the checkpoint before
+      acknowledging work. Reconcile effects after interruption and release all owned
+      processes and relays.
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+    data:
+      resources:
+        - execution_evidence
     verification:
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
-    - owner-tests
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
+    standards:
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol
   review:
     role: self-reviewer
     profile: gpt-sol
-    instructions:
-    - Check that inspection, activation and refusal use the same captured identity and scope.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - request-supplier
+    conversation: engineering
+    instructions: |-
+      Match each edit and check to the accepted candidate and scope. Verify stale calls are
+      refused, checkpoints survive worker loss, prior results remain attributable and no
+      descendants outlive cancellation.
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards:
-    - readable-typescript
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol

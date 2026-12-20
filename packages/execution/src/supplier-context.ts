@@ -1,5 +1,19 @@
-import type { TaskEvent } from '../../workflow/src/index.js';
-import type { Milestone } from '../../direction/src/index.js';
+import { isDeepStrictEqual } from 'node:util';
+import type { ActivityCheckpoint, TaskEvent } from '../../workflow/src/index.js';
+import { supplierLinkDiagnostic, type Milestone, type Plan } from '../../direction/src/index.js';
+import type { HostTask } from './index.js';
+import type { correctionFinding } from './correction.js';
+
+interface SupplierObservation {
+  projectRequest?: {
+    scope: string;
+    kind: string;
+    milestone?: unknown;
+    owner?: unknown;
+    criterion?: unknown;
+  };
+  activation?: ActivityCheckpoint;
+}
 
 /** Deliver complete recorded supplier replies to the milestone that requested them. */
 export function supplierContext(events: readonly TaskEvent[], milestone: string) {
@@ -24,18 +38,43 @@ export function supplierContext(events: readonly TaskEvent[], milestone: string)
   };
 }
 
+/** Preserve exact accepted identities in both activation context and tool diagnostics. */
+export function supplierLink({ id, owner, criteria }: Milestone) {
+  return { milestone: id, owner, criteria: criteria.map((criterion) => criterion.id) };
+}
+
+/** Use the scheduled request as the canonical copy of an identical originating finding. */
+export function supplierAssignment(
+  events: readonly TaskEvent[],
+  plan: Plan | undefined,
+  milestone: Milestone,
+  activity: string,
+  finding: ReturnType<typeof correctionFinding>,
+) {
+  const context = supplierContext(events, milestone.id);
+  const requests = context.supplierRequests;
+  return {
+    ...context,
+    supplierLinks: plan?.milestones
+      .filter(({ owner }) => owner !== milestone.owner)
+      .map(supplierLink),
+    finding: requests?.some((request) => isDeepStrictEqual(request, finding)) ? undefined : finding,
+    answerRequired: supplierAnswerRequired(events, milestone, activity, requests),
+  };
+}
+
 /** Keep an unanswered supplier question open through the final applicable steward step. */
-export function supplierAnswerRequired(
+function supplierAnswerRequired(
   events: readonly TaskEvent[],
   milestone: Milestone,
   activity: string,
+  requests: ReturnType<typeof supplierContext>['supplierRequests'],
 ) {
   const last = milestone.steps.findLast(
     (step) => step.activity !== 'release' && !step.inapplicable,
   );
   if (last?.activity !== activity) return false;
-  if (!supplierContext(events, milestone.id).supplierRequests?.some(({ question }) => question))
-    return false;
+  if (!requests?.some(({ question }) => question)) return false;
   return !events.some(
     (event) =>
       'activation' in event &&
@@ -43,4 +82,35 @@ export function supplierAnswerRequired(
       event.activation.outcome.kind === 'completed' &&
       event.activation.outcome.answer,
   );
+}
+
+/** Return a legacy rejected handoff to its original caller without rewriting journal history. */
+export function retainedSupplierRepair(
+  task: HostTask,
+  milestone: Milestone,
+  activity: string,
+  history: readonly (TaskEvent & SupplierObservation)[],
+) {
+  const scope = task.inboxScope(
+    { component: milestone.owner, activity },
+    {
+      milestone: {
+        id: milestone.id,
+        step: milestone.steps.find((step) => step.activity === activity),
+      },
+      acceptance: milestone.criteria,
+    },
+  );
+  const index = history.findLastIndex(
+    ({ projectRequest, activation }) =>
+      projectRequest?.scope === scope ||
+      (activation?.milestone === milestone.id && activation.step === activity),
+  );
+  const latest = history[index];
+  const request = latest?.projectRequest ?? latest?.activation?.outcome;
+  if (request?.kind !== 'supplier') return {};
+  // A later plan may introduce this very supplier. Only existing links needed a criterion.
+  const plan = history.slice(0, index).findLast((event) => 'plan' in event)?.plan;
+  const diagnostic = supplierLinkDiagnostic(plan, { ...request, requester: milestone.id });
+  return diagnostic ? { responseRepair: diagnostic } : {};
 }

@@ -1,0 +1,351 @@
+import { randomUUID } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import {
+  cpSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { join, posix } from 'node:path';
+import { promisify } from 'node:util';
+import type {
+  StackObservation,
+  StackRequest,
+} from '../../../packages/execution/src/test-stack-protocol.js';
+import {
+  prepareCompose,
+  renderCompose,
+  stackInputPath,
+  type TestStackConfig,
+} from './test-stack-compose.js';
+import { TestStackNetworks, TestStackNetworkUnavailable } from './test-stack-networks.js';
+import { TestStackBuilder } from './test-stack-build.js';
+import { docker as providerDocker } from './docker-host-image.js';
+import { verifyPredecessor, type VerifiedPredecessor } from './test-stack-predecessor.js';
+
+const run = promisify(execFile);
+const docker = '/usr/bin/docker';
+
+type Prepared = ReturnType<typeof prepareCompose>;
+type Sourced = Extract<StackRequest, { source: unknown }>;
+type Command = Extract<Sourced, { action: 'exec' }>;
+const up = ['up', '-d', '--wait', '--remove-orphans', '--no-build', '--pull', 'never'];
+
+/** Reconcile an isolated Compose project for the existing provider's exact worker lease. */
+export class TestStackRuntime {
+  private readonly directory: string;
+  private readonly manifest: string;
+  private readonly provenance: string;
+  private readonly builder?: TestStackBuilder;
+  private readonly networks: TestStackNetworks;
+  private engine?: string;
+
+  /** Keep receipts independent even when their declarations use identical service names. */
+  constructor(
+    private readonly storage: string,
+    private readonly project: string,
+    private readonly approval: TestStackConfig,
+    private readonly checkout?: string,
+    private readonly revision?: string,
+  ) {
+    this.directory = join(storage, 'provider-test-stack');
+    this.networks = new TestStackNetworks(project, (args, signal) => this.docker(args, signal));
+    mkdirSync(this.directory, { mode: 0o700, recursive: true });
+    if (realpathSync(this.directory) !== this.directory)
+      throw new Error('Invalid provider stack directory');
+    this.manifest = join(this.directory, 'compose.json');
+    this.provenance = join(this.directory, 'source.json');
+    if (approval.builder)
+      this.builder = new TestStackBuilder(
+        this.directory,
+        project + '-build',
+        approval.builder,
+        (args, signal) => this.docker(args, signal),
+        approval.npmRegistries,
+      );
+  }
+
+  /** Reserve the captured stack's networks before the worker can claim the receipt. */
+  async admit(signal: AbortSignal) {
+    if (!this.checkout) return;
+    mkdirSync(this.directory, { mode: 0o700, recursive: true });
+    const prepared = prepareCompose(this.checkout, this.approval);
+    await this.predecessor(prepared, signal);
+    await this.networks.reserve(prepared.networks, signal);
+  }
+
+  /** Keep one Compose reconciliation in flight, with the broker sharing this receipt's lifetime. */
+  async apply(input: StackRequest, signal: AbortSignal): Promise<StackObservation> {
+    signal.throwIfAborted();
+    if (input.action === 'down') return this.stop(signal);
+    if (input.action === 'status' || input.action === 'logs')
+      return this.inspect(input.action, signal);
+    if (!('source' in input)) throw new Error('Compose operation requires a checked worktree');
+    return this.reconcile(input, signal);
+  }
+
+  /** Resolve candidate images before changing the configuration of any running service. */
+  private async reconcile(input: Sourced, signal: AbortSignal): Promise<StackObservation> {
+    const { prepared, digest } = this.materialize(input.source);
+    if ('service' in input && !Object.hasOwn(prepared.services, input.service))
+      throw new Error('Compose service is outside this task stack: ' + input.service);
+    const predecessor = await this.predecessor(prepared, signal);
+    const networks = await this.networks
+      .reserve(prepared.networks, signal)
+      .then((bindings) => ({ bindings }))
+      .catch((error: unknown) => {
+        if (!(error instanceof TestStackNetworkUnavailable)) throw error;
+        return stackUnavailable(error.message, '');
+      });
+    if ('status' in networks) return networks;
+    const { images, output } = await this.resolveImages(prepared, signal);
+    const evidence = { source: digest, images };
+    this.recordConfiguration(prepared, evidence, networks.bindings, predecessor);
+    const start = await this.compose(up, signal);
+    if (start.status !== 0)
+      return { ...evidence, ...stackUnavailable('Compose startup failed', start.output, output) };
+    this.discardSupersededSource(digest);
+    const result = await this.applyReady(input, prepared, signal);
+    const provenance = predecessor
+      ? 'ArcNexus verified predecessor ' + JSON.stringify(predecessor.provenance) + '\n'
+      : '';
+    return { ...result, ...evidence, output: provenance + output + start.output + result.output };
+  }
+
+  /** Bind the trusted optional build to the captured revision and one declared service. */
+  private predecessor(prepared: Prepared, signal: AbortSignal) {
+    const approval = this.approval.predecessor;
+    if (!approval || approval.revision !== this.revision || !this.checkout) return;
+    if (!Object.hasOwn(prepared.services, approval.service))
+      throw new Error('Predecessor service is outside this task stack: ' + approval.service);
+    return verifyPredecessor(this.directory, this.checkout, approval, signal);
+  }
+
+  /** Run or restart only the service named by the captured operation. */
+  private async applyReady(input: Sourced, prepared: Prepared, signal: AbortSignal) {
+    if (input.action === 'exec') return this.exec(input, prepared, signal);
+    if (input.action === 'up') return { status: 0, output: '' };
+    const restart = await this.compose(['restart', '--no-deps', '--', input.service], signal);
+    if (restart.status !== 0) return stackUnavailable('Compose restart failed', restart.output);
+    const wait = await this.compose(up, signal);
+    const output = restart.output + wait.output;
+    return wait.status === 0
+      ? { status: 0, output }
+      : stackUnavailable('Compose startup failed after restart', output);
+  }
+
+  /** Reconcile an old broker and remove only this task's containers, networks and data. */
+  async stop(signal = new AbortController().signal): Promise<StackObservation> {
+    mkdirSync(this.directory, { mode: 0o700, recursive: true });
+    const result = existsSync(this.manifest)
+      ? await this.compose(['down', '--volumes', '--remove-orphans'], signal)
+      : { status: 0, output: 'Compose stack is stopped.\n' };
+    if (result.status !== 0)
+      return { ...result, status: null, diagnostic: 'Compose teardown did not complete' };
+    const networkOutput = await this.networks.release(signal);
+    const buildOutput = await this.builder?.close(signal);
+    rmSync(this.directory, { recursive: true, force: true });
+    return { ...result, output: result.output + networkOutput + (buildOutput ?? '') };
+  }
+
+  /** Reuse current runtime state for observations without implicit starts or refreshes. */
+  private async inspect(action: 'status' | 'logs', signal: AbortSignal) {
+    if (!existsSync(this.manifest)) return { status: 0, output: 'Compose stack is stopped.\n' };
+    const evidence: Pick<StackObservation, 'source' | 'images'> = JSON.parse(
+      readFileSync(this.provenance, 'utf8'),
+    );
+    const args = action === 'status' ? ['ps', '--all', '--format', 'json'] : ['logs', '--no-color'];
+    const result = await this.compose(args, signal);
+    return result.status === 0
+      ? { ...result, ...evidence }
+      : { ...result, ...evidence, status: null, diagnostic: 'Compose observation failed' };
+  }
+
+  /** Copy private source once per digest. A changed bind path recreates source-backed services. */
+  private materialize(source: Extract<StackRequest, { action: 'up' }>['source']) {
+    mkdirSync(this.directory, { mode: 0o700, recursive: true });
+    const input = stackInputPath(this.storage, source.directory);
+    const checkpoint = join(this.directory, source.digest);
+    if (!existsSync(checkpoint)) this.retainSnapshot(input, checkpoint);
+    const prepared = prepareCompose(checkpoint, this.approval);
+    return { prepared, digest: source.digest };
+  }
+
+  /** Retain the exact local image selection that the subsequent Compose command uses. */
+  private recordConfiguration(
+    prepared: Prepared,
+    evidence: { source: string; images: Record<string, string> },
+    networks: Parameters<typeof renderCompose>[2],
+    predecessor?: VerifiedPredecessor,
+  ) {
+    writeFileSync(this.manifest, renderCompose(prepared, evidence.images, networks, predecessor), {
+      mode: 0o600,
+    });
+    writeFileSync(this.provenance, JSON.stringify(evidence), { mode: 0o600 });
+  }
+
+  /** Never reuse an incomplete snapshot after a copy or worker failure. */
+  private retainSnapshot(source: string, checkpoint: string) {
+    const temporary = mkdtempSync(join(this.directory, 'copy-'));
+    const tree = join(temporary, 'source');
+    try {
+      cpSync(source, tree, {
+        recursive: true,
+        filter: (path) => {
+          const stat = lstatSync(path);
+          if (realpathSync(path) !== path || !(stat.isDirectory() || stat.isFile()))
+            throw new Error('Compose source contains an unsafe entry');
+          return true;
+        },
+      });
+      renameSync(tree, checkpoint);
+    } finally {
+      rmSync(temporary, { recursive: true, force: true });
+    }
+  }
+
+  /** Collect old source only after all services have reconciled their new mounts. */
+  private discardSupersededSource(current: string) {
+    for (const entry of readdirSync(this.directory))
+      if (entry !== current && (/^[a-f0-9]{64}$/.test(entry) || entry.startsWith('copy-')))
+        rmSync(join(this.directory, entry), { recursive: true, force: true });
+  }
+
+  /** Verify admitted image IDs locally before Docker is allowed to start containers. */
+  private async resolveImages(prepared: Prepared, signal: AbortSignal) {
+    const entries: [string, string][] = [];
+    let output = '';
+    for (const [name, service] of Object.entries(prepared.services)) {
+      if (service.image) {
+        const image = service.image;
+        const result = await this.docker(
+          ['image', 'inspect', '--format', '{{.Id}}', image],
+          signal,
+        );
+        if (result.status || result.output.trim() !== image)
+          throw new Error('Approved Compose image is unavailable locally: ' + image);
+        entries.push([name, image]);
+      } else {
+        const built = await this.builder!.build(name, service.build!, signal);
+        entries.push([name, built.image]);
+        output += built.output;
+      }
+    }
+    return { images: Object.fromEntries(entries), output };
+  }
+
+  /** Confirm the declared command ran rather than reporting a Compose or shell setup exit as red. */
+  private async exec(command: Command, prepared: Prepared, signal: AbortSignal) {
+    const service = prepared.services[command.service]?.settings;
+    if (!service?.working_dir)
+      throw new Error('Compose command service requires an explicit working_dir');
+    const cwd = posix.join(service.working_dir, command.cwd);
+    if (cwd !== service.working_dir && !cwd.startsWith(service.working_dir + '/'))
+      throw new Error('Compose command cwd escapes its declared service workdir');
+    const marker = 'ArcNexus command exit ' + randomUUID();
+    const result = await this.compose(
+      [
+        'exec',
+        '-T',
+        '--workdir',
+        cwd,
+        '--',
+        command.service,
+        '/bin/sh',
+        '-c',
+        observedExit,
+        'arc-check',
+        marker,
+        command.executable,
+        ...command.args,
+      ],
+      signal,
+    );
+    return result.output.split(/\r?\n/).includes(marker + ' ' + result.status)
+      ? { ...result, serviceCwd: cwd }
+      : { ...result, status: null, diagnostic: 'Compose did not confirm a declared command exit' };
+  }
+
+  /** Prevent ambient .env, contexts and credentials from entering task Compose operations. */
+  private compose(args: string[], signal: AbortSignal) {
+    return this.docker(
+      ['compose', '--project-name', this.project, '--file', this.manifest, ...args],
+      signal,
+    );
+  }
+
+  /** Retain Docker's actual exit and complete diagnostics for the task. */
+  private async docker(args: string[], signal: AbortSignal) {
+    const engine = (this.engine ??= await providerEngine());
+    const options = {
+      cwd: this.directory,
+      env: {
+        PATH: '/usr/bin:/bin',
+        DOCKER_HOST: engine,
+        COMPOSE_DISABLE_ENV_FILE: '1',
+        DOCKER_CONFIG: this.directory,
+      },
+      signal,
+      maxBuffer: Infinity,
+      encoding: 'utf8' as const,
+    };
+    try {
+      const result = await run(docker, args, options);
+      return { status: 0, output: result.stdout + result.stderr };
+    } catch (error) {
+      signal.throwIfAborted();
+      const failure = error as { code?: number | string; stdout?: string; stderr?: string };
+      if (typeof failure.code !== 'number') throw error;
+      return { status: failure.code, output: (failure.stdout ?? '') + (failure.stderr ?? '') };
+    }
+  }
+}
+
+/** A startup refusal has an infrastructure diagnostic and no observed test exit. */
+function stackUnavailable(message: string, output: string, preparation = '') {
+  const detail = output
+    .trim()
+    .split(/\r?\n/)
+    .findLast((line) => line.trim());
+  return {
+    status: null,
+    providerFailure: 'test-stack' as const,
+    output: preparation + output,
+    diagnostic: detail ? message + ': ' + detail.trim() : message,
+  };
+}
+
+/** Use the same local engine as the Launcher while keeping its configuration outside Compose. */
+async function providerEngine() {
+  const context = process.env.DOCKER_CONTEXT;
+  const host = !context && process.env.DOCKER_HOST;
+  const engine =
+    host ||
+    (
+      await providerDocker(
+        'context',
+        'inspect',
+        '--format',
+        '{{.Endpoints.docker.Host}}',
+        ...(context ? [context] : []),
+      )
+    ).trim();
+  if (!engine.startsWith('unix://'))
+    throw new Error('Compose test stacks require a local Docker engine');
+  return engine;
+}
+
+const observedExit = [
+  'mark=$1; shift',
+  'command -v "$1" >/dev/null || exit 127',
+  '"$@"; result=$?',
+  'printf "\n%s %s\n" "$mark" "$result"',
+  'exit "$result"',
+].join('\n');

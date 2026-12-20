@@ -1,0 +1,50 @@
+{
+  "status": "approved and applied",
+  "issue": 774,
+  "pullRequest": 776,
+  "baseline": "1550443e85b70046eaf2eab576441eab59eecece",
+  "draftedOnHead": "3311e0005b1300211d20a69f791720190fda3b92",
+  "patchSha256": "24af1237d4cbb7ef851c60aa9f34a35cf5b721ae7e4ed80873be857af1df0f90",
+  "changes": [
+    {
+      "path": "packages/collaboration/contract.md",
+      "stage": "locked",
+      "before": "e32f8957258e30f8333fb7d24dd418bd65474a8a0e37f5403613002a9bf1ebc7",
+      "after": "c12ddfbf4cf64e462152a5d221e48ec998345967bac0b585bf8476c08f8bbcb9",
+      "scenarios": 6
+    },
+    {
+      "path": "packages/delivery/contract.md",
+      "stage": "locked",
+      "before": "fd05b2cd78b19efe9c421fcb212120bd26736747e84273e62910da1286a8d5d4",
+      "after": "2c7528992c36a40911aabc9212e601ad3e733b9ff66ea8c9c39e4ff26cba187b",
+      "scenarios": 19
+    },
+    {
+      "path": "packages/execution/contract.md",
+      "stage": "locked",
+      "before": "477700002cef1fce32606cdec465bc7ca3026cf725d1d2079fddce77c5589cf7",
+      "after": "17b897c5badf75420827d53befca23a1774a1c261653027fabe8d48d5c82422e",
+      "scenarios": 36
+    },
+    {
+      "path": "packages/workflow/contract.md",
+      "stage": "proposed",
+      "before": "8c08248c34a3ea1a504d1051c29d40d6800f91bc2cfc65cea0e3feb144668906",
+      "after": "0d66d5a0b9e016e84d3340e259740e9a9ed4062f2dfac90878539dae437ae757",
+      "scenarios": 16
+    }
+  ],
+  "registry": {
+    "path": "docs/interface/registry.yaml",
+    "application": "After exact approval, retain each prior digest, stage, path and baseline revision in history, update the current digest and scenario count, and record the actual approval date, actor, delegation and patch identity. Retain the proposed stage for Workflow."
+  },
+  "approval": {
+    "by": "Adrian Webb (architect)",
+    "date": "2026-12-01",
+    "source": "Codex chat reply to the request to approve exact amendment 24af1237 and authorize Codex to apply it under issue #774.",
+    "delegatedEditor": "Codex",
+    "patchSha256": "24af1237d4cbb7ef851c60aa9f34a35cf5b721ae7e4ed80873be857af1df0f90",
+    "statement": "I approve the contract update so you can begin implementation."
+  }
+}

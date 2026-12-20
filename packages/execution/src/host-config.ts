@@ -1,31 +1,60 @@
+import type { Context } from 'cordis';
 import { accessSync, constants, existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { parse } from 'yaml';
-import type { Capture } from '../../architecture/src/index.js';
-import { GitHub } from '../../collaboration/src/index.js';
+import type { RuntimeImage } from '../../foundation/src/runtime-image.js';
+import {
+  isNativeGuidance,
+  isTargetCodexConfig,
+  type Capture,
+} from '../../architecture/src/index.js';
+import {
+  bareRepositoryPath,
+  canonicalProjectRemote,
+  directBareRepository,
+  type GitHubCredential,
+  type CollaborationServices,
+  type WorkCheckpointPublisher,
+} from '../../collaboration/src/index.js';
+import type { CodexHarness } from './codex-harness.js';
 import { git } from './git.js';
 
 export interface HostConfig {
   capture: Capture;
+  planning?: import('../../workflow/src/index.js').TaskInput['planning'];
+  guide?: string;
   common: string;
   executable: string;
+  harness?: CodexHarness;
+  projectTools?: import('./project-turns.js').TaskActivation;
   base: string;
   fresh: boolean;
+  documentationDirectories?: string[];
+  stagingRecovery?: import('../../coordination/src/index.js').StagingRecovery;
+  contributor?: import('../../workflow/src/index.js').TaskInput['contributor'];
   storage: string;
+  runtime?: RuntimeImage;
+  github?: GitHubCredential;
+  workCheckpoint?: WorkCheckpointPublisher;
+  testStackSocket?: string;
+  collaboration?: Pick<
+    CollaborationServices,
+    'workRepository' | 'workTracker' | 'reviewProvider'
+  > & {
+    records?: Context['collaborationRecords'];
+  };
 }
 
 /** Refuse dirty or unverified source and executable settings before writing a lane row. */
-export function preflight(capture: Capture, storage: string, freshCapture = false): HostConfig {
+export function preflight(
+  capture: Capture,
+  storage: string,
+  freshCapture = false,
+  admittedBase = false,
+): HostConfig {
   const { project, source } = capture;
-  const base = project.delivery?.baseBranch;
-  if (
-    !base ||
-    !/^[\w/-]+$/.test(base) ||
-    base === project.delivery?.protectedBranch ||
-    base === 'main'
-  )
-    throw new Error('Missing or unsafe captured staging branch');
+  const base = stagingBranch(project);
   if (storage === source.root || storage.startsWith(source.root + '/'))
     throw new Error('Application storage must be outside the project');
   const common = realpathSync(
@@ -37,12 +66,32 @@ export function preflight(capture: Capture, storage: string, freshCapture = fals
     throw new Error('The source revision changed during admission');
   const fresh =
     freshCapture ||
+    admittedBase ||
     git(source.root, 'ls-remote', '--exit-code', 'origin', `refs/heads/${base}`).split('\t')[0] ===
       source.revision;
   if (!project.checks?.acceptance?.length) throw new Error('Missing captured acceptance checks');
-  new GitHub(source.remote, new AbortController().signal);
+  validateRepository(source.remote);
   if (!freshCapture) verifyNativeGuidance(capture, source.root);
   return { capture, common, executable: binding(project.bindings, common), base, fresh, storage };
+}
+
+function validateRepository(remote: string) {
+  if (canonicalProjectRemote(remote) !== remote)
+    throw new Error('Invalid trusted project repository');
+  if (bareRepositoryPath(remote) && !directBareRepository(remote))
+    throw new Error('The configured bare repository is unavailable to this execution Host');
+}
+
+function stagingBranch(project: Capture['project']) {
+  const base = project.delivery?.baseBranch;
+  if (
+    !base ||
+    !/^[\w/-]+$/.test(base) ||
+    base === project.delivery?.protectedBranch ||
+    base === 'main'
+  )
+    throw new Error('Missing or unsafe captured staging branch');
+  return base;
 }
 
 /** Resolve only the configured local executable, with no PATH fallback. */
@@ -57,16 +106,6 @@ function binding(file: string | undefined, common: string) {
     throw new Error('Missing supported executable binding: tools.codex');
   accessSync(executable, constants.X_OK);
   return executable;
-}
-
-/** Match guidance files that native harness discovery can consume. */
-export function isNativeGuidance(path: string) {
-  return /(?:^|\/)(?:AGENTS(?:\.override)?\.md|\.agents\/skills\/)/.test(path);
-}
-
-/** Match target configuration that cannot override the trusted harness binding. */
-export function isTargetCodexConfig(path: string) {
-  return /(?:^|\/)\.codex\/config\.toml$/.test(path);
 }
 
 /** Keep native Codex discovery pinned to the approved input files during activation. */

@@ -13,11 +13,7 @@ import { Execution, HostTask, hostTask } from '../../src/index.js';
 import { ActivationTools } from '../../src/activation-tools.js';
 import { textDigest } from '../../../foundation/src/index.js';
 
-const editTool = {
-  name: 'checked-edit',
-  handler: 'edit',
-} as const;
-
+import { checkedEdit, stewardCapture } from './steward.js';
 const remote = 'https://github.com/fixture/repo.git';
 const signal = new AbortController().signal;
 const criterion = { id: 'files', description: 'Both owned files survive the checkpoint' };
@@ -54,6 +50,7 @@ class CheckpointRemote extends GitHub {
   loseRecoveryPush = false;
   pushes: string[] = [];
   issues = 0;
+  readonly events: { kind: 'observe' | 'push'; branch: string; head?: string }[] = [];
   loseFirstPush = true;
 
   /** Bind the fixed fake repository without performing external operations. */
@@ -67,6 +64,10 @@ class CheckpointRemote extends GitHub {
   }
 
   /** Allocate one issue and account for duplicate creation attempts. */
+  /** Keep progress effects in the isolated fixture. */
+  override async workComment() {}
+
+  /** Provide the fixture work record. */
   override async issue() {
     this.issues += 1;
     return '7';
@@ -84,13 +85,16 @@ class CheckpointRemote extends GitHub {
 
   /** Observe the current branch head even after a lost push response. */
   override async remoteHead(branch: string) {
-    return branch === 'staging' ? this.staging : this.head;
+    const head = branch === 'staging' ? this.staging : this.head;
+    this.events.push({ kind: 'observe', branch, head });
+    return head;
   }
 
   /** Simulate GitHub accepting the first push before its response was lost. */
   override async push(_root: string, branch: string, head: string, previous?: string) {
     assert.equal(branch, '7-task');
     assert.equal(previous, this.head);
+    this.events.push({ kind: 'push', branch, head });
     this.pushes.push(head);
     this.head = head;
     if (
@@ -104,6 +108,7 @@ class CheckpointRemote extends GitHub {
 /** Exercise Workflow, SQLite, checkout, checked edits and checkpoint commits over two attempts. */
 export class RecoveryScenario {
   readonly activations: string[] = [];
+  beforeActivation?: (task: HostTask) => void;
   readonly artifacts: string[] = [];
   readonly remote = new CheckpointRemote();
   readonly root: string;
@@ -118,15 +123,16 @@ export class RecoveryScenario {
 
   /** Build one real local Git base and isolated application storage. */
   constructor(
-    t: TestContext,
+    t: Pick<TestContext, 'after' | 'mock'>,
     private readonly useTools = false,
     private readonly movedStaging = false,
     private readonly sharedFile = false,
+    private readonly options: { directory?: string; abrupt?: boolean } = {},
   ) {
-    const directory = mkdtempSync(join(tmpdir(), 'arcnexus-checkpoint-'));
+    const directory = options.directory ?? mkdtempSync(join(tmpdir(), 'arcnexus-checkpoint-'));
     this.root = join(directory, 'project');
     this.storage = join(directory, 'state');
-    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    if (!options.directory) t.after(() => rmSync(directory, { recursive: true, force: true }));
     this.capture = this.createSource();
     this.remote.loseFirstPush = !movedStaging;
     this.services = this.compose(t);
@@ -189,7 +195,7 @@ export class RecoveryScenario {
   }
 
   /** Supply the real execution ports with fake model and Collaboration boundaries. */
-  private compose(t: TestContext): WorkflowServices {
+  private compose(t: Pick<TestContext, 'after' | 'mock'>): WorkflowServices {
     const coordination = new Coordination(this.storage);
     const execution = new Execution(new Architecture(), coordination, this.storage);
     return {
@@ -239,7 +245,7 @@ export class RecoveryScenario {
   };
 
   /** Claim the same logical task using real Coordination and an isolated provider. */
-  private admit(coordination: Coordination, goal: string, t: TestContext) {
+  private admit(coordination: Coordination, goal: string, t: Pick<TestContext, 'after' | 'mock'>) {
     const journal = coordination.admit(remote, goal);
     assert('record' in journal);
     const task = new HostTask(
@@ -262,6 +268,7 @@ export class RecoveryScenario {
 
   /** Apply owned edits through the production path and observe the recovered first contribution. */
   private async edit(task: HostTask, id: string, step: string) {
+    this.beforeActivation?.(task);
     this.activations.push(id);
     if (id === 'second') assert(task.evidence.includes(this.artifacts[0]!));
     this.artifacts.push(task.store(`${id}.log`, id));
@@ -291,21 +298,49 @@ export class RecoveryScenario {
       signal,
     );
     const first = { path: `${id}.txt`, expected: null, content: id };
-    const receipt = await actions.invoke(editTool, first);
-    assert.deepEqual(await actions.invoke(editTool, first), receipt);
+    const receipt = await checkedEdit(actions, first);
+    if (this.options.abrupt) this.exitAfterAcknowledgment(task, receipt);
+    assert.deepEqual(await checkedEdit(actions, first), receipt);
     if (id !== 'first') return;
     await assert.rejects(
-      actions.invoke(editTool, { ...first, path: 'base.txt' }),
+      checkedEdit(actions, { ...first, path: 'base.txt' }),
       /captured owners: other/,
     );
     assert.equal(readFileSync(join(task.worktree!, first.path), 'utf8'), id);
     assert.equal(readFileSync(join(task.worktree!, 'base.txt'), 'utf8'), 'base');
-    await actions.invoke(editTool, { ...first, path: 'extra.txt' });
-    assert.throws(() => actions.finish({ kind: 'completed', edits: [first] }), /mapped MCP tools/);
+    await checkedEdit(actions, { ...first, path: 'extra.txt' });
+    assert.throws(
+      () => actions.finish({ kind: 'completed', edits: [first] }),
+      /authorized Shell commands/,
+    );
+  }
+
+  /** Leave the real acknowledged checkpoint and workspace untouched by normal cleanup. */
+  private exitAfterAcknowledgment(task: HostTask, receipt: unknown): never {
+    const artifact = task.store('acknowledged-edit.json', JSON.stringify(receipt));
+    writeFileSync(
+      join(dirname(this.root), 'acknowledgment.json'),
+      JSON.stringify({
+        receipt,
+        artifact,
+        taskID: task.taskID,
+        issue: task.issue,
+        branch: task.branch,
+        worktree: task.worktree,
+        node: process.version,
+      }),
+    );
+    process.exit(73);
   }
 
   /** Initialize an exact base and two paths owned by one fixture steward. */
   private createSource() {
+    if (!existsSync(this.root)) this.initializeSource();
+    return this.captureSource();
+  }
+
+  /** Commit the generic fixture independently of developer state or credentials. */
+  private initializeSource() {
     mkdirSync(this.root);
     this.git('init');
     this.git('config', 'user.name', 'ArcNexus Fixture');
@@ -315,20 +350,21 @@ export class RecoveryScenario {
     writeFileSync(join(this.root, 'contracts.yaml'), 'contracts: []\n');
     this.git('add', '.');
     this.git('commit', '-m', 'base');
+  }
+
+  /** Supply the captured authority read by the actual HostTask and checkpoint lifecycle. */
+  private captureSource() {
+    const authority = stewardCapture(
+      this.root,
+      ['first.txt', 'second.txt', 'extra.txt', 'shared.txt'],
+      ['base.txt'],
+    );
     return {
-      source: { root: this.root, remote, revision: this.git('rev-parse', 'HEAD') },
-      project: { contractRegistry: 'contracts.yaml' },
-      contracts: [],
-      standards: {},
-      components: {
-        owner: {
-          id: 'owner',
-          owns: ['first.txt', 'second.txt', 'extra.txt', 'shared.txt'],
-          activities: { implementation: { profile: 'fixture' } },
-        },
-        other: { id: 'other', owns: ['base.txt'], activities: {} },
-      },
-    } as unknown as Capture;
+      ...authority,
+      source: { ...authority.source, remote, revision: this.git('rev-parse', 'HEAD') },
+      project: { ...authority.project, remote },
+      components: structuredClone(authority.components),
+    };
   }
 
   /** Run a local repository command on the fixture. */

@@ -56,6 +56,7 @@ const gapPlan = {
 /** Exercise Direction's decision after each measured standing goal. */
 class RoundScenario {
   readonly admissions: TaskInput[] = [];
+  readonly parents: Array<string | undefined> = [];
   readonly completed: number[] = [];
   readonly assessments: string[] = [];
   readonly activations: string[] = [];
@@ -66,12 +67,21 @@ class RoundScenario {
   constructor(
     private readonly hasEvidence = true,
     private readonly greenGap = false,
+    private readonly receiptScoped = false,
   ) {}
 
   private readonly services: WorkflowServices = {
     execution: {
-      round: () => ({ id: this.round, goals, finish: () => this.complete() }),
-      admit: async (input) => this.admit(input),
+      round: () => ({
+        id: this.round,
+        goals,
+        receiptScoped: this.receiptScoped,
+        finish: () => this.complete(),
+      }),
+      admit: async (input, _signal, parent) => {
+        this.parents.push(parent?.goal);
+        return this.admit(input);
+      },
       observeGoal: (session) => ({
         revision: 'current-staging',
         source: session.capture.source,
@@ -126,12 +136,6 @@ class RoundScenario {
 
   /** Expose earlier terminal results while a later goal still holds the project lane. */
   resumeWithHeldLane() {
-    const stored = {
-      kind: 'satisfied' as const,
-      commit: 'earlier-staging',
-      summary: 'Available from the same round.',
-      evidence: ['retained-goal.log'],
-    };
     const services: WorkflowServices = {
       ...this.services,
       execution: {
@@ -139,13 +143,22 @@ class RoundScenario {
         round: () => ({
           id: 1,
           goals,
-          completed: (_goal: StandingGoal, scope: string) =>
-            ['round:1:checkpoint', 'round:1:ownership'].includes(scope) ? stored : undefined,
+          receiptScoped: this.receiptScoped,
+          completed: this.receiptScoped
+            ? undefined
+            : (_goal: StandingGoal, scope: string) =>
+                completedScope(scope) ? retainedGoal : undefined,
           finish: () => this.complete(),
         }),
         admit: async (input) => {
-          if (['round:1:checkpoint', 'round:1:ownership'].includes(input.scope ?? ''))
+          if (completedScope(input.scope ?? ''))
             return { kind: 'invalid', reason: 'Active goal: inspect', evidence: [] };
+          if (input.scope === 'task:inventory')
+            return {
+              ...this.admit(input),
+              childOutcome: (_goal: string, scope: string) =>
+                completedScope(scope) ? retainedGoal : undefined,
+            };
           return this.admit(input);
         },
       },
@@ -194,6 +207,34 @@ class RoundScenario {
     return { capture, goal: input.goal, record() {}, finish() {}, close() {} };
   }
 }
+
+const retainedGoal = {
+  kind: 'satisfied' as const,
+  commit: 'earlier-staging',
+  summary: 'Available from the same round.',
+  evidence: ['retained-goal.log'],
+};
+
+function completedScope(scope: string) {
+  return ['round:1:checkpoint', 'round:1:ownership'].includes(scope);
+}
+
+test('a hosted inventory admits all goal runs as children of one retained root', async () => {
+  const fixture = new RoundScenario(true, true, true);
+  const round = await fixture.run();
+  assert.equal(round.completed, true);
+  assert.deepEqual(fixture.parents, [undefined, ...ids.map(() => 'Standing goal round 1')]);
+  assert.equal(fixture.admissions[0]?.scope, 'task:inventory');
+  assert.equal(round.goals[0]?.outcome.kind, 'merged');
+});
+
+test('a resumed hosted inventory reuses completed outcomes from its receipt children', async () => {
+  const fixture = new RoundScenario(true, false, true);
+  const outcome = await fixture.resumeWithHeldLane();
+  assert.equal(outcome.completed, true);
+  assert.deepEqual(fixture.assessments, ids.slice(2));
+  assert.deepEqual(outcome.goals[0]?.outcome.evidence, ['retained-goal.log']);
+});
 
 test('the Director assesses all five goals afresh in priority order on each of three rounds', async () => {
   const fixture = new RoundScenario();

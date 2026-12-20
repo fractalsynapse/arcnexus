@@ -1,0 +1,567 @@
+diff --git a/.arc/architecture/plan-template.md b/.arc/architecture/plan-template.md
+--- a/.arc/architecture/plan-template.md
++++ b/.arc/architecture/plan-template.md
+@@ -1,62 +1,56 @@
+ # Plan template
+ 
+-The director authors one plan per goal. The host validates it against captured
+-authority. Coordination stores accepted content. The host renders the reviewable
+-plan under Direction’s `.arc/plans/`.
++The Director authors one plan per goal. The host validates the plan against
++captured authority, binds each assigned component's sequence and records the
++accepted plan in Coordination. The host renders it under Direction's
++`.arc/plans/`.
+ 
+ ## Focus
+ 
+ - Purpose names the observable outcome.
+ - Objectives name success measures and the evidence that proves them.
+-- Constraints reference the captured owner and contract clauses and their failure
+-  measures. Exclusions name the boundary.
+-- Milestones form one ordered sequence. Each has a kind, one accountable owner,
+-  stable acceptance IDs and the five Steps below. A proposed component names the
++- Constraints reference the captured owner and contract clauses. Exclusions
++  name the boundary.
++- Each ordered milestone has a kind, one accountable owner, assignment intent,
++  stable acceptance IDs and dependencies. A proposed component names the
+   missing responsibility and waits at an architectural gate.
+ 
+-## Steps
++## Activities and evidence
+ 
+-| Step | Activity | Required evidence when applicable |
+-| --- | --- | --- |
+-| Documentation | `documentation` | Changed intent recorded before behavior changes |
+-| Design and contract tests | `testing` | Public regression observed failing before the fix, or characterization for a behavior-preserving change |
+-| Implementation | `implementation` | Smallest authorized change, owner checks, diff and attribution |
+-| Review | `review` | Engineering self-review and a reference to the independent verdict for the assembled task |
+-| Integration | `release` | A reference to the host's observed staging merge and applicable gates |
++The rendered plan shows the complete ordered assignment sequence from the
++owner's accepted component definition. Model output describes the assignment
++and acceptance; the host derives the activity list and advances its position.
++Each activity records the work and observed evidence against stable acceptance
++IDs. If no change is needed, record which evidence supports that outcome.
++Declared activity verification must pass before advancement. For Documentation,
++read relevant documentation, contracts, objectives and goals, then record changed
++intent or why the existing guidance already covers the work.
+ 
+-An actor can ask for research to support any Step or task-level decision. The
+-request uses the actor's component inbox and does not add a Step. Resolve each
+-activity's role, profile, instructions,
+-operations and standards from the captured component's explicit mapping.
+-The director's planning activity and verifier's independent assessment are task
+-activities selected by the project. They do not add milestone Steps. Review and Integration reference
+-the single task-level gates. They do not allocate extra owner executions.
+-A Step may be inapplicable with a reason visible in the plan. A checklist item names
+-its stable ID, activity, acceptance IDs, expected result, evidence and status.
+-Activity order governs execution. Checklist completion alone establishes coverage.
+-
+-Each acceptance criterion describes engineering work or evidence that the
+-independent Reviewer can evaluate before delivery. An applicable steward Step
+-must cover each criterion. The Review Step can reference the later independent
+-verdict. The Release Step references host observations after that verdict,
+-including configured GitHub checks, required PR review and the staging merge.
+-Reference existing engineering IDs in the Release checklist to retain
+-attribution. Keep those delivery observations out of the criteria themselves.
++An authorized inbox request can run a component's requested activity, such as
++Research, and return its complete reply to the requester. The host preserves the
++assignment position. Project-selected actor activities use their own bindings.
++Any configured host milestone Release activity is recorded separately from the
++task-wide independent verdict and staging integration. Keep delivery observations
++out of engineering acceptance criteria.
+ 
+ ## Changes and evidence
+ 
+ A steward repairs ordinary operation, check and self-review findings within its
+-accepted milestone. Identify the earliest applicable activity that needs change:
+-documentation for intent, testing for assertions, or implementation for code.
+-The host persists that rewind and reruns affected downstream work; completed
+-receipts and unaffected evidence remain available. No correction milestone or
+-Director call is needed for same-owner repair.
++accepted milestone. Identify the earliest affected activity: Documentation for
++intent, Testing for assertions, or Implementation for code where those activities
++are declared. The host persists the rewind and reruns affected downstream work
++and checks. Preserve completed receipts, answers and unaffected evidence.
+ 
+-The director controls initial sequencing and changes after explicit escalation or
+-final independent rejection. Link accepted supplier work or place distinct
+-supplier work before its dependent. Revisions preserve completed outcomes and
+-original acceptance. Human approvals concern objectives and architecture.
+-Unresolved external prerequisites retain named holds without granting authority.
+-Record position, check outcomes and evidence through the host. Keep a
+-brief simplification ledger naming removals, reuse and any added responsibility
+-with its demonstrated need. Retain failed observations and measure each milestone.
++Escalate missing information or an invalidated assumption with evidence and
++the decision needed. For a needed change to another component's public contract,
++use the supplier request through Direction. Name the expected observable result.
++The owning steward manages that component's internals.
++
++The Director controls initial assignment order and changes after explicit
++escalation or final independent rejection. Link accepted supplier work or place
++distinct supplier work before its dependent. A new assignment starts at the first
++activity. Revision preserves completed outcomes and original acceptance. Human
++approvals concern objectives and architecture. Unresolved external prerequisites
++retain named holds. Record position, check outcomes and failed observations
++through the host. Measure each milestone and retain a brief evidence-based
++simplification ledger.
+diff --git a/docs/interface/registry.yaml b/docs/interface/registry.yaml
+--- a/docs/interface/registry.yaml
++++ b/docs/interface/registry.yaml
+@@ -372,16 +372,24 @@
+     file: packages/architecture/contract.md
+     owner: architecture
+     stage: locked
+-    digest: 3ac6b8a7102a7604e6ac92f96571584c8789d14ba6bac651b03c5a6f457c32cd
++    digest: 125533dc840916bc0e887da011b67eab653a2d2c15b677d7d9ca0bab6138aee5
+     dependsOn:
+       - arcnexus/project
+       - arcnexus/foundation
+-    scenarios: 30
++    scenarios: 31
+     acceptedBy: Adrian Webb (architect)
+     acceptedAt: '2026-12-01'
+     postMergeRecoveryApprovalRecord: 'Exact amendment 44951221 approved by Adrian Webb in
+       Codex chat on 2026-12-01 for #788. Codex is authorized to apply the reviewed patch.'
+-    history:
++    componentSequenceAmendmentRecord: >-
++      Exact proposal intent 71b447f514a53765df2f146edc9e7c56aee3fceebc8b26386f78eb8045cb7eaf. Approval of this exact change and
++      named editor delegation must be recorded before applying it for issue #793.
++    history:
++      - stage: locked
++        digest: 3ac6b8a7102a7604e6ac92f96571584c8789d14ba6bac651b03c5a6f457c32cd
++        file: packages/architecture/contract.md
++        revision: e060319a4ce0ab96374543ba6acf16cd1f89b4c5
++        note: Prior record for the exact component activity sequences amendment.
+       - stage: locked
+         digest: 9c1a4b119b3ae84c92e5b7134935bdf5a7711be11636ec1ce6c05de3361c431c
+         file: packages/architecture/contract.md
+@@ -642,7 +650,7 @@
+     file: packages/execution/contract.md
+     owner: execution
+     stage: locked
+-    digest: 17b897c5badf75420827d53befca23a1774a1c261653027fabe8d48d5c82422e
++    digest: 1cefc338cb98af67952d13f90f4ae84d235142058353352ed05dc2ca90be2611
+     dependsOn:
+       - arcnexus/project
+       - arcnexus/architecture-model
+@@ -652,7 +660,15 @@
+     acceptedAt: '2026-12-01'
+     portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
+       Codex chat on 2026-12-01 for #774. Codex is authorized to apply the reviewed patch.'
+-    history:
++    componentSequenceAmendmentRecord: >-
++      Exact proposal intent 71b447f514a53765df2f146edc9e7c56aee3fceebc8b26386f78eb8045cb7eaf. Approval of this exact change and
++      named editor delegation must be recorded before applying it for issue #793.
++    history:
++      - stage: locked
++        digest: 17b897c5badf75420827d53befca23a1774a1c261653027fabe8d48d5c82422e
++        file: packages/execution/contract.md
++        revision: e060319a4ce0ab96374543ba6acf16cd1f89b4c5
++        note: Prior record for the exact component activity sequences amendment.
+       - stage: locked
+         digest: 477700002cef1fce32606cdec465bc7ca3026cf725d1d2079fddce77c5589cf7
+         file: packages/execution/contract.md
+@@ -786,16 +802,24 @@
+     file: packages/direction/contract.md
+     owner: direction
+     stage: locked
+-    digest: ff14dab1efda73eebaed932db43484ed174c3f650235fcdf9d5b0cb7cab05937
++    digest: 89dbffd4814dd0b8decca9e0c13a078f19224add2386f6be3e7ea5f120f29b51
+     dependsOn:
+       - arcnexus/project
+       - arcnexus/architecture-model
+       - arcnexus/coordination
+       - arcnexus/team
+-    scenarios: 20
++    scenarios: 22
+     acceptedBy: Adrian Webb (architect)
+     acceptedAt: '2026-11-30'
+-    history:
++    componentSequenceAmendmentRecord: >-
++      Exact proposal intent 71b447f514a53765df2f146edc9e7c56aee3fceebc8b26386f78eb8045cb7eaf. Approval of this exact change and
++      named editor delegation must be recorded before applying it for issue #793.
++    history:
++      - stage: locked
++        digest: ff14dab1efda73eebaed932db43484ed174c3f650235fcdf9d5b0cb7cab05937
++        file: packages/direction/contract.md
++        revision: e060319a4ce0ab96374543ba6acf16cd1f89b4c5
++        note: Prior record for the exact component activity sequences amendment.
+       - stage: locked
+         digest: 40939c10a70abe3a451fc79a1ec0bb878573fb753e69c3b20ea177b827a7ee82
+         file: packages/direction/contract.md
+@@ -1154,12 +1178,20 @@
+     file: packages/agent/contract.md
+     owner: agent
+     stage: proposed
+-    digest: 0a0632263ce40592672621c4437a09f43d464039a3650587ae92e1cca20c8279
++    digest: 4b5aefb61b36fcb1a4275472f892f440e8a514c3efd5b188e953c4491e607ad5
+     dependsOn:
+       - arcnexus/architecture-model
+       - arcnexus/execution
+-    scenarios: 10
+-    history:
++    scenarios: 11
++    componentSequenceAmendmentRecord: >-
++      Exact proposal intent 71b447f514a53765df2f146edc9e7c56aee3fceebc8b26386f78eb8045cb7eaf. Approval of this exact change and
++      named editor delegation must be recorded before applying it for issue #793.
++    history:
++      - stage: proposed
++        digest: 0a0632263ce40592672621c4437a09f43d464039a3650587ae92e1cca20c8279
++        file: packages/agent/contract.md
++        revision: e060319a4ce0ab96374543ba6acf16cd1f89b4c5
++        note: Prior record for the exact component activity sequences amendment.
+       - stage: proposed
+         digest: f52eb30d665f485eef8daf64148d7ad974afe8c8281f7f09f0edce80a0480016
+         file: packages/agent/contract.md
+@@ -1349,15 +1381,23 @@
+       - arcnexus/coordination
+       - arcnexus/verification
+       - arcnexus/delivery
+-    digest: 25f4bde5441031caf83e1488cc015d14f3a07e26282fd51f45517a5ffe1f2243
+-    scenarios: 17
++    digest: bb679e975fa7cb34417859c1ad294ec4afe0a5d4866a3050626d263f4f764281
++    scenarios: 18
+     portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
+       Codex chat on 2026-12-01 for #774. Codex is authorized to apply the reviewed patch.'
+     verificationGateApprovalRecord: 'Exact amendment d779a864 approved by Adrian Webb in
+       Codex chat on 2026-12-01 for #780. Codex is authorized to apply the reviewed patch.'
+     postMergeRecoveryApprovalRecord: 'Exact amendment 44951221 approved by Adrian Webb in
+       Codex chat on 2026-12-01 for #788. Codex is authorized to apply the reviewed patch.'
+-    history:
++    componentSequenceAmendmentRecord: >-
++      Exact proposal intent 71b447f514a53765df2f146edc9e7c56aee3fceebc8b26386f78eb8045cb7eaf. Approval of this exact change and
++      named editor delegation must be recorded before applying it for issue #793.
++    history:
++      - stage: proposed
++        digest: 25f4bde5441031caf83e1488cc015d14f3a07e26282fd51f45517a5ffe1f2243
++        file: packages/workflow/contract.md
++        revision: e060319a4ce0ab96374543ba6acf16cd1f89b4c5
++        note: Prior record for the exact component activity sequences amendment.
+       - stage: proposed
+         digest: fa292ff231c9d2b8e671e5a9b48877ba05b9b78b25b7156e7b35b0e4c0e3b7a6
+         file: packages/workflow/contract.md
+diff --git a/packages/agent/contract.md b/packages/agent/contract.md
+--- a/packages/agent/contract.md
++++ b/packages/agent/contract.md
+@@ -20,8 +20,11 @@
+ 
+ ## Activities
+ 
+-An Agent activates for one named activity. The task position selects the current
+-activity using the [plan template](../../.arc/architecture/plan-template.md). The acting component supplies its complete activity mapping from the captured
++An Agent activates for one named activity. The host resolves an assignment
++activation from the recorded position in the component sequence. A separate
++requested activation resolves through the authorized inbox; project actor
++activations use explicit project bindings. The acting component supplies its
++complete activity mapping from the captured
+ [catalog](../../.arc/architecture/project.yaml). Resolve the activity's role,
+ execution profile, instructions, applicable standards and declared operations
+ against the actor's captured authority. Actor identity distinguishes director,
+@@ -30,9 +33,27 @@
+ 
+ Both inspection and activation expose the resolved activity. The host enforces
+ its capabilities. A request from an Agent cannot switch its own activity or carry
+-a capability from an earlier activity into a later one. Direction and the task
+-lane advance the recorded position. The integration Step uses the catalog's
+-host-only `release` activity.
++a capability from an earlier activity into a later one. Workflow advances the
++recorded activity position. Direction orders assignments. A declared
++`release` activity uses the catalog's host executor.
++
++At the start of the shared inspection and activation context, explain how to
++choose among local work, a requested activity, escalation and delegation.
++Display the actually available requested activity IDs, their purposes and
++their mapped invocations. Give stewards a decision-focused Research example:
++consult related retained reports, name the question and the action its answer
++could change, invoke the mapped operation and wait for the complete report.
++Expose no tool or grant absent from the captured requester scope.
++
++Escalate when necessary information is unavailable or evidence invalidates an
++assumption driving the accepted strategy. State the missing input or premise,
++its supporting evidence, affected acceptance and needed decision. Delegate
++through a supplier request when a required change belongs to another
++component's public contract. State the contract, observable change, affected
++criterion and evidence. The owning steward manages internal design and
++implementation. Report observed failures against an unchanged public contract
++for owner routing. Handle ordinary same-owner corrections within the current
++assignment.
+ 
+ ## Public interface
+ 
+@@ -57,9 +78,10 @@
+ the same Agent interface used by stewards:
+ 
+ 1. The Director runs first under `direction/planning` and returns the initial plan.
+-   [Direction](../direction/contract.md) owns the sequence and later revisions.
+-2. Steward Agents execute the milestones in order. A steward can consult
+-   [Team](../team/contract.md) for a supplier and return a request to Direction.
++   [Direction](../direction/contract.md) owns assignment order and later plan revisions.
++2. Steward Agents execute the milestones in order. Resolve a required foreign
++   contract change through [Team](../team/contract.md) and return the supplier
++   request to Direction.
+ 3. After the assembled checks, [Verification](../verification/contract.md)
+    invokes the final read-only [Reviewer](../reviewer/contract.md) under
+    `reviewer/assessment`. The Reviewer can return evidence-linked lessons in the
+@@ -75,7 +97,7 @@
+ reviewer receives the complete authorized evidence by reference.
+ 
+ [Coordination](../coordination/contract.md) persists state and evidence. Direction
+-owns sequence, Verification owns acceptance, and [Delivery](../delivery/contract.md)
++owns assignment order, Verification owns acceptance, and [Delivery](../delivery/contract.md)
+ owns staging integration. An Agent is scoped to an actor and task. It carries no
+ separate durable memory, peer scheduler or publication capability.
+ 
+@@ -93,3 +115,4 @@
+ | AGT-8 | An Agent attempt to activate the host-only `release` activity is refused. The task lane records integration from the host's delivery result. |
+ | AGT-9 | A task starts with the Director, runs its stewards in order and reaches the final Reviewer through the same Agent interface. A rejection returns evidence to Direction for a correction and blocks delivery of the rejected candidate. The corrected candidate uses the same independent review gate. |
+ | AGT-10 | After approved in-run model adoption, the next actor inspection/activation uses matching updated instructions and operation parameters. Prior activations keep their original identity and all actors can read their authorized complete run timeline without acquiring write authority. |
++| AGT-11 | Inspection and activation show the same early guidance on available requested activities, escalation and contract delegation. A component without a mapped request cannot acquire one from prompt text. |
+diff --git a/packages/architecture/contract.md b/packages/architecture/contract.md
+--- a/packages/architecture/contract.md
++++ b/packages/architecture/contract.md
+@@ -25,10 +25,24 @@
+ A component may inherit a missing non-activity property from the project where
+ that property permits inheritance. Authority and owned roots stay explicit. Every
+ component authors its own activity map. Each activity declares role, profile,
+-instructions, operations and standards. An empty list explicitly contributes
+-nothing. A host activity declares the host as executor and carries no model profile.
++instructions, operations and standards. Store activity instructions as one
++Markdown string, preserving the authored line breaks and formatting. An empty
++instruction string or operation or standard list explicitly contributes nothing.
++A host activity declares the host as executor and carries no model profile.
+ An absent activity is unavailable. A partial mapping or unresolved reference is a
+ validation finding. Neither activities nor their fields inherit project defaults.
++Each component chooses its own activity IDs and explicitly declares
++`activityFlow.sequence` and `activityFlow.requested` as references to its own
++definitions. Sequence order is binding for a new engineering assignment. An
++empty sequence makes the component unavailable for engineering assignments.
++Requested activities serve separate authorized inbox work. Each declares a
++purpose describing the decision it can inform and the evidence it returns.
++Resolve available requested activities and their invocation from the requester
++scope and captured operation bindings. Reject unknown IDs, repeated entries,
++membership in both lists and unavailable bindings. Activities outside both
++lists require an explicit project actor binding. Form and host validation share
++the same model. Keep older captured definitions readable by revision; new live
++definitions and edits require string-valued instructions.
+ The project selects director and verifier by their component and explicit activity.
+ Architecture updates select the project's explicit architect component and activity;
+ a missing binding makes that capability unavailable without affecting inspection.
+@@ -174,7 +188,7 @@
+ | ARC-15 | Proposing an architecture change records the exact proposal and leaves source byte-identical. Only a recorded human delegation to apply that exact proposal can enable the trusted host application path; model checked edits remain refused. |
+ | ARC-16 | Validation on an unchanged tree produces byte-identical finding output. |
+ | ARC-17 | The resolved model identifies each composed plugin. A candidate cannot replace trusted composition. A recorded approved model transition and validated runtime adoption can update subsequent activations without changing an in-flight invocation or historical evidence. |
+-| ARC-18 | An explicitly empty list stays empty. A missing activity remains unavailable. Omitting a required field or referencing an unknown role, profile, operation or standard produces a finding. |
++| ARC-18 | Empty operation and standard lists remain empty. Activity instructions round-trip as one Markdown string in Form, Raw, inspection and activation. Live definitions with instruction arrays, missing required fields or unknown references are refused. Older captured bytes remain readable. |
+ | ARC-19 | The director and independent verifier resolve their role and profile from their own explicitly selected component activity. |
+ | ARC-20 | The Architecture Agent uses its explicitly mapped activity, can request optional research, and returns a source-linked no-change assessment or one purpose, consequences and exact diff batch. |
+ | ARC-21 | Host application refuses missing, declined, forged or stale approval, changed expected content, and bytes outside the approved batch. The journal retains the approval and original failed observations. |
+@@ -187,3 +201,4 @@
+ | ARC-28 | The initial Architect gate covers its own guide changes and assignment intent. Each steward receives a separate exact protected-batch gate during its assignment. Foreign or forged owner evidence, registry disagreement, an unowned path or a collision blocks the affected gate. |
+ | ARC-29 | Host application validates the owning steward evidence, that batch’s human approval and its preimages against the current checkpoint. A different owner’s approval or stale draft grants no write. Matching records permit only the exact approved files and derived registry delta for that stage. |
+ | ARC-30 | Staging and production operation references resolve offline through a common validator. An invalid reference names its catalog field, and a candidate-side edit cannot change the policy used for its own verification. |
++| ARC-31 | The catalog and Architect File agree on ordered assignment and requested activity membership. Unknown IDs, duplicate membership and missing bindings are rejected. Components declare different activity IDs, orders and requested activities using the same schema. |
+diff --git a/packages/direction/contract.md b/packages/direction/contract.md
+--- a/packages/direction/contract.md
++++ b/packages/direction/contract.md
+@@ -4,18 +4,23 @@
+ 
+ ## Obligations
+ 
+-Turn a goal and captured catalog into an ordered plan with the Focus and five Steps
+-from the [plan template](../../.arc/architecture/plan-template.md). Use [Team](../team/contract.md)
++Turn a goal and captured catalog into a Focus and ordered owner assignments using
++the [plan template](../../.arc/architecture/plan-template.md). State purpose,
++acceptance and dependencies. The host attaches each owner's complete sequence
++from the approved component specification. The Director cannot select, omit,
++reorder or independently dispatch activities in that sequence. Use [Team](../team/contract.md)
+ to query eligible stewards and resolve supplier ownership from the captured
+ project and task position. Direction remains responsible for plan order, reuse of
+ accepted work and escalation. After plan acceptance, or initial Architect
+ approval under the Architect workflow, Direction uses Collaboration to find or
+ create the hosted issue for the parent task identity, then passes the issue to
+ Execution for workspace preparation. The Director model remains read-only. Choose one
+-accountable owner per milestone. A request links existing accepted work or causes
+-the director to place a supplier milestone before dependent work. A request for an
+-answer links the complete recorded supplier reply to the original requesting
+-milestone before it resumes. Execute the
++accountable owner per milestone. A request for a change to another component's
++public contract links qualifying accepted work or places that owner's complete
++supplier assignment before the dependent. Carry forward the required observable
++change, criterion and evidence. The owner controls its internal implementation
++and receives any existing contract approval gate. A request for information uses
++the authorized inbox and returns the complete recorded reply to the requester. Execute the
+ sequence in the requesting execution's lane. Independent admitted hosted
+ executions each retain a separate plan, position, issue and acceptance. Reuse or
+ repair in one plan cannot change another plan's authority or milestone order.
+@@ -25,19 +30,23 @@
+ A missing component or a conflict with a locked clause becomes a proposal and a
+ named architectural gate. Clarifications requiring external authority become
+ foreground objective, goal or architecture questions. Ordinary technical uncertainty
+-uses the requesting activity, its research inbox or an owning supplier. Corrections
++uses the requesting activity, an authorized requested activity or an owning
++supplier. A Director request selects an explicitly available read-only requested
++activity, returns its complete reply and advances no assignment position. Corrections
+ within accepted work retain its milestone and acceptance.
+ The director cannot edit source, grant authority, accept its own plan or integrate
+ a candidate. An engineering task closes after verified staging integration. A standing goal
+ can be evaluated again in a later round. The workday and
+ production directives are deferred. One independent verdict covers the assembled goal.
+ 
+-Direction engages for initial planning, an explicit activity escalation requiring
+-sequencing or different responsibility, and final independent rejection. Ordinary
+-operation failures and same-owner activity repair do not invoke Direction. The
++Direction engages for initial planning, an explicit escalation and final
++independent rejection. Evaluate missing information and invalidated assumptions
++against the retained acceptance, routing decisions that need human authority.
++Route reported public contract failures to the accountable owner. Ordinary
++operation failures and same-owner activity repair stay within the assignment. The
+ host retains the canonical accepted plan and completed outcomes. At a revision
+ boundary the Director receives the previous plan, completed position, current
+-finding and relevant evidence references. Its response changes pending work; the
++finding and relevant evidence references. Its response changes pending assignments; the
+ host preserves completed outcomes and original acceptance identities. The host alone
+ can adopt a human-approved architecture update at a recorded activity boundary;
+ Direction cannot change authority through a plan revision.
+@@ -64,13 +73,13 @@
+ 
+ | ID | Observation |
+ | --- | --- |
+-| DI-1 | A goal produces a plan with a Focus block, at least one milestone, one owner each, and all five Steps per milestone with checklist items referencing acceptance by stable id. |
++| DI-1 | A goal requiring engineering work produces a Focus and an ordered plan of milestones, each with one owner and stable acceptance IDs. The host binds each complete owner sequence. A Director reply that selects, omits or reorders sequence activities is refused. |
+ | DI-2 | Planning writes no source change and starts no issue branch or task worktree. An explicit Director inbox request can run read-only research using its mapped component and resume planning with the report. A plan without a request runs no research activation. |
+ | DI-3 | A goal naming work for an owner that does not exist emits a `component` proposal milestone and a gate awaiting the architect, not a milestone assigned to a guessed owner. |
+ | DI-4 | A milestone whose work spans two owners is refused at validation with both owners named. |
+ | DI-5 | A request linking to existing accepted work reuses that milestone's owner and acceptance; a second implementation of the same contract is never planned. |
+ | DI-6 | A request from an owner whose supplier milestone is later in the order resequences the supplier ahead of it; no dependency graph, admission check or cycle detection is consulted. |
+-| DI-7 | A failed ordinary tool, check or self-review returns to the accountable activity or an earlier applicable activity in the same milestone. No Director call or correction milestone is added. An explicit escalation or final independent rejection invokes Direction. |
++| DI-7 | A failed ordinary tool, check or self-review returns to the accountable activity or an earlier affected activity in the same milestone. No Director call or correction milestone is added. An explicit escalation or final independent rejection invokes Direction. |
+ | DI-8 | A goal that conflicts with a locked contract yields a change-request gate naming the contract id and clause, and no milestone touching that path is admitted. |
+ | DI-9 | Direction cannot write the registry or any locked contract file; the checked-edit refusal is observed, not merely asserted in the prompt. |
+ | DI-11 | Director input uses the selected activity context from Architecture, names referenced inputs, and makes complete definitions and relevant run evidence readable without application-imposed size caps. |
+@@ -84,6 +93,8 @@
+ | DI-20 | The director selects a supplier from a Team view. An unowned resource or ownership collision is reported with affected resources and owners instead of guessing a recipient. A supplier request grants no write authority. |
+ | DI-21 | A revision consumes the retained plan and complete relevant finding and proposes changes to pending work. The host rejects changes that remove completed outcomes, alter original acceptance or grant authority. A recorded human-approved model adoption can update subsequent activity capabilities in the same run. |
+ | DI-22 | Architect’s approved commit precedes Director planning. Team resolves distinct assignments with stable owner criteria. Each dependent steward receives the latest committed predecessor files. Revision preserves unaffected assignments and evidence. |
++| DI-23 | Direction can request a captured read-only requested activity. An attempt to dispatch a sequence activity as a request is refused. The result returns to the requesting position without completing assignment work. |
++| DI-24 | Missing information or an invalidated assumption reaches Direction with evidence and the needed decision. A separate request to change a foreign public contract sequences the owning component and grants the requester no foreign write authority. |
+ 
+ ## Deferred
+ 
+diff --git a/packages/execution/contract.md b/packages/execution/contract.md
+--- a/packages/execution/contract.md
++++ b/packages/execution/contract.md
+@@ -19,9 +19,14 @@
+ delivery branch exists. After initial approval, write and commit the exact
+ Architect batch under the shared issue before an assignment starts. Subsequent
+ steward contract drafting uses read-only access to the committed issue worktree.
+-Director-requested research before plan acceptance uses the same read-only source
+-as planning. Research stays inside the requesting execution and
+-can invoke only its mapped read-only project tools. The execution provider controls built-in web access. All milestones contribute in order to the same branch. Record each activation outcome,
++Director-dispatched requested activities before plan acceptance use the same
++read-only source as planning. Research and other evidence-gathering requests stay
++inside the requesting execution. Resolve the requested activity by its declared
++ID through the same inbox dispatcher and enforce the mapped read-only tools.
++Retain the requester position, exact question, decision and complete typed
++reply with evidence. Director requests cannot grant new capabilities. The
++execution provider controls built-in web access. All milestones contribute in
++order to the same branch. Record each activation outcome,
+ attribution and evidence. Commit checked changes and push a work-linked checkpoint
+ through Collaboration's Git repository service before advancing. An unchanged activation records an event. Assemble one candidate by snapshotting the
+ goal worktree. Refuse a stale edit, mismatched worktree or ownership conflict and
+@@ -164,7 +169,7 @@
+ | --- | --- |
+ | EX-1 | A checked edit inside the owner's scope applies and records the change with its before and after digests. |
+ | EX-2 | The same edit against a stale expected hash is refused naming the file, and nothing is applied. |
+-| EX-3 | An edit to another owner’s path returns the refused path and captured owner to the requesting steward in the same run. An explicit supplier request is sequenced by Direction and grants no additional authority. |
++| EX-3 | An edit to another owner’s path returns the refused path and captured owner to the requesting steward in the same run. A needed foreign public contract change routes through the explicit supplier request and grants no additional authority. |
+ | EX-4 | Checked edits to a locked file or the registry are refused in a product run, with the lock named. |
+ | EX-5 | A symlink, alias or hardlink anywhere in the workspace, target path or evidence path is refused. |
+ | EX-6 | `activate` produces byte-identical context to `inspect` for the same revision, component, activity and milestone, apart from declared placeholders. |
+diff --git a/packages/workflow/contract.md b/packages/workflow/contract.md
+--- a/packages/workflow/contract.md
++++ b/packages/workflow/contract.md
+@@ -5,35 +5,39 @@
+ Workflow owns the ordered execution of one goal through the task lane. The
+ [Commands SDK](../commands/contract.md) submits structured input and receives
+ progress and outcomes. [Direction](../direction/contract.md) authors and revises
+-the plan. Workflow executes the selected activity for the current milestone and
+-passes outcomes back to their owning services.
++the plan. Workflow executes the component's complete captured sequence for each
++new milestone and passes outcomes back to their owning services.
+ 
+ | Diagram step | ArcNexus boundary |
+ | --- | --- |
+ | Assignment, Plan and Checklist | The Director Agent establishes a plan through Direction and the [plan template](../../.arc/architecture/plan-template.md). Coordination persists accepted checklist and position. |
+-| Research, Document, Design and Implement | Workflow advances through the applicable component mappings. Design uses `testing`. Research supports the activity that needs it. [Agent](../agent/contract.md) uses Execution to run the selected activity in its captured scope. |
++| Research, Document, Design and Implement | Workflow advances through the captured component sequence. Research runs through a separate authorized request and returns to its caller. [Agent](../agent/contract.md) uses Execution to run the selected activity in its captured scope. |
+ | Review | Steward self-review routes local repair within its milestone. [Verification](../verification/contract.md) obtains the final independent verdict from [Reviewer](../reviewer/contract.md); a valid rejection returns to Direction. |
+ | Release and Updates | [Delivery](../delivery/contract.md) performs the host-owned staging integration and returns its observation. Workflow records the outcome through Coordination. |
+ | Logs and Report | Coordination retains task position, observations and evidence references. Commands forwards progress and results to the caller. |
+ | Agent Registry, Standards and Contracts | [Team](../team/contract.md) resolves eligible stewards. [Architecture](../architecture/contract.md) resolves captured standards and contracts. |
+ 
+ `run(input, observer, signal)` drives the canonical admitted task lifecycle.
+-It invokes the Director initially and executes applicable steward activities with
+-their required verification. The assembled acceptance checklist must pass before
++It invokes the Director initially, binds and records each accepted assignment's
++complete component sequence, and executes it in order starting at its first
++activity. An activity with no changes returns an evidence-backed no-change
++outcome and still passes its required verification before advancement. A configured
++host milestone checkpoint follows the same position rules. The assembled acceptance checklist must pass before
+ independent review, and a valid independent verdict is required before host
+ integration. Execution enforces confinement, checkpoints and cancellation;
+ Coordination retains state.
+ 
+ Operation refusals and failures return exact diagnostics and retained successful
+ receipts to the caller. A same-owner check or self-review finding rewinds within
+-the accepted milestone to the earliest applicable activity that must change:
++the accepted milestone to the earliest activity that must change:
+ documentation for intent, testing for the assertion, or implementation for code.
+ Persist the rewind before activation, retain unaffected evidence, and rerun the
+ affected downstream activities and checks. The host validates the target against
+-the milestone's applicable Steps and the captured activity map. A local repair
++the milestone's captured sequence and activity map. A local repair
+ cannot change ownership, acceptance or operations, add a milestone, or invoke
+-Direction. An explicit escalation for different responsibility or scope and a
+-valid final independent rejection invoke Direction.
++Direction. An escalation for missing information or invalidated assumptions,
++a delegated foreign contract change, and a valid final independent rejection
++reach Direction with affected criteria and evidence.
+ 
+ Compare a repeated diagnostic with its relevant inputs and checked progress.
+ Distinct failures or changed inputs can continue correction. An unchanged failure
+@@ -41,6 +45,14 @@
+ identical automatic attempt. Research is an optional inbox contribution when
+ knowledge is missing; it is never a mandatory repair step. Complete answers and
+ edit receipts survive rewinds and restart.
++A requested activation, selected by its captured declared activity ID, returns
++its complete result to the originating activity without advancing the assignment.
++New supplier and distinct correction assignments start at
++position zero. Resume preserves the recorded binding and progress. A validated
++approved adoption checks the completed prefix and affected pending work before
++changing a bound sequence; an incompatible change holds at the adoption boundary.
++Admitted assignments and historical outcomes retain the workflow under which
++they were recorded.
+ 
+ Human approvals concern objectives and architecture. Unavailable external
+ prerequisites retain observable holds. Ordinary technical correction, sequencing
+@@ -162,13 +174,13 @@
+ 
+ | ID | Observation |
+ | --- | --- |
+-| WFL-1 | Commands submits a task, and Workflow invokes the Director, selected activities in plan order, the final Reviewer, and authorized host integration through their existing boundaries. |
++| WFL-1 | Commands submits a task, and Workflow invokes the Director, executes each assigned component sequence in full, then invokes the final Reviewer and authorized host integration through their existing boundaries. |
+ | WFL-2 | A supplier request or rejected verdict goes to Direction. The recorded revised plan controls what Workflow executes next. |
+ | WFL-3 | A competing goal cannot enter a standalone or exclusive lane, or acquire an active logical task identity. Cancellation retains progress and evidence for the addressed invocation through the existing Execution and Coordination services. |
+ | WFL-4 | Inspecting an actor and activity creates no admitted task, workflow state or activation. |
+ | WFL-5 | A correction that resolves a compiler error and exposes a different assertion failure returns the exact new finding to the accountable activity. Local rewinds remain within its milestone and preserve original ownership and acceptance without another Director call. |
+ | WFL-6 | A repeated unchanged diagnostic with unchanged relevant inputs holds or explicitly escalates before another identical correction. Human approvals concern objectives and architecture. Unavailable external prerequisites retain named holds. |
+-| WFL-7 | Self-review rewinds to the earliest affected applicable Step; after repair only affected downstream activities and checks replay, with prior receipts and complete answers retained. |
++| WFL-7 | Self-review rewinds to the earliest affected sequence activity; after repair only affected downstream activities and checks replay, with prior receipts and complete answers retained. |
+ | WFL-8 | Architect delivers required implementation and approved architecture through the canonical task lifecycle before Run captures it. A candidate cannot approve or activate its own authority. |
+ | WFL-9 | Each refinement round assesses Plan and Architect and invokes Direction for every goal in the verified inventory in priority order. A restarted phase or approval pause resumes the same invocation without repeating completed outcomes. |
+ | WFL-10 | Three consecutive live rounds assess every captured goal and show approved guide improvement, a useful staged implementation and later consumption of prior findings. Justified no change is valid. Operator state repair, bypassed checks or uncontrolled aborts break the streak; execution-path changes restart qualification. |
+@@ -179,3 +191,4 @@
+ | WFL-15 | An approved multi-owner delivery retains one work record, branch, staging review record and Architect timeline across owner approvals, retries and restart. A later declined required batch holds integration and preserves earlier checkpoints. A failed required Architect check prevents independent review. |
+ | WFL-16 | Explicit hosted task invocations can overlap and each retains its own ordered milestones, question handling, checkpoints, work record and staging review record. Inventory and refinement still preserve their sequential accepted order. |
+ | WFL-17 | A failed landed staging check reaches Direction on the original invocation, and a production incident reaches Direction with release evidence. The Reviewer starts for each corrective candidate only after its required checks pass. |
++| WFL-18 | Documentation activates first when declared first, even when existing guidance already covers the assignment. Its no-change evidence and mandatory checks precede Testing. A requested Research activation leaves the position intact. Rewind and restart use the retained sequence; a new corrective assignment starts at its first position. |

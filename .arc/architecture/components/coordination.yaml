@@ -1,98 +1,155 @@
 id: coordination
 kind: plugin
-purpose: Persist task position and evidence through one project writer.
+purpose: |
+  Coordination owns durable execution state, history, claims and derived measurements.
+  Standalone SQLite admits a sequential project writer. Hosted PostgreSQL fences writers at
+  the admitted scope, distinguishing independent executions from project-exclusive
+  reservations. Recovery preserves sibling state, child completion, exact approvals and
+  acknowledged effects. Database alone owns PostgreSQL schema evolution.
+  For a hosted Journal admitted against an isolated PostgreSQL fixture,
+  register `fixture.beforeDrop(() => journal.close())` as soon as admission
+  returns the Journal. The Journal opens its own worker session through the
+  fixture URL. Close it without settling the workflow receipt or finishing
+  the journal, so the retained running receipt, cursor and events remain
+  available for continuity assertions.
 objectives:
-- measure: Reopening the project store yields the last committed position.
+  - measure: Reopening the project store yields the last committed position.
 constraints:
-- failure: Concurrent writers or competing stored versions of a fact are observed.
+  - failure: Conflicting writers in one admitted scope or competing stored versions of a fact are observed.
 owns:
-- packages/coordination
-- .arc/research/coordination
+  - packages/coordination
+  - .arc/research/coordination
+activityFlow:
+  sequence: [documentation, testing, implementation, review]
+  sequences:
+    integrated:
+      purpose: A settled journal behavior with known public assertions and available services. Combine intent, regression and implementation with separate self-review. Use the default for unresolved ownership or cutover.
+      sequence: [implementation, review]
+  requested: [research]
+  reflection: reflection
 activities:
+  reflection:
+    role: reflector
+    profile: gpt-sol
+    conversation: reflection
+    instructions: ''
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_history
+        - execution_evidence
+    verification: []
+    standards: [investigation]
   research:
     role: researcher
-    profile: gpt-astra
-    instructions:
-    - Identify the durable fact and its existing writer before proposing a storage change.
-    operations:
-    - read-file
-    - list-files
-    standards: []
+    profile: gpt-sol
+    conversation: research
+    purpose: "Investigate the actual durability, admission or recovery ambiguity in the retained journal."
+    instructions: |-
+      Trace execution, run, reservation, claim and event sequence across the interruption.
+      Identify the last committed position and unresolved effect.
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   documentation:
     role: technical-writer
     profile: gpt-sol
-    instructions:
-    - Describe the state, evidence identity and derived views in the coordination contract.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - checked-edit
-    - archive-research
-    - request-supplier
-    standards: []
+    conversation: engineering
+    instructions: |-
+      Explain which writer can proceed or resume, what a wait retains and how the
+      authoritative journal reconstructs answers, checkpoints and child progress.
+    environment: host
+    shell:
+      include: [source, changes, archiving, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   testing:
     role: designer
-    profile: gpt-terra
-    instructions:
-    - Exercise stale writes, abrupt exit and retained position using the real record shape.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - checked-edit
-    - archive-research
-    - request-supplier
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
-    - owner-tests
-    standards:
-    - readable-typescript
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Exercise the real Coordination persistence boundary with explicit temporary database and project identities. Close and reopen the store around the operation being tested; an in-memory fake cannot establish crash recovery or writer release. For standalone SQLite, test the sequential project writer. For hosted PostgreSQL, exercise the applicable CO-21 and CO-26 cases through the public boundary. Distinguish rejection of a conflicting reservation or duplicate claim from overlap between separately admitted tasks. Assert that fence loss and recovery preserve sibling state and that child completion preserves its ancestor's reservation.
+
+      Build distinct attempts with separate findings, complete answers, usage, terminal outcomes and event sequences. Assert that recovery sees all applicable history, neither only the first timeline nor only the resumed observer. Cover a successful child retained before the parent cursor advances, a pending exact proposal and approval, an acknowledged checkpoint, and uncertain provider state. Distinguish duplicate replay from a recorded reuse observation.
+
+      Before writing a PostgreSQL upgrade regression shared with Database, identify the public journal and workflow assertions that ordinary PostgreSQL CI can exercise on the candidate schema and the retained-state assertions that require a verified predecessor build. Follow the shared operating protocol for DB app predecessor setup on the Database fixture. Check the actual inputs and test selection in both the isolated owner run and staging CI before choosing the applicability guard. Gate the predecessor-dependent case on the complete fixture, including the verified predecessor input as well as the database connection. Keep candidate-schema assertions applicable in ordinary PostgreSQL CI and obtain evidence that the predecessor case executes under the full fixture. Assert journal and workflow behavior through Coordination's public entry.
+
+      Use the actual typed public records and test retention of historical failures. Do not let a repeated generic summary satisfy an assertion that claims complete finding reuse. Invoke the public owner regression to establish the meaningful red and repair fixture or schema setup errors locally. Never mutate the real retained task database as a test convenience.
+    environment: host
+    shell:
+      include: [source, changes, archiving, testing, stack, escalation]
+      commands: [arc-expect]
+      optionalChecks:
+        - command: npm test -- {owner}
+          service: tests
+      restartService: tests
+    data:
+      resources:
+        - execution_evidence
     verification:
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run build
+    standards:
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol
   implementation:
     role: systems-engineer
-    profile: gpt-luna
-    instructions:
-    - Persist facts through one authoritative writer and derive other views from them.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - checked-edit
-    - archive-research
-    - request-supplier
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
-    - owner-tests
-    standards:
-    - readable-typescript
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Persist decisions and acknowledged effects atomically with their identities. Reconcile
+      external uncertainty before replay. Distinguish resumed attempts and sibling claims.
+      Reuse compatible verified Database work and request only a missing supplier outcome.
+      Derive reports from the canonical journal.
+    environment: host
+    shell:
+      include: [source, changes, archiving, testing, stack, escalation]
+      restartService: tests
+    data:
+      resources:
+        - execution_evidence
     verification:
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
-    - owner-tests
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run build
+      - command: npm test -- {owner}
+        service: tests
+    standards:
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol
   review:
     role: self-reviewer
     profile: gpt-sol
-    instructions:
-    - Check idempotency, terminal outcomes and preservation of observed failure evidence.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - request-supplier
+    conversation: engineering
+    instructions: |-
+      Reopen the real store. Trace pending approval, preserved failures, fence loss,
+      retained child completion and interrupted parent advancement. Reject simulated
+      durability or loss of sibling records.
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards:
-    - readable-typescript
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol

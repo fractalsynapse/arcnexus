@@ -1,9 +1,22 @@
 import type { Agent } from '../../agent/src/index.js';
 import type { Plan } from '../../direction/src/index.js';
-import { hostTask, type HostTask } from '../../execution/src/index.js';
+import {
+  activityVerificationIDs,
+  candidateChecks,
+  orderedChecks,
+  candidateAuthority,
+  checkFailureSignature,
+  checkMatches,
+  hostTask,
+  type HostTask,
+} from '../../execution/src/index.js';
+import { textDigest } from '../../foundation/src/index.js';
 import { assess } from '../../reviewer/src/index.js';
 import type { TaskSession } from '../../workflow/src/index.js';
-import type { Candidate, Verdict } from './index.js';
+import type { Candidate, VerificationIdentity, VerificationResult } from './index.js';
+import { verificationIdentity } from './identity.js';
+
+type VerifiedCheck = Awaited<ReturnType<HostTask['check']>>;
 
 /** Run the captured acceptance checklist before an independent review. */
 export async function verify(
@@ -12,60 +25,84 @@ export async function verify(
   plan: Plan,
   candidate: Candidate,
   signal: AbortSignal,
-): Promise<Verdict> {
+): Promise<VerificationResult> {
   const task = hostTask(session);
-  const checks = pendingReviewChecks(task, candidate) ?? (await runChecks(task, signal));
-  const unavailable = checks.find(({ status }) => status === null || status === 'not-applicable');
-  if (unavailable)
-    return {
-      kind: 'blocked',
-      reason: `Required check ${unavailable.id} is unavailable`,
-      evidence: [unavailable.log],
-    };
-  const verdict = await assess(agent, session, plan, candidate, checks, signal);
-  const failed = checks.filter((result) => result.status !== 0 || result.diagnostic);
-  if (verdict.kind === 'accepted' && failed.length)
-    return {
-      kind: 'blocked',
-      reason: 'Required candidate checks failed',
-      evidence: failed.map(({ log }) => log),
-    };
-  return verdict;
+  const checks = await runChecks(task, signal, candidate.digest);
+  const verification = verificationIdentity(session, plan, candidate, checks);
+  task.note({ verification: { identity: verification, checks } });
+  signal.throwIfAborted();
+  const failure = requiredCheckFailure(task, verification, checks);
+  return failure ?? assess(agent, session, plan, { ...candidate, verification }, checks, signal);
 }
 
-type VerifiedCheck = Awaited<ReturnType<HostTask['check']>>;
+/** Combine captured project acceptance and the independent activity in one checklist. */
+export function verificationChecks(task: HostTask, tree: string) {
+  const { project } = task.capture;
+  const scope = {
+    owner: project.verifier.component,
+    activity: project.verifier.activity,
+    expected: 'pass' as const,
+  };
+  return [
+    ...candidateChecks(task, tree).map((id) => ({ id, scope: undefined })),
+    ...activityVerificationIDs(task.capture, scope).map((id) => ({ id, scope })),
+  ];
+}
 
-/** Run the captured checklist once, retaining the exact failure or unavailable result. */
-async function runChecks(task: HostTask, signal: AbortSignal) {
-  const checks: VerifiedCheck[] = [];
-  for (const id of task.capture.project.checks?.acceptance ?? []) {
-    const result = await task.check(id, signal);
-    checks.push(result);
-    if (result.status === null || result.status === 'not-applicable') break;
+/** Execute exactly the checklist that Delivery will compare against the verdict. */
+async function runChecks(task: HostTask, signal: AbortSignal, tree: string) {
+  const requests = verificationChecks(task, tree);
+  return orderedChecks(
+    candidateAuthority(task),
+    requests,
+    async (request) => {
+      const result = await task.check(request.id, signal, request.scope);
+      signal.throwIfAborted();
+      return result;
+    },
+    (result, request) => unavailable(result) || Boolean(request.scope && !checkMatches(result)),
+  );
+}
+
+/** Route actual command failures separately from missing or invalid evidence. */
+function requiredCheckFailure(
+  task: HostTask,
+  { tree, base, capture }: VerificationIdentity,
+  checks: readonly VerifiedCheck[],
+): VerificationResult | undefined {
+  const failed = checks.filter((result) => !checkMatches(result));
+  if (!failed.length) return;
+  const evidence = failed.map(({ log }) => log);
+  const missing = failed.find(unavailable);
+  if (missing) {
+    const detail = missing.diagnostic ?? missing.reason ?? String(missing.status);
+    return {
+      kind: 'blocked',
+      reason: `Required check ${missing.id} is unavailable: ${detail}`,
+      evidence,
+      ...(missing.providerFailure && { providerFailure: missing.providerFailure }),
+    };
   }
-  return checks;
+  return {
+    kind: 'check-failed',
+    reason: failed.map(({ id, status }) => `Required check ${id} exited ${status}`).join('\n'),
+    evidence,
+    checks: failed,
+    identity: textDigest(
+      JSON.stringify([tree, base, capture, failed.map((check) => failureInputs(task, check))]),
+    ),
+  };
 }
 
-/** Resume research-assisted assessment on the same tree, checks and captured inputs. */
-function pendingReviewChecks(task: HostTask, candidate: Candidate) {
-  const events = task.observations<{
-    verdict?: Verdict;
-    researchingVerification?: {
-      candidate: string;
-      ownerEvidenceDigest?: string;
-      revision: string;
-      checks: VerifiedCheck[];
-    };
-  }>();
-  const pending = events
-    .slice(events.findLastIndex(({ verdict }) => !!verdict) + 1)
-    .findLast(
-      ({ researchingVerification }) => researchingVerification?.candidate === candidate.digest,
-    )?.researchingVerification;
-  if (
-    pending?.revision === task.capture.source.revision &&
-    pending.ownerEvidenceDigest === candidate.ownerEvidenceDigest &&
-    pending.checks.every(({ log }) => task.evidence.includes(log))
-  )
-    return pending.checks;
+/** Identify a repeated failure without transient log paths, timing or new repair milestones. */
+function failureInputs(
+  task: HostTask,
+  { id, command, args, status, selection, log }: VerifiedCheck,
+) {
+  return { id, command, args, status, selection, diagnostic: checkFailureSignature(log, task) };
+}
+
+/** A prerequisite failure or invalid scope provides no required command evidence. */
+function unavailable(result: VerifiedCheck) {
+  return typeof result.status !== 'number' || Boolean(result.prerequisite || result.diagnostic);
 }

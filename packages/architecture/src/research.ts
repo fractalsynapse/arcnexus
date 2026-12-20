@@ -1,31 +1,28 @@
 import { parse } from 'yaml';
 import type { Capture } from './catalog.js';
-import { operationID } from './operation.js';
-
 /** Resolve the component's research archive under the captured knowledge root. */
-export function researchDirectory(capture: Capture, component: string) {
+export function researchDirectory(
+  capture: { project: { knowledgeRoot?: string } },
+  component: string,
+) {
   return `${capture.project.knowledgeRoot ?? '.arc'}/research/${component}`;
 }
 
-/** Research is selectable only when the component declares a read-only model activity. */
+/** Resolve an explicitly requested read-only model report within its captured component. */
+export function requestedActivity(capture: Capture, component: string, name: string) {
+  const owner = capture.components[component];
+  if (owner?.activityFlow.requested.includes(name)) return capture.inspect(component, name).entry;
+}
+
 export function canResearch(capture: Capture, component: string) {
-  const research = capture.components[component]?.activities.research;
-  return (
-    !!research?.profile &&
-    !research.executor &&
-    !!research.operations?.every((binding) => {
-      const operation = capture.operations?.[operationID(binding)];
-      return (
-        !!operation &&
-        operation.command === undefined &&
-        ['read', 'list'].includes(operation.tool ?? '')
-      );
-    })
-  );
+  return Boolean(requestedActivity(capture, component, 'research'));
 }
 
 /** Derive a compact component index from the summaries committed with the reports. */
-export function researchIndex(capture: Capture, component: string) {
+export function researchIndex(
+  capture: Pick<Capture, 'source'> & Parameters<typeof researchDirectory>[0],
+  component: string,
+) {
   const directory = researchDirectory(capture, component);
   const reports = capture.source.paths.flatMap((path) => {
     const name = path.slice(directory.length + 1);
@@ -75,6 +72,8 @@ export const researchReportSchema = {
     summary: { type: 'string', description: 'Short answer to the question' },
     findings: { type: 'string', description: 'Synthesis grounded in consulted sources' },
     sources: {
+      description:
+        'Cite local files and internal records in findings. Use an empty array here when no public URLs were consulted.',
       type: 'array',
       items: {
         type: 'object',

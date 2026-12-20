@@ -1,104 +1,47 @@
+import type { ActivityAuthority } from './authority.js';
+export { resolveAuthority as captureProject } from './authority.js';
 import { createHash } from 'node:crypto';
 import { parse } from 'yaml';
-import { openProject, type ProjectSource } from './source.js';
+import { bareRepositoryPath } from '../../foundation/src/git-identity.js';
+import type { ProjectSource } from './source.js';
+import { catalogDirectory, definitionPath, projectCatalogPath } from './catalog-paths.js';
 
-export const catalogRoot = '.arc/architecture';
+export { catalogRoot, definitionPath, projectCatalogPath } from './catalog-paths.js';
 
-/** Locate a definition by its catalog family and declared identity. */
-export function definitionPath(family: string, id: string) {
-  return `${catalogRoot}/${family}/${id}.yaml`;
-}
-
-interface Binding {
+export interface Binding {
   component: string;
   activity: string;
 }
 
 export interface Project {
   knowledgeRoot?: string;
+  documentationDirectories?: string[];
   id: string;
   remote: string;
   contractRegistry: string;
   planTemplate: string;
   bindings?: string;
-  delivery?: { baseBranch: string; protectedBranch: string; requiredGates: string[] };
-  checks?: { acceptance: string[] };
+  delivery?: {
+    baseBranch: string;
+    protectedBranch: string;
+    requiredGates: string[];
+    integrationActivity?: Binding;
+  };
   director: Binding;
   verifier: Binding;
-  architect?: Binding;
+  architect?: Binding & { feedbackActivity?: string; selections?: Record<string, string> };
+  planner?: Binding;
 }
 
-export interface Activity {
-  role: string;
-  profile?: string;
-  executor?: 'host';
-  instructions: string[];
-  operations: Array<string | OperationBinding>;
-  standards: string[];
-  verification?: string[];
-}
-
-export type ParameterValue = string | number | boolean | string[];
-
-export interface OperationBinding {
-  operation: string;
-  parameters?: Record<string, ParameterValue>;
-}
-
-export interface OperationParameter {
-  type: 'string' | 'number' | 'boolean' | 'array';
-  items?: { type: 'string' };
-  default?: ParameterValue;
-}
-
+export { operationApplicability } from './catalog-schema.js';
+export type Capture = ActivityAuthority;
+export type Component = Capture['components'][string];
+export type Activity = Component['activities'][string];
 interface Definition {
   id: string;
 }
 
-export interface Component extends Definition {
-  purpose: string;
-  summary?: string;
-  constraints?: unknown[];
-  owns: string[];
-  activities: Record<string, Activity>;
-  operationParameters?: Record<string, Record<string, ParameterValue>>;
-}
-
-interface Role extends Definition {
-  purpose?: string;
-  responsibilities?: string[];
-  instructions?: string[];
-}
-
-interface Profile extends Definition {
-  model: string;
-  reasoning: string;
-  webSearch: string;
-  operationCategories: string[];
-}
-
-export const operationApplicability = [
-  'owner-test-suites',
-  'owner-format-files',
-  'owner-lint-files',
-] as const;
-
-interface Operation extends Definition {
-  category: string;
-  tool?: string;
-  command?: string;
-  args?: Array<string | { context: 'owner' } | { parameter: string }>;
-  parameters?: Record<string, OperationParameter>;
-  cwd?: string;
-  network?: boolean;
-  applicability?: (typeof operationApplicability)[number];
-}
-
-interface Standard extends Definition {
-  document: string;
-}
-
-interface Contract {
+export interface Contract {
   id: string;
   owner: string;
   file: string;
@@ -108,41 +51,23 @@ interface Contract {
   acceptedAt?: string;
 }
 
-export interface Capture {
-  readonly source: ProjectSource;
-  readonly project: Readonly<Project>;
-  readonly components: Readonly<Record<string, Component>>;
-  readonly roles: Readonly<Record<string, Role>>;
-  readonly profiles: Readonly<Record<string, Profile>>;
-  readonly operations: Readonly<Record<string, Operation>>;
-  readonly standards: Readonly<Record<string, Standard>>;
-  readonly contracts: readonly Contract[];
-}
-
-/** Read project authority and verify accepted contract bytes at the same revision. */
-export function captureProject(directory: string, revision?: string): Capture {
-  const source = openProject(directory, revision);
-  const project = read<Project>(source, `${catalogRoot}/project.yaml`);
-  if (!project.id || !sameRemote(project.remote, source.remote)) {
-    throw new Error('Git origin does not match the captured project remote');
-  }
+export function readLocks(source: ProjectSource, project: Project) {
   const contracts = read<{ contracts: Contract[] }>(source, project.contractRegistry).contracts;
   verifyLocks(source, contracts);
-  return Object.freeze({
-    source,
-    project,
-    contracts: freeze(contracts),
-    components: load<Component>(source, 'components'),
-    roles: load<Role>(source, 'roles'),
-    profiles: load<Profile>(source, 'execution-profiles'),
-    operations: load<Operation>(source, 'operations'),
-    standards: load<Standard>(source, 'standards'),
-  });
+  return freeze(contracts);
 }
 
-/** Verify the declared HTTPS identity without allowing credentials in the request. */
+export function readProjectIdentity(source: Pick<ProjectSource, 'read'>, remote: string) {
+  const project = read<Project>(source, projectCatalogPath);
+  if (!project.id || !sameRemote(project.remote, remote))
+    throw new Error('Git origin does not match the project remote');
+  return project;
+}
+
+/** Match the declared identity to the trusted source, excluding embedded credentials. */
 function sameRemote(declared: string, actual: string) {
   if (declared !== actual) return false;
+  if (bareRepositoryPath(declared)) return true;
   try {
     const remote = new URL(declared);
     return (
@@ -158,8 +83,12 @@ function sameRemote(declared: string, actual: string) {
 }
 
 /** Validate component-owned definitions in filename order. */
-function load<T extends Definition>(source: ProjectSource, family: string) {
-  const prefix = `${catalogRoot}/${family}/`;
+export function load<T extends Definition>(
+  source: Pick<ProjectSource, 'paths' | 'read'>,
+  family: string,
+  validate?: (value: T) => T,
+) {
+  const prefix = catalogDirectory(family) + '/';
   const paths = source.paths
     .filter((path) => path.startsWith(prefix) && path.endsWith('.yaml'))
     .sort();
@@ -169,14 +98,14 @@ function load<T extends Definition>(source: ProjectSource, family: string) {
         const definition = read<T>(source, path);
         if (path !== definitionPath(family, definition.id))
           throw new Error(`Catalog identity mismatch: ${path}`);
-        return [definition.id, definition];
+        return [definition.id, validate ? validate(definition) : definition];
       }),
     ),
   );
 }
 
 /** Keep captured definitions immutable across resolution and request assembly. */
-function freeze<T>(value: T): T {
+export function freeze<T>(value: T): T {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
     Object.freeze(value);
     for (const entry of Object.values(value)) freeze(entry);
@@ -185,7 +114,7 @@ function freeze<T>(value: T): T {
 }
 
 /** Read an authored mapping from the fixed source, with the path in diagnostics. */
-function read<T>(source: ProjectSource, path: string): T {
+function read<T>(source: Pick<ProjectSource, 'read'>, path: string): T {
   const definition: unknown = parse(source.read(path));
   if (!definition || typeof definition !== 'object' || Array.isArray(definition)) {
     throw new Error(`Expected a catalog mapping: ${path}`);

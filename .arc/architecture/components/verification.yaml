@@ -1,98 +1,136 @@
 id: verification
 kind: plugin
-purpose: Assess one assembled task candidate against the captured acceptance.
+purpose: |
+  Verification evaluates the assembled candidate with required checks and an independent
+  Reviewer. Bind acceptance to the original goal, criteria, candidate digest, owner evidence
+  and actual environment. Missing required evidence cannot pass.
 objectives:
-- measure: One independent verdict cites evidence for the engineering criteria and the original goal.
+  - measure: One independent verdict cites evidence for the engineering criteria and
+      the original goal.
 constraints:
-- failure: A missing required check counts as passed or a changed digest reuses a verdict.
+  - failure: A missing required check counts as passed or a changed digest reuses a
+      verdict.
 owns:
-- packages/verification
-- .arc/research/verification
+  - packages/verification
+  - .arc/research/verification
+activityFlow:
+  sequence: [documentation, testing, implementation, review]
+  requested: [research]
+  reflection: reflection
 activities:
+  reflection:
+    role: reflector
+    profile: gpt-sol
+    conversation: reflection
+    instructions: ''
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_history
+        - execution_evidence
+    verification: []
+    standards: [investigation]
   research:
     role: researcher
-    profile: gpt-astra
-    instructions:
-    - Trace an acceptance criterion to its captured check and evidence input.
-    operations:
-    - read-file
-    - list-files
-    standards: []
+    profile: gpt-sol
+    conversation: research
+    purpose: "Investigate the exact verification-applicability or evidence question raised by the caller."
+    instructions: |-
+      Reconstruct the exact checklist, inputs, applicability and candidate for the disputed
+      verdict. Distinguish failed checks from unavailable prerequisites.
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   documentation:
     role: technical-writer
     profile: gpt-sol
-    instructions:
-    - Specify verdict identity, evidence completeness and unavailable outcomes.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - checked-edit
-    - archive-research
-    - request-supplier
-    standards: []
+    conversation: engineering
+    instructions: |-
+      Identify the proof each gate requires, who executes it and when existing evidence
+      becomes stale.
+    environment: host
+    shell:
+      include: [source, changes, archiving, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   testing:
     role: designer
-    profile: gpt-terra
-    instructions:
-    - Exercise stale verdicts, missing evidence and recorded expected-red checks.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - checked-edit
-    - archive-research
-    - request-supplier
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
-    - owner-tests
-    standards:
-    - readable-typescript
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Exercise omitted or disabled required checks, changed digests, stale verdicts,
+      incomplete criteria, provider interruption and correct reuse on identical inputs.
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+      commands: [arc-expect]
+      optionalChecks:
+        - npm test -- {owner}
+    data:
+      resources:
+        - execution_evidence
     verification:
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+    standards:
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol
   implementation:
     role: systems-engineer
-    profile: gpt-luna
-    instructions:
-    - Implement one acceptance and verdict path for the assembled candidate.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - checked-edit
-    - archive-research
-    - request-supplier
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
-    - owner-tests
-    standards:
-    - readable-typescript
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Resolve the captured checklist through public operations. Retain actual exits and
+      applicability, then validate the independent result against the same candidate and
+      acceptance.
+    environment: host
+    shell:
+      include: [source, changes, archiving, quality, escalation]
+    data:
+      resources:
+        - execution_evidence
     verification:
-    - owner-format
-    - owner-lint
-    - repository-types
-    - repository-build
-    - owner-tests
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
+    standards:
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol
   review:
     role: self-reviewer
     profile: gpt-sol
-    instructions:
-    - Check the verifier implementation against its contract without authorizing candidate delivery.
-    operations:
-    - read-file
-    - list-files
-    - ask-question
-    - request-research
-    - request-supplier
+    conversation: engineering
+    instructions: |-
+      Check that changed evidence invalidates affected acceptance, that a skipped native
+      case remains unproved and that rejection returns actionable findings.
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
     standards:
-    - readable-typescript
+      - investigation
+      - readable-typescript
+      - agent-operating-protocol

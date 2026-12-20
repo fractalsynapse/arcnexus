@@ -1,5 +1,12 @@
 import { RunMeasurements, type JournalEvent } from '../../coordination/src/index.js';
-import type { Observation, TaskObserver, TaskSession } from './services.js';
+import { reviewNotice } from '../../coordination/src/workflow-review.js';
+import type {
+  Observation,
+  RoundOutcome,
+  TaskObserver,
+  TaskQuestion,
+  TaskSession,
+} from './services.js';
 
 /** Project one invocation's existing event stream into transport-neutral live measurements. */
 export class RunObserver implements TaskObserver {
@@ -15,8 +22,18 @@ export class RunObserver implements TaskObserver {
     return observer instanceof RunObserver ? observer : new RunObserver(observer);
   }
 
-  /** Persist foreground entry time once admission succeeds, including time spent preparing admission. */
+  /** Bind each session's questions and retain the original foreground entry time. */
   admittedSession(session: TaskSession) {
+    session.ask = (question, signal, gate) => {
+      const prompt = {
+        phase: 'question' as const,
+        message: gate?.review ? reviewNotice(gate.review) : question,
+      };
+      session.record(prompt);
+      if (!session.listen) this.progress(prompt);
+      signal.throwIfAborted();
+      return this.answer(question, signal, gate);
+    };
     if (this.admitted) return;
     this.admitted = true;
     session.record({ invocation: { startedAt: this.startedAt } });
@@ -25,6 +42,11 @@ export class RunObserver implements TaskObserver {
   /** Forward observations that occur outside an admitted journal. */
   progress(observation: Observation) {
     this.caller.progress(observation);
+  }
+
+  /** Return the existing event-derived projection without estimating unknown values. */
+  measurementSnapshot() {
+    return this.projection.snapshot();
   }
 
   /** Forward every durable event, legacy progress when needed, and updated measured totals. */
@@ -37,8 +59,13 @@ export class RunObserver implements TaskObserver {
     if (changed) this.caller.measurements?.(this.projection.snapshot());
   }
 
+  /** Let a durable adapter checkpoint the accepted round before the journal closes it. */
+  async completeRound(outcome: RoundOutcome) {
+    await this.caller.completeRound?.(outcome);
+  }
+
   /** Keep human interaction with the original foreground caller. */
-  answer(question: string, signal: AbortSignal) {
-    return this.caller.answer?.(question, signal) ?? Promise.resolve(undefined);
+  answer(question: string, signal: AbortSignal, gate?: TaskQuestion) {
+    return this.caller.answer?.(question, signal, gate) ?? Promise.resolve(undefined);
   }
 }

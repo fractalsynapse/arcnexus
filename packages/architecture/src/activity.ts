@@ -1,10 +1,23 @@
 import { team } from '../../team/src/index.js';
 import type { Capture } from './catalog.js';
-import { canResearch } from './research.js';
+import { requestedActivity } from './research.js';
 
 export interface ActivitySelection {
   component: string;
   activity: string;
+}
+
+/** Use the first model activity in the owner's captured sequence for protected drafts. */
+export function stewardSelection(owner: string, capture?: Capture): ActivitySelection {
+  const component =
+    capture && Object.hasOwn(capture.components, owner) ? capture.components[owner] : undefined;
+  if (!component?.activityFlow) return { component: owner, activity: 'documentation' };
+  const activity = component.activityFlow.sequence.find((id) => {
+    const entry = component.activities[id];
+    return entry?.profile && !entry.executor;
+  });
+  if (!activity) throw new Error(`No model activity for protected documentation owned by ${owner}`);
+  return { component: owner, activity };
 }
 
 /** Resolve the special actor bindings and ordinary declared activities. */
@@ -26,21 +39,34 @@ export function resolveActivity(capture: Capture, selection: ActivitySelection) 
       `Unknown activity: ${name}; valid activities for ${id}: ${Object.keys(component.activities ?? {}).join(', ')}`,
     );
   }
-  if (name === 'research' && !canResearch(capture, id))
-    throw new Error(`Research activity ${id}/${name} requires a model and mapped read-only tools`);
-  const { director, verifier } = capture.project;
-  const actor = matches(director, id, name)
-    ? 'director'
-    : matches(verifier, id, name)
-      ? 'reviewer'
-      : 'steward';
+  if (
+    (component.activityFlow?.requested.includes(name) ?? name === 'research') &&
+    !requestedActivity(capture, id, name)
+  )
+    throw new Error(
+      `Requested activity ${id}/${name} requires a purpose, model and mapped read-only tools`,
+    );
+  const actor = activityActor(capture.project, { component: id, activity: name });
   if (activity.executor === 'host')
     throw new Error(`Activity ${id}/${name} is host-only and has no Codex request`);
   return { actor, component, name, activity } as const;
 }
 
+/** Determine authority from the captured project binding and exact activity. */
+export function activityActor(
+  { director, verifier }: Pick<Capture['project'], 'director' | 'verifier'>,
+  { component, activity }: ActivitySelection,
+) {
+  if (matches(director, component, activity)) return 'director';
+  if (matches(verifier, component, activity)) return 'reviewer';
+  return 'steward';
+}
+
 /** Translate reserved actor selectors while preserving direct component selection. */
-function componentID(capture: Capture, selection: ActivitySelection) {
+export function componentID(
+  capture: { project: Pick<Capture['project'], 'director' | 'verifier'>; components: object },
+  selection: ActivitySelection,
+) {
   const { director, verifier } = capture.project;
   const alias =
     selection.component === 'director'
@@ -59,6 +85,6 @@ function componentID(capture: Capture, selection: ActivitySelection) {
 }
 
 /** Identify special actors by both the captured component and activity. */
-function matches(binding: ActivitySelection, component: string, activity: string) {
-  return binding.component === component && binding.activity === activity;
+function matches(binding: ActivitySelection | undefined, component: string, activity: string) {
+  return binding?.component === component && binding.activity === activity;
 }

@@ -15,6 +15,7 @@ export class TestSelection implements TestFilter {
   readonly levels: string[] = [];
   readonly paths: string[] = [];
   native?: boolean;
+  requireComplete = false;
 
   /** Validate every argument before any test suite can execute. */
   constructor(args: readonly string[]) {
@@ -25,7 +26,7 @@ export class TestSelection implements TestFilter {
         this.owner = argument;
       } else {
         assert(
-          ['--tag', '--level', '--path', '--native'].includes(argument),
+          ['--tag', '--level', '--path', '--native', '--require-complete'].includes(argument),
           `Unknown test option: ${argument}`,
         );
         const value = args[++index];
@@ -53,6 +54,10 @@ export class TestSelection implements TestFilter {
     if (option === '--level') {
       assert(['unit', 'integration', 'acceptance'].includes(value), `Unknown test level: ${value}`);
       this.levels.push(value);
+    }
+    if (option === '--require-complete') {
+      assert(['true', 'false'].includes(value), 'require-complete requires true or false');
+      this.requireComplete = value === 'true';
     }
     if (option === '--native') {
       assert(['true', 'false'].includes(value), 'native requires true or false');
@@ -94,7 +99,7 @@ export class SuiteMetadataReader {
   }
 
   /** Inspect exported declarations without evaluating their expressions or executing suite code. */
-  read(text: string): SuiteMetadata | undefined {
+  read(text: string): SuiteMetadata {
     const ts = this.parser;
     const source = ts.createSourceFile(this.path, text, ts.ScriptTarget.Latest, true);
     for (const statement of source.statements) {
@@ -106,6 +111,7 @@ export class SuiteMetadataReader {
         return this.metadata(declaration.initializer);
       }
     }
+    assert.fail(`Missing required suite metadata declaration: ${this.path}`);
   }
 
   /** Require literal scalar and tag fields rather than silently guessing computed metadata. */

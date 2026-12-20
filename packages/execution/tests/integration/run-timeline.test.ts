@@ -27,12 +27,13 @@ class TimelineScenario {
 
   /** Retain complete file-read results once and require the live index to match canonical journal replay. */
   verify() {
-    const text = readFileSync(this.task.timeline!, 'utf8');
+    const text = this.task.readFile(this.task.timeline!).text;
     const detail = { args: { path: this.task.timeline }, result: { text } };
     const source = this.task.store('mcp-observation.json', JSON.stringify(detail));
     this.task.note({ operation: { name: 'read-file', phase: 'completed', source } }, detail);
-    const timeline = readFileSync(this.task.timeline!, 'utf8')
-      .trimEnd()
+    const timeline = this.task
+      .readFile(this.task.timeline!)
+      .text.trimEnd()
       .split('\n')
       .map((line) => JSON.parse(line));
     assert.deepEqual(timeline, JSON.parse(JSON.stringify(this.task.journal.timeline())));

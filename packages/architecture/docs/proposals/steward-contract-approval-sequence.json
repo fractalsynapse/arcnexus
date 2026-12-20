@@ -1,0 +1,33 @@
+{
+  "status": "proposed; not applied; no approval asserted",
+  "baseline": "6822549788fc58643b7277fe8315a20c406b828a",
+  "patchSha256": "3562677ac54b2d97888c871f048c507bec8159f667b94eec7c259362836ef443",
+  "changes": [
+    {
+      "path": "docs/interface/registry.yaml",
+      "before": "52930461fcd3f1e8c8cca9710ab46fb823aec5cdfb1fa7e31437832b90f549a8",
+      "after": "cd1d5eef3d6ea4e2155ab4a79fa7e1c882a77d2265e59ef1813db48e003832f3"
+    },
+    {
+      "path": "packages/architecture/contract.md",
+      "before": "84ff34f2b86e30aa35c2638b6a3538e96d69ccc97245e85344b0bea98f2f2fd7",
+      "after": "cce2ec9ee935ffc38bf7a269cd4a5a909cdc864185de150b6d3dcf4d70e0f2b3"
+    },
+    {
+      "path": "packages/direction/contract.md",
+      "before": "40939c10a70abe3a451fc79a1ec0bb878573fb753e69c3b20ea177b827a7ee82",
+      "after": "7c7f6ce526abee8634146c763df7cce6614ff257b862210f26958cf2000207ec"
+    },
+    {
+      "path": "packages/execution/contract.md",
+      "before": "e2031bb86c09fe081e3dd64109fb42c7457c6ecf2fb066f73cc0a7ed23bbde7b",
+      "after": "7c5045440e70e5dfd261f94a71f4904b34198ae4977ca77bd3ed0a1018599af2"
+    },
+    {
+      "path": "packages/workflow/contract.md",
+      "before": "1fc7557dd5b85f39c17c85ba8d0cad55bd4fda8a9af5a32a4e00d0cf2195daf9",
+      "after": "a348623459ef83d5581669774e6cb34e8019e817dac7e0f8777731ba8481b5b5"
+    }
+  ],
+  "supersedesPatchSha256": "24adae36abe3e8bb1772cd9bc8cc2898a5c4cadaa9739a1c12de11119a8b36a3"
+}

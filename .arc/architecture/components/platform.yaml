@@ -1,0 +1,127 @@
+id: platform
+kind: plugin
+purpose: |
+  Platform resolves authenticated operators and verified project selections for API and MCP.
+  It binds trusted repository configuration, captured revision, owner resources and provider
+  admission. Database owns migrations. The DB app applies them. Adapters own protocol
+  translation.
+objectives:
+  - measure: API and MCP resolve the same verified project catalog identity and pinned revision.
+constraints:
+  - failure: A caller can supply an unbound path, credentials, or authority for real project execution.
+owns:
+  - packages/platform
+activityFlow:
+  sequence: [documentation, testing, implementation, review]
+  requested: [research]
+  reflection: reflection
+activities:
+  reflection:
+    role: reflector
+    profile: gpt-sol
+    conversation: reflection
+    instructions: ''
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_history
+        - execution_evidence
+    verification: []
+    standards: [investigation]
+  research:
+    role: researcher
+    profile: gpt-sol
+    conversation: research
+    purpose: "Investigate the named authentication, binding, revision, resource or assignment uncertainty from Platform's public composition."
+    instructions: |-
+      Trace a selected project through Catalog, trusted configuration, source capture and
+      owner registration for both transports.
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
+  documentation:
+    role: technical-writer
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Explain platform and project scope, revision selection, resource availability and the
+      distinction between capacity and workflow admission.
+    environment: host
+    shell:
+      include: [source, changes, editing, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
+  testing:
+    role: designer
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Exercise both adapters with differing operator, project and revision identities. Prove
+      cross-scope refusal and exact retained evidence retrieval through mapped integration
+      checks.
+    environment: host
+    shell:
+      include: [source, changes, editing, hosted, escalation]
+      commands: [arc-expect]
+      optionalChecks:
+        - command: npm run test:hosted-delivery -- --path apps/api/tests/acceptance/platform-startup.test.ts
+          service: tests
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+    standards: [investigation, readable-typescript, agent-operating-protocol]
+  implementation:
+    role: systems-engineer
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Compose public resource registrations and bind the verified scope once. Keep runtime
+      model behavior with resource owners and request schema changes from Database.
+    environment: host
+    shell:
+      include: [source, changes, editing, hosted, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - command: npm run test:hosted-delivery -- --path apps/api/tests/acceptance/platform-startup.test.ts
+        service: tests
+    standards: [investigation, readable-typescript, agent-operating-protocol]
+  review:
+    role: self-reviewer
+    profile: gpt-sol
+    conversation: engineering
+    instructions: |-
+      Verify identity and revision agreement across transports. Distinguish successful
+      composition from actual execution admission and completed delivery.
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, readable-typescript, agent-operating-protocol]
