@@ -134,8 +134,9 @@ function requirePreparedAuthority(
     requireUnchangedAuthority(adopted, landed);
     requireUnchangedAuthority(landed, next);
   } else if (
-    task.config.stagingRecovery?.prior.revision === before.source.revision &&
-    task.config.stagingRecovery.revision === revision
+    task.config.stagingRecovery?.revision === revision &&
+    (task.config.stagingRecovery.prior.revision === before.source.revision ||
+      deferredBase(task, before.source.revision))
   )
     validateRecoveryDelta(task, before, next);
   else requireUnchangedAuthority(before, next);

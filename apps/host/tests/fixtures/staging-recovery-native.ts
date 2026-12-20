@@ -113,8 +113,10 @@ function enableStagingChecks(project: RoundConsumptionFixture, protectedPath: bo
     capabilities: { environments: { host: { commands: string[] } } };
   };
   if (protectedPath) Object.assign(updated, { planTemplate: 'baseline' });
-  updated.capabilities.environments.host.commands.push('grep');
-  updated.checks.staging = ['grep -q retained baseline'];
+  if (!updated.checks.staging?.length) updated.capabilities.environments.host.commands.push('grep');
+  updated.checks.staging = [
+    updated.checks.staging?.length ? 'grep -q contribution baseline' : 'grep -q retained baseline',
+  ];
   writeFileSync(file, stringify(updated));
 }
 
@@ -191,12 +193,16 @@ class NativeRecovery {
   /** Simulate an upstream change at a durable boundary and restart after securing a base. */
   private moveAtCheckpoint() {
     const move = () => {
-      this.project.git('commit', '--allow-empty', '-m', 'Advance staging after Retry');
+      enableStagingChecks(this.project, false);
+      this.project.git('commit', '-am', 'Advance staging policy after Retry');
       this.project.git('push', 'origin', 'staging');
       this.project.git('checkout', '--detach', this.git.revision);
     };
     if (this.variant === 'moved') return move();
-    const { variant, git } = this;
+    const {
+      variant,
+      git: { revision },
+    } = this;
     const original = HostTask.prototype.note;
     let moved = false;
     this.test.mock.method(
@@ -204,14 +210,10 @@ class NativeRecovery {
       'note',
       function (this: HostTask, ...args: Parameters<HostTask['note']>) {
         original.apply(this, args);
-        const event = args[0];
+        const [event] = args;
         if (moved) return;
         if (variant === 'binding' && 'stagingRecovery' in event) move();
-        if (
-          variant === 'prepared' &&
-          'baseRevision' in event &&
-          event.baseRevision === git.revision
-        ) {
+        if (variant === 'prepared' && 'baseRevision' in event && event.baseRevision === revision) {
           moved = true;
           move();
           throw new Error('Worker interrupted after secured base');
@@ -220,7 +222,7 @@ class NativeRecovery {
     );
   }
 
-  /** A new binding is needed only after staging moves before preparation. */
+  /** Exercise the replacement binding on the same receipt after staging moves. */
   private async reauthorize(execution: string) {
     const revision = this.project.git('rev-parse', 'staging');
     const { api } = await gateway(
