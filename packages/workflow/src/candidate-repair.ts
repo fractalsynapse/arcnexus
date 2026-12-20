@@ -21,7 +21,7 @@ export function candidateRepair(capture: Capture, plan: Plan, failure: Candidate
       ({ activity }) =>
         localRepairIndex(capture, milestone, from, activity) !== undefined &&
         failure.checks.some(({ id }) =>
-          capture.components[owner]?.activities[activity]?.verification?.includes(id),
+          activityVerificationIDs(capture, { owner, activity }).includes(id),
         ),
     );
     if (!step) continue;

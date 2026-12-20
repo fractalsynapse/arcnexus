@@ -1,9 +1,10 @@
+import { StewardResponseError } from './steward-response.js';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import type { Feedback, Milestone, StewardCheckFailure } from '../../direction/src/index.js';
-import { checkMatches, type CheckResult, type CheckScope } from './check.js';
+import { verifiedCheck, type CheckResult, type CheckScope } from './check.js';
 import { AgentActivityHold, InvalidAgentResponse } from '../../agent/src/index.js';
-import { operationID, type ActivitySelection, type Capture } from '../../architecture/src/index.js';
+import { canEdit, type ActivitySelection, type Capture } from '../../architecture/src/index.js';
 import { localRepairTargets } from '../../workflow/src/index.js';
 import type { HostTask } from './index.js';
 import { establishedTestingRed } from './testing-red.js';
@@ -102,7 +103,7 @@ function observeCheck<Activity extends string>(
   const expected = pending.get(check.id)?.expected ?? observed.expected;
   if (!expected) return;
   pending.delete(check.id);
-  if (check.prerequisite || check.diagnostic || (check.status === 0) !== (expected === 'pass'))
+  if (!verifiedCheck(check, expected))
     pending.set(check.id, {
       activity: scope.activity,
       id: check.id,
@@ -113,13 +114,30 @@ function observeCheck<Activity extends string>(
     });
 }
 
-/** Compare actual failure diagnostics while ignoring TAP numbering and transient process paths. */
-export function checkFailureSignature(log: string, task?: Pick<HostTask, 'journal'>) {
-  const text = task?.journal.readArtifact(log)?.toString('utf8') ?? readFileSync(log, 'utf8');
+/** Read only this execution's retained failure, never an arbitrary file named by a check. */
+export function currentDiagnostics(task: HostTask, scope: StewardScope, log: string) {
+  if (!task.evidence.includes(log)) return;
+  const { resources } = task.capture.inspect(scope.owner, scope.activity).grants;
+  if (!resources.includes('execution_evidence')) return;
+  const text = task.journal.readArtifact(log)?.toString('utf8');
+  if (!text) return;
+  const { lines, details } = failureDiagnostics(text);
+  const unique = new Set([...lines, ...details.flatMap((detail) => detail.split('\n'))]);
+  if (unique.size) return [...unique];
+}
+
+function failureDiagnostics(text: string) {
   const lines = text
     .split('\n')
     .filter((line) => /(?:^not ok \d+ - |error TS\d+:|^\s*(?:error:|Error:|FAIL\b))/.test(line));
   const details = text.match(/^ {2}error:[^\n]*(?:\n(?: {4}.*|[ \t]*))*/gm) ?? [];
+  return { lines, details };
+}
+
+/** Compare actual failure diagnostics while ignoring TAP numbering and transient process paths. */
+export function checkFailureSignature(log: string, task?: Pick<HostTask, 'journal'>) {
+  const text = task?.journal.readArtifact(log)?.toString('utf8') ?? readFileSync(log, 'utf8');
+  const { lines, details } = failureDiagnostics(text);
   const normalized = (lines.length ? [...lines, ...details].join('\n') : text)
     .replace(/not ok \d+ - /g, 'not ok - ')
     .replace(/\([^\n]*?\d+,\d+\)/g, '')
@@ -189,51 +207,53 @@ export function stewardReplyInput(events: readonly unknown[]) {
 }
 
 /** Correct a prediction against actual evidence, retaining every required recheck and original result. */
-export function repairCheckExpectation(task: HostTask, id: string, scope: StewardScope<string>) {
+export function expectationRepair(
+  task: HostTask,
+  id: string,
+  scope: StewardScope<string>,
+  observed?: CheckResult,
+) {
   const pending = pendingStewardCheck(task.observations(), scope, id);
   if (!pending || pending.expected === scope.expected) return;
   const redLog =
-    scope.expected === 'fail' && scope.activity === 'testing'
-      ? establishedTestingRed(
-          task,
-          { ...scope, activity: 'testing' },
-          { ...pending, activity: 'testing' },
-        )
-      : undefined;
-  const unexpectedPass =
-    scope.expected === 'pass' && pending.expected === 'fail' && pending.status === 0;
+    scope.expected === 'fail' ? establishedTestingRed(task, scope, pending) : undefined;
+  const { expected, log, status } = pending;
+  const unexpectedPass = scope.expected === 'pass' && expected === 'fail' && status === 0;
+  if (observed && (!unexpectedPass || observed.log === log || !verifiedCheck(observed, 'pass')))
+    return;
   if (!unexpectedPass && !redLog)
-    throw new Error(`Cannot change the required recheck for ${id}: expected ${pending.expected}`);
-  task.note({
+    throw new StewardResponseError(
+      `Cannot change the required recheck for ${id}: expected ${expected}`,
+    );
+  return {
     checkExpectationRepair: {
       scope,
       id,
-      log: pending.log,
+      log,
       expected: scope.expected,
       ...(redLog ? { redLog } : {}),
     },
-  });
+  };
 }
 
 /** Run the requested checks and stop at the first unexpected result. */
 export async function performChecks<Activity extends string>(
   task: HostTask,
   scope: StewardScope<Activity>,
-  checks: readonly { id: string; expected: 'pass' | 'fail' }[],
+  checks: readonly Pick<StewardCheckFailure, 'id' | 'expected'>[],
   correction: CheckRequirement,
   signal: AbortSignal,
 ): Promise<CheckFailure<Activity> | undefined> {
   for (const { id, expected } of checks) {
+    signal.throwIfAborted();
+    const repair = expectationRepair(task, id, { ...scope, expected });
+    if (repair) task.note(repair);
     const check = await task.check(id, signal, { ...scope, expected });
     signal.throwIfAborted();
-    if (canSkipCheck(task.capture, check, expected, correction)) continue;
-    if (typeof check.status !== 'number') {
-      const message = `Operation ${id} reported ${check.status}; expected ${expected}; evidence: ${check.log}`;
-      if (typeof correction === 'string') throw new AgentActivityHold(message, [check.log]);
-      throw new Error(message);
-    }
+    if (canSkipCheck(task.capture, scope, check, expected, correction)) continue;
+    requireExit(check, id, expected, correction);
     if (correction === 'preflight' && !check.prerequisite) continue;
-    if (!checkMatches(check, expected))
+    if (!verifiedCheck(check, expected))
       return {
         id,
         expected,
@@ -245,9 +265,23 @@ export async function performChecks<Activity extends string>(
   }
 }
 
+function requireExit(
+  check: CheckResult,
+  id: string,
+  expected: string,
+  correction: CheckRequirement,
+): asserts check is CheckResult & { status: number } {
+  if (typeof check.status !== 'number') {
+    const message = `Operation ${id} reported ${check.status}; expected ${expected}; evidence: ${check.log}`;
+    if (typeof correction === 'string') throw new AgentActivityHold(message, [check.log]);
+    throw new Error(message);
+  }
+}
+
 /** Honor explicit applicability only for conditional model gates and optional checks. */
 function canSkipCheck(
   capture: Capture,
+  scope: CheckScope,
   { id, status }: CheckResult,
   expected: 'pass' | 'fail',
   requirement: CheckRequirement,
@@ -260,13 +294,14 @@ function canSkipCheck(
   )
     return false;
   if (requirement === 'captured-applicability')
-    return Boolean(capture.operations[id]?.applicability);
+    return Boolean(capture.inspect(scope.owner, scope.activity).grants.shell.checkScopes?.[id]);
   return id !== requirement?.id;
 }
 
 /** Read the verification bindings for the active activity. */
 export function activityVerificationIDs(capture: Capture, { owner, activity }: CheckScope) {
-  return capture.components[owner]?.activities[activity]?.verification ?? [];
+  const entry = capture.components[owner]?.activities[activity];
+  return entry ? capture.inspectVerification(owner, activity).grants.shell.verification : [];
 }
 
 /** Require the architect-declared passing operations even when the model omits them. */
@@ -304,15 +339,13 @@ export function verifyAssignmentActivity(
 
 /** Choose an earlier editable position when a read-only activity detects a defect. */
 export function repairCheckTarget(capture: Capture, milestone: Milestone, activity: string) {
-  const { components, operations } = capture;
+  const { components } = capture;
   const mappings = components[milestone.owner]?.activities;
   if (milestone.intent === undefined && mappings?.[activity]?.executor !== 'host')
     return activity === 'review' ? 'implementation' : activity;
   const from = milestone.steps.findIndex((step) => step.activity === activity);
   return localRepairTargets(capture, milestone, from).findLast((name) =>
-    mappings?.[name]?.operations.some(
-      (binding) => operations[operationID(binding)]?.tool === 'edit',
-    ),
+    canEdit(capture, milestone.owner, name),
   );
 }
 

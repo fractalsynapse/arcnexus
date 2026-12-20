@@ -14,8 +14,7 @@ export function candidateAuthority(task: HostTask) {
 export function candidateChecks(task: HostTask, tree: string) {
   return (
     guideChecks(task, task.config.capture, tree) ??
-    candidateAuthority(task).project.checks?.acceptance ??
-    []
+    candidateAuthority(task).inspectChecks('acceptance').shell.verification
   );
 }
 

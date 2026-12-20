@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { parse } from 'yaml';
 import { readFileSync } from 'node:fs';
 
 interface Input {
@@ -16,7 +17,8 @@ class RefinementProvider {
       version: process.version,
       path: process.env.PATH,
     });
-    const input = JSON.parse(readFileSync(0, 'utf8')) as Input;
+    const body = readFileSync(0, 'utf8').split('\n\n## Activity')[0]!;
+    const input = parse(body.slice(body.indexOf('\n\nassignment:') + 2)).assignment as Input;
     if (
       !input.clarifications?.some(({ question }) => question === 'Complete answer ' + input.attempt)
     ) {
@@ -53,7 +55,16 @@ class RefinementProvider {
         jsonrpc: '2.0',
         id: 1,
         method: 'tools/call',
-        params: { name: 'ask-question', arguments: { question: 'Complete answer ' + attempt } },
+        params: {
+          name: 'shell',
+          arguments: {
+            action: 'bash',
+            exec:
+              "arc-question --stdin <<'JSON'\n" +
+              JSON.stringify({ question: 'Complete answer ' + attempt }) +
+              '\nJSON',
+          },
+        },
       }),
     });
     const result = (await response.json()) as { error?: unknown; result?: { isError?: boolean } };

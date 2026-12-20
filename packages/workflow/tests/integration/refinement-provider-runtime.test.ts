@@ -1,3 +1,4 @@
+import { stringify } from 'yaml';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -15,10 +16,15 @@ function launch(t: TestContext, executable: string, path: string) {
   const result = spawnSync(executable, [], {
     env: { PATH: path, LANG: 'C.UTF-8' },
     encoding: 'utf8',
-    input: JSON.stringify({
-      attempt: 1,
-      clarifications: [{ question: 'Complete answer 1', answer }],
-    }),
+    input:
+      '## Assignment\n\n' +
+      stringify({
+        assignment: {
+          attempt: 1,
+          clarifications: [{ question: 'Complete answer 1', answer }],
+        },
+      }) +
+      '\n\n## Activity',
   });
   t.diagnostic(
     JSON.stringify({

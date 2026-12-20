@@ -1,5 +1,5 @@
 import type { Plan, StewardCheckFailure } from '../../direction/src/index.js';
-import type { CheckResult } from './check.js';
+import { verifiedCheck, type CheckResult } from './check.js';
 import type { HostTask } from './index.js';
 import { checkFailureSignature, type StewardScope } from './steward-check.js';
 
@@ -14,8 +14,8 @@ interface Event {
 /** Recognize established Testing red without treating a new defect as a satisfied negative test. */
 export function establishedTestingRed(
   task: HostTask,
-  scope: StewardScope,
-  pending: StewardCheckFailure,
+  scope: StewardScope<string>,
+  pending: Pick<StewardCheckFailure, 'status' | 'log'>,
 ) {
   if (scope.activity !== 'testing' || pending.status <= 0) return;
   const events = task.observations<Event>();
@@ -44,8 +44,7 @@ function matchingCommand(event: Event, current: CheckResult, owner: string) {
   const { check, scope } = event;
   return (
     check &&
-    !check.prerequisite &&
-    !check.diagnostic &&
+    verifiedCheck(check, 'fail') &&
     scope?.owner === owner &&
     scope.activity === 'testing' &&
     scope.expected === 'fail' &&

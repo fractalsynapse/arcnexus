@@ -70,7 +70,7 @@ function assignmentReview({
     (consumes ?? [])
       .map(
         ({ from, contract, inputs, availableBefore, check, checkpoint }) =>
-          `\nInterface from ${from} · ${contract}\nAuthoritative inputs: ${inputs.join(', ')}\nAvailable before: ${availableBefore}\nRequired consumer check: ${check.activity}/${check.operation} · ${check.expected}${check.parameters ? `\nCaptured check parameters: ${JSON.stringify(check.parameters)}` : ''}${checkpoint ? `\nRequired detached checkpoint proof: ${JSON.stringify(checkpoint)}` : ''}`,
+          `\nInterface from ${from} · ${contract}\nAuthoritative inputs: ${inputs.join(', ')}\nAvailable before: ${availableBefore}\nRequired consumer check: ${check.activity}/${check.command} · ${check.expected}${check.service ? `\nCompose service: ${check.service}` : ''}${checkpoint ? `\nRequired detached checkpoint proof: ${JSON.stringify(checkpoint)}` : ''}`,
       )
       .join('')
   );

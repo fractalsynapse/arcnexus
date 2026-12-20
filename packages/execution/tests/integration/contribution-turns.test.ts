@@ -1,39 +1,14 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { request } from 'node:http';
-import { text } from 'node:stream/consumers';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { AppServerHarness, managedToolPath } from '../../src/app-server.js';
+import { AppServerHarness } from '../../src/app-server.js';
 import { withResponseCorrections, withStewardContribution } from '../../src/index.js';
-import { InspectionServer } from '../fixtures/inspection-server.js';
+import { InspectionServer, invoke } from '../fixtures/inspection-server.js';
 import { InspectionFixture } from '../fixtures/inspection.js';
 
 export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
-
-function invoke(directory: string, url: string, name: string, args: object = {}) {
-  const path = new URL(url).pathname;
-  const socketPath = managedToolPath(directory, path);
-  const headers = {
-    host: '127.0.0.1',
-    'content-type': 'application/json',
-    accept: 'application/json, text/event-stream',
-  };
-  const params = { name, arguments: args };
-  return new Promise<{ isError?: boolean; content: { text: string }[] }>((resolve, reject) => {
-    const rpc = request({ socketPath, path, method: 'POST', headers }, (response) => {
-      text(response)
-        .then((body) => {
-          assert.equal(response.headers.connection, 'close');
-          resolve(JSON.parse(body).result);
-        })
-        .catch(reject);
-    });
-    rpc.on('error', reject);
-    rpc.end(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params }));
-  });
-}
 
 test('EX-16: managed transitions revoke earlier tools and restart restores a complete prompt', async (t) => {
   const { server, catalogs, fixture, task } = await managedFixture(t);
@@ -70,7 +45,7 @@ async function managedFixture(t: TestContext) {
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const catalogs: string[] = [];
   const server = new InspectionServer(async (url) => {
-    const listing = await invoke(directory, url, 'activity-tools');
+    const listing = await invoke(directory, url, 'shell', { action: 'index' });
     catalogs.push(listing.content[0]!.text);
     if (catalogs.length === 2) await assertChangedGrants(directory, url);
   });
@@ -80,18 +55,17 @@ async function managedFixture(t: TestContext) {
 }
 
 async function assertChangedGrants(directory: string, url: string) {
-  const call = (name: string) =>
-    invoke(directory, url, 'activity-call', { name, arguments: { path: '.' } });
-  const previous = await call('owned-edit');
+  const call = (exec: string) => invoke(directory, url, 'shell', { action: 'bash', exec });
+  const previous = await call('arc-edit --help');
   assert.equal(previous.isError, true);
-  assert.match(previous.content[0]!.text, /not mapped/);
-  assert.ok(!(await call('inspect-list')).isError);
+  assert.match(previous.content[0]!.text, /Command not authorized: arc-edit/);
+  assert.ok(!(await call('ls')).isError);
 }
 
 function assertTransitions(server: InspectionServer, catalogs: string[]) {
-  assert.match(catalogs[0]!, /owned-edit/);
-  assert.doesNotMatch(catalogs[1]!, /owned-edit/);
-  assert.match(catalogs[1]!, /inspect-list/);
+  assert.match(catalogs[0]!, /arc-edit/);
+  assert.doesNotMatch(catalogs[1]!, /arc-edit/);
+  assert.match(catalogs[1]!, /ls/);
   const turns = server.calls
     .filter((c) => c.method === 'turn/start')
     .map((c) => c.params.input[0].text);
@@ -105,7 +79,7 @@ function assertTransitions(server: InspectionServer, catalogs: string[]) {
   assert.match(turns[1], /updated marker/);
   assert.match(turns[1], /new receipt/);
   assert.match(turns[3], /original marker/);
-  assert.doesNotMatch(turns[1], /## Component index|owned-edit/);
+  assert.doesNotMatch(turns[1], /## Component index|arc-edit/);
   assert.match(turns[2], /## Component index/);
   assert.match(turns[3], /## Component index/);
 }

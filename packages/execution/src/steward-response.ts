@@ -85,13 +85,17 @@ export function escalationCriterionDiagnostic(
   acceptance: readonly unknown[],
 ) {
   if (kind !== 'escalation' || criteria === undefined) return;
-  const accepted = new Set(
+  const accepted = acceptanceIds(acceptance);
+  if (!Array.isArray(criteria) || criteria.some((id) => !accepted.has(id)))
+    return 'Escalation names a criterion outside the accepted assignment';
+}
+
+export function acceptanceIds(acceptance: readonly unknown[]) {
+  return new Set(
     acceptance.flatMap((criterion) =>
       criterion && typeof criterion === 'object' && 'id' in criterion ? [criterion.id] : [],
     ),
   );
-  if (!Array.isArray(criteria) || criteria.some((id) => !accepted.has(id)))
-    return 'Escalation names a criterion outside the accepted assignment';
 }
 
 /** Preserve the decision and affected acceptance IDs for Direction to resolve. */
@@ -211,10 +215,7 @@ function checks(
     .map((entry, index) => checkRequest(entry, index, allowed, hostChecks))
     .filter((operation) => operation !== undefined);
   if (!correction) return requested;
-  if (
-    !allowed.includes(correction.id) ||
-    requested.some(({ id, expected }) => id === correction.id && expected !== correction.expected)
-  )
+  if (!allowed.includes(correction.id))
     throw new StewardResponseError(
       `Cannot change the required recheck for ${correction.id}: expected ${correction.expected}`,
     );

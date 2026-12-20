@@ -382,3 +382,14 @@ A steward assignment carries the selected contribution, observed cursor,
 applicable recheck and response fields. Standing repair and completion
 procedures come from the captured standard. The execution service enforces
 the actual expected result regardless of the text in a candidate guide.
+
+## Investigation accounting
+
+After building, run `node dist/packages/execution/scripts/context-cost.js < turn.jsonl`
+on a retained single-turn Codex trace. The report counts UTF-8 bytes of each
+project tool's text result or CLI command output. Repetition means an exact
+match within the turn. These bytes describe harness observations. Actual
+model-visible bytes remain unknown. Keep nested SQL evidence separate from
+outer responses. Check `reconciled` before using inference details. Null means
+the provider did not expose the breakdown. Compare totals against elapsed
+time and independently accepted findings, including failed work.

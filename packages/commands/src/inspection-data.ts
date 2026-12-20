@@ -33,7 +33,7 @@ export function commandInspectionPlugin(
       );
       const architect = dataOperation(z.strictObject({}), inspection, async (scope) => {
         const project = await projectFor(scope);
-        const { architect } = context.architecture.capture(
+        const { architect } = context.architecture.captureAuthority(
           project.directory,
           project.revision,
         ).project;

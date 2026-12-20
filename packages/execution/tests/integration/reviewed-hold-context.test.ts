@@ -97,7 +97,7 @@ test('a reviewed steward hold exposes exact check, receipt, answer and secured i
   const held = context(await fixture.run());
   assertContinuity(fixture, held);
   assertAnswer(fixture, held);
-  assert.equal(held.failure.operation, 'owner-tests');
+  assert.equal(held.failure.operation, fixture.commandID);
   assert.equal(held.failure.expected, 'pass');
   assert.deepEqual(held.failure.check, fixture.checks.at(-1));
   assert.equal(held.failure.diagnostic, fixture.checks.at(-1)!.diagnostic);
@@ -187,7 +187,7 @@ test('a host-observed dependency prerequisite retains its diagnostic and require
   assert.equal(observed.prerequisite, 'dependencies');
   assert.equal(
     observed.reason,
-    `Dependency prerequisite failed; requested check owner-tests did not run. See ${observed.log}`,
+    `Dependency prerequisite failed; requested check ${fixture.commandID} did not run. See ${observed.log}`,
   );
   const held = context(await fixture.run());
   assertContinuity(fixture, held);
@@ -324,6 +324,7 @@ for (const relevance of ['arguments', 'selection'] as const) {
     assert.notEqual(repeated.progress.identity, initial.progress.identity);
     assert.deepEqual(repeated.progress.inputs, [
       { path: 'fixture.txt', digest: fixture.task.readFile('fixture.txt').sha256 },
+      { path: 'reviewed.mjs', digest: fixture.task.readFile('reviewed.mjs').sha256 },
     ]);
     assertContinuity(fixture, repeated);
     assertAnswer(fixture, repeated);
@@ -367,6 +368,7 @@ function assertObservedRelevance(
   assert.deepEqual(held.acceptance, correction.criteria);
   assert.deepEqual(held.progress.inputs, [
     { path: 'fixture.txt', digest: fixture.task.readFile('fixture.txt').sha256 },
+    { path: 'reviewed.mjs', digest: fixture.task.readFile('reviewed.mjs').sha256 },
   ]);
   const observed = held.failure.check!;
   assert.equal(observed.args.includes('fixture.txt'), relevance === 'arguments');

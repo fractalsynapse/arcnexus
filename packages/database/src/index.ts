@@ -1,3 +1,9 @@
+export {
+  executionRelations,
+  lockRuntimeRoles,
+  grantAnalystHost,
+  restrictRestoredReaders,
+} from './analyst-lease.js';
 import type { Context } from 'cordis';
 import type { Client } from 'pg';
 import { textDigest } from '../../foundation/src/index.js';
@@ -5,6 +11,22 @@ import { migrations } from './series.js';
 import { nativeMergeReceiptMigration } from './staging.js';
 
 export { isolatedPostgresPlugin, isolatedPostgresUrl } from './isolated-postgres.js';
+
+const sessions = new WeakMap<Client, Promise<void>>();
+
+/** One PostgreSQL connection owns one transaction at a time, including rollback after failure. */
+export function withDatabaseSession<T>(client: Client, work: () => Promise<T>) {
+  const previous = sessions.get(client) ?? Promise.resolve();
+  const result = previous.then(work);
+  sessions.set(
+    client,
+    result.then(
+      () => undefined,
+      () => undefined,
+    ),
+  );
+  return result;
+}
 
 type Migration = Readonly<{ id: string; sql: string }>;
 

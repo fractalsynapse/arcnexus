@@ -5,6 +5,7 @@ import { ArchitectureResponseError } from './proposal.js';
 import type { HostTask } from '../../execution/src/index.js';
 import { z } from 'zod';
 import {
+  assessmentComponent,
   improvementAssessment,
   requiredImprovementAssessment,
   requiresOptimization,
@@ -20,7 +21,6 @@ export function architectAssignment(
 ) {
   const root = task.capture.project.knowledgeRoot ?? '.arc';
   const required = requiresOptimization(task, feedback);
-  const schema = required ? requiredImprovementAssessment : improvementAssessment;
   return {
     milestone: 'Architecture assessment',
     acceptance: [],
@@ -36,10 +36,21 @@ export function architectAssignment(
       findings,
       answers: architectAnswers(task),
       response: responseShape(),
-      optimizationSchema: z.toJSONSchema(schema),
+      optimizationSchema: optimizationSchema(task.capture, required),
       optimizationRequired: required,
     },
   };
+}
+
+/** Bind the advertised choices to this activation without mutating the reusable decoder. */
+function optimizationSchema(capture: Capture, required: boolean) {
+  const schema = required ? requiredImprovementAssessment : improvementAssessment;
+  return z.toJSONSchema(schema, {
+    reused: 'ref',
+    override({ zodSchema, jsonSchema }) {
+      if (zodSchema === assessmentComponent) jsonSchema.enum = Object.keys(capture.components);
+    },
+  });
 }
 
 /** Preserve the complete answer and its host evidence instead of reducing it to a status. */
@@ -72,11 +83,7 @@ function responseShape() {
       baseline: 'exact captured Git revision',
       purpose: 'Concise outcome specific enough for a tracking issue title',
       consequences: ['Effects and tradeoffs'],
-      missingOperation: {
-        id: 'operation ID',
-        need: 'blocked architecture revision',
-        acceptance: 'observable operation result',
-      },
+      missingCapability: prerequisiteExample,
       changes: [
         { path: 'guide path', content: 'UTF-8 content or null for deletion' },
         {
@@ -126,8 +133,20 @@ export function applyCorrection(previous: unknown, reply: unknown): unknown {
   return repaired;
 }
 
-const operationRequest = z.strictObject({
-  id: z.string().regex(/^[a-z0-9][a-z0-9-]*$/),
+const commandGuidance = 'Architect proposes activity commands and scripts directly in changes.';
+const prerequisiteKinds = z.enum(['parser', 'relation']);
+const prerequisiteExample = {
+  kind: prerequisiteKinds.options.join(' or '),
+  id: 'Missing identifier only. ' + commandGuidance,
+  need: 'blocked architecture revision',
+  acceptance: 'observable capability result',
+};
+const capabilityRequest = z.strictObject({
+  kind: prerequisiteKinds,
+  id: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z_][a-zA-Z0-9_-]*$/),
   need: z.string().trim().min(1),
   acceptance: z.string().trim().min(1),
 });
@@ -138,24 +157,39 @@ export function assessmentProposal(
   value: Record<string, unknown>,
   feedback?: string,
 ) {
+  if (Object.hasOwn(value, 'missingOperation'))
+    throw new ArchitectureResponseError(commandGuidance);
   if (
     value.assignments !== undefined ||
     !z.tuple([]).optional().safeParse(value.implementation).success
   )
     throw new ArchitectureResponseError(
-      'Director owns engineering assignments. Only a missing operation may be requested.',
+      'Director owns engineering assignments. Only a missing capability may be requested.',
     );
-  const parsed = operationRequest.optional().safeParse(value.missingOperation);
+  const parsed = capabilityRequest.optional().safeParse(value.missingCapability);
   if (!parsed.success)
-    throw new ArchitectureResponseError('Invalid missingOperation: ' + parsed.error.message);
+    throw new ArchitectureResponseError(
+      commandGuidance + ' Invalid missingCapability: ' + parsed.error.message,
+    );
   const request = parsed.data;
-  if (request && Object.hasOwn(capture.operations, request.id))
-    throw new ArchitectureResponseError('Operation already declared: ' + request.id);
+  if (request && declaredCapability(capture, request.id))
+    throw new ArchitectureResponseError('Capability already declared: ' + request.id);
   return prepareArchitectureProposal(
     capture,
     { ...value, implementation: [] },
     feedback,
     undefined,
     request && JSON.stringify(request),
+  );
+}
+
+function declaredCapability(capture: Capture, id: string) {
+  const { environments, resources } = capture.project.capabilities;
+  return (
+    ['bash', 'sql'].includes(id) ||
+    resources.includes(id) ||
+    Object.values(environments).some(
+      ({ commands, scripts }) => commands.includes(id) || scripts.includes(id),
+    )
   );
 }

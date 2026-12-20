@@ -10,25 +10,27 @@ export class ConversationInput {
   constructor(
     task: unknown,
     private readonly activity: string,
+    private readonly identity: string,
     private readonly sections: readonly string[],
     private readonly standards: readonly string[],
-    private readonly operations: Record<string, unknown>,
+    private readonly capabilities: Record<string, unknown>,
   ) {
     this.task = structuredClone(task);
   }
 
   /** Name all applicable sources, transmitting their bodies only when newly applicable or changed. */
   after(previous: ConversationInput) {
+    if (this.identity !== previous.identity) throw new Error('Incompatible conversation authority');
     const changes: Change[] = [];
     compare(previous.task, this.task, [], changes);
     const retained = this.sections.filter((section) => previous.sections.includes(section));
     const current = {
       activity: this.activity,
       ...groupEvidence(changes),
-      currentOperations: Object.keys(this.operations),
-      newOrChangedOperations: Object.fromEntries(
-        Object.entries(this.operations).filter(
-          ([id, value]) => !isDeepStrictEqual(value, previous.operations[id]),
+      currentCapabilities: Object.keys(this.capabilities),
+      newOrChangedCapabilities: Object.fromEntries(
+        Object.entries(this.capabilities).filter(
+          ([id, value]) => !isDeepStrictEqual(value, previous.capabilities[id]),
         ),
       ),
       unchangedSections: retained.map((section) => section.split('\n', 1)[0]),

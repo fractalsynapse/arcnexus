@@ -106,7 +106,7 @@ function assertProfile(profile: Record<string, any>, origins: Origins) {
       ? [observation.nativeEvent.event.usage]
       : [],
   );
-  assert.equal(profile.model, 'fixture-model');
+  assert.equal(profile.model, 'gpt-6.2-sol');
   assert.equal(profile.activations, starts.length);
   assert.equal(profile.finishedActivations, ends.length);
   assert.equal(

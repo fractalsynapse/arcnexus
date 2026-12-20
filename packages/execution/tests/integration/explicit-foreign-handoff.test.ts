@@ -22,9 +22,7 @@ test('the actual steward correction request explicitly sequences accepted unfini
   scenario.mode = 'acknowledge';
   await scenario.run();
   const assignment = renderedAssignment(scenario);
-  assert(
-    scenario.requests.at(-1)!.request.options.tools.some(({ name }) => name === 'request-supplier'),
-  );
+  assert(scenario.requests.at(-1)!.request.options.tools.some(({ name }) => name === 'shell'));
   assert.partialDeepStrictEqual(assignment.correction, { required: 'pass' });
   assert(!Object.hasOwn(assignment, 'instructions'));
   assert.match(
@@ -42,7 +40,7 @@ test('accepted foreign handoff retains the owned checkpoint and consumes the com
   assert(outcome.kind === 'supplier');
   assert.equal(outcome.owner, supplier.owner);
   assert.equal(outcome.milestone, supplier.id);
-  assert.equal(outcome.reason, `Required repository-types needs ${supplier.criteria[0]!.id}`);
+  assert.equal(outcome.reason, `Required npm test needs ${supplier.criteria[0]!.id}`);
   assert.equal(outcome.question, question);
   assert.deepEqual(scenario.task.history().findLast((event) => 'plan' in event)?.plan, plan);
   scenario.assertRetained();
@@ -115,7 +113,7 @@ test('acknowledging unresolved foreign failure cannot complete or bypass the unc
   const held = await scenario.run();
   assert.equal(held.kind, 'blocked');
   assert(held.kind === 'blocked');
-  assert.equal(held.reason, 'Operation repository-types exited 23; expected pass');
+  assert.equal(held.reason, 'Operation npm test exited 23; expected pass');
   assert.equal(held.failedCheck?.expected, 'pass');
   assert.equal(held.failedCheck?.status, 23);
   assert.equal(readFileSync(held.failedCheck!.log, 'utf8'), diagnostic);
@@ -149,9 +147,9 @@ function assertSupplierReturn(scenario: ForeignHandoffScenario, evidence: string
   assert.deepEqual(
     scenario.checks.map(({ id, status }) => [id, status]),
     [
-      ['repository-types', 23],
-      ['repository-types', 0],
-      ['repository-types', 0],
+      ['npm test', 23],
+      ['npm test', 0],
+      ['npm test', 0],
     ],
   );
 }
@@ -160,7 +158,7 @@ function assertSupplierReturn(scenario: ForeignHandoffScenario, evidence: string
 function assertOriginalFailure(scenario: ForeignHandoffScenario, first: ActivityOutcome) {
   assert(first.kind === 'repair');
   assert.deepEqual(first.failedCheck, {
-    id: 'repository-types',
+    id: 'npm test',
     expected: 'pass',
     status: 23,
     log: scenario.checks[0]!.log,

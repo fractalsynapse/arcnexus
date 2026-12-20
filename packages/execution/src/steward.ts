@@ -1,5 +1,5 @@
 import { withResponseCorrections } from './correction-turns.js';
-import { team } from '../../team/src/index.js';
+
 import { InvalidAgentResponse, type Agent } from '../../agent/src/index.js';
 import {
   supplierLinkDiagnostic,
@@ -24,9 +24,11 @@ import { CheckedEditOwnershipRefusal, StaleCheckedEdit } from './edits.js';
 import { InvalidCodexResponse } from './codex.js';
 import {
   performChecks,
+  expectationRepair,
   verifyAssignmentActivity,
   repairCheckTarget,
   checkFailureSignature,
+  currentDiagnostics,
   correctionMadeProgress,
   stewardInput,
   stewardReplyInput,
@@ -46,7 +48,7 @@ import { establishedTestingRed } from './testing-red.js';
 import { retainedEvidence } from './context-evidence.js';
 import { retainStewardHold, reviewedReplyInput, type StewardOutcome } from './hold-context.js';
 import { checkedCorrectionProgress } from './hold-progress.js';
-import { operationID } from '../../architecture/src/index.js';
+
 import { approvedAssignment, requireAdoptedBindings } from './guided-work.js';
 
 /** Expose recorded check facts without assigning a repair procedure to the actor. */
@@ -56,7 +58,14 @@ function correctionState(task: HostTask, scope: StewardScope, failed: StewardChe
       ? { required: 'pass', unexpectedPass: true }
       : { required: 'pass', recheckPending: true };
   const establishedRed = failed.diagnostic ? undefined : establishedTestingRed(task, scope, failed);
-  return { required: failed.expected, ...(establishedRed && { establishedRed }) };
+  const diagnosticLines = failed.diagnostic
+    ? undefined
+    : currentDiagnostics(task, scope, failed.log);
+  return {
+    required: failed.expected,
+    ...(establishedRed && { establishedRed }),
+    ...(diagnosticLines && { diagnosticLines }),
+  };
 }
 
 /** Run one Steward Agent activity and perform only the checked actions it requested. */
@@ -267,12 +276,26 @@ function repairableReply(error: unknown): error is Error {
   );
 }
 
-/** Resolve operation authority from the captured team member and current activity. */
-function stewardOperations(task: ReturnType<typeof hostTask>, scope: StewardScope) {
-  return (
-    team.list(task.capture.components, { component: scope.owner, activity: scope.activity })[0]
-      ?.activities[scope.activity]?.operations ?? []
-  ).map(operationID);
+function scopedReply(
+  task: HostTask,
+  scope: StewardScope,
+  reply: unknown,
+  assignment: Awaited<ReturnType<typeof stewardAssignment>>,
+) {
+  const { shell } = task.capture.inspect(scope.owner, scope.activity).grants;
+  const result = decodeSteward(
+    reply,
+    [...shell.verification, ...(shell.optionalChecks ?? [])],
+    assignment.failedCheck,
+    assignment.currentChecks?.map(({ id }) => id),
+  );
+  if (result.kind === 'completed')
+    for (const { id, expected } of result.checks) {
+      if (expected === 'fail' && shell.verification.includes(id))
+        throw new StewardResponseError('Required command ' + id + ' must pass');
+      expectationRepair(task, id, { ...scope, expected });
+    }
+  return result;
 }
 
 /** Give the owner its exact failing check and log when activating correction work. */
@@ -380,7 +403,7 @@ async function correctionChecks(
       ? task.ownerReviewChecks().findLast(({ scope: observed }) => observed.owner === scope.owner)
       : undefined;
   if (finding && ['implementation', 'review'].includes(scope.activity)) {
-    const acceptance = task.capture.project.checks?.acceptance ?? [];
+    const acceptance = task.capture.inspectChecks('acceptance').shell.verification;
     for (const id of citedAssemblyChecks(task.observations(), finding, acceptance))
       currentChecks.push(await task.check(id, signal));
   }
@@ -415,12 +438,7 @@ async function applyStewardReply(
   signal: AbortSignal,
   milestone: Milestone,
 ) {
-  const result = decodeSteward(
-    reply,
-    stewardOperations(task, scope),
-    assignment.failedCheck,
-    assignment.currentChecks?.map(({ id }) => id),
-  );
+  const result = scopedReply(task, scope, reply, assignment);
   validateActivityTransition(task, milestone, scope, result);
   if (result.kind === 'completed' && assignment.answerRequired && !result.answer)
     throw new StewardResponseError(

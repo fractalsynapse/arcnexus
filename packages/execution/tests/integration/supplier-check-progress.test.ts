@@ -59,7 +59,11 @@ class SupplierProgressScenario {
         { path: 'fixture.txt', expected: null, content: 'corrected' },
       ]);
     }
-    return { kind: 'completed', edits: [], checks: [{ id: 'owner-tests', expected: 'pass' }] };
+    return {
+      kind: 'completed',
+      edits: [],
+      checks: [{ id: 'npm test -- owner', expected: 'pass' }],
+    };
   }
 
   /** Resume the same accepted milestone through the production steward boundary. */

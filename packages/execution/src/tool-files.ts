@@ -1,3 +1,4 @@
+import { evidenceLookup } from './context-evidence.js';
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
@@ -73,10 +74,10 @@ function accessibleFile(task: HostTask, path: string) {
     stat = lstatSync(file);
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      const artifact = deletedSource(task, path);
+      const artifact = deletedSource(task, path)?.artifact;
       if (artifact)
         throw new Error(
-          `${error.message}\nHistorical source: ${JSON.stringify(artifact)}\nCurrent expected hash: null. This is the exact prior checkpoint source, not current contents. Read the artifact with read-file, then restore only through an owned checked-edit with expected null and the retained text.`,
+          `${error.message}\nHistorical source: ${JSON.stringify(artifact)}\nCurrent expected hash: null. The artifact retains the prior checkpoint source. ${evidenceLookup} Restore only through authorized arc-edit with expected null and the retained text.`,
           { cause: error },
         );
     }

@@ -2,8 +2,7 @@ import { dirname, isAbsolute, join, posix, relative } from 'node:path';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { parse } from 'yaml';
 import { z } from 'zod';
-import { imageDigest } from '../../../packages/foundation/src/runtime-image.js';
-import { stackServiceName } from '../../../packages/execution/src/test-stack-protocol.js';
+import { imageDigest, stackServiceName } from '../../../packages/foundation/src/runtime-image.js';
 import { npmOrigin } from './test-stack-npm.js';
 import { predecessorMount, type VerifiedPredecessor } from './test-stack-predecessor.js';
 

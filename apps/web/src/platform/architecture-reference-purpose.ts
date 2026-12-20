@@ -4,7 +4,7 @@ import type { FileDocument } from '../../../../packages/data/src/file-data.js';
 import { useFileScope } from './file-scope.js';
 import { useResource } from './resource.js';
 
-export type PurposeFamily = 'operations' | 'standards';
+export type PurposeFamily = 'standards';
 
 /** Resolve a referenced purpose only when the operator opens its dialog. */
 export function ArchitectureReferencePurpose({

@@ -48,13 +48,17 @@ const run = z
 const architect = z
   .strictObject({
     command: z.literal('architecture_update'),
+    activity: z
+      .string()
+      .regex(/^[a-z][a-z0-9-]*$/)
+      .optional(),
     feedback: text.optional(),
     documentation: documentationSettings.optional(),
     draft: architectureFileDraft.optional(),
   })
   .refine(
-    ({ feedback, documentation, draft }) =>
-      !(feedback && (documentation || draft)) && !(documentation && draft),
+    ({ activity, feedback, documentation, draft }) =>
+      !((activity || feedback) && (documentation || draft)) && !(documentation && draft),
     'Submit feedback or one exact architecture draft',
   );
 
@@ -109,6 +113,7 @@ export async function dispatchWorkflow(
         observer,
         signal,
         retained?.continuation,
+        selection.activity,
       );
     case 'refine':
       return commands.refine(directory, selection.rounds, observer, signal);

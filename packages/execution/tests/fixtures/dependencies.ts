@@ -4,19 +4,16 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 import { git } from '../../src/git.js';
-import { CheckCacheFixture, fixtureOperation } from './check-cache.js';
+import { CheckCacheFixture } from './check-cache.js';
 
 /** Supply real locked tarballs without a registry, network or ambient package cache. */
 export class DependencyFixture extends CheckCacheFixture {
   /** Give each candidate its own dependency version and a hostile lifecycle script. */
   constructor(t: TestContext) {
     super(t);
+    writeFileSync(join(this.task.worktree!, 'probe.cjs'), dependencyProbe);
     this.update('1.0.0');
-    this.restart({
-      ...fixtureOperation,
-      command: '/usr/bin/node',
-      args: ['-e', dependencyProbe],
-    });
+    this.restart();
     const ambient = join(this.source, 'node_modules/sample');
     mkdirSync(ambient, { recursive: true });
     writeFileSync(join(ambient, 'package.json'), '{"version":"ambient"}');

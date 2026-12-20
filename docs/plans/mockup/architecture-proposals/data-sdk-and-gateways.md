@@ -327,7 +327,7 @@ own validated file inputs. Execution resolves the command in the confined
 environment and applies the activity's captured authorization. The image
 supplies the executable. The operation binding supplies permission to invoke
 it. A required operation with an unavailable executable reports a failure.
-[Operation parameter resolution](../../../../packages/architecture/src/operation.ts)
+[Operation parameter resolution](https://github.com/fractalsynapse/arcnexus/blob/562cceeef51f53bc8e646618bfc726c34fc8e1c4/packages/architecture/src/operation.ts)
 · [Confined check execution](../../../../packages/execution/src/check.ts)
 
 Capture the resolved Host image identity, its base digest and relevant tool
@@ -338,7 +338,7 @@ project lane is clear. Resume interrupted work on its captured image. If
 that image is unavailable, report the prerequisite so the operator can
 restore it or review a runtime adoption under the existing approval rules.
 [Project contract](../../../interface/arcnexus-project.md)
-· [Check evidence identity](../../../../packages/execution/src/check-cache.ts)
+· [Check evidence identity](https://github.com/fractalsynapse/arcnexus/blob/562cceeef51f53bc8e646618bfc726c34fc8e1c4/packages/execution/src/check-cache.ts)
 
 ## Git-backed project catalog
 

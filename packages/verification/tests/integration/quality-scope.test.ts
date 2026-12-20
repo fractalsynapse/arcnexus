@@ -1,3 +1,4 @@
+import { stagePolicy } from '../../../architecture/tests/fixtures/request-authority.js';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,6 +11,7 @@ import type { Plan } from '../../../direction/src/index.js';
 import { HostTask } from '../../../execution/src/index.js';
 import { verify } from '../../src/index.js';
 
+const policy = stagePolicy({ acceptance: ['npm test'] });
 export const suite = { owner: 'verification', level: 'integration', tags: ['regression'] } as const;
 
 /** Keep real journal, check receipts and independent assessment while controlling external execution only. */
@@ -23,10 +25,10 @@ class ScopeVerification {
     },
     project: {
       verifier: { component: 'auditor', activity: 'assessment' },
-      checks: { acceptance: ['required'] },
+      checks: policy.checks,
     },
     components: {},
-    operations: {},
+    inspectChecks: policy.inspectChecks,
   } as unknown as Capture;
 
   readonly task: HostTask;
@@ -78,8 +80,8 @@ class ScopeVerification {
       const log = this.task.store('check.log', diagnostic ?? 'Controlled valid scope');
       const result = {
         id,
-        command: 'controlled',
-        args: [],
+        command: 'npm',
+        args: ['test'],
         cwd: this.task.capture.source.root,
         durationMs: 0,
         log,

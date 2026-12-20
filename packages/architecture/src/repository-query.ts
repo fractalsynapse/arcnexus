@@ -21,7 +21,7 @@ export function queryRepository(capture: Capture, input: unknown) {
     const value = query.activity ? definition(component.activities, query.activity) : component;
     return { revision, value };
   }
-  if ('operation' in query) return { revision, consumers: consumers(capture, query.operation) };
+  if ('command' in query) return { revision, consumers: consumers(capture, query.command) };
   if ('role' in query) return { revision, value: definition(capture.roles, query.role) };
   if ('standard' in query) {
     const standard = definition(capture.standards, query.standard);
@@ -48,15 +48,9 @@ function definition<T>(catalog: Readonly<Record<string, T>>, key: string): T {
   return catalog[key]!;
 }
 
-function consumers({ components }: Capture, operation: string) {
-  return Object.entries(components).flatMap(([component, member]) =>
-    Object.entries(member.activities).flatMap(([activity, { operations }]) =>
-      operations.some(
-        (binding) => (typeof binding === 'string' ? binding : binding.operation) === operation,
-      )
-        ? [{ component, activity }]
-        : [],
-    ),
+function consumers(capture: Capture, command: string) {
+  return bindings(capture, {}).flatMap(({ component, activity, grants }) =>
+    grants.includes(command) ? [{ component, activity }] : [],
   );
 }
 
@@ -109,7 +103,7 @@ function changedFiles({ source, components }: Capture, query: { since: string; p
   return { revision, previous: query.since, changes };
 }
 
-/** Fold only equal declarations. Preserve operation parameters and sequence order. */
+/** Fold only equal declarations. Preserve command grants and sequence order. */
 function groupBindings<T extends object>(entries: { component: string; value: T }[]) {
   const groups = new Map<string, T & { components: string[] }>();
   for (const { component, value } of entries) {
@@ -137,8 +131,29 @@ function activityInventory({ components }: Capture) {
 }
 
 function binding(activity: string, definition: Activity) {
-  const { role, profile, executor, conversation, operations, standards, verification } = definition;
-  return { activity, role, profile, executor, conversation, operations, standards, verification };
+  const {
+    role,
+    profile,
+    executor,
+    conversation,
+    environment,
+    shell,
+    data,
+    standards,
+    verification,
+  } = definition;
+  return {
+    activity,
+    role,
+    profile,
+    executor,
+    conversation,
+    environment,
+    shell,
+    data,
+    standards,
+    verification,
+  };
 }
 
 function compareFile({ source }: Capture, file: string, previous: string) {

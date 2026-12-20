@@ -96,3 +96,9 @@ volume. ArcNexus continues to use SQLite for coordination until the storage
 migration. Use `docker compose exec postgres psql -U arcnexus -d arcnexus`
 to inspect the new database. From this directory, `docker compose down`
 stops the stack and retains the named volume.
+
+### Select an Architect activity
+
+In the Architect instruction field, enter `--activity optimize` for the general assessment or
+`--activity refine Review supplier handoffs` for a focused assessment. The project's captured
+catalog defines the available names. Plain feedback still selects the feedback activity.

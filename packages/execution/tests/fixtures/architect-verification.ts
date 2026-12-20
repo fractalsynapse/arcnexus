@@ -8,12 +8,13 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { Agent, type ActivationInput } from '../../../agent/src/index.js';
 import { ActivationTools } from '../../src/activation-tools.js';
-import type { HostTask } from '../../src/index.js';
+import { foregroundTools, type HostTask } from '../../src/index.js';
 import type { CheckResult } from '../../src/check.js';
-import { LocalMcp } from '../../src/mcp.js';
+import { shellCall } from './worker-mcp.js';
+import { taskCommands } from '../../src/task-commands.js';
 import { ProductionCheckFixture } from './production-check.js';
 
-export const audit = 'declared-audit';
+export const audit = 'node nested/command.mjs success';
 export const selection = { component: 'architecture', activity: 'updating' };
 const catalog = '.arc/architecture';
 
@@ -23,26 +24,18 @@ export class ArchitectVerificationFixture extends ProductionCheckFixture {
   readonly inputs: ActivationInput[] = [];
 
   /** Declare one binding as both a model tool and mandatory completion verification. */
-  constructor(t: TestContext, native = false, command = '/usr/bin/node') {
+  constructor(t: TestContext, native = false, command = 'node') {
     super(t);
-    this.configure();
-    this.write(catalog + '/operations/' + audit + '.yaml', {
-      id: audit,
-      category: 'check',
-      tool: 'check',
-      command,
-      args: [{ parameter: 'entry' }, 'success'],
-      network: false,
-      parameters: { entry: { type: 'string', default: 'wrong-default.mjs' } },
-    });
-    if (native) this.candidateRuntime();
+    this.configure(command);
+    if (native && command === 'node') this.candidateRuntime();
     this.git('add', '.');
     this.git('commit', '-m', 'Capture required Architect completion verification');
   }
 
   /** Capture all actor mappings before admission rather than mutating live authority. */
-  private configure() {
+  private configure(command: string) {
     this.update(catalog + '/project.yaml', (value) => {
+      if (command !== 'node') value.capabilities.environments.host.commands.push(command);
       value.architect = selection;
       value.planner = { component: 'planner', activity: 'planning' };
     });
@@ -52,14 +45,13 @@ export class ArchitectVerificationFixture extends ProductionCheckFixture {
           role: 'assessor',
           profile: 'architecture',
           instructions: 'Assess without approving.',
-          operations: [{ operation: audit, parameters: { entry: 'nested/command.mjs' } }],
-          verification: [audit],
+          environment: 'host',
+          shell: { commands: [command] },
+          data: { resources: [] },
+          verification: [command === 'node' ? audit : command],
           standards: [],
         },
       };
-    });
-    this.update(catalog + '/execution-profiles/architecture.yaml', (value) => {
-      value.operationCategories.push('check');
     });
     this.configureFlows();
   }
@@ -117,19 +109,28 @@ export class ArchitectVerificationFixture extends ProductionCheckFixture {
 
   /** Invoke the declared check over actual MCP transport with the request builder's binding. */
   async direct(task: HostTask) {
-    const view = this.agent.prepareRequest(task.capture, selection, { worktree: task.worktree! });
-    const actions = new ActivationTools(task, selection, {}, new AbortController().signal);
-    const server = new LocalMcp(
-      view.request.options.tools,
-      (tool, args) => actions.invoke(tool, args),
+    const signal = new AbortController().signal;
+    const actions = new ActivationTools(task, selection, {}, signal);
+    const { grants } = task.capture.inspect(selection.component, selection.activity);
+    const server = await foregroundTools(task, this.agent)(
+      selection,
+      {
+        worktree: task.worktree!,
+        task: {},
+        signal,
+        bindServices: () => actions.commands(),
+        prepare: () => taskCommands(task, task, grants, signal, selection),
+      },
       () => {},
     );
     const client = new Client({ name: 'architect-check', version: '1' });
     try {
       await client.connect(new StreamableHTTPClientTransport(new URL(await server.start())));
-      const result = await client.callTool({ name: audit, arguments: { expected: 'pass' } });
+      const result = await shellCall(client, grants.shell.verification[0]!);
       assert(!result.isError, JSON.stringify(result));
-      return JSON.parse((result.content as Array<{ text: string }>)[0]!.text) as CheckResult;
+      const observed = task.observations<{ check?: CheckResult }>().findLast((e) => e.check)?.check;
+      assert(observed);
+      return observed;
     } finally {
       await client.close();
       await server.close();
@@ -142,20 +143,20 @@ export class ArchitectVerificationFixture extends ProductionCheckFixture {
     for (const path of ['apps', 'packages'])
       cpSync(join(dist, path), join(this.root, 'runtime', path), { recursive: true });
     this.write('runtime/package.json', JSON.stringify({ type: 'module' }));
-    // The normal check mounts these prepared dependencies read-only at a real destination.
-    cpSync(join(dist, '..', 'node_modules'), join(this.root, 'node_modules'), {
-      recursive: true,
-      dereference: true,
-    });
     this.write('.gitignore', 'node_modules/\n');
+    const manifests = ['package.json', 'package-lock.json'];
+    for (const name of manifests) cpSync(join(dist, '..', name), join(this.root, name));
     this.update(catalog + '/components/work.yaml', (value) => {
-      value.owns.push('runtime', '.gitignore');
+      value.owns.push('runtime', '.gitignore', ...manifests);
     });
     this.update(catalog + '/components/architecture.yaml', (value) => {
-      value.activities.updating.operations[0].parameters.entry = 'runtime/apps/cli/src/index.js';
-    });
-    this.update(catalog + '/operations/' + audit + '.yaml', (value) => {
-      value.args = [{ parameter: 'entry' }, 'architecture', 'check-ownership', '--json'];
+      if (value.activities.updating.verification[0] === audit)
+        value.activities.updating.verification = [
+          {
+            command: 'node runtime/apps/cli/src/index.js architecture check-ownership --json',
+            git: 'inventory',
+          },
+        ];
     });
   }
 

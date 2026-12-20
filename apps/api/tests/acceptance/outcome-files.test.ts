@@ -26,7 +26,7 @@ test(
     });
     await publish();
     await verifyCommitDiff(await read(file(firstGoal)));
-    assert.notEqual((await read(file('registry.yaml'))).status, 200);
+    assert.notEqual((await read(file('contracts.yaml'))).status, 200);
     const view = await read('/agent-response?sequence=3');
     const [entry, unretained] = (await view.json()).result.evidence;
     assert.equal(entry.path, 'recorded-check.log');
@@ -56,11 +56,11 @@ test(
     });
     const full = await read('/files?repository=true');
     assert.equal(full.status, 200);
-    assert.ok((await full.json()).paths.includes('registry.yaml'));
-    assert.notEqual((await read(suffix('registry.yaml'))).status, 200);
-    const tracked = await read(suffix('registry.yaml') + '&repository=true');
-    assert.deepEqual(await tracked.json(), { path: 'registry.yaml', content: 'contracts: []\n' });
-    assert.notEqual((await read(suffix('../registry.yaml') + '&repository=true')).status, 200);
+    assert.ok((await full.json()).paths.includes('contracts.yaml'));
+    assert.notEqual((await read(suffix('contracts.yaml'))).status, 200);
+    const tracked = await read(suffix('contracts.yaml') + '&repository=true');
+    assert.deepEqual(await tracked.json(), { path: 'contracts.yaml', content: 'contracts: []\n' });
+    assert.notEqual((await read(suffix('../contracts.yaml') + '&repository=true')).status, 200);
     await publish();
     await verifyCommitDiff(await read(suffix(firstGoal)));
     const {

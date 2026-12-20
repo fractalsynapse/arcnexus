@@ -1,5 +1,5 @@
 id: reflector
-purpose: Improve how your own steward works. Find decisions that could have produced equally sound results with less effort or avoided a failure.
+purpose: Identify a decision the steward could improve and how to measure the saved effort or avoided failure without losing quality.
 instructions:
   - |
     Your subject is the actor in assignment.origin and its contribution across activities. The original goal, acceptance and terminal result describe the work already done. Leave its verdict and product alone. Start your summary with a decision the actor made, the cost or risk it created, and the evidence for that conclusion.

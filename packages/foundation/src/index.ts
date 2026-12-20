@@ -5,7 +5,7 @@ import { parse } from 'yaml';
 import { matchesTestFilter, SuiteMetadataReader, type TestFilter } from './test-selection.js';
 import { team } from '../../team/src/index.js';
 
-export { readGit, workingTreePaths } from './git-tree.js';
+export { readGit, readGitBytes, readGitLog, readGitDiff, workingTreePaths } from './git-tree.js';
 export { checkMatches } from './check-result.js';
 export { unifiedDiff, type ContentPatch } from './diff.js';
 export { platformEndpoint } from './platform-endpoint.js';
@@ -129,3 +129,4 @@ export function replaceOnce(
   }
   return parts.join('') + input.slice(cursor);
 }
+export { parserEndpoint, parserSchema, type ParserAdapter } from './parser.js';

@@ -85,3 +85,25 @@ test('text discovery searches the captured revision and permits a genuine empty 
   assert.deepEqual(source.containing?.('retained text'), ['source.txt']);
   assert.deepEqual(source.containing?.('later text'), []);
 });
+
+test('ARC-24 Git log follows only the captured revision and literal tracked files', async (t) => {
+  const fixture = new CompleteSource(t, 'original');
+  const source = openProject(fixture.root);
+  fixture.git('commit', '--allow-empty', '-qm', 'Later change');
+  const log = await source.log!([], t.signal);
+  assert.match(log, new RegExp(source.revision));
+  assert.match(log, /Complete source/);
+  assert.doesNotMatch(log, /Later change/);
+  const lines = await source.log!(['--oneline', '--', 'source.txt'], t.signal);
+  assert.match(lines, /^[a-f0-9]+ Complete source\n$/);
+  for (const args of [
+    ['--all'],
+    ['HEAD'],
+    ['--output=foreign'],
+    ['--', '../source.txt'],
+    ['--', ':(glob)*'],
+    ['--', '.git/config'],
+  ])
+    await assert.rejects(source.log!(args, t.signal), /Unavailable/);
+  await assert.rejects(source.log!([], AbortSignal.abort()), { name: 'AbortError' });
+});

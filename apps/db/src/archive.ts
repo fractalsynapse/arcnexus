@@ -1,3 +1,4 @@
+import { restrictRestoredReaders } from '../../../packages/database/src/index.js';
 import { lstat, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Client } from 'pg';
@@ -14,6 +15,7 @@ type Verify = (database: Client) => Promise<void>;
 async function checkSource(database: Client) {
   const { rows } = await database.query<{ busy: boolean }>(`
     SELECT EXISTS(SELECT 1 FROM arcnexus_coordination.runs WHERE active=1)
+        OR EXISTS(SELECT 1 FROM arcnexus_analytics.principals)
         OR EXISTS(SELECT 1 FROM arcnexus_coordination.workflow_requests WHERE state IN ('queued','running'))
         OR EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND pid <> pg_backend_pid())
     AS busy
@@ -102,7 +104,10 @@ export function databaseArchives(verify: Verify) {
         database,
         path,
       ]);
-      await withTarget(target, verify);
+      await withTarget(target, async (client) => {
+        await restrictRestoredReaders(client);
+        await verify(client);
+      });
       return record;
     },
   };

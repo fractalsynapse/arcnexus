@@ -12,7 +12,10 @@ import {
 import { HostTask, steward, type HoldContext } from '../../../execution/src/index.js';
 import { checkpoint } from '../../../execution/src/checkpoint.js';
 import { git } from '../../../execution/src/git.js';
-import { correction } from '../../../execution/tests/fixtures/reviewed-hold.js';
+import {
+  correction,
+  correctionAssignment,
+} from '../../../execution/tests/fixtures/reviewed-hold.js';
 import { Workflow, type TaskObserver, type WorkflowServices } from '../../src/index.js';
 import { ReviewedTask } from './reviewed-task.js';
 
@@ -80,6 +83,7 @@ export class RefusedWorkflow {
     if (request) return this.proposal(request);
     return {
       kind: 'completed',
+      summary: 'Apply the reviewed correction',
       edits:
         this.revisions.length === 1
           ? [{ path: 'schema.txt', expected: null, content: 'unauthorized' }]
@@ -96,14 +100,16 @@ export class RefusedWorkflow {
       request.finding.kind === 'rejection' ? 'Direction:rejection' : 'Direction:hold',
     );
     const accepted = JSON.parse(this.fixture.task.readFile(request.acceptedPlan).text);
-    const pending = accepted.milestones.slice(request.position.completed).map((m: Milestone) => ({
-      id: m.id,
-      steps: m.steps.slice(request.position.activities[m.id] ?? 0),
-    }));
-    const contribution =
-      request.finding.kind === 'rejection'
-        ? correction
-        : { ...correction, id: 'refusal-correction' };
+    const pending = accepted.milestones
+      .slice(request.position.completed)
+      .map((m: Milestone) =>
+        m.intent !== undefined
+          ? { id: m.id }
+          : { id: m.id, steps: m.steps.slice(request.position.activities[m.id] ?? 0) },
+      );
+    const contribution = correctionAssignment(
+      request.finding.kind === 'rejection' ? correction.id : 'refusal-correction',
+    );
     return { kind: 'plan', plan: { milestones: [contribution, ...pending] } };
   }
 
@@ -138,7 +144,7 @@ export class RefusedWorkflow {
     const task = this.fixture.task;
     const evidence: string[] = [];
     if (this.revisions.length) {
-      const check = await task.check('owner-tests', signal, {
+      const check = await task.check(this.fixture.commandID, signal, {
         owner: 'owner',
         activity: 'implementation',
         expected: 'pass',

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Capture } from '../../../architecture/src/index.js';
+import {
+  requestAuthority,
+  requestActivity,
+} from '../../../architecture/tests/fixtures/request-authority.js';
 import { activities, type Milestone, type Plan } from '../../../direction/src/index.js';
 import type { CandidateCheckFailure, VerificationResult } from '../../../verification/src/index.js';
 import { candidateRepair } from '../../src/candidate-repair.js';
@@ -8,7 +11,21 @@ import { Workflow, type TaskEvent, type WorkflowServices } from '../../src/index
 
 export const suite = { owner: 'workflow', level: 'unit', tags: ['regression'] } as const;
 
-const id = 'required-format';
+const id = 'npm test -- first';
+function participant(id: string) {
+  const entry = {
+    ...requestActivity,
+    shell: { commands: ['npm test'] },
+    verification: ['npm test -- {owner}'],
+  };
+  return {
+    id,
+    purpose: 'Contribute',
+    owns: [id],
+    activityFlow: { sequence: ['testing', 'implementation'], requested: [] },
+    activities: { testing: entry, implementation: entry },
+  };
+}
 const plan: Plan = {
   focus: {
     purpose: 'Deliver both contributions',
@@ -38,21 +55,11 @@ class CandidateRepairScenario {
   readonly calls: string[] = [];
   readonly events: TaskEvent[] = [];
   readonly interrupted = new AbortController();
-  readonly capture = {
-    components: Object.fromEntries(
-      plan.milestones.map(({ owner }) => [
-        owner,
-        {
-          id: owner,
-          owns: [],
-          activities: {
-            testing: { profile: 'fixture', verification: [id] },
-            implementation: { profile: 'fixture', verification: [id] },
-          },
-        },
-      ]),
-    ),
-  } as unknown as Capture;
+  readonly capture = requestAuthority(
+    participant('first'),
+    {},
+    { extra: { '.arc/architecture/components/second.yaml': participant('second') } },
+  );
   private checks = 0;
   failRetainedCheck = false;
   failProvider = false;
@@ -203,14 +210,14 @@ function failedCheck(scoped: boolean): CandidateCheckFailure {
   return {
     kind: 'check-failed',
     identity: 'exact-failure',
-    reason: 'Required format operation exited 1',
+    reason: 'Required test command exited 1',
     evidence: ['required.log'],
     checks: [
       {
         id,
         status: 1,
-        command: 'fixture',
-        args: [],
+        command: 'npm',
+        args: ['test', '--', 'first'],
         cwd: '.',
         durationMs: 0,
         log: 'required.log',

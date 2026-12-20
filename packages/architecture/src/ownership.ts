@@ -1,5 +1,5 @@
 import { team } from '../../team/src/index.js';
-import type { Component } from './catalog.js';
+export type Members = Parameters<typeof team.list>[0];
 
 export type OwnershipFinding =
   | {
@@ -14,7 +14,7 @@ export type OwnershipFinding =
 
 /** Preserve complete Team decisions in deterministic inventory and component order. */
 export function ownershipFindings(
-  components: Readonly<Record<string, Component>>,
+  components: Members,
   paths: readonly string[],
 ): OwnershipFinding[] {
   const members = team.list(components);

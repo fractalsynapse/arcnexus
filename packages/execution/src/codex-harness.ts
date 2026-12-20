@@ -1,4 +1,4 @@
-import type { AgentInspection } from '../../architecture/src/index.js';
+import type { ActivityInspection, AgentInspection } from '../../architecture/src/index.js';
 import type { CodexObservation } from './codex-events.js';
 
 export interface CodexTools {
@@ -10,7 +10,7 @@ export interface CodexTools {
 
 export interface CodexActivation {
   executable: string;
-  view: AgentInspection;
+  view: AgentInspection | ActivityInspection;
   log: string;
   signal: AbortSignal;
   tools: CodexTools;

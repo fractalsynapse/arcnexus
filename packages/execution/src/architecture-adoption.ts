@@ -1,10 +1,9 @@
 import { validateContributorOwnership } from './contributor-import.js';
-import { join } from 'node:path';
+import { ActivationTools } from './activation-tools.js';
 import { validateProposalCatalog } from '../../architecture/src/proposal-catalog.js';
 import { AgentActivityHold } from '../../agent/src/index.js';
 import {
   Architecture,
-  resolveOperation,
   validateCapture,
   type ArchitectureProposal,
   type Capture,
@@ -18,7 +17,9 @@ import {
   applyArchitecture,
 } from './architecture-edits.js';
 import { validateAssignmentImplementation } from './guided-work.js';
-import { checkCommand, validateCheckExecutable } from './check.js';
+import { probeCommands } from './project-tools.js';
+import { candidateContext } from './run-check.js';
+import { taskCommands } from './task-commands.js';
 import { probeTestStack } from './test-stack.js';
 import { git, gitChangedPaths, gitSource } from './git.js';
 import { requiresArchitectureApproval } from './edits.js';
@@ -108,31 +109,69 @@ function pending(task: HostTask, id: string, head: string, error: unknown, requi
 
 /** Check executable availability in the actual confined environment; full behavioral acceptance remains mandatory. */
 async function validateAvailability(task: HostTask, capture: Capture, signal: AbortSignal) {
-  const worktree = task.worktree!;
-  for (const component of team.list(capture.components)) {
-    for (const [activity, mapping] of Object.entries(component.activities)) {
-      for (const binding of mapping.operations) {
-        const id = typeof binding === 'string' ? binding : binding.operation;
-        if (!capture.operations[id]?.command) continue;
-        const command = checkCommand(capture, worktree, id, component.id, activity);
-        if (command.stack) {
-          await probeTestStack(task.config.testStackSocket, signal);
-          continue;
-        }
-        const result = await validateCheckExecutable(
-          command,
-          worktree,
-          task.config.common,
-          join(capture.source.root, 'node_modules'),
-          task.artifact('operation-availability.log'),
-          signal,
-        );
-        task.note({ operationAvailability: { id, owner: component.id, activity, ...result } });
-        if (result.status !== 0)
-          throw new Error(
-            `Unavailable operation executable: ${id} (${command.executable}); exit ${result.status}; ${result.stderr || result.stdout}; evidence: ${result.log}`,
-          );
-      }
+  const probe = availabilityProbe(task, capture, signal);
+  await probeActivities(task, capture, signal, probe);
+  for (const stage of ['acceptance', 'guide', 'staging', 'production'] as const)
+    if (capture.project.checks[stage]) await probe(capture.inspectChecks(stage));
+  task.note({
+    commandAvailability: { revision: capture.source.revision, runtime: task.config.runtime },
+  });
+}
+
+function availabilityProbe(task: HostTask, capture: Capture, signal: AbortSignal) {
+  const seen = new Set<string>();
+  const context = candidateContext(task, capture);
+  return async function probe(
+    grants: ReturnType<Capture['inspectChecks']>,
+    services?: ReturnType<ActivationTools['commands']>,
+  ) {
+    const key = JSON.stringify(grants);
+    if (seen.has(key)) return;
+    if (
+      grants.shell.checkServices ||
+      grants.shell.commands.some((name) => name.startsWith('arc-stack '))
+    )
+      await probeTestStack(task.config.testStackSocket, signal);
+    const runtime = await taskCommands(task, context, grants, signal);
+    await probeCommands(capture, grants, {
+      ...runtime,
+      checks: runtime.checks && { ...runtime.checks, availability: retainProbe(task, capture) },
+      worktree: context.worktree!,
+      signal,
+      services,
+    });
+    seen.add(key);
+  };
+}
+function retainProbe(task: HostTask, capture: Capture) {
+  return (result: Awaited<ReturnType<typeof import('./check.js').validateCheckExecutable>>) => {
+    if (result.log) task.retainArtifact(result.log);
+    task.note({
+      executableAvailability: {
+        ...result,
+        revision: capture.source.revision,
+        runtime: task.config.runtime,
+      },
+    });
+  };
+}
+async function probeActivities(
+  task: HostTask,
+  capture: Capture,
+  signal: AbortSignal,
+  probe: ReturnType<typeof availabilityProbe>,
+) {
+  for (const { id: component, activities } of team.list(capture.components)) {
+    for (const [activity, mapping] of Object.entries(activities)) {
+      if (mapping.executor && !mapping.verification.length) continue;
+      const { grants, scripts } = capture.inspectVerification(component, activity);
+      const actions = new ActivationTools(
+        task,
+        { component, activity },
+        { readOnly: true },
+        signal,
+      );
+      await probe({ ...grants, scripts }, actions.commands());
     }
   }
 }
@@ -241,19 +280,12 @@ function retainedActivityPlan(
   }
 }
 
-/** Compare resolved evidence requirements, including effective operation arguments. */
+/** Compare the complete resolved requirements and approved script identities. */
 function requiredVerification(capture: Capture, owner: string, activity: string) {
-  const mapping = capture.components[owner]?.activities[activity];
-  const operations = (mapping?.verification ?? []).map((id) => {
-    const { tool, command, args, cwd, network, applicability } = resolveOperation(
-      capture,
-      id,
-      owner,
-      activity,
-    );
-    return { id, tool, command, args, cwd, network, applicability };
-  });
-  return JSON.stringify({ executor: mapping?.executor, operations });
+  const entry = capture.components[owner]?.activities[activity];
+  if (!entry) return;
+  const { grants, scripts } = capture.inspectVerification(owner, activity);
+  return JSON.stringify({ executor: entry.executor, grants, scripts });
 }
 
 /** Include a successful activity saved immediately before its Workflow cursor advances. */

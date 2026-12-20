@@ -160,8 +160,8 @@ function proposalValidator(
 ) {
   const local = new Set(task.journal.timeline().map(({ sequence }) => sequence));
   const prior = previousReference.safeParse(comparison?.previous).data?.assessment;
-  const operations = task.capture.components[origin.component]?.activities[activity]?.operations;
-  const history = operations?.includes('project-history');
+  const component = task.capture.components[origin.component];
+  const history = component?.activities[activity]?.data.resources.includes('observations');
   return async (proposal: Proposal) => {
     const unknown = proposal.components.find(
       (name) => !Object.hasOwn(task.capture.components, name),

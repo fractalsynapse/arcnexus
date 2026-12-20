@@ -85,7 +85,7 @@ test('a native connection reaches only the ongoing activity tool socket', async 
   assert.equal(response.status, 200);
   assert.deepEqual(
     (await response.json()).result.tools.map((tool: { name: string }) => tool.name),
-    ['fixture-check'],
+    ['shell', 'data'],
   );
   assert.equal((await fetch(new URL('/another-tool', relay.url))).status, 404);
 });
@@ -136,14 +136,6 @@ test('finished receipts recycle executor registrations with fresh bearers', asyn
 
 function fixtureTools() {
   return new LocalMcp(
-    [
-      {
-        name: 'fixture-check',
-        description: 'One scoped tool',
-        handler: 'check',
-        inputSchema: { type: 'object', properties: {}, required: [], additionalProperties: false },
-      },
-    ],
     async () => ({ verified: true }),
     () => {},
   );

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { requestActivity, requestAuthority } from '../fixtures/request-authority.js';
 import { parse } from 'yaml';
 import {
   Architecture,
@@ -16,69 +17,17 @@ const actingPurpose = 'Acting purpose with complete detail. '.repeat(200);
 const instructions = 'Selected instructions with complete detail. '.repeat(200);
 const foreignPurpose = 'Foreign purpose that must remain outside the index. '.repeat(200);
 const foreignInstruction = 'Foreign activity instructions must remain outside the index.';
-const activity = {
-  role: 'designer',
-  profile: 'standard',
-  instructions,
-  operations: ['read'],
-  standards: [],
+const activity = { ...requestActivity, instructions };
+const other = {
+  purpose: foreignPurpose,
+  summary: 'A deliberately authored summary.',
+  activityFlow: { sequence: [], requested: ['foreign'] },
+  activities: {
+    direct: { ...activity, instructions: foreignInstruction },
+    foreign: { ...activity, purpose: 'Incorrect foreign report' },
+  },
 };
-
-const capture: Capture = {
-  source: {
-    root: '/generic',
-    revision: 'generic-revision',
-    remote: 'https://example.com/generic.git',
-    paths: [],
-    read: (path: string) => {
-      throw new Error(`Unexpected source read: ${path}`);
-    },
-  },
-  project: {
-    id: 'generic',
-    remote: 'https://example.com/generic.git',
-    contractRegistry: 'contracts.yaml',
-    planTemplate: 'plan.md',
-    director: { component: 'other', activity: 'direct' },
-    verifier: { component: 'plain', activity: 'review' },
-  },
-  components: {
-    acting: {
-      id: 'acting',
-      purpose: actingPurpose,
-      owns: ['acting'],
-      activities: { work: activity },
-    },
-    other: {
-      id: 'other',
-      purpose: foreignPurpose,
-      summary: 'A deliberately authored summary.',
-      owns: ['other'],
-      activities: { direct: { ...activity, instructions: foreignInstruction } },
-    },
-    plain: {
-      id: 'plain',
-      purpose: 'Another private purpose.',
-      owns: ['plain'],
-      activities: { review: activity },
-    },
-  },
-  roles: {
-    designer: { id: 'designer', purpose: 'Design', responsibilities: [], instructions: [] },
-  },
-  profiles: {
-    standard: {
-      id: 'standard',
-      model: 'model',
-      reasoning: 'high',
-      webSearch: 'disabled',
-      operationCategories: ['read'],
-    },
-  },
-  operations: { read: { id: 'read', category: 'read' } },
-  standards: {},
-  contracts: [],
-};
+const capture = requestCapture(false);
 
 /** Decode one attributed YAML section without relying on line wrapping. */
 function decodedSection(input: string, name: string) {
@@ -127,14 +76,13 @@ test('AGT-11 advertises exact mapped requests, escalation and delegation early',
   );
   assert.match(
     request.input,
-    /activity: compare[\s\S]*?tool: probe-upstream[\s\S]*?arguments:\n\s+activity: compare/,
+    /tool: arc-research request[\s\S]*?activity: compare[\s\S]*?arguments:\n\s+activity: compare/,
   );
-  assert.match(request.input, /escalation:\n\s+tool: decide/);
-  assert.match(request.input, /delegation:\n\s+tool: contribution/);
+  assert.match(request.input, /escalation:\n\s+tool: arc-escalate/);
+  assert.match(request.input, /delegation:\n\s+tool: arc-supplier/);
   assert.doesNotMatch(request.input, /Incorrect foreign report/);
   assert.deepEqual(stewardSelection('acting', scenario), selection);
-  const readOnly = architecture.request(scenario, selection, { readOnly: true }).request;
-  assert.doesNotMatch(readOnly.input, /probe-upstream|tool: decide|tool: contribution/);
+  assert.throws(() => architecture.request(scenario, selection, { readOnly: true }), /read.only/);
 });
 
 test('a custom requested activity gets the existing typed report and a sequence step cannot be requested', () => {
@@ -149,42 +97,36 @@ test('a custom requested activity gets the existing typed report and a sequence 
     activity: 'compare',
   }).request;
   assert.deepEqual(options.outputSchema, researchReportSchema);
+  assert.match(JSON.stringify(options.outputSchema), /local.*findings.*empty array/i);
   assert.deepEqual(
     options.tools.map(({ name }) => name),
-    ['read'],
+    ['shell', 'data'],
   );
 });
 
 /** Give one requester distinct report and assisted action mappings without granting foreign access. */
-function requestCapture(): Capture {
-  return {
-    ...capture,
-    components: {
-      ...capture.components,
-      acting: {
-        ...capture.components.acting!,
-        activityFlow: { sequence: ['work'], requested: ['compare'] },
-        activities: {
-          work: { ...activity, operations: ['read', 'probe-upstream', 'decide', 'contribution'] },
-          compare: { ...activity, purpose: 'Compare upstream behavior.' },
-        },
-      },
-      other: {
-        ...capture.components.other!,
-        activityFlow: { sequence: [], requested: ['foreign'] },
-        activities: {
-          ...capture.components.other!.activities,
-          foreign: { ...activity, purpose: 'Incorrect foreign report' },
-        },
-      },
+function requestCapture(actions = true, reflection = false): Capture {
+  const work = actions
+    ? {
+        ...activity,
+        conversation: 'engineering',
+        shell: { commands: ['cat', 'arc-research request', 'arc-escalate', 'arc-supplier'] },
+      }
+    : activity;
+  const acting = {
+    purpose: actingPurpose,
+    activityFlow: {
+      sequence: ['work'],
+      requested: ['compare'],
+      ...(reflection && { reflection: 'reflect' }),
     },
-    operations: {
-      read: { id: 'read', category: 'read', tool: 'read' },
-      'probe-upstream': { id: 'probe-upstream', category: 'read', tool: 'research' },
-      decide: { id: 'decide', category: 'read', tool: 'escalate' },
-      contribution: { id: 'contribution', category: 'read', tool: 'supplier' },
+    activities: {
+      work,
+      compare: { ...activity, purpose: 'Compare upstream behavior.' },
+      ...(reflection && { reflect: { ...activity, conversation: 'engineering' } }),
     },
   };
+  return requestAuthority(acting, other, { live: reflection, plain: activity });
 }
 
 test('component index exposes authored summaries and sources without foreign definitions', () => {
@@ -192,11 +134,10 @@ test('component index exposes authored summaries and sources without foreign def
   const index = decodedSection(result.request.input, 'Component index');
   assert.equal(index.source, 'Source: .arc/architecture/components/');
   assert.deepEqual(index.value, {
-    other: {
-      source: '.arc/architecture/components/other.yaml',
-      summary: 'A deliberately authored summary.',
-    },
-    plain: { source: '.arc/architecture/components/plain.yaml' },
+    source: '.arc/architecture/components/<id>.yaml',
+    acceptsAssignments: [],
+    otherComponents: ['other', 'plain'],
+    summaries: { other: 'A deliberately authored summary.' },
   });
   const decoded = JSON.stringify(index.value);
   assert.ok(!decoded.includes(foreignPurpose));
@@ -206,39 +147,22 @@ test('component index exposes authored summaries and sources without foreign def
 
 test('the inspection and rendered activity carry the same declared conversation', () => {
   const source = requestCapture();
-  const work = source.components.acting!.activities.work!;
-  Object.assign(work, { conversation: 'engineering' });
   const view = new Architecture().request(source, { component: 'acting', activity: 'work' });
   assert.equal(view.conversation, 'engineering');
   assert.match(view.request.input, /conversation: engineering/);
 });
 
-test('terminal Reflection can share a name without inheriting the caller operations', () => {
-  const source = requestCapture();
-  const component = source.components.acting!;
-  const work = component.activities.work!;
-  Object.assign(work, { conversation: 'engineering' });
-  Object.assign(component.activityFlow!, { reflection: 'reflect' });
-  Object.assign(component.activities, { reflect: { ...work } });
-  const profiles = {
-    ...source.profiles,
-    standard: { ...source.profiles.standard!, webSearch: 'live' as const },
-  };
+test('terminal Reflection shares the conversation without inheriting workflow commands', () => {
+  const source = requestCapture(true, true);
   const select = (activity: string, readOnly: boolean) =>
-    new Architecture().request(
-      { ...source, profiles },
-      { component: 'acting', activity },
-      { readOnly },
-    ).request.options;
+    new Architecture().request(source, { component: 'acting', activity }, { readOnly }).request;
   const current = select('work', false);
   const terminal = select('reflect', true);
-  assert.equal(current.webSearchMode, 'disabled');
-  assert.equal(terminal.webSearchMode, 'disabled');
-  assert.ok(current.tools.some((tool) => tool.name === 'contribution'));
-  assert.deepEqual(
-    terminal.tools.map((tool) => tool.name),
-    ['read'],
-  );
+  assert.equal(current.options.webSearchMode, 'disabled');
+  assert.equal(terminal.options.webSearchMode, 'disabled');
+  assert.match(current.input, /arc-supplier/);
+  assert.doesNotMatch(terminal.input, /arc-supplier/);
+  assert.deepEqual(terminal.options.tools, current.options.tools);
 });
 
 test('continued requests retain only applicable sources and carry exact task changes', () => {
@@ -253,8 +177,8 @@ test('continued requests retain only applicable sources and carry exact task cha
   assert.ok(!JSON.stringify(next).includes('taskChanges'));
   const current = JSON.parse(delta.split('\n')[1]!);
   assert.equal(current.activity, 'work');
-  assert.deepEqual(current.currentOperations, ['read']);
-  assert.deepEqual(current.newOrChangedOperations, {});
+  assert.deepEqual(current.currentCapabilities, ['shell', 'data']);
+  assert.deepEqual(current.newOrChangedCapabilities, {});
   assert.deepEqual(current.taskChanges, [
     { path: ['assignment', 'removed'], remove: true },
     { path: ['assignment', 'added'], value: null },
@@ -311,6 +235,7 @@ test('captured activity inventory distinguishes bindings without embedding all i
 test('batched literal search preserves unique lines, scope and captured owners', () => {
   const source = {
     ...capture.source,
+    files: undefined,
     paths: ['acting/one', 'other/two'],
     read: () => 'one two\nthree\none',
   };
@@ -328,6 +253,7 @@ test('batched literal search preserves unique lines, scope and captured owners',
 test('grouped searches preserve exact lines and contiguous passages across selected files', () => {
   const source = {
     ...capture.source,
+    files: undefined,
     paths: ['acting/one', 'other/two', 'excluded'],
     read: (path: string) => {
       assert.notEqual(path, 'excluded');
@@ -352,7 +278,12 @@ test('grouped searches preserve exact lines and contiguous passages across selec
 });
 
 test('independent searches share one capture without mixing path and term scopes', () => {
-  const source = { ...capture.source, paths: ['acting/a', 'other/b'], read: () => 'red\nblue' };
+  const source = {
+    ...capture.source,
+    files: undefined,
+    paths: ['acting/a', 'other/b'],
+    read: () => 'red\nblue',
+  };
   const searches = [
     { paths: ['acting/'], terms: ['red'], excerpts: 'lines' },
     { paths: ['other/'], terms: ['blue'], excerpts: 'paragraphs' },
@@ -388,4 +319,129 @@ test('structural discovery exposes repeated guidance without returning whole gui
   });
   assert(!JSON.stringify(inventory).includes(actingPurpose));
   assert.throws(() => queryRepository(capture, { structure: true, activities: true }));
+});
+
+test('Director sees one shared report invocation with exact local and foreign mappings', () => {
+  const source = requestAuthority(
+    {
+      activityFlow: { sequence: ['work'], requested: ['research'] },
+      activities: { work: activity, research: { ...activity, purpose: 'Check upstream.' } },
+    },
+    {
+      ...other,
+      owns: ['other', '.arc', 'contracts.yaml', 'plan.md'],
+      activities: {
+        ...other.activities,
+        direct: { ...activity, shell: { commands: ['arc-research request'] } },
+      },
+    },
+    { extra: { 'plan.md': {} } },
+  );
+  const { input } = new Architecture().request(source, {
+    component: 'other',
+    activity: 'direct',
+  }).request;
+  const routing = decodedSection(input, 'Request, escalate, or delegate').value;
+  const text = JSON.stringify(routing);
+  assert.equal(text.split('End this activation after requesting').length, 2);
+  assert.equal(text.split('arc-research request').length, 2);
+  assert.match(text, /Check upstream\./);
+  assert.match(text, /Incorrect foreign report/);
+  assert.ok(text.includes('.arc/research/acting'));
+  assert.doesNotMatch(text, /plain/);
+});
+
+test('nested assignment schemas round-trip without expanded YAML indentation', () => {
+  const schema = {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    properties: { sample: { enum: ['x', 'y'] } },
+  };
+  const { input } = new Architecture().request(
+    capture,
+    { component: 'acting', activity: 'work' },
+    { assignment: { schema } },
+  ).request;
+  assert.ok(input.includes(JSON.stringify(schema)));
+  const body = input.split('\n\n## Activity')[0]!.split('\n\nassignment:')[1];
+  assert.ok(body);
+  assert.deepEqual(parse('assignment:' + body).assignment, { schema });
+});
+
+test('routing and assigned outcomes precede reference material', () => {
+  const source = requestCapture();
+  const { input } = new Architecture().request(source, {
+    component: 'acting',
+    activity: 'work',
+  }).request;
+  const sections = [
+    'Actor and project',
+    'Request, escalate, or delegate',
+    'Task',
+    'Activity',
+    'Role',
+    'Capabilities',
+    'Standards',
+    'Contract references',
+    'Component index',
+    'Human-facing messages',
+    'Activity grants',
+  ];
+  let previous = -1;
+  for (const name of sections) {
+    const position = input.indexOf('## ' + name + '\n');
+    assert(position > previous, name);
+    previous = position;
+  }
+  const selected = input.split('## Activity\n')[1]!;
+  assert(selected.indexOf('instructions:') < selected.indexOf('purpose:'));
+});
+
+test('the final section states the exact captured grants', () => {
+  const source = requestCapture();
+  const { input } = new Architecture().request(source, {
+    component: 'acting',
+    activity: 'work',
+  }).request;
+  const { value } = decodedSection(input, 'Activity grants');
+  const { shell, bash, resources } = source.inspect('acting', 'work').grants;
+  assert(input.endsWith(JSON.stringify(value)));
+  assert.deepEqual(value, { shell: { ...shell, bash }, data: { resources } });
+});
+
+test('command hints precede Task only when all captured commands and resources apply', () => {
+  const source = requestAuthority(
+    {
+      activityFlow: { sequence: ['work'], requested: [] },
+      activities: { work: activity },
+    },
+    {},
+    {
+      resources: ['history'],
+      hints: [
+        { commands: ['cat'], text: 'Inspect supplied files.' },
+        { commands: ['cat', 'ls'], text: 'Find files.' },
+        { commands: ['cat'], resources: ['history'], text: 'Inspect history.' },
+      ],
+    },
+  );
+  const view = new Architecture().request(source, { component: 'acting', activity: 'work' });
+  const { input } = view.request;
+  assert.match(input, /Inspect supplied files\.[\s\S]*?## Task/);
+  assert.doesNotMatch(input, /Find files\.|Inspect history\./);
+});
+
+test('catalog rejects unavailable command hints even when no activity would display them', () => {
+  const acting = {
+    activityFlow: { sequence: ['work'], requested: [] },
+    activities: { work: activity },
+  };
+  for (const [hint, reason] of [
+    [{ commands: ['unavailable'], text: 'Unknown command' }, /Unknown hint command/],
+    [
+      { commands: ['cat'], resources: ['absent'], text: 'Unknown relation' },
+      /Unknown hint relation/,
+    ],
+  ] as const) {
+    assert.throws(() => requestAuthority(acting, {}, { hints: [hint] }), reason);
+  }
 });

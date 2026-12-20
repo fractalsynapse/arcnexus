@@ -1,14 +1,10 @@
 import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
 import { Agent, AgentActivityHold } from '../../../agent/src/index.js';
-import {
-  type ActivitySelection,
-  type TaskContext,
-  resolveOperation,
-} from '../../../architecture/src/index.js';
+import { type ActivitySelection, type TaskContext } from '../../../architecture/src/index.js';
 import { activities, type Plan } from '../../../direction/src/index.js';
 import type { HostTask } from '../../../execution/src/index.js';
-import { checkInput, reusableCheck } from '../../../execution/src/check-cache.js';
+import { controlledCheck } from '../../../execution/tests/fixtures/controlled-check.js';
 import { verificationContext } from '../../../execution/src/research.js';
 import { verify, type Candidate, type Verdict, type VerificationResult } from '../../src/index.js';
 import {
@@ -129,7 +125,14 @@ export class RecoveredAssessment extends RecoveredProject {
       this.task,
       'check',
       async (id: string, _signal: AbortSignal, scope: Parameters<HostTask['check']>[2]) =>
-        this.observeCheck(id, scope),
+        controlledCheck(
+          this.task,
+          id,
+          scope,
+          this.environment,
+          (scope && this.scopedCheckState) ?? this.checkState,
+          this.checks,
+        ),
     );
     this.context.mock.method(
       this.task,
@@ -144,35 +147,6 @@ export class RecoveredAssessment extends RecoveredProject {
         return this.replay ?? this.accept(data);
       },
     );
-  }
-
-  /** Resolve current command data and retain the controlled process observation with its complete log. */
-  private observeCheck(id: string, scope: Parameters<HostTask['check']>[2]) {
-    const operation = resolveOperation(this.task.capture, id, scope?.owner, scope?.activity);
-    const input = checkInput(this.task, id, scope);
-    assert(input, 'Controlled execution still requires real clean candidate inputs');
-    const reused = reusableCheck(this.task.observations(), input);
-    if (reused) {
-      this.task.note({ check: reused, checkInput: input, reusedFrom: reused.log });
-      return reused;
-    }
-    const state = (scope && this.scopedCheckState) ?? this.checkState;
-    const log = this.task.store(
-      id + '.log',
-      'Controlled check: ' + JSON.stringify({ operation, input, result: state }) + '\n',
-    );
-    const result: CheckResult = {
-      id,
-      command: operation.command!,
-      args: operation.args,
-      cwd: this.task.worktree!,
-      durationMs: 1,
-      log,
-      ...state,
-    };
-    this.checks.push(result);
-    this.task.note({ check: result, checkInput: input });
-    return result;
   }
 
   /** Echo the host's requested binding so tests do not invent a future verdict identity schema. */

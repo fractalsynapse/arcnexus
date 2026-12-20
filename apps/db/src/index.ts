@@ -1,3 +1,5 @@
+export { hostedAnalystPlugin } from './hosted-analyst.js';
+import { openAnalyst, provisionAnalyst, retireAnalyst } from './runtime-roles.js';
 import { Context } from 'cordis';
 export { databasePredecessorPlugin } from './predecessor.js';
 import type { Client } from 'pg';
@@ -8,7 +10,7 @@ import {
   cutoverSqliteJournal,
   importSqliteJournal,
 } from '../../../packages/coordination/src/index.js';
-import { databasePlugin } from '../../../packages/database/src/index.js';
+import { grantAnalystHost, databasePlugin } from '../../../packages/database/src/index.js';
 
 /** Refuse runtime schema mismatches before admitting requests. */
 export async function verifyPlatformDatabase(database: Client) {
@@ -21,6 +23,18 @@ declare module 'cordis' {
   interface Context {
     databaseSetup: {
       migrate(): Promise<void>;
+      grantAnalystHost(role: string): Promise<void>;
+      retireAnalyst(user: string): Promise<void>;
+      openAnalyst(
+        project: string,
+        relations: readonly string[],
+        execution?: string,
+      ): ReturnType<typeof openAnalyst>;
+      analyst(
+        project: string,
+        relations: readonly string[],
+        execution?: string,
+      ): ReturnType<typeof provisionAnalyst>;
       cutover(storage: string, remote: string): ReturnType<typeof cutoverSqliteJournal>;
       importEvidence(storage: string, remote: string): ReturnType<typeof importHostedArtifacts>;
       adoptArchitectRuntime: Context['databaseSetup']['adoptPlanRuntime'];
@@ -45,6 +59,12 @@ export function databaseSetupPlugin(database: Client) {
         apply(scope: Context) {
           scope.provide('databaseSetup', {
             migrate: () => scope.database.apply(),
+            grantAnalystHost: (role) => grantAnalystHost(database, role),
+            retireAnalyst: (user) => retireAnalyst(database, user),
+            openAnalyst: (project, relations, execution) =>
+              openAnalyst(database, project, relations, execution),
+            analyst: (project, relations, execution) =>
+              provisionAnalyst(database, project, relations, execution),
             cutover: (storage, remote) => cutoverSqliteJournal(database, storage, remote),
             importEvidence: (storage, remote) => importHostedArtifacts(database, storage, remote),
             adoptArchitectRuntime: (remote, staging, approved) =>

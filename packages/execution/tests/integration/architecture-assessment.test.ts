@@ -5,7 +5,6 @@ import test, { type TestContext } from 'node:test';
 import type { Agent } from '../../../agent/src/index.js';
 import { AssessmentFixture } from '../fixtures/assessment.js';
 import type { HostTask } from '../../src/index.js';
-import { architectInvocation, architectBinding } from '../../../architecture/src/index.js';
 import { textDigest } from '../../../foundation/src/index.js';
 import { decodeCodexAnswer } from '../../src/codex.js';
 import type { CheckResult } from '../../src/check.js';
@@ -38,32 +37,33 @@ test('Architect repairs an invalid no-change citation in the same caller without
 test('a captured required report repairs an otherwise valid no-change reply', async (t) => {
   const fixture = new AssessmentFixture(t);
   const { parent } = fixture;
-  requireAssessmentReport(parent);
+  fixture.requireReport();
   const inputs: unknown[] = [];
-  const coverage = [{ component: 'architecture', assessment: 'Compared captured contract' }];
+  const assessment = 'Compared assembled result';
   t.mock.method(parent, 'activate', async (_agent: Agent, _selection: unknown, data: unknown) => {
     inputs.push(data);
     const reply = fixture.noChange();
     if (inputs.length === 1) return reply;
-    const findings = [
-      implementationFinding(fixture, inputs.length === 2 ? 'unknown-owner' : 'architecture'),
-    ];
-    return { ...reply, optimization: { coverage, findings } };
+    const owner = inputs.length === 2 ? 'unknown-owner' : 'architecture';
+    const findings = [implementationFinding(fixture, owner)];
+    const component = inputs.length === 3 ? 'assembled' : 'architecture';
+    const optimization = { coverage: [{ component, assessment }], findings };
+    fixture.checkScope(data, optimization, inputs.length === 4);
+    return { ...reply, optimization };
   });
   assert.equal((await fixture.assess()).kind, 'no-change');
-  assert.equal(inputs.length, 3);
+  assert.equal(inputs.length, 4);
   assert.match(JSON.stringify(inputs[1]), /requires a structured optimization report/);
   assert.match(JSON.stringify(inputs[2]), /Unknown implementation owner/);
+  assert.match(
+    JSON.stringify(inputs[3]),
+    /Unknown optimization component: assembled.*assessment text.*architecture/,
+  );
   assert.deepEqual(recordedImplementationInputs(parent), [
     { 'fixture-implementation': { 'contract.md': textDigest(fixture.original) } },
   ]);
   parent.cleanup();
 });
-
-function requireAssessmentReport(parent: HostTask) {
-  const activities = parent.capture.components.architecture!.activities;
-  activities.updating = { ...activities.review!, assessmentReport: 'optimization' };
-}
 
 function recordedImplementationInputs(parent: HostTask) {
   return parent
@@ -297,7 +297,7 @@ for (const kind of ['proposal', 'no-change'] as const) {
     fixture.respond(t, kind);
     await assert.rejects(
       fixture.architecture.propose(fixture.agent, task, undefined, signal),
-      /declared-audit|exit 37|Uncovered/,
+      /node nested\/command\.mjs success|exit 37|Uncovered/,
     );
     assertFailedCaller(fixture, task);
   });
@@ -334,7 +334,7 @@ test('Architect File checks before presenting an authored draft for approval', a
       revision,
       content: 'id: assessor\ninstructions: [Assess the proposed scope.]\n',
     }),
-    /Required operation declared-audit failed/,
+    /Required operation node nested\/command\.mjs success failed/,
   );
   assert(!task.observations<any>().some((event) => event.architectureProposal));
 });
@@ -417,83 +417,77 @@ function correction(field: (string | number)[], value: string) {
   };
 }
 
-test('Architect exposes no assignment template and rejects attempted Director work', async (t) => {
-  const fixture = new AssessmentFixture(t);
-  let calls = 0;
-  t.mock.method(
-    fixture.parent,
-    'activate',
-    async (...[, , input]: Parameters<HostTask['activate']>) => {
-      const data = input.assignment as { response: { proposal: object }; responseRepair?: string };
+const command = { id: 'arc-ledger', need: 'Read receipts', acceptance: 'List receipts' };
+const forbidden = {
+  assignments: { assignments: [{ owner: 'other' }] },
+  missingOperation: { missingOperation: command },
+  untyped: { missingCapability: command },
+  ...Object.fromEntries(
+    ['command', 'script', 'operation'].map((kind) => [
+      kind,
+      { missingCapability: { kind, ...command } },
+    ]),
+  ),
+};
+
+for (const [key, fields] of Object.entries(forbidden)) {
+  test(`Architect repairs forbidden ${key} requests before approval`, async (t) => {
+    const fixture = new AssessmentFixture(t);
+    const { parent } = fixture;
+    let calls = 0;
+    t.mock.method(parent, 'activate', async (...[, , input]: Parameters<HostTask['activate']>) => {
+      const data = input.assignment as {
+        response: { proposal: object };
+        responseRepair?: string;
+      };
       assert.equal('assignments' in data.response.proposal, false);
       if (!calls++)
         return {
           kind: 'proposal',
-          purpose: 'Engineering',
-          consequences: [],
-          implementation: [],
+          purpose: 'Add a reusable command',
+          consequences: ['Inspect the ledger'],
           changes: [],
-          assignments: [{ owner: 'other' }],
+          ...fields,
         };
-      assert.match(data.responseRepair!, /Director/);
+      assert.match(data.responseRepair!, key === 'assignments' ? /Director/ : /Architect.*script/);
       return fixture.noChange();
-    },
-  );
-  assert.equal((await fixture.assess()).kind, 'no-change');
-  assert.equal(calls, 2);
-  fixture.parent.cleanup();
-});
+    });
+    parent.ask = async () => assert.fail('Unexpected prerequisite approval');
+    assert.equal((await fixture.assess()).kind, 'no-change');
+    assert.equal(calls, 2);
+    parent.cleanup();
+  });
+}
 
-test('a missing operation requires an actual gap and reaches approval without assignments', async (t) => {
-  const fixture = new AssessmentFixture(t);
-  const { parent } = fixture;
-  Object.assign(parent.capture, { operations: { existing: { id: 'existing' } } });
-  const missingOperation = {
-    id: 'upgrade-probe',
-    need: 'Verify receipt continuity for the next activity revision',
-    acceptance: 'Read the same receipt after upgrade',
-  };
-  let calls = 0;
-  t.mock.method(parent, 'activate', async (...[, , input]: Parameters<HostTask['activate']>) => {
-    const data = input.assignment as { responseRepair?: string };
-    if (calls++) assert.match(data.responseRepair!, /already declared: existing/);
-    return {
-      kind: 'proposal',
-      purpose: 'Observe upgrade continuity',
-      consequences: ['Make continuity measurable'],
-      changes: [],
-      missingOperation: calls === 1 ? { ...missingOperation, id: 'existing' } : missingOperation,
+for (const kind of ['parser', 'relation']) {
+  test(`a missing ${kind} requires an actual gap and reaches approval without assignments`, async (t) => {
+    const fixture = new AssessmentFixture(t);
+    const { parent } = fixture;
+
+    const missingCapability = {
+      kind,
+      id: 'upgrade_probe',
+      need: 'Verify receipt continuity for the next activity revision',
+      acceptance: 'Read the same receipt after upgrade',
     };
+    let calls = 0;
+    t.mock.method(parent, 'activate', async (...[, , input]: Parameters<HostTask['activate']>) => {
+      const data = input.assignment as { responseRepair?: string };
+      if (calls++) assert.match(data.responseRepair!, /already declared: bash/);
+      return {
+        kind: 'proposal',
+        purpose: 'Observe upgrade continuity',
+        consequences: ['Make continuity measurable'],
+        changes: [],
+        missingCapability: calls === 1 ? { ...missingCapability, id: 'bash' } : missingCapability,
+      };
+    });
+    parent.ask = async () => 'approve';
+    const result = await fixture.assess();
+    assert(result.kind === 'approved');
+    assert.equal(calls, 2);
+    assert.deepEqual(result.proposal.implementation, [JSON.stringify(missingCapability)]);
+    assert.equal(result.proposal.assignments, undefined);
+    parent.cleanup();
   });
-  parent.ask = async () => 'approve';
-  const result = await fixture.assess();
-  assert(result.kind === 'approved');
-  assert.equal(calls, 2);
-  assert.deepEqual(result.proposal.implementation, [JSON.stringify(missingOperation)]);
-  assert.equal(result.proposal.assignments, undefined);
-  parent.cleanup();
-});
-
-test('ARC-20 directs feedback to its bound activity and preserves general mode on correction', async (t) => {
-  const fixture = new AssessmentFixture(t);
-  const task = fixture.parent;
-  const binding = task.capture.project.architect!;
-  Object.assign(binding, { feedbackActivity: 'focused' });
-  const selected: string[] = [];
-  t.mock.method(task, 'activate', async (...[, actor]: Parameters<HostTask['activate']>) => {
-    selected.push(actor.activity);
-    return fixture.noChange();
-  });
-  await fixture.architecture.propose(fixture.agent, task, 'new feedback', signal);
-  assert.deepEqual(selected, ['focused']);
-  const initial = architectInvocation(task, '   ');
-  assert.deepEqual(initial.architect, { component: 'architecture', activity: 'updating' });
-  assert.deepEqual(architectBinding(task.capture.project, 'focus'), {
-    component: 'architecture',
-    activity: 'focused',
-  });
-  task.note({ architectureExecution: { revision: task.capture.source.revision, ...initial } });
-  assert.deepEqual(architectInvocation(task, 'review correction'), initial);
-  await fixture.architecture.propose(fixture.agent, task, 'review correction', signal);
-  assert.deepEqual(selected, ['focused', 'updating']);
-});
+}

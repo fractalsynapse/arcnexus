@@ -1,3 +1,4 @@
+import { fixtureBash, mapping } from '../../../architecture/tests/fixtures/activity.js';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,6 +13,8 @@ import { Execution } from '../../../execution/src/index.js';
 import { readGit } from '../../../foundation/src/index.js';
 import { Workflow } from '../../../workflow/src/index.js';
 import { productionReleasePlugin, type ProductionObservation } from '../../src/index.js';
+
+export const readiness = 'diff -s -u passing readiness';
 
 /** Keep production evidence deterministic while using actual Git, Host and Cordis boundaries. */
 export class ProductionFixture {
@@ -81,6 +84,7 @@ export class ProductionFixture {
       new Architecture(),
       new Coordination(this.storage),
       this.storage,
+      { image: 'fixture', base: 'test' },
     );
     const workflow = this.workflow(execution);
     this.context.provide('execution', execution);
@@ -184,6 +188,7 @@ export class ProductionFixture {
   private configure(native: boolean) {
     this.write('registry.yaml', { contracts: [] });
     this.write('plan.md', '# Plan');
+    this.write('passing', 'passing');
     this.write('.git/bindings.yaml', { schemaVersion: 1, tools: { codex: '/usr/bin/true' } });
     this.write('.arc/architecture/project.yaml', {
       id: 'fixture',
@@ -194,17 +199,18 @@ export class ProductionFixture {
       director: { component: 'work', activity: 'planning' },
       verifier: { component: 'work', activity: 'review' },
       delivery: { baseBranch: 'staging', protectedBranch: 'main', requiredGates: [] },
-      checks: { acceptance: ['check'], ...(native && { production: ['check'] }) },
+      checks: {
+        environment: 'host',
+        acceptance: [readiness],
+        ...(native && { production: [readiness] }),
+      },
+      capabilities: {
+        environments: { host: { bash: fixtureBash(), commands: ['diff'], scripts: [] } },
+        resources: [],
+        groups: {},
+      },
     });
     this.incidentActivities();
-    this.write('.arc/architecture/operations/check.yaml', {
-      id: 'check',
-      category: 'test',
-      tool: 'check',
-      network: false,
-      command: '/usr/bin/sh',
-      args: ['-ec', 'cat readiness; test "$(cat readiness)" = passing'],
-    });
   }
 
   /** Admit fresh incident work under a declared owner sequence and separate project actors. */
@@ -212,24 +218,23 @@ export class ProductionFixture {
     const activity = {
       role: 'work',
       profile: 'work',
-      instructions: '',
-      operations: [],
+      instructions: 'Keep the original incident acceptance.',
+      ...mapping,
       standards: [],
     };
     this.write('.arc/architecture/components/work.yaml', {
       id: 'work',
       purpose: 'Own the fixture',
-      owns: ['readiness'],
+      owns: ['passing', 'readiness', '.arc', 'plan.md', 'registry.yaml'],
       activityFlow: { sequence: ['implementation'], requested: [] },
       activities: { planning: activity, implementation: activity, review: activity },
     });
     this.write('.arc/architecture/roles/work.yaml', { id: 'work', instructions: [] });
     this.write('.arc/architecture/execution-profiles/work.yaml', {
       id: 'work',
-      model: 'setup-fixture',
+      model: 'gpt-6.2-sol',
       reasoning: 'medium',
       webSearch: 'disabled',
-      operationCategories: [],
     });
   }
 

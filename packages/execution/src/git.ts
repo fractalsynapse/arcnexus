@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { realpathSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { isTransientReadFailure } from '../../collaboration/src/index.js';
 
 /** Read or update local Git state without hooks or caller-selected index overrides. */
@@ -43,13 +43,14 @@ function invoke(root: string, args: string[], trim = true) {
   return trim ? output.trimEnd() : output;
 }
 
-function command(root: string, args: string[], environment?: NodeJS.ProcessEnv) {
+function command(root: string, args: string[], environment?: NodeJS.ProcessEnv, input?: string) {
   const command = '/usr/bin/git';
   const parameters = ['-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgSign=false', ...args];
   return execFileSync(command, parameters, {
     cwd: root,
     maxBuffer: Infinity,
-    stdio: ['ignore', 'pipe', 'pipe'],
+    input,
+    stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
     env: {
       PATH: '/usr/bin:/bin',
       HOME: process.env.HOME,
@@ -113,4 +114,40 @@ export function mergeCheckedFile(root: string, blobs: ConflictBlobs) {
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+}
+
+/** Export only regular captured blobs, without checkout filters, local edits or symbolic links. */
+export function writeDocuments(
+  { root, revision, files }: import('../../architecture/src/index.js').ProjectSource,
+  workspace: string,
+) {
+  if (!files) throw new Error('Missing captured document inventory');
+  const requests = files.map((path) => revision + ':' + path + '\0').join('');
+  const blobs = command(root, ['cat-file', '-z', '--batch=%(objectsize)'], undefined, requests);
+  let offset = 0;
+  for (const path of files) {
+    if (path.split('/').some((part) => !part || part === '..' || part === '.' || part === '.git'))
+      throw new Error('Unsafe captured document: ' + path);
+    const separator = blobs.indexOf('\n', offset);
+    const size = blobs.toString('ascii', offset, separator);
+    const end = separator + 1 + Number(size);
+    if (separator < offset || !/^\d+$/.test(size) || blobs[end] !== 10)
+      throw new Error('Invalid captured document: ' + path);
+    const destination = join(workspace, path);
+    mkdirSync(dirname(destination), { recursive: true });
+    writeFileSync(destination, blobs.subarray(separator + 1, end), { flag: 'wx' });
+    offset = end + 1;
+  }
+  if (offset !== blobs.length) throw new Error('Unexpected captured document data');
+}
+
+/** Exclude nested or unrelated repositories before preparing project tooling. */
+export function assertRepository(worktree: string, root: string) {
+  const repository = (root: string) =>
+    realpathSync(git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir'));
+  if (
+    repository(worktree) !== repository(root) ||
+    git(worktree, 'rev-parse', '--show-toplevel') !== worktree
+  )
+    throw new Error('Workspace differs from assigned repository');
 }

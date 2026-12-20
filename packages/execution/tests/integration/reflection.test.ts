@@ -107,8 +107,6 @@ function recordComparison(t: TestContext, parent: HostTask, proposed = false) {
     model: 'gpt-6.2-sol',
     reasoning: 'medium',
   };
-  const activities = parent.capture.components.architecture!.activities;
-  activities.reflection = { ...activities.review!, operations: ['project-history'] };
   parent.note({ nativeStarted: { ...actor, activation: 'assessment' } });
   const before = parent.journal.timeline().at(-1)!.sequence;
   parent.note({ nativeFinished: { activation: 'assessment', durationMs: 31 } });
@@ -178,12 +176,17 @@ function mockComparison(t: TestContext, parent: HostTask, sequence: string, prev
 function bindReflection(task: HostTask) {
   const { architecture } = task.capture.components;
   assert.ok(architecture);
+  const data = { resources: ['observations', 'assessments'] };
   task.capture = {
     ...task.capture,
     components: {
       ...task.capture.components,
       architecture: {
         ...architecture,
+        activities: {
+          ...architecture.activities,
+          reflection: { ...architecture.activities.review!, data },
+        },
         activityFlow: { sequence: [], requested: [], reflection: 'reflection' },
       },
     },
@@ -243,10 +246,6 @@ test('Reflection repairs a missing citation without losing the valid comparison 
 function comparisonFixture(t: TestContext) {
   const { parent } = new ArchitectureFixture(t, false);
   bindReflection(parent);
-  parent.capture.components.architecture!.activities.reflection = {
-    ...parent.capture.components.architecture!.activities.review!,
-    operations: ['project-history'],
-  };
   parent.note({
     nativeStarted: { component: 'architecture', activity: 'updating', activation: 'reviewed' },
   });

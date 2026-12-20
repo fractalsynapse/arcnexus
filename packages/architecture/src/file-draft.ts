@@ -6,7 +6,6 @@ export const standardDocumentsResource = 'standard-documents';
 
 export const architectureFamilies = {
   components: 'Components',
-  operations: 'Operations',
   roles: 'Roles',
   standards: 'Standards',
   'execution-profiles': 'Execution profiles',

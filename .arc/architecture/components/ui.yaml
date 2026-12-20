@@ -19,21 +19,34 @@ activityFlow:
 activities:
   reflection:
     role: reflector
-    profile: gpt-luna
+    profile: gpt-sol
     conversation: reflection
     instructions: ''
-    operations: [read-execution-history, read-file, list-files]
-    standards: []
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_history
+        - execution_evidence
+    verification: []
+    standards: [investigation]
   research:
     role: researcher
-    profile: gpt-astra
+    profile: gpt-sol
     conversation: research
     purpose: "Investigate the named registry, display, layout, theme or interaction uncertainty through UI's public exports and actual browser consumer."
     instructions: |-
       Trace a user gesture through the public control, focus state, event and rendered
       result. Identify which behavior belongs to the consumer.
-    operations: [read-file, list-files]
-    standards: [agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   documentation:
     role: technical-writer
     profile: gpt-sol
@@ -41,8 +54,14 @@ activities:
     instructions: |-
       Describe the component contract, accessible names, keyboard behavior, responsive
       states and emitted decisions.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, escalate]
-    standards: [agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source, changes, editing, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, agent-operating-protocol]
   testing:
     role: designer
     profile: gpt-sol
@@ -50,9 +69,23 @@ activities:
     instructions: |-
       Exercise rendered controls with pointer and keyboard. Check focus, disabled behavior,
       empty and error states, narrow layouts and multiple consumers.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, escalate]
-    standards: [readable-typescript, agent-operating-protocol]
-    verification: [owner-format, owner-lint, repository-types, repository-build]
+    environment: host
+    shell:
+      include: [source, changes, editing, quality, escalation]
+      commands: [arc-expect]
+      optionalChecks:
+        - npm test -- {owner}
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+    standards: [investigation, readable-typescript, agent-operating-protocol]
   implementation:
     role: systems-engineer
     profile: gpt-sol
@@ -60,9 +93,21 @@ activities:
     instructions: |-
       Implement reusable behavior in the shared control. Keep caller decisions explicit,
       preserve focus and clean up listeners on disposal.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, checked-edit, owner-format, owner-lint, repository-types, repository-build, owner-tests, escalate]
-    standards: [readable-typescript, agent-operating-protocol]
-    verification: [owner-format, owner-lint, repository-types, repository-build, owner-tests]
+    environment: host
+    shell:
+      include: [source, changes, editing, quality, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification:
+      - command: npm run format:check -- {owner}
+        git: inventory
+      - command: npm run lint -- {owner}
+        git: inventory
+      - npm run check
+      - npm run build
+      - npm test -- {owner}
+    standards: [investigation, readable-typescript, agent-operating-protocol]
   review:
     role: self-reviewer
     profile: gpt-sol
@@ -70,5 +115,11 @@ activities:
     instructions: |-
       Check keyboard and pointer parity, visual overflow, late updates and reuse without
       project-specific policy.
-    operations: [read-file, list-files, ask-question, request-research, request-supplier, escalate]
-    standards: [readable-typescript, agent-operating-protocol]
+    environment: host
+    shell:
+      include: [source, coordination, escalation]
+    data:
+      resources:
+        - execution_evidence
+    verification: []
+    standards: [investigation, readable-typescript, agent-operating-protocol]

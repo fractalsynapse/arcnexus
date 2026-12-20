@@ -136,4 +136,45 @@ export const migrationFingerprints = [
     bytes: 365,
     digest: 'c86c2f4a92e3f7db352fd6032db396724970cbb2fc08b745a71754fa39f53ecc',
   },
+  // Additions after the immutable transfer baseline.
+  {
+    id: 'database/analytical-views',
+    bytes: 3085,
+    digest: '5ec8e00642cf34f2a8acda9295f15a13bb7e8213c7b0560abde59317b61a8ced',
+  },
+  {
+    id: 'database/analytical-history',
+    bytes: 7900,
+    digest: '7a5bb525df9e2183fcbde78741bf68a21672a7b30c05abc9a4e3666b1deb21ef',
+  },
+  {
+    id: 'database/execution-history',
+    bytes: 770,
+    digest: '3b745aaac5078816c7bd2f040173ff72122b22b8c645039f5d17d0dfd17fbd02',
+  },
+  {
+    id: 'database/analyst-leases',
+    bytes: 4799,
+    digest: 'd4a54124bbf86be00693610d5c83b64a9ec2c230e91b531a635fa5eda3e91018',
+  },
+  {
+    id: 'database/execution-evidence',
+    bytes: 2376,
+    digest: 'b6d5b6ccd1f2e366b692bd6fb98154942bdc8764ac1dc7cab94d7c6b6a1e26f2',
+  },
+  {
+    id: 'database/verification-inputs',
+    bytes: 651,
+    digest: 'f48d9ea76777eddff316c02a63b801b50afefd045d593f67eb6f1de0716cb6dd',
+  },
+  {
+    id: 'database/activity-lookup',
+    bytes: 1422,
+    digest: '5c121f5ddb84c38ea8fdfc01dbe97ae6eebc93e2077cc13604d5a038ef3f0b15',
+  },
+  {
+    id: 'database/outcome-fields',
+    bytes: 802,
+    digest: 'd59a80c1e15b909ec640829d2003d9cd8276bb3a16b1e134c00b473250547509',
+  },
 ];

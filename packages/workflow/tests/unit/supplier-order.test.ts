@@ -1,3 +1,8 @@
+import {
+  requestActivity as activity,
+  requestAuthority,
+} from '../../../architecture/tests/fixtures/request-authority.js';
+import { mapping, root } from '../../../architecture/tests/fixtures/activity.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Activity, Capture } from '../../../architecture/src/index.js';
@@ -13,43 +18,25 @@ import { ExternalEscalation } from '../fixtures/external-escalation.js';
 
 export const suite = { owner: 'workflow', level: 'unit', tags: ['regression'] } as const;
 
-const activity = {
-  role: 'steward',
-  profile: 'profile',
-  instructions: '',
-  operations: [],
-  standards: [],
-};
-const capture: Capture = {
-  source: { root: '.', revision: 'base', remote: '', paths: [], read: () => '' },
-  project: {
-    id: 'fixture',
-    remote: '',
-    contractRegistry: '',
-    planTemplate: '',
-    director: { component: 'owner', activity: 'planning' },
-    verifier: { component: 'owner', activity: 'assessment' },
+const capture = requestAuthority(
+  {
+    id: 'owner',
+    activityFlow: { sequence: ['implementation', 'review'], requested: [] },
+    activities: { implementation: activity, review: activity },
   },
-  components: {
-    owner: {
-      id: 'owner',
-      purpose: 'Work',
-      owns: [],
-      activities: { implementation: activity, review: activity },
-    },
-    supplier: {
-      id: 'supplier',
-      purpose: 'Supply',
-      owns: [],
-      activities: { implementation: activity },
+  {},
+  {
+    extra: {
+      [root + 'components/supplier.yaml']: {
+        id: 'supplier',
+        purpose: 'Supply',
+        owns: ['supplier'],
+        activityFlow: { sequence: ['implementation'], requested: [] },
+        activities: { implementation: activity },
+      },
     },
   },
-  contracts: [],
-  roles: {},
-  profiles: {},
-  operations: {},
-  standards: {},
-};
+);
 
 type Scenario = 'late' | 'correction' | 'linked' | 'already-complete' | 'release-only';
 
@@ -319,10 +306,10 @@ function sequenceGate(calls: string[], name: string): ActivityOutcome {
 }
 
 const hostCheckpoint: Activity = {
-  role: 'steward',
+  ...mapping,
+  role: 'designer',
   executor: 'host',
-  instructions: '',
-  operations: [],
+  instructions: 'Verify',
   standards: [],
 };
 

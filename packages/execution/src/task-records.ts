@@ -128,7 +128,7 @@ function workNext(task: HostTask, plan?: Plan) {
 }
 
 function plannedChecks(task: HostTask) {
-  const checks = task.capture.project.checks?.acceptance ?? [];
+  const checks = task.capture.inspectChecks('acceptance').shell.verification;
   return checks.length
     ? 'Planned candidate checks · ' + checks.map((check) => esc(check)).join(', ') + '.'
     : '';

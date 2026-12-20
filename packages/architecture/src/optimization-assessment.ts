@@ -96,18 +96,32 @@ async function validateOptimizationScope(
       throw new ArchitectureResponseError('coverage[' + index + ']: ' + (error as Error).message);
     }
   }
+  validateComponents(task, coverage, findings);
+  if (
+    new Set(coverage.map(({ component }) => component)).size !== coverage.length ||
+    new Set(findings.map(({ key }) => key)).size !== findings.length
+  )
+    throw new ArchitectureResponseError('Record each assessed component and finding once');
+}
+
+/** Resolve report identifiers against the original captured registry. */
+function validateComponents(
+  task: HostTask,
+  coverage: ImprovementAssessment['coverage'],
+  findings: ImprovementAssessment['findings'],
+) {
   const components = [
     ...coverage.map(({ component }) => component),
     ...findings.flatMap(({ components }) => components),
   ];
   for (const component of components)
     if (!Object.hasOwn(task.capture.components, component))
-      throw new ArchitectureResponseError('Unknown optimization component: ' + component);
-  if (
-    new Set(coverage.map(({ component }) => component)).size !== coverage.length ||
-    new Set(findings.map(({ key }) => key)).size !== findings.length
-  )
-    throw new ArchitectureResponseError('Record each assessed component and finding once');
+      throw new ArchitectureResponseError(
+        'Unknown optimization component: ' +
+          component +
+          '. Keep grouping labels in assessment text. Use a registered component ID from ' +
+          JSON.stringify(Object.keys(task.capture.components)),
+      );
 }
 
 async function checkComparison(task: HostTask, { baseline, followUp }: EffectComparison) {

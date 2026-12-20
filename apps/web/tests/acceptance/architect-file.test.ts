@@ -7,8 +7,8 @@ import { browserPage, project, responses } from '../fixtures/plan-browser.js';
 
 export const suite = { owner: 'web-app', level: 'acceptance', tags: ['browser'] } as const;
 
-const entry = { id: 'owner-tests', path: '.arc/architecture/operations/owner-tests.yaml' };
-const source = '# Review fixture\nid: owner-tests\ncategory: test\ncommand: npm\nnetwork: false\n';
+const entry = { id: 'engineer', path: '.arc/architecture/roles/engineer.yaml' };
+const source = '# Review fixture\nid: engineer\npurpose: Review changes\n';
 
 const component = { id: 'service', path: '.arc/architecture/components/service.yaml' };
 const componentSource = `# Component review fixture
@@ -26,14 +26,19 @@ activities:
     role: engineer
     profile: gpt-sol
     instructions: [Keep behavior stable., Verify every change.]
-    operations: [list-files]
+    environment: host
+    shell: {commands: [ls], include: [inspection]}
+    data: {resources: [activities]}
     standards: [readable-typescript]
-    verification: [owner-tests]
+    verification: [npm test]
   review:
     role: reviewer
     profile: gpt-sol
     instructions: []
-    operations: []
+    environment: host
+    shell: {}
+    data: {resources: []}
+    verification: []
     standards: []
 `;
 
@@ -58,6 +63,10 @@ test('the component form exposes structured guidance and one focused activity at
   assert.match(raw, /packages\/updated-service/);
   assert.doesNotMatch(raw, /packages\/service/);
   assert.match(raw, /role: maintainer/);
+  assert.deepEqual(parse(raw).activities.implementation.shell, {
+    commands: ['rg'],
+    include: ['inspection'],
+  });
   assert.equal(
     parse(raw).activities.implementation.instructions,
     'Keep behavior stable.\n\nReview verification results.',
@@ -107,8 +116,11 @@ function flowFixture() {
   const activity = (fields?: { instructions?: string; purpose?: string }) => ({
     role: 'engineer',
     profile: 'gpt-sol',
-    instructions: '',
-    operations: [],
+    instructions: 'Read the service.',
+    environment: 'host',
+    shell: {},
+    data: { resources: [] },
+    verification: [],
     standards: [],
     ...fields,
   });
@@ -203,14 +215,17 @@ async function verifyInstructions(page: Page) {
 
 async function verifyBindings(page: Page) {
   await page.getByRole('tab', { name: 'Bindings', exact: true }).click();
-  assert.equal(
-    await page.getByRole('button', { name: /Reorder (Operations|Standards)/ }).count(),
-    0,
-  );
-  assert.equal(
-    await page.getByLabel('Operations item 1', { exact: true }).inputValue(),
-    'list-files',
-  );
+  for (const [label, value] of [
+    ['Environment', 'host'],
+    ['Commands item 1', 'ls'],
+    ['Groups item 1', 'inspection'],
+    ['Relations item 1', 'activities'],
+  ] as const) {
+    const field = page.getByLabel(label, { exact: true });
+    assert.equal(await field.count(), 1, label);
+    assert.equal(await field.inputValue(), value);
+  }
+  await page.getByLabel('Commands item 1', { exact: true }).fill('rg');
   for (const [id, text] of purposes) {
     const title = 'Purpose of ' + id;
     await page.getByRole('button', { name: title, exact: true }).click();
@@ -220,14 +235,11 @@ async function verifyBindings(page: Page) {
   }
 }
 
-const purposes = [
-  ['list-files', 'List files in the selected scope.'],
-  ['readable-typescript', 'Keep TypeScript readable.'],
-] as const;
+const purposes = [['readable-typescript', 'Keep TypeScript readable.']] as const;
 
 async function bindingReferences(page: Page) {
-  for (const [index, [id, description]] of purposes.entries()) {
-    const family = index === 0 ? 'operations' : 'standards';
+  for (const [id, description] of purposes) {
+    const family = 'standards';
     await fileRoute(
       page,
       family,
@@ -240,37 +252,37 @@ async function bindingReferences(page: Page) {
 test('Architect File uses the shared heading and keeps one YAML draft in Form, Raw and Changes', async (t) => {
   const { application, page } = await browserPage(t);
   await responses(page);
-  await operationRoute(page);
+  await roleRoute(page);
   await page.route('**/architect-executions', (route) => route.fulfill({ json: { entries: [] } }));
-  await page.route('**/operations?*', (route) =>
+  await page.route('**/roles?*', (route) =>
     route.fulfill({ json: { revision: project.revision, entries: [entry] } }),
   );
   await page.goto(new URL('/architect/', application.url).href);
-  await chooseOption(page, 'File type', 'Operations');
-  const file = page.getByRole('link', { name: 'owner-tests', exact: true });
+  await chooseOption(page, 'File type', 'Roles');
+  const file = page.getByRole('link', { name: 'engineer', exact: true });
   assert.equal(
     await file.getAttribute('href'),
-    '/architect/files/operations/owner-tests/?project=' + project.id,
+    '/architect/files/roles/engineer/?project=' + project.id,
   );
   await file.click();
-  await page.getByRole('heading', { name: 'owner-tests', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'engineer', exact: true }).waitFor();
   await page.getByRole('combobox', { name: 'File revision' }).waitFor();
   await page.getByRole('checkbox', { name: 'Edit' }).check();
-  await page.getByLabel('Command', { exact: true }).fill('pnpm');
+  await page.getByRole('textbox', { name: 'Purpose', exact: true }).fill('Inspect changes');
   await page.getByRole('tab', { name: 'Raw', exact: true }).click();
   const raw = await page.getByRole('textbox', { name: 'Raw YAML' }).textContent();
   assert.match(raw ?? '', /# Review fixture/);
-  assert.match(raw ?? '', /command: pnpm/);
+  assert.match(raw ?? '', /purpose: Inspect changes/);
   await page
     .getByLabel('Changes for ' + entry.path)
-    .getByText(/command: pnpm/)
+    .getByText(/purpose: Inspect changes/)
     .waitFor();
 });
 
 test('saving an architecture file queues its exact YAML for Architect review', async (t) => {
   const { application, page } = await browserPage(t);
   await responses(page);
-  const path = await operationRoute(page);
+  const path = await roleRoute(page);
   const submissions = await draftRoutes(page);
   await page.goto(new URL(path, application.url).href);
   assert.equal(
@@ -278,17 +290,17 @@ test('saving an architecture file queues its exact YAML for Architect review', a
     'Architect',
   );
   await page.getByRole('checkbox', { name: 'Edit' }).check();
-  await page.getByLabel('Command', { exact: true }).fill('pnpm');
+  await page.getByRole('textbox', { name: 'Purpose', exact: true }).fill('Inspect changes');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.waitForURL('**/architect/');
   assert.deepEqual(submissions, [
     {
       command: 'architecture_update',
       draft: {
-        family: 'operations',
+        family: 'roles',
         id: entry.id,
         revision: project.revision,
-        content: source.replace('command: npm', 'command: pnpm'),
+        content: source.replace('purpose: Review changes', 'purpose: Inspect changes'),
       },
     },
   ]);
@@ -297,7 +309,7 @@ test('saving an architecture file queues its exact YAML for Architect review', a
 test('a completed Architect file save does not redirect a newer workspace', async (t) => {
   const { application, page } = await browserPage(t);
   await responses(page);
-  const path = await operationRoute(page);
+  const path = await roleRoute(page);
   let release!: () => void;
   const pending = new Promise<void>((resolve) => {
     release = resolve;
@@ -305,7 +317,7 @@ test('a completed Architect file save does not redirect a newer workspace', asyn
   await draftRoutes(page, pending);
   await page.goto(new URL(path, application.url).href);
   await page.getByRole('checkbox', { name: 'Edit' }).check();
-  await page.getByLabel('Command', { exact: true }).fill('pnpm');
+  await page.getByRole('textbox', { name: 'Purpose', exact: true }).fill('Inspect changes');
   const submitted = page.waitForRequest('**/commands');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await submitted;
@@ -401,8 +413,8 @@ async function linkedStandardRoutes(page: Page) {
   return { id, path, source };
 }
 
-async function operationRoute(page: Page) {
-  return fileRoute(page, 'operations', entry, source);
+async function roleRoute(page: Page) {
+  return fileRoute(page, 'roles', entry, source);
 }
 
 async function fileRoute(

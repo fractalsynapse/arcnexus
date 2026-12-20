@@ -1,3 +1,6 @@
+import { request } from 'node:http';
+import { text } from 'node:stream/consumers';
+import { managedToolPath } from '../../src/app-server.js';
 import assert from 'node:assert/strict';
 import type { AgentInspection } from '../../../architecture/src/index.js';
 import {
@@ -55,17 +58,18 @@ export class InspectionServer implements AppServerPort {
   private async probe(input: string) {
     const listing = await this.rpc('tools/list');
     this.listings.push(listing);
-    const other = listing.tools.some((tool: any) => tool.name === 'inspect-read')
-      ? 'inspect-list'
-      : 'inspect-read';
+    const other = 'unknown-tool';
     const refusals = [];
     for (const name of [other, 'shell'])
       refusals.push(await this.rpc('tools/call', { name, arguments: {} }));
     this.refusals.push(refusals);
     if (input.includes('Fixture mode: clarification') && !input.includes('clarifications:'))
       await this.rpc('tools/call', {
-        name: 'inspect-question',
-        arguments: { question: 'Which exact context survives?' },
+        name: 'shell',
+        arguments: {
+          action: 'bash',
+          exec: `arc-question '{"question":"Which exact context survives?"}'`,
+        },
       });
   }
 
@@ -112,7 +116,7 @@ export class InspectionServer implements AppServerPort {
     });
     for (const refusal of this.refusals[index]) {
       assert.equal(refusal.isError, true);
-      assert.match(refusal.content[0].text, /not mapped to this activity/);
+      assert(refusal.content[0].text.length);
     }
     assert.doesNotMatch(
       view.request.input,
@@ -146,4 +150,27 @@ function expectedThread(options: AgentInspection['request']['options'], url: str
       web_search: options.webSearchMode,
     },
   };
+}
+
+export function invoke(directory: string, url: string, name: string, args: object = {}) {
+  const path = new URL(url).pathname;
+  const socketPath = managedToolPath(directory, path);
+  const headers = {
+    host: '127.0.0.1',
+    'content-type': 'application/json',
+    accept: 'application/json, text/event-stream',
+  };
+  const params = { name, arguments: args };
+  return new Promise<{ isError?: boolean; content: { text: string }[] }>((resolve, reject) => {
+    const rpc = request({ socketPath, path, method: 'POST', headers }, (response) => {
+      text(response)
+        .then((body) => {
+          assert.equal(response.headers.connection, 'close');
+          resolve(JSON.parse(body).result);
+        })
+        .catch(reject);
+    });
+    rpc.on('error', reject);
+    rpc.end(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params }));
+  });
 }

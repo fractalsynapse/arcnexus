@@ -65,6 +65,11 @@ class FocusedEvidence {
   }
 }
 
+function assertLookup(instructions: string) {
+  assert.match(instructions, /data.*index.*execution_evidence.*reference/);
+  assert.doesNotMatch(instructions, /read-file/);
+}
+
 test('Steward context bounds historical references while every original observation remains readable', async (t) => {
   const scenario = new FocusedEvidence(t);
   assert.equal((await scenario.run()).kind, 'completed');
@@ -73,6 +78,8 @@ test('Steward context bounds historical references while every original observat
     Buffer.byteLength(JSON.stringify(input.evidence)) <
       Buffer.byteLength(JSON.stringify(scenario.originals)) / 10,
   );
+  const index = JSON.parse(readFileSync(scenario.indexes[0]!, 'utf8'));
+  assertLookup(index.instructions);
   assert.deepEqual(indexReferences(scenario.task, scenario.indexes[0]!), scenario.originals);
   assert.equal(
     readToolFile(scenario.task, scenario.originals[349]!, 0).text,
@@ -122,10 +129,11 @@ test('current decisions stay inline while complete earlier replies remain readab
   };
   const compact = compactedActivityContext(task, input) as {
     clarifications: unknown[];
-    earlierClarifications: { evidence: string };
+    earlierClarifications: { evidence: string; instructions: string };
     supplierAnswers: { evidence: string };
     localRepair: { reason: string; originatingFinding: { evidence: string } };
   };
+  assertLookup(compact.earlierClarifications.instructions);
   assert.deepEqual(compact.clarifications, [current]);
   assert.deepEqual(JSON.parse(task.readFile(compact.earlierClarifications.evidence).text), [first]);
   assert.deepEqual(JSON.parse(task.readFile(compact.supplierAnswers.evidence).text), supplier);

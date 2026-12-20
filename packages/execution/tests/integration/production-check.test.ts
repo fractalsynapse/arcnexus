@@ -24,22 +24,23 @@ test(
     fixture.diagnose(task);
     const scope = { owner: 'work', activity: 'testing', expected: 'pass' } as const;
     const signal = new AbortController().signal;
-    const passed = await task.check('fixture-check', signal, scope);
-    const failed = await task.check('failing-check', signal, scope);
+    const passed = await task.check('node nested/command.mjs success', signal, scope);
+    const failed = await task.check('node nested/command.mjs failure', signal, scope);
     const results = [passed, failed].map((result) => ({
       ...result,
       text: readFileSync(result.log, 'utf8'),
     }));
-    const observations = task
-      .observations<{ checkInput?: string; check?: unknown }>()
-      .filter(({ check }) => check);
+    const observations = task.observations<{ check?: CheckResult }>().filter(({ check }) => check);
     console.log(JSON.stringify({ productionCheckObservation: { results, observations } }));
     assert.equal(passed.status, 0, JSON.stringify(results));
     assert.equal(failed.status, 37, JSON.stringify(results));
     assert.equal(observations.length, 2);
-    assert(observations.every(({ checkInput }) => /^[a-f0-9]{64}$/.test(checkInput ?? '')));
-    assert.notEqual(observations[0]!.checkInput, observations[1]!.checkInput);
-    assertCommands(results, join(task.worktree!, 'nested'));
+    assert.deepEqual(
+      observations.map((e) => e.check?.id),
+      [passed.id, failed.id],
+    );
+    assert(observations.every((e) => e.check?.inputs?.runtime && e.check.inputs.source));
+    assertCommands(results, '/workspace');
     assert.equal(existsSync(join(task.worktree!, 'nested/overlay.txt')), false);
     assert.equal(readFileSync(join(task.worktree!, 'baseline'), 'utf8'), 'durable evidence\n');
   },
@@ -50,8 +51,18 @@ function assertCommands(results: Array<CheckResult & { text: string }>, cwd: str
   assert.deepEqual(
     results.map(({ id, command, args, cwd }) => ({ id, command, args, cwd })),
     [
-      { id: 'fixture-check', command: '/usr/bin/node', args: ['command.mjs', 'success'], cwd },
-      { id: 'failing-check', command: '/usr/bin/node', args: ['command.mjs', 'failure'], cwd },
+      {
+        id: 'node nested/command.mjs success',
+        command: 'node',
+        args: ['nested/command.mjs', 'success'],
+        cwd,
+      },
+      {
+        id: 'node nested/command.mjs failure',
+        command: 'node',
+        args: ['nested/command.mjs', 'failure'],
+        cwd,
+      },
     ],
   );
   for (const [index, phase] of ['success', 'failure'].entries()) {
