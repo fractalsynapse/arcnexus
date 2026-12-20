@@ -4,8 +4,7 @@ import type { Journal, StagingRecovery } from '../../coordination/src/index.js';
 import type { TaskInput } from '../../workflow/src/index.js';
 import { git } from './git.js';
 import type { HostTask } from './index.js';
-import { taskRepository } from './repository.js';
-import { refreshPreparedStaging } from './staging-preparation.js';
+import { refreshPreparedStaging, requireStagingHead } from './staging-preparation.js';
 
 /** Validate the isolated checkout and trusted worker before attaching a retained receipt. */
 export function recoveryGoalCapture(
@@ -49,12 +48,13 @@ export async function prepareStagingRecovery(
     last &&
     last !== recovery.prior.revision &&
     recordedPreparation(task, recovery, history, last)
-  )
+  ) {
+    await requireStagingHead(task, task.capture.source.revision, signal);
     return task.setupWorkspace(issue, signal);
+  }
   if (last !== recovery.prior.revision)
     throw new Error('Staging recovery cannot prove the original worktree baseline');
-  const unprepared = !history.some((event) => event.stagingRecovery);
-  await observeRecoveryHead(task, recovery, signal, unprepared);
+  await requireStagingHead(task, recovery.revision, signal);
   if (!history.some((event) => isDeepStrictEqual(event.stagingRecovery, recovery)))
     task.note({ stagingRecovery: recovery });
   task.capture = task.config.capture = architecture.capture(task.capture.source.root, last);
@@ -92,7 +92,7 @@ export async function refreshStagingRecovery(
 ) {
   const recovery = task.config.stagingRecovery;
   if (!recovery || task.config.capture.source.revision !== recovery.prior.revision) return;
-  await observeRecoveryHead(task, recovery, signal);
+  await requireStagingHead(task, recovery.revision, signal);
   await refreshPreparedStaging(
     task,
     architecture,
@@ -102,23 +102,6 @@ export async function refreshStagingRecovery(
     },
     signal,
   );
-}
-
-async function observeRecoveryHead(
-  task: HostTask,
-  recovery: StagingRecovery,
-  signal: AbortSignal,
-  beforePreparation = false,
-) {
-  if (
-    (await taskRepository(task, signal).remoteHead(recovery.publication.target)) !==
-    recovery.revision
-  ) {
-    if (beforePreparation) task.note({ stagingRecoveryDeferred: recovery });
-    throw new Error(
-      'Staging moved after Retry was authorized. The original checkpoint is still retained.',
-    );
-  }
 }
 
 /** Require the retained root under the original receipt before recording a transition. */

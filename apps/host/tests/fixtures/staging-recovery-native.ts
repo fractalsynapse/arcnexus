@@ -23,6 +23,7 @@ import {
   missingStagingPolicy,
   WorkflowRequests,
 } from '../../../../packages/coordination/src/index.js';
+import { HostTask } from '../../../../packages/execution/src/index.js';
 import { textDigest } from '../../../../packages/foundation/src/index.js';
 import { RoundConsumptionFixture } from '../../../../packages/execution/tests/fixtures/round-consumption.js';
 import type { VerificationIdentity } from '../../../../packages/verification/src/index.js';
@@ -32,6 +33,7 @@ import { hostedHostPlugin, runHostedRequest } from '../../src/index.js';
 import { fixture } from '../../../db/tests/fixtures/hosted-coordination.js';
 import { commandClient, connectionString, gateway } from './hosted-workflow.js';
 
+type Variant = 'clean' | 'protected' | 'moved' | 'binding' | 'prepared';
 const goal = 'Preserve the previously checked contribution';
 const issue = '17';
 const branch = issue + '-task';
@@ -61,10 +63,7 @@ const runtime = (value: string) => ({
 });
 
 /** Exercise the real receipt, Host checks and guarded publisher against synthetic Git refs. */
-export async function nativeRecovery(
-  t: TestContext,
-  variant: 'clean' | 'protected' | 'moved' = 'clean',
-) {
+export async function nativeRecovery(t: TestContext, variant: Variant = 'clean') {
   const root = mkdtempSync(join(tmpdir(), 'arc-native-recovery-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const bare = join(root, 'remote.git');
@@ -82,7 +81,7 @@ export async function nativeRecovery(
   await scenario.run();
 }
 
-function initializeGit(project: RoundConsumptionFixture, variant: 'clean' | 'protected' | 'moved') {
+function initializeGit(project: RoundConsumptionFixture, variant: Variant) {
   project.git('config', '--unset', 'url.' + project.root + '.insteadOf');
   const prior = project.git('rev-parse', 'HEAD');
   project.git('push', 'origin', 'HEAD:refs/heads/staging', 'HEAD:refs/heads/main');
@@ -128,7 +127,7 @@ class NativeRecovery {
     private readonly database: Awaited<ReturnType<typeof fixture>>['database'],
     private readonly remote: string,
     private readonly git: ReturnType<typeof initializeGit>,
-    private readonly variant: 'clean' | 'protected' | 'moved',
+    private readonly variant: Variant,
   ) {
     this.requests = new WorkflowRequests(database);
   }
@@ -161,17 +160,57 @@ class NativeRecovery {
 
   /** Shift staging after queue when testing a stale approval, and verify no effect escapes the hold. */
   private async runWorker(owner: Parameters<typeof runHostedRequest>[2], execution: string) {
-    if (this.variant === 'moved') {
-      this.project.git('commit', '--allow-empty', '-m', 'Advance staging after Retry');
-      this.project.git('push', 'origin', 'staging');
-      this.project.git('checkout', '--detach', this.git.revision);
-    }
+    this.moveAtCheckpoint();
     assert(owner.runtime);
     const context = await this.host({ ...owner, runtime: owner.runtime });
     await runHostedRequest(this.requests, context.commands, owner, new AbortController().signal);
     if (this.variant === 'clean') return this.verify(execution);
+    if (this.variant === 'prepared') {
+      const { api } = await gateway(
+        this.test,
+        this.requests,
+        this.remote,
+        this.git.prior,
+        async () => this.project.git('rev-parse', 'staging'),
+      );
+      const response = await commandClient(api)('/' + this.id + '/retry', 'POST');
+      assert.equal(response.status, 202, await response.clone().text());
+      await runHostedRequest(this.requests, context.commands, owner, new AbortController().signal);
+    }
     await this.verifyHold(execution);
-    if (this.variant === 'moved') await this.reauthorize();
+    if (this.variant === 'moved' || this.variant === 'binding') await this.reauthorize();
+  }
+
+  /** Simulate an upstream change at a durable boundary and restart after securing a base. */
+  private moveAtCheckpoint() {
+    const move = () => {
+      this.project.git('commit', '--allow-empty', '-m', 'Advance staging after Retry');
+      this.project.git('push', 'origin', 'staging');
+      this.project.git('checkout', '--detach', this.git.revision);
+    };
+    if (this.variant === 'moved') return move();
+    const { variant, git } = this;
+    const original = HostTask.prototype.note;
+    let moved = false;
+    this.test.mock.method(
+      HostTask.prototype,
+      'note',
+      function (this: HostTask, ...args: Parameters<HostTask['note']>) {
+        original.apply(this, args);
+        const event = args[0];
+        if (moved) return;
+        if (variant === 'binding' && 'stagingRecovery' in event) move();
+        if (
+          variant === 'prepared' &&
+          'baseRevision' in event &&
+          event.baseRevision === git.revision
+        ) {
+          moved = true;
+          move();
+          throw new Error('Worker interrupted after secured base');
+        }
+      },
+    );
   }
 
   /** A new binding is needed only after staging moves before preparation. */
@@ -197,7 +236,7 @@ class NativeRecovery {
     assert.equal(receipt.execution, execution);
     assert.match(
       diagnostic,
-      this.variant === 'moved'
+      this.variant !== 'protected'
         ? /Staging moved after Retry/
         : /requires exact approval for retained protected path: baseline/,
     );

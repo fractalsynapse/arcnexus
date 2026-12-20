@@ -52,8 +52,7 @@ export async function refreshPreparedStaging(
     retainedFailedLanding(task, change.expected) ??
     failedChildLanding(task, change.expected);
   const capture = await compatibleStaging(task, architecture, change.revision, signal, landing);
-  if ((await taskRepository(task, signal).remoteHead(task.config.base)) !== change.revision)
-    throw new Error('Observe the new staging head before retrying candidate preparation');
+  await requireStagingHead(task, change.revision, signal);
   const parent = git(task.worktree, 'rev-parse', 'HEAD');
   const tree = mergeCheckpoint(task, change.expected, parent, change.revision);
   task.note({ stagingPreparation: { ...change, landing, preview: { parent, tree } } });
@@ -226,4 +225,23 @@ function completedScopes(task: HostTask) {
           activity: step.activity,
         });
   return scopes;
+}
+
+/** Permit replacement of a stale binding only before a durable preparation intent. */
+export async function requireStagingHead(task: HostTask, revision: string, signal: AbortSignal) {
+  if ((await taskRepository(task, signal).remoteHead(task.config.base)) === revision) return;
+  const recovery = task.config.stagingRecovery;
+  if (!recovery)
+    throw new Error('Observe the new staging head before retrying candidate preparation');
+  const prepared = task
+    .observations<{ stagingPreparation?: StagingPreparation }>()
+    .some(
+      ({ stagingPreparation }) =>
+        stagingPreparation?.expected === recovery.prior.revision &&
+        stagingPreparation.revision === recovery.revision,
+    );
+  if (!prepared && revision === recovery.revision) task.note({ stagingRecoveryDeferred: recovery });
+  throw new Error(
+    'Staging moved after Retry was authorized. The original checkpoint is still retained.',
+  );
 }
