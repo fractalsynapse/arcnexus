@@ -234,6 +234,7 @@ async function observePending(
   input: CheckAssignment,
 ) {
   const api = requiredChecks(fixture.requests);
+  assert(!Object.hasOwn(active.receipt, 'pendingCheck'));
   const notices = await fixture.requests.watchReceipts(
     fixture.project,
     t.signal,
