@@ -19,7 +19,16 @@ type CheckRequirement = { id: string } | VerificationMode | undefined;
 
 type CheckFailure<Activity extends string> = Omit<StewardCheckFailure, 'activity'> & {
   activity: Activity;
+  prerequisiteReason?: string;
 };
+
+/** Preserve the setup failure separately when the requested command never ran. */
+function failureDetails(check: CheckResult) {
+  return {
+    ...(check.diagnostic ? { diagnostic: check.diagnostic } : {}),
+    ...(check.prerequisite && check.reason ? { prerequisiteReason: check.reason } : {}),
+  };
+}
 
 interface CheckEvent {
   feedback?: Feedback;
@@ -110,7 +119,7 @@ function observeCheck<Activity extends string>(
       expected,
       status: check.status,
       log: check.log,
-      ...(check.diagnostic ? { diagnostic: check.diagnostic } : {}),
+      ...failureDetails(check),
     });
 }
 
@@ -260,7 +269,7 @@ export async function performChecks<Activity extends string>(
         status: check.status,
         log: check.log,
         activity: scope.activity,
-        ...(check.diagnostic ? { diagnostic: check.diagnostic } : {}),
+        ...failureDetails(check),
       };
   }
 }
@@ -373,8 +382,10 @@ export async function requireActivityVerification(
     onFailure === 'preflight' ? 'preflight' : 'required',
   );
   if (!failure) return;
-  const reason = failure.diagnostic ?? `exit ${failure.status}`;
-  const message = `Required operation ${failure.id} failed (${reason}). Read the check log for the complete findings: ${failure.log}`;
+  const reason = failure.prerequisiteReason ?? failure.diagnostic ?? `exit ${failure.status}`;
+  const message =
+    failure.prerequisiteReason ??
+    `Required command ${failure.id} failed (${reason}). Read the check log for the complete findings: ${failure.log}`;
   if (onFailure === 'repair')
     throw new InvalidAgentResponse(message, {
       identity: JSON.stringify([

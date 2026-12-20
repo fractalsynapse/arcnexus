@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Keep hosted Git checkpoint confirmations independent of slow history panel reads (#848).
+- Report dependency setup failures before attributing a failure to an unstarted verification command (#822).
 
 ## [0.4.0]
 
