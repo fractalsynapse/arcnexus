@@ -1,6 +1,6 @@
 import { workflowRequest } from './request.js';
 import { dataOperation, type DataScope } from '../../data/src/index.js';
-import type { WorkflowRequests } from '../../coordination/src/index.js';
+import type { RecoveryDeployment, WorkflowRequests } from '../../coordination/src/index.js';
 import {
   architectureResumeInput,
   architectureResumeSelection,
@@ -13,6 +13,7 @@ type Caller = {
   remote: string;
   principal: string;
   stagingHead?: (baseline: string) => Promise<string | undefined>;
+  stagingRecovery?: RecoveryDeployment;
 };
 type ResolveCaller = (scope: DataScope) => Promise<Caller>;
 type OwnedReceipt = Awaited<ReturnType<WorkflowRequests['read']>>;
@@ -90,7 +91,9 @@ export class HostedRetry {
     caller: Caller,
     receipt: OwnedReceipt,
     allowed?: boolean,
-  ) {
+  ): Promise<
+    NonNullable<Awaited<ReturnType<WorkflowRequests['retryCheckpoint']>>> | { reason: string }
+  > {
     if (receipt.state !== 'finished' || receipt.gate) return { reason: noCheckpoint };
     if (!workflowRequest.safeParse(receipt.request).success)
       return {
@@ -100,6 +103,7 @@ export class HostedRetry {
       return { reason: 'Connect an admitted capacity provider to retry this run.' };
     const checkpoint = await this.requests.retryCheckpoint(caller, receipt);
     if (!checkpoint) return { reason: noCheckpoint };
+    if (checkpoint.kind === 'staging-policy') return this.policyDeployment(caller, checkpoint);
     if (checkpoint.kind !== 'architecture') return checkpoint;
     const baseline = checkpoint.continuation.baseline;
     const head = await caller.stagingHead?.(baseline).catch(() => undefined);
@@ -111,6 +115,30 @@ export class HostedRetry {
           'Staging has changed since approval. Start a new Architect run to review the changes against current staging.',
       };
     return checkpoint;
+  }
+
+  /** Match the authenticated upstream observation to the trusted deployment binding. */
+  private async policyDeployment(
+    caller: Caller,
+    checkpoint: Extract<
+      NonNullable<Awaited<ReturnType<WorkflowRequests['retryCheckpoint']>>>,
+      { kind: 'staging-policy' }
+    >,
+  ) {
+    const { stagingRecovery: deployment, stagingHead } = caller;
+    const baseline = checkpoint.receipt.revision;
+    const head = await stagingHead?.(baseline).catch(() => undefined);
+    if (head === baseline && !checkpoint.deferred)
+      return { kind: 'staging', receipt: checkpoint.receipt } as const;
+    if (!deployment)
+      return {
+        reason: 'An approved Host deployment for staging recovery is unavailable.',
+      } as const;
+    if (head !== deployment.revision || head === baseline)
+      return {
+        reason: 'Current staging does not match the approved recovery deployment.',
+      } as const;
+    return { ...checkpoint, deployment };
   }
 
   /** Resolve the previous Architect status endpoint through exact workflow recovery. */

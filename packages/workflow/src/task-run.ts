@@ -36,7 +36,6 @@ import {
   planningInput,
   type PlanningContext,
   guideRejection,
-  prepareTaskWorkspace,
   answerTaskQuestion,
   reviewKey,
 } from './assembly.js';
@@ -150,12 +149,11 @@ export class TaskRun {
       const planning = await this.startPlanning();
       if (planning) return planning;
     }
-    if (!this.input.guide && !this.input.contributor)
-      await prepareTaskWorkspace(this.services, this.session, this.input, this.signal);
+    const repair = await this.publication.prepareWorkspace(this.input);
     const held = await this.restore();
-    if (held || this.plan!.milestones[this.completed]) return held;
+    if (held || (!repair && this.plan!.milestones[this.completed])) return held;
     try {
-      return await this.publication.restore();
+      return await this.publication.restore(repair);
     } catch (error) {
       return this.publication.recover(error, this.plan!);
     }

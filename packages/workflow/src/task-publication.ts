@@ -6,7 +6,7 @@ import {
 } from '../../delivery/src/index.js';
 import type { Plan } from '../../direction/src/index.js';
 import type { Candidate, Verdict } from '../../verification/src/index.js';
-import { deliverAcceptedCandidate } from './assembly.js';
+import { deliverAcceptedCandidate, prepareTaskWorkspace } from './assembly.js';
 import { directionCheckRepair } from './candidate-repair.js';
 import {
   StagingRepairRequired,
@@ -14,6 +14,7 @@ import {
   type Observation,
   type StagingCorrection,
   type TaskOutcome,
+  type TaskInput,
   type TaskSession,
   type WorkflowServices,
 } from './services.js';
@@ -52,8 +53,20 @@ export class TaskPublication {
     }
   }
 
+  /** Preserve the checked workspace when initial staging preparation needs an owner repair. */
+  async prepareWorkspace(input: TaskInput) {
+    if (input.guide || input.contributor) return;
+    try {
+      await prepareTaskWorkspace(this.services, this.session, input, this.signal);
+    } catch (error) {
+      if (!input.stagingRecovery || !(error instanceof StagingRepairRequired)) throw error;
+      return error;
+    }
+  }
+
   /** Reassemble a stale retained publication after restoring its exact issue workspace. */
-  restore() {
+  restore(repair?: StagingRepairRequired) {
+    if (repair) throw repair;
     if (this.landedFailure) throw this.landedFailure;
     if (this.stale) return this.refresh(this.stale);
   }

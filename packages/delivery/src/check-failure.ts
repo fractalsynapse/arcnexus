@@ -5,7 +5,7 @@ import {
   type GitHubPullObservation,
 } from '../../collaboration/src/index.js';
 import { StagingIntegrationUnavailable } from '../../coordination/src/index.js';
-import { PublicationHold, StagingBaseMoved } from './staging-integration.js';
+import { MissingStagingPolicy, PublicationHold, StagingBaseMoved } from './staging-integration.js';
 import type { Publication } from './publication.js';
 
 /** Return new provider evidence to Workflow without editing an accepted candidate. */
@@ -37,6 +37,7 @@ export function retainProviderFailure(task: HostTask, publication: Publication, 
       diagnostic,
       evidence,
       requiredAction: requiredAction(error),
+      ...(error instanceof MissingStagingPolicy && { code: 'missing-staging-policy' }),
     },
   });
   return error;

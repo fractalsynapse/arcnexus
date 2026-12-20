@@ -3,7 +3,7 @@ import { readObjectiveDecision } from '../../planner/src/objective-review.js';
 import { parseArchitectureDecision } from '../../architecture/src/review.js';
 import { z } from 'zod';
 import { dataOperation, type Data, type DataScope } from '../../data/src/index.js';
-import type { WorkflowRequests } from '../../coordination/src/index.js';
+import type { RecoveryDeployment, WorkflowRequests } from '../../coordination/src/index.js';
 import { HostedRetry } from './hosted-retry.js';
 import {
   currentWorkflow,
@@ -24,6 +24,7 @@ type Resolve = (scope: DataScope) => Promise<
       contributorMaintainer?: string;
       documentationDirectories?: () => Promise<string[] | undefined>;
       stagingHead?: (baseline: string) => Promise<string | undefined>;
+      stagingRecovery?: RecoveryDeployment;
     }
   | undefined
 >;

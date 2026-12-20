@@ -16,3 +16,8 @@ export const workflowReceiptColumns = `id,request,revision,runtime,state,executi
   logical_task IS NOT NULL AS parallel,
   (state='finished' AND gate IS NULL AND NOT documentation_only
     AND COALESCE((${pendingStagingRetry}),false)) AS reconcilable`;
+
+/** Project the same effective binding for assignment, claim and stopped-worker recovery. */
+export const recoveryBinding = "continuation->'stagingRecovery'";
+export const assignedRevision = `COALESCE(${recoveryBinding}->>'revision',revision)`;
+export const assignedRuntime = `COALESCE(${recoveryBinding}->'runtime',runtime)`;

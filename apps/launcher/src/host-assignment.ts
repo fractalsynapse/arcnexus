@@ -72,6 +72,7 @@ export const hostNoticeSchema = host.pick({ project: true, revision: true }).ext
   id: z.uuid(),
   state: z.enum(['queued', 'running']).optional(),
   parallel: z.boolean().optional(),
+  stagingRecovery: z.literal(true).optional(),
 });
 
 export type HostNotice = z.output<typeof hostNoticeSchema>;
@@ -79,6 +80,7 @@ export type HostNotice = z.output<typeof hostNoticeSchema>;
 export const hostAssignmentSchema = host.extend({
   request: z.uuid(),
   parallel: z.boolean().optional(),
+  stagingRecovery: z.literal(true).optional(),
 });
 
 export type HostAssignment = z.output<typeof hostAssignmentSchema>;

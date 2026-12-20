@@ -1,4 +1,4 @@
-import type { Capture } from '../../architecture/src/index.js';
+import { projectCatalogPath, type Capture } from '../../architecture/src/index.js';
 import {
   landedMergePublication,
   type RetainedRepositoryMerge,
@@ -31,14 +31,15 @@ interface LandingObservation extends RetainedRepositoryMerge {
 }
 
 /** Compare both captured versions so additions and removals of declared authority are covered. */
-export function requireUnchangedAuthority(before: Capture, after: Capture) {
+export function requireUnchangedAuthority(before: Capture, after: Capture, policy?: 'staging') {
   const changed = gitChangedPaths(
     before.source.root,
     before.source.revision,
     after.source.revision,
   ).find(
     (path) =>
-      requiresArchitectureApproval(before, path) || requiresArchitectureApproval(after, path),
+      (policy !== 'staging' || path !== projectCatalogPath) &&
+      (requiresArchitectureApproval(before, path) || requiresArchitectureApproval(after, path)),
   );
   if (changed)
     throw new Error(`Reconcile the changed staging authority before retrying: ${changed}`);

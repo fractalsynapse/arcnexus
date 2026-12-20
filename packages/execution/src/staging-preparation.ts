@@ -1,10 +1,12 @@
+import { isDeepStrictEqual } from 'node:util';
 import { taskRepository } from './repository.js';
-import type { Architecture, Capture } from '../../architecture/src/index.js';
+import { validateCapture, type Architecture, type Capture } from '../../architecture/src/index.js';
 import type { Milestone } from '../../direction/src/index.js';
 import { mergeCheckpoint } from './prepared-recovery.js';
 import { stagingRepair } from './staging-repair.js';
 import { validateRetainedWork } from './architecture-adoption.js';
-import { git } from './git.js';
+import { git, gitChangedPaths } from './git.js';
+import { requiresArchitectureApproval } from './edits.js';
 import type { HostTask } from './index.js';
 import { checkFailureSignature, verifyAssignmentActivity } from './steward-check.js';
 import {
@@ -52,8 +54,7 @@ export async function refreshPreparedStaging(
     retainedFailedLanding(task, change.expected) ??
     failedChildLanding(task, change.expected);
   const capture = await compatibleStaging(task, architecture, change.revision, signal, landing);
-  if ((await taskRepository(task, signal).remoteHead(task.config.base)) !== change.revision)
-    throw new Error('Observe the new staging head before retrying candidate preparation');
+  await requireStagingHead(task, change.revision, signal);
   const parent = git(task.worktree, 'rev-parse', 'HEAD');
   const tree = mergeCheckpoint(task, change.expected, parent, change.revision);
   task.note({ stagingPreparation: { ...change, landing, preview: { parent, tree } } });
@@ -78,6 +79,7 @@ export async function restorePreparedStaging(
   const secured = history.findLast((event) => event.baseRevision)?.baseRevision;
   const { revision } = preparation;
   if (revision === task.config.capture.source.revision) return;
+  if (secured === revision && deferredBase(task, revision)) return;
   if (
     secured !== revision &&
     (await taskRepository(task, signal).remoteHead(task.config.base)) !== revision
@@ -111,15 +113,71 @@ export async function compatibleStaging(
   }
   requireDescendant(before, before.source.revision, revision);
   const next = architecture.capture(root, revision);
+  requirePreparedAuthority(task, architecture, before, next, landing);
+  validateRetainedWork(task, next);
+  return next;
+}
+
+/** Preserve the normal authority gate except for the exact approved recovery or landed adoption. */
+function requirePreparedAuthority(
+  task: HostTask,
+  architecture: Architecture,
+  before: Capture,
+  next: Capture,
+  landing?: string,
+) {
+  const { revision } = next.source;
+  const { root } = before.source;
   const adoption = landing && failedLandingAdoption(task, landing, revision);
   if (adoption && landing) {
     const adopted = architecture.capture(root, adoption.revision);
     const landed = architecture.capture(root, landing);
     requireUnchangedAuthority(adopted, landed);
     requireUnchangedAuthority(landed, next);
-  } else requireUnchangedAuthority(before, next);
-  validateRetainedWork(task, next);
-  return next;
+  } else if (
+    task.config.stagingRecovery?.revision === revision &&
+    (task.config.stagingRecovery.prior.revision === before.source.revision ||
+      deferredBase(task, before.source.revision))
+  )
+    validateRecoveryDelta(task, before, next);
+  else requireUnchangedAuthority(before, next);
+}
+
+/** Recheck protected paths on both captured models, using the actual checked Git delta. */
+function validateRecoveryDelta(task: HostTask, before: Capture, next: Capture) {
+  if (!task.worktree) throw new Error('Staging recovery requires the retained issue worktree');
+  const protectedPath = gitChangedPaths(task.worktree, before.source.revision, 'HEAD').find(
+    (path) =>
+      requiresArchitectureApproval(before, path) || requiresArchitectureApproval(next, path),
+  );
+  if (protectedPath)
+    throw new Error(
+      `Staging recovery requires exact approval for retained protected path: ${protectedPath}`,
+    );
+  validateCapture(next);
+  requireUnchangedAuthority(before, next, 'staging');
+  if (!isDeepStrictEqual(recoveryAuthority(before), recoveryAuthority(next)))
+    throw new Error('Reconcile the changed staging authority before retrying: project settings');
+  for (const [owner, component] of Object.entries(before.components))
+    for (const activity of Object.keys(component.activities))
+      if (
+        !isDeepStrictEqual(
+          before.inspectVerification(owner, activity),
+          next.inspectVerification(owner, activity),
+        )
+      )
+        throw new Error(
+          'Reconcile the changed staging authority before retrying: ' + owner + '/' + activity,
+        );
+}
+
+/** Only the staging check policy and provisioning may change under the trusted binding. */
+function recoveryAuthority({ project }: Capture) {
+  return {
+    ...project,
+    checks: { ...project.checks, staging: undefined },
+    capabilities: { ...project.capabilities, environments: undefined },
+  };
 }
 
 /** Refuse a staging rewrite rather than inheriting a different engineering history. */
@@ -195,4 +253,31 @@ function completedScopes(task: HostTask) {
           activity: step.activity,
         });
   return scopes;
+}
+
+/** Recognize a trusted deferral for the same receipt and a previously secured base. */
+export function deferredBase(task: HostTask, revision: string) {
+  const current = task.config.stagingRecovery;
+  if (!current || current.revision === revision) return false;
+  return task
+    .observations<{ stagingRecoveryDeferred?: HostTask['config']['stagingRecovery'] }>()
+    .some(
+      ({ stagingRecoveryDeferred: prior }) =>
+        prior?.revision === revision &&
+        prior.receipt === current.receipt &&
+        prior.execution === current.execution &&
+        isDeepStrictEqual(prior.publication, current.publication),
+    );
+}
+
+/** A moved upstream needs a new approved binding before this receipt can advance. */
+export async function requireStagingHead(task: HostTask, revision: string, signal: AbortSignal) {
+  if ((await taskRepository(task, signal).remoteHead(task.config.base)) === revision) return;
+  const recovery = task.config.stagingRecovery;
+  if (!recovery)
+    throw new Error('Observe the new staging head before retrying candidate preparation');
+  if (revision === recovery.revision) task.note({ stagingRecoveryDeferred: recovery });
+  throw new Error(
+    'Staging moved after Retry was authorized. The original checkpoint is still retained.',
+  );
 }

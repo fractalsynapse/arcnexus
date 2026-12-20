@@ -32,6 +32,16 @@ through Collaboration's Git repository service before advancing. An unchanged ac
 goal worktree. Refuse a stale edit, mismatched worktree or ownership conflict and
 retain enough evidence to diagnose it.
 
+A pre-dispatch staging recovery under Delivery's contract can advance the
+engineering base of the retained receipt. Validate the exact current staging
+revision, retained ownership and checked edits, original acceptance, available
+bindings, confinement and affected evidence before another activation. Use an
+exact recovery runtime approved by the trusted deployment under recorded
+architectural authority. Record the original and continuation revisions and
+runtime identities. An incompatible change is a named hold. Historical
+activations and observations retain their original authority. A Retry request,
+the worker itself, and candidate files cannot grant runtime or write authority.
+
 Use the architecture-model request builder for both inspection and Codex activation.
 The captured activity selects the harness and grants. Local MCP exposes only
 `shell` and `data` to agents. Use exactly the same tools through the managed
@@ -234,6 +244,7 @@ commit and its message before advancing the existing branch or activity cursor.
 | EX-35 | Native hosted activations for independent tasks overlap. Each uses its own admitted base, worktree, checked writer, evidence scope and authorized provider session. Cancellation or Host loss on one execution cannot stop, adopt authority for or clean up the other. |
 | EX-36 | A maintainer binds an existing review record and its verified linked work record. External imports preserve the original PR and issue. Execution records the exact authorized imported delta and original provenance before assembly, without treating those bytes as steward edits or granting authority from the candidate. A scoped steward repair continues on the same writable branch using checked receipts. |
 | EX-37 | Missing maintainer authority, a wrong issue, changed contributor head, a foreign fork, an unwritable branch, or a mixed delta containing protected, ambiguous or unowned paths prevents import or renewed advancement. Prior receipts and reviewed evidence remain historical. |
+| EX-38 | A retained missing-policy hold resumes from its checked checkpoint using an approved compatible Host and verified staging base. Prior approvals, work and evidence remain attributable. Unapproved images and incompatible authority hold without replaying completed work or losing its evidence. |
 | EX-39 | A completed activity, interrupted checked edit and staging sync each produce a specific templated commit message from the retained intent and observed change. Retry reconciles existing checkpoint commits without replacing their messages. |
 
 ## Deferred

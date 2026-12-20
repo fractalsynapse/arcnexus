@@ -4,6 +4,9 @@ export class PublicationHold extends Error {}
 /** Keep the verified receipt resumable while its merge provider is unavailable. */
 export class StagingProviderUnavailable extends PublicationHold {}
 
+/** The reviewed parent has neither native nor external staging checks. */
+export class MissingStagingPolicy extends StagingProviderUnavailable {}
+
 /** The reviewed bytes need a new assembly and verdict against the observed staging head. */
 export class StagingBaseMoved extends Error {
   evidence: readonly string[] = [];

@@ -44,6 +44,7 @@ import {
 } from './acceptance.js';
 import { ProtectedChecks } from './protected-checks.js';
 import { StagingCheckFailure } from './landed-failure.js';
+import { repreparePolicyHold } from './staging-recovery.js';
 import { correctiveReview, retainedCorrection, stagedCorrection } from './staging-correction.js';
 
 export {
@@ -130,6 +131,7 @@ export async function resume(
   if (!publication) return undefined;
   if (!publisher || !task.journal.parallelPublication) return unavailable(task, signal);
   try {
+    if (await repreparePolicyHold(task, publication, signal)) return;
     const recovered = await recoverGit(task, publication, signal, publisher);
     if (recovered === 'correction') return;
     if (recovered) return recovered;

@@ -60,6 +60,17 @@ candidate needs fresh affected checks and applicable independent acceptance
 under the same work and review identities. Ordinary staging repairs and
 retries add no human approval.
 
+A receipt marked retryable for missing staging check policy can recover before
+publication dispatch. Require the exact retained candidate and trusted evidence
+that the prior publication was neither dispatched nor landed. Resolve the new
+parent from the current configured upstream staging ref. Reprepare the checked
+work on that parent through the existing Workflow and Execution paths and retain
+the earlier work and review identities, observations, and accepted criteria.
+Use the new parent's policy after fresh affected checks and independent review of
+the new tree and parent. An unresolved dispatch or confirmed landing keeps its
+original intent and applicable policy for reconciliation. The recovery cannot
+supply policy from the candidate or waive a gate.
+
 After verification, reconcile the work and review records independently of
 publication through Collaboration. Post the verified landing and required-
 check evidence once. For guarded Git, close the original GitHub PR only while
@@ -133,6 +144,7 @@ follow-up. Keep publication and documentation outcomes separate.
 | DE-22 | Dispatch refuses a mismatch in repository, target, source authority, reviewed tree or expected parent. A lost acknowledgment retains the prepared Git commit or native PR merge intent and any known provider request identity. An unverified landing leaves publication held. |
 | DE-23 | A failed GitHub evidence comment or a failed guarded-Git PR close is retried independently after verified delivery. The outcome retains the exact landing, actual PR state and pending documentation. |
 | DE-24 | A failed check on a confirmed staging landing blocks unrelated publication for that target. The same task receives the failed check and repairs it through reviewed conditional publication. After an interruption, retry reconciles the existing landing without another Git write and clears the barrier only after applicable checks pass. |
+| DE-25 | On an authorized Retry after a missing staging policy hold and before dispatch, the same receipt preserves earlier evidence and the exact checked work, prepares it against verified current staging, and requires fresh applicable checks and independent review. A confirmed or uncertain dispatch retains its original policy and publication identity. |
 | DE-26 | The review record explains the accepted candidate and check results. The retained descriptive commit message belongs to the exact prepared object or native merge intent. The landed tree and sole parent match the reviewed identities. Restart preserves the intent and records the landing once. |
 
 ## Deferred

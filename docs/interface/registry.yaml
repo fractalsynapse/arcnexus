@@ -615,18 +615,26 @@ contracts:
     file: packages/coordination/contract.md
     owner: coordination
     stage: locked
-    digest: d95757eee1ad4c1ef00ad3ea7ee16b4e77542cf898f15001b1420977b8188597
+    digest: 924874900e13cd0eab468c1eb2b0af14815428b6d98c229d60dac91c2f436fd5
     dependsOn:
       - arcnexus/project
       - arcnexus/architecture-model
-    scenarios: 26
+    scenarios: 27
     acceptedBy: Adrian Webb (architect)
-    acceptedAt: '2026-12-16'
+    acceptedAt: '2026-12-20'
     evidenceAndReflectionApproval: >-
       Adrian Webb approved the exact patch in Codex on 2026-12-12 against
       227a2950a23886e857e93f282e2e4426507a63cb. Patch SHA-256
       f23f1817311ad5a38ca22f51628f48638eba66e144a433aa8146b19a5d1c2fbf. Issue #822.
+    stagingRetryRecoveryRecord: >-
+      Issue #788, original amendment 19bdfcab. Requires exact human approval and
+      delegation to Codex for application on 788-staging-retry-recovery.
     history:
+      - stage: locked
+        digest: d95757eee1ad4c1ef00ad3ea7ee16b4e77542cf898f15001b1420977b8188597
+        file: packages/coordination/contract.md
+        revision: 0d46ee7f57a3cf2ce9a4c720f07f5152260f0bb5
+        note: Prior to the pre-dispatch staging recovery amendment.
       - stage: locked
         file: packages/coordination/contract.md
         digest: ee1b670b2854363fd32710c00c81f23951e08d01f3227e0da675ca6c5c07e2b6
@@ -758,14 +766,14 @@ contracts:
     file: packages/execution/contract.md
     owner: execution
     stage: locked
-    digest: 1d720935d32d5883f640f0a3e3aabf1d7bc9d2a70ed27205f58369c99b4cac4c
+    digest: 5fc2554db938601a4a0c78c6ed1693f840aa8685ba6cce667e331cfef0a4ab94
     dependsOn:
       - arcnexus/project
       - arcnexus/architecture-model
       - arcnexus/coordination
-    scenarios: 37
+    scenarios: 38
     acceptedBy: Adrian Webb (architect)
-    acceptedAt: '2026-12-16'
+    acceptedAt: '2026-12-20'
     portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
       Codex chat on 2026-12-01 for #774. Codex is authorized to apply the reviewed patch.'
     componentSequenceAmendmentRecord: >-
@@ -774,7 +782,15 @@ contracts:
     templatedCollaborationRecord: >-
       Exact human approval and named editor delegation must be recorded before
       applying the templated collaboration records amendment for issue #799.
+    stagingRetryRecoveryRecord: >-
+      Issue #788, original amendment 19bdfcab. Requires exact human approval and
+      delegation to Codex for application on 788-staging-retry-recovery.
     history:
+      - stage: locked
+        digest: 1d720935d32d5883f640f0a3e3aabf1d7bc9d2a70ed27205f58369c99b4cac4c
+        file: packages/execution/contract.md
+        revision: 0d46ee7f57a3cf2ce9a4c720f07f5152260f0bb5
+        note: Prior to the pre-dispatch staging recovery amendment.
       - stage: locked
         digest: 1cefc338cb98af67952d13f90f4ae84d235142058353352ed05dc2ca90be2611
         file: packages/execution/contract.md
@@ -1206,15 +1222,15 @@ contracts:
     file: packages/delivery/contract.md
     owner: delivery
     stage: locked
-    digest: cfc2c4485589d59f2abf53d13b6c5126df94645aee6742da11adcb26e6a74e6b
+    digest: f4b455f75538b8a961333e4ee3a6c1978ddd57a3e0049322c2555b7a7543100d
     dependsOn:
       - arcnexus/project
       - arcnexus/coordination
       - arcnexus/verification
       - arcnexus/collaboration-provider
-    scenarios: 21
+    scenarios: 22
     acceptedBy: Adrian Webb (architect)
-    acceptedAt: '2026-12-01'
+    acceptedAt: '2026-12-20'
     portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
       Codex chat on 2026-12-01 for #774. Codex is authorized to apply the reviewed patch.'
     postMergeRecoveryApprovalRecord: 'Exact amendment 44951221 approved by Adrian Webb in
@@ -1226,7 +1242,15 @@ contracts:
       Exact Batch A approved by Adrian Webb in Codex on 2026-12-04.
       Codex is the named editor for the reviewed Collaboration and Delivery
       amendments. Decision message 01a242cb-dedc-77c1-bb8a-117cf9e8798c.
+    stagingRetryRecoveryRecord: >-
+      Issue #788, original amendment 19bdfcab. Requires exact human approval and
+      delegation to Codex for application on 788-staging-retry-recovery.
     history:
+      - stage: locked
+        digest: cfc2c4485589d59f2abf53d13b6c5126df94645aee6742da11adcb26e6a74e6b
+        file: packages/delivery/contract.md
+        revision: 0d46ee7f57a3cf2ce9a4c720f07f5152260f0bb5
+        note: Prior to the pre-dispatch staging recovery amendment.
       - stage: locked
         digest: 23b94fe652502c4eadbef6e609b635b627d8cf67c3ba0d31f6c15f82fcfd989b
         file: packages/delivery/contract.md

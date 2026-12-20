@@ -155,6 +155,19 @@ names an authorized captured or delivered revision missing from the cache, the
 gateway fetches and retains that exact commit without moving the checkout's
 HEAD or changing the catalog's selected revision.
 
+For an unpublished Run held because staging had no check policy, an operator
+can add `stagingRecovery` to that project's trusted binding. Set its `revision`
+to the approved upstream staging commit and its `runtime.image` and
+`runtime.base` to the exact approved SHA-256 image identities. The assigned
+provider must have the matching runtime. Keep the original checkout history,
+receipt, journal and checked workspace available.
+
+Retry checks the current upstream head and evidence of the original hold.
+A changed head or incompatible retained work requires reconciliation. A
+replacement candidate needs fresh applicable checks and independent review.
+Dispatched or landed publications retain their original reconciliation path.
+A request cannot supply the deployment binding.
+
 For GitHub App authentication, register a GitHub App with repository
 **Contents** read access and install it on the selected repository. The
 gateway binding uses the app's client ID and a mounted private key.

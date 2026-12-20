@@ -13,6 +13,7 @@ import {
   managedRepository,
   verifyBoundCommit,
 } from '../../collaboration/src/index.js';
+import { stagingRecoveryDeployment } from '../../coordination/src/index.js';
 import { readSecret } from './database.js';
 import { importSchema } from '../../catalog/src/index.js';
 
@@ -37,6 +38,7 @@ const configuration = z.strictObject({
         evidence: evidenceRoots.optional(),
         github: githubBinding.optional(),
         contributorMaintainer: id.optional(),
+        stagingRecovery: stagingRecoveryDeployment.optional(),
       })
       .refine(
         ({ remote, github }) => !github || !bareRepositoryPath(remote),
@@ -55,6 +57,7 @@ export function bindings(file: string) {
     verify: (remote: string, reference?: string, currentRevision?: string) =>
       verifyProject(architecture, projects.get(remote), reference, currentRevision),
     evidence: (remote: string) => projects.get(remote)?.evidence,
+    stagingRecovery: (remote: string) => projects.get(remote)?.stagingRecovery,
     contributorMaintainer: (remote: string) => projects.get(remote)?.contributorMaintainer,
     hosted: (remote: string) => projects.get(remote)?.hosted === true,
     provider: (remote: string) => projects.get(remote)?.provider,

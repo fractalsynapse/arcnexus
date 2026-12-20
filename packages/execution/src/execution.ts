@@ -32,6 +32,12 @@ import { HostTask, hostTask } from './index.js';
 import { requireActivityVerification } from './steward-check.js';
 import { recheckStewardActivity, verifyHostActivity } from './steward.js';
 import { recordCheckpointProducer, verifyConsumerCheckpoint } from './consumer-checkpoint.js';
+import {
+  originalRecovery,
+  prepareStagingRecovery,
+  recoveryGoalCapture,
+  refreshStagingRecovery,
+} from './staging-recovery.js';
 import { refreshArchitecture } from './architecture-edits.js';
 
 import {
@@ -97,6 +103,10 @@ export class Execution {
       return invalid(`Task admission requires the current verified ${config.base} head`);
     if ('activeGoal' in journal)
       return invalid(`Active goal: ${journal.activeGoal} (run ${journal.run})`);
+    if (!originalRecovery(journal, input.stagingRecovery)) {
+      journal.close();
+      return invalid('Staging recovery requires the original receipt and retained execution');
+    }
     if (config.runtime) journal.record({ hostRuntime: config.runtime });
     if (input.priority) journal.record({ taskPriority: input.priority });
     recordAdmission(journal, config, input);
@@ -114,7 +124,7 @@ export class Execution {
 
   /** Claim an execution only after validating the complete activity catalog. */
   private claimJournal(config: HostConfig, input: TaskInput, ancestor?: HostTask) {
-    const { fresh } = config;
+    const fresh = config.fresh && !input.stagingRecovery;
     const scope =
       input.planning === 'exploration' && !ancestor
         ? `plan:exploration:${config.capture.source.revision}`
@@ -149,7 +159,8 @@ export class Execution {
       refresh && !input.continuation?.reconcileStaging
         ? stagingCapture(this.architecture, capture)
         : capture;
-    requireCapturedGoal(selected, input);
+    const goals = recoveryGoalCapture(this.architecture, selected, input, this.runtime);
+    requireCapturedGoal(goals, input);
     if (Object.values(selected.components).some((component) => !component.activityFlow))
       throw new Error(
         'Admission requires explicit component activity flows. Update the project catalog first.',
@@ -159,6 +170,7 @@ export class Execution {
     return {
       ...preflight(selected, this.storage, fresh, this.coordination.independentHosted),
       documentationDirectories: input.documentationDirectories,
+      stagingRecovery: input.stagingRecovery,
       contributor: input.contributor,
       runtime: this.runtime,
       github: this.github,
@@ -218,6 +230,8 @@ export class Execution {
   async prepare(session: TaskSession, issue: string, signal: AbortSignal) {
     const task = hostTask(session);
     await restorePreparedStaging(task, this.architecture, signal);
+    if (task.config.stagingRecovery)
+      return prepareStagingRecovery(task, this.architecture, issue, signal);
     await task.setupWorkspace(issue, signal);
     if (task.guide) await refreshArchitecture(task, task.guide.proposal.id, signal, false);
   }
@@ -303,6 +317,7 @@ export class Execution {
     const task = hostTask(session);
     if (!task.worktree) throw new Error('The plan produced no candidate worktree');
     if (task.config.contributor) await reconcileCheckpoint(task, signal);
+    await refreshStagingRecovery(task, this.architecture, signal);
     await verifyPreparedStaging(task, signal);
     const digest = stageCheckedTree(task);
     const unchanged =

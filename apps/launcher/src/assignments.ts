@@ -86,8 +86,8 @@ async function dispatchAssignment(
 
 function providerRuntime(provider: string, workers: ManagedWorkers) {
   return {
-    available: (request: string, project: string) =>
-      availableManagedHost(provider, request, project),
+    available: (request: string, project: string, recoveryRevision?: string) =>
+      availableManagedHost(provider, request, project, recoveryRevision),
     occupied: () => occupiedProviderHosts(provider),
     start: (assignment: unknown) => startHost(assignment, provider, workers),
     wait: async (id: string, signal: AbortSignal) => {
