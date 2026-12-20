@@ -113,6 +113,7 @@ export interface CompletedRefinementRound {
 
 export type TaskEvent =
   | Observation
+  | { retainedVerification: string }
   | { taskPriority: NonNullable<TaskInput['priority']> }
   | { invocation: { startedAt: string } }
   | { refinement: RefinementProgress }
@@ -260,6 +261,7 @@ export interface ActivityCheckpoint {
 }
 
 export interface ActivityRepair {
+  revalidateDownstream?: true;
   milestone: string;
   activity: string;
   reason: string;
@@ -325,7 +327,6 @@ export interface WorkflowServices {
       signal: AbortSignal,
     ): Promise<Extract<ActivityOutcome, { kind: 'blocked' }> | undefined>;
     completeAssignment?(session: TaskSession, milestone: Milestone): ActivityCheckpoint | undefined;
-    refreshCandidateEvidence?(session: TaskSession, candidate: Candidate): Candidate;
     recheckCompleted?(
       session: TaskSession,
       milestone: Milestone,

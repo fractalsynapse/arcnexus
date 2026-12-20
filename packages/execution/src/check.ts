@@ -27,6 +27,8 @@ export interface CheckScope<Activity extends string = string> {
   owner: string;
   activity: Activity;
   expected?: 'pass' | 'fail';
+  activityVerification?: { mode: 'completion' | 'revalidation'; milestone?: string };
+  checkOrigin?: 'tool';
   regression?: CommandObservation['expected'];
 }
 

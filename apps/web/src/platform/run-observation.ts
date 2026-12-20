@@ -14,6 +14,7 @@ export interface RunObservation {
     role?: string;
     milestone?: string;
     assignment?: string;
+    orderedActivity?: boolean;
   };
   nativeFinished?: { activation: string; failure?: string; durationMs?: number };
   nativeEvent?: { activation: string };

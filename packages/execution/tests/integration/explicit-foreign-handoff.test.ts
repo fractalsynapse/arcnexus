@@ -149,7 +149,6 @@ function assertSupplierReturn(scenario: ForeignHandoffScenario, evidence: string
     [
       ['npm test', 23],
       ['npm test', 0],
-      ['npm test', 0],
     ],
   );
 }

@@ -1,4 +1,5 @@
 import type { Capture } from '../../architecture/src/index.js';
+import { reviewKey } from './assembly.js';
 import {
   supplierLinkDiagnostic,
   type Milestone,
@@ -146,7 +147,14 @@ export function recordPosition(
 }
 
 /** Recover the committed cursor and only the outcomes that can still change it. */
-export function restorePosition(events: readonly TaskEvent[], activities: Map<string, number>) {
+export function restorePosition(
+  events: readonly TaskEvent[],
+  activities: Map<string, number>,
+  rejected: Set<string>,
+) {
+  for (const event of events)
+    if ('verdict' in event && event.verdict.kind === 'rejected')
+      rejected.add(reviewKey(event.candidate));
   const committed = events.findLastIndex((event) => 'position' in event);
   const event = events[committed];
   const position = event && 'position' in event ? event.position : undefined;
@@ -180,8 +188,8 @@ function revalidateRetainedChecks(events: readonly TaskEvent[], milestone: numbe
     (event) =>
       'position' in event &&
       event.position.completed < milestone &&
-      event.repair?.input !== undefined &&
-      failures.has(event.repair.input),
+      (event.repair?.revalidateDownstream ||
+        (event.repair?.input !== undefined && failures.has(event.repair.input))),
   );
 }
 

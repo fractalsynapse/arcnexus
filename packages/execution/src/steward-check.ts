@@ -1,4 +1,4 @@
-import { StewardResponseError } from './steward-response.js';
+import { StewardResponseError, type StewardResult } from './steward-response.js';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import type { Feedback, Milestone, StewardCheckFailure } from '../../direction/src/index.js';
@@ -309,14 +309,14 @@ export function verifyActivity<Activity extends string>(
   task: HostTask,
   scope: StewardScope<Activity>,
   signal: AbortSignal,
-  required?: VerificationMode,
+  required?: CheckRequirement,
+  operations = activityVerificationIDs(task.capture, scope),
 ) {
-  const operations = activityVerificationIDs(task.capture, scope);
   if (!operations.length) return;
   if (!task.worktree) task.planningWorkspace(signal);
   return performChecks(
     task,
-    scope,
+    { ...scope, activityVerification: scope.activityVerification ?? { mode: 'completion' } },
     operations.map((id) => ({ id, expected: 'pass' })),
     required,
     signal,
@@ -324,17 +324,26 @@ export function verifyActivity<Activity extends string>(
 }
 
 /** Use strict Host gate evidence while respecting authored model-check applicability. */
-export function verifyAssignmentActivity(
+export async function verifyAssignmentActivity(
   task: HostTask,
   milestone: Milestone,
   scope: StewardScope,
   signal: AbortSignal,
+  operations?: ReturnType<typeof activityVerificationIDs>,
 ) {
   const host =
     task.capture.components[scope.owner]?.activities[scope.activity]?.executor === 'host';
-  if (host) return verifyActivity(task, scope, signal, 'required');
-  const requirement = milestone.intent === undefined ? undefined : 'captured-applicability';
-  return verifyActivity(task, scope, signal, requirement);
+  const mode = scope.activityVerification?.mode ?? 'completion';
+  const gate = { ...scope, activityVerification: { mode, milestone: milestone.id } };
+  const requirement = host
+    ? 'required'
+    : milestone.intent !== undefined
+      ? 'captured-applicability'
+      : mode === 'completion'
+        ? task.pendingCheck(scope)
+        : undefined;
+  const failed = await verifyActivity(task, gate, signal, requirement, operations);
+  return failed ?? (mode === 'revalidation' ? task.pendingCheck(scope) : undefined);
 }
 
 /** Choose an earlier editable position when a read-only activity detects a defect. */
@@ -376,4 +385,52 @@ export async function requireActivityVerification(
       ]),
     });
   throw new AgentActivityHold(message, [failure.log]);
+}
+
+/** Recheck retained obligations or changed inputs, preserving a fresh unchanged caller diagnostic. */
+export async function reconcileCheck(
+  task: HostTask,
+  scope: StewardScope,
+  correction: StewardCheckFailure | undefined,
+  required: readonly string[],
+  signal: AbortSignal,
+) {
+  const pending = task.pendingCheck(scope);
+  if (
+    pending &&
+    (pending.log === correction?.log || correctionMadeProgress(task.observations(), pending.log))
+  ) {
+    if (pending.expected === 'pass' && required.includes(pending.id)) return;
+    const result = await performChecks(task, scope, [pending], pending, signal);
+    if (result) return result;
+  }
+  return task.pendingCheck(scope);
+}
+
+/** Count requested gates in their original order and run the remaining requirements once. */
+export async function completionChecks(
+  task: HostTask,
+  milestone: Milestone,
+  scope: StewardScope,
+  checks: Extract<StewardResult, { kind: 'completed' }>['checks'],
+  correction: StewardCheckFailure | undefined,
+  signal: AbortSignal,
+) {
+  const required = activityVerificationIDs(task.capture, scope);
+  const remaining = new Set(required);
+  const gate = (ids: string[]) => verifyAssignmentActivity(task, milestone, scope, signal, ids);
+
+  for (const check of checks) {
+    const failed =
+      check.expected === 'pass' && remaining.delete(check.id)
+        ? await gate([check.id])
+        : await performChecks(task, scope, [check], correction, signal);
+    if (failed) return failed;
+  }
+  const pending = [...remaining];
+  return (
+    (await reconcileCheck(task, scope, correction, pending, signal)) ??
+    (await gate(pending)) ??
+    task.pendingCheck(scope)
+  );
 }

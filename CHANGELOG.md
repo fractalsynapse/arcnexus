@@ -10,6 +10,8 @@
 
 - Recover an unpublished staging-policy hold on its original receipt with an approved runtime, fresh verification and independent review (#788).
 
+- Verify retained activity evidence at correction checkpoints and show each Host proof once in Audit (#791).
+
 - Retire an active SQL reader on cancellation during shutdown and preserve non-UTF-8 commit bytes in verification inventories (#842).
 
 - Present the current retained check diagnostics to authorized repair activities while preserving the original log reference (#842).

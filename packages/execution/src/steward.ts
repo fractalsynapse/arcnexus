@@ -23,13 +23,12 @@ import { formatterAvailable, materializeEdits } from './formatter.js';
 import { CheckedEditOwnershipRefusal, StaleCheckedEdit } from './edits.js';
 import { InvalidCodexResponse } from './codex.js';
 import {
-  performChecks,
+  completionChecks,
   expectationRepair,
   verifyAssignmentActivity,
   repairCheckTarget,
   checkFailureSignature,
   currentDiagnostics,
-  correctionMadeProgress,
   stewardInput,
   stewardReplyInput,
   type StewardScope,
@@ -123,10 +122,7 @@ async function completeSteward(
   signal: AbortSignal,
   before: number,
 ): Promise<ActivityOutcome> {
-  const failed =
-    (await performChecks(task, scope, result.checks, correction, signal)) ??
-    (await reconcileCheck(task, scope, correction, signal)) ??
-    (await verifyAssignmentActivity(task, milestone, scope, signal));
+  const failed = await completionChecks(task, milestone, scope, result.checks, correction, signal);
   const evidence = task.evidence.slice(before);
   return failed
     ? stewardCheckOutcome(task, milestone, failed, correction, evidence)
@@ -149,7 +145,12 @@ export async function recheckStewardActivity(
   const before = task.evidence.length;
   const scope = { owner: milestone.owner, activity };
   const correction = task.pendingCheck(scope);
-  const failed = await verifyAssignmentActivity(task, milestone, scope, signal);
+  const failed = await verifyAssignmentActivity(
+    task,
+    milestone,
+    { ...scope, activityVerification: { mode: 'revalidation' } },
+    signal,
+  );
   if (failed)
     return stewardCheckOutcome(task, milestone, failed, correction, task.evidence.slice(before));
 }
@@ -476,22 +477,4 @@ function validateActivityTransition(
   throw new StewardResponseError(
     `Unavailable local repair: ${scope.owner}/${result.activity}; available rewind targets: ${available.join(', ') || 'none'}. Finish the current activity; do not jump forward or skip an incomplete Step.`,
   );
-}
-
-/** Recheck retained obligations or changed inputs, preserving a fresh unchanged caller diagnostic. */
-async function reconcileCheck(
-  task: HostTask,
-  scope: StewardScope,
-  correction: StewardCheckFailure | undefined,
-  signal: AbortSignal,
-) {
-  const pending = task.pendingCheck(scope);
-  if (
-    pending &&
-    (pending.log === correction?.log || correctionMadeProgress(task.observations(), pending.log))
-  ) {
-    const result = await performChecks(task, scope, [pending], pending, signal);
-    if (result) return result;
-  }
-  return task.pendingCheck(scope);
 }

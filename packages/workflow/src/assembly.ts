@@ -8,7 +8,6 @@ import {
   type TaskSession,
   type WorkflowServices,
 } from './services.js';
-import { recheckDirectionRepair } from './candidate-repair.js';
 import { validateVerdict, type Candidate, type Verdict } from '../../verification/src/index.js';
 import {
   validatePlan,
@@ -22,47 +21,29 @@ export function reviewKey(candidate: Candidate) {
   return `${candidate.digest}:${candidate.ownerEvidenceDigest ?? ''}`;
 }
 
-/** Apply approved guides after prerequisites, then assemble exactly the tree the independent Reviewer sees. */
-export async function assembleCandidate(
-  services: WorkflowServices,
-  session: TaskSession,
-  input: TaskInput,
-  signal: AbortSignal,
-) {
+/** Adopt the exact guide before revalidating bindings for independent review. */
+export async function applyApprovedGuide({ services, session, input, signal }: PlanningContext) {
   if (input.guide) {
     if (!services.execution.applyGuide)
       throw new Error('Approved architecture application is unavailable');
     await services.execution.applyGuide(session, input.guide, signal);
   }
-  return services.execution.assemble(session, signal, Boolean(input.standing || input.inbox));
 }
 
-type RetainedAssessment = Exclude<
-  Awaited<ReturnType<typeof recheckDirectionRepair>>,
-  undefined | 'passed'
->;
 type CandidateAssessment = Extract<TaskEvent, { candidate: Candidate }>;
 
 /** Bind the independent verdict to the exact assembled candidate and current evidence. */
 export async function assessCandidate(
-  services: WorkflowServices,
-  session: TaskSession,
-  input: TaskInput,
+  { services, session, input, signal }: PlanningContext,
   plan: Plan,
-  signal: AbortSignal,
   rejected: ReadonlySet<string>,
-): Promise<CandidateAssessment | RetainedAssessment> {
-  let candidate = await assembleCandidate(services, session, input, signal);
+): Promise<CandidateAssessment | ReturnType<typeof interruptedVerdict>> {
+  const candidate = await services.execution.assemble(
+    session,
+    signal,
+    Boolean(input.standing || input.inbox),
+  );
   signal.throwIfAborted();
-  const recheck =
-    !input.planning && (await recheckDirectionRepair(services, session, plan, signal));
-  if (recheck && recheck !== 'passed') return recheck;
-  if (recheck === 'passed') {
-    const { execution } = services;
-    if (!execution.refreshCandidateEvidence)
-      return stopped('blocked', 'Unable to bind retained check evidence to the candidate');
-    candidate = execution.refreshCandidateEvidence(session, candidate);
-  }
   if (rejected.has(reviewKey(candidate)))
     throw new Error('Correction repeated a rejected candidate and its review evidence');
   return recordAssessment(services.verification, session, plan, candidate, signal);

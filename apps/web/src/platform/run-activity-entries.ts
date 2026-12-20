@@ -1,7 +1,7 @@
 import type { TimelineEntry } from './timeline-groups.js';
 import type { TimelineFrame } from './timeline-stream.js';
 
-/** Use each call's own scope and event position when grouping it into agent activity. */
+/** Group agent entries by their own scope and position, leaving Host verification to Audit. */
 export function runActivityEntries(
   frames: readonly TimelineFrame[],
   entries: readonly TimelineEntry[],
@@ -9,6 +9,7 @@ export function runActivityEntries(
   const bySequence = new Map<string, TimelineEntry>();
   const times = new Map(frames.map(({ sequence, timestamp }) => [sequence, timestamp]));
   for (const entry of entries) {
+    if (entry.verification) continue;
     const previous = bySequence.get(entry.key);
     bySequence.set(entry.key, { ...entry, operations: previous?.operations ?? [] });
     for (const operation of entry.operations) {

@@ -105,7 +105,7 @@ async function recordCheck(
         'Expected assertion was not confirmed by the original prediction and complete test report';
   }
   const reusedFrom = history.includes(event) ? event.log : undefined;
-  task.note({ check, scope, reusedFrom });
+  recordProof(task, check, scope, reusedFrom);
   return check;
 }
 
@@ -129,7 +129,7 @@ function prerequisiteResult(
           reason: `Dependency prerequisite failed; requested check ${id} did not run. See ${error.result.log}`,
         };
   if (error instanceof DependencyFailure) task.retainArtifact(check.log);
-  task.note({ check, scope });
+  recordProof(task, check, scope);
   return check;
 }
 
@@ -146,4 +146,10 @@ function unavailable(task: HostTask, id: string, diagnostic: string) {
     diagnostic,
     log,
   };
+}
+
+/** Attribute Host checks without folding tool calls into the activity gate. */
+function recordProof(task: HostTask, check: CheckResult, scope?: CheckScope, reusedFrom?: string) {
+  const { activityVerification, checkOrigin, ...selected } = scope ?? {};
+  task.note({ check, scope: scope && selected, activityVerification, checkOrigin, reusedFrom });
 }

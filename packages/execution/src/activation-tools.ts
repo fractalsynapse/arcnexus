@@ -153,7 +153,7 @@ export class ActivationTools {
     const scope = { owner, activity, expected: 'fail', regression } as const;
     const repair = expectationRepair(this.task, command, scope);
     if (repair) this.task.note(repair);
-    const result = await this.task.check(command, this.signal, scope);
+    const result = await this.task.check(command, this.signal, { ...scope, checkOrigin: 'tool' });
     if (!result.regression) throw new Error(JSON.stringify(result));
     return result;
   }

@@ -54,6 +54,8 @@ function milestone(owner: string): Milestone {
 class CandidateRepairScenario {
   readonly calls: string[] = [];
   readonly events: TaskEvent[] = [];
+  readonly retainedCheckPositions: number[] = [];
+  readonly retainedCheckScopes: string[] = [];
   readonly interrupted = new AbortController();
   readonly capture = requestAuthority(
     participant('first'),
@@ -61,6 +63,7 @@ class CandidateRepairScenario {
     { extra: { '.arc/architecture/components/second.yaml': participant('second') } },
   );
   private checks = 0;
+  guide?: string;
   failRetainedCheck = false;
   failProvider = false;
   implementationOnlyCorrection = false;
@@ -69,12 +72,16 @@ class CandidateRepairScenario {
   /** Control whether the failure is scoped, and optionally interrupt the exact durable handoff. */
   constructor(
     private readonly scoped: boolean,
-    private readonly interruption?: 'observation' | 'rewind' | 'direction-tail',
+    private readonly interruption?: 'observation' | 'rewind' | 'direction-tail' | 'verification',
     public repeat = false,
   ) {}
 
   private readonly services: WorkflowServices = {
     execution: {
+      prepare: async () => {},
+      applyGuide: async () => {
+        this.calls.push('apply-guide');
+      },
       admit: async () => ({
         capture: this.capture,
         goal: plan.focus.purpose,
@@ -88,12 +95,16 @@ class CandidateRepairScenario {
         evidence: [],
         ownerEvidenceDigest: String(this.evidenceRevision),
       }),
-      refreshCandidateEvidence: (_session, candidate) => ({
-        ...candidate,
-        ownerEvidenceDigest: String(this.evidenceRevision),
-      }),
       recheckCompleted: async (_session, milestone, activity) => {
+        if (this.guide) this.calls.push('retained');
         this.evidenceRevision++;
+        const position = this.events.findLast((event) => 'position' in event)?.position;
+        this.retainedCheckPositions.push(position?.completed ?? 0);
+        this.retainedCheckScopes.push(`${milestone.id}/${activity}`);
+        if (this.interruption === 'direction-tail' && !this.interrupted.signal.aborted) {
+          this.interrupted.abort();
+          return;
+        }
         if (!this.failRetainedCheck || milestone.id !== 'second' || activity !== 'testing') return;
         this.failRetainedCheck = false;
         this.calls.push('second/required-check-failed');
@@ -106,6 +117,7 @@ class CandidateRepairScenario {
       },
     },
     direction: {
+      track: async () => '111',
       plan: async () => ({ kind: 'plan', plan }),
       revise: async (_session, previous, feedback) => this.revise(previous, feedback),
     },
@@ -136,9 +148,7 @@ class CandidateRepairScenario {
     if (
       (this.interruption === 'observation' && 'candidateCheckFailure' in event) ||
       (this.interruption === 'rewind' && 'position' in event && event.repair) ||
-      (this.interruption === 'direction-tail' &&
-        'position' in event &&
-        event.position.completed === plan.milestones.length * 2)
+      (this.interruption === 'verification' && 'retainedVerification' in event)
     )
       this.interrupted.abort();
   }
@@ -198,7 +208,7 @@ class CandidateRepairScenario {
   /** Drive the public task run through the same retained history. */
   run(signal = this.interrupted.signal) {
     return new Workflow(this.services).run(
-      { directory: '.', goal: plan.focus.purpose },
+      { directory: '.', goal: plan.focus.purpose, guide: this.guide },
       { progress() {} },
       signal,
     );
@@ -336,6 +346,10 @@ for (const interruption of [undefined, 'direction-tail'] as const) {
       assert.deepEqual(scenario.calls, initial);
     }
     assert.equal((await scenario.run(new AbortController().signal)).kind, 'merged');
+    assert.ok(
+      scenario.retainedCheckPositions.every((completed) => completed < plan.milestones.length * 2),
+    );
+    assert.ok(scenario.retainedCheckScopes.includes('second-repair/implementation'));
     assert.deepEqual(scenario.calls, [
       ...initial,
       'second/required-check-failed',
@@ -358,4 +372,25 @@ test('provider failure can resume verification without repeating owner assignmen
   scenario.failProvider = false;
   assert.equal((await scenario.run()).kind, 'merged');
   assert.deepEqual(scenario.calls, [...firstPass, 'check', 'reviewer', 'delivery']);
+});
+
+test('WFL-12: a restarted Host validates retained evidence once before resuming candidate review', async () => {
+  const scenario = new CandidateRepairScenario(false, 'verification');
+  assert.equal((await scenario.run()).kind, 'cancelled');
+  const observations = scenario.retainedCheckPositions.slice();
+  assert.ok(observations.length);
+  assert.equal((await scenario.run(new AbortController().signal)).kind, 'merged');
+  assert.deepEqual(scenario.retainedCheckPositions, [...observations, ...observations]);
+  assert.deepEqual(scenario.calls.slice(-3), ['check', 'reviewer', 'delivery']);
+});
+
+test('WFL-12: the approved guide precedes retained verification of a correction', async () => {
+  const scenario = new CandidateRepairScenario(false);
+  scenario.guide = 'approved';
+  scenario.implementationOnlyCorrection = true;
+  assert.equal((await scenario.run()).kind, 'merged');
+  assert.ok(
+    scenario.calls.indexOf('retained') > scenario.calls.lastIndexOf('apply-guide'),
+    scenario.calls.join(', '),
+  );
 });
