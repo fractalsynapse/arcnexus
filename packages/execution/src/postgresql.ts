@@ -31,6 +31,11 @@ export interface PostgreSQLBinding {
     project: string;
     receipt: string;
     provider: string;
+    reconcile(): Promise<
+      (
+        input: RequiredCheckAssignment,
+      ) => { hold?: string; recover?: RequiredCheckResult } | undefined
+    >;
     assign(input: RequiredCheckAssignment): Promise<RequiredCheckAssignment>;
     prepare(
       input: RequiredCheckAssignment,
@@ -47,7 +52,7 @@ type Inputs = CommandObservation['inputs'];
 type Exit = Awaited<ReturnType<typeof runConfinedCheck>>;
 type Outcome = RequiredCheckResult['outcome'];
 
-export function privateCheck(
+export async function privateCheck(
   task: HostTask,
   shell: ReturnType<HostTask['capture']['inspect']>['grants']['shell'],
   scope?: { owner: string; activity: string },
@@ -73,7 +78,7 @@ export function privateCheck(
     d.activity !== scope.activity
   )
     throw new UnavailableCheck('Foreign PostgreSQL verification assignment');
-  return new PrivateCheck(task, d, service);
+  return new PrivateCheck(task, d, service, await service.reconcile());
 }
 
 /** Bind a fresh attempt to the actual exported snapshot and captured input identities. */
@@ -87,6 +92,7 @@ export class PrivateCheck {
     private task: HostTask,
     readonly demand: Declaration,
     private service: Admission,
+    private reconcile: Awaited<ReturnType<Admission['reconcile']>>,
   ) {}
 
   /** Bind the exact inputs before preparation. */
@@ -95,7 +101,7 @@ export class PrivateCheck {
       this.demand;
     if (inputs.source !== candidate || inputs.authority !== authority || inputs.runtime !== runtime)
       throw new UnavailableCheck('Changed PostgreSQL verification inputs');
-    return {
+    const current = {
       id: this.id,
       attempt: this.attempt,
       fixture: this.fixture,
@@ -110,11 +116,35 @@ export class PrivateCheck {
       run: this.task.journal.run,
       check: { command, input: privateInput(inputs) },
     };
+    const previous = this.reconcile(current);
+    if (previous?.hold) throw new UnavailableCheck(previous.hold);
+    return previous?.recover ? this.recover(previous.recover) : current;
+  }
+
+  /** Match the acknowledged contribution and its retained bytes before attempting reuse. */
+  private recover(saved: RequiredCheckResult) {
+    const log = saved.artifacts[0]!;
+    const event = this.task
+      .observations<{ command?: CommandObservation }>()
+      .findLast(({ command }) => command?.log === log)?.command;
+    const bytes = this.task.journal.readArtifact(log);
+    if (
+      !event ||
+      !isDeepStrictEqual(event.contribution, saved) ||
+      !bytes ||
+      digest(bytes) !== event.digest
+    )
+      throw new UnavailableCheck(
+        'Reconcile incomplete PostgreSQL completion evidence: ' + saved.assignment.attempt,
+      );
+    return saved.assignment;
   }
 
   /** Persist the original artifact before completing its fenced assignment. */
   async execute(request: Request, assignment: RequiredCheckAssignment) {
     this.task.journal.assertWriter();
+    if (assignment.id !== this.id)
+      throw new UnavailableCheck('Reconcile inapplicable PostgreSQL evidence before redispatch');
     const confirmed = await this.service.assign(structuredClone(assignment));
     if (!isDeepStrictEqual(confirmed, assignment))
       throw new UnavailableCheck('Mismatched PostgreSQL assignment');

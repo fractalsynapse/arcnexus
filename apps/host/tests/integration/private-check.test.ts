@@ -143,7 +143,16 @@ test('EX-43 setup and disposal failures are never behavioral results', { skip },
   const setup = await task.check(command, t.signal, scope);
   assert.equal(setup.status, null);
   assert.match(setup.diagnostic ?? '', /setup-failed/);
-  admission.dispose = async () => {
+  const unchanged = await task.check(command, t.signal, scope);
+  assert.match(unchanged.diagnostic ?? '', /unchanged/);
+  assert.equal((await fixture.requests.requiredChecks(fixture.caller, owner.request)).length, 1);
+});
+test('EX-43 disposal failure invalidates even a successful SQL process', { skip }, async (t) => {
+  const { task, fixture, owner } = await open(t);
+  const admission = task.config.postgresql!.admission!;
+  const dispose = admission.dispose;
+  admission.dispose = async (input) => {
+    await dispose(input);
     throw new Error('uncertain disposal');
   };
   const disposal = await task.check(command, t.signal, scope);
@@ -152,7 +161,7 @@ test('EX-43 setup and disposal failures are never behavioral results', { skip },
   const results = await fixture.requests.requiredChecks(fixture.caller, owner.request);
   assert.deepEqual(
     results.map(({ outcome }) => outcome.kind),
-    ['setup-failed', 'cleanup-failed'],
+    ['cleanup-failed'],
   );
 });
 
@@ -182,5 +191,47 @@ test(
     assert.equal(check.outcome.kind, 'interrupted');
     assert.match(readFileSync(check.artifacts[0]!, 'utf8'), /private SQL confirmed/);
     assert.deepEqual(readdirSync(root), []);
+  },
+);
+
+test(
+  'CO-32 exact completed work is independently rechecked before same-receipt continuation',
+  { skip },
+  async (t) => {
+    const { task, owner, fixture, root } = await open(t);
+    const first = await task.check(command, t.signal, scope);
+    assert.equal(first.status, 0);
+    const binding = task.config.postgresql!;
+    const provider = new PrivatePostgres(root, image!);
+    task.config.postgresql = hostedPrivateCheck(
+      owner,
+      fixture.requests,
+      binding.declaration,
+      provider,
+    );
+    const replay = await task.check(command, t.signal, scope);
+    assert.equal(replay.log, first.log);
+    assert.equal(replay.status, 0);
+    assert.equal((await fixture.requests.requiredChecks(fixture.caller, owner.request)).length, 1);
+  },
+);
+
+test(
+  'CO-32 lost acknowledgement never dispatches a second server without reconciled evidence',
+  { skip },
+  async (t) => {
+    const { task, owner, fixture } = await open(t);
+    const admission = task.config.postgresql!.admission!;
+    const complete = admission.complete;
+    admission.complete = async (result) => {
+      await complete(result);
+      throw new Error('lost acknowledgement');
+    };
+    await assert.rejects(task.check(command, t.signal, scope), /lost acknowledgement/);
+    admission.complete = complete;
+    const replay = await task.check(command, t.signal, scope);
+    assert.equal(replay.status, null);
+    assert.match(replay.diagnostic ?? '', /reconcil/i);
+    assert.equal((await fixture.requests.requiredChecks(fixture.caller, owner.request)).length, 1);
   },
 );

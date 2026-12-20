@@ -54,6 +54,21 @@ export class RequiredCheckContributions {
       [caller.remote, caller.principal, receipt],
     );
     if (!authorized.rowCount) throw new Error('Workflow request unavailable');
+    return this.history(caller.remote, receipt);
+  }
+
+  /** Reconcile only checks of the current live worker on its own receipt. */
+  async claimedRequiredChecks(owner: Owner) {
+    const authorized = await this.contributions.query(
+      "SELECT id FROM arcnexus_coordination.workflow_requests WHERE project=$1 AND worker=$2 AND id=$3 AND state='running' AND NOT cancellation",
+      [owner.remote, owner.worker, owner.request],
+    );
+    if (!authorized.rowCount) throw new Error('Required-check receipt ownership was lost');
+    return this.history(owner.remote, owner.request);
+  }
+
+  /** Decode both views from the same committed stream. */
+  private async history(remote: string, receipt: string) {
     const { rows } = await this.contributions.query<{
       assignment: unknown;
       released: boolean;
@@ -65,7 +80,7 @@ export class RequiredCheckContributions {
        FROM arcnexus_coordination.events
        WHERE project=$1 AND content::jsonb->'requiredCheck'->'assignment'->>'receipt'=$2
          ORDER BY id`,
-      [caller.remote, receipt],
+      [remote, receipt],
     );
     return rows.map(({ assignment, released, result }) => ({
       assignment: requiredCheckAssignment.parse(assignment),

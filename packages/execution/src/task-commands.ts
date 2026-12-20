@@ -39,14 +39,14 @@ export async function taskCommands(
   if (!config.runtime) throw new UnavailableCheck('Missing admitted runtime identity');
   const dependencies = localDependencies(context, commands, shell, worktree);
   const prepare = () => prepareDependencies(dependencies, signal);
-  const checks = commandEvidence(task, context, grants, dependencies, selection, scope);
+  const checks = await commandEvidence(task, context, grants, dependencies, selection, scope);
   return {
     stack,
     checks: selection ? { ...checks, prepare } : { ...checks, dependencies: await prepare() },
   };
 }
 
-function commandEvidence(
+async function commandEvidence(
   task: HostTask,
   context: CheckContext,
   grants: Grants,
@@ -66,7 +66,7 @@ function commandEvidence(
     services: textDigest(JSON.stringify(grants.shell.checkServices ?? {})),
   };
   return {
-    privateDatabase: privateCheck(task, grants.shell, scope ?? position),
+    privateDatabase: await privateCheck(task, grants.shell, scope ?? position),
     inputs: () => inputs,
     log: () => context.artifact('command.log'),
     retain: (command: CommandObservation) => retainCommand(task, context, command, scope),
