@@ -407,3 +407,41 @@ test('the final section states the exact captured grants', () => {
   assert(input.endsWith(JSON.stringify(value)));
   assert.deepEqual(value, { shell: { ...shell, bash }, data: { resources } });
 });
+
+test('command hints precede Task only when all captured commands and resources apply', () => {
+  const source = requestAuthority(
+    {
+      activityFlow: { sequence: ['work'], requested: [] },
+      activities: { work: activity },
+    },
+    {},
+    {
+      resources: ['history'],
+      hints: [
+        { commands: ['cat'], text: 'Inspect supplied files.' },
+        { commands: ['cat', 'ls'], text: 'Find files.' },
+        { commands: ['cat'], resources: ['history'], text: 'Inspect history.' },
+      ],
+    },
+  );
+  const view = new Architecture().request(source, { component: 'acting', activity: 'work' });
+  const { input } = view.request;
+  assert.match(input, /Inspect supplied files\.[\s\S]*?## Task/);
+  assert.doesNotMatch(input, /Find files\.|Inspect history\./);
+});
+
+test('catalog rejects unavailable command hints even when no activity would display them', () => {
+  const acting = {
+    activityFlow: { sequence: ['work'], requested: [] },
+    activities: { work: activity },
+  };
+  for (const [hint, reason] of [
+    [{ commands: ['unavailable'], text: 'Unknown command' }, /Unknown hint command/],
+    [
+      { commands: ['cat'], resources: ['absent'], text: 'Unknown relation' },
+      /Unknown hint relation/,
+    ],
+  ] as const) {
+    assert.throws(() => requestAuthority(acting, {}, { hints: [hint] }), reason);
+  }
+});

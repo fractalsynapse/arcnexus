@@ -45,7 +45,7 @@ export function activityRequest(
       capture,
       selected,
       task,
-      ...instructions(capture, selected, shell.commands),
+      ...instructions(capture, selected, grants),
       title: 'Activity grants',
       bindings: { shell: { ...shell, bash }, data: { resources } },
     },
@@ -56,8 +56,16 @@ export function activityRequest(
 function instructions(
   capture: ActivityAuthority,
   selected: Parameters<typeof commonReferences>[1],
-  commands: readonly string[],
+  { shell, resources }: ReturnType<ActivityAuthority['inspect']>['grants'],
 ) {
+  const { commands } = shell;
+  const hints = capture.project.capabilities.hints
+    ?.filter(
+      (hint) =>
+        hint.commands.every((name) => commands.includes(name) || shell.scripts.includes(name)) &&
+        hint.resources?.every((name) => resources.includes(name)) !== false,
+    )
+    .map((hint) => hint.text);
   const routes = Object.entries(workflowNames).flatMap(([tool, id]) =>
     commands.includes(id) ? [{ tool, id }] : [],
   );
@@ -69,6 +77,7 @@ function instructions(
       ...context.guidance,
       discovery:
         'Consult action index on the relevant tool when needed. Use a listed parser action with exec and --help for command details.',
+      ...(hints?.length && { commandHints: hints }),
     },
   };
 }

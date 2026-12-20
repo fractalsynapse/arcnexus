@@ -13,6 +13,19 @@ import { commandPrefix, validateScriptGrants } from '../../shell/src/index.js';
 export const capabilityCatalog = z.strictObject({
   environments: z.record(z.string(), environment),
   defaults: names.optional(),
+  hints: z
+    .array(
+      z.strictObject({
+        commands: names.nonempty(),
+        resources: names.optional(),
+        text: z
+          .string()
+          .trim()
+          .nonempty()
+          .regex(/^[^\r\n]+$/),
+      }),
+    )
+    .optional(),
   groups: z.record(z.string(), commands),
   resources: names,
   applicability: z
@@ -50,10 +63,18 @@ export function validateGroups({
   groups,
   environments,
   defaults,
+  hints,
+  resources,
 }: z.output<typeof capabilityCatalog>) {
   const available = new Set(
     Object.values(environments).flatMap(({ commands, scripts }) => [...commands, ...scripts]),
   );
+  for (const hint of hints ?? []) {
+    for (const command of hint.commands)
+      if (!available.has(command)) throw new Error('Unknown hint command: ' + command);
+    for (const relation of hint.resources ?? [])
+      if (!resources.includes(relation)) throw new Error('Unknown hint relation: ' + relation);
+  }
   if (defaults) expand({ include: defaults }, groups);
   const all = expand({ include: Object.keys(groups) }, groups);
   for (const command of all)

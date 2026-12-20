@@ -334,7 +334,7 @@ function renderTask(task: Omit<RequestContext['context'], 'goal' | 'worktree'>) 
 
 /** Use YAML block scalars for multiline values in structured context. */
 function renderData(content: unknown) {
-  return stringify(content, { blockQuote: 'literal' }).trimEnd();
+  return stringify(content, { blockQuote: 'literal', lineWidth: 0 }).trimEnd();
 }
 
 /** Mark the extent of verbatim authored content even when it contains headings. */

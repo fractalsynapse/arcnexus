@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Show applicable command hints before the assignment and reduce wrapping in agent requests (#842).
+
 - Put the assignment before reference material and show Architect the captured component IDs for assessment and repair (#842).
 
 - Accept literal Bash strict-mode flags under a full Bash grant and explain how to correct refused commands (#842).

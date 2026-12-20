@@ -40,6 +40,8 @@ const unassigned = { sequence: [], requested: [] };
 
 /** Exercise the actual authority decoder with arbitrary user-authored activity content. */
 interface Options {
+  hints?: object[];
+  resources?: string[];
   applicability?: Record<string, string>;
   live?: boolean;
   plain?: typeof requestActivity;
@@ -59,7 +61,12 @@ export function requestDefinitions(acting: object, other: object = {}, options: 
     'contracts.yaml': { contracts: [] },
     [root + 'project.yaml']: {
       ...project,
-      capabilities: { ...project.capabilities, applicability: options.applicability },
+      capabilities: {
+        ...project.capabilities,
+        hints: options.hints,
+        resources: options.resources ?? project.capabilities.resources,
+        applicability: options.applicability,
+      },
       checks: checks ?? project.checks,
       director: director ?? project.director,
       verifier: options.verifier ?? project.verifier,
