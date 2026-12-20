@@ -126,12 +126,14 @@ export class HostedRetry {
     >,
   ) {
     const { stagingRecovery: deployment, stagingHead } = caller;
+    const baseline = checkpoint.receipt.revision;
+    const head = await stagingHead?.(baseline).catch(() => undefined);
+    if (head === baseline && !checkpoint.deferred)
+      return { kind: 'staging', receipt: checkpoint.receipt } as const;
     if (!deployment)
       return {
         reason: 'An approved Host deployment for staging recovery is unavailable.',
       } as const;
-    const baseline = checkpoint.receipt.revision;
-    const head = await stagingHead?.(baseline).catch(() => undefined);
     if (head !== deployment.revision || head === baseline)
       return {
         reason: 'Current staging does not match the approved recovery deployment.',

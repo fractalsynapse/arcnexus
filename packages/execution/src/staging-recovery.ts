@@ -51,9 +51,10 @@ export async function prepareStagingRecovery(
     recordedPreparation(task, recovery, history, last)
   )
     return task.setupWorkspace(issue, signal);
-  await observeRecoveryHead(task, recovery, signal);
   if (last !== recovery.prior.revision)
     throw new Error('Staging recovery cannot prove the original worktree baseline');
+  const unprepared = !history.some((event) => event.stagingRecovery);
+  await observeRecoveryHead(task, recovery, signal, unprepared);
   if (!history.some((event) => isDeepStrictEqual(event.stagingRecovery, recovery)))
     task.note({ stagingRecovery: recovery });
   task.capture = task.config.capture = architecture.capture(task.capture.source.root, last);
@@ -103,14 +104,21 @@ export async function refreshStagingRecovery(
   );
 }
 
-async function observeRecoveryHead(task: HostTask, recovery: StagingRecovery, signal: AbortSignal) {
+async function observeRecoveryHead(
+  task: HostTask,
+  recovery: StagingRecovery,
+  signal: AbortSignal,
+  beforePreparation = false,
+) {
   if (
     (await taskRepository(task, signal).remoteHead(recovery.publication.target)) !==
     recovery.revision
-  )
+  ) {
+    if (beforePreparation) task.note({ stagingRecoveryDeferred: recovery });
     throw new Error(
       'Staging moved after Retry was authorized. The original checkpoint is still retained.',
     );
+  }
 }
 
 /** Require the retained root under the original receipt before recording a transition. */

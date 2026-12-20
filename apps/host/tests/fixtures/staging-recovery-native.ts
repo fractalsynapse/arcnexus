@@ -171,6 +171,23 @@ class NativeRecovery {
     await runHostedRequest(this.requests, context.commands, owner, new AbortController().signal);
     if (this.variant === 'clean') return this.verify(execution);
     await this.verifyHold(execution);
+    if (this.variant === 'moved') await this.reauthorize();
+  }
+
+  /** A new binding is needed only after staging moves before preparation. */
+  private async reauthorize() {
+    const revision = this.project.git('rev-parse', 'staging');
+    const { api } = await gateway(
+      this.test,
+      this.requests,
+      this.remote,
+      this.git.prior,
+      async () => revision,
+      { revision, runtime: runtime('c') },
+    );
+    const response = await commandClient(api)('/' + this.id + '/retry', 'POST');
+    assert.equal(response.status, 202, await response.clone().text());
+    assert.equal((await this.requests.loadAssignments(this.remote))[0]?.revision, revision);
   }
 
   /** Preserve the pending issue and refuse all publication under an incompatible binding. */

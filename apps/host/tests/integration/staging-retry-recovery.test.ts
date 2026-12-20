@@ -166,27 +166,30 @@ async function verifyClaim(
   assert.deepEqual((await restarted.read(caller, source.id)).runtime, owner.runtime);
 }
 
-test(
-  'a retained dispatch continues on the original binding',
-  { skip: !connectionString },
-  async (t) => {
-    const { database, remote, revision } = await fixture(t);
-    const requests = new WorkflowRequests(database);
-    const { owner, source } = await retainHold(requests, remote, revision, true);
-    const { api } = await gateway(
-      t,
-      requests,
-      remote,
-      revision,
-      async () => approved.revision,
-      approved,
-    );
-    const response = await commandClient(api)('/' + source.id + '/retry', 'POST');
-    assert.equal(response.status, 202);
-    assert.equal((await requests.loadAssignments(remote))[0]?.revision, revision);
-    assert.equal((await requests.claim(owner))?.id, source.id);
-  },
-);
+for (const dispatched of [true, false])
+  test(
+    dispatched
+      ? 'a retained dispatch continues on the original binding'
+      : 'same-base policy restoration retains the original binding',
+    { skip: !connectionString },
+    async (t) => {
+      const { database, remote, revision } = await fixture(t);
+      const requests = new WorkflowRequests(database);
+      const { owner, source } = await retainHold(requests, remote, revision, dispatched);
+      const { api } = await gateway(
+        t,
+        requests,
+        remote,
+        revision,
+        async () => (dispatched ? approved.revision : revision),
+        dispatched ? approved : undefined,
+      );
+      const response = await commandClient(api)('/' + source.id + '/retry', 'POST');
+      assert.equal(response.status, 202);
+      assert.equal((await requests.loadAssignments(remote))[0]?.revision, revision);
+      assert.equal((await requests.claim(owner))?.id, source.id);
+    },
+  );
 
 test(
   'a hosted pre-dispatch retry reuses the checked work, reviews the rebased tree and verifies the real landing',

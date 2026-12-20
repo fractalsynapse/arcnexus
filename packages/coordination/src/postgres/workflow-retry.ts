@@ -47,10 +47,9 @@ export async function readRetryCheckpoint(
   receipt: WorkflowReceipt,
 ): Promise<RetryCheckpoint | undefined> {
   if (receipt.state !== 'finished' || receipt.gate) return;
-  if (receipt.reconcilable)
-    return (
-      (await missingPolicyCheckpoint(database, caller, receipt)) ?? { kind: 'staging', receipt }
-    );
+  const policy = await missingPolicyCheckpoint(database, caller, receipt);
+  if (policy) return policy;
+  if (receipt.reconcilable) return { kind: 'staging', receipt };
   if (!receipt.execution) return;
   const result = await database.query<{ command: string; outcomeKind: string }>(
     `SELECT request->>'command' AS command, outcome->>'kind' AS "outcomeKind"
