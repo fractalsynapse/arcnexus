@@ -26,12 +26,15 @@ type Declaration = z.infer<typeof declaration>;
 
 /** Only a trusted Host binding can supply these services. No path belongs to the demand. */
 export interface PostgreSQLBinding {
-  declaration: Declaration;
+  declaration?: Declaration;
   admission?: {
     project: string;
     receipt: string;
     provider: string;
-    reconcile(): Promise<
+    reconcile(
+      scope: Pick<Declaration, 'owner' | 'activity' | 'command'>,
+      journal: HostTask['journal'],
+    ): Promise<
       (
         input: RequiredCheckAssignment,
       ) => { hold?: string; recover?: RequiredCheckResult } | undefined
@@ -58,27 +61,24 @@ export async function privateCheck(
   scope?: { owner: string; activity: string },
 ) {
   const binding = task.config.postgresql;
-  if (!binding) return;
-  const demand = declaration.safeParse(binding.declaration);
-  const service = binding.admission;
   const commands = [...shell.verification, ...(shell.optionalChecks ?? [])];
-  if (demand.success && !commands.includes(demand.data.command)) return;
-  if (!demand.success || !service)
+  const declared = commands.filter((command) => shell.postgresqlChecks?.includes(command));
+  if (!declared.length) {
+    if (binding?.declaration && commands.includes(binding.declaration.command))
+      throw new UnavailableCheck('Undeclared PostgreSQL verification assignment');
+    return;
+  }
+  const service = binding?.admission;
+  if (!scope || !service || service.project !== task.capture.source.remote)
     throw new UnavailableCheck('Missing trusted PostgreSQL preparation');
-  const d = demand.data;
-  if (
-    d.project !== task.capture.source.remote ||
-    d.project !== service.project ||
-    d.receipt !== service.receipt ||
-    d.provider !== service.provider ||
-    d.authority !== task.capture.source.revision ||
-    d.runtime !== JSON.stringify(task.config.runtime) ||
-    d.environment !== shell.environment ||
-    d.owner !== scope?.owner ||
-    d.activity !== scope.activity
-  )
-    throw new UnavailableCheck('Foreign PostgreSQL verification assignment');
-  return new PrivateCheck(task, d, service, await service.reconcile());
+  const checks = new Map<string, PrivateCheck>();
+  for (const command of declared) {
+    checks.set(
+      command,
+      await bindCheck(task, scope, shell.environment, command, service, binding.declaration),
+    );
+  }
+  return checks;
 }
 
 /** Bind a fresh attempt to the actual exported snapshot and captured input identities. */
@@ -90,15 +90,15 @@ export class PrivateCheck {
   /** Use one fresh attempt per admitted check. */
   constructor(
     private task: HostTask,
-    readonly demand: Declaration,
+    private demand: Omit<Declaration, 'candidate'> & { candidate?: string },
     private service: Admission,
     private reconcile: Awaited<ReturnType<Admission['reconcile']>>,
   ) {}
 
   /** Bind the exact inputs before preparation. */
   identity(inputs: Inputs) {
-    const { receipt, candidate, authority, owner, activity, provider, runtime, command } =
-      this.demand;
+    const { receipt, authority, owner, activity, provider, runtime, command } = this.demand;
+    const candidate = this.demand.candidate ?? inputs.source;
     if (inputs.source !== candidate || inputs.authority !== authority || inputs.runtime !== runtime)
       throw new UnavailableCheck('Changed PostgreSQL verification inputs');
     const current = {
@@ -233,13 +233,77 @@ export function privateInput(inputs: Inputs) {
   return textDigest(JSON.stringify(context));
 }
 
+// Node reports these totals after the final test. Non-test checks have no counters.
+function testCounts(stdout: string) {
+  const totals = [...stdout.matchAll(/^# (tests|pass|fail|cancelled|skipped|todo) (\d+)$/gm)];
+  if (!totals.length) return;
+  const counts = new Map(totals.map(([, name, value]) => [name, Number(value)]));
+  const { tests, pass, fail, cancelled, skipped, todo } = Object.fromEntries(counts);
+  if (
+    totals.length !== counts.size ||
+    [tests, pass, fail, cancelled, skipped, todo].includes(undefined)
+  )
+    throw new Error('Incomplete or ambiguous PostgreSQL test summary');
+  return {
+    total: tests!,
+    passed: pass!,
+    failed: fail!,
+    cancelled: cancelled!,
+    skipped: skipped!,
+    todo: todo!,
+  };
+}
+
 function observed(exit: Exit): { exit: Exit; outcome: Outcome } {
+  const tests = testCounts(exit.stdout);
+  if (tests && (!tests.total || tests.skipped || tests.cancelled || tests.todo)) {
+    return {
+      exit: {
+        ...exit,
+        status: null,
+        diagnostic: 'Incomplete PostgreSQL tests (exit ' + exit.status + ')',
+      },
+      outcome: { kind: 'skipped', exit: null, tests },
+    };
+  }
   const status = exit.status;
   return {
     exit,
     outcome: {
       kind: status === null ? 'unavailable' : status === 0 ? 'passed' : 'failed',
       exit: status,
+      ...(tests && { tests }),
     },
   };
+}
+
+async function bindCheck(
+  task: HostTask,
+  scope: { owner: string; activity: string },
+  environment: string,
+  command: string,
+  service: Admission,
+  expected?: Declaration,
+) {
+  const { owner, activity } = scope;
+  const context = {
+    owner,
+    activity,
+    command,
+    environment,
+    project: service.project,
+    receipt: service.receipt,
+    provider: service.provider,
+    authority: task.capture.source.revision,
+    runtime: JSON.stringify(task.config.runtime),
+  };
+
+  if (
+    expected &&
+    (!declaration.safeParse(expected).success ||
+      !isDeepStrictEqual({ ...context, candidate: expected.candidate }, expected))
+  )
+    throw new UnavailableCheck('Foreign PostgreSQL verification assignment');
+  const demand = { ...context, candidate: expected?.candidate };
+  return new PrivateCheck(task, demand, service, await service.reconcile(context, task.journal));
 }

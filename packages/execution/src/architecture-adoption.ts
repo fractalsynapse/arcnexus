@@ -124,6 +124,7 @@ function availabilityProbe(task: HostTask, capture: Capture, signal: AbortSignal
   return async function probe(
     grants: ReturnType<Capture['inspectChecks']>,
     services?: ReturnType<ActivationTools['commands']>,
+    position?: { owner: string; activity: string },
   ) {
     const key = JSON.stringify(grants);
     if (seen.has(key)) return;
@@ -132,7 +133,9 @@ function availabilityProbe(task: HostTask, capture: Capture, signal: AbortSignal
       grants.shell.commands.some((name) => name.startsWith('arc-stack '))
     )
       await probeTestStack(task.config.testStackSocket, signal);
-    const runtime = await taskCommands(task, context, grants, signal);
+    if (grants.shell.postgresqlChecks && !task.config.postgresql?.admission)
+      throw new Error('Missing PostgreSQL provider');
+    const runtime = await taskCommands(task, context, grants, signal, undefined, position);
     await probeCommands(capture, grants, {
       ...runtime,
       checks: runtime.checks && { ...runtime.checks, availability: retainProbe(task, capture) },
@@ -171,7 +174,7 @@ async function probeActivities(
         { readOnly: true },
         signal,
       );
-      await probe({ ...grants, scripts }, actions.commands());
+      await probe({ ...grants, scripts }, actions.commands(), { owner: component, activity });
     }
   }
 }

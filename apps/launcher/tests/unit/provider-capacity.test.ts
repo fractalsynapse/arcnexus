@@ -86,7 +86,7 @@ class CapacityFixture {
   private readonly occupancy = new Map<string, boolean>();
   private readonly exits = new Map<string, Set<(clean: boolean) => void>>();
   private readonly arrivals = new Map<string, ReturnType<typeof completion>>();
-  private hosts: ReceiptHosts;
+  hosts: ReceiptHosts;
 
   /** Inject a controlled runtime so no Docker or credential paths are modified. */
   constructor(
@@ -190,3 +190,23 @@ function completion() {
   });
   return { resolve, pending };
 }
+
+test('a pending private check lends capacity and the same live Host must reacquire it', async (t) => {
+  const fixture = new CapacityFixture(t, 1);
+  const first = fixture.receipt(),
+    other = fixture.receipt();
+  await fixture.offer(first);
+  await fixture.offer(other);
+  assert.deepEqual(fixture.starts, [first.id]);
+  const resume = await fixture.hosts.suspend(first.id);
+  assert.deepEqual(fixture.starts, [first.id, other.id]);
+  let continued = false;
+  const waiting = resume().then(() => {
+    continued = true;
+  });
+  await fixture.offer(fixture.receipt());
+  assert(!continued);
+  fixture.depart(other.id);
+  await waiting;
+  assert.deepEqual(fixture.starts, [first.id, other.id]);
+});

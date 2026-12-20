@@ -58,7 +58,7 @@ export function completeInputs(inputs: Inputs) {
   );
 }
 interface CheckRuntime {
-  privateDatabase?: import('./postgresql.js').PrivateCheck;
+  privateDatabase?: Map<string, import('./postgresql.js').PrivateCheck>;
   availability?: (result: Awaited<ReturnType<typeof validateCheckExecutable>>) => void;
   repository?: RepositoryInventory;
   workspace: string;
@@ -233,8 +233,8 @@ function resolvedInputs(runtime: ObservationRuntime, command: string, inventory?
     inputs.scripts = contentDigest(JSON.stringify([inputs.scripts, runtime.script]));
   if (inventory) inputs.inventory = inventory;
   else delete inputs.inventory;
-  if (runtime.privateDatabase?.demand.command === command)
-    inputs.postgresql = runtime.privateDatabase.identity(inputs);
+  const check = runtime.privateDatabase?.get(command);
+  if (check) inputs.postgresql = check.identity(inputs);
   return inputs;
 }
 
@@ -338,9 +338,10 @@ async function runCheck(
 ) {
   const task = runtime.stack;
   if (assignment) {
-    if (!runtime.privateDatabase || request.script || service)
+    const check = runtime.privateDatabase?.get(assignment.check.command);
+    if (!check || request.script || service)
       throw new UnavailableCheck('Unavailable private PostgreSQL check');
-    return runtime.privateDatabase.execute(request, assignment);
+    return check.execute(request, assignment);
   }
   if (!service) return runConfinedCheck(request);
   if (!task?.worktree) throw new Error('Missing managed check worktree');

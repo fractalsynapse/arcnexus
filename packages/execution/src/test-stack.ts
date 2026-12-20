@@ -13,7 +13,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { request, type IncomingMessage } from 'node:http';
+import { providerRequest } from './provider-request.js';
 import { basename, dirname, join, relative } from 'node:path';
 import { stackObservation, type StackRequest } from './test-stack-protocol.js';
 import { git } from './git.js';
@@ -142,32 +142,8 @@ function lstatMissingLink(path: string) {
   return Boolean(lstatSync(path, { throwIfNoEntry: false }));
 }
 
-/** Bind transport identity to the receipt-local Unix mount. No caller can pass a socket path. */
-function sendStack(socketPath: string, input: StackRequest, signal: AbortSignal) {
-  const data = JSON.stringify(input);
-  return new Promise<ReturnType<typeof stackObservation.parse>>((resolve, reject) => {
-    const call = request(
-      {
-        socketPath,
-        path: '/',
-        method: 'POST',
-        signal,
-        headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) },
-      },
-      (reply) => void stackResponse(reply).then(resolve, reject),
-    );
-    call.once('error', reject);
-    call.end(data);
-  });
-}
-
-/** Retain the complete provider response and validate its observed result. */
-async function stackResponse(reply: IncomingMessage) {
-  let body = '';
-  reply.setEncoding('utf8');
-  for await (const chunk of reply) body += chunk;
-  if (reply.statusCode !== 200) throw new Error(body || 'Compose provider rejected the operation');
-  return stackObservation.parse(JSON.parse(body));
+async function sendStack(socketPath: string, input: StackRequest, signal: AbortSignal) {
+  return stackObservation.parse(await providerRequest(socketPath, input, signal));
 }
 
 /** Provide lifecycle clients bound to the Host receipt. No client can select a socket or service. */

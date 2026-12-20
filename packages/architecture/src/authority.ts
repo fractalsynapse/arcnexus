@@ -225,7 +225,8 @@ function validateAssessment({ shell }: ReturnType<typeof resolveParsed>) {
     if (clients.has(command.split(' ')[0]) && !permitted.includes(command))
       throw new Error('Unavailable assessment command: ' + command);
   }
-  if (shell.checkServices) throw new Error('Managed services unavailable for assessment');
+  if (shell.checkServices || shell.postgresqlChecks)
+    throw new Error('Managed services unavailable for assessment');
 }
 
 function selection(

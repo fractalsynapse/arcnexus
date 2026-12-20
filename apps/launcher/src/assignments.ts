@@ -65,6 +65,7 @@ async function consumeAssignments(
   const lifetime = new AbortController();
   const workers = new AssignmentAccount(lifetime);
   const receipts = new ReceiptHosts(providerRuntime(provider, workers), configuredHostConcurrency);
+  workers.scheduler = receipts;
   try {
     await readServerEvents(
       body,
@@ -81,6 +82,7 @@ type AccountLease = ReturnType<typeof leaseAccount>;
 
 /** Borrow the launcher account only while starting or serving assigned Hosts. */
 class AssignmentAccount {
+  scheduler?: ReceiptHosts;
   private lease?: AccountLease;
   private starting = false;
 
@@ -92,7 +94,9 @@ class AssignmentAccount {
     const lease = (this.lease ??= leaseAccount(this.lifetime));
     this.starting = true;
     try {
-      return await startHost(input, provider, await lease.ready);
+      const workers = await lease.ready;
+      workers.scheduler = this.scheduler;
+      return await startHost(input, provider, workers);
     } finally {
       this.starting = false;
       await this.releaseIdle(lease);

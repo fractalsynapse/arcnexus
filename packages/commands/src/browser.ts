@@ -2,7 +2,11 @@ import { z } from 'zod';
 import { humanQuestionDetails } from '../../architecture/src/browser.js';
 import { runtimeImageSchema } from '../../foundation/src/runtime-image.js';
 import { workflowReview } from '../../coordination/src/workflow-review.js';
-import { receiptState, workflowRunLane } from '../../coordination/src/workflow-run-lane.js';
+import {
+  receiptState,
+  workflowRunLane,
+  pendingCheck,
+} from '../../coordination/src/workflow-run-lane.js';
 import { recordedRequest, workflowRequest } from './request.js';
 
 const receiptVersion = z.string().regex(/^\d+$/);
@@ -26,6 +30,7 @@ export const workflowReceipt = z.strictObject({
   outcome: z.unknown(),
   version: receiptVersion.optional(),
   parallel: z.boolean().optional(),
+  pendingCheck,
   reconcilable: z.boolean().optional(),
   retryable: z.boolean().optional(),
 });

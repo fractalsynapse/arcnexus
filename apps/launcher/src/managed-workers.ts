@@ -9,11 +9,13 @@ import {
 } from '../../../packages/execution/src/app-server.js';
 import { docker } from './docker-host-image.js';
 import { ManagedWorkerSession } from './managed-worker-session.js';
+import { PostgreSQLBroker, type PrivateAssignment } from './postgresql-broker.js';
 import { TestStackBroker } from './test-stack-broker.js';
 import type { TestStackRuntime } from './test-stack-runtime.js';
 
 /** Distribute one authenticated App Server to isolated receipt-bound workers. */
 export class ManagedWorkers {
+  scheduler?: import('./receipt-hosts.js').ReceiptHosts;
   private readonly leases = new Map<string, ManagedWorker>();
   private closing?: Promise<void>;
   private readonly freeEnvironments = new Set<string>();
@@ -31,14 +33,20 @@ export class ManagedWorkers {
   }
 
   /** Start a private socket and a fresh executor capability for one container. */
-  async allocate(name: string, root: string, storage: string, stack?: TestStackRuntime) {
+  async allocate(
+    name: string,
+    root: string,
+    storage: string,
+    stack?: TestStackRuntime,
+    fixture?: PrivateAssignment,
+  ) {
     this.lifetime.signal.throwIfAborted();
     const previous = this.leases.get(name);
     if (previous) await this.release(name, previous);
     const environment = this.freeEnvironments.values().next().value ?? randomUUID();
     this.freeEnvironments.delete(environment);
     const worker = new ManagedWorker(this.account, root, storage, environment, stack);
-    await worker.listen();
+    await worker.listen(fixture, this.scheduler);
     if (this.lifetime.signal.aborted) {
       await worker.close();
       this.lifetime.signal.throwIfAborted();
@@ -111,6 +119,7 @@ class ManagedWorker {
   private admit!: () => void;
   private reject!: (error: unknown) => void;
   private closed?: Promise<void>;
+  private postgresql?: PostgreSQLBroker;
   readonly testStack?: TestStackBroker;
   private readonly ready = new Promise<void>((resolve, reject) => {
     this.admit = resolve;
@@ -130,10 +139,12 @@ class ManagedWorker {
   }
 
   /** Accept one Host connection on a short, private Unix socket path. */
-  async listen() {
+  async listen(fixture?: PrivateAssignment, scheduler?: import('./receipt-hosts.js').ReceiptHosts) {
     try {
       mkdirSync(this.control, { mode: 0o700 });
       mkdirSync(this.tools, { mode: 0o700 });
+      this.postgresql = fixture && new PostgreSQLBroker(this.control, fixture, scheduler);
+      await this.postgresql?.listen(this.control);
       await this.testStack?.listen(this.control);
       const listener = createServer((socket) => this.connect(socket));
       this.listener = listener;
@@ -168,6 +179,7 @@ class ManagedWorker {
 
   /** Register Docker's loopback publication and never forward the raw bearer to its container. */
   async attach(container: string) {
+    this.postgresql?.attach(container);
     const address = (await docker('port', container, endpoint.executorPort + '/tcp')).trim();
     if (!/^127\.0\.0\.1:\d+$/.test(address))
       throw new Error('Managed executor is not published on the launcher loopback');
@@ -191,7 +203,7 @@ class ManagedWorker {
     try {
       await this.session?.close();
     } finally {
-      await this.testStack?.close();
+      await Promise.all([this.postgresql?.close(), this.testStack?.close()]);
       rmSync(this.root, { recursive: true, force: true });
     }
   }

@@ -21,7 +21,13 @@ import {
 import { openManagedCodex } from './managed-codex.js';
 import { verifyCheckSandbox } from '../../../packages/execution/src/index.js';
 import { readSecret } from '../../../packages/platform/src/index.js';
-import { hostedReady, runtimeImageSchema } from '../../../packages/foundation/src/runtime-image.js';
+import { postgresClient } from '../../../packages/execution/src/postgresql-provider.js';
+import { hostedPrivateCheck } from './private-check.js';
+import {
+  hostedReady,
+  runtimeImageSchema,
+  imageDigest,
+} from '../../../packages/foundation/src/runtime-image.js';
 import { teamPlugin } from '../../../packages/team/src/index.js';
 import { verifyPlatformDatabase } from '../../db/src/index.js';
 import { hostedToolsPlugin, hostedHostPlugin, serveHostedRequests } from './index.js';
@@ -35,6 +41,7 @@ const assignmentSchema = z.strictObject({
   directory: path,
   storage: path,
   runtime: runtimeImageSchema,
+  postgresqlImage: imageDigest.optional(),
   githubAppId: z.string().min(1).optional(),
   request: z.uuid(),
   parallel: z.boolean().optional(),
@@ -111,25 +118,8 @@ async function hostContext(
   managed: ReturnType<typeof appServerHarnessPlugin>,
 ) {
   const context = await hostServices(database, assignment, managed);
-  const { remote, storage, worker, runtime, connectionString, request, publisher } = assignment;
-  const exclusivePublication = Boolean(
-    publisher && !assignment.parallel && (await requests.protectsExclusivePublication(assignment)),
-  );
-  await context.use(
-    hostedHostPlugin(storage, {
-      project: remote,
-      worker,
-      runtime,
-      connectionString,
-      harness: 'app-server',
-      ...((assignment.parallel || exclusivePublication) && { request }),
-      exclusivePublication,
-      github: configureHostGit(assignment.directory, remote, Boolean(assignment.githubAppId)),
-      ...stagingPublisherBinding(assignment, exclusivePublication),
-      workCheckpoint: publisher?.work,
-      testStackSocket: process.env.ARC_HOST_TEST_STACK_SOCKET,
-    }),
-  );
+  await mountAssignment(context, assignment, requests);
+  const { publisher } = assignment;
   await context.use(commandsPlugin);
   return { commands: context.commands, publisher };
 }
@@ -185,3 +175,41 @@ async function runHostLoop(
 }
 
 await main();
+
+async function mountAssignment(
+  context: Context,
+  assignment: HostAssignment,
+  requests: WorkflowRequests,
+) {
+  const { remote, storage, worker, runtime, connectionString, request, publisher } = assignment;
+  const exclusivePublication = Boolean(
+    publisher && !assignment.parallel && (await requests.protectsExclusivePublication(assignment)),
+  );
+  await context.use(
+    hostedHostPlugin(storage, {
+      project: remote,
+      worker,
+      runtime,
+      connectionString,
+      harness: 'app-server',
+      ...((assignment.parallel || exclusivePublication) && { request }),
+      exclusivePublication,
+      github: configureHostGit(assignment.directory, remote, Boolean(assignment.githubAppId)),
+      ...stagingPublisherBinding(assignment, exclusivePublication),
+      workCheckpoint: publisher?.work,
+      assignedReceipt: request,
+      postgresql: bindDatabase(assignment, requests),
+      testStackSocket: process.env.ARC_HOST_TEST_STACK_SOCKET,
+    }),
+  );
+}
+function bindDatabase(assignment: HostAssignment, requests: WorkflowRequests) {
+  return assignment.postgresqlImage
+    ? hostedPrivateCheck(
+        assignment,
+        requests,
+        undefined,
+        postgresClient(managedCodexWorker.control, assignment.postgresqlImage),
+      )
+    : undefined;
+}

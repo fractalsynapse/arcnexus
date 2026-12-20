@@ -17,10 +17,11 @@ export class ProductionCheckFixture extends RoundConsumptionFixture {
   private task?: HostTask;
 
   /** Commit explicit commands and ownership before the production architecture capture. */
-  constructor(t: TestContext) {
+  constructor(t: TestContext, fixture?: 'postgresql') {
     super(t, 'https://github.com/example/production-check.git');
     const path = join(this.root, catalog, 'components/work.yaml');
     const work = parse(readFileSync(path, 'utf8'));
+    provisionFixture(this.root, fixture);
     work.owns = ['baseline', 'nested'];
     work.activityFlow.sequence.unshift('testing');
     work.activities.testing = {
@@ -28,8 +29,12 @@ export class ProductionCheckFixture extends RoundConsumptionFixture {
       profile: 'work',
       environment: 'host',
       shell: {
-        commands: ['node'],
-        optionalChecks: ['node nested/command.mjs success', 'node nested/command.mjs failure'],
+        commands: fixture ? ['node', 'arc-expect'] : ['node'],
+        optionalChecks: [
+          ...(fixture ? ['node --test-reporter=tap nested/command.mjs'] : []),
+          'node nested/command.mjs success',
+          'node nested/command.mjs failure',
+        ].map((command) => (fixture ? { command, fixture } : command)),
       },
       data: { resources: [] },
       verification: [],
@@ -156,4 +161,14 @@ function probe(command: string, args: string[]) {
     stderr: result.stderr,
     error: result.error?.message,
   };
+}
+
+function provisionFixture(root: string, fixture?: string) {
+  if (fixture) {
+    const file = join(root, catalog, 'project.yaml');
+    const project = parse(readFileSync(file, 'utf8'));
+    project.capabilities.environments.host.fixtures = [fixture];
+    project.capabilities.environments.host.commands.push('arc-expect');
+    writeFileSync(file, stringify(project));
+  }
 }

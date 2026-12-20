@@ -3,7 +3,10 @@ import { chmodSync, existsSync, mkdirSync, realpathSync, rmSync } from 'node:fs'
 import { join } from 'node:path';
 import { userInfo } from 'node:os';
 import { createInterface } from 'node:readline';
-import { textDigest } from '../../../packages/foundation/src/index.js';
+import {
+  fixtureKey,
+  postgresIdentity,
+} from '../../../packages/execution/src/postgresql-provider.js';
 import type { RequiredCheckAssignment } from '../../../packages/coordination/src/index.js';
 import { docker } from './docker-host-image.js';
 
@@ -16,17 +19,15 @@ export class PrivatePostgres {
     private storage: string,
     private image: string,
   ) {
-    if (!/^sha256:[0-9a-f]{64}$/.test(image) || realpathSync(storage) !== storage)
+    if (realpathSync(storage) !== storage)
       throw new Error('Private PostgreSQL requires admitted storage and an immutable image');
-    this.provider = 'linux/postgresql/' + image;
+    this.provider = postgresIdentity(image);
   }
 
   /** Derive the reconciliation label without an external path. */
   private identity(input: RequiredCheckAssignment) {
     if (input.provider !== this.provider) throw new Error('Foreign PostgreSQL provider');
-    const key = textDigest(
-      JSON.stringify([input.receipt, input.execution, input.id, input.fixture, input.attempt]),
-    );
+    const key = fixtureKey(input);
     const root = join(this.storage, key);
     return { root, directory: join(root, 'pg'), label: 'arcnexus.fixture=' + key };
   }

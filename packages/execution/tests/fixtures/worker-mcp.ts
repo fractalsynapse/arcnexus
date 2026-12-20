@@ -47,9 +47,25 @@ export async function workerMcp(
   acceptance: { id: string; description: string }[] = [],
 ) {
   const selected = nativeActivity(t, options);
-  const { authority, component, activity } = selected;
-  const task = session(t, authority);
-  const worktree = authority.source.root;
+  return attachedWorker(
+    t,
+    session(t, selected.authority),
+    selected.component,
+    selected.activity,
+    acceptance,
+  );
+}
+
+/** Exercise the same MCP transport against an already admitted hosted receipt. */
+export async function attachedWorker(
+  t: TestContext,
+  task: HostTask,
+  component: string,
+  activity: string,
+  acceptance: { id: string; description: string }[],
+) {
+  const authority = task.capture;
+  const worktree = task.worktree!;
   const grants = authority.inspect(component, activity).grants;
   const input = { worktree, acceptance, milestone: { id: 'current' } };
   const activate = () => new ActivationTools(task, { component, activity }, input, t.signal);
@@ -57,7 +73,7 @@ export async function workerMcp(
   const prepare = () => taskCommands(task, task, grants, t.signal, { component, activity });
   const host = await claimedProjectTools(
     await parsers(),
-    selected,
+    { authority, component, activity },
     {
       prepare,
       worktree,
