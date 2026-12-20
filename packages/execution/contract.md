@@ -246,6 +246,11 @@ commit and its message before advancing the existing branch or activity cursor.
 | EX-37 | Missing maintainer authority, a wrong issue, changed contributor head, a foreign fork, an unwritable branch, or a mixed delta containing protected, ambiguous or unowned paths prevents import or renewed advancement. Prior receipts and reviewed evidence remain historical. |
 | EX-38 | A retained missing-policy hold resumes from its checked checkpoint using an approved compatible Host and verified staging base. Prior approvals, work and evidence remain attributable. Unapproved images and incompatible authority hold without replaying completed work or losing its evidence. |
 | EX-39 | A completed activity, interrupted checked edit and staging sync each produce a specific templated commit message from the retained intent and observed change. Retry reconciles existing checkpoint commits without replacing their messages. |
+| EX-40 | Only an explicitly captured verification environment may request a disposable PostgreSQL fixture. Match project, original receipt, assignment, admitted provider and runtime, candidate and exact captured command before trusted preparation. |
+| EX-41 | Expose only the assigned isolated database through a private socket in confinement. Preserve network isolation, checked source persistence and isolation from managed credentials, foreign fixtures and Host writes. |
+| EX-42 | Absent or unmatched declarations, caller-supplied paths and unavailable bindings cannot enable a fixture. This amendment enables no activity grants. |
+| EX-43 | Retain preparation, process, interruption and cleanup observations through the existing evidence path. Distinguish intended regression, successful check, setup failure, skipped and unavailable execution. Reconcile uncertain effects before continuation. |
+| EX-44 | Exercise the public runner with real PostgreSQL in confinement before activation. Unknown or changed fixture provenance or execution inputs preclude reuse. Verification independently judges applicability. |
 
 ## Deferred
 

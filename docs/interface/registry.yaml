@@ -615,7 +615,7 @@ contracts:
     file: packages/coordination/contract.md
     owner: coordination
     stage: locked
-    digest: 924874900e13cd0eab468c1eb2b0af14815428b6d98c229d60dac91c2f436fd5
+    digest: 0fa2b5ab7dcb3a50b379096d0c971f4f7ff7fb217067a37c2b44c51dc1ac95f7
     dependsOn:
       - arcnexus/project
       - arcnexus/architecture-model
@@ -630,6 +630,11 @@ contracts:
       Issue #788, original amendment 19bdfcab. Requires exact human approval and
       delegation to Codex for application on 788-staging-retry-recovery.
     history:
+      - stage: locked
+        digest: 924874900e13cd0eab468c1eb2b0af14815428b6d98c229d60dac91c2f436fd5
+        file: packages/coordination/contract.md
+        revision: b76312c7f3fdcaf7e7ac9626877047adea37964c
+        note: Prior to the required-check recovery amendment for issues 821 and 835 on 848-infrastructure-reconciliation. Exact architect approval and delegation to Codex required.
       - stage: locked
         digest: d95757eee1ad4c1ef00ad3ea7ee16b4e77542cf898f15001b1420977b8188597
         file: packages/coordination/contract.md
@@ -766,7 +771,7 @@ contracts:
     file: packages/execution/contract.md
     owner: execution
     stage: locked
-    digest: 5fc2554db938601a4a0c78c6ed1693f840aa8685ba6cce667e331cfef0a4ab94
+    digest: 69531678b006b6cdc554ff5675ffd9e416c586414a7df223cd49dd9d4796a484
     dependsOn:
       - arcnexus/project
       - arcnexus/architecture-model
@@ -786,6 +791,11 @@ contracts:
       Issue #788, original amendment 19bdfcab. Requires exact human approval and
       delegation to Codex for application on 788-staging-retry-recovery.
     history:
+      - stage: locked
+        digest: 5fc2554db938601a4a0c78c6ed1693f840aa8685ba6cce667e331cfef0a4ab94
+        file: packages/execution/contract.md
+        revision: b76312c7f3fdcaf7e7ac9626877047adea37964c
+        note: Prior to the required-check recovery amendment for issues 821 and 835 on 848-infrastructure-reconciliation. Exact architect approval and delegation to Codex required.
       - stage: locked
         digest: 1d720935d32d5883f640f0a3e3aabf1d7bc9d2a70ed27205f58369c99b4cac4c
         file: packages/execution/contract.md
