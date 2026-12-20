@@ -103,7 +103,7 @@ test('GitHub publisher mounts without administration or ruleset settings and ref
     }),
   );
   const context = new Context();
-  await context.use(gitStagingPublisherPlugin(binding, new Client()));
+  await context.use(gitStagingPublisherPlugin(binding, { control: new Client() }));
   const response = await context.gitStagingPublisherApi!(
     request({
       ...retained,

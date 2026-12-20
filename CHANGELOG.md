@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Keep hosted Git checkpoint confirmations independent of slow history panel reads (#848).
+
 ## [0.4.0]
 
 - Report the packaged ArcNexus version in the OpenAPI description and operator MCP handshake (#855).
