@@ -1,6 +1,14 @@
 import { spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  realpathSync,
+  rmSync,
+  rmdirSync,
+  lstatSync,
+} from 'node:fs';
+import { join, dirname, basename } from 'node:path';
 import { userInfo } from 'node:os';
 import { createInterface } from 'node:readline';
 import {
@@ -78,9 +86,39 @@ export class PrivatePostgres {
   async dispose(input: RequiredCheckAssignment) {
     const { root, label } = this.identity(input);
     const ids = (await docker('ps', '-aq', '--no-trunc', '--filter', 'label=' + label)).trim();
-    if (ids) await docker('rm', '--force', '--volumes', ...ids.split('\n'));
+    for (const id of ids ? ids.split('\n') : []) {
+      // A replacement lease has a different control directory. Only Docker knows the old mount.
+      const path = (
+        await docker(
+          'inspect',
+          '--format',
+          '{{range .Mounts}}{{if and (eq .Type "bind") (eq .Destination "/var/run/postgresql")}}{{.Source}}{{end}}{{end}}',
+          id,
+        )
+      ).trim();
+      const previous = dirname(path);
+      if (basename(previous) !== basename(root) || path !== join(previous, 'pg'))
+        throw new Error('Unexpected private PostgreSQL mount');
+      await docker('stop', id);
+      if (previous !== root && existsSync(previous)) {
+        removeExchange(previous, path);
+      }
+      await docker('rm', '--volumes', id);
+    }
     if (existsSync(root)) rmSync(root, { recursive: true });
   }
+}
+
+// Never recursively remove an inspected path. Leave unexpected entries for investigation.
+function removeExchange(root: string, directory: string) {
+  for (const path of [root, directory]) {
+    if (!existsSync(path)) continue;
+    const info = lstatSync(path);
+    if (realpathSync(path) !== path || !info.isDirectory() || info.uid !== userInfo().uid)
+      throw new Error('Untrusted PostgreSQL exchange directory');
+  }
+  if (existsSync(directory)) rmdirSync(directory);
+  rmdirSync(root);
 }
 
 /** The entrypoint starts a temporary database before the final PID 1 server. */

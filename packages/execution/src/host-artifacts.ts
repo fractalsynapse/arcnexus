@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { digest } from './edits.js';
+import { join, dirname } from 'node:path';
 import type { HostTask } from './index.js';
 
 type Check = { check?: { log?: unknown } };
@@ -16,17 +17,40 @@ export class HostArtifacts {
     private readonly directory: string,
   ) {}
 
-  /** Allocate the scratch path before an operation starts producing its bytes. */
-  allocate(name: string) {
+  private prepareDirectory() {
     mkdirSync(this.directory, { recursive: true, mode: 0o700 });
     if (realpathSync(this.directory) !== this.directory)
       throw new Error('Evidence directory is an alias');
+  }
+
+  /** Allocate the scratch path before an operation starts producing its bytes. */
+  allocate(name: string) {
+    this.prepareDirectory();
     const file = name.replaceAll(/[^a-zA-Z0-9_.-]/g, '-');
     const path = join(this.directory, `${this.task.journal.run}-${++this.sequence}-${file}`);
     this.task.evidence.push(path);
     this.pending.add(path);
     this.task.note({ artifact: path });
     return path;
+  }
+
+  /** Resolve retained evidence without assuming that its worker cache survives. */
+  available(reference: string) {
+    return existsSync(reference) || this.task.journal.hasArtifact(reference);
+  }
+
+  /** Recover missing scratch bytes from the retained evidence, never from a caller path. */
+  restore(reference: string, expected: string) {
+    if (dirname(reference) !== this.directory) throw new Error('Foreign retained artifact');
+    const bytes = this.task.journal.readArtifact(reference);
+    if (!bytes || digest(bytes) !== expected) throw new Error('Invalid retained artifact');
+    if (existsSync(reference)) {
+      if (realpathSync(reference) !== reference || !bytes.equals(readFileSync(reference)))
+        throw new Error('Changed retained artifact');
+    } else {
+      this.prepareDirectory();
+      writeFileSync(reference, bytes, { mode: 0o600, flag: 'wx' });
+    }
   }
 
   /** Persist already complete bytes before returning their reference. */

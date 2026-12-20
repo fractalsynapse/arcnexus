@@ -303,23 +303,24 @@ async function observe(runtime: ObservationRuntime, command: string, service?: s
   const { signal, log } = input;
   const start = performance.now();
   const reason = absentSuites(runtime);
-  if (reason) return recordAbsence(runtime, { command, cwd, ...policy, log }, start, reason);
+  const fact = { command, cwd, ...policy, log };
+  if (reason) return recordAbsence(runtime, fact, start, reason);
   const result = await runCheck(input, runtime, service, policy.inputs.postgresql).catch(
     (error) => {
       const durationMs = performance.now() - start;
       const diagnostic = signal.aborted ? 'Verification interrupted' : String(error);
       const digest = existsSync(log) ? logDigest(log) : '';
-      const fact = { command, cwd, ...policy, log, digest };
-      runtime.retain({ ...fact, status: null, durationMs, diagnostic });
+      runtime.retain({ ...fact, digest, status: null, durationMs, diagnostic });
       throw error;
     },
   );
   const { stdout, stderr, ...exit } = result;
-  const digest = logDigest(log);
   const evidence = scopeEvidence(runtime, exit.status, stdout);
   const reasonFound = exit.diagnostic ?? evidence.diagnostic;
   const diagnostic = checkDiagnostic(runtime, policy, command, reasonFound);
-  runtime.retain({ command, cwd, ...policy, log, digest, ...exit, ...evidence, diagnostic });
+  const event = { ...fact, digest: logDigest(log), ...exit, ...evidence, diagnostic };
+  if (policy.inputs.postgresql) await runtime.privateDatabase!.get(command)!.complete(event);
+  runtime.retain(event);
   if ((service || policy.inputs.postgresql) && result.status === null)
     throw new UnavailableServiceCheck(diagnostic);
   if (diagnostic || result.status === null) throw new Error(diagnostic ?? 'Missing command exit');

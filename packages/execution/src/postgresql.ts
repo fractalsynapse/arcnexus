@@ -93,7 +93,9 @@ export class PrivateCheck {
     private demand: Omit<Declaration, 'candidate'> & { candidate?: string },
     private service: Admission,
     private reconcile: Awaited<ReturnType<Admission['reconcile']>>,
-  ) {}
+  ) {
+    restoreObservation(task, demand.command, reconcile);
+  }
 
   /** Bind the exact inputs before preparation. */
   identity(inputs: Inputs) {
@@ -157,10 +159,17 @@ export class PrivateCheck {
       outcome: { ...observation.outcome, evidence: [digest(readFileSync(request.log))] },
       artifacts: [request.log],
     };
+    return { ...observation.exit, contribution: result };
+  }
+
+  /** Keep the verified process observation separate from acceptance until the fenced commit. */
+  async complete(event: CommandObservation) {
+    const result = event.contribution!;
+    if (event.status === 0 && !event.diagnostic)
+      this.task.note({ pendingPostgresObservation: event });
     const contribution = await this.service.complete(structuredClone(result));
     if (!isDeepStrictEqual(result, contribution))
       throw new UnavailableCheck('Mismatched PostgreSQL completion');
-    return { ...observation.exit, contribution };
   }
 
   /** Dispose the owned server on every process and preparation path. */
@@ -285,10 +294,9 @@ async function bindCheck(
   service: Admission,
   expected?: Declaration,
 ) {
-  const { owner, activity } = scope;
   const context = {
-    owner,
-    activity,
+    owner: scope.owner,
+    activity: scope.activity,
     command,
     environment,
     project: service.project,
@@ -304,6 +312,34 @@ async function bindCheck(
       !isDeepStrictEqual({ ...context, candidate: expected.candidate }, expected))
   )
     throw new UnavailableCheck('Foreign PostgreSQL verification assignment');
-  const demand = { ...context, candidate: expected?.candidate };
-  return new PrivateCheck(task, demand, service, await service.reconcile(context, task.journal));
+
+  const reconcile = await service.reconcile(context, task.journal);
+  return new PrivateCheck(task, { ...context, candidate: expected?.candidate }, service, reconcile);
+}
+
+/** Only a replacement writer may complete the gap between the database commit and local acknowledgement. */
+function restoreObservation(
+  task: HostTask,
+  command: string,
+  reconcile: Awaited<ReturnType<Admission['reconcile']>>,
+) {
+  const retained = task.journal.retained;
+  if (!retained) return;
+  const history = task.observations<{
+    pendingPostgresObservation?: CommandObservation;
+    command?: CommandObservation;
+  }>();
+  const event = history.findLast(
+    (item) => item.pendingPostgresObservation?.command === command,
+  )?.pendingPostgresObservation;
+  const required = event?.inputs.postgresql;
+  if (!event || !required || required.run !== retained.run || required.execution !== task.taskID)
+    return;
+  const saved = reconcile(required)?.recover;
+  if (!saved || !isDeepStrictEqual(saved, event.contribution)) return;
+  task.restoreArtifact(event.log, event.digest);
+  if (!history.some((item) => item.command?.contribution?.assignment.id === required.id)) {
+    task.journal.assertWriter();
+    task.note({ command: event });
+  }
 }

@@ -225,7 +225,8 @@ test(
   'CO-32 lost acknowledgement never dispatches a second server without reconciled evidence',
   { skip },
   async (t) => {
-    const { task, owner, fixture } = await open(t);
+    const opened = await open(t);
+    const { task, owner, fixture } = opened;
     const admission = task.config.postgresql!.admission!;
     const complete = admission.complete;
     admission.complete = async (result) => {
@@ -237,6 +238,17 @@ test(
     const replay = await task.check(command, t.signal, scope);
     assert.equal(replay.status, null);
     assert.match(replay.diagnostic ?? '', /reconcil/i);
+    const [saved] = await fixture.requests.requiredChecks(fixture.caller, owner.request);
+    assert(saved);
+    const log = saved.artifacts[0]!;
+    rmSync(log);
+    const next = await replacement(opened);
+    const prepare = t.mock.method(opened.provider, 'prepare');
+    const recovered = await next.check(command, t.signal, scope);
+    assert.equal(recovered.status, 0, recovered.diagnostic);
+    assert.equal(recovered.log, log);
+    assert.equal(prepare.mock.callCount(), 0);
+    await assert.rejects(admission.complete(saved));
     assert.equal((await fixture.requests.requiredChecks(fixture.caller, owner.request)).length, 1);
   },
 );
@@ -326,7 +338,8 @@ test(
   'CO-32 replacement disposes the interrupted server before rechecking on the original receipt',
   { skip },
   async (t) => {
-    const { task, owner, fixture, provider, root } = await open(t);
+    const opened = await open(t);
+    const { task, owner, fixture, provider, root } = opened;
     const admission = task.config.postgresql!.admission!;
     const assign = admission.assign;
     admission.assign = async (input) => {
@@ -337,7 +350,7 @@ test(
     try {
       await assert.rejects(task.check(command, t.signal, scope), /worker lost/);
       const pending = (await fixture.requests.claimedRequiredChecks(owner))[0]!.assignment;
-      const next = await replacement({ task, owner, fixture, provider, root });
+      const next = await replacement({ ...opened, provider: freshProvider(t, root) });
       const result = await next.check(command, t.signal, scope);
       assert.equal(result.status, 0, result.diagnostic);
       const [saved] = await fixture.requests.requiredChecks(fixture.caller, owner.request);
@@ -354,6 +367,18 @@ test(
     }
   },
 );
+
+function freshProvider(t: TestContext, root: string) {
+  const fresh = mkdtempSync('/tmp/arc-pg-');
+  t.after(() => rmSync(fresh, { recursive: true, force: true }));
+  const other = new PrivatePostgres(fresh, image!);
+  const prepare = other.prepare.bind(other);
+  other.prepare = async (...args) => {
+    assert.deepEqual(readdirSync(root), []);
+    return prepare(...args);
+  };
+  return other;
+}
 
 async function replacement({ task, owner, fixture, provider }: Awaited<ReturnType<typeof open>>) {
   task.journal.close();
