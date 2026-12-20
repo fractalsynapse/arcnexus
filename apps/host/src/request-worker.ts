@@ -7,10 +7,11 @@ import {
 } from '../../../packages/coordination/src/index.js';
 import type { RuntimeImage } from '../../../packages/foundation/src/runtime-image.js';
 import { textDigest } from '../../../packages/foundation/src/index.js';
-import type {
-  RoundOutcome,
-  TaskObserver,
-  TaskQuestion,
+import {
+  HostedWorkerInterrupted,
+  type RoundOutcome,
+  type TaskObserver,
+  type TaskQuestion,
 } from '../../../packages/workflow/src/index.js';
 
 interface Assignment {
@@ -47,6 +48,7 @@ export async function runHostedRequest(
         : undefined,
     }),
   );
+  if (signal.aborted && signal.reason instanceof HostedWorkerInterrupted) throw signal.reason;
   await settleResult(requests, owner, request.id, observer, outcome);
   return true;
 }

@@ -37,8 +37,11 @@ const retryOutcome = `(outcome->>'kind'='failed' OR
   (outcome->>'kind'='round' AND outcome->>'completed'='false'
     AND outcome->'goals'->-1->'outcome'->>'kind'='failed'))`;
 
+const legacyAppServerDisconnect = 'Codex App Server disconnected';
 const architectureRetryOutcome = `(${retryOutcome} OR
-  (request->>'command'='architecture_update' AND outcome->>'kind'='invalid'))`;
+  (request->>'command'='architecture_update' AND (
+    outcome->>'kind'='invalid' OR (NOT cancellation
+      AND outcome->>'kind'='cancelled' AND outcome->>'reason'='${legacyAppServerDisconnect}'))))`;
 
 /** Verify the selected receipt has an owned checkpoint that its current Host can restore. */
 export async function readRetryCheckpoint(
@@ -164,7 +167,7 @@ function approvedArchitecture(events: readonly { observation: unknown; run: numb
     const kind = event?.outcome?.kind;
     // A failed preflight on a later admission has no newer delivery checkpoint.
     const preservesCheckpoint = kind === 'invalid' && delivery && afterRun !== undefined;
-    const workerExited = kind === 'cancelled' && event?.outcome?.reason === hostedWriterExited;
+    const workerExited = kind === 'cancelled' && workerExitReason(event?.outcome?.reason);
     if (kind === 'failed' || workerExited) afterRun = run;
     else if (kind && kind !== 'blocked' && !preservesCheckpoint) {
       delivery = undefined;
@@ -172,4 +175,9 @@ function approvedArchitecture(events: readonly { observation: unknown; run: numb
     }
   }
   if (delivery && afterRun !== undefined) return { ...delivery, afterRun };
+}
+
+/** Recognize the former disconnect diagnostic in retained terminal observations. */
+function workerExitReason(reason: string | undefined) {
+  return reason === hostedWriterExited || reason === legacyAppServerDisconnect;
 }

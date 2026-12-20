@@ -7,6 +7,7 @@
 - Include protected staging and production checks in execution economics without charging them to the active steward (#809).
 - Preserve the originating verification owner across foreign supplier handoffs (#809).
 - Release the managed App Server account while the launcher has no assigned workers (#774).
+- Preserve approved Architect checkpoints after managed transport loss while keeping operator cancellations terminal (#774).
 
 ## [0.4.0]
 

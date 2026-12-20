@@ -1,3 +1,4 @@
+import { hostLifetime } from './host-lifetime.js';
 import { readFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { Context } from 'cordis';
@@ -155,21 +156,16 @@ async function serve(
 ) {
   const database = new Client({ connectionString: assignment.connectionString });
   await database.connect();
-  const controller = new AbortController();
-  const stop = () => controller.abort(new Error('Hosted worker stopping'));
-  process.once('SIGTERM', stop);
-  process.once('SIGINT', stop);
+  const lifetime = hostLifetime(managed);
   try {
     await verifyPlatformDatabase(database);
     const requests = new WorkflowRequests(database);
     // Docker starts a new init only after the previous init for this assigned container stopped.
     if (process.pid === 1)
       await requests.recover(assignment, (worker) => worker === assignment.worker);
-    const signal = AbortSignal.any([managed, controller.signal]);
-    await runHostLoop(database, assignment, requests, harness, signal);
+    await runHostLoop(database, assignment, requests, harness, lifetime.signal);
   } finally {
-    process.off('SIGINT', stop);
-    process.off('SIGTERM', stop);
+    lifetime.close();
     await database.end();
   }
 }

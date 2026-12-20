@@ -44,6 +44,9 @@ export { ClarificationRequired, StagingRepairRequired, selfLinkedSupplier } from
 export { localRepairIndex, localRepairTargets } from './activity-repair.js';
 export { adoptedActivityPlan } from './adopted-activity-plan.js';
 
+/** Interrupt an admitted Host without settling its receipt or discarding its workspace. */
+export class HostedWorkerInterrupted extends Error {}
+
 declare module 'cordis' {
   interface Context {
     workflow: Workflow;
@@ -169,6 +172,8 @@ export class Workflow {
     try {
       if (session?.signal?.aborted)
         return interruptedRun(session.signal.reason, session.signal, session.evidence);
+      if (signal.aborted && signal.reason instanceof HostedWorkerInterrupted)
+        return interruptedRun(signal.reason, signal, session?.evidence);
       outcome = this.finalize(session, outcome);
       if (session && this.services?.reflect) {
         if (outcome.kind === 'merged' || outcome.kind === 'planned' || outcome.kind === 'satisfied')
