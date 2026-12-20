@@ -12,6 +12,7 @@ export function OperationRow({ entry, execution }: { entry: Operation; execution
     'li',
     { className: 'arc-timeline-operation', 'data-operation-state': result.tone },
     h('code', null, label),
+    entry.milestone && h('small', null, entry.milestone),
     actor && !check && h(EventActivity, { actor }),
     h('small', null, result.label),
     execution && tool && h(OperationDetail, { sequence, execution, operation: tool, phase: state }),

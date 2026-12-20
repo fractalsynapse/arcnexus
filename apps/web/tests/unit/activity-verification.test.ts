@@ -60,6 +60,7 @@ test('Audit displays a cached check once when its exact result is already visibl
     view.entries.map(({ key }) => key),
     ['1', '3', '4', '5', '6'],
   );
+  assert.equal(view.entries.at(-1)?.operations[0]?.milestone, 'another');
   assert.deepEqual(view.frames, frames);
 });
 

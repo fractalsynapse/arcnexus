@@ -324,7 +324,7 @@ export function verifyActivity<Activity extends string>(
 }
 
 /** Use strict Host gate evidence while respecting authored model-check applicability. */
-export function verifyAssignmentActivity(
+export async function verifyAssignmentActivity(
   task: HostTask,
   milestone: Milestone,
   scope: StewardScope,
@@ -342,7 +342,8 @@ export function verifyAssignmentActivity(
       : mode === 'completion'
         ? task.pendingCheck(scope)
         : undefined;
-  return verifyActivity(task, gate, signal, requirement, operations);
+  const failed = await verifyActivity(task, gate, signal, requirement, operations);
+  return failed ?? (mode === 'revalidation' ? task.pendingCheck(scope) : undefined);
 }
 
 /** Choose an earlier editable position when a read-only activity detects a defect. */

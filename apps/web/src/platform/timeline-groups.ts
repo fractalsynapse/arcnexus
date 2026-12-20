@@ -49,6 +49,7 @@ type ObservedActor = Partial<ActivityAttribution>;
 type DisplayEntry = Pick<TimelineEntry, 'message' | 'question' | 'actor' | 'verification'>;
 
 export interface Operation {
+  milestone?: string;
   key: string;
   sequence: string;
   label: string;
@@ -286,6 +287,7 @@ class TimelineProjection {
       key: frame.sequence,
       sequence: frame.sequence,
       label: check.id,
+      milestone: activityVerification?.milestone,
       actor,
       check,
       reusedFrom,

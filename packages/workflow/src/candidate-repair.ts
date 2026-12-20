@@ -155,15 +155,12 @@ async function checkRetainedActivities(
 
 /** Select only original, applicable activities with captured verification bindings. */
 function* retainedCheckSteps(capture: Capture, plan: Plan, retained: ReadonlySet<string>) {
-  const scopes = new Set<string>();
   for (const [target, milestone] of plan.milestones.entries()) {
     if (!retained.has(milestone.id)) continue;
     for (const [index, { activity, inapplicable }] of milestone.steps.entries()) {
       if (inapplicable || (activity === 'release' && milestone.intent === undefined)) continue;
       const scope = { owner: milestone.owner, activity };
-      const key = JSON.stringify(scope);
-      if (scopes.has(key) || !activityVerificationIDs(capture, scope).length) continue;
-      scopes.add(key);
+      if (!activityVerificationIDs(capture, scope).length) continue;
       yield { target, milestone, index, activity };
     }
   }

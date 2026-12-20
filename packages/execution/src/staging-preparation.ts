@@ -190,7 +190,7 @@ function completedScopes(task: HostTask) {
   for (const milestone of plan?.milestones.slice(0, position?.completed ?? 0) ?? [])
     for (const step of milestone.steps)
       if (!step.inapplicable && (step.activity !== 'release' || milestone.intent !== undefined))
-        scopes.set(JSON.stringify([milestone.owner, step.activity]), {
+        scopes.set(JSON.stringify([milestone.id, step.activity]), {
           milestone,
           activity: step.activity,
         });

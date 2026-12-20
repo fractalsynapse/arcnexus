@@ -12,7 +12,7 @@ import {
   requestAuthority,
 } from '../../../architecture/tests/fixtures/request-authority.js';
 import { steward } from '../../src/index.js';
-import { verifyHostActivity } from '../../src/steward.js';
+import { recheckStewardActivity, verifyHostActivity } from '../../src/steward.js';
 import { StewardFixture } from '../fixtures/steward.js';
 import { ArchitectVerificationFixture, selection } from '../fixtures/architect-verification.js';
 
@@ -331,4 +331,15 @@ test('a deferred passing gate preserves an older unresolved failure', async (t) 
   const outcome = await scenario.run();
   assert.equal(outcome.kind, 'repair');
   assert.equal(outcome.failedCheck?.id, 'npm test');
+});
+
+test('retained verification cannot erase an outstanding optional failure', async (t) => {
+  const scenario = new VerificationScenario(t, 0);
+  const log = scenario.task.store('optional.log', 'failed');
+  scenario.task.note({
+    scope: { owner: 'owner', activity: 'implementation', expected: 'pass' },
+    check: { id: 'npm test', status: 1, log },
+  });
+  const result = await recheckStewardActivity(scenario.task, milestone, 'implementation', t.signal);
+  assert.equal(result?.failedCheck?.id, 'npm test');
 });
