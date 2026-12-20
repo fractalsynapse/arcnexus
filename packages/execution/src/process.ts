@@ -13,7 +13,7 @@ interface ProcessOptions {
   signal: AbortSignal;
   log?: string;
   stderrLog?: string;
-  input?: string;
+  input?: string | Buffer;
   env?: NodeJS.ProcessEnv;
   output?(event: ProcessObservation): void;
   captureOutput?: boolean;
@@ -75,7 +75,7 @@ export async function execute(
 
 function sendInput(
   pipe: ChildProcessWithoutNullStreams['stdio'][number] | undefined,
-  input?: string,
+  input?: string | Buffer,
 ) {
   if (pipe && 'end' in pipe) {
     pipe.on('error', () => {});

@@ -97,16 +97,20 @@ export async function readGitDiff(
 
 /** Run a local Git read without optional writes, user configuration or credential output. */
 export function readGit(directory: string, ...args: string[]): string {
+  return readGitBytes(directory, ...args).toString('utf8');
+}
+
+/** Preserve object identity for binary Git reads, including non-UTF-8 commit headers. */
+export function readGitBytes(directory: string, ...args: string[]): Buffer {
   try {
     return execFileSync('/usr/bin/git', ['--no-replace-objects', ...args], {
       cwd: directory,
-      encoding: 'utf8',
       maxBuffer: Infinity,
       stdio: ['ignore', 'pipe', 'pipe'],
       env: localGit,
     });
   } catch (error) {
-    if (args[0] === 'grep' && (error as { status?: number }).status === 1) return '';
+    if (args[0] === 'grep' && (error as { status?: number }).status === 1) return Buffer.alloc(0);
     throw new Error(`Cannot read Git project (${args[0]} ${args[1] ?? ''}) from ${directory}`, {
       cause: error,
     });

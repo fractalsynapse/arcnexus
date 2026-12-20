@@ -4,6 +4,8 @@
 
 ### Workflow reliability
 
+- Retire an active SQL reader on cancellation during shutdown and preserve non-UTF-8 commit bytes in verification inventories (#842).
+
 - Present the current retained check diagnostics to authorized repair activities while preserving the original log reference (#842).
 
 - Show applicable command hints before the assignment and reduce wrapping in agent requests (#842).

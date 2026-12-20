@@ -156,6 +156,58 @@ test(
   },
 );
 
+async function drainingReader(t: import('node:test').TestContext) {
+  const context = await projectContext(await analyticalDatabase(t));
+  const controller = new AbortController();
+  const lease = await context.databaseSetup.openAnalyst('a', ['activities']);
+  const close = t.mock.method(lease, 'close');
+  let entered!: () => void;
+  let release!: () => void;
+  const started = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const runtime = {
+    workspace: exportSource(t),
+    scope: { project: 'a', principal: 'reviewer' },
+    openAnalyst: async () => lease,
+    checks: checkRuntime(t, []),
+    signal: controller.signal,
+    validate: async () => {
+      entered();
+      await pending;
+    },
+  };
+  const host = await nativeProjectTools(context, projectGrant(t), runtime, () => {});
+  const client = new McpClient({ name: 'draining', version: '1' });
+  await client.connect(new StreamableHTTPClientTransport(new URL(await host.start())));
+  return { client, host, controller, close, started, release };
+}
+
+test('DATA-2 cancellation retires the reader during endpoint drain', postgres, async (t) => {
+  const { client, host, controller, close, started, release } = await drainingReader(t);
+  const request = client
+    .callTool({
+      name: 'data',
+      arguments: { action: 'sql', exec: 'SELECT count(*) FROM activities' },
+    })
+    .catch(() => undefined);
+  await started;
+  const draining = host.close();
+  try {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    controller.abort();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(close.mock.callCount(), 1);
+  } finally {
+    release();
+    await Promise.all([draining, request, client.close()]);
+  }
+  assert.equal(close.mock.callCount(), 1);
+});
+
 test(
   'DATA-2 native cancellation and failed startup retire only their own analyst login',
   postgres,

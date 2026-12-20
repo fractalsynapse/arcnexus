@@ -1,6 +1,7 @@
 import { Coordination } from '../../../coordination/src/index.js';
 import { HostTask } from '../../src/index.js';
 import { verifyStage, verifyActivityCommands } from '../../../verification/src/index.js';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 import type { CommandObservation } from '../../src/index.js';
@@ -217,6 +218,23 @@ test(
       project.write('plan.md', 'changed');
     };
     await assert.rejects(run(), /source changed/i);
+  },
+);
+
+test(
+  'VI-18 stage checks preserve a commit with a non-UTF-8 message',
+  { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' },
+  async (t) => {
+    const { project, run } = stageRuntime(t, [{ command: 'npm test', git: 'inventory' }]);
+    const commit = project.git('cat-file', 'commit', 'HEAD');
+    const revision = execFileSync('git', ['hash-object', '-w', '-t', 'commit', '--stdin'], {
+      cwd: project.root,
+      input: Buffer.concat([Buffer.from(commit), Buffer.from([0xe9, 10])]),
+      encoding: 'utf8',
+    }).trim();
+    project.git('update-ref', 'HEAD', revision);
+    project.write('package.json', JSON.stringify({ name: 'test', scripts: { test: 'echo' } }));
+    assert.equal((await run()).accepted, true);
   },
 );
 
