@@ -224,7 +224,7 @@ for (const variant of ['missing', 'moved'] as const)
     },
   );
 
-for (const variant of ['protected', 'moved', 'binding', 'prepared'] as const)
+for (const variant of ['protected', 'moved', 'binding', 'prepared', 'profile'] as const)
   test(
     'a hosted Retry preserves the old work when staging is ' + variant,
     { skip: !connectionString || process.env.ARCNEXUS_NATIVE_TESTS !== '1' },

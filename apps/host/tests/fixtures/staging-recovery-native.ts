@@ -33,7 +33,7 @@ import { hostedHostPlugin, runHostedRequest } from '../../src/index.js';
 import { fixture } from '../../../db/tests/fixtures/hosted-coordination.js';
 import { commandClient, connectionString, gateway } from './hosted-workflow.js';
 
-type Variant = 'clean' | 'protected' | 'moved' | 'binding' | 'prepared';
+type Variant = 'clean' | 'protected' | 'moved' | 'binding' | 'prepared' | 'profile';
 const goal = 'Preserve the previously checked contribution';
 const issue = '17';
 const branch = issue + '-task';
@@ -94,6 +94,12 @@ function initializeGit(project: RoundConsumptionFixture, variant: Variant) {
   project.git('switch', 'staging');
   project.git('branch', '-D', branch);
   enableStagingChecks(project, variant === 'protected');
+  if (variant === 'profile') {
+    const path = join(project.root, '.arc/architecture/execution-profiles/work.yaml');
+    const profile = parse(readFileSync(path, 'utf8')) as { reasoning: string };
+    profile.reasoning = 'high';
+    writeFileSync(path, stringify(profile));
+  }
   project.git('commit', '-am', 'Approve the staging check policy');
   project.git('push', 'origin', 'staging');
   return { prior, head, candidate, revision: project.git('rev-parse', 'HEAD') };
@@ -178,7 +184,8 @@ class NativeRecovery {
       await runHostedRequest(this.requests, context.commands, owner, new AbortController().signal);
     }
     await this.verifyHold(execution);
-    if (this.variant === 'moved' || this.variant === 'binding') await this.reauthorize();
+    if (this.variant !== 'protected' && this.variant !== 'profile')
+      await this.reauthorize(execution);
   }
 
   /** Simulate an upstream change at a durable boundary and restart after securing a base. */
@@ -214,7 +221,7 @@ class NativeRecovery {
   }
 
   /** A new binding is needed only after staging moves before preparation. */
-  private async reauthorize() {
+  private async reauthorize(execution: string) {
     const revision = this.project.git('rev-parse', 'staging');
     const { api } = await gateway(
       this.test,
@@ -227,6 +234,20 @@ class NativeRecovery {
     const response = await commandClient(api)('/' + this.id + '/retry', 'POST');
     assert.equal(response.status, 202, await response.clone().text());
     assert.equal((await this.requests.loadAssignments(this.remote))[0]?.revision, revision);
+    if (this.variant !== 'prepared') return;
+    this.project.git('checkout', '--detach', revision);
+    this.git.revision = revision;
+    const owner = {
+      revision,
+      runtime: runtime('c'),
+      remote: this.remote,
+      worker: 'current',
+      request: this.id,
+      directory: this.project.root,
+    };
+    const context = await this.host(owner);
+    await runHostedRequest(this.requests, context.commands, owner, new AbortController().signal);
+    await this.verify(execution);
   }
 
   /** Preserve the pending issue and refuse all publication under an incompatible binding. */
@@ -236,9 +257,11 @@ class NativeRecovery {
     assert.equal(receipt.execution, execution);
     assert.match(
       diagnostic,
-      this.variant !== 'protected'
-        ? /Staging moved after Retry/
-        : /requires exact approval for retained protected path: baseline/,
+      this.variant === 'profile'
+        ? /changed staging authority/
+        : this.variant !== 'protected'
+          ? /Staging moved after Retry/
+          : /requires exact approval for retained protected path: baseline/,
     );
     assert.equal(this.dispatches, 0);
     assert.equal(this.reviews, 0);

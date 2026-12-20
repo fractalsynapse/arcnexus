@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { taskRepository } from './repository.js';
 import { validateCapture, type Architecture, type Capture } from '../../architecture/src/index.js';
 import { mergeCheckpoint } from './prepared-recovery.js';
@@ -77,6 +78,7 @@ export async function restorePreparedStaging(
   const secured = history.findLast((event) => event.baseRevision)?.baseRevision;
   const { revision } = preparation;
   if (revision === task.config.capture.source.revision) return;
+  if (secured === revision && deferredBase(task, revision)) return;
   if (
     secured !== revision &&
     (await taskRepository(task, signal).remoteHead(task.config.base)) !== revision
@@ -151,6 +153,29 @@ function validateRecoveryDelta(task: HostTask, before: Capture, next: Capture) {
       `Staging recovery requires exact approval for retained protected path: ${protectedPath}`,
     );
   validateCapture(next);
+  requireUnchangedAuthority(before, next, 'staging');
+  if (!isDeepStrictEqual(recoveryAuthority(before), recoveryAuthority(next)))
+    throw new Error('Reconcile the changed staging authority before retrying: project settings');
+  for (const [owner, component] of Object.entries(before.components))
+    for (const activity of Object.keys(component.activities))
+      if (
+        !isDeepStrictEqual(
+          before.inspectVerification(owner, activity),
+          next.inspectVerification(owner, activity),
+        )
+      )
+        throw new Error(
+          'Reconcile the changed staging authority before retrying: ' + owner + '/' + activity,
+        );
+}
+
+/** Only the staging check policy and provisioning may change under the trusted binding. */
+function recoveryAuthority({ project }: Capture) {
+  return {
+    ...project,
+    checks: { ...project.checks, staging: undefined },
+    capabilities: { ...project.capabilities, environments: undefined },
+  };
 }
 
 /** Refuse a staging rewrite rather than inheriting a different engineering history. */
@@ -227,20 +252,28 @@ function completedScopes(task: HostTask) {
   return scopes;
 }
 
-/** Permit replacement of a stale binding only before a durable preparation intent. */
+/** Recognize a trusted deferral for the same receipt and a previously secured base. */
+export function deferredBase(task: HostTask, revision: string) {
+  const current = task.config.stagingRecovery;
+  if (!current || current.revision === revision) return false;
+  return task
+    .observations<{ stagingRecoveryDeferred?: HostTask['config']['stagingRecovery'] }>()
+    .some(
+      ({ stagingRecoveryDeferred: prior }) =>
+        prior?.revision === revision &&
+        prior.receipt === current.receipt &&
+        prior.execution === current.execution &&
+        isDeepStrictEqual(prior.publication, current.publication),
+    );
+}
+
+/** A moved upstream needs a new approved binding before this receipt can advance. */
 export async function requireStagingHead(task: HostTask, revision: string, signal: AbortSignal) {
   if ((await taskRepository(task, signal).remoteHead(task.config.base)) === revision) return;
   const recovery = task.config.stagingRecovery;
   if (!recovery)
     throw new Error('Observe the new staging head before retrying candidate preparation');
-  const prepared = task
-    .observations<{ stagingPreparation?: StagingPreparation }>()
-    .some(
-      ({ stagingPreparation }) =>
-        stagingPreparation?.expected === recovery.prior.revision &&
-        stagingPreparation.revision === recovery.revision,
-    );
-  if (!prepared && revision === recovery.revision) task.note({ stagingRecoveryDeferred: recovery });
+  if (revision === recovery.revision) task.note({ stagingRecoveryDeferred: recovery });
   throw new Error(
     'Staging moved after Retry was authorized. The original checkpoint is still retained.',
   );

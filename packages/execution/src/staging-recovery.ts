@@ -4,7 +4,7 @@ import type { Journal, StagingRecovery } from '../../coordination/src/index.js';
 import type { TaskInput } from '../../workflow/src/index.js';
 import { git } from './git.js';
 import type { HostTask } from './index.js';
-import { refreshPreparedStaging, requireStagingHead } from './staging-preparation.js';
+import { deferredBase, refreshPreparedStaging, requireStagingHead } from './staging-preparation.js';
 
 /** Validate the isolated checkout and trusted worker before attaching a retained receipt. */
 export function recoveryGoalCapture(
@@ -52,7 +52,7 @@ export async function prepareStagingRecovery(
     await requireStagingHead(task, task.capture.source.revision, signal);
     return task.setupWorkspace(issue, signal);
   }
-  if (last !== recovery.prior.revision)
+  if (!last || (last !== recovery.prior.revision && !deferredBase(task, last)))
     throw new Error('Staging recovery cannot prove the original worktree baseline');
   await requireStagingHead(task, recovery.revision, signal);
   if (!history.some((event) => isDeepStrictEqual(event.stagingRecovery, recovery)))
@@ -91,13 +91,14 @@ export async function refreshStagingRecovery(
   signal: AbortSignal,
 ) {
   const recovery = task.config.stagingRecovery;
-  if (!recovery || task.config.capture.source.revision !== recovery.prior.revision) return;
+  const expected = task.config.capture.source.revision;
+  if (!recovery || (expected !== recovery.prior.revision && !deferredBase(task, expected))) return;
   await requireStagingHead(task, recovery.revision, signal);
   await refreshPreparedStaging(
     task,
     architecture,
     {
-      expected: recovery.prior.revision,
+      expected,
       revision: recovery.revision,
     },
     signal,
