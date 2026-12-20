@@ -15,6 +15,7 @@ import {
 } from '../../../../packages/coordination/src/execution-resources.js';
 
 interface RecordedVerification {
+  activityVerification?: CheckScope['activityVerification'];
   check?: CheckResult;
   checkOrigin?: 'tool';
   scope?: CheckScope;
@@ -272,11 +273,11 @@ class TimelineProjection {
   /** Keep verification results at their journal position for Audit and separate from tool calls. */
   private addVerification(
     frame: TimelineFrame,
-    { check, scope, reusedFrom }: RecordedVerification,
+    { check, scope, reusedFrom, activityVerification }: RecordedVerification,
   ) {
     if (!check) return;
     if (check.log) {
-      const identity = checkReceipt(frame, check, scope);
+      const identity = checkReceipt(frame, check, scope, activityVerification?.milestone);
       if (reusedFrom === check.log && this.visibleChecks.has(identity)) return;
       this.visibleChecks.add(identity);
     }
@@ -300,7 +301,12 @@ class TimelineProjection {
 }
 
 /** Keep original results visible and omit only repeat references to the same evidence. */
-function checkReceipt({ run }: TimelineFrame, check: CheckResult, scope?: CheckScope) {
+function checkReceipt(
+  { run }: TimelineFrame,
+  check: CheckResult,
+  scope?: CheckScope,
+  milestone?: string,
+) {
   return JSON.stringify([
     run,
     check.id,
@@ -309,6 +315,7 @@ function checkReceipt({ run }: TimelineFrame, check: CheckResult, scope?: CheckS
     scope?.owner,
     scope?.activity,
     scope?.expected,
+    milestone,
   ]);
 }
 

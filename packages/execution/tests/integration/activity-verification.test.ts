@@ -320,3 +320,15 @@ test('requested verification fails in steward order even for mandatory checks', 
   assert.equal((await scenario.run()).kind, 'repair');
   assert.deepEqual(scenario.checks, [command]);
 });
+
+test('a deferred passing gate preserves an older unresolved failure', async (t) => {
+  const scenario = new VerificationScenario(t, 0);
+  const scope = { owner: 'owner', activity: 'implementation', expected: 'pass' };
+  for (const id of ['npm test', command]) {
+    const log = scenario.task.store('failed.log', id + ' failed');
+    scenario.task.note({ scope, check: { id, status: 1, log } });
+  }
+  const outcome = await scenario.run();
+  assert.equal(outcome.kind, 'repair');
+  assert.equal(outcome.failedCheck?.id, 'npm test');
+});

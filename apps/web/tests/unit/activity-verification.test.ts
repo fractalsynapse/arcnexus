@@ -42,11 +42,23 @@ test('Audit displays a cached check once when its exact result is already visibl
     { check, scope, reusedFrom: check.log },
     { check, scope: { ...scope, activity: 'testing' }, reusedFrom: check.log },
     { check: { ...check, log: '/fixture/changed.log' }, scope },
+    {
+      check,
+      scope,
+      activityVerification: { milestone: 'next', mode: 'completion' },
+      reusedFrom: check.log,
+    },
+    {
+      check,
+      scope,
+      activityVerification: { milestone: 'another', mode: 'completion' },
+      reusedFrom: check.log,
+    },
   ]);
   const { view } = projectActivities(frames);
   assert.deepEqual(
     view.entries.map(({ key }) => key),
-    ['1', '3', '4'],
+    ['1', '3', '4', '5', '6'],
   );
   assert.deepEqual(view.frames, frames);
 });

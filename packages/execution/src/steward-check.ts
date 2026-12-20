@@ -427,5 +427,9 @@ export async function completionChecks(
     if (failed) return failed;
   }
   const pending = [...remaining];
-  return (await reconcileCheck(task, scope, correction, pending, signal)) ?? gate(pending);
+  return (
+    (await reconcileCheck(task, scope, correction, pending, signal)) ??
+    (await gate(pending)) ??
+    task.pendingCheck(scope)
+  );
 }
