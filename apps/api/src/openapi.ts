@@ -1,3 +1,4 @@
+import manifest from '../../../package.json' with { type: 'json' };
 import { platformPaths } from './platform-routes.js';
 import type { Data, DataScope } from '../../../packages/data/src/index.js';
 import { routes } from './routes.js';
@@ -91,5 +92,5 @@ function requestSchema(
 }
 
 function document(paths: object) {
-  return { openapi: '3.1.0', info: { title: 'ArcNexus', version: '0.3.0' }, paths };
+  return { openapi: '3.1.0', info: { title: 'ArcNexus', version: manifest.version }, paths };
 }
