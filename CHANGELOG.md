@@ -4,6 +4,7 @@
 
 - Keep hosted Git checkpoint confirmations independent of slow history panel reads (#848).
 - Report dependency setup failures before attributing a failure to an unstarted verification command (#822).
+- Include protected staging and production checks in execution economics without charging them to the active steward (#809).
 
 ## [0.4.0]
 

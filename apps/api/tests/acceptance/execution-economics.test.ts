@@ -264,3 +264,39 @@ function strategyExample() {
   ];
   return { selected, events };
 }
+
+test(
+  'landed verification retains its policy and authority separately from activity work',
+  { skip: !hostedDatabase },
+  async (t) => {
+    const { repository, get } = await historyGateway(t);
+    const execution = 'landed';
+    const check = { id: 'build', status: 0, durationMs: 11 };
+    const observation = { check, checkInput: 'same' };
+    const landed = { commit: 'merged', authority: 'approved', observation };
+    await recordEvents(repository, execution, [
+      { assignmentActivity: { owner: 'producer', activity: 'testing', milestone: 'behavior' } },
+      observation,
+      { stagingCheck: landed },
+      { stagingCheck: { ...landed, observation: { ...observation, reusedFrom: 'previous' } } },
+      { stagingCheck: { ...landed, commit: 'corrected' } },
+      { productionCheck: landed },
+    ]);
+    const response = await get('/economics?execution=' + execution);
+    assert.equal(response.status, 200);
+    const value = await response.json();
+    assert.equal(value.checks.length, 4);
+    assert.equal(value.reused, 1);
+    assert.equal(value.segments[0].checks.length, 1);
+    assert.equal(value.segments[0].reused, 0);
+    assert.partialDeepStrictEqual(value.checks[1], {
+      sequence: '3',
+      scope: 'staging',
+      commit: 'merged',
+      authority: 'approved',
+    });
+    assert.equal(value.checks[2].commit, 'corrected');
+    assert.equal(value.checks[3].scope, 'production');
+    assert(value.checks.every((entry: { comparableTo?: unknown }) => !entry.comparableTo));
+  },
+);
