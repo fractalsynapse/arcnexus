@@ -1,13 +1,19 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { Context } from 'cordis';
-import { parse, stringify } from 'yaml';
+import {
+  initializeGit,
+  enableStagingChecks,
+  type Variant,
+  branch,
+  issue,
+} from './staging-recovery-git.js';
 import { agentPlugin, type ActivationInput } from '../../../../packages/agent/src/index.js';
 import { architecturePlugin } from '../../../../packages/architecture/src/index.js';
 import {
@@ -33,10 +39,7 @@ import { hostedHostPlugin, runHostedRequest } from '../../src/index.js';
 import { fixture } from '../../../db/tests/fixtures/hosted-coordination.js';
 import { commandClient, connectionString, gateway } from './hosted-workflow.js';
 
-type Variant = 'clean' | 'protected' | 'moved' | 'binding' | 'prepared' | 'profile';
 const goal = 'Preserve the previously checked contribution';
-const issue = '17';
-const branch = issue + '-task';
 const criterion = { id: 'retained', description: goal };
 const diagnostic = 'Observe the staging check policy: Error: ' + missingStagingPolicy;
 const plan = {
@@ -79,45 +82,6 @@ export async function nativeRecovery(t: TestContext, variant: Variant = 'clean')
   await setup.cutover(project.storage, remote);
   const scenario = new NativeRecovery(t, project, bare, database, remote, git, variant);
   await scenario.run();
-}
-
-function initializeGit(project: RoundConsumptionFixture, variant: Variant) {
-  project.git('config', '--unset', 'url.' + project.root + '.insteadOf');
-  const prior = project.git('rev-parse', 'HEAD');
-  project.git('push', 'origin', 'HEAD:refs/heads/staging', 'HEAD:refs/heads/main');
-  project.git('switch', '-c', branch);
-  writeFileSync(join(project.root, 'baseline'), 'retained contribution\n');
-  project.git('commit', '-am', 'Checked checkpoint');
-  const head = project.git('rev-parse', 'HEAD');
-  const candidate = project.git('rev-parse', 'HEAD^{tree}');
-  project.git('push', 'origin', branch);
-  project.git('switch', 'staging');
-  project.git('branch', '-D', branch);
-  enableStagingChecks(project, variant === 'protected');
-  if (variant === 'profile') {
-    const path = join(project.root, '.arc/architecture/execution-profiles/work.yaml');
-    const profile = parse(readFileSync(path, 'utf8')) as { reasoning: string };
-    profile.reasoning = 'high';
-    writeFileSync(path, stringify(profile));
-  }
-  project.git('commit', '-am', 'Approve the staging check policy');
-  project.git('push', 'origin', 'staging');
-  return { prior, head, candidate, revision: project.git('rev-parse', 'HEAD') };
-}
-
-/** Give staging its check only in the newly trusted fixture catalog. */
-function enableStagingChecks(project: RoundConsumptionFixture, protectedPath: boolean) {
-  const file = join(project.root, '.arc/architecture/project.yaml');
-  const updated = parse(readFileSync(file, 'utf8')) as {
-    checks: { staging?: string[] };
-    capabilities: { environments: { host: { commands: string[] } } };
-  };
-  if (protectedPath) Object.assign(updated, { planTemplate: 'baseline' });
-  if (!updated.checks.staging?.length) updated.capabilities.environments.host.commands.push('grep');
-  updated.checks.staging = [
-    updated.checks.staging?.length ? 'grep -q contribution baseline' : 'grep -q retained baseline',
-  ];
-  writeFileSync(file, stringify(updated));
 }
 
 /** Drive one retained receipt through its real hosted recovery path. */
@@ -492,6 +456,9 @@ class NativeRecovery {
       'SELECT content::jsonb AS observation FROM arcnexus_coordination.events WHERE project=$1 ORDER BY id',
       [this.remote],
     );
+    const gate = rows.find(({ observation }) => observation.activityVerification)?.observation;
+    assert.deepEqual(gate?.activityVerification, { mode: 'revalidation', milestone: 'work' });
+    assert.equal((gate?.check as { status?: number })?.status, 0);
     assert(rows.some(({ observation }) => observation.protectedStagingVerified));
     assert(rows.some(({ observation }) => observation.publicationHold));
     assert(rows.some(({ observation }) => observation.stagingRecovery));

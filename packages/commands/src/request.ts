@@ -144,7 +144,7 @@ function dispatchTask(
       directory,
       goal,
       scope,
-      stagingRecovery: retained?.stagingRecovery,
+      ...(retained?.stagingRecovery && { stagingRecovery: retained.stagingRecovery }),
       ...(standingGoal && { standing: true, goalRecord: standingGoal }),
       ...(contributor && principal && { contributor: { ...contributor, principal } }),
     },
