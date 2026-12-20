@@ -279,6 +279,16 @@ test('DI-5: a completed supplier must cover the linked contract criterion', () =
   const qualifying = { ...request, criterion: 'supplier-coverage' };
   assert.equal(scheduledSupplier(plan, plan, unrelated, 1, new Map(), capture), undefined);
   assert.equal(scheduledSupplier(plan, plan, qualifying, 1, new Map(), capture), 'supplier');
+  const failedCheck = {
+    owner: 'consumer',
+    activity: 'implementation',
+    id: 'npm test',
+    expected: 'pass',
+    status: 1,
+    log: 'failure.log',
+  } as const;
+  const pending = { ...qualifying, failedCheck };
+  assert.equal(scheduledSupplier(plan, plan, pending, 0, new Map(), capture), 'supplier');
 });
 
 test('DI-1 selects a complete captured contribution and refuses invented types', () => {

@@ -50,6 +50,7 @@ export interface Rejection {
 }
 
 export interface StewardCheckFailure {
+  owner?: string;
   diagnostic?: string;
   activity: PlanActivity;
   id: string;
@@ -292,7 +293,13 @@ function validateChecklist(
 }
 
 /** A host checkpoint cannot substitute for accountable steward engineering evidence. */
-function engineeringStep(capture: Capture | undefined, milestone: Milestone, step: Step) {
+function engineeringStep(
+  capture: Capture | undefined,
+  milestone: Milestone,
+  step: Step,
+  failure?: StewardCheckFailure,
+) {
+  if (failure && step.activity !== failure.activity) return false;
   if (step.inapplicable) return false;
   if (milestone.intent === undefined || !capture) return step.activity !== 'release';
   return capture.components[milestone.owner]?.activities[step.activity]?.executor !== 'host';
@@ -329,6 +336,11 @@ export function validateRevision(
   }
 }
 
+// A caller's failed command is evidence for a foreign supplier, never its assignment.
+function supplierFailure({ failedCheck, owner }: Extract<Feedback, { kind: 'supplier' }>) {
+  if (!failedCheck?.owner || failedCheck.owner === owner) return failedCheck;
+}
+
 /** Confirm a linked contribution is complete or runnable work is ahead of the paused milestone. */
 export function scheduledSupplier(
   before: Plan,
@@ -346,18 +358,17 @@ export function scheduledSupplier(
 
   const requester = after.milestones.findIndex(({ id }) => id === feedback.requester);
   if (requester < completed) return;
+  const localFailure = supplierFailure(feedback);
   return after.milestones.slice(completed, requester).find((milestone) => {
     const { id, owner, steps } = milestone;
     if (owner !== feedback.owner || (linked >= 0 && id !== feedback.milestone)) return false;
     if (
-      (feedback.failedCheck || (linked < 0 && milestone.intent !== undefined)) &&
+      (localFailure || (linked < 0 && milestone.intent !== undefined)) &&
       before.milestones.some((milestone) => milestone.id === id)
     )
       return false;
-    return steps.slice(positions.get(id) ?? 0).some((step) => {
-      if (!engineeringStep(capture, milestone, step)) return false;
-      return !feedback.failedCheck || step.activity === feedback.failedCheck.activity;
-    });
+    const pending = steps.slice(positions.get(id) ?? 0);
+    return pending.some((step) => engineeringStep(capture, milestone, step, localFailure));
   })?.id;
 }
 

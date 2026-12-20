@@ -353,7 +353,7 @@ class NativeRecovery {
         workerTokenFile: tokenFile,
       }),
     );
-    await context.use(gitStagingPublisherPlugin(config, this.database));
+    await context.use(gitStagingPublisherPlugin(config, { control: this.database }));
     return { context, key };
   }
 

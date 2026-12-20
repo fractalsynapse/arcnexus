@@ -60,6 +60,11 @@ export class ManagedWorkers {
     await this.release(retained.name, retained.worker);
   }
 
+  /** Release the account only after every worker finishes cleanup. */
+  get active() {
+    return this.leases.size > 0;
+  }
+
   /** Let assignment consumption terminate if the trusted process is gone. */
   get signal() {
     return this.account.signal;

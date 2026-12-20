@@ -343,3 +343,18 @@ test('retained verification cannot erase an outstanding optional failure', async
   const result = await recheckStewardActivity(scenario.task, milestone, 'implementation', t.signal);
   assert.equal(result?.failedCheck?.id, 'npm test');
 });
+
+test('Architect reports a failed prerequisite before the ownership command starts', async (t) => {
+  const fixture = new ArchitectVerificationFixture(t);
+  const task = await fixture.open();
+  fixture.controlled(t, task, 1, {
+    prerequisite: 'dependencies',
+    reason: 'Dependency prerequisite failed; requested check declared-audit did not run.',
+  });
+  fixture.respond(t, 'proposal');
+  await assert.rejects(
+    fixture.architecture.propose(fixture.agent, task, undefined, new AbortController().signal),
+    /Dependency prerequisite failed; requested check declared-audit did not run/,
+  );
+  assert.equal(fixture.inputs.length, 0);
+});

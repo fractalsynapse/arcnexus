@@ -334,7 +334,7 @@ test('Architect File checks before presenting an authored draft for approval', a
       revision,
       content: 'id: assessor\ninstructions: [Assess the proposed scope.]\n',
     }),
-    /Required operation node nested\/command\.mjs success failed/,
+    /Required command node nested\/command\.mjs success failed/,
   );
   assert(!task.observations<any>().some((event) => event.architectureProposal));
 });

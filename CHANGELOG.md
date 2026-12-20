@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Keep hosted Git checkpoint confirmations independent of slow history panel reads (#848).
+- Report dependency setup failures before attributing a failure to an unstarted verification command (#822).
+- Include protected staging and production checks in execution economics without charging them to the active steward (#809).
+- Preserve the originating verification owner across foreign supplier handoffs (#809).
+- Release the managed App Server account while the launcher has no assigned workers (#774).
+- Preserve approved Architect checkpoints after managed transport loss while keeping operator cancellations terminal (#774).
+
 ## [0.4.0]
 
 - Report the packaged ArcNexus version in the OpenAPI description and operator MCP handshake (#855).

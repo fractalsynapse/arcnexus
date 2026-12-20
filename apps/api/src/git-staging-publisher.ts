@@ -99,14 +99,14 @@ function unconfirmedGitEffect() {
 }
 
 /** Install the repository credential only in the API process holding the staging authority. */
-export function gitStagingPublisherPlugin(file: string, database: Client) {
+export function gitStagingPublisherPlugin(file: string, { control }: { control: Client }) {
   const settings = config.parse(JSON.parse(readFileSync(file, 'utf8')));
   return async (context: Context) => {
     await context.use(gitRepositoryPlugin(binding(settings)));
     await context.use({
       inject: ['gitStagingRepository'],
       apply(scope: Context) {
-        mountPublisher(scope, settings, database);
+        mountPublisher(scope, settings, control);
       },
     });
   };

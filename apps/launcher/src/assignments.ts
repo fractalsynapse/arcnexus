@@ -28,6 +28,13 @@ export async function serveAssignments(
   file?: string,
 ) {
   const assigned = readAssignments(file);
+  return consumeAssignments(body, provider, assigned);
+}
+
+async function withManagedWorkers(
+  lifetime: AbortController,
+  effect: (workers: ManagedWorkers) => Promise<void>,
+) {
   const executable = process.env.ARC_LAUNCHER_CODEX_EXECUTABLE;
   const home = process.env.ARC_LAUNCHER_CODEX_HOME;
   if (!executable || !home)
@@ -36,9 +43,13 @@ export async function serveAssignments(
     if ((await account.mode()) !== 'chatgpt')
       throw new Error('Sign in to the launcher-owned Codex account before connecting');
     const workers = new ManagedWorkers(account.connection);
+    const lost = () => lifetime.abort(workers.signal.reason);
+    workers.signal.addEventListener('abort', lost, { once: true });
     try {
-      return await consumeAssignments(body, provider, assigned, workers);
+      workers.signal.throwIfAborted();
+      return await effect(workers);
     } finally {
+      workers.signal.removeEventListener('abort', lost);
       account.connection.close();
       await workers.close();
     }
@@ -49,19 +60,92 @@ async function consumeAssignments(
   body: ReadableStream<Uint8Array<ArrayBuffer>>,
   provider: string,
   assigned: Map<string, ConfiguredHost>,
-  workers: ManagedWorkers,
 ) {
   const captured = new Map<string, BoundHost>();
+  const lifetime = new AbortController();
+  const workers = new AssignmentAccount(lifetime);
   const receipts = new ReceiptHosts(providerRuntime(provider, workers), configuredHostConcurrency);
   try {
     await readServerEvents(
       body,
       (frame) => dispatchAssignment(assigned, receipts, captured, frame),
-      workers.signal,
+      lifetime.signal,
     );
   } finally {
     receipts.close();
+    await workers.close();
   }
+}
+
+type AccountLease = ReturnType<typeof leaseAccount>;
+
+/** Borrow the launcher account only while starting or serving assigned Hosts. */
+class AssignmentAccount {
+  private lease?: AccountLease;
+  private starting = false;
+
+  /** Stop the assignment stream if the active account disconnects unexpectedly. */
+  constructor(private readonly lifetime: AbortController) {}
+
+  /** ReceiptHosts serializes calls to start. Exits can arrive while a start is pending. */
+  async start(input: unknown, provider: string) {
+    const lease = (this.lease ??= leaseAccount(this.lifetime));
+    this.starting = true;
+    try {
+      return await startHost(input, provider, await lease.ready);
+    } finally {
+      this.starting = false;
+      await this.releaseIdle(lease);
+    }
+  }
+
+  /** Release the departed worker before making the account available. */
+  async exited(id: string) {
+    const lease = this.lease;
+    if (!lease?.workers) return;
+    await lease.workers.exited(id);
+    await this.releaseIdle(lease);
+  }
+
+  /** Close the account attached to this assignment connection, if any. */
+  async close() {
+    const lease = this.lease;
+    this.lease = undefined;
+    await lease?.close();
+  }
+
+  /** Preserve an account with a starting or retained worker. */
+  private async releaseIdle(lease: AccountLease) {
+    if (this.lease === lease && !this.starting && !lease.workers?.active) await this.close();
+  }
+}
+
+function leaseAccount(lifetime: AbortController) {
+  let workers: ManagedWorkers | undefined;
+  let connect!: (account: ManagedWorkers) => void;
+  let fail!: (error: unknown) => void;
+  const ready = new Promise<ManagedWorkers>((resolve, reject) => {
+    connect = resolve;
+    fail = reject;
+  });
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  const closed = withManagedWorkers(lifetime, (account) => {
+    workers = account;
+    connect(account);
+    return released;
+  });
+  void closed.catch(fail);
+  return {
+    ready,
+    get workers() {
+      return workers;
+    },
+    close() {
+      release();
+      return closed;
+    },
+  };
 }
 
 async function dispatchAssignment(
@@ -84,12 +168,12 @@ async function dispatchAssignment(
   }
 }
 
-function providerRuntime(provider: string, workers: ManagedWorkers) {
+function providerRuntime(provider: string, workers: AssignmentAccount) {
   return {
     available: (request: string, project: string, recoveryRevision?: string) =>
       availableManagedHost(provider, request, project, recoveryRevision),
     occupied: () => occupiedProviderHosts(provider),
-    start: (assignment: unknown) => startHost(assignment, provider, workers),
+    start: (assignment: unknown) => workers.start(assignment, provider),
     wait: async (id: string, signal: AbortSignal) => {
       const clean = await waitForContainer(id, signal);
       await workers.exited(id);

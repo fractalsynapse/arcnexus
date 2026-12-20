@@ -90,10 +90,22 @@ export async function steward(
       ? await completeSteward(task, milestone, scope, result, correction, signal, before)
       : {
           ...result,
+          ...supplierEvidence(result, scope.owner, correction),
           evidence: task.evidence.slice(before),
           ...(result.kind === 'repair' ? { input: stewardInput(task.observations()) } : {}),
         };
   return retainStewardHold(task, milestone, scope, outcome);
+}
+
+// Only the Host can attach a consumer failure to a foreign request.
+function supplierEvidence(
+  result: { kind: string; owner?: string },
+  owner: string,
+  failure?: StewardCheckFailure,
+) {
+  if (result.kind === 'supplier' && result.owner !== owner && failure?.expected === 'pass')
+    return { failedCheck: { ...failure, owner } };
+  return {};
 }
 
 /** Expose an actual unanswered host gate following rejection without treating other errors as holds. */
