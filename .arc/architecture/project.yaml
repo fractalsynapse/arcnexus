@@ -69,6 +69,7 @@ capabilities:
     "npm run lint -- {owner}": owner-lint-files
   environments:
     host:
+      fixtures: [postgresql]
       bash: 5.2.15(1)-release
       commands:
         - arcnexus architecture check-ownership
