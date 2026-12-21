@@ -42,7 +42,8 @@ export {
   withTaskConversations,
 } from './correction-turns.js';
 export { Execution, Clarifications, boundContributor, prepareContributor };
-export { guestWorkspace, verifyCheckSandbox } from './check-sandbox.js';
+export { siblingInvocation } from './sibling-invocation.js';
+export { guestWorkspace, verifyCheckSandbox, environment } from './check-sandbox.js';
 export { type CheckedEdit, editFingerprint } from './edits.js';
 export { reconcileCheckpoint, saveCheckpoint } from './checkpoint.js';
 export { citesVerifiedRun, verifiedGoalRun, type VerifiedGoalRun } from './goal-evidence.js';

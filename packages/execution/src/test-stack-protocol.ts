@@ -7,6 +7,12 @@ const snapshot = z.strictObject({
 });
 
 export const stackRequest = z.discriminatedUnion('action', [
+  z.strictObject({
+    action: z.literal('verify'),
+    source: snapshot,
+    command: z.string(),
+    dependencies: z.string().regex(/^[a-f0-9]{64}$/),
+  }),
   z.strictObject({ action: z.literal('up'), source: snapshot }),
   z.strictObject({ action: z.literal('restart'), source: snapshot, service: stackServiceName }),
   z.strictObject({

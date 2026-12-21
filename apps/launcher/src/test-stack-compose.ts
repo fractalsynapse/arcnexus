@@ -31,6 +31,10 @@ const predecessor = z.strictObject({
 export type TestStackPredecessor = z.infer<typeof predecessor>;
 
 export const testStackConfig = z.strictObject({
+  assembly: z
+    .string()
+    .regex(/^[^\s-]\S*(?: \S+)*$/)
+    .optional(),
   compose: stackPath,
   images: z.record(z.string(), imageDigest),
   builder: imageDigest.optional(),

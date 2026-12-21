@@ -43,7 +43,7 @@ async function mounts({ executables, signal }: Pick<BashRuntime, 'executables' |
   return [...files].flatMap((file) => ['--ro-bind', file, file]);
 }
 
-const isolation = [
+export const isolation = [
   '--unshare-all',
   '--unshare-user',
   '--die-with-parent',
@@ -109,7 +109,7 @@ async function validateRuntime(
   }
 }
 
-function workspaceArguments(workspace: string, results?: string) {
+export function workspaceArguments(workspace: string, results?: string) {
   const evidence = results ? ['--ro-bind', results, resultMount] : [];
   return [
     ...evidence,

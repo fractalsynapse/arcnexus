@@ -20,6 +20,7 @@ RUN apt-get update \
 COPY --from=bubblewrap --chmod=0755 /tmp/bubblewrap/build/bwrap /usr/bin/bwrap
 RUN mv /app /usr/local/lib/arcnexus \
     && ln -s /usr/local/lib/arcnexus /app \
+    && chmod +x /usr/local/lib/arcnexus/dist/apps/host/src/assembly-client.js \
     && chmod +x /usr/local/lib/arcnexus/dist/apps/cli/src/index.js \
     && ln -s /usr/local/lib/arcnexus/dist/apps/cli/src/index.js /usr/local/bin/arcnexus \
     && test -x "$(command -v arcnexus)"

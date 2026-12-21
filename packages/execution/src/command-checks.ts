@@ -58,6 +58,7 @@ export function completeInputs(inputs: Inputs) {
   );
 }
 interface CheckRuntime {
+  assembly?: string;
   privateDatabase?: Map<string, import('./postgresql.js').PrivateCheck>;
   availability?: (result: Awaited<ReturnType<typeof validateCheckExecutable>>) => void;
   repository?: RepositoryInventory;
@@ -321,8 +322,8 @@ async function observe(runtime: ObservationRuntime, command: string, service?: s
   const event = { ...fact, digest: logDigest(log), ...exit, ...evidence, diagnostic };
   if (policy.inputs.postgresql) await runtime.privateDatabase!.get(command)!.complete(event);
   runtime.retain(event);
-  if ((service || policy.inputs.postgresql) && result.status === null)
-    throw new UnavailableServiceCheck(diagnostic);
+  const managed = service || policy.inputs.postgresql || runtime.assembly === command;
+  if (managed && result.status === null) throw new UnavailableServiceCheck(diagnostic);
   if (diagnostic || result.status === null) throw new Error(diagnostic ?? 'Missing command exit');
   return { stdout, stderr, status: result.status };
 }
@@ -334,23 +335,41 @@ async function runCheck(
   service?: string,
   assignment?: Inputs['postgresql'],
 ) {
-  const task = runtime.stack;
   if (assignment) {
     const check = runtime.privateDatabase?.get(assignment.check.command);
     if (!check || request.script || service)
       throw new UnavailableCheck('Unavailable private PostgreSQL check');
     return check.execute(request, assignment);
   }
-  if (!service) return runConfinedCheck(request);
+  return runLocalOrManaged(request, runtime, service);
+}
+
+async function runLocalOrManaged(
+  request: Parameters<typeof runConfinedCheck>[0],
+  runtime: CheckRuntime,
+  service?: string,
+) {
+  const task = runtime.stack;
+  const id = [request.executable, ...request.args].join(' ');
+  if (
+    runtime.assembly === id &&
+    (service || request.script || request.inventory || !request.dependencies)
+  )
+    throw new UnavailableCheck('Incompatible isolated verification command');
+  if (!service && runtime.assembly !== id) return runConfinedCheck(request);
   if (!task?.worktree) throw new Error('Missing managed check worktree');
   const { executable, args, log, signal } = request;
-  const command = {
-    executable,
-    args,
-    cwd: task.worktree,
-    stack: { action: 'exec' as const, service },
-  };
-  const result = await runStackCheck(task, [executable, ...args].join(' '), command, log, signal);
+  const stack = service
+    ? { action: 'exec' as const, service }
+    : { action: 'verify' as const, dependencies: runtime.inputs(id).dependencies };
+  const result = await runStackCheck(
+    task,
+    id,
+    { executable, args, cwd: task.worktree, stack },
+    log,
+    signal,
+  );
+  if (!service) return assemblyExit(result);
   return managedExit(result, service);
 }
 
@@ -436,4 +455,17 @@ function checkDiagnostic(
     diagnostic = 'Unavailable check inputs: ' + String(error);
   }
   return diagnostic;
+}
+
+function assemblyExit(result: Awaited<ReturnType<typeof runStackCheck>>) {
+  const { status, durationMs, diagnostic, providerFailure, log } = result;
+  if (status === 'not-applicable') throw new UnavailableCheck('Missing assembly result');
+  return {
+    status,
+    durationMs,
+    diagnostic,
+    providerFailure,
+    stdout: readFileSync(log, 'utf8'),
+    stderr: '',
+  };
 }

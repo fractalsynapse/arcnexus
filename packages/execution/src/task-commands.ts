@@ -56,6 +56,8 @@ async function commandEvidence(
 ) {
   const { capture, config } = context;
   const scope = selection && interactiveScope(selection);
+  const hosted = !selection && !position && config.testStackSocket;
+  const assembly = hosted ? process.env.ARC_HOST_ASSEMBLY_COMMAND : undefined;
   const inputs = {
     source: capture.source.revision,
     authority: capture.source.revision,
@@ -67,7 +69,8 @@ async function commandEvidence(
   };
   return {
     privateDatabase: await privateCheck(task, grants.shell, scope ?? position),
-    inputs: () => inputs,
+    assembly,
+    inputs: (command: string) => (command === assembly ? assemblyInputs(inputs, command) : inputs),
     log: () => context.artifact('command.log'),
     retain: (command: CommandObservation) => retainCommand(task, context, command, scope),
   };
@@ -119,4 +122,11 @@ async function prepareDependencies(
   const failure = await dependencies?.prepare(signal);
   if (failure) throw new DependencyFailure(failure);
   return dependencies?.directory;
+}
+
+function assemblyInputs<T extends { services: string }>(inputs: T, command: string) {
+  return {
+    ...inputs,
+    services: textDigest(JSON.stringify([inputs.services, 'assembly', command])),
+  };
 }

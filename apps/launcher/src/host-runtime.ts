@@ -364,6 +364,8 @@ async function bootManagedHost(
   const lease = await allocateWorker(config, name, workers);
   const args = containerArguments(config, file, name, binding, provider);
   args.push(...managedContainerArguments(lease));
+  if (config.testStack?.assembly)
+    args.push('--env', 'ARC_HOST_ASSEMBLY_COMMAND=' + config.testStack.assembly);
   let id: string | undefined;
   try {
     id = await withHostPolicy(async (policy) =>
@@ -389,6 +391,7 @@ function testStackFor(config: HostAssignment, name: string) {
       config.testStack,
       config.checkout,
       config.revision,
+      config.image.base,
     );
 }
 

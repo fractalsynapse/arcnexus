@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Support an operator-bound offline verification guest for project checks that exercise production sandbox creation (#861).
+
 - Provision lockfile-matched Chromium for confined browser tests and keep CLI ownership diagnostics inside the Git fixture (#861).
 
 - Confirm predicted failures from complete managed test reports, protect production files during Testing and support approved Host recovery at a waiting task checkpoint (#861).

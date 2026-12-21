@@ -1,3 +1,4 @@
+import { AssemblyWorker } from './assembly-worker.js';
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import {
@@ -35,7 +36,7 @@ const run = promisify(execFile);
 const docker = '/usr/bin/docker';
 
 type Prepared = ReturnType<typeof prepareCompose>;
-type Sourced = Extract<StackRequest, { source: unknown }>;
+type Sourced = Exclude<Extract<StackRequest, { source: unknown }>, { action: 'verify' }>;
 type Command = Extract<Sourced, { action: 'exec' }>;
 const up = ['up', '-d', '--wait', '--remove-orphans', '--no-build', '--pull', 'never'];
 
@@ -47,6 +48,7 @@ export class TestStackRuntime {
   private readonly builder?: TestStackBuilder;
   private readonly networks: TestStackNetworks;
   private engine?: string;
+  private readonly worker?: AssemblyWorker;
 
   /** Keep receipts independent even when their declarations use identical service names. */
   constructor(
@@ -55,8 +57,13 @@ export class TestStackRuntime {
     private readonly approval: TestStackConfig,
     private readonly checkout?: string,
     private readonly revision?: string,
+    image?: string,
   ) {
     this.directory = join(storage, 'provider-test-stack');
+    if (approval.assembly && image)
+      this.worker = new AssemblyWorker(storage, project, image, approval.assembly, (args, signal) =>
+        this.docker(args, signal),
+      );
     this.networks = new TestStackNetworks(project, (args, signal) => this.docker(args, signal));
     mkdirSync(this.directory, { mode: 0o700, recursive: true });
     if (realpathSync(this.directory) !== this.directory)
@@ -85,6 +92,11 @@ export class TestStackRuntime {
   /** Keep one Compose reconciliation in flight, with the broker sharing this receipt's lifetime. */
   async apply(input: StackRequest, signal: AbortSignal): Promise<StackObservation> {
     signal.throwIfAborted();
+    if (input.action === 'verify') {
+      if (!this.worker) throw new Error('No approved verification worker');
+      mkdirSync(this.directory, { mode: 0o700, recursive: true });
+      return this.worker.run(input, signal);
+    }
     if (input.action === 'down') return this.stop(signal);
     if (input.action === 'status' || input.action === 'logs')
       return this.inspect(input.action, signal);
@@ -145,6 +157,7 @@ export class TestStackRuntime {
   /** Reconcile an old broker and remove only this task's containers, networks and data. */
   async stop(signal = new AbortController().signal): Promise<StackObservation> {
     mkdirSync(this.directory, { mode: 0o700, recursive: true });
+    await this.worker?.remove();
     const result = existsSync(this.manifest)
       ? await this.compose(['down', '--volumes', '--remove-orphans'], signal)
       : { status: 0, output: 'Compose stack is stopped.\n' };

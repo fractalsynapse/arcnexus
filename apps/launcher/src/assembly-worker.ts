@@ -1,0 +1,128 @@
+import { realpathSync } from 'node:fs';
+import { join } from 'node:path';
+import type {
+  StackRequest,
+  StackObservation,
+} from '../../../packages/execution/src/test-stack-protocol.js';
+import { withHostPolicy } from './host-policy.js';
+import { stackInputPath } from './test-stack-compose.js';
+
+type Docker = (args: string[], signal: AbortSignal) => Promise<{ status: number; output: string }>;
+type Verification = Extract<StackRequest, { action: 'verify' }>;
+
+/** Run only the operator-selected assembled check in a disposable, offline sibling. */
+export class AssemblyWorker {
+  private readonly label: string;
+
+  /** Bind one launcher lease and immutable image to its configured command. */
+  constructor(
+    private readonly storage: string,
+    project: string,
+    private readonly image: string,
+    private readonly command: string,
+    private readonly docker: Docker,
+  ) {
+    this.label = 'io.arcnexus.assembly=' + project;
+  }
+
+  /** Mount only the checked export and its prepared dependencies, both read-only. */
+  async run(request: Verification, signal: AbortSignal): Promise<StackObservation> {
+    if (request.command !== this.command || !/^sha256:[a-f0-9]{64}$/.test(this.image))
+      throw new Error('Verification requires the approved command and pinned base image');
+    const source = stackInputPath(this.storage, request.source.directory);
+    const deps = join(this.storage, 'dependencies', request.dependencies, 'node_modules');
+    if (realpathSync(deps) !== deps || [deps, source].some((path) => path.includes(',')))
+      throw new Error('Unsafe verification mount');
+    await this.remove();
+    try {
+      const created = await withHostPolicy((policy) =>
+        this.docker(this.create(policy, source, deps, request.source.digest), signal),
+      );
+      const id = created.output.trim();
+      if (created.status !== 0 || !/^[a-f0-9]{64}$/.test(id))
+        throw new Error('Verification container creation failed: ' + created.output);
+      return await this.observe(id, signal);
+    } finally {
+      await this.remove();
+    }
+  }
+
+  /** Use fixed guest destinations and no network or host control interfaces. */
+  private create(policy: string[], source: string, deps: string, digest: string) {
+    return [
+      'create',
+      '--pull=never',
+      '--label',
+      this.label,
+      ...policy,
+      '--network=none',
+      '--read-only',
+      '--tmpfs',
+      '/tmp:exec',
+      '--tmpfs',
+      '/workspace:exec,uid=1000,gid=1000',
+      '--tmpfs',
+      '/control:uid=1000,gid=1000',
+      '--mount',
+      'type=bind,src=' + source + ',dst=/source,readonly',
+      '--mount',
+      'type=bind,src=' + deps + ',dst=/dependencies,readonly',
+      '--workdir=/workspace',
+      '--entrypoint=/bin/sh',
+      this.image,
+      '-ec',
+      prepare,
+      'assembly',
+      digest,
+      ...this.command.split(' '),
+    ];
+  }
+
+  /** Confirm Docker reported the exit of this exact guest. */
+  private async observe(id: string, signal: AbortSignal): Promise<StackObservation> {
+    const started = await this.docker(['start', '--attach', id], signal);
+    const state = await this.docker(['inspect', '--format', '{{json .State}}', id], signal);
+    const exit = state.status === 0 && JSON.parse(state.output);
+    if (
+      exit.Status !== 'exited' ||
+      exit.OOMKilled ||
+      exit.Error ||
+      exit.ExitCode !== started.status
+    )
+      return {
+        status: null,
+        output: started.output,
+        providerFailure: 'test-stack',
+        diagnostic: 'Unconfirmed verification exit: ' + state.output,
+      };
+    return started;
+  }
+
+  /** Reap disconnected workers before another invocation under this receipt. */
+  async remove() {
+    const signal = new AbortController().signal;
+    const found = await this.docker(
+      ['ps', '-aq', '--no-trunc', '--filter', 'label=' + this.label],
+      signal,
+    );
+    if (found.status !== 0) throw new Error(found.output);
+    if (!found.output.trim()) return;
+    const ids = found.output.trim().split('\n');
+    if (ids.some((id) => !/^[a-f0-9]{64}$/.test(id)))
+      throw new Error('Unknown verification container');
+    const result = await this.docker(['rm', '-fv', ...ids], signal);
+    if (result.status !== 0) throw new Error(result.output);
+  }
+}
+
+/** Supply local fixture history without exposing the checkout, remotes or credentials. */
+const prepare = [
+  'export HOME=/tmp GIT_CONFIG_NOSYSTEM=1 GIT_OPTIONAL_LOCKS=0',
+  'cp -R /source/. .',
+  'test ! -e .git && test ! -e node_modules || exit 1',
+  'git init -q',
+  'git add -f -- .',
+  'git -c user.name=Verification -c user.email=verification@example.invalid commit -qm Snapshot',
+  'mkdir node_modules',
+  'exec node /app/dist/apps/host/src/assembly.js "$@"',
+].join('\n');

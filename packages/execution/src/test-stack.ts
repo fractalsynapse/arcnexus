@@ -30,7 +30,9 @@ type ManagedStack = StackCheck & Pick<HostTask, 'artifact' | 'note'>;
 type Command = Pick<CheckResult, 'args' | 'cwd'> & {
   executable: string;
   stack:
-    { action: 'up' | 'logs' | 'status' | 'down' } | { action: 'exec' | 'restart'; service: string };
+    | { action: 'verify'; dependencies: string }
+    | { action: 'up' | 'logs' | 'status' | 'down' }
+    | { action: 'exec' | 'restart'; service: string };
 };
 
 /** Verify the trusted provider binding before adopting a Compose operation. */
@@ -75,7 +77,7 @@ async function observeStack(task: StackCheck, command: Command, signal: AbortSig
     if (!testStackSocket)
       throw new Error('The admitted provider has no configured Compose test stack');
     if (!task.worktree) throw new Error('A Compose test stack requires a prepared worktree');
-    if (stack.action !== 'up' && !('service' in stack))
+    if (stack.action !== 'verify' && stack.action !== 'up' && !('service' in stack))
       return await sendStack(testStackSocket, { action: stack.action }, signal);
     directory = mkdtempSync(join(storage, 'stack-source-'));
     const source = writeSnapshot(task.worktree, directory, true);
@@ -98,6 +100,8 @@ function sourcedOperation(
   source: Extract<StackRequest, { action: 'up' }>['source'],
 ): StackRequest {
   const stack = command.stack!;
+  if (stack.action === 'verify')
+    return { ...stack, source, command: [command.executable, ...command.args].join(' ') };
   if (!('service' in stack)) return { action: 'up', source };
   if (stack.action === 'restart') return { action: 'restart', service: stack.service, source };
   return {
