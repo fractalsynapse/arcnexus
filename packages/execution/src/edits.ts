@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { team } from '../../team/src/index.js';
 import { requiresArchitectureApproval, type Capture } from '../../architecture/src/index.js';
 
-export { requiresArchitectureApproval } from '../../architecture/src/index.js';
+export { canEdit, requiresArchitectureApproval } from '../../architecture/src/index.js';
 
 export interface CheckedEdit {
   path: string;

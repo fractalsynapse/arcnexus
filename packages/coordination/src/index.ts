@@ -52,7 +52,9 @@ export {
 } from './postgres/staging-publisher.js';
 export { allowsGitWorkCheckpoint } from './postgres/work-checkpoint.js';
 export {
+  adoptTaskRuntime,
   adoptPlanRuntime,
+  taskRuntimeApproval,
   planRuntimeApproval,
   adoptArchitectRuntime,
   architectRuntimeApproval,

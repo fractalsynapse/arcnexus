@@ -97,3 +97,15 @@ retains the intake ledger and build identity in `context.databasePredecessor`.
 Keep the same connection for public seed operations and subsequent candidate
 setup. The caller owns cleanup. Missing provenance or an existing ledger is an
 error. Ordinary candidate-only checks can use `databaseSetupPlugin` directly.
+
+## Recover a waiting task at a confirmed work checkpoint
+
+Use `adopt-task-runtime <verified-checkout> <approval.json>` only after validating
+the replacement Host and reconciling the stopped worker. Supply the Plan approval
+fields, the exact open question ID as `gate` and the confirmed `checkpoint`
+with its `branch` and `head`. Check the captured staging and work refs against
+the trusted remote. A changed pin, writer, version, staging effect, unconfirmed
+checkpoint or review gate prevents adoption. Adoption changes the runtime pin
+and receipt version. It preserves the question, work and original journal.
+Configure the matching Launcher image before answering the same question through
+the normal operator path. Never substitute an answer for a missing test result.

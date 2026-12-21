@@ -25,7 +25,16 @@ export const architectRuntimeApproval = planRuntimeApproval.extend({
     target: z.string().min(1),
   }),
 });
-type Approval = z.output<typeof planRuntimeApproval> | z.output<typeof architectRuntimeApproval>;
+export const taskRuntimeApproval = planRuntimeApproval.extend({
+  gate: planRuntimeApproval.shape.execution,
+  checkpoint: z.strictObject({
+    branch: z.string().min(1),
+    head: planRuntimeApproval.shape.revision,
+  }),
+});
+type TaskApproval = z.output<typeof taskRuntimeApproval>;
+type Approval =
+  TaskApproval | z.output<typeof planRuntimeApproval> | z.output<typeof architectRuntimeApproval>;
 type RuntimeAdoption = Approval & { remote: string; recordedAt: Date };
 const adoptions = 'arcnexus_coordination.runtime_adoptions';
 
@@ -39,6 +48,18 @@ export async function adoptPlanRuntime(
   const approved = planRuntimeApproval.parse(decision);
   if (approved.revision !== staging)
     throw new Error('Staging changed since this Plan was captured');
+  return adopt(database, remote, approved);
+}
+
+/** Keep the exact question open while replacing a stopped task's pinned Host. */
+export async function adoptTaskRuntime(
+  database: Client,
+  remote: string,
+  staging: string,
+  decision: unknown,
+) {
+  const approved = taskRuntimeApproval.parse(decision);
+  if (approved.revision !== staging) throw Error('Staging changed since this task was captured');
   return adopt(database, remote, approved);
 }
 
@@ -109,6 +130,10 @@ async function stoppedCheckpoint(database: Client, remote: string, approved: App
 }
 
 async function changePin(database: Client, remote: string, approved: Approval) {
+  if ('gate' in approved) {
+    await requireHeldTask(database, remote, approved);
+    return saveAdoption(database, remote, approved);
+  }
   const checkpoint = await stoppedCheckpoint(database, remote, approved);
   if ('landing' in approved) {
     if (checkpoint?.kind !== 'staging')
@@ -200,4 +225,57 @@ async function requireVerifiedLanding(
     ],
   );
   if (!rows.length) throw Error('An exact verified Architect landing is required');
+}
+
+/** Fence the receipt before checking its inactive writer and last acknowledged work publication. */
+async function requireHeldTask(database: Client, remote: string, approved: TaskApproval) {
+  const locked = await database.query(
+    `SELECT id FROM ${workflowRequestStore}
+ WHERE project=$1 AND principal=$2 AND id=$3 AND version=$4::bigint
+ AND execution=$5 AND revision=$6 AND runtime=$7::jsonb
+ AND worker IS NULL AND state='waiting' AND gate->>'id'=$8 AND NOT (gate ? 'review')
+ AND request->>'command'='task_run' AND outcome->>'kind'='blocked'
+ AND NOT documentation_only AND NOT cancellation AND reply IS NULL
+ AND continuation->'stagingRecovery' IS NULL AND NOT (${retainedStagingEffect}) FOR UPDATE`,
+    [
+      remote,
+      approved.operator,
+      approved.receipt,
+      approved.version,
+      approved.execution,
+      approved.revision,
+      JSON.stringify(approved.previous),
+      approved.gate,
+    ],
+  );
+  if (!locked.rowCount) throw Error('The exact waiting task is unavailable for runtime adoption');
+  await requireConfirmedWork(database, remote, approved);
+}
+
+/** Only a fully acknowledged checkpoint with no later uncertain edits can resume. */
+async function requireConfirmedWork(database: Client, remote: string, approved: TaskApproval) {
+  const { checkpoint } = approved;
+  const result = await database.query(
+    `WITH attempts AS (SELECT id,active,parent_id,task_id FROM arcnexus_coordination.runs
+ WHERE project=$1 AND request_id=$2), facts AS (
+ SELECT e.id,e.content::jsonb AS fact FROM arcnexus_coordination.events e
+ JOIN attempts a ON a.id=e.run WHERE e.project=$1 AND a.task_id=$3
+ ), latest AS (
+ SELECT max(id) FILTER(WHERE fact ? 'checkpoint') AS saved,
+ max(id) FILTER(WHERE fact ? 'gitWorkCheckpoint') AS sent,
+ max(id) FILTER(WHERE fact ? 'confirmed') AS acknowledged FROM facts
+ )
+ SELECT 1 FROM latest
+ JOIN facts a ON a.id=saved JOIN facts b ON b.id=sent JOIN facts c ON c.id=acknowledged
+ WHERE saved<sent AND sent<acknowledged AND a.fact->'checkpoint'->>'head'=$4
+ AND b.fact->'gitWorkCheckpoint'->>'remote'=$1
+ AND b.fact->'gitWorkCheckpoint'->>'branch'=$5
+ AND b.fact->'gitWorkCheckpoint'->>'head'=$4 AND c.fact->>'confirmed'=$4
+ AND NOT EXISTS(SELECT 1 FROM attempts WHERE active<>0 OR parent_id IS NOT NULL OR task_id<>$3)
+ AND NOT EXISTS(SELECT 1 FROM facts WHERE fact ?| ARRAY['gitPublication','publicationAction']
+ OR (id>saved AND fact ?| ARRAY['editIntent','edits','issueIntent']))`,
+    [remote, approved.receipt, approved.execution, checkpoint.head, checkpoint.branch],
+  );
+  if (!result.rowCount)
+    throw Error('Task requires an inactive, confirmed work checkpoint before publication');
 }

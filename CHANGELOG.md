@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Confirm predicted failures from complete managed test reports, protect production files during Testing and support approved Host recovery at a waiting task checkpoint (#861).
+
 - Bind managed Codex threads to the Launcher’s assigned checkout while keeping Bash inside its virtual workspace (#861).
 
 - Lead project tool replies with a verifiable activation-local reference to the exact result, including diagnostics (#861).

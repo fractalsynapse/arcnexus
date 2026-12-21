@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { readFileSync } from 'node:fs';
 import { Parser } from 'tap-parser';
-import type { CommandObservation } from '../../execution/src/index.js';
+import { stackReport, type CommandObservation } from '../../execution/src/index.js';
 import { textDigest } from '../../foundation/src/index.js';
 import { isDeepStrictEqual } from 'node:util';
 import { applicableCommand, sameCommandInputs } from './identity.js';
@@ -22,7 +22,9 @@ export function confirmedRegression(
     const text = readFileSync(log, 'utf8');
     const digest = textDigest(text);
     if (digest !== event.digest) return;
-    const failure = failedAssertion(text);
+    const report = event.stack ? stackReport(text, expected.status) : text;
+    if (!report) return;
+    const failure = failedAssertion(report);
     if (!failure) return;
     const review = { log, digest, failures: [failure] };
     if (applicableCommand({ ...event, expected }, [event], review)) return expected;

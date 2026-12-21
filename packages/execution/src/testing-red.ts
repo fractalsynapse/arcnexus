@@ -1,3 +1,5 @@
+import { researchDirectory } from '../../architecture/src/index.js';
+import type { ObservedEdit } from './edits.js';
 import type { Plan, StewardCheckFailure } from '../../direction/src/index.js';
 import { verifiedCheck, type CheckResult } from './check.js';
 import type { HostTask } from './index.js';
@@ -63,4 +65,53 @@ function testingBoundary(events: readonly Event[], owner: string) {
   const base = events.findLast(({ baseRevision }) => baseRevision)?.baseRevision;
   if (!milestone || milestone.owner !== owner || !base) return;
   return JSON.stringify([base, milestone.id, milestone.owner, milestone.criteria]);
+}
+
+/** Refuse product edits during separate Testing, including reapplication after an exact rollback. */
+export function assertTestingScope(task: HostTask, owner: string, edits?: readonly ObservedEdit[]) {
+  const component = task.capture.components[owner];
+  if (!component?.activities.implementation) return;
+  const archive = researchDirectory(task.capture, owner) + '/';
+  const product = (path: string) =>
+    !path.startsWith(archive) &&
+    !component.owns.some((root) =>
+      path.startsWith((root === 'tests' ? root : root + '/tests') + '/'),
+    );
+  if (edits?.every((e) => !product(e.path))) return;
+  const pending = prematureChanges(task, owner, product);
+  if (!edits && pending.size)
+    throw Error(
+      'Before predicting a regression restore the original production files changed during Testing: ' +
+        [...pending.keys()].join(', '),
+    );
+  for (const { path, before, after } of edits ?? []) {
+    if (!product(path)) continue;
+    const prior = pending.get(path);
+    if (prior && prior.before === after && prior.after === before) continue;
+    throw Error(
+      'Testing may edit only owned tests and fixtures under tests/ and research archives. Leave production changes to Implementation. To undo a premature Testing edit restore its exact preimage: ' +
+        path,
+    );
+  }
+}
+
+/** Match each production file to its first preimage in the current activity. */
+function prematureChanges(task: HostTask, owner: string, product: (path: string) => boolean) {
+  const pending = new Map<string, ObservedEdit>();
+  const events = task.observations<{
+    position?: unknown;
+    owner?: string;
+    activity?: string;
+    edits?: ObservedEdit[];
+  }>();
+  for (const event of events.slice(events.findLastIndex((e) => e.position) + 1)) {
+    if (event.owner !== owner || event.activity !== 'testing') continue;
+    for (const edit of event.edits ?? []) {
+      if (!product(edit.path)) continue;
+      const first = pending.get(edit.path) ?? edit;
+      if (first.before === edit.after) pending.delete(edit.path);
+      else pending.set(edit.path, { ...edit, before: first.before });
+    }
+  }
+  return pending;
 }

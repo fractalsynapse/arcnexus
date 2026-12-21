@@ -15,9 +15,10 @@ import {
 } from 'node:fs';
 import { join, posix } from 'node:path';
 import { promisify } from 'node:util';
-import type {
-  StackObservation,
-  StackRequest,
+import {
+  stackReport,
+  type StackObservation,
+  type StackRequest,
 } from '../../../packages/execution/src/test-stack-protocol.js';
 import {
   prepareCompose,
@@ -249,7 +250,7 @@ export class TestStackRuntime {
     const cwd = posix.join(service.working_dir, command.cwd);
     if (cwd !== service.working_dir && !cwd.startsWith(service.working_dir + '/'))
       throw new Error('Compose command cwd escapes its declared service workdir');
-    const marker = 'ArcNexus command exit ' + randomUUID();
+    const marker = randomUUID();
     const result = await this.compose(
       [
         'exec',
@@ -268,7 +269,7 @@ export class TestStackRuntime {
       ],
       signal,
     );
-    return result.output.split(/\r?\n/).includes(marker + ' ' + result.status)
+    return stackReport(result.output, result.status, marker) !== undefined
       ? { ...result, serviceCwd: cwd }
       : { ...result, status: null, diagnostic: 'Compose did not confirm a declared command exit' };
   }
@@ -346,6 +347,6 @@ const observedExit = [
   'mark=$1; shift',
   'command -v "$1" >/dev/null || exit 127',
   '"$@"; result=$?',
-  'printf "\n%s %s\n" "$mark" "$result"',
+  'printf "\nArcNexus command exit %s %s\n" "$mark" "$result"',
   'exit "$result"',
 ].join('\n');

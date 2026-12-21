@@ -190,3 +190,68 @@ async function verifiedArchitect(t: TestContext) {
   const approval = { ...approveReplacement(stopped, caller.principal, root.taskID), landing };
   return { setup, caller, owner, requests, approval, landing };
 }
+
+test(
+  'adopt a waiting task only at its confirmed work checkpoint without answering the gate',
+  { skip: !url },
+  async (t) => {
+    const { caller, owner, requests, setup, held, approval, checkpoint } = await heldTask(t);
+    const adopt = setup.adoptTaskRuntime;
+    for (const change of [
+      { gate: 'b'.repeat(64) },
+      { version: '0' },
+      { previous: replacement },
+      { operator: 'other' },
+      { checkpoint: { ...checkpoint, head: revision } },
+      { checkpoint: { ...checkpoint, branch: 'other' } },
+    ]) {
+      await assert.rejects(adopt(caller.remote, revision, { ...approval, ...change }));
+    }
+    await assert.rejects(adopt(caller.remote, checkpoint.head, approval));
+    assert.deepEqual(await requests.read(caller, owner.request), held);
+    const recorded = await adopt(caller.remote, revision, approval);
+    assert.deepEqual(await adopt(caller.remote, revision, approval), recorded);
+    assert.deepEqual(await requests.read(caller, owner.request), {
+      ...held,
+      version: String(BigInt(held.version) + 1n),
+      runtime: replacement,
+    });
+    await requests.answer(caller, owner.request, approval.gate, 'Resume checkpoint');
+    await assert.rejects(requests.claim(owner), /pinned Host image/);
+    assert.equal(
+      (await requests.claim({ ...owner, runtime: replacement }))?.execution,
+      approval.execution,
+    );
+  },
+);
+
+async function heldTask(t: TestContext) {
+  const { caller, owner, requests, setup } = await runtimeFixture(t);
+  const goal = 'Repair the blocked command observer';
+  const gate = { id: 'a'.repeat(64), question: goal };
+  const checkpoint = { head: 'c'.repeat(40), branch: '2-task' };
+  await requests.submit(caller, owner.request, { command: 'task_run', goal }, revision);
+  assert(await requests.claim(owner));
+  const journal = hostedProjectCoordination({
+    project: owner.remote,
+    worker: owner.worker,
+    request: owner.request,
+    connectionString: url!,
+    exclusivePublication: true,
+  }).admit(owner.remote, goal);
+  assert(journal instanceof Journal);
+  journal.record({ checkpoint: { head: checkpoint.head } });
+  journal.record({ gitWorkCheckpoint: { ...checkpoint, remote: caller.remote } });
+  journal.record({ confirmed: checkpoint.head });
+  journal.finish({ kind: 'blocked' });
+  journal.close();
+  await requests.bind(owner, owner.request, journal.taskID);
+  await requests.settle(owner, owner.request, { kind: 'blocked' }, gate);
+  const held = await requests.read(caller, owner.request);
+  const approval = {
+    ...approveReplacement(held, caller.principal, journal.taskID),
+    gate: gate.id,
+    checkpoint,
+  };
+  return { caller, owner, requests, setup, held, approval, checkpoint };
+}

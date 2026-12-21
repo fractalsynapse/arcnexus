@@ -1,3 +1,4 @@
+import { assertTestingScope } from './testing-red.js';
 import { candidateAuthority, guideChecks } from './guide-checks.js';
 import { git } from './git.js';
 import { DependencyFailure, taskCommands } from './task-commands.js';
@@ -45,6 +46,7 @@ function select(task: HostTask, context: CheckContext, id: string, scope?: Check
     (scope.activity !== 'testing' || scope.expected !== 'fail' || shell.verification.includes(id))
   )
     throw new Error('Only optional Testing commands may establish a regression');
+  if (scope?.regression) assertTestingScope(task, scope.owner);
   return { ...grants, shell: { ...shell, verification: [id], optionalChecks: [] } };
 }
 

@@ -2,14 +2,9 @@ export { investigationIdentity } from './investigation.js';
 import { publishTaskProgress } from './task-records.js';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { createHash } from 'node:crypto';
+import { textDigest } from '../../foundation/src/index.js';
 import type { Agent, ActivationInput } from '../../agent/src/index.js';
-import {
-  canEdit,
-  type ActivitySelection,
-  type Capture,
-  type TaskContext,
-} from '../../architecture/src/index.js';
+import type { ActivitySelection, Capture, TaskContext } from '../../architecture/src/index.js';
 import type { Journal, JournalEvent } from '../../coordination/src/index.js';
 import type { Candidate } from '../../verification/src/index.js';
 import { reconcileCheckpoint, saveCheckpoint } from './checkpoint.js';
@@ -19,9 +14,10 @@ import { activateActor, type ContextRefresh } from './activation.js';
 import { callerRevision, inboxIdentity, usedResearch } from './research.js';
 import { formatterPreview } from './formatter.js';
 import { observePreparedPublication, recoverPrepared } from './prepared-recovery.js';
-import { applyEdits, type CheckedEdit } from './edits.js';
+import { applyEdits, type CheckedEdit, canEdit } from './edits.js';
 import { git } from './git.js';
 import type { HostConfig } from './host-config.js';
+import { assertTestingScope } from './testing-red.js';
 import { runCheck } from './run-check.js';
 import { pendingStewardCheck, type StewardScope } from './steward-check.js';
 import type { CheckScope } from './check.js';
@@ -38,6 +34,7 @@ import { readToolFile } from './tool-files.js';
 import { HostArtifacts } from './host-artifacts.js';
 import { approvedGuide, recoverArchitectureWrites } from './architecture-edits.js';
 import { boundContributor, prepareContributor } from './contributor-import.js';
+export { stackReport } from './test-stack-protocol.js';
 export { stackCommands, snapshotDigest } from './test-stack.js';
 export {
   withResponseCorrections,
@@ -408,9 +405,10 @@ export class HostTask implements TaskSession {
     if (!this.worktree || !canEdit(this.capture, owner, activity))
       throw new Error(`Checked edits are unavailable in ${owner}/${activity}`);
     const authority = this.capture.source.revision;
-    const observed = applyEdits(this.worktree, this.capture, owner, edits, (editIntent) =>
-      this.note({ owner, activity, authority, nativeActivation: activation, editIntent }),
-    );
+    const observed = applyEdits(this.worktree, this.capture, owner, edits, (editIntent) => {
+      if (activity === 'testing') assertTestingScope(this, owner, editIntent);
+      this.note({ owner, activity, authority, nativeActivation: activation, editIntent });
+    });
     this.note({ owner, activity, edits: observed });
     return observed;
   }
@@ -470,7 +468,7 @@ export class HostTask implements TaskSession {
 
   /** Derive artifact locations from the verified project and journal identities. */
   private location(run: number) {
-    const project = createHash('sha256').update(this.capture.source.remote).digest('hex');
+    const project = textDigest(this.capture.source.remote);
     return join(this.config.storage, project, 'runs', String(run));
   }
 }

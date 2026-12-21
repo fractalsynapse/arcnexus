@@ -4,6 +4,7 @@ import { Context } from 'cordis';
 export { databasePredecessorPlugin } from './predecessor.js';
 import type { Client } from 'pg';
 import {
+  adoptTaskRuntime,
   adoptPlanRuntime,
   adoptArchitectRuntime,
   importHostedArtifacts,
@@ -37,6 +38,7 @@ declare module 'cordis' {
       ): ReturnType<typeof provisionAnalyst>;
       cutover(storage: string, remote: string): ReturnType<typeof cutoverSqliteJournal>;
       importEvidence(storage: string, remote: string): ReturnType<typeof importHostedArtifacts>;
+      adoptTaskRuntime: Context['databaseSetup']['adoptPlanRuntime'];
       adoptArchitectRuntime: Context['databaseSetup']['adoptPlanRuntime'];
       rehearseImport(storage: string, remote: string): ReturnType<typeof importSqliteJournal>;
       adoptPlanRuntime(
@@ -67,11 +69,10 @@ export function databaseSetupPlugin(database: Client) {
               provisionAnalyst(database, project, relations, execution),
             cutover: (storage, remote) => cutoverSqliteJournal(database, storage, remote),
             importEvidence: (storage, remote) => importHostedArtifacts(database, storage, remote),
-            adoptArchitectRuntime: (remote, staging, approved) =>
-              adoptArchitectRuntime(database, remote, staging, approved),
+            adoptTaskRuntime: adoptTaskRuntime.bind(null, database),
+            adoptArchitectRuntime: adoptArchitectRuntime.bind(null, database),
             rehearseImport: (storage, remote) => importSqliteJournal(database, storage, remote),
-            adoptPlanRuntime: (remote, staging, approved) =>
-              adoptPlanRuntime(database, remote, staging, approved),
+            adoptPlanRuntime: adoptPlanRuntime.bind(null, database),
           });
         },
       });

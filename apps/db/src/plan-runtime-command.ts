@@ -4,12 +4,13 @@ import { Architecture } from '../../../packages/architecture/src/index.js';
 import { boundBranchHead } from '../../../packages/collaboration/src/index.js';
 import {
   architectRuntimeApproval,
+  taskRuntimeApproval,
   planRuntimeApproval,
 } from '../../../packages/coordination/src/index.js';
 
 /** Verify the captured repository and current staging before recording an approved replacement. */
 export async function adoptRuntimeCommand(
-  command: 'adopt-plan-runtime' | 'adopt-architect-runtime',
+  command: 'adopt-task-runtime' | 'adopt-plan-runtime' | 'adopt-architect-runtime',
   setup: Context['databaseSetup'],
   checkout: string,
   approvalFile: string,
@@ -17,16 +18,37 @@ export async function adoptRuntimeCommand(
   const decision: unknown = JSON.parse(readFileSync(approvalFile, 'utf8'));
   const architect =
     command === 'adopt-architect-runtime' ? architectRuntimeApproval.parse(decision) : undefined;
-  const approval = architect ?? planRuntimeApproval.parse(decision);
+  const task = command === 'adopt-task-runtime' ? taskRuntimeApproval.parse(decision) : undefined;
+  const approval = task ?? architect ?? planRuntimeApproval.parse(decision);
   const { source, project } = new Architecture().capture(checkout, approval.revision);
   const branch = project.delivery?.baseBranch;
   if (!branch || branch === 'main' || branch === project.delivery?.protectedBranch)
     throw new Error('The captured project has no verified staging branch');
   const staging = await boundBranchHead({ directory: source.root, remote: source.remote }, branch);
   if (!staging) throw new Error('The current staging revision is unavailable');
+  if (task) {
+    await requireWorkHead(source, task.checkpoint, branch, project.delivery?.protectedBranch);
+    return setup.adoptTaskRuntime(source.remote, staging, task);
+  }
   if (architect) {
     if (architect.landing.target !== branch) throw Error('Unexpected staging target');
     return setup.adoptArchitectRuntime(source.remote, staging, approval);
   }
   return setup.adoptPlanRuntime(source.remote, staging, approval);
+}
+
+async function requireWorkHead(
+  source: { root: string; remote: string },
+  checkpoint: { branch: string; head: string },
+  branch: string,
+  protectedBranch?: string,
+) {
+  const { branch: work, head } = checkpoint;
+  if (
+    work === branch ||
+    work === 'main' ||
+    work === protectedBranch ||
+    (await boundBranchHead({ directory: source.root, remote: source.remote }, work)) !== head
+  )
+    throw Error('The task work branch must still match its approved checkpoint');
 }
