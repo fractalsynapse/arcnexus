@@ -455,10 +455,9 @@ test('investigation and instruction sources stay distinct across a continuation'
     );
   const initial = request('first');
   const { input } = initial.request;
-  assert.equal(
-    decodedSection(input, 'Actor and project').value.instructionAuthorityRevision,
-    capture.source.revision,
-  );
+  assert.partialDeepStrictEqual(decodedSection(input, 'Actor and project').value, {
+    instructionAuthorityRevision: capture.source.revision,
+  });
   assert.match(input, /workspaceRevision: first/);
   assert.match(
     request('next').continuation!.after(initial.continuation!),
