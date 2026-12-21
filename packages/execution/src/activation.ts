@@ -1,3 +1,4 @@
+import { taskIdentity } from './investigation.js';
 import { taskCommands } from './task-commands.js';
 import { approvedGuide } from './architecture-edits.js';
 import { collaborationResumeContext } from './task-records.js';
@@ -107,10 +108,12 @@ function actorInvoker(
 
 /** Preserve explicit initial input and add current indexed history only when resuming an actor. */
 function invocationContext(task: HostTask, current: ActivityData, observed?: number): TaskContext {
+  const worktree = task.worktree ?? task.capture.source.root;
   const context = {
     ...current,
     goal: activationGoal(task, current),
-    worktree: task.worktree ?? task.capture.source.root,
+    worktree,
+    investigation: taskIdentity(task, worktree),
   };
   const retained = completedRoundContext(task, context.assignment);
   const collaboration = collaborationResumeContext(task);

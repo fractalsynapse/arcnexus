@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Distinguish the instruction revision, inspected checkout and recorded task admission, and reject duplicate acceptance claims (#861).
+
 - Run declared PostgreSQL checks against disposable private servers, retain results on the original receipt and lend the waiting activity’s slot to queued work (#821).
 
 - Fence required checks on the original PostgreSQL receipt and verify isolated database commands through a private socket when explicitly bound by the Host (#821, #835).

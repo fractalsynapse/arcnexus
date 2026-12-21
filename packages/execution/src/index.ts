@@ -1,3 +1,4 @@
+export { investigationIdentity } from './investigation.js';
 import { publishTaskProgress } from './task-records.js';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';

@@ -7,6 +7,14 @@ import { activityGuidance } from './activity-guidance.js';
 import { catalogRoot, definitionPath, type Capture } from './catalog.js';
 import { researchIndex, researchReportSchema } from './research.js';
 export interface TaskContext {
+  investigation?: {
+    workspaceRevision: string | null;
+    taskID?: string;
+    recordedRevision?: string | null;
+    requestedPredecessor?: string;
+    comparison?: 'match' | 'mismatch' | 'unknown';
+    admissions?: readonly { taskID: string; revision: string; reference: string }[];
+  };
   assignment?: unknown;
   goal?: string;
   milestone?: unknown;
@@ -142,7 +150,7 @@ function sharedContext({ capture, selected }: RequestContext) {
     actor: [
       section('Actor and project', `${catalogRoot}/project.yaml`, {
         actor: selected.actor,
-        revision: capture.source.revision,
+        instructionAuthorityRevision: capture.source.revision,
         project: capture.project.id,
       }),
     ],
@@ -255,6 +263,7 @@ function reference<T>(values: Readonly<Record<string, T>>, id: string | undefine
 function resolveTask(task: TaskContext) {
   const placeholders: string[] = [];
   const context = {
+    ...(task.investigation && { investigation: task.investigation }),
     assignment: task.assignment ?? '<assignment>',
     goal: task.goal ?? '<goal>',
     milestone: task.milestone ?? '<milestone>',

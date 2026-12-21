@@ -445,3 +445,23 @@ test('catalog rejects unavailable command hints even when no activity would disp
     assert.throws(() => requestAuthority(acting, {}, { hints: [hint] }), reason);
   }
 });
+
+test('investigation and instruction sources stay distinct across a continuation', () => {
+  const request = (workspaceRevision: string) =>
+    new Architecture().request(
+      capture,
+      { component: 'acting', activity: 'work' },
+      { investigation: { workspaceRevision } },
+    );
+  const initial = request('first');
+  const { input } = initial.request;
+  assert.equal(
+    decodedSection(input, 'Actor and project').value.instructionAuthorityRevision,
+    capture.source.revision,
+  );
+  assert.match(input, /workspaceRevision: first/);
+  assert.match(
+    request('next').continuation!.after(initial.continuation!),
+    /workspaceRevision.*next/,
+  );
+});
