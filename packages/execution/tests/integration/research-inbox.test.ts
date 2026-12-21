@@ -1,3 +1,4 @@
+import { assertRepairedLifecycle, repairs, stages } from '../fixtures/research-lifecycle.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
@@ -487,41 +488,7 @@ test('unchanged research report failure is retained as optional unavailability',
 
 test('research repairs missing stages and unrelated evidence before returning the report', async (t) => {
   const fixture = new ResearchScenario(t);
-  const stages = [
-    { id: 'open', question: 'What starts the flow?', evidence: ['trace/1'] },
-    { id: 'resume', question: 'What resumes it?', evidence: ['trace/2'] },
-  ];
-  const open = {
-    conclusion: 'The caller opens the stream.',
-    evidence: 'trace/1',
-    basis: 'The first event records an open.',
-  };
-  const resume = {
-    conclusion: 'The worker resumes the stream.',
-    evidence: 'trace/2',
-    basis: 'The second event identifies the worker.',
-  };
-  const complete = { ...report, lifecycle: { open, resume } };
-  await fixture.activate(
-    'direction',
-    'planning',
-    [
-      request,
-      { ...report, lifecycle: { open } },
-      { ...report, lifecycle: { open, resume: { ...resume, evidence: open.evidence } } },
-      complete,
-      { kind: 'plan' },
-    ],
-    stages,
-  );
-  assert.deepEqual(
-    fixture.activations.map((a) => a.selection.activity),
-    ['planning', 'research', 'research', 'research', 'planning'],
-  );
-  const path = fixture.activations
-    .at(-1)
-    ?.task.evidence?.find((p) => String(p).endsWith('research.md'));
-  const markdown = readFileSync(String(path), 'utf8');
-  for (const stage of [open, resume])
-    for (const field of Object.values(stage)) assert.ok(markdown.includes(field));
+  const replies = [request, ...repairs(report), { kind: 'plan' }];
+  await fixture.activate('direction', 'planning', replies, stages);
+  assertRepairedLifecycle(fixture.activations);
 });
