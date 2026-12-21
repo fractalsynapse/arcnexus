@@ -25,7 +25,7 @@ export function hostedPrivateCheck(
             assignment.activity === scope.activity &&
             assignment.check.command === scope.command,
         );
-        return (current) => requiredCheckContinuation(last, current, journal.retained?.run);
+        return (current) => requiredCheckContinuation(last, current, journal);
       },
       assign: (input) => requests.assignRequiredCheck(fence, input),
       complete: (result) => requests.completeRequiredCheck(fence, result),

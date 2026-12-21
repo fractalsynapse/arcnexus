@@ -88,7 +88,7 @@ async function reuseObservation(
   return (required) => {
     if (scope?.expected !== 'fail') return latestCommand(required, history);
     const prior = required.inputs.postgresql;
-    if (prior && prior.run === task.journal.retained?.run && scope.regression)
+    if (prior && task.journal.retainsRun(prior.run) && scope.regression)
       return latestCommand({ ...required, expected: scope.regression }, history);
   };
 }

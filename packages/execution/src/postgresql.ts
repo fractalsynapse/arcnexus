@@ -333,7 +333,12 @@ function restoreObservation(
     (item) => item.pendingPostgresObservation?.command === command,
   )?.pendingPostgresObservation;
   const required = event?.inputs.postgresql;
-  if (!event || !required || required.run !== retained.run || required.execution !== task.taskID)
+  if (
+    !event ||
+    !required ||
+    !task.journal.retainsRun(required.run) ||
+    required.execution !== task.taskID
+  )
     return;
   const saved = reconcile(required)?.recover;
   if (!saved || !isDeepStrictEqual(saved, event.contribution)) return;

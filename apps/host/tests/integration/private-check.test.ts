@@ -240,7 +240,7 @@ for (const [id, selected, status] of [
       assert(saved);
       const log = saved.artifacts[0]!;
       rmSync(log);
-      const next = await replacement(opened);
+      const { task: next } = await replacement(await replacement(opened));
       const prepare = t.mock.method(opened.provider, 'prepare');
       const recovered = await next.check(id, t.signal, selected);
       assert.equal(recovered.status, status, recovered.diagnostic);
@@ -370,7 +370,7 @@ for (const registered of [false, true])
       try {
         await assert.rejects(task.check(command, t.signal, scope), /worker lost/);
         const pending = (await fixture.requests.claimedRequiredChecks(owner))[0]!.assignment;
-        const next = await replacement({ ...opened, provider: freshProvider(t, root) });
+        const { task: next } = await replacement({ ...opened, provider: freshProvider(t, root) });
         const result = await next.check(command, t.signal, scope);
         assert.equal(result.status, 0, result.diagnostic);
         const [saved] = await fixture.requests.requiredChecks(fixture.caller, owner.request);
@@ -420,7 +420,8 @@ function freshProvider(t: TestContext, root: string) {
   return other;
 }
 
-async function replacement({ task, owner, fixture, provider }: Awaited<ReturnType<typeof open>>) {
+async function replacement(opened: Awaited<ReturnType<typeof open>>) {
+  const { task, owner, fixture, provider } = opened;
   task.journal.close();
   assert(await fixture.requests.recover(owner, (worker) => worker === owner.worker));
   const next = { ...owner, worker: crypto.randomUUID(), revision: 'required-check-test-candidate' };
@@ -432,5 +433,5 @@ async function replacement({ task, owner, fixture, provider }: Awaited<ReturnTyp
     journal,
   );
   resumed.worktree = task.worktree;
-  return resumed;
+  return { ...opened, task: resumed, owner: next };
 }

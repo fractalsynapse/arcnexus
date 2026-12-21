@@ -1,4 +1,8 @@
-import type { RequiredCheckAssignment, WorkflowRequests } from '../../coordination/src/index.js';
+import type {
+  Journal,
+  RequiredCheckAssignment,
+  WorkflowRequests,
+} from '../../coordination/src/index.js';
 import { isDeepStrictEqual } from 'node:util';
 
 type Recorded = Awaited<ReturnType<WorkflowRequests['requiredCheckHistory']>>[number];
@@ -7,7 +11,7 @@ type Recorded = Awaited<ReturnType<WorkflowRequests['requiredCheckHistory']>>[nu
 export function requiredCheckContinuation(
   saved: Recorded | undefined,
   current: RequiredCheckAssignment,
-  retainedRun?: number,
+  journal: Pick<Journal, 'retainsRun'>,
 ) {
   if (!saved || saved.released) return;
   const { assignment, result } = saved;
@@ -19,7 +23,7 @@ export function requiredCheckContinuation(
   if (!isDeepStrictEqual(result.assignment, assignment))
     return { hold: 'Reconcile inconsistent PostgreSQL receipt evidence' };
   // Returning a failed observation to its replacement is not an acceptance decision.
-  const replayFailure = result.outcome.kind === 'failed' && retainedRun === assignment.run;
+  const replayFailure = result.outcome.kind === 'failed' && journal.retainsRun(assignment.run);
   if (result.outcome.kind !== 'passed' && !replayFailure)
     return {
       hold:
