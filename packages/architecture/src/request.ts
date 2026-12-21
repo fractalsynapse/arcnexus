@@ -5,8 +5,9 @@ import { stringify } from 'yaml';
 import type { resolveActivity } from './activity.js';
 import { activityGuidance } from './activity-guidance.js';
 import { catalogRoot, definitionPath, type Capture } from './catalog.js';
-import { researchIndex, researchReportSchema } from './research.js';
+import { researchIndex, reportSchema, type ResearchStage } from './research.js';
 export interface TaskContext {
+  lifecycle?: readonly ResearchStage[];
   investigation?: {
     workspaceRevision: string | null;
     taskID?: string;
@@ -78,10 +79,10 @@ function modelOptions(
   { profile, sharedReadOnly }: RequestContext['references'],
   worktree: string,
   report: boolean,
-  { capturedDocumentation, outputSchema: responseSchema, readOnly }: TaskContext,
+  { capturedDocumentation, outputSchema: responseSchema, readOnly, lifecycle }: TaskContext,
 ) {
   const outputSchema =
-    capturedDocumentation ?? responseSchema ?? (report ? researchReportSchema : undefined);
+    capturedDocumentation ?? responseSchema ?? (report ? reportSchema(lifecycle) : undefined);
   return {
     model: modelCapability(profile.model)?.model ?? profile.model,
     modelReasoningEffort: profile.reasoning,
@@ -270,6 +271,7 @@ function resolveTask(task: TaskContext) {
     evidence: task.evidence ?? '<evidence>',
     worktree: task.worktree ?? '<worktree>',
     ...(task.investigation && { investigation: task.investigation }),
+    ...(task.lifecycle?.length ? { lifecycle: task.lifecycle } : {}),
   };
   for (const name of Object.keys(context) as (keyof typeof context)[]) {
     if (task[name] === undefined) placeholders.push(`<${name}>`);

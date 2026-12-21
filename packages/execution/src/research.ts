@@ -6,6 +6,7 @@ import {
   activityActor,
   requestedActivity,
   researchDirectory,
+  researchLifecycle,
   type ActivitySelection,
   type TaskContext,
 } from '../../architecture/src/index.js';
@@ -54,8 +55,11 @@ export class ResearchInbox {
   /** Dispatch research only for a recorded request and resume the original activation. */
   async run(selection: ActivitySelection, data: Assignment) {
     const { capture } = this.task;
-    if (requestedActivity(capture, selection.component, selection.activity))
-      return this.invoke(selection, data);
+    if (requestedActivity(capture, selection.component, selection.activity)) {
+      const result = await this.invoke(selection, data);
+      if (data.lifecycle?.length) decodeReport(result, data.lifecycle);
+      return result;
+    }
     const inbox = inboxIdentity(this.task, selection, data, callerRevision(this.task, selection));
     const requests = this.task
       .observations<Observation>()
@@ -114,7 +118,7 @@ export class ResearchInbox {
       try {
         const response = await this.invoke(selection, researchInput(request, data, diagnostic));
         this.signal.throwIfAborted();
-        const report = decodeReport(response);
+        const report = decodeReport(response, data.lifecycle);
         await requireActivityVerification(this.task, selection, this.signal, 'repair');
         return report;
       } catch (error) {
@@ -248,6 +252,7 @@ export function inboxIdentity(
     selection.activity,
     data.milestone,
     data.acceptance,
+    ...(data.lifecycle?.length ? [data.lifecycle] : []),
     object(data.assignment)?.candidate,
     object(data.assignment)?.ownerEvidenceDigest,
   ]);
@@ -323,7 +328,7 @@ function withResults(data: Assignment, results: readonly ResearchResult[]): Assi
 }
 
 /** Validate the researcher's structured synthesis before writing a report. */
-function decodeReport(value: unknown) {
+function decodeReport(value: unknown, stages?: TaskContext['lifecycle']) {
   try {
     const reply = object(value);
     if (reply?.kind !== 'research-report') throw new Error('Expected a research-report response');
@@ -332,6 +337,7 @@ function decodeReport(value: unknown) {
       throw new Error('Research unresolved points must be an array');
     if (typeof reply.reusable !== 'boolean') throw new Error('Research reusable must be boolean');
     return {
+      lifecycle: stages?.length ? researchLifecycle(stages).parse(reply.lifecycle) : undefined,
       summary: required(reply.summary, 'summary'),
       findings: required(reply.findings, 'findings'),
       sources: reply.sources.map(source),
@@ -365,6 +371,7 @@ function renderReport(report: ReturnType<typeof decodeReport>, request: Request,
   const sections = {
     Decision: request.decision,
     Findings: report.findings,
+    ...(report.lifecycle && { Lifecycle: stringify(report.lifecycle).trimEnd() }),
     Applicability: report.applicability,
     Sources: report.sources.map(({ url, note }) => `- <${url}> — ${note}`).join('\n'),
     Unresolved: report.unresolved.map((item) => `- ${item}`).join('\n') || 'None recorded.',

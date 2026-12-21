@@ -10,7 +10,7 @@ import {
   type ActivationInput,
   type Agent,
 } from '../../../agent/src/index.js';
-import type { Capture } from '../../../architecture/src/index.js';
+import type { Capture, TaskContext } from '../../../architecture/src/index.js';
 import { Coordination } from '../../../coordination/src/index.js';
 import { HostTask } from '../../src/index.js';
 import { controlledCheck } from '../fixtures/controlled-check.js';
@@ -75,9 +75,19 @@ class ResearchScenario {
   }
 
   /** Run an actor and capture the actual selections and supplied research evidence. */
-  async activate(component: string, activity: string, replies: unknown[]) {
+  async activate(
+    component: string,
+    activity: string,
+    replies: unknown[],
+    lifecycle?: TaskContext['lifecycle'],
+  ) {
     return this.withTask('Research fixture', (task) =>
-      task.activate(this.agent(replies), { component, activity }, { milestone: 'fixture' }, signal),
+      task.activate(
+        this.agent(replies),
+        { component, activity },
+        { milestone: 'fixture', lifecycle },
+        signal,
+      ),
     );
   }
 
@@ -473,4 +483,45 @@ test('unchanged research report failure is retained as optional unavailability',
     readFileSync(assignment.researchResults[0]!.evidence, 'utf8'),
     /unchanged.*findings.*nonempty/,
   );
+});
+
+test('research repairs missing stages and unrelated evidence before returning the report', async (t) => {
+  const fixture = new ResearchScenario(t);
+  const stages = [
+    { id: 'open', question: 'What starts the flow?', evidence: ['trace/1'] },
+    { id: 'resume', question: 'What resumes it?', evidence: ['trace/2'] },
+  ];
+  const open = {
+    conclusion: 'The caller opens the stream.',
+    evidence: 'trace/1',
+    basis: 'The first event records an open.',
+  };
+  const resume = {
+    conclusion: 'The worker resumes the stream.',
+    evidence: 'trace/2',
+    basis: 'The second event identifies the worker.',
+  };
+  const complete = { ...report, lifecycle: { open, resume } };
+  await fixture.activate(
+    'direction',
+    'planning',
+    [
+      request,
+      { ...report, lifecycle: { open } },
+      { ...report, lifecycle: { open, resume: { ...resume, evidence: open.evidence } } },
+      complete,
+      { kind: 'plan' },
+    ],
+    stages,
+  );
+  assert.deepEqual(
+    fixture.activations.map((a) => a.selection.activity),
+    ['planning', 'research', 'research', 'research', 'planning'],
+  );
+  const path = fixture.activations
+    .at(-1)
+    ?.task.evidence?.find((p) => String(p).endsWith('research.md'));
+  const markdown = readFileSync(String(path), 'utf8');
+  for (const stage of [open, resume])
+    for (const field of Object.values(stage)) assert.ok(markdown.includes(field));
 });

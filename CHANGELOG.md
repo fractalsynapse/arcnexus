@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Require a separate supported conclusion for each assigned research lifecycle stage before returning or archiving a report (#861).
+
 - Distinguish the instruction revision, inspected checkout and recorded task admission, and reject duplicate acceptance claims (#861).
 
 - Run declared PostgreSQL checks against disposable private servers, retain results on the original receipt and lend the waiting activity’s slot to queued work (#821).

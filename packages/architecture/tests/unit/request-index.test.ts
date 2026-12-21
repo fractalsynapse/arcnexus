@@ -465,3 +465,31 @@ test('investigation and instruction sources stay distinct across a continuation'
     /workspaceRevision.*next/,
   );
 });
+
+test('requested reports pin each stage and its evidence to the captured task', () => {
+  const stage = { id: 'restart', question: 'Does the cursor survive?', evidence: ['journal/9'] };
+  const render = (lifecycle: (typeof stage)[]) =>
+    new Architecture().request(
+      requestCapture(),
+      { component: 'acting', activity: 'compare' },
+      { lifecycle },
+    ).request;
+  const request = render([stage]);
+  assert.ok(request.input.includes(stage.question));
+  assert.partialDeepStrictEqual(request.options.outputSchema, {
+    properties: {
+      lifecycle: {
+        additionalProperties: false,
+        required: ['restart'],
+        properties: {
+          restart: {
+            required: ['conclusion', 'evidence', 'basis'],
+            properties: { evidence: { enum: stage.evidence } },
+          },
+        },
+      },
+    },
+  });
+  assert.throws(() => render([stage, stage]), /duplicate research stage/);
+  assert.throws(() => render([{ ...stage, evidence: [] }]), /Invalid/);
+});
