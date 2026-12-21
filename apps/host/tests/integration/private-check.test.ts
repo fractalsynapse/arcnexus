@@ -240,7 +240,7 @@ for (const [id, selected, status] of [
       assert(saved);
       const log = saved.artifacts[0]!;
       rmSync(log);
-      const { task: next } = await replacement(await replacement(opened));
+      const next = await afterInterruptedRecovery(opened);
       const prepare = t.mock.method(opened.provider, 'prepare');
       const recovered = await next.check(id, t.signal, selected);
       assert.equal(recovered.status, status, recovered.diagnostic);
@@ -370,7 +370,7 @@ for (const registered of [false, true])
       try {
         await assert.rejects(task.check(command, t.signal, scope), /worker lost/);
         const pending = (await fixture.requests.claimedRequiredChecks(owner))[0]!.assignment;
-        const { task: next } = await replacement({ ...opened, provider: freshProvider(t, root) });
+        const next = await afterInterruptedRecovery(opened, freshProvider(t, root));
         const result = await next.check(command, t.signal, scope);
         assert.equal(result.status, 0, result.diagnostic);
         const [saved] = await fixture.requests.requiredChecks(fixture.caller, owner.request);
@@ -418,6 +418,14 @@ function freshProvider(t: TestContext, root: string) {
     return prepare(...args);
   };
   return other;
+}
+
+async function afterInterruptedRecovery(
+  opened: Awaited<ReturnType<typeof open>>,
+  provider = opened.provider,
+) {
+  const interrupted = await replacement(opened);
+  return (await replacement({ ...interrupted, provider })).task;
 }
 
 async function replacement(opened: Awaited<ReturnType<typeof open>>) {

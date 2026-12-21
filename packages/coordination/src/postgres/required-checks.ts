@@ -80,7 +80,7 @@ export class RequiredCheckContributions {
       if (
         result ||
         released ||
-        assignment.run !== journal.retained.run ||
+        !journal.retainsRun(assignment.run) ||
         assignment.execution !== journal.taskID ||
         assignment.provider !== provider.provider
       )
