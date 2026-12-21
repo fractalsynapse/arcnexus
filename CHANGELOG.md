@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+- Survey Architect bindings and scoped SQL history, separate assessment decisions from inventory and locate retained instructions per affected activity (#861).
+
 
 - Give independent guide reviewers access to their active delivery evidence and support operator-approved re-review of the unchanged rejected checkpoint (#861).
 
