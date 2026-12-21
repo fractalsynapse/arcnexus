@@ -26,10 +26,13 @@ RUN mv /app /usr/local/lib/arcnexus \
 RUN bash --noprofile --norc -ec 'for tool in rg jq git node npm; do command -v "$tool"; done; printf "%s\n" "$BASH_VERSION"'
 ARG ARC_CODEX_VERSION
 RUN test -n "${ARC_CODEX_VERSION}" && npm install --global "@openai/codex@${ARC_CODEX_VERSION}"
+ENV PLAYWRIGHT_BROWSERS_PATH=/usr/local/share/arcnexus/playwright
 # Seed the non-root offline verification cache from the platform lock, without installing candidate scripts.
 RUN mkdir /tmp/verification-cache && cd /tmp/verification-cache \
     && cp /app/package*.json . \
     && npm ci --include=dev --ignore-scripts --no-fund --no-audit --cache=/home/node/.npm \
+    && ./node_modules/.bin/playwright install --with-deps --only-shell chromium \
+    && chmod -R a+rX "$PLAYWRIGHT_BROWSERS_PATH" && rm -rf /var/lib/apt/lists/* \
     && chown -R node:node /home/node/.npm && rm -rf /tmp/verification-cache
 LABEL io.arcnexus.worker="host"
 USER node

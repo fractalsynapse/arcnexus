@@ -11,7 +11,6 @@ import { projectFixture } from '../fixtures/project.js';
 export const suite = { owner: 'cli-app', level: 'integration', tags: ['regression'] } as const;
 
 const cli = fileURLToPath(new URL('../../src/index.js', import.meta.url));
-const candidate = fileURLToPath(new URL('../../../../../', import.meta.url));
 const command = ['architecture', 'check-ownership'];
 const uncovered = ['unowned/tracked.ts', 'unowned/line\nbreak.ts', 'unowned/tab\tname.ts'];
 const shared = 'work/shared/file.ts';
@@ -45,14 +44,9 @@ class OwnershipCli {
       'Complete ownership baseline',
     );
     assert.deepEqual(this.architecture.checkOwnership(this.root).findings, []);
-    const revision = execFileSync('git', ['rev-parse', 'HEAD'], {
-      cwd: candidate,
-      encoding: 'utf8',
-      env: this.env,
-    }).trim();
     t.diagnostic(
       JSON.stringify({
-        candidateRevision: revision,
+        fixtureRevision: this.git('rev-parse', 'HEAD').trim(),
         entryPoint: cli,
         node: process.version,
         project: this.root,
