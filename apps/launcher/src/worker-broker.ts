@@ -22,7 +22,11 @@ export abstract class WorkerBroker<T> {
   protected abstract release(): Promise<void>;
 
   /** Perform a validated, serialized request. */
-  protected abstract apply(input: T, signal: AbortSignal): Promise<unknown>;
+  protected abstract apply(
+    input: T,
+    signal: AbortSignal,
+    progress: (frame: unknown) => void,
+  ): Promise<unknown>;
 
   /** Reconcile stale task resources before a replacement Host can start using this lease. */
   async listen(control: string) {
@@ -62,21 +66,36 @@ export abstract class WorkerBroker<T> {
     const disconnected = new AbortController();
     response.once('close', () => disconnected.abort());
     try {
-      let body = '';
-      request.setEncoding('utf8');
-      for await (const data of request) body += data;
-      const input = this.schema.parse(JSON.parse(body));
+      const input = this.schema.parse(await requestBody(request));
       const cancellation = AbortSignal.any([signal, disconnected.signal]);
-      const observing = this.pending.then(() => this.apply(input, cancellation));
+      const observing = this.pending.then(() =>
+        this.apply(input, cancellation, (frame) => sendProgress(response, frame)),
+      );
       this.pending = observing.then(
         () => {},
         () => {},
       );
       const result = await observing;
-      response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(result));
+      if (!response.headersSent) response.writeHead(200, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify(result));
     } catch (error) {
-      if (!response.headersSent) response.writeHead(400);
+      if (response.headersSent) return void response.destroy();
+      response.writeHead(400);
       response.end(String(error));
     }
   }
+}
+
+/** A final unterminated JSON value is required to confirm an exit. */
+function sendProgress(response: ServerResponse, frame: unknown) {
+  if (response.destroyed || response.writableEnded) return;
+  if (!response.headersSent) response.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
+  response.write(JSON.stringify(frame) + '\n');
+}
+
+async function requestBody(request: IncomingMessage): Promise<unknown> {
+  let body = '';
+  request.setEncoding('utf8');
+  for await (const data of request) body += data;
+  return JSON.parse(body);
 }

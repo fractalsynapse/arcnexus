@@ -181,3 +181,32 @@ async function readRequest(request: IncomingMessage, task: HostTask) {
   assert.equal(input.executable, 'npm');
   return input;
 }
+
+test('a lost Compose reply preserves partial evidence without confirming an exit', async (t) => {
+  const fixture = new AdoptionFixture(t, 'checkpoint');
+  const { task } = fixture;
+  fixture.commit(fixturePath, 'Approved native fixture');
+  task.config.testStackSocket = join(task.config.storage, 'lost.sock');
+  const server = createServer(async (request, reply) => {
+    const input = await readRequest(request, task);
+    const identity = {
+      source: input.source.digest,
+      images: { tests: 'fixture-tests' },
+      serviceCwd: '/workspace',
+    };
+    reply.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
+    reply.write(JSON.stringify(identity) + '\n"partial');
+    reply.end(' output\\n"\n');
+  });
+  server.listen(task.config.testStackSocket);
+  t.after(() => server.close());
+  await once(server, 'listening');
+  const check = await task.check('npm test -- service', new AbortController().signal, {
+    owner: 'service',
+    activity,
+  });
+  assert.equal(check.status, null);
+  assert.match(readFileSync(check.log, 'utf8'), /partial output/);
+  assert.equal(check.images?.tests, 'fixture-tests');
+  assert.equal(check.serviceCwd, '/workspace');
+});

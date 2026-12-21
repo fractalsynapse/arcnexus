@@ -39,7 +39,12 @@ export async function taskCommands(
   if (!config.runtime) throw new UnavailableCheck('Missing admitted runtime identity');
   const dependencies = localDependencies(context, commands, shell, worktree);
   const prepare = () => prepareDependencies(dependencies, signal);
-  const checks = await commandEvidence(task, context, grants, dependencies, selection, scope);
+  const checks = await commandEvidence(task, context, grants, {
+    dependencies,
+    selection,
+    position: scope,
+    signal,
+  });
   return {
     stack,
     checks: selection ? { ...checks, prepare } : { ...checks, dependencies: await prepare() },
@@ -50,15 +55,34 @@ async function commandEvidence(
   task: HostTask,
   context: CheckContext,
   grants: Grants,
-  dependencies?: CheckDependencies,
-  selection?: ActivitySelection,
-  position?: { owner: string; activity: string },
+  options: {
+    dependencies?: CheckDependencies;
+    selection?: ActivitySelection;
+    position?: { owner: string; activity: string };
+    signal: AbortSignal;
+  },
 ) {
-  const { capture, config } = context;
+  const { dependencies, selection, position } = options;
+  const { config } = context;
   const scope = selection && interactiveScope(selection);
   const hosted = !selection && !position && config.testStackSocket;
   const assembly = hosted ? process.env.ARC_HOST_ASSEMBLY_COMMAND : undefined;
-  const inputs = {
+  const inputs = commandInputs(context, grants, dependencies);
+  return {
+    privateDatabase: await privateCheck(task, grants.shell, scope ?? position),
+    assembly,
+    inputs: (command: string) => (command === assembly ? assemblyInputs(inputs, command) : inputs),
+    log: () => context.artifact('command.log'),
+    retain: (command: CommandObservation) => retainCommand(task, context, command, scope, options),
+  };
+}
+
+function commandInputs(
+  { capture, config }: CheckContext,
+  grants: Grants,
+  dependencies?: CheckDependencies,
+) {
+  return {
     source: capture.source.revision,
     authority: capture.source.revision,
     runtime: JSON.stringify(config.runtime),
@@ -67,13 +91,6 @@ async function commandEvidence(
     dependencies: dependencies?.key ?? 'none',
     services: textDigest(JSON.stringify(grants.shell.checkServices ?? {})),
   };
-  return {
-    privateDatabase: await privateCheck(task, grants.shell, scope ?? position),
-    assembly,
-    inputs: (command: string) => (command === assembly ? assemblyInputs(inputs, command) : inputs),
-    log: () => context.artifact('command.log'),
-    retain: (command: CommandObservation) => retainCommand(task, context, command, scope),
-  };
 }
 
 /** Journal an interactive correction before the new observation resolves the pending check. */
@@ -81,9 +98,16 @@ function retainCommand(
   task: HostTask,
   context: CheckContext,
   command: CommandObservation,
-  scope?: ReturnType<typeof interactiveScope>,
+  scope: ReturnType<typeof interactiveScope> | undefined,
+  options: Parameters<typeof commandEvidence>[3],
 ) {
   task.retainArtifact(command.log);
+  if (!scope && options.signal.aborted && command.status === null)
+    return context.note({
+      command,
+      check: checkResult(command),
+      scope: options.position,
+    });
   if (!scope) return context.note({ command });
   const check = checkResult(command);
   const repair = expectationRepair(task, check.id, scope, check);

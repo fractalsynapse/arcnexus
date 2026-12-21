@@ -3,6 +3,7 @@ import type { resolveCapabilities } from '../../architecture/src/index.js';
 import type { CommandService } from './command-channel.js';
 import { createHash } from 'node:crypto';
 import {
+  appendFileSync,
   chmodSync,
   existsSync,
   lstatSync,
@@ -15,7 +16,7 @@ import {
 } from 'node:fs';
 import { providerRequest } from './provider-request.js';
 import { basename, dirname, join, relative } from 'node:path';
-import { stackObservation, type StackRequest } from './test-stack-protocol.js';
+import { stackProgress, stackObservation, type StackRequest } from './test-stack-protocol.js';
 import { git } from './git.js';
 import type { CheckResult } from './check.js';
 import type { HostTask } from './index.js';
@@ -52,10 +53,16 @@ export async function runStackCheck(
 ): Promise<CheckResult> {
   const start = performance.now();
   const { executable, args, cwd } = command;
-  const { output, ...observed } = await observeStack(task, command, signal);
-  writeFileSync(log, output + (observed.diagnostic ? '\n' + observed.diagnostic + '\n' : ''), {
+  let streamed = false;
+  const { output, ...observed } = await observeStack(task, command, signal, (chunk) => {
+    appendFileSync(log, chunk, { mode: 0o600, flag: streamed ? 'a' : 'wx' });
+    streamed = true;
+  });
+  const transcript =
+    streamed && observed.status === null && !output ? readFileSync(log, 'utf8') : output;
+  writeFileSync(log, transcript + (observed.diagnostic ? '\n' + observed.diagnostic + '\n' : ''), {
     mode: 0o600,
-    flag: 'wx',
+    flag: streamed ? 'w' : 'wx',
   });
   return {
     ...observed,
@@ -69,7 +76,40 @@ export async function runStackCheck(
 }
 
 /** Keep infrastructure failures distinct from the declared command's exit. */
-async function observeStack(task: StackCheck, command: Command, signal: AbortSignal) {
+async function observeStack(
+  task: StackCheck,
+  command: Command,
+  signal: AbortSignal,
+  append: (chunk: string) => void,
+) {
+  let identity: Pick<CheckResult, 'source' | 'images' | 'serviceCwd'> | undefined;
+  try {
+    const result = await withSnapshot(task, command, signal, (frame) => {
+      const value = stackProgress.parse(frame);
+      if (typeof value === 'string') {
+        append(value);
+      } else identity = value;
+    });
+    signal.throwIfAborted();
+    return result.status === null ? { ...identity, ...result } : result;
+  } catch (error) {
+    return {
+      ...identity,
+      status: null,
+      output: '',
+      diagnostic: signal.aborted
+        ? 'Verification interrupted: ' + String(signal.reason)
+        : String(error),
+    };
+  }
+}
+
+async function withSnapshot(
+  task: StackCheck,
+  command: Command,
+  signal: AbortSignal,
+  progress: (frame: unknown) => void,
+) {
   const { storage, testStackSocket } = task.config;
   const stack = command.stack!;
   let directory: string | undefined;
@@ -84,10 +124,7 @@ async function observeStack(task: StackCheck, command: Command, signal: AbortSig
     if (task.expectedSource !== undefined && source.digest !== task.expectedSource)
       throw new Error('Compose snapshot changed since Shell admission');
     const input = sourcedOperation(task.worktree, command, source);
-    return await sendStack(testStackSocket, input, signal);
-  } catch (error) {
-    signal.throwIfAborted();
-    return { status: null, output: '', diagnostic: String(error) };
+    return await sendStack(testStackSocket, input, signal, progress);
   } finally {
     if (directory) rmSync(directory, { recursive: true, force: true });
   }
@@ -146,8 +183,13 @@ function lstatMissingLink(path: string) {
   return Boolean(lstatSync(path, { throwIfNoEntry: false }));
 }
 
-async function sendStack(socketPath: string, input: StackRequest, signal: AbortSignal) {
-  return stackObservation.parse(await providerRequest(socketPath, input, signal));
+async function sendStack(
+  socketPath: string,
+  input: StackRequest,
+  signal: AbortSignal,
+  progress?: (frame: unknown) => void,
+) {
+  return stackObservation.parse(await providerRequest(socketPath, input, signal, progress));
 }
 
 /** Provide lifecycle clients bound to the Host receipt. No client can select a socket or service. */

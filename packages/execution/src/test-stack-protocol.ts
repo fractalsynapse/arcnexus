@@ -39,6 +39,11 @@ export const stackObservation = z.strictObject({
   source: z.string().optional(),
   images: z.record(z.string(), z.string()).optional(),
 });
+export const stackProgress = z.union([
+  z.string(),
+  stackObservation.pick({ source: true, images: true, serviceCwd: true }).required(),
+]);
+export type StackProgress = (frame: z.infer<typeof stackProgress>) => void;
 export type StackObservation = z.infer<typeof stackObservation>;
 export const testStackSocketName = 'test-stack.sock';
 

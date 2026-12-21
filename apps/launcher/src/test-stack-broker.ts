@@ -24,10 +24,14 @@ export class TestStackBroker extends WorkerBroker<ReturnType<typeof stackRequest
   }
 
   /** A disconnected command may still be running in Docker. Stop its containers before reuse. */
-  protected async apply(input: ReturnType<typeof stackRequest.parse>, signal: AbortSignal) {
+  protected async apply(
+    input: ReturnType<typeof stackRequest.parse>,
+    signal: AbortSignal,
+    progress: (frame: unknown) => void,
+  ) {
     signal.throwIfAborted();
     try {
-      return await this.runtime.apply(input, signal);
+      return await this.runtime.apply(input, signal, progress);
     } catch (error) {
       if (signal.aborted) await this.release();
       return { status: null, output: '', diagnostic: String(error) };

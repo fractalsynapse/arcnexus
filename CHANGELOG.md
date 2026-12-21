@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+- Preserve partial Compose output and environment evidence for interrupted owner checks and clarify supplier planning and verification guidance (#861).
+
 - Survey Architect bindings and scoped SQL history, separate assessment decisions from inventory and locate retained instructions per affected activity (#861).
 
 

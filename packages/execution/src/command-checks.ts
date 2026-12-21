@@ -377,18 +377,17 @@ async function runLocalOrManaged(
 function managedExit(result: Awaited<ReturnType<typeof runStackCheck>>, service: string) {
   const { source, images, status, durationMs, diagnostic, serviceCwd, log } = result;
   const stdout = readFileSync(log, 'utf8');
-  if (
-    typeof status !== 'number' ||
-    !serviceCwd ||
-    !source ||
-    !images?.[service] ||
-    result.providerFailure
-  )
+  const environment =
+    serviceCwd && source && images?.[service]
+      ? { cwd: serviceCwd, stack: { service, source, images } }
+      : undefined;
+  if (typeof status !== 'number' || !environment || result.providerFailure)
     return {
       stdout,
       stderr: '',
       status: null,
       durationMs,
+      ...environment,
       providerFailure: result.providerFailure,
       diagnostic: diagnostic ?? 'Incomplete Compose evidence',
     };
@@ -398,8 +397,7 @@ function managedExit(result: Awaited<ReturnType<typeof runStackCheck>>, service:
     status,
     durationMs,
     diagnostic,
-    cwd: serviceCwd,
-    stack: { service, source, images },
+    ...environment,
   };
 }
 
