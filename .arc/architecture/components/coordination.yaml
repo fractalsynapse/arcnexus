@@ -23,7 +23,7 @@ activityFlow:
   sequence: [documentation, testing, implementation, review]
   sequences:
     integrated:
-      purpose: A settled journal behavior with known public assertions and available services. Combine intent, regression and implementation with separate self-review. Use the default for unresolved ownership or cutover.
+      purpose: Only for settled journal work with available services and no ownership or cutover uncertainty and unchanged public behavior. Record intent and characterize the public boundary before editing. Keep separate self-review.
       sequence: [implementation, review]
   requested: [research]
   reflection: reflection

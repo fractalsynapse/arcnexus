@@ -216,9 +216,23 @@ async function taskEndpoint(
       : undefined;
   const endpoint = await open(
     view,
-    { prepare, task: input, signal, worktree, bindServices: () => actions.commands() },
+    {
+      prepare,
+      task: input,
+      signal,
+      worktree,
+      ...(task.capture !== task.config.capture && { adoption: task }),
+      bindServices: () => actions.commands(),
+    },
     recordTools(task, view),
   );
+  return matchingEndpoint(view, endpoint);
+}
+
+async function matchingEndpoint(
+  view: AgentInspection,
+  endpoint: Awaited<ReturnType<TaskActivation>>,
+) {
   if (!isDeepStrictEqual(view, endpoint.view)) {
     await endpoint.close();
     throw new Error('Project activation differs from captured request');

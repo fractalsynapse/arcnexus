@@ -18,7 +18,7 @@ export const planRuntimeApproval = z.strictObject({
   approval: z.strictObject({ by: z.string().trim().min(1), statement: z.string().trim().min(1) }),
 });
 
-export const architectRuntimeApproval = planRuntimeApproval.extend({
+const landedApproval = planRuntimeApproval.extend({
   landing: z.strictObject({
     commit: planRuntimeApproval.shape.revision,
     tree: planRuntimeApproval.shape.revision,
@@ -32,6 +32,11 @@ export const taskRuntimeApproval = planRuntimeApproval.extend({
     head: planRuntimeApproval.shape.revision,
   }),
 });
+const pendingApproval = planRuntimeApproval.extend({
+  proposal: planRuntimeApproval.shape.execution,
+  checkpoint: taskRuntimeApproval.shape.checkpoint,
+});
+export const architectRuntimeApproval = z.union([landedApproval, pendingApproval]);
 type TaskApproval = z.output<typeof taskRuntimeApproval>;
 type Approval =
   TaskApproval | z.output<typeof planRuntimeApproval> | z.output<typeof architectRuntimeApproval>;
@@ -63,7 +68,7 @@ export async function adoptTaskRuntime(
   return adopt(database, remote, approved);
 }
 
-/** Reconcile a verified Architect delivery on the current landing only. */
+/** Keep the verified landing or the prepublication staging baseline pinned. */
 export async function adoptArchitectRuntime(
   database: Client,
   remote: string,
@@ -71,8 +76,8 @@ export async function adoptArchitectRuntime(
   decision: unknown,
 ) {
   const approved = architectRuntimeApproval.parse(decision);
-  if (staging !== approved.landing.commit)
-    throw Error('The verified landing must still be staging');
+  if (staging !== ('landing' in approved ? approved.landing.commit : approved.revision))
+    throw Error('Unexpected staging revision for Architect recovery');
   return adopt(database, remote, approved);
 }
 
@@ -119,7 +124,7 @@ async function stoppedCheckpoint(database: Client, remote: string, approved: App
       approved.execution,
       approved.revision,
       JSON.stringify(approved.previous),
-      'landing' in approved ? 'architecture_update' : 'task_plan',
+      'landing' in approved || 'proposal' in approved ? 'architecture_update' : 'task_plan',
     ],
   );
   const receipt = rows[0];
@@ -135,7 +140,15 @@ async function changePin(database: Client, remote: string, approved: Approval) {
     return saveAdoption(database, remote, approved);
   }
   const checkpoint = await stoppedCheckpoint(database, remote, approved);
-  if ('landing' in approved) {
+  if ('proposal' in approved) {
+    if (
+      checkpoint?.kind !== 'architecture' ||
+      checkpoint.continuation.proposal !== approved.proposal ||
+      checkpoint.continuation.baseline !== approved.revision
+    )
+      throw Error('Missing approved Architect delivery checkpoint');
+    await requireConfirmedWork(database, remote, approved, checkpoint.continuation.afterRun);
+  } else if ('landing' in approved) {
     if (checkpoint?.kind !== 'staging')
       throw Error('The exact stopped Architect receipt is unavailable for runtime adoption');
     await requireVerifiedLanding(database, remote, approved);
@@ -200,7 +213,7 @@ function approvalRecord(remote: string, approved: Approval) {
 async function requireVerifiedLanding(
   database: Client,
   remote: string,
-  approved: z.output<typeof architectRuntimeApproval>,
+  approved: z.output<typeof landedApproval>,
 ) {
   const { rows } = await database.query(
     `WITH attempts AS (
@@ -252,14 +265,10 @@ async function requireHeldTask(database: Client, remote: string, approved: TaskA
   await requireConfirmedWork(database, remote, approved);
 }
 
-/** Only a fully acknowledged checkpoint with no later uncertain edits can resume. */
-async function requireConfirmedWork(database: Client, remote: string, approved: TaskApproval) {
-  const { checkpoint } = approved;
-  const result = await database.query(
-    `WITH attempts AS (SELECT id,active,parent_id,task_id FROM arcnexus_coordination.runs
+const confirmedWork = `WITH attempts AS (SELECT id,active,parent_id,task_id FROM arcnexus_coordination.runs
  WHERE project=$1 AND request_id=$2), facts AS (
- SELECT e.id,e.content::jsonb AS fact FROM arcnexus_coordination.events e
- JOIN attempts a ON a.id=e.run WHERE e.project=$1 AND a.task_id=$3
+ SELECT e.id,e.run,e.content::jsonb AS fact FROM arcnexus_coordination.events e
+ JOIN attempts a ON a.id=e.run WHERE e.project=$1
  ), latest AS (
  SELECT max(id) FILTER(WHERE fact ? 'checkpoint') AS saved,
  max(id) FILTER(WHERE fact ? 'gitWorkCheckpoint') AS sent,
@@ -271,11 +280,40 @@ async function requireConfirmedWork(database: Client, remote: string, approved: 
  AND b.fact->'gitWorkCheckpoint'->>'remote'=$1
  AND b.fact->'gitWorkCheckpoint'->>'branch'=$5
  AND b.fact->'gitWorkCheckpoint'->>'head'=$4 AND c.fact->>'confirmed'=$4
- AND NOT EXISTS(SELECT 1 FROM attempts WHERE active<>0 OR parent_id IS NOT NULL OR task_id<>$3)
+ AND NOT EXISTS(SELECT 1 FROM attempts WHERE active<>0 OR
+   CASE WHEN parent_id IS NULL THEN task_id IS DISTINCT FROM $3
+        ELSE parent_id IS DISTINCT FROM $6::bigint END)
+
+ AND ($6::bigint IS NULL OR EXISTS(
+    SELECT FROM facts adopted JOIN attempts child ON child.id=adopted.run
+    WHERE child.parent_id=$6 AND a.run=b.run AND b.run=c.run AND adopted.run=c.run AND adopted.id>acknowledged
+    AND adopted.fact->'architectureAdoption' @> $7::jsonb))
  AND NOT EXISTS(SELECT 1 FROM facts WHERE fact ?| ARRAY['gitPublication','publicationAction']
- OR (id>saved AND fact ?| ARRAY['editIntent','edits','issueIntent']))`,
-    [remote, approved.receipt, approved.execution, checkpoint.head, checkpoint.branch],
-  );
+ OR (id>saved AND fact ?| ARRAY['editIntent','edits','issueIntent']))`;
+
+/** Only a fully acknowledged checkpoint with no later uncertain edits can resume. */
+async function requireConfirmedWork(
+  database: Client,
+  remote: string,
+  approved: TaskApproval | z.output<typeof pendingApproval>,
+  parent?: number,
+) {
+  const { checkpoint } = approved;
+  const result = await database.query(confirmedWork, [
+    remote,
+    approved.receipt,
+    approved.execution,
+    checkpoint.head,
+    checkpoint.branch,
+    parent ?? null,
+    'proposal' in approved
+      ? JSON.stringify({
+          id: approved.proposal,
+          before: approved.revision,
+          revision: checkpoint.head,
+        })
+      : null,
+  ]);
   if (!result.rowCount)
     throw Error('Task requires an inactive, confirmed work checkpoint before publication');
 }

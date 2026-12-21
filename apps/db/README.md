@@ -88,6 +88,13 @@ leaves the receipt stopped. Configure the Launcher for the replacement,
 then Retry the same receipt. Its original approval still governs the exact
 guide content. A new edit requires a new approval.
 
+For an approved delivery stopped before landing, supply the exact proposal
+ID in `proposal` and the confirmed work `checkpoint` with `branch` and `head`
+instead of `landing`. Staging must still equal the approved baseline. The
+same delivery child must have recorded adoption of that proposal at the
+acknowledged head. Reject active writers, new edits or publication attempts.
+The operator must approve the replacement runtime independently of the guide.
+
 ## Isolated predecessor checks
 
 Use `databasePredecessorPlugin(client)` from the DB app on an empty disposable

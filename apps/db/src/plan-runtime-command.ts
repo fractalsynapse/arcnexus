@@ -26,12 +26,15 @@ export async function adoptRuntimeCommand(
     throw new Error('The captured project has no verified staging branch');
   const staging = await boundBranchHead({ directory: source.root, remote: source.remote }, branch);
   if (!staging) throw new Error('The current staging revision is unavailable');
+  const work = task ?? (architect && 'checkpoint' in architect ? architect : undefined);
+  if (work)
+    await requireWorkHead(source, work.checkpoint, branch, project.delivery?.protectedBranch);
   if (task) {
-    await requireWorkHead(source, task.checkpoint, branch, project.delivery?.protectedBranch);
     return setup.adoptTaskRuntime(source.remote, staging, task);
   }
   if (architect) {
-    if (architect.landing.target !== branch) throw Error('Unexpected staging target');
+    if ('landing' in architect && architect.landing.target !== branch)
+      throw Error('Unexpected staging target');
     return setup.adoptArchitectRuntime(source.remote, staging, approval);
   }
   return setup.adoptPlanRuntime(source.remote, staging, approval);

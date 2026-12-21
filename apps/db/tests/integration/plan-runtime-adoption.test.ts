@@ -143,27 +143,50 @@ function recordPlan(owner: { remote: string; worker: string; request: string }, 
   return journal.taskID;
 }
 
+test('only a verified Architect landing can adopt a recovery Host', { skip: !url }, async (t) => {
+  const { setup, caller, owner, requests, approval, landing } = await verifiedArchitect(t);
+  const adopt = setup.adoptArchitectRuntime;
+  await assert.rejects(adopt(caller.remote, revision, approval), /staging/i);
+  await assert.rejects(
+    adopt(caller.remote, landing.commit, {
+      ...approval,
+      landing: { ...landing, tree: revision },
+    }),
+    /verified/i,
+  );
+  await adopt(caller.remote, landing.commit, approval);
+  assert.deepEqual((await requests.read(caller, owner.request)).runtime, replacement);
+  assert.equal((await requests.retryIntegration(caller, owner.request)).id, owner.request);
+});
+
 test(
-  'only an already verified Architect landing can adopt a recovery Host',
+  'an approved but unlanded Architect delivery can recover only its acknowledged adoption',
   { skip: !url },
   async (t) => {
-    const { setup, caller, owner, requests, approval, landing } = await verifiedArchitect(t);
+    const checkpoint = { head: 'c'.repeat(40), branch: '4-task' };
+    const proposal = 'e'.repeat(64);
+    const { setup, caller, owner, requests, approval } = await verifiedArchitect(t, {
+      proposal,
+      checkpoint,
+    });
     const adopt = setup.adoptArchitectRuntime;
-    await assert.rejects(adopt(caller.remote, revision, approval), /staging/i);
-    await assert.rejects(
-      adopt(caller.remote, landing.commit, {
-        ...approval,
-        landing: { ...landing, tree: revision },
-      }),
-      /verified/i,
-    );
-    await adopt(caller.remote, landing.commit, approval);
-    assert.deepEqual((await requests.read(caller, owner.request)).runtime, replacement);
-    assert.equal((await requests.retryIntegration(caller, owner.request)).id, owner.request);
+    for (const change of [
+      { proposal: 'b'.repeat(64) },
+      { checkpoint: { ...checkpoint, branch: 'other' } },
+      { version: '0' },
+    ])
+      await assert.rejects(adopt(caller.remote, revision, { ...approval, ...change }));
+    await assert.rejects(adopt(caller.remote, checkpoint.head, approval));
+    await adopt(caller.remote, revision, approval);
+    const current = await requests.read(caller, owner.request);
+    assert.deepEqual(current.runtime, replacement);
+    assert.equal((await requests.retryCheckpoint(caller, current))?.kind, 'architecture');
   },
 );
 
-async function verifiedArchitect(t: TestContext) {
+type PendingDelivery = { proposal: string; checkpoint: { head: string; branch: string } };
+
+async function verifiedArchitect(t: TestContext, work?: PendingDelivery) {
   const { setup, caller, owner, requests } = await runtimeFixture(t);
   const landing = { commit: 'b'.repeat(40), tree: 'c'.repeat(40), target: 'staging' };
   await requests.submit(caller, owner.request, { command: 'architecture_update' }, revision);
@@ -178,16 +201,14 @@ async function verifiedArchitect(t: TestContext) {
   assert(root instanceof Journal);
   t.after(() => root.close());
   await requests.bind(owner, owner.request, root.taskID);
-  const child = root.child('Delivery', 'architecture:delivery');
-  assert(child instanceof Journal);
-  child.record({ gitLandingConfirmed: landing.commit });
-  child.record({ protectedStagingVerified: { ...landing, parent: revision } });
-  const blocked = { kind: 'blocked', resume: 'staging' } as const;
-  child.finish(blocked);
+  const blocked = recordDelivery(root, caller.remote, landing, work);
   root.finish(blocked);
   await requests.settle(owner, owner.request, blocked);
   const stopped = await requests.read(caller, owner.request);
-  const approval = { ...approveReplacement(stopped, caller.principal, root.taskID), landing };
+  const approval = {
+    ...approveReplacement(stopped, caller.principal, root.taskID),
+    ...(work ?? { landing }),
+  };
   return { setup, caller, owner, requests, approval, landing };
 }
 
@@ -254,4 +275,36 @@ async function heldTask(t: TestContext) {
     checkpoint,
   };
   return { caller, owner, requests, setup, held, approval, checkpoint };
+}
+
+const failedDelivery = { kind: 'failed' } as const;
+const pendingLanding = { kind: 'blocked', resume: 'staging' } as const;
+function recordDelivery(
+  root: Journal,
+  remote: string,
+  landing: { commit: string; tree: string; target: string },
+  work?: PendingDelivery,
+) {
+  if (work) {
+    root.record({
+      architectureDecision: { action: 'approve', id: work.proposal, baseline: revision },
+    });
+    root.record({ architectureDelivery: work.proposal });
+  }
+  const child = root.child('Delivery', 'architecture:delivery');
+  if (!(child instanceof Journal)) throw Error('Missing delivery');
+  if (work) {
+    child.record({ checkpoint: { head: work.checkpoint.head } });
+    child.record({ gitWorkCheckpoint: { remote, ...work.checkpoint } });
+    child.record({ confirmed: work.checkpoint.head });
+    child.record({
+      architectureAdoption: { id: work.proposal, before: revision, revision: work.checkpoint.head },
+    });
+  } else {
+    child.record({ gitLandingConfirmed: landing.commit });
+    child.record({ protectedStagingVerified: { ...landing, parent: revision } });
+  }
+  const blocked = work ? failedDelivery : pendingLanding;
+  child.finish(blocked);
+  return blocked;
 }

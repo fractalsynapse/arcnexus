@@ -6,6 +6,7 @@ import {
   Architecture,
   validateCapture,
   type ArchitectureProposal,
+  type ActivityAuthority,
   type Capture,
 } from '../../architecture/src/index.js';
 import { team } from '../../team/src/index.js';
@@ -66,6 +67,23 @@ export async function refreshArchitecture(
   }
 }
 
+const approved = new WeakMap<HostTask, Capture>();
+
+/** Resolve only a validated transition for this task and its original launch assignment. */
+export function approvedActivityAuthority(task: HostTask, launch: ActivityAuthority) {
+  const authority = approved.get(task);
+  if (!authority || task.capture !== authority) throw new Error('Missing active Host adoption');
+  const { source } = task.config.capture;
+  if (
+    source.root !== launch.source.root ||
+    source.remote !== launch.source.remote ||
+    source.revision !== launch.source.revision ||
+    authority.source.remote !== source.remote
+  )
+    throw new Error('Architecture adoption differs from assignment');
+  return authority;
+}
+
 /** Persist the approved transition before switching the next request, while making recorded replay idempotent. */
 function adoptCapture(
   task: HostTask,
@@ -89,6 +107,7 @@ function adoptCapture(
         },
       },
     });
+  approved.set(task, capture);
   task.capture = capture;
   return true;
 }

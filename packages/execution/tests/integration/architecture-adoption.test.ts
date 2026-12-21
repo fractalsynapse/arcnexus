@@ -81,6 +81,10 @@ test('approved architecture changes the next request in the same task while pres
   assert.equal(await adopt(fixture), true);
   assert.notEqual(fixture.task.capture.source.revision, baseline.source.revision);
   assert.equal(fixture.task.config.capture, baseline);
+  const { approvedActivityAuthority } = await import('../../src/index.js');
+  assert.equal(approvedActivityAuthority(fixture.task, baseline), fixture.task.capture);
+  assert.throws(() => approvedActivityAuthority(fixture.task, fixture.task.capture), /assignment/);
+  assert.throws(() => approvedActivityAuthority(Object.create(fixture.task), baseline), /adoption/);
   const next = new Architecture().request(fixture.task.capture, {
     component: 'service',
     activity: 'implementation',

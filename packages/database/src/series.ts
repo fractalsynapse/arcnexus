@@ -4,6 +4,7 @@ import { analyticalHistoryMigration } from './analytical-history.js';
 import {
   analyticalViewsMigration,
   activityLookupMigration,
+  historyLookupMigration,
   outcomeFieldsMigration,
   executionHistoryMigration,
   verificationInputsMigration,
@@ -80,5 +81,6 @@ export const migrations = Object.freeze(
     activityLookupMigration,
     outcomeFieldsMigration,
     requiredCheckMigration,
+    historyLookupMigration,
   ].map((migration) => Object.freeze(migration)),
 );

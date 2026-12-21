@@ -1,9 +1,15 @@
 /** Always project from the project-filtered journal, retaining the original run and sequence. */
-function journalView(name: string, meaning: string, fields: string, where: string) {
+function journalView(
+  name: string,
+  meaning: string,
+  fields: string,
+  where: string,
+  source?: string,
+) {
   return `
-    CREATE VIEW arcnexus_analytics.${name} WITH (security_barrier) AS
+    ${source ? 'CREATE OR REPLACE' : 'CREATE'} VIEW arcnexus_analytics.${name} WITH (security_barrier) AS
       SELECT run, sequence, recorded_at, ${fields}
-      FROM arcnexus_analytics.observations WHERE ${where};
+      FROM ${source ?? 'arcnexus_analytics.observations'} WHERE ${where};
     COMMENT ON VIEW arcnexus_analytics.${name} IS '${meaning}';`;
 }
 
@@ -42,19 +48,7 @@ const input = counter('input_tokens'),
   cached = counter('cached_input_tokens');
 const activation = "event#>>'{nativeEvent,activation}' AS activation";
 
-export const analyticalHistoryMigration = {
-  id: 'database/analytical-history',
-  sql: [
-    `
-    CREATE VIEW arcnexus_analytics.receipts WITH (security_barrier) AS
-      SELECT w.id AS receipt, w.execution, w.state, w.revision, w.ordinal,
-             w.cancellation, w.worker, w.outcome
-      FROM arcnexus_coordination.workflow_requests w JOIN arcnexus_analytics.identity USING (project);
-    COMMENT ON VIEW arcnexus_analytics.receipts IS 'Workflow admissions and outcomes including unfinished requests';`,
-    journalView(
-      'conversations',
-      'Captured conversation, assignment, profile, source revision and pricing basis',
-      `
+const conversationFields = `
         event#>>'{nativeStarted,activation}' AS activation,
         event#>>'{nativeStarted,conversation}' AS conversation,
         event#>>'{nativeStarted,role}' AS role,
@@ -65,18 +59,18 @@ export const analyticalHistoryMigration = {
         event#>>'{nativeStarted,reasoning}' AS reasoning,
         event#>>'{nativeStarted,revision}' AS revision,
         event#>>'{nativeStarted,request}' AS request,
-        event#>'{nativeStarted,pricing}' AS pricing`,
-      "event ? 'nativeStarted'",
-    ),
-    journalView(
-      'turn_usage',
-      'One provider turn including incomplete usage reports. Unknown counters remain null',
-      `
-       ${activation},
-       ${counters.map((key) => counter(key) + ' AS ' + key).join(', ')},
-       CASE WHEN ${input} >= ${cached} THEN ${input} - ${cached} END AS uncached_input_tokens`,
-      "event#>>'{nativeEvent,event,type}'='turn.completed'",
-    ),
+        event#>'{nativeStarted,pricing}' AS pricing`;
+
+export const analyticalHistoryMigration = {
+  id: 'database/analytical-history',
+  sql: [
+    `
+    CREATE VIEW arcnexus_analytics.receipts WITH (security_barrier) AS
+      SELECT w.id AS receipt, w.execution, w.state, w.revision, w.ordinal,
+             w.cancellation, w.worker, w.outcome
+      FROM arcnexus_coordination.workflow_requests w JOIN arcnexus_analytics.identity USING (project);
+    COMMENT ON VIEW arcnexus_analytics.receipts IS 'Workflow admissions and outcomes including unfinished requests';`,
+    ...activityHistory(),
     journalView(
       'model_transitions',
       'Model changes within the recorded activation',
@@ -157,3 +151,26 @@ export const analyticalHistoryMigration = {
     ),
   ].join('\n'),
 };
+
+/** Reuse the exact projection when moving predicates inside the project barrier. */
+export function activityHistory(source?: string) {
+  return [
+    journalView(
+      'conversations',
+      'Captured conversation, assignment, profile, source revision and pricing basis',
+      conversationFields,
+      "event ? 'nativeStarted'",
+      source,
+    ),
+    journalView(
+      'turn_usage',
+      'One provider turn including incomplete usage reports. Unknown counters remain null',
+      `
+       ${activation},
+       ${counters.map((key) => counter(key) + ' AS ' + key).join(', ')},
+       CASE WHEN ${input} >= ${cached} THEN ${input} - ${cached} END AS uncached_input_tokens`,
+      "event#>>'{nativeEvent,event,type}'='turn.completed'",
+      source,
+    ),
+  ];
+}

@@ -10,6 +10,7 @@ import {
   type ActivityAuthority,
 } from '../../../packages/architecture/src/index.js';
 import {
+  approvedActivityAuthority,
   guestWorkspace,
   claimedProjectTools,
   projectParsers,
@@ -88,10 +89,12 @@ function activation(
   readers: Context,
   capture: () => ActivityAuthority,
 ): Context['hostedTools']['activate'] {
-  return async ({ component, activity }, { task, bindServices, ...runtime }, observe) => {
-    const authority = capture();
+  return async ({ component, activity }, { task, bindServices, adoption, ...runtime }, observe) => {
+    const launch = capture();
+    const authority = adoption ? approvedActivityAuthority(adoption, launch) : launch;
     const selection = { authority, component, activity, documents: !!task.capturedDocumentation };
-    const binding = await readers.hostedAnalyst.bind(selection);
+    // The reader remains fenced by the original claim and its exact analytical grants.
+    const binding = await readers.hostedAnalyst.bind({ ...selection, authority: launch });
     const execute = async (view: ActivityInspection) => {
       const plugins = await projectParsers(
         authority.inspect(component, activity, selection.documents).grants.resources,

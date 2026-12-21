@@ -496,3 +496,5 @@ export * from './command-checks.js';
 export { privateInput, type PostgreSQLBinding } from './postgresql.js';
 export * from './project-tools.js';
 export { foregroundTools, projectParsers } from './foreground-tools.js';
+
+export { approvedActivityAuthority } from './architecture-adoption.js';
