@@ -150,7 +150,7 @@ function sharedContext({ capture, selected }: RequestContext) {
     actor: [
       section('Actor and project', `${catalogRoot}/project.yaml`, {
         actor: selected.actor,
-        instructionAuthorityRevision: capture.source.revision,
+        instructionAuthority: { revision: capture.source.revision },
         project: capture.project.id,
       }),
     ],

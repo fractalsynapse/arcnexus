@@ -42,7 +42,7 @@ function fullRevision(value: string) {
 /** A recovered task keeps its first admission even when the working branch advances. */
 export function taskIdentity(task: HostTask, root: string) {
   const { taskID } = task;
-  const workspaceRevision = existsSync(join(root, '.git')) ? git(root, 'rev-parse', 'HEAD') : null;
+  const workspaceRevision = checkoutRevision(root);
   const events = task.observations<{ taskExecution?: { revision?: string } }>();
   const records = events.flatMap(({ taskExecution }) =>
     taskExecution
@@ -56,4 +56,15 @@ export function taskIdentity(task: HostTask, root: string) {
       : [],
   );
   return investigationIdentity({ taskID, workspaceRevision }, records);
+}
+
+/** An unborn branch has no checkout identity. Propagate other Git failures. */
+function checkoutRevision(root: string) {
+  if (!existsSync(join(root, '.git'))) return null;
+  try {
+    return git(root, 'rev-parse', '--verify', '--quiet', 'HEAD');
+  } catch (error) {
+    if (error instanceof Error && 'status' in error && error.status === 1) return null;
+    throw error;
+  }
 }

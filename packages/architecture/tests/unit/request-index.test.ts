@@ -456,7 +456,7 @@ test('investigation and instruction sources stay distinct across a continuation'
   const initial = request('first');
   const { input } = initial.request;
   assert.partialDeepStrictEqual(decodedSection(input, 'Actor and project').value, {
-    instructionAuthorityRevision: capture.source.revision,
+    instructionAuthority: { revision: capture.source.revision },
   });
   assert.ok(input.includes('\n\nassignment:'));
   assert.match(input, /workspaceRevision: first/);
