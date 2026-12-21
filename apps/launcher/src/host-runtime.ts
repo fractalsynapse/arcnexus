@@ -16,8 +16,8 @@ import type { ManagedWorkers } from './managed-workers.js';
 import { TestStackRuntime } from './test-stack-runtime.js';
 import { testStackSocketName } from '../../../packages/execution/src/test-stack-protocol.js';
 
-const checkout = '/var/lib/arcnexus/repository';
-const storage = '/var/lib/arcnexus/state';
+export const checkout = '/var/lib/arcnexus/repository';
+export const storage = '/var/lib/arcnexus/state';
 const assignment = '/run/arcnexus/assignment.json';
 const database = '/run/arcnexus/database';
 const githubKey = '/run/arcnexus/github-app.pem';

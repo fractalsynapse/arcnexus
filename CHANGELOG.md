@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Bind managed Codex threads to the Launcher’s assigned checkout while keeping Bash inside its virtual workspace (#861).
+
 - Lead project tool replies with a verifiable activation-local reference to the exact result, including diagnostics (#861).
 
 - Require a separate supported conclusion for each assigned research lifecycle stage before returning or archiving a report (#861).

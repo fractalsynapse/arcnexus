@@ -1,3 +1,4 @@
+export { guestWorkspace } from './check-sandbox.js';
 export { AppServerConnection } from './app-server-connection.js';
 export {
   AppServerHarness,

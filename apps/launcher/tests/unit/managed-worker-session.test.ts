@@ -1,3 +1,4 @@
+import { checkout, storage } from '../../src/host-runtime.js';
 import assert from 'node:assert/strict';
 import { EventEmitter, once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -14,7 +15,7 @@ import { ManagedWorkerSession, workerThreadInput } from '../../src/managed-worke
 
 export const suite = { owner: 'launcher-app', level: 'unit', tags: ['host'] } as const;
 
-const active = { root: '/var/lib/arcnexus/repository', storage: '/var/lib/arcnexus/state/receipt' };
+const active = { root: checkout, storage: join(storage, 'receipt') };
 const configuration = {
   cwd: active.root,
   model: 'fixture',
@@ -29,7 +30,15 @@ test('managed workers use only the assigned checkout or a materialized activity 
   assert.equal(workerThreadInput(configuration, active).cwd, active.root);
   const worktree = active.storage + '/' + scope + '/runs/7/worktree';
   assert.equal(workerThreadInput({ ...configuration, cwd: worktree }, active).cwd, worktree);
-  for (const cwd of ['/run/arcnexus', active.root + '/../credentials', worktree + '/../secrets'])
+  for (const cwd of [
+    '/workspace/',
+    '/workspace/subdir',
+    '/workspace/../workspace',
+    worktree.replace('/receipt/', '/sibling/'),
+    '/run/arcnexus',
+    active.root + '/../credentials',
+    worktree + '/../secrets',
+  ])
     assert.throws(() => workerThreadInput({ ...configuration, cwd }, active));
 });
 
@@ -50,6 +59,7 @@ test('two worker sockets share native transport without sharing account or threa
   const second = await fixture.worker('worker-b');
   const started = await first.request('thread/start', {
     ...configuration,
+    cwd: '/workspace',
     environments: [{ environmentId: 'foreign' }],
   });
   assert.deepEqual(started, { thread: { id: 'thread-1' }, model: 'reported' });

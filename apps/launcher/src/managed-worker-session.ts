@@ -5,6 +5,7 @@ import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
 import {
+  guestWorkspace,
   appServerThreadIdentity,
   appServerThreadParameters,
   type AppServerConnection,
@@ -49,10 +50,15 @@ interface WorkerScope extends WorkspaceScope {
 
 /** Validate the small input that can affect the launcher-owned thread. */
 export function workerThreadInput(value: unknown, { root, storage }: WorkspaceScope) {
-  const { cwd, model, config } = threadStart.parse(value);
+  const { cwd: requested, model, config } = threadStart.parse(value);
+  // Bash sees a virtual mount. The executor must use its own verified checkout.
+  const cwd = requested === guestWorkspace ? root : requested;
   const relative = posix.relative(storage, cwd);
   const materialized = /^[a-f0-9]{64}\/runs\/\d+\/(?:worktree|measure-worktree|discovery-[\w-]+)$/;
-  if (cwd !== root && (posix.normalize(cwd) !== cwd || !materialized.test(relative)))
+  if (
+    cwd !== root &&
+    (!posix.isAbsolute(cwd) || posix.normalize(cwd) !== cwd || !materialized.test(relative))
+  )
     throw new Error('Managed Codex activity is outside its assigned workspace');
   const endpoint = new URL(config.mcp_servers.arcnexus.url);
   if (endpoint.href !== 'http://127.0.0.1' + endpoint.pathname)
