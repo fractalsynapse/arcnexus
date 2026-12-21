@@ -32,7 +32,7 @@ test('CO-30–CO-32 required checks retain identity, fence completion and reopen
   const sibling = await fixture.admit('Independent sibling retains its own state');
   const api = requiredChecks(fixture.requests);
   const input = assignment(active.receipt.id, active.journal);
-  assert.deepEqual(await api.assignRequiredCheck(active.owner, input), input);
+  await observePending(t, fixture, active, input);
   const result = completed(input);
   await fence(fixture, active.owner, result);
   const siblingBefore = await fixture.requests.read(fixture.caller, sibling.receipt.id);
@@ -226,3 +226,34 @@ test('CO-32 racing workers cannot replace an unresolved command with a different
   assert.equal((await peer.claimedRequiredChecks(owner)).length, 1);
   await assert.rejects(peer.claimedRequiredChecks({ ...owner, worker: randomUUID() }));
 });
+
+async function observePending(
+  t: import('node:test').TestContext,
+  fixture: RequiredCheckFixture,
+  active: Awaited<ReturnType<RequiredCheckFixture['admit']>>,
+  input: CheckAssignment,
+) {
+  const api = requiredChecks(fixture.requests);
+  assert(!Object.hasOwn(active.receipt, 'pendingCheck'));
+  const notices = await fixture.requests.watchReceipts(
+    fixture.project,
+    t.signal,
+    active.receipt.id,
+  );
+  let notified = false;
+  void notices.next().then(
+    () => {
+      notified = true;
+    },
+    () => {},
+  );
+  assert.deepEqual(await api.assignRequiredCheck(active.owner, input), input);
+  const pendingReceipt = await fixture.requests.read(fixture.caller, active.receipt.id);
+  assert(notified, 'waiting receipt must wake its subscriber');
+  assert.deepEqual(pendingReceipt.pendingCheck, {
+    owner: input.owner,
+    activity: input.activity,
+    command: input.check.command,
+    provider: input.provider,
+  });
+}

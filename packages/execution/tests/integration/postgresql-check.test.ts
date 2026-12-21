@@ -12,6 +12,17 @@ const scope = { owner: 'work', activity: 'testing', expected: 'pass' } as const;
 const command = 'node nested/command.mjs success';
 
 test(
+  'EX-42 missing provider refuses a catalog fixture before ordinary execution',
+  { skip },
+  async (t) => {
+    const task = await new ProductionCheckFixture(t, 'postgresql').open();
+    const result = await task.check(command, t.signal, scope);
+    assert.equal(result.status, null);
+    assert.match(result.diagnostic ?? '', /PostgreSQL/);
+  },
+);
+
+test(
   'EX-42 a captured private check cannot silently use the ordinary runtime',
   { skip },
   async (t) => {

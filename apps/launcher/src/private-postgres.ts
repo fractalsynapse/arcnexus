@@ -1,9 +1,20 @@
 import { spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  realpathSync,
+  rmSync,
+  rmdirSync,
+  lstatSync,
+} from 'node:fs';
+import { join, dirname, basename } from 'node:path';
 import { userInfo } from 'node:os';
 import { createInterface } from 'node:readline';
-import { textDigest } from '../../../packages/foundation/src/index.js';
+import {
+  fixtureKey,
+  postgresIdentity,
+} from '../../../packages/execution/src/postgresql-provider.js';
 import type { RequiredCheckAssignment } from '../../../packages/coordination/src/index.js';
 import { docker } from './docker-host-image.js';
 
@@ -16,17 +27,15 @@ export class PrivatePostgres {
     private storage: string,
     private image: string,
   ) {
-    if (!/^sha256:[0-9a-f]{64}$/.test(image) || realpathSync(storage) !== storage)
+    if (realpathSync(storage) !== storage)
       throw new Error('Private PostgreSQL requires admitted storage and an immutable image');
-    this.provider = 'linux/postgresql/' + image;
+    this.provider = postgresIdentity(image);
   }
 
   /** Derive the reconciliation label without an external path. */
   private identity(input: RequiredCheckAssignment) {
     if (input.provider !== this.provider) throw new Error('Foreign PostgreSQL provider');
-    const key = textDigest(
-      JSON.stringify([input.receipt, input.execution, input.id, input.fixture, input.attempt]),
-    );
+    const key = fixtureKey(input);
     const root = join(this.storage, key);
     return { root, directory: join(root, 'pg'), label: 'arcnexus.fixture=' + key };
   }
@@ -37,10 +46,12 @@ export class PrivatePostgres {
     const { root, directory, label } = this.identity(input);
     const { uid, gid } = userInfo();
     if (!uid) throw new Error('Private PostgreSQL requires an unprivileged provider');
-    mkdirSync(root, { mode: 0o700 });
-    mkdirSync(directory, { mode: 0o700 });
+    // Register the mount before creating either directory so a replacement can always find it.
+    if (directory.includes(':')) throw new Error('Invalid PostgreSQL exchange path');
     const id = await this.create(directory, label, uid, gid);
     signal.throwIfAborted();
+    mkdirSync(root, { mode: 0o700 });
+    mkdirSync(directory, { mode: 0o700 });
     await docker('start', id);
     await ready(id, signal);
     chmodSync(directory, 0o700);
@@ -64,8 +75,8 @@ export class PrivatePostgres {
         'PGDATA=/tmp/data',
         '-e',
         'POSTGRES_HOST_AUTH_METHOD=trust',
-        '--mount',
-        'type=bind,src=' + directory + ',dst=/var/run/postgresql',
+        '--volume',
+        directory + ':/var/run/postgresql',
         this.image,
         '-c',
         'listen_addresses=',
@@ -77,9 +88,39 @@ export class PrivatePostgres {
   async dispose(input: RequiredCheckAssignment) {
     const { root, label } = this.identity(input);
     const ids = (await docker('ps', '-aq', '--no-trunc', '--filter', 'label=' + label)).trim();
-    if (ids) await docker('rm', '--force', '--volumes', ...ids.split('\n'));
+    for (const id of ids ? ids.split('\n') : []) {
+      // A replacement lease has a different control directory. Only Docker knows the old mount.
+      const path = (
+        await docker(
+          'inspect',
+          '--format',
+          '{{range .Mounts}}{{if and (eq .Type "bind") (eq .Destination "/var/run/postgresql")}}{{.Source}}{{end}}{{end}}',
+          id,
+        )
+      ).trim();
+      const previous = dirname(path);
+      if (basename(previous) !== basename(root) || path !== join(previous, 'pg'))
+        throw new Error('Unexpected private PostgreSQL mount');
+      await docker('stop', id);
+      if (previous !== root && existsSync(previous)) {
+        removeExchange(previous, path);
+      }
+      await docker('rm', '--volumes', id);
+    }
     if (existsSync(root)) rmSync(root, { recursive: true });
   }
+}
+
+// Never recursively remove an inspected path. Leave unexpected entries for investigation.
+function removeExchange(root: string, directory: string) {
+  for (const path of [root, directory]) {
+    if (!existsSync(path)) continue;
+    const info = lstatSync(path);
+    if (realpathSync(path) !== path || !info.isDirectory() || info.uid !== userInfo().uid)
+      throw new Error('Untrusted PostgreSQL exchange directory');
+  }
+  if (existsSync(directory)) rmdirSync(directory);
+  rmdirSync(root);
 }
 
 /** The entrypoint starts a temporary database before the final PID 1 server. */

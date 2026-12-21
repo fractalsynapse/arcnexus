@@ -59,6 +59,28 @@ schemas before initializing the sandbox or connecting to App Server. A mismatch
 stops startup before the Host claims a receipt. Launch returns after the
 container passes its startup checks.
 
+## Private PostgreSQL verification
+
+The operator may set `postgresqlImage` on a trusted Launcher assignment to the
+immutable local Docker image ID of the approved PostgreSQL server. The image
+must already be available to the unprivileged Launcher. Rebuild the platform
+and Host together when the project lock changes. The Host seeds the offline
+npm cache during its build.
+
+The captured environment must include `fixtures: [postgresql]`. Only an exact
+activity check with `fixture: postgresql` receives a private socket. A service
+check and a private check are separate declarations. The provider creates a
+fresh networkless server for each attempt and removes it on disposal. The
+command receives `ARC_TEST_DATABASE_URL` inside confinement. Never supply the
+managed project database URL to a check.
+
+A pending check shows its owner, activity, command and provider on the
+original receipt. The Host retains its writer lease while the Launcher lends
+its activation slot. Completion waits for capacity to return. No operator
+answer is required. A replacement writer reconciles owned cleanup before
+retrying interrupted work. Investigate missing evidence or cleanup failures
+before repeating an unchanged check.
+
 ## Project Compose test stacks
 
 The Launcher owns one isolated Compose stack per configured Host receipt. It

@@ -59,6 +59,7 @@ type HostedAssignment = HostedProject & {
   stagingMerge?: StagingMerge;
   collaboration?: CollaborationServices;
   workCheckpoint?: WorkCheckpointPublisher;
+  assignedReceipt?: string;
   testStackSocket?: string;
   postgresql?: import('../../../packages/execution/src/index.js').PostgreSQLBinding;
 };
@@ -68,7 +69,7 @@ export function hostedHostPlugin(storage: string, assignment: HostedAssignment) 
   if (
     binding &&
     (binding.admission?.project !== assignment.project ||
-      binding.admission.receipt !== assignment.request)
+      binding.admission.receipt !== (assignment.request ?? assignment.assignedReceipt))
   )
     throw new Error('Foreign PostgreSQL receipt');
   return mountHost(

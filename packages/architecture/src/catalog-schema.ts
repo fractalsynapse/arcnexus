@@ -7,14 +7,21 @@ import { stackServiceName } from '../../foundation/src/runtime-image.js';
 const name = z.string().trim().nonempty();
 export const names = z.array(name);
 export const serviceCheck = z.strictObject({ command: name, service: stackServiceName });
+const fixture = z.literal('postgresql');
 export const checks = z.array(
-  z.union([name, serviceCheck, z.strictObject({ command: name, git: z.literal('inventory') })]),
+  z.union([
+    name,
+    serviceCheck,
+    z.strictObject({ command: name, fixture }),
+    z.strictObject({ command: name, git: z.literal('inventory') }),
+  ]),
 );
 export const commands = z.strictObject({ commands: names.optional(), include: names.optional() });
 export const environment = z.strictObject({
   bash: z.string().trim().nonempty(),
   commands: names,
   scripts: names,
+  fixtures: z.array(fixture).optional(),
   services: z.array(stackServiceName).optional(),
 });
 export const activityCapabilities = z.strictObject({

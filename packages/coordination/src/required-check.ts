@@ -33,6 +33,16 @@ export const requiredCheckResult = z.strictObject({
         'cleanup-failed',
       ]),
       exit: z.number().int().nullable(),
+      tests: z
+        .strictObject({
+          total: z.int().nonnegative(),
+          passed: z.int().nonnegative(),
+          failed: z.int().nonnegative(),
+          cancelled: z.int().nonnegative(),
+          skipped: z.int().nonnegative(),
+          todo: z.int().nonnegative(),
+        })
+        .optional(),
       assertion: text.optional(),
       evidence: z.array(text).optional(),
     })

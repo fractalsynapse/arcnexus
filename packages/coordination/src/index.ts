@@ -104,6 +104,17 @@ export class Journal {
     this.database.guard(this.run);
   }
 
+  /** Match any retired writer in this task, including one preceding an interrupted recovery. */
+  retainsRun(run: number) {
+    return (
+      !!this.retained &&
+      run < this.run &&
+      !!this.database
+        .prepare('SELECT id FROM runs WHERE id = ? AND task_id = ? AND active = 0')
+        .get(run, this.taskID)
+    );
+  }
+
   /** Retain the bytes of an artifact registered by this writer. */
   retainArtifact(reference: string, bytes: Buffer) {
     this.assertWriter();

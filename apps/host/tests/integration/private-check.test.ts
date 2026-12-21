@@ -1,3 +1,5 @@
+import { attachedWorker } from '../../../../packages/execution/tests/fixtures/worker-mcp.js';
+import { writeFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +19,10 @@ import {
   type CommandObservation,
 } from '../../../../packages/execution/src/index.js';
 import { applicableCommand } from '../../../../packages/verification/src/index.js';
-import { PrivatePostgres } from '../../../launcher/src/index.js';
+import { postgresClient } from '../../../../packages/execution/src/postgresql-provider.js';
+import { PassThrough } from 'node:stream';
+import { AppServerConnection } from '../../../../packages/execution/src/app-server.js';
+import { ManagedWorkers, PrivatePostgres } from '../../../launcher/src/index.js';
 import { hostedPrivateCheck } from '../../src/index.js';
 
 export const suite = {
@@ -33,7 +38,7 @@ const command = 'node nested/command.mjs success';
 async function open(t: TestContext) {
   const context = new Context();
   await context.use(isolatedPostgresPlugin(t));
-  const project = new ProductionCheckFixture(t);
+  const project = new ProductionCheckFixture(t, 'postgresql');
   await install(project);
   const ordinary = await project.open();
   const fixture = new RequiredCheckFixture(
@@ -116,11 +121,11 @@ test(
     const { task, fixture, owner } = await open(t);
     const saved = task.config.postgresql!;
     const called = t.mock.method(saved.admission!, 'prepare');
-    for (const field of Object.keys(saved.declaration)) {
+    for (const field of Object.keys(saved.declaration!)) {
       if (field === 'command') continue;
       task.config.postgresql = {
         ...saved,
-        declaration: { ...saved.declaration, [field]: 'foreign' },
+        declaration: { ...saved.declaration!, [field]: 'foreign' },
       };
       const result = await task.check(command, t.signal, scope);
       assert.equal(result.status, null, field);
@@ -173,7 +178,7 @@ test(
     const controller = new AbortController();
     const pending = command.replace('success', 'failure');
     const saved = task.config.postgresql!;
-    task.config.postgresql = { ...saved, declaration: { ...saved.declaration, command: pending } };
+    task.config.postgresql = { ...saved, declaration: { ...saved.declaration!, command: pending } };
     const directory = dirname(task.store('probe', 'start'));
     const watcher = watch(directory, (_, name) => {
       if (!name?.endsWith('command.log')) return;
@@ -216,22 +221,225 @@ test(
   },
 );
 
+const regression = { intent: 'Retain receipt', assertion: 'missing receipt', status: 1 };
+const regressionCommand = 'node --test-reporter=tap nested/command.mjs';
+for (const [id, selected, status] of [
+  [command, scope, 0],
+  [regressionCommand, { ...scope, expected: 'fail', regression }, 1],
+] as const)
+  test(
+    'CO-32 lost acknowledgement replays a verified exit ' + status + ' without a second server',
+    { skip },
+    async (t) => {
+      const opened = await open(t);
+      const { task, owner, fixture } = opened;
+      task.config.postgresql!.declaration = undefined;
+      const admission = task.config.postgresql!.admission!;
+      await loseAcknowledgement(task, t, id, selected);
+      const [saved] = await fixture.requests.requiredChecks(fixture.caller, owner.request);
+      assert(saved);
+      const log = saved.artifacts[0]!;
+      rmSync(log);
+      const next = await afterInterruptedRecovery(opened);
+      const prepare = t.mock.method(opened.provider, 'prepare');
+      const recovered = await next.check(id, t.signal, selected);
+      assert.equal(recovered.status, status, recovered.diagnostic);
+      if (status) {
+        assert.deepEqual(recovered.regression, regression);
+        const changed = await next.check(id, t.signal, {
+          ...selected,
+          regression: { ...regression, assertion: 'unrelated' },
+        });
+        assert.equal(changed.regression, undefined);
+      }
+      assert.equal(recovered.log, log);
+      assert.equal(prepare.mock.callCount(), 0);
+      await assert.rejects(admission.complete(saved));
+      assert.equal(
+        (await fixture.requests.requiredChecks(fixture.caller, owner.request)).length,
+        1,
+      );
+    },
+  );
+
+async function loseAcknowledgement(
+  task: HostTask,
+  t: TestContext,
+  id: string,
+  selected: Parameters<HostTask['check']>[2],
+) {
+  const admission = task.config.postgresql!.admission!;
+  const complete = admission.complete;
+  admission.complete = async (result) => {
+    await complete(result);
+    throw new Error('lost acknowledgement');
+  };
+  await assert.rejects(task.check(id, t.signal, selected), /lost acknowledgement/);
+  admission.complete = complete;
+  const replay = await task.check(id, t.signal, selected);
+  assert.equal(replay.status, null);
+  assert.match(replay.diagnostic ?? '', /reconcil/i);
+}
+
+async function managedCheck(t: TestContext) {
+  const opened = await open(t);
+  const { owner, task, fixture } = opened;
+  const account = new AppServerConnection(new PassThrough(), new PassThrough());
+  const manager = new ManagedWorkers(account);
+  t.after(async () => {
+    await manager.close();
+    account.close();
+  });
+  const lease = await manager.allocate(
+    owner.request,
+    task.worktree!,
+    task.config.storage,
+    undefined,
+    { request: owner.request, postgresqlImage: image! },
+  );
+  const client = postgresClient(lease.control, image!);
+  task.config.postgresql = hostedPrivateCheck(owner, fixture.requests, undefined, client);
+  return { ...opened, client };
+}
+
+test('EX-40/41 the managed worker socket supplies only its captured check', { skip }, async (t) => {
+  const { task, owner, fixture, client } = await managedCheck(t);
+  const result = await task.check(command, t.signal, scope);
+  assert.equal(result.status, 0, result.diagnostic ?? readFileSync(result.log, 'utf8'));
+  const [saved] = await fixture.requests.requiredChecks(fixture.caller, owner.request);
+  assert(saved);
+  assert.equal(saved.assignment.candidate, snapshotDigest(task.worktree!));
+  await assert.rejects(
+    client.prepare({ ...saved.assignment, receipt: 'other' }, t.signal),
+    /Foreign/,
+  );
+});
+
 test(
-  'CO-32 lost acknowledgement never dispatches a second server without reconciled evidence',
+  'VI-9 private SQL captures predicted red and corrected green through Shell on one receipt',
   { skip },
   async (t) => {
-    const { task, owner, fixture } = await open(t);
-    const admission = task.config.postgresql!.admission!;
-    const complete = admission.complete;
-    admission.complete = async (result) => {
-      await complete(result);
-      throw new Error('lost acknowledgement');
-    };
-    await assert.rejects(task.check(command, t.signal, scope), /lost acknowledgement/);
-    admission.complete = complete;
-    const replay = await task.check(command, t.signal, scope);
-    assert.equal(replay.status, null);
-    assert.match(replay.diagnostic ?? '', /reconcil/i);
-    assert.equal((await fixture.requests.requiredChecks(fixture.caller, owner.request)).length, 1);
+    const opened = await managedCheck(t);
+    await predictAndCorrect(t, opened.task);
+    await confirmResults(opened);
   },
 );
+
+async function predictAndCorrect(t: TestContext, task: HostTask) {
+  const baseline = join(task.worktree!, 'baseline');
+  const original = readFileSync(baseline);
+  const intent = regression.intent;
+  const { call } = await attachedWorker(t, task, scope.owner, scope.activity, [
+    { id: intent, description: intent },
+  ]);
+  const red = await call('arc-expect', { command: regressionCommand, ...regression });
+  assert.equal(red.status, 0, red.stdout);
+  writeFileSync(baseline, 'corrected');
+  try {
+    const green = await call(regressionCommand);
+    assert.equal(green.status, 0, green.stdout);
+  } finally {
+    writeFileSync(baseline, original);
+  }
+}
+
+async function confirmResults({ fixture, owner }: Awaited<ReturnType<typeof open>>) {
+  const results = await fixture.requests.requiredChecks(fixture.caller, owner.request);
+  assert.deepEqual(
+    results.map((item) => item.outcome.kind),
+    ['failed', 'passed'],
+  );
+  assert.notEqual(results[0]!.assignment.candidate, results[1]!.assignment.candidate);
+  assert.deepEqual(
+    results.map((item) => item.outcome.tests?.failed),
+    [1, 0],
+  );
+}
+
+for (const registered of [false, true])
+  test(
+    'CO-32 replacement disposes interrupted storage ' +
+      (registered ? 'after' : 'before') +
+      ' Docker registration',
+    { skip },
+    async (t) => {
+      const opened = await open(t);
+      const { task, owner, fixture, provider, root } = opened;
+      const admission = task.config.postgresql!.admission!;
+      losePreparation(opened, t.signal, registered);
+      try {
+        await assert.rejects(task.check(command, t.signal, scope), /worker lost/);
+        const pending = (await fixture.requests.claimedRequiredChecks(owner))[0]!.assignment;
+        const next = await afterInterruptedRecovery(opened, freshProvider(t, root));
+        const result = await next.check(command, t.signal, scope);
+        assert.equal(result.status, 0, result.diagnostic);
+        const [saved] = await fixture.requests.requiredChecks(fixture.caller, owner.request);
+        assert(saved);
+        assert.notEqual(saved.assignment.attempt, pending.attempt);
+        await assert.rejects(admission.complete({ ...saved, assignment: pending }));
+        assert.deepEqual(readdirSync(root), []);
+      } finally {
+        for (const { assignment } of await fixture.requests.requiredCheckHistory(
+          fixture.caller,
+          owner.request,
+        ))
+          await provider.dispose(assignment);
+      }
+    },
+  );
+
+function losePreparation(
+  { task, provider, root }: Awaited<ReturnType<typeof open>>,
+  signal: AbortSignal,
+  registered: boolean,
+) {
+  const admission = task.config.postgresql!.admission!;
+  const assign = admission.assign;
+  admission.assign = async (input) => {
+    await assign(input);
+    if (registered) await provider.prepare(input, signal);
+    else {
+      const unavailable = new PrivatePostgres(root, 'sha256:' + '0'.repeat(64));
+      await assert.rejects(
+        unavailable.prepare({ ...input, provider: unavailable.provider }, signal),
+        /image/i,
+      );
+    }
+    throw new Error('worker lost before preparation reply');
+  };
+}
+function freshProvider(t: TestContext, root: string) {
+  const fresh = mkdtempSync('/tmp/arc-pg-');
+  t.after(() => rmSync(fresh, { recursive: true, force: true }));
+  const other = new PrivatePostgres(fresh, image!);
+  const prepare = other.prepare.bind(other);
+  other.prepare = async (...args) => {
+    assert.deepEqual(readdirSync(root), []);
+    return prepare(...args);
+  };
+  return other;
+}
+
+async function afterInterruptedRecovery(
+  opened: Awaited<ReturnType<typeof open>>,
+  provider = opened.provider,
+) {
+  const interrupted = await replacement(opened);
+  return (await replacement({ ...interrupted, provider })).task;
+}
+
+async function replacement(opened: Awaited<ReturnType<typeof open>>) {
+  const { task, owner, fixture, provider } = opened;
+  task.journal.close();
+  assert(await fixture.requests.recover(owner, (worker) => worker === owner.worker));
+  const next = { ...owner, worker: crypto.randomUUID(), revision: 'required-check-test-candidate' };
+  assert(await fixture.requests.claim(next));
+  const journal = fixture.journal(next, task.goal);
+  const resumed = new HostTask(
+    { ...task.config, postgresql: hostedPrivateCheck(next, fixture.requests, undefined, provider) },
+    task.goal,
+    journal,
+  );
+  resumed.worktree = task.worktree;
+  return { ...opened, task: resumed, owner: next };
+}

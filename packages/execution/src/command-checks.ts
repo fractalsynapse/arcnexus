@@ -58,7 +58,7 @@ export function completeInputs(inputs: Inputs) {
   );
 }
 interface CheckRuntime {
-  privateDatabase?: import('./postgresql.js').PrivateCheck;
+  privateDatabase?: Map<string, import('./postgresql.js').PrivateCheck>;
   availability?: (result: Awaited<ReturnType<typeof validateCheckExecutable>>) => void;
   repository?: RepositoryInventory;
   workspace: string;
@@ -149,10 +149,7 @@ export function commandChecks(grants: Grants, runtime: CheckRuntime) {
   const permitted = checkList(grants.shell);
   const inventory = new Set(grants.shell.inventoryChecks);
   if (inventory.size && !runtime.repository) throw new Error('Missing Git inventory provider');
-  validateProvider(
-    runtime,
-    permitted.some((command) => targets.has(command)),
-  );
+  validateProvider(runtime, grants.shell, permitted);
   const unresolved = new Set(permitted);
   for (const prefix of [...commands, ...scripts]) {
     const allowed = permitted.filter(
@@ -233,8 +230,8 @@ function resolvedInputs(runtime: ObservationRuntime, command: string, inventory?
     inputs.scripts = contentDigest(JSON.stringify([inputs.scripts, runtime.script]));
   if (inventory) inputs.inventory = inventory;
   else delete inputs.inventory;
-  if (runtime.privateDatabase?.demand.command === command)
-    inputs.postgresql = runtime.privateDatabase.identity(inputs);
+  const check = runtime.privateDatabase?.get(command);
+  if (check) inputs.postgresql = check.identity(inputs);
   return inputs;
 }
 
@@ -306,23 +303,24 @@ async function observe(runtime: ObservationRuntime, command: string, service?: s
   const { signal, log } = input;
   const start = performance.now();
   const reason = absentSuites(runtime);
-  if (reason) return recordAbsence(runtime, { command, cwd, ...policy, log }, start, reason);
+  const fact = { command, cwd, ...policy, log };
+  if (reason) return recordAbsence(runtime, fact, start, reason);
   const result = await runCheck(input, runtime, service, policy.inputs.postgresql).catch(
     (error) => {
       const durationMs = performance.now() - start;
       const diagnostic = signal.aborted ? 'Verification interrupted' : String(error);
       const digest = existsSync(log) ? logDigest(log) : '';
-      const fact = { command, cwd, ...policy, log, digest };
-      runtime.retain({ ...fact, status: null, durationMs, diagnostic });
+      runtime.retain({ ...fact, digest, status: null, durationMs, diagnostic });
       throw error;
     },
   );
   const { stdout, stderr, ...exit } = result;
-  const digest = logDigest(log);
   const evidence = scopeEvidence(runtime, exit.status, stdout);
   const reasonFound = exit.diagnostic ?? evidence.diagnostic;
   const diagnostic = checkDiagnostic(runtime, policy, command, reasonFound);
-  runtime.retain({ command, cwd, ...policy, log, digest, ...exit, ...evidence, diagnostic });
+  const event = { ...fact, digest: logDigest(log), ...exit, ...evidence, diagnostic };
+  if (policy.inputs.postgresql) await runtime.privateDatabase!.get(command)!.complete(event);
+  runtime.retain(event);
   if ((service || policy.inputs.postgresql) && result.status === null)
     throw new UnavailableServiceCheck(diagnostic);
   if (diagnostic || result.status === null) throw new Error(diagnostic ?? 'Missing command exit');
@@ -338,9 +336,10 @@ async function runCheck(
 ) {
   const task = runtime.stack;
   if (assignment) {
-    if (!runtime.privateDatabase || request.script || service)
+    const check = runtime.privateDatabase?.get(assignment.check.command);
+    if (!check || request.script || service)
       throw new UnavailableCheck('Unavailable private PostgreSQL check');
-    return runtime.privateDatabase.execute(request, assignment);
+    return check.execute(request, assignment);
   }
   if (!service) return runConfinedCheck(request);
   if (!task?.worktree) throw new Error('Missing managed check worktree');
@@ -385,7 +384,15 @@ function managedExit(result: Awaited<ReturnType<typeof runStackCheck>>, service:
   };
 }
 
-function validateProvider(runtime: CheckRuntime, managed: boolean) {
+function validateProvider(runtime: CheckRuntime, shell: Grants['shell'], permitted: string[]) {
+  for (const command of permitted) {
+    if (
+      Boolean(shell.postgresqlChecks?.includes(command)) !==
+      Boolean(runtime.privateDatabase?.has(command))
+    )
+      throw new UnavailableCheck('Missing or unmatched PostgreSQL provider: ' + command);
+  }
+  const managed = permitted.some((command) => Object.hasOwn(shell.checkServices ?? {}, command));
   if (managed && (!runtime.stack?.config.testStackSocket || !runtime.stack.worktree))
     throw new Error('Missing receipt Compose provider for managed checks');
   if (existsSync(join(runtime.workspace, '.git')))

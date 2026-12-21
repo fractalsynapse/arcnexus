@@ -12,20 +12,20 @@ export function hostedPrivateCheck(
 ): PostgreSQLBinding {
   const fence = { ...owner };
   return {
-    declaration: Object.freeze({ ...declaration }),
+    declaration: declaration && Object.freeze({ ...declaration }),
     admission: {
       project: fence.remote,
       receipt: fence.request,
       provider: provider.provider,
-      async reconcile() {
-        const history = await requests.claimedRequiredChecks(fence);
+      async reconcile(scope, journal) {
+        const history = await requests.reconcileRequiredChecks(fence, journal, provider);
         const last = history.findLast(
           ({ assignment }) =>
-            assignment.owner === declaration.owner &&
-            assignment.activity === declaration.activity &&
-            assignment.check.command === declaration.command,
+            assignment.owner === scope.owner &&
+            assignment.activity === scope.activity &&
+            assignment.check.command === scope.command,
         );
-        return (current) => requiredCheckContinuation(last, current);
+        return (current) => requiredCheckContinuation(last, current, journal);
       },
       assign: (input) => requests.assignRequiredCheck(fence, input),
       complete: (result) => requests.completeRequiredCheck(fence, result),

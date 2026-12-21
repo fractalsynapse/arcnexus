@@ -187,3 +187,25 @@ test('ARC-18 basic groups apply once to enabled shells and SQL requires relation
   assert.deepEqual(resolve([], ['activities']), []);
   assert.throws(() => resolve(['arc-sql'], []), /resources/);
 });
+
+test('EX-40/42 private verification requires an explicit environment and exact command', () => {
+  const check = { command: activity.verification[0], fixture: 'postgresql' };
+  const resolve = (entry: object, postgresql = true) =>
+    resolveCapabilities(
+      {
+        ...catalog,
+        environments: {
+          development: {
+            ...catalog.environments.development,
+            ...(postgresql && { fixtures: ['postgresql'] }),
+          },
+        },
+      },
+      { ...activity, verification: [entry] },
+      'example',
+    ).shell;
+  assert.deepEqual(resolve(check).postgresqlChecks, ['npm test -- example']);
+  assert.throws(() => resolve(check, false), /fixture/);
+  assert.throws(() => resolve({ ...check, service: 'tests' }));
+  assert.throws(() => resolve({ ...check, path: '/tmp' }));
+});

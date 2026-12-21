@@ -26,6 +26,11 @@ RUN mv /app /usr/local/lib/arcnexus \
 RUN bash --noprofile --norc -ec 'for tool in rg jq git node npm; do command -v "$tool"; done; printf "%s\n" "$BASH_VERSION"'
 ARG ARC_CODEX_VERSION
 RUN test -n "${ARC_CODEX_VERSION}" && npm install --global "@openai/codex@${ARC_CODEX_VERSION}"
+# Seed the non-root offline verification cache from the platform lock, without installing candidate scripts.
+RUN mkdir /tmp/verification-cache && cd /tmp/verification-cache \
+    && cp /app/package*.json . \
+    && npm ci --include=dev --ignore-scripts --no-fund --no-audit --cache=/home/node/.npm \
+    && chown -R node:node /home/node/.npm && rm -rf /tmp/verification-cache
 LABEL io.arcnexus.worker="host"
 USER node
 ENTRYPOINT ["node", "/app/dist/apps/host/src/main.js"]

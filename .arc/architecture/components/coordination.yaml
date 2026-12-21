@@ -92,6 +92,8 @@ activities:
       optionalChecks:
         - command: npm test -- {owner}
           service: tests
+        - command: npm test -- {owner} --tag postgresql --require-complete true
+          fixture: postgresql
       restartService: tests
     data:
       resources:
@@ -130,6 +132,8 @@ activities:
       - npm run build
       - command: npm test -- {owner}
         service: tests
+      - command: npm test -- {owner} --tag postgresql --require-complete true
+        fixture: postgresql
     standards:
       - investigation
       - readable-typescript

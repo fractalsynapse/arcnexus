@@ -86,7 +86,7 @@ export class HostTask implements TaskSession {
     );
     this.evidence.push(
       ...new Set(
-        closeEvidence.filter((path) => path.startsWith(prefix) && this.evidenceAvailable(path)),
+        closeEvidence.filter((path) => path.startsWith(prefix) && this.#artifacts.available(path)),
       ),
     );
   }
@@ -183,7 +183,7 @@ export class HostTask implements TaskSession {
       gate.answer === undefined ||
       !gate.evidence ||
       !this.evidence.includes(gate.evidence) ||
-      !this.evidenceAvailable(gate.evidence)
+      !this.#artifacts.available(gate.evidence)
     )
       return;
     return { scope, question, answer: gate.answer, evidence: gate.evidence };
@@ -199,11 +199,6 @@ export class HostTask implements TaskSession {
       evidence: [...new Set([...outcome.evidence, ...this.evidence])],
     });
     this.listener?.(event);
-  }
-
-  /** Resolve retained evidence without assuming that its worker cache survives. */
-  private evidenceAvailable(reference: string) {
-    return existsSync(reference) || this.journal.hasArtifact(reference);
   }
 
   /** Close the storage connection without removing retained source or evidence. */
@@ -448,6 +443,11 @@ export class HostTask implements TaskSession {
   /** Retain the bytes produced by a completed native operation. */
   retainArtifact(reference: string) {
     this.#artifacts.retain(reference);
+  }
+
+  /** Restore only immutable artifacts belonging to this execution. */
+  restoreArtifact(reference: string, digest: string) {
+    this.#artifacts.restore(reference, digest);
   }
 
   /** Allocate scratch space for an artifact-producing native operation. */

@@ -84,3 +84,11 @@ test('production assignable Hosts refuse missing receipts and credential homes w
   );
   assert.equal(hostAssignmentSchema.safeParse({ ...assignment, appServer: false }).success, false);
 });
+
+test('EX-40 only an immutable private PostgreSQL image is admissible', () => {
+  const hosted = { ...assignment, postgresqlImage: assignment.image.approvedImage };
+  assert.deepEqual(hostAssignmentSchema.parse(hosted), hosted);
+  assert.throws(() =>
+    hostAssignmentSchema.parse({ ...hosted, postgresqlImage: 'postgres:latest' }),
+  );
+});

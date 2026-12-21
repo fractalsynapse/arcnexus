@@ -17,6 +17,19 @@ import type { ClaimedReceipt, WorkflowGate, WorkflowReceipt } from './workflow-r
 
 export type { WorkflowGate, WorkflowReceipt } from './workflow-receipt-types.js';
 
+// A pending contribution keeps the original writer fence and needs no operator reply.
+const visibleColumns = `${columns}, CASE WHEN state='running' THEN (
+  SELECT CASE WHEN NOT (event ?| ARRAY['result','release']) THEN jsonb_build_object(
+    'owner', event#>>'{assignment,owner}', 'activity',event#>>'{assignment,activity}',
+    'command',event#>>'{assignment,check,command}', 'provider',event#>>'{assignment,provider}'
+  ) END FROM arcnexus_coordination.runs r JOIN arcnexus_coordination.events e
+    ON e.project=r.project AND e.run=r.id
+  CROSS JOIN LATERAL (SELECT e.content::jsonb->'requiredCheck' AS event) scoped
+  WHERE r.project=workflow_requests.project AND r.request_id=workflow_requests.id
+    AND event#>>'{assignment,receipt}'=workflow_requests.id::text
+  ORDER BY e.id DESC FETCH FIRST ROW ONLY
+) END AS "pendingCheck"`;
+
 const retainedReason = `CASE WHEN outcome ? 'operatorReason' THEN jsonb_build_object('operatorReason',outcome->>'operatorReason') ELSE '{}'::jsonb END`;
 const cancelledOutcome = { kind: 'cancelled', reason: 'Cancelled by operator', evidence: [] };
 
@@ -51,10 +64,21 @@ export class WorkflowRequests extends RequiredCheckContributions {
     return subscribeWorkflowRequests(this.notifications, identity, signal, workflowReceiptChannel);
   }
 
+  /** A receipt without an outstanding check must retain its original wire shape. */
+  private async visibleReceipts(filter: string, values: unknown[]) {
+    const result = await this.database.query<WorkflowReceipt>(
+      `SELECT ${visibleColumns} FROM ${store} ${filter}`,
+      values,
+    );
+    for (const receipt of result.rows)
+      if (receipt.pendingCheck === null) delete receipt.pendingCheck;
+    return result;
+  }
+
   /** Recover the operator's active command or their most recently submitted result. */
   async current(caller: Caller) {
-    const { rows } = await this.database.query<WorkflowReceipt>(
-      `SELECT ${columns} FROM ${store} WHERE project=$1 AND principal=$2 AND NOT documentation_only
+    const { rows } = await this.visibleReceipts(
+      `WHERE project=$1 AND principal=$2 AND NOT documentation_only
        ORDER BY (state <> 'finished') DESC, ordinal DESC FETCH FIRST ROW ONLY`,
       [caller.remote, caller.principal],
     );
@@ -88,8 +112,8 @@ export class WorkflowRequests extends RequiredCheckContributions {
 
   /** Replay exact admission by ID, or by an authorized contributor selection. */
   async replay(caller: Caller, id: string | undefined, request: unknown) {
-    const { rows } = await this.database.query<WorkflowReceipt>(
-      `SELECT ${columns} FROM ${store} WHERE project=$1 AND principal=$2 AND ($3::uuid IS NULL OR id=$3) AND request=$4::jsonb AND NOT documentation_only ORDER BY ordinal DESC FETCH FIRST ROW ONLY`,
+    const { rows } = await this.visibleReceipts(
+      `WHERE project=$1 AND principal=$2 AND ($3::uuid IS NULL OR id=$3) AND request=$4::jsonb AND NOT documentation_only ORDER BY ordinal DESC FETCH FIRST ROW ONLY`,
       [caller.remote, caller.principal, id ?? null, JSON.stringify(request)],
     );
     return rows[0];
@@ -97,8 +121,8 @@ export class WorkflowRequests extends RequiredCheckContributions {
 
   /** List only the caller's retained command receipts in submission order. */
   async list(caller: Caller) {
-    const { rows } = await this.database.query<WorkflowReceipt>(
-      `SELECT ${columns} FROM ${store} WHERE project=$1 AND principal=$2 AND NOT documentation_only
+    const { rows } = await this.visibleReceipts(
+      `WHERE project=$1 AND principal=$2 AND NOT documentation_only
        ORDER BY ordinal DESC`,
       [caller.remote, caller.principal],
     );
@@ -146,18 +170,19 @@ export class WorkflowRequests extends RequiredCheckContributions {
 
   /** Read a receipt in the original initiating operator's scope. */
   async read(caller: Caller, id: string) {
-    const { rows } = await this.database.query<WorkflowReceipt>(
-      `SELECT ${columns} FROM ${store} WHERE project=$1 AND principal=$2 AND id=$3`,
-      [caller.remote, caller.principal, id],
-    );
+    const { rows } = await this.visibleReceipts(`WHERE project=$1 AND principal=$2 AND id=$3`, [
+      caller.remote,
+      caller.principal,
+      id,
+    ]);
     if (!rows[0]) throw new Error('Workflow request unavailable');
     return rows[0];
   }
 
   /** Resolve a logical execution to its most recent authorized receipt. */
   async readExecution(caller: Caller, execution: string) {
-    const { rows } = await this.database.query<WorkflowReceipt>(
-      `SELECT ${columns} FROM ${store}
+    const { rows } = await this.visibleReceipts(
+      `
        WHERE project=$1 AND principal=$2 AND NOT documentation_only AND (
          execution=$3 OR id IN (
            SELECT child.request_id FROM arcnexus_coordination.runs child
@@ -185,8 +210,8 @@ export class WorkflowRequests extends RequiredCheckContributions {
       values,
     );
     if (rows[0]) return rows[0];
-    const acknowledged = await this.database.query<WorkflowReceipt>(
-      `SELECT ${columns} FROM ${store}
+    const acknowledged = await this.visibleReceipts(
+      `
        WHERE project=$1 AND principal=$2 AND id=$3 AND NOT documentation_only
          AND answers->>$4=$5`,
       values,

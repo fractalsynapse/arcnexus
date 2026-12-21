@@ -39,6 +39,7 @@ const host = z.strictObject({
   appServer: z.literal(true).optional(),
   database: local,
   testStack: testStackConfig.optional(),
+  postgresqlImage: imageDigest.optional(),
   network: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]*_data$/),
   egress: z
     .string()

@@ -1,3 +1,5 @@
+import { workflowReceiptChannel } from './workflow-receipts-schema.js';
+import { textDigest } from '../../../foundation/src/index.js';
 import type { Client } from 'pg';
 import {
   requiredCheckAssignment,
@@ -64,6 +66,44 @@ export class RequiredCheckContributions {
     return this.history(owner.remote, owner.request);
   }
 
+  /** Only a replacement writer may retire an unfinished attempt after exact provider cleanup. */
+  async reconcileRequiredChecks(
+    owner: Owner,
+    journal: import('../index.js').Journal,
+    provider: { provider: string; dispose(input: RequiredCheckAssignment): Promise<void> },
+  ) {
+    const history = await this.claimedRequiredChecks(owner);
+    if (!journal.retained) return history;
+    const latest = new Map(history.map((saved) => [saved.assignment.id, saved]));
+    for (const saved of latest.values()) {
+      const { assignment, result, released } = saved;
+      if (
+        result ||
+        released ||
+        !journal.retainsRun(assignment.run) ||
+        assignment.execution !== journal.taskID ||
+        assignment.provider !== provider.provider
+      )
+        continue;
+      journal.assertWriter();
+      await provider.dispose(assignment);
+      await this.confirmPending(owner, assignment.id);
+      journal.record({
+        requiredCheck: { assignment, release: { reason: 'interrupted', replacement: journal.run } },
+      });
+      saved.released = true;
+    }
+    return history;
+  }
+
+  /** Re-read the fence after asynchronous disposal before retiring the old attempt. */
+  private async confirmPending(owner: Owner, id: string) {
+    const history = await this.claimedRequiredChecks(owner);
+    const confirmed = history.findLast((item) => item.assignment.id === id);
+    if (!confirmed || confirmed.released || confirmed.result)
+      throw new Error('PostgreSQL attempt changed during recovery');
+  }
+
   /** Decode both views from the same committed stream. */
   private async history(remote: string, receipt: string) {
     const { rows } = await this.contributions.query<{
@@ -94,7 +134,7 @@ export class RequiredCheckContributions {
     gate?: { id: string; question: string },
   ) {
     await this.contributions.query(
-      'SELECT arcnexus_coordination.required_check_write($1,$2,$3,$4::jsonb,$5::jsonb,$6::jsonb)',
+      'SELECT arcnexus_coordination.required_check_write($1,$2,$3,$4::jsonb,$5::jsonb,$6::jsonb),pg_notify($7,$8),pg_notify($7,$9)',
       [
         owner.remote,
         owner.worker,
@@ -102,6 +142,9 @@ export class RequiredCheckContributions {
         JSON.stringify(assignment),
         result === undefined ? null : JSON.stringify(result),
         gate === undefined ? null : JSON.stringify(gate),
+        workflowReceiptChannel,
+        textDigest(owner.remote),
+        textDigest(owner.remote + '/' + owner.request),
       ],
     );
   }

@@ -75,7 +75,7 @@ activities:
       commands: [arc-expect]
       optionalChecks:
         - command: npm run test:hosted-delivery -- --path apps/api/tests/acceptance/platform-startup.test.ts
-          service: tests
+          fixture: postgresql
     data:
       resources:
         - execution_evidence
@@ -108,7 +108,7 @@ activities:
       - npm run check
       - npm run build
       - command: npm run test:hosted-delivery -- --path apps/api/tests/acceptance/platform-startup.test.ts
-        service: tests
+        fixture: postgresql
     standards: [investigation, readable-typescript, agent-operating-protocol]
   review:
     role: self-reviewer

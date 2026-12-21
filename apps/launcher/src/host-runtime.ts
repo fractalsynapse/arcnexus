@@ -75,6 +75,7 @@ function assignmentBody(config: HostAssignment, runtime: { image: string; base: 
     directory: checkout,
     storage: mountedStorage(config),
     runtime,
+    postgresqlImage: config.postgresqlImage,
     githubAppId: config.github?.appId,
     request: config.request,
     parallel: config.parallel,
@@ -360,8 +361,7 @@ async function bootManagedHost(
   provider: string,
   workers: ManagedWorkers,
 ) {
-  const stack = testStackFor(config, name);
-  const lease = await workers.allocate(name, checkout, mountedStorage(config), stack);
+  const lease = await allocateWorker(config, name, workers);
   const args = containerArguments(config, file, name, binding, provider);
   args.push(...managedContainerArguments(lease));
   let id: string | undefined;
@@ -423,4 +423,17 @@ async function verifyEgress(network: string) {
   }>;
   if (!bridge || bridge.Internal || bridge.Driver !== 'bridge')
     throw new Error('Host outbound access requires a dedicated Docker bridge');
+}
+
+function allocateWorker(config: HostAssignment, name: string, workers: ManagedWorkers) {
+  const stack = testStackFor(config, name);
+  return workers.allocate(
+    name,
+    checkout,
+    mountedStorage(config),
+    stack,
+    config.postgresqlImage
+      ? { request: config.request, postgresqlImage: config.postgresqlImage }
+      : undefined,
+  );
 }

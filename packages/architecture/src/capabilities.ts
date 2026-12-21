@@ -130,6 +130,7 @@ function checkResolver(grants: string[], owner: string, runtime: Runtime, rules:
   const prefixes = grants.map(commandPrefix);
   const seen = new Set<string>();
   const targets = new Map<string, string>();
+  const postgresqlChecks: string[] = [];
   const inventoryChecks: string[] = [];
   function resolve(entry: z.infer<typeof checks>[number]) {
     const template = checkTemplate(entry);
@@ -139,7 +140,11 @@ function checkResolver(grants: string[], owner: string, runtime: Runtime, rules:
     if (typeof entry === 'string') return exact;
     if (runtime.scripts.includes(exact.split(' ')[0]!))
       throw new Error('Script checks require the local script environment: ' + exact);
-    if ('git' in entry) inventoryChecks.push(exact);
+    if ('fixture' in entry) {
+      if (!runtime.fixtures?.includes(entry.fixture))
+        throw new Error('Unavailable verification fixture: ' + entry.fixture);
+      postgresqlChecks.push(exact);
+    } else if ('git' in entry) inventoryChecks.push(exact);
     else {
       if (!runtime.services?.includes(entry.service))
         throw new Error('Unavailable check service: ' + entry.service);
@@ -147,7 +152,7 @@ function checkResolver(grants: string[], owner: string, runtime: Runtime, rules:
     }
     return exact;
   }
-  return { resolve, scopes, targets, inventoryChecks };
+  return { resolve, scopes, targets, inventoryChecks, postgresqlChecks };
 }
 
 function resolveChecks(
@@ -157,7 +162,7 @@ function resolveChecks(
   runtime: Runtime,
   rules: Rules,
 ) {
-  const { resolve, scopes, targets, inventoryChecks } = checkResolver(
+  const { resolve, scopes, targets, inventoryChecks, postgresqlChecks } = checkResolver(
     grants,
     owner,
     runtime,
@@ -170,6 +175,7 @@ function resolveChecks(
     ...restartBinding(grants, runtime.services ?? [], activity.shell.restartService),
     ...(optionalChecks && { optionalChecks }),
     ...(scopes.size ? { checkScopes: Object.fromEntries(scopes) } : {}),
+    ...(postgresqlChecks.length ? { postgresqlChecks } : {}),
     ...(inventoryChecks.length ? { inventoryChecks } : {}),
     ...(targets.size ? { checkServices: Object.fromEntries(targets) } : {}),
   };

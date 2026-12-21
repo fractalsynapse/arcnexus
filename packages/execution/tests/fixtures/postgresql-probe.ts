@@ -1,3 +1,4 @@
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { Client } from 'pg';
@@ -22,6 +23,7 @@ async function probe() {
     );
     assert.deepEqual(rows, [{ name: 'postgres', local: true }]);
     await db.query('CREATE TABLE private_marker(id int)');
+    await verifyMarker(db);
     writeFileSync('baseline', 'temporary only');
     console.log('private SQL confirmed');
     if (process.argv[2] === 'failure') await new Promise(() => db.on('notification', () => {}));
@@ -29,4 +31,13 @@ async function probe() {
     await db.end();
   }
 }
-void probe();
+if (process.argv[2]) void probe();
+else test('receipt survives the check', probe);
+
+async function verifyMarker(db: Client) {
+  if (!process.argv[2]) {
+    const marker = readFileSync('baseline', 'utf8');
+    const result = await db.query('SELECT $1::text AS marker', [marker]);
+    assert.equal(result.rows[0].marker, 'corrected', 'missing receipt');
+  }
+}
