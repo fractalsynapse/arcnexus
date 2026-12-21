@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Lead project tool replies with a verifiable activation-local reference to the exact result, including diagnostics (#861).
+
 - Require a separate supported conclusion for each assigned research lifecycle stage before returning or archiving a report (#861).
 
 - Distinguish the instruction revision, inspected checkout and recorded task admission, and reject duplicate acceptance claims (#861).

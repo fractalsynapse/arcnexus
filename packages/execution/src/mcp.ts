@@ -1,3 +1,4 @@
+import { ResultEvidence } from './result-evidence.js';
 import { QueryFailure } from '../../data/src/index.js';
 import { InterruptedProcess } from './process.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -5,7 +6,12 @@ import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import {
+  CallToolRequestSchema,
+  ListToolsRequestSchema,
+  ListResourcesRequestSchema,
+  ReadResourceRequestSchema,
+} from '@modelcontextprotocol/sdk/types.js';
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv';
 import { projectToolBindings } from '../../architecture/src/index.js';
 import { managedToolPath } from './app-server-endpoint.js';
@@ -29,6 +35,8 @@ function validateArguments(tool: Binding) {
 
 /** Expose only the tool bindings captured for one native activation. */
 export class LocalMcp {
+  private readonly evidence = new ResultEvidence();
+  private mounted = false;
   private readonly active = new AsyncLocalStorage<string>();
   private path = `/${randomUUID()}`;
   private readonly listener = createServer((request, response) => {
@@ -43,6 +51,7 @@ export class LocalMcp {
   constructor(
     private readonly invoke: (tool: Binding, args: Arguments) => Promise<unknown>,
     private readonly observe: (name: string, error?: string, event?: McpObservation) => void,
+    private readonly validate?: () => Promise<void>,
   ) {
     this.bindings = new Map<
       string,
@@ -56,6 +65,12 @@ export class LocalMcp {
         },
       ]),
     );
+  }
+
+  /** Supply only this activation’s retained bytes to the confined shell. */
+  mountResults() {
+    this.mounted = true;
+    return this.evidence.storage();
   }
 
   /** Bind to loopback or the receipt-local socket exposed to the trusted launcher. */
@@ -82,6 +97,7 @@ export class LocalMcp {
     this.listener.close();
     this.listener.closeAllConnections();
     await this.pending;
+    this.evidence.close();
   }
 
   /** Serve one MCP exchange with no discoverable endpoint or remote origin. */
@@ -92,17 +108,15 @@ export class LocalMcp {
       response.writeHead(404).end();
       return;
     }
-    const server = new Server({ name: 'arcnexus', version: '1' }, { capabilities: { tools: {} } });
+    const server = new Server(
+      { name: 'arcnexus', version: '1' },
+      { capabilities: { tools: {}, resources: {} } },
+    );
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
     });
-    server.setRequestHandler(ListToolsRequestSchema, () => this.listTools());
-    server.setRequestHandler(CallToolRequestSchema, ({ params }) => {
-      const result = this.pending.then(() => this.call(params.name, params.arguments ?? {}));
-      this.pending = result.catch(() => {});
-      return result;
-    });
+    this.bind(server);
     try {
       await server.connect(transport);
       await transport.handleRequest(request, response, await this.requestBody(request));
@@ -111,6 +125,21 @@ export class LocalMcp {
     } finally {
       await server.close();
     }
+  }
+
+  /** Bind activation-local resources and serialize project tool effects. */
+  private bind(server: Server) {
+    server.setRequestHandler(ListResourcesRequestSchema, () => ({ resources: [] }));
+    server.setRequestHandler(ReadResourceRequestSchema, async ({ params }) => {
+      await this.validate?.();
+      return this.evidence.read(params.uri);
+    });
+    server.setRequestHandler(ListToolsRequestSchema, () => this.listTools());
+    server.setRequestHandler(CallToolRequestSchema, ({ params }) => {
+      const result = this.pending.then(() => this.call(params.name, params.arguments ?? {}));
+      this.pending = result.catch(() => {});
+      return result;
+    });
   }
 
   /** Retain the exact requested discovery response before returning it without dispatching a tool. */
@@ -172,6 +201,7 @@ SCRIPT
     if (!binding) throw new Error(`Tool ${name} is not mapped to this activity`);
     const validation = binding.validate(args);
     if (!validation.valid) throw new Error(validation.errorMessage);
+    await this.validate?.();
     const output = await this.active.run(call, this.invoke, binding.tool, validation.data);
     const response = { content: [{ type: 'text' as const, text: JSON.stringify(output) }] };
     const failed = binding.tool.handler === 'shell' && hasFailedExit(output);
@@ -184,26 +214,27 @@ SCRIPT
     const parentCall = this.active.getStore();
     const identity = { call: randomUUID(), ...(parentCall && { parentCall }) };
     const start = performance.now();
-    try {
-      this.observe(name, undefined, { ...identity, phase: 'started', args });
-      const { failed, result } = await this.dispatch(identity.call, name, args);
-      this.observe(name, undefined, {
-        ...identity,
-        phase: failed ? 'failed' : 'completed',
+    this.observe(name, undefined, { ...identity, phase: 'started', args });
+    const outcome = await this.dispatch(identity.call, name, args).then(
+      ({ failed, result }) => ({
+        phase: failed ? ('failed' as const) : ('completed' as const),
         result,
-        durationMs: performance.now() - start,
-      });
-      return result;
-    } catch (error) {
-      const { reason, phase, result } = errorResponse(error);
-      this.observe(name, reason, {
-        ...identity,
-        phase,
-        result,
-        durationMs: performance.now() - start,
-      });
-      return result;
+        reason: undefined,
+      }),
+      errorResponse,
+    );
+    const { phase, reason, result } = outcome;
+    if (!parentCall) {
+      const header = this.evidence.retain(identity.call, result.content[0]!.text, this.mounted);
+      result.content.unshift(header);
     }
+    this.observe(name, reason, {
+      ...identity,
+      phase,
+      result,
+      durationMs: performance.now() - start,
+    });
+    return result;
   }
 }
 

@@ -240,14 +240,20 @@ function assertToolResults(records: Array<Record<string, any>>): void {
   const toolResults = records
     .map((record) => record.detail?.event)
     .filter((event) => event?.type === 'item.completed' && event.item?.type === 'mcp_tool_call');
-  assert.ok(toolResults.length > 0);
+  const headers = toolResults.map(({ item }) => item.result.content[0]);
+  for (const header of headers) {
+    assert.equal(header.type, 'text');
+    assert.match(JSON.parse(header.text).uri, /^arcnexus-result:/);
+  }
+  assert.equal(new Set(headers.map((header) => header.text)).size, toolResults.length);
   assert.deepEqual(
     toolResults.map((event) => event.item),
-    Array.from({ length: 6 }, () => ({
+    Array.from({ length: 6 }, (_, i) => ({
       type: 'mcp_tool_call',
       id: 'read-tool',
       result: {
         content: [
+          headers[i],
           {
             type: 'text',
             text: JSON.stringify({ status: 0, stdout: 'durable evidence\n', stderr: '' }),

@@ -177,7 +177,7 @@ async function stackRunner(
   await client.connect(new StreamableHTTPClientTransport(new URL(await host.start())));
   const run: Awaited<ReturnType<typeof execution.confinedBash>> = async (exec) => {
     const reply = await client.callTool({ name: 'shell', arguments: { action: 'bash', exec } });
-    const result = JSON.parse((reply.content as { text: string }[])[0]!.text);
+    const result = JSON.parse((reply.content as { text: string }[])[1]!.text);
     assert.equal(Boolean(reply.isError), result.status !== 0, JSON.stringify(reply.content));
     return result;
   };

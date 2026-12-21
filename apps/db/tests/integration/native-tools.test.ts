@@ -39,20 +39,15 @@ test(
   async (t) => {
     const { model, events, host } = await activate(t);
     try {
-      const shell = await model.callTool({
-        name: 'shell',
-        arguments: { action: 'bash', exec: 'rg retained file' },
-      });
-      assert.deepEqual(shell.content, [
-        { type: 'text', text: JSON.stringify({ status: 0, stdout: 'retained\n', stderr: '' }) },
-      ]);
-      const tested = await model.callTool({
-        name: 'shell',
-        arguments: { action: 'bash', exec: 'npm test | rg ^verified$' },
-      });
-      assert.deepEqual(tested.content, [
-        { type: 'text', text: JSON.stringify({ status: 0, stdout: 'verified\n', stderr: '' }) },
-      ]);
+      for (const [exec, stdout] of [
+        ['rg retained file', 'retained\n'],
+        ['npm test | rg ^verified$', 'verified\n'],
+      ]) {
+        const reply = await model.callTool({ name: 'shell', arguments: { action: 'bash', exec } });
+        assert.deepEqual((reply.content as unknown[]).slice(1), [
+          { type: 'text', text: JSON.stringify({ status: 0, stdout, stderr: '' }) },
+        ]);
+      }
       assert.equal(events.length, 1);
       assert.equal(events[0]!.command, 'npm test');
       assert.equal(events[0]!.status, 0);
@@ -60,7 +55,9 @@ test(
         name: 'data',
         arguments: { action: 'sql', exec: 'SELECT count(*) AS attempts FROM activities' },
       });
-      assert.deepEqual(data.content, [{ type: 'text', text: '[{"attempts":"0"}]' }]);
+      assert.deepEqual((data.content as unknown[]).slice(1), [
+        { type: 'text', text: '[{"attempts":"0"}]' },
+      ]);
     } finally {
       await host.close();
     }
@@ -147,7 +144,7 @@ test(
       await client.connect(new StreamableHTTPClientTransport(new URL(await host.start())));
       for (const name of ['data', 'shell']) {
         const reply = await client.callTool({ name, arguments: { action: 'index' } });
-        assert.deepEqual(JSON.parse((reply.content as { text: string }[])[0]!.text).parsers, []);
+        assert.deepEqual(JSON.parse((reply.content as { text: string }[])[1]!.text).parsers, []);
       }
     } finally {
       await client.close();
@@ -291,7 +288,7 @@ SQL
 arc-sql 'SELECT array_agg(1), array_agg(2)' | jq -r '.[0] | .array_agg[0], .array_agg_2[0]'
 SCRIPT
 bash "$TMPDIR/read"`);
-      assert.deepEqual(result.content, [
+      assert.deepEqual((result.content as unknown[]).slice(1), [
         { type: 'text', text: JSON.stringify({ status: 0, stdout: '0\n1\n2\n', stderr: '' }) },
       ]);
       assert.equal(nested.length, 6);
@@ -299,6 +296,7 @@ bash "$TMPDIR/read"`);
       assert.deepEqual(nested[2]!.result, {
         content: [{ type: 'text', text: '[{"attempts":"0"}]' }],
       });
+      await verifyEvidence(run, result.content);
       assert.ok((await run("arc-sql 'DELETE FROM activities'")).isError);
       assert.ok((await run("arc-sql 'SELECT * FROM observations'")).isError);
       assert.ok((await run('cat "$TMPDIR/read"')).isError);
@@ -309,9 +307,18 @@ bash "$TMPDIR/read"`);
   },
 );
 
-async function verifyDiscovery(run: (exec: string) => ReturnType<McpClient['callTool']>) {
+type Run = (exec: string) => ReturnType<McpClient['callTool']>;
+async function verifyEvidence(run: Run, content: unknown) {
+  const [header, payload] = content as { text: string }[];
+  const { readOnlyBashPath: file } = JSON.parse(header!.text);
+  assert.match(file, /^\/arc-results\/[a-f0-9-]+$/);
+  const copy = await run('cat ' + file);
+  assert.equal(JSON.parse((copy.content as { text: string }[])[1]!.text).stdout, payload!.text);
+  assert.ok((await run('cat file > ' + file)).isError);
+}
+async function verifyDiscovery(run: Run) {
   const help = await run('arc-sql --help');
-  const [{ text }] = help.content as [{ text: string }];
+  const [, { text }] = help.content as [unknown, { text: string }];
   const { stdout } = JSON.parse(text);
   assert.match(stdout, /set -euo pipefail/);
   const example = stdout.slice(stdout.indexOf('bash <<'));

@@ -38,7 +38,7 @@ function assertTools(view: AgentInspection, probe: Probe) {
   assert.equal(probe.refusals.length, view.activity === 'testing' ? 3 : 2);
   assert.ok(probe.refusals.every(({ isError }) => isError));
   if (probe.refusals[2])
-    assert.match(probe.refusals[2].content[0]!.text, /captured owners: reviewer/);
+    assert.match(probe.refusals[2].content[1]!.text, /captured owners: reviewer/);
 }
 
 /** Assert effective native invocation policy and visible guidance without claiming harness interpretation. */

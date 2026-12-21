@@ -364,7 +364,7 @@ async function narrowedTurn(
       const response = z
         .object({ content: z.array(z.object({ text: z.string() })) })
         .parse(event.result);
-      assert.deepEqual(JSON.parse(response.content[0]!.text).parsers, []);
+      assert.deepEqual(JSON.parse(response.content[1]!.text).parsers, []);
       observed.add(name);
     },
   );

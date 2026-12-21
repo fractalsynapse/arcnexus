@@ -151,17 +151,17 @@ function probe(sockets: string, discovery = false) {
       exec: 'SELECT * FROM activities',
     });
     if (urls.length === 1) {
-      assert.match(JSON.parse(cat.content[0]!.text).stdout, /Fixture guide/);
+      assert.match(JSON.parse(cat.content[1]!.text).stdout, /Fixture guide/);
       if (discovery) {
         assert.ok(sql.isError);
         const index = await invoke(sockets, url, 'shell', { action: 'index' });
-        assert.doesNotMatch(index.content[0]!.text, /arc-question/);
+        assert.doesNotMatch(index.content[1]!.text, /arc-question/);
         return;
       }
-      assert.ok(Array.isArray(JSON.parse(sql.content[0]!.text)));
+      assert.ok(Array.isArray(JSON.parse(sql.content[1]!.text)));
     }
     for (const result of [cat, sql])
-      assert.equal(!!result.isError, urls.length > 1, result.content[0]?.text);
+      assert.equal(!!result.isError, urls.length > 1, result.content[1]?.text);
   });
   return { server, urls };
 }
@@ -174,7 +174,7 @@ test('EX-16 workflow clients receive only their own correction turn', { skip }, 
     const server = new InspectionServer(async (url) => {
       const command = { action: 'bash', exec: 'arc-question ask' };
       const result = await invoke(sockets, url, 'shell', command);
-      assert.ok(!result.isError, result.content[0]?.text);
+      assert.ok(!result.isError, result.content[1]?.text);
     });
     const harness = new AppServerHarness(server, 'worker', sockets);
     await service.withTurns(

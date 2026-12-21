@@ -91,7 +91,7 @@ export async function attachedWorker(
 function caller(client: Client) {
   return async (command: string, fields?: object) => {
     const result = await shellCall(client, command, fields);
-    const text = (result.content as { text: string }[])[0]!.text;
+    const text = (result.content as { text: string }[])[1]!.text;
     if (result.isError) throw new Error(text);
     return JSON.parse(text) as { stdout: string; status: number };
   };

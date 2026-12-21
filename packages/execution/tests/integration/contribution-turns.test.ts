@@ -46,7 +46,7 @@ async function managedFixture(t: TestContext) {
   const catalogs: string[] = [];
   const server = new InspectionServer(async (url) => {
     const listing = await invoke(directory, url, 'shell', { action: 'index' });
-    catalogs.push(listing.content[0]!.text);
+    catalogs.push(listing.content[1]!.text);
     if (catalogs.length === 2) await assertChangedGrants(directory, url);
   });
   const fixture = new InspectionFixture(t, new AppServerHarness(server, 'worker', directory));
@@ -58,7 +58,7 @@ async function assertChangedGrants(directory: string, url: string) {
   const call = (exec: string) => invoke(directory, url, 'shell', { action: 'bash', exec });
   const previous = await call('arc-edit --help');
   assert.equal(previous.isError, true);
-  assert.match(previous.content[0]!.text, /Command not authorized: arc-edit/);
+  assert.match(previous.content[1]!.text, /Command not authorized: arc-edit/);
   assert.ok(!(await call('ls')).isError);
 }
 
