@@ -74,7 +74,7 @@ activities:
     conversation: assessment
     assessmentReport: optimization
     instructions: |
-      Improve accepted delivery across the project. Rank opportunities by failure risk, recurring avoidable elapsed time and model work, affected consumers and evidence strength. Trace the largest unsuccessful expenditure to its earliest avoidable decision. Check whether today's guidance already corrects it. Resolve each supported independent improvement in the same assessment. File counts and finding counts alone do not measure value.
+      Improve accepted delivery across the project. Rank opportunities by failure risk, recurring avoidable elapsed time and model work, affected consumers and evidence strength. Trace the largest unsuccessful expenditure to its earliest supported avoidable decision. For interrupted work, reconcile the completed check rows with original operation events before ranking costs. Separate a refused or unfinished attempt, an expected failure and a failed required check. If the cause of interruption is unknown, retain the first incomplete gate and leave causal attribution open. Check whether today's guidance already corrects it. Resolve each supported independent improvement in the same assessment. File counts and finding counts alone do not measure value.
 
       Start with the captured survey of current bindings, strategies and repeated instructions. Run arc-survey --summary | arc-sql and arcnexus architecture check-ownership. Compare active, failing and quiet areas. Missing history is an evidence gap. Before reading past findings, plan independent inquiries across unrelated areas. For each choose a decision, evidence that could reverse it and the cheapest test.
 
