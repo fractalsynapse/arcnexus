@@ -95,6 +95,15 @@ same delivery child must have recorded adoption of that proposal at the
 acknowledged head. Reject active writers, new edits or publication attempts.
 The operator must approve the replacement runtime independently of the guide.
 
+For a guide rejected because the Reviewer could not access delivery evidence,
+verify the correction first. Fetch the confirmed work head into the setup checkout.
+With explicit operator approval include the rejected Git tree as `reviewTree`
+in the pending Architect runtime decision. Setup verifies the work head, tree,
+proposal, recorded verdict and inactive publication state. This form atomically
+queues the same receipt with the replacement Host. The original rejection remains
+in the journal. The Host must assemble the same tree and obtain a fresh independent
+verdict. Ordinary Retry cannot reopen a rejected guide.
+
 ## Isolated predecessor checks
 
 Use `databasePredecessorPlugin(client)` from the DB app on an empty disposable

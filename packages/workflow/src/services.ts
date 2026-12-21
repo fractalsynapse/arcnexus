@@ -39,6 +39,7 @@ export interface TaskInput {
   continuation?: import('../../coordination/src/architecture-continuation.js').ArchitectureContinuation;
   stagingRecovery?: import('../../coordination/src/index.js').StagingRecovery;
   guide?: string;
+  reviewTree?: string;
   inbox?: { owner: string; question: string };
 }
 

@@ -4,7 +4,7 @@ import { runtimeImageSchema } from '../../../foundation/src/runtime-image.js';
 import { lockHostedProject } from './session-schema.js';
 import { retainedStagingEffect, workflowReceiptColumns } from './workflow-receipt-query.js';
 import type { WorkflowReceipt } from './workflow-receipt-types.js';
-import { readRetryCheckpoint } from './workflow-retry.js';
+import { readRetryCheckpoint, queueRetry, rejectedGuide } from './workflow-retry.js';
 import { workflowRequestStore } from './workflow-run-lanes.js';
 
 export const planRuntimeApproval = z.strictObject({
@@ -33,6 +33,7 @@ export const taskRuntimeApproval = planRuntimeApproval.extend({
   }),
 });
 const pendingApproval = planRuntimeApproval.extend({
+  reviewTree: planRuntimeApproval.shape.revision.optional(),
   proposal: planRuntimeApproval.shape.execution,
   checkpoint: taskRuntimeApproval.shape.checkpoint,
 });
@@ -130,7 +131,12 @@ async function stoppedCheckpoint(database: Client, remote: string, approved: App
   const receipt = rows[0];
   return (
     receipt &&
-    (await readRetryCheckpoint(database, { remote, principal: approved.operator }, receipt))
+    (await readRetryCheckpoint(
+      database,
+      { remote, principal: approved.operator },
+      receipt,
+      'reviewTree' in approved && !!approved.reviewTree,
+    ))
   );
 }
 
@@ -141,13 +147,7 @@ async function changePin(database: Client, remote: string, approved: Approval) {
   }
   const checkpoint = await stoppedCheckpoint(database, remote, approved);
   if ('proposal' in approved) {
-    if (
-      checkpoint?.kind !== 'architecture' ||
-      checkpoint.continuation.proposal !== approved.proposal ||
-      checkpoint.continuation.baseline !== approved.revision
-    )
-      throw Error('Missing approved Architect delivery checkpoint');
-    await requireConfirmedWork(database, remote, approved, checkpoint.continuation.afterRun);
+    await prepareDelivery(database, remote, approved, checkpoint);
   } else if ('landing' in approved) {
     if (checkpoint?.kind !== 'staging')
       throw Error('The exact stopped Architect receipt is unavailable for runtime adoption');
@@ -282,13 +282,24 @@ const confirmedWork = `WITH attempts AS (SELECT id,active,parent_id,task_id FROM
  AND b.fact->'gitWorkCheckpoint'->>'head'=$4 AND c.fact->>'confirmed'=$4
  AND NOT EXISTS(SELECT 1 FROM attempts WHERE active<>0 OR
    CASE WHEN parent_id IS NULL THEN task_id IS DISTINCT FROM $3
-        ELSE parent_id IS DISTINCT FROM $6::bigint END)
+        WHEN $8::text IS NULL THEN parent_id IS DISTINCT FROM $6::bigint
+        ELSE task_id IS DISTINCT FROM (SELECT task_id FROM attempts WHERE id=c.run)
+          OR parent_id NOT IN (SELECT id FROM attempts WHERE parent_id IS NULL) END)
 
  AND ($6::bigint IS NULL OR EXISTS(
     SELECT FROM facts adopted JOIN attempts child ON child.id=adopted.run
-    WHERE child.parent_id=$6 AND a.run=b.run AND b.run=c.run AND adopted.run=c.run AND adopted.id>acknowledged
+    WHERE (child.parent_id=$6 OR ($8 IS NOT NULL AND child.parent_id<$6)) AND a.run=b.run AND b.run=c.run AND adopted.run=c.run AND adopted.id>acknowledged
     AND adopted.fact->'architectureAdoption' @> $7::jsonb))
- AND NOT EXISTS(SELECT 1 FROM facts WHERE fact ?| ARRAY['gitPublication','publicationAction']
+ AND ($8 IS NULL OR EXISTS (
+   SELECT FROM attempts child JOIN facts candidate ON candidate.run=child.id
+   JOIN facts terminal ON terminal.run=child.id AND terminal.id>candidate.id
+   WHERE child.parent_id=$6 AND child.id=(SELECT max(id) FROM attempts)
+   AND candidate.id=(SELECT max(id) FROM facts WHERE fact ? 'candidate')
+   AND candidate.fact#>>'{verdict,kind}'='rejected' AND candidate.fact#>>'{verdict,candidate}'=$8
+   AND candidate.id>acknowledged AND candidate.fact#>>'{candidate,digest}'=$8
+   AND terminal.id=(SELECT max(id) FROM facts WHERE run=child.id AND fact ? 'outcome')
+   AND terminal.fact#>>'{outcome,kind}'='blocked' AND terminal.fact#>>'{outcome,reason}'='${rejectedGuide}'))
+ AND NOT EXISTS(SELECT 1 FROM facts WHERE fact ?| ARRAY['gitPublication','publicationAction','gitLandingConfirmed','protectedStagingVerified']
  OR (id>saved AND fact ?| ARRAY['editIntent','edits','issueIntent']))`;
 
 /** Only a fully acknowledged checkpoint with no later uncertain edits can resume. */
@@ -313,7 +324,33 @@ async function requireConfirmedWork(
           revision: checkpoint.head,
         })
       : null,
+    'reviewTree' in approved ? approved.reviewTree : null,
   ]);
   if (!result.rowCount)
     throw Error('Task requires an inactive, confirmed work checkpoint before publication');
+}
+
+async function prepareDelivery(
+  database: Client,
+  remote: string,
+  approved: z.output<typeof pendingApproval>,
+  checkpoint: Awaited<ReturnType<typeof stoppedCheckpoint>>,
+) {
+  if (
+    checkpoint?.kind !== 'architecture' ||
+    checkpoint.continuation.proposal !== approved.proposal ||
+    checkpoint.continuation.baseline !== approved.revision
+  )
+    throw Error('Missing approved Architect delivery checkpoint');
+  await requireConfirmedWork(database, remote, approved, checkpoint.continuation.afterRun);
+  if (
+    approved.reviewTree &&
+    !(await queueRetry(
+      database,
+      { remote, principal: approved.operator },
+      checkpoint,
+      approved.reviewTree,
+    ))
+  )
+    throw Error('Rejected Architect checkpoint changed before re-review');
 }

@@ -184,7 +184,38 @@ test(
   },
 );
 
-type PendingDelivery = { proposal: string; checkpoint: { head: string; branch: string } };
+const rejection = {
+  kind: 'blocked',
+  reason: 'Independent review rejected the exact approved guide.',
+} as const;
+test(
+  're-review requires an operator decision matching the exact rejected candidate',
+  { skip: !url },
+  async (t) => {
+    const reviewTree = 'd'.repeat(40);
+    const { setup, caller, owner, requests, approval } = await verifiedArchitect(t, {
+      proposal: 'e'.repeat(64),
+      checkpoint: { branch: '4-task', head: 'c'.repeat(40) },
+      reviewTree,
+    });
+    const retry = async () =>
+      requests.retryCheckpoint(caller, await requests.read(caller, owner.request));
+    assert.equal(await retry(), undefined);
+    const adopt = setup.adoptArchitectRuntime;
+    for (const tree of [undefined, 'a'.repeat(40)])
+      await assert.rejects(adopt(caller.remote, revision, { ...approval, reviewTree: tree }));
+    await adopt(caller.remote, revision, approval);
+    const current = await requests.read(caller, owner.request);
+    assert.equal(current.state, 'queued');
+    assert.deepEqual(current.runtime, replacement);
+    assert.equal(await retry(), undefined);
+  },
+);
+type PendingDelivery = {
+  reviewTree?: string;
+  proposal: string;
+  checkpoint: { head: string; branch: string };
+};
 
 async function verifiedArchitect(t: TestContext, work?: PendingDelivery) {
   const { setup, caller, owner, requests } = await runtimeFixture(t);
@@ -304,7 +335,15 @@ function recordDelivery(
     child.record({ gitLandingConfirmed: landing.commit });
     child.record({ protectedStagingVerified: { ...landing, parent: revision } });
   }
-  const blocked = work ? failedDelivery : pendingLanding;
+  if (work?.reviewTree) recordRejection(child, work.reviewTree);
+  const blocked = work?.reviewTree ? rejection : work ? failedDelivery : pendingLanding;
   child.finish(blocked);
   return blocked;
+}
+
+function recordRejection(child: Journal, tree: string) {
+  child.record({
+    candidate: { digest: tree },
+    verdict: { kind: 'rejected', candidate: tree },
+  });
 }

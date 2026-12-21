@@ -187,4 +187,9 @@ export const migrationFingerprints = [
     bytes: 3625,
     digest: '828a8c957ee9583320db819ddf51adf31f4a0d91792a492dacc38f0de7ba9781',
   },
+  {
+    id: 'database/review-evidence',
+    bytes: 2374,
+    digest: '5e3445679c8547a9db1bc318e52b355356ba89b3e85015c06d99ab40cd8ffe54',
+  },
 ];

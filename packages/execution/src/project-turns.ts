@@ -122,6 +122,7 @@ export type TaskActivation = (
   selection: ActivitySelection,
   runtime: Omit<Binding, 'scope' | 'validate' | 'openAnalyst' | 'services'> & {
     task: Task;
+    reviewExecution?: string;
     adoption?: import('./index.js').HostTask;
     bindServices?(selection: ActivitySelection, task: Task): Binding['services'];
   },

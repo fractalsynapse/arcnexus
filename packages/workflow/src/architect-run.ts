@@ -42,7 +42,7 @@ export class ArchitectRun {
     const revision = task.capture.source.revision;
     const invocation = architectInvocation(task, feedback, activity);
     task.note({ architectureExecution: { revision, ...invocation } });
-    if (pending) return this.deliver(pending);
+    if (pending) return this.deliver(pending, continuation?.reviewTree);
     if (!this.services.architecture) throw new Error('Architecture assessment is unavailable');
     this.observer.progress({ phase: 'planning', message: assessmentMessage(invocation, draft) });
     return this.assess(feedback, draft);
@@ -77,7 +77,7 @@ export class ArchitectRun {
   }
 
   /** Deliver the approved batch and prerequisites in one normal independently reviewed staging task. */
-  private async deliver(id: string) {
+  private async deliver(id: string, reviewTree?: string) {
     const task = hostTask(this.session);
     task.cleanup();
     return this.run({
@@ -85,6 +85,7 @@ export class ArchitectRun {
       goal: task.goal,
       scope: 'architecture:delivery',
       guide: id,
+      ...(reviewTree && { reviewTree }),
     });
   }
 }

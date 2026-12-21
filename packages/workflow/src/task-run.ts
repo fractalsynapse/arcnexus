@@ -189,7 +189,12 @@ export class TaskRun {
   /** Recover the accepted cursor and resume pending recorded outcomes. */
   private async restore(): Promise<TaskOutcome | undefined> {
     const events = this.session.history?.() ?? [];
-    const restored = restorePosition(events, this.activityPositions, this.rejectedReviews);
+    const restored = restorePosition(
+      events,
+      this.activityPositions,
+      this.rejectedReviews,
+      this.guideReview ? this.input.reviewTree : undefined,
+    );
     this.completed = restored.completed;
     const pending = retainedEscalation(restored.pending);
     if (pending) return this.resumeEscalation(pending);

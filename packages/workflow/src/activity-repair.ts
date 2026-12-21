@@ -151,6 +151,7 @@ export function restorePosition(
   events: readonly TaskEvent[],
   activities: Map<string, number>,
   rejected: Set<string>,
+  reviewTree?: string,
 ) {
   for (const event of events)
     if ('verdict' in event && event.verdict.kind === 'rejected')
@@ -163,6 +164,13 @@ export function restorePosition(
   const pending = events
     .slice(Math.max(plan, committed) + 1)
     .filter((entry) => !handledCandidateFailure(events, entry));
+  if (reviewTree) {
+    const last = pending.findLast((e) => 'verdict' in e);
+    if (last?.verdict.kind !== 'rejected' || last.candidate.digest !== reviewTree)
+      throw Error('Matching rejected guide is unavailable for re-review');
+    rejected.delete(reviewKey(last.candidate));
+    pending.splice(pending.indexOf(last), 1);
+  }
   return { completed: position?.completed ?? 0, pending };
 }
 

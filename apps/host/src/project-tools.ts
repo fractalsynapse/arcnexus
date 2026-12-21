@@ -89,21 +89,22 @@ function activation(
   readers: Context,
   capture: () => ActivityAuthority,
 ): Context['hostedTools']['activate'] {
-  return async ({ component, activity }, { task, bindServices, adoption, ...runtime }, observe) => {
+  return async (activitySelection, inputRuntime, observe) => {
+    const { task, bindServices, adoption, reviewExecution, ...runtime } = inputRuntime;
+    const { component, activity } = activitySelection;
     const launch = capture();
     const authority = adoption ? approvedActivityAuthority(adoption, launch) : launch;
     const selection = { authority, component, activity, documents: !!task.capturedDocumentation };
     // The reader remains fenced by the original claim and its exact analytical grants.
-    const binding = await readers.hostedAnalyst.bind({ ...selection, authority: launch });
+    const original = { ...selection, authority: launch };
+    const binding = await readers.hostedAnalyst.bind(original, reviewExecution);
     const execute = async (view: ActivityInspection) => {
       const plugins = await projectParsers(
         authority.inspect(component, activity, selection.documents).grants.resources,
         binding.scope,
       );
       await binding.validate();
-      const services = selection.documents
-        ? undefined
-        : bindServices?.({ component, activity }, task);
+      const services = selection.documents ? undefined : bindServices?.(activitySelection, task);
       const input = { ...runtime, ...binding, services };
       const endpoint = await claimedProjectTools(plugins, selection, input, observe);
       return Object.assign(endpoint, { view, validate: binding.validate });
