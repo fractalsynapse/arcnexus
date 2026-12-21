@@ -112,3 +112,32 @@ Retain issue 730, branch `730-task`, task
 `e26601da27dea363f75038b025d3a59494a42024b3817ed562c5000677ca5961`,
 original base and acceptance, checked bytes and receipts, verbatim answers and
 failed observations. This hold creates no second delivery or publication.
+
+## Proposed isolated verification path for issue 861
+
+Keep the hold until the exact implementation receives separate review and passes the tests below.
+Only the trusted Launcher may provision a disposable verification guest from the approved base image.
+Require the exact operator-configured command and captured Host project verification to agree.
+Refuse interactive, steward, optional, scripted, inventory and private database requests on this path.
+Keep service checks on their existing managed stack. Bind the worker to the same receipt, candidate
+snapshot digest, prepared dependency identity and admitted image. Do not reuse ordinary check evidence
+across the two environments.
+
+The guest has no external network, credentials, Docker interface, checkout, provider controls,
+other receipt state or writable source mount. Supply only read-only snapshot and dependency inputs.
+Use disposable writable storage and initialize local Git history there without remotes or hooks.
+Only trusted image code may run under the Host policy. Start the entire candidate command tree under
+the ordinary check restrictions before executing any project code, including npm lifecycle scripts.
+
+To exercise production sandbox setup, a trusted supervisor inside this guest may construct sibling
+Bubblewrap sandboxes on behalf of the test suite. Keep that interface inside the disposable guest.
+Reconstruct only supported check and shell invocations from validated inputs. Refuse raw launcher
+arguments, caller-selected security settings, inherited credentials and arbitrary mounts. Confine
+each payload to its own declared resources. Never delegate the supervisor interface to a payload.
+Preserve descriptor channels, actual exit confirmation, original logs and cancellation. Reap the
+entire guest on disconnect or recovery. Refuse an unavailable boundary without falling back.
+
+Require independent positive and negative checks at both levels, including direct namespace refusal,
+mount refusal, source immutability, denied access to the supervisor from nested commands, stale input
+rejection and descendant cancellation. Run the exact assembled and hosted delivery commands against
+the frozen candidate before answering its existing receipt. Never substitute a filtered suite.
