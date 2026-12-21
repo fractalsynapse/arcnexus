@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Offer echo and common text, path, condition and comparison commands to activities with basic Shell access (#861).
+
 - Index project history for analytical joins, align Testing instructions with checked edits, and preserve approved Host authority across Architect delivery and checkpoint recovery (#861).
 
 - Support an operator-bound offline verification guest for project checks that exercise production sandbox creation (#861).

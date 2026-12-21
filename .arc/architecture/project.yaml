@@ -109,6 +109,27 @@ capabilities:
         - jq
         - bash
         - printf
+        - echo
+        - grep
+        - tr
+        - paste
+        - comm
+        - cmp
+        - diff
+        - basename
+        - dirname
+        - realpath
+        - readlink
+        - stat
+        - du
+        - date
+        - test
+        - 'true'
+        - 'false'
+        - seq
+        - tac
+        - rev
+        - fold
         - arc-sql
         - node
       scripts: [arc-compare]
@@ -132,6 +153,27 @@ capabilities:
         - jq
         - bash
         - printf
+        - echo
+        - grep
+        - tr
+        - paste
+        - comm
+        - cmp
+        - diff
+        - basename
+        - dirname
+        - realpath
+        - readlink
+        - stat
+        - du
+        - date
+        - test
+        - 'true'
+        - 'false'
+        - seq
+        - tac
+        - rev
+        - fold
         - arc-sql
     source:
       commands:
