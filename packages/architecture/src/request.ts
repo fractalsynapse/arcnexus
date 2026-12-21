@@ -263,13 +263,13 @@ function reference<T>(values: Readonly<Record<string, T>>, id: string | undefine
 function resolveTask(task: TaskContext) {
   const placeholders: string[] = [];
   const context = {
-    ...(task.investigation && { investigation: task.investigation }),
     assignment: task.assignment ?? '<assignment>',
     goal: task.goal ?? '<goal>',
     milestone: task.milestone ?? '<milestone>',
     acceptance: task.acceptance ?? '<acceptance>',
     evidence: task.evidence ?? '<evidence>',
     worktree: task.worktree ?? '<worktree>',
+    ...(task.investigation && { investigation: task.investigation }),
   };
   for (const name of Object.keys(context) as (keyof typeof context)[]) {
     if (task[name] === undefined) placeholders.push(`<${name}>`);
