@@ -105,7 +105,7 @@ const originalReplay = {
 /** Retain an edit and complete answer artifacts before the second rewind. */
 function replayEvidence(fixture: TestingRewindFixture) {
   const receipt = fixture.task.edits('owner', 'testing', [
-    { path: 'fixture.txt', expected: null, content: 'retained edit\n' },
+    { path: 'tests/fixture.txt', expected: null, content: 'retained edit\n' },
   ]);
   const answer = '  Complete clarification\nwith its second line.  ';
   const report = 'Complete research findings\nincluding the final line.\n';
