@@ -353,3 +353,24 @@ function contradictions(raw: string) {
     return raw.replace(before, after);
   });
 }
+
+test(
+  'VI-9 Testing completion revalidates a confirmed tool prediction after restart',
+  native,
+  async (t) => {
+    const { fixture } = setup(t, assertionProbe);
+    const milestone = { id: 'continuity', owner: predicted.owner, criteria: [regression.intent] };
+    fixture.task.note({ baseRevision: 'start', plan: { milestones: [milestone] } });
+    const observed = await fixture.task.check(fixtureRegression, t.signal, {
+      ...predicted,
+      checkOrigin: 'tool',
+    });
+    assert.deepEqual(observed.regression, regression);
+    fixture.restart();
+    const scope = { owner: predicted.owner, activity: 'testing', expected: 'fail' } as const;
+    const complete = () => fixture.task.check(fixtureRegression, t.signal, scope);
+    assert.deepEqual((await complete()).regression, regression);
+    fixture.task.note({ plan: { milestones: [{ ...milestone, criteria: ['different'] }] } });
+    assert.equal((await complete()).regression, undefined);
+  },
+);

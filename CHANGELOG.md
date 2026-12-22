@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Revalidate the confirmed Testing prediction when completing the same milestone after recovery (#861, #809).
 - Reject contradictory Node test totals and incomplete plans when confirming a predicted failure (#861, #809).
 - Preserve the order of supervisor diagnostics and test output so strict TAP verification sees the actual report (#861, #809).
 - Show the supervised regression route for completed supplier requests and support verified recovery of a repeated planning hold (#861, #809).
