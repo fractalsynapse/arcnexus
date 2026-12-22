@@ -65,8 +65,13 @@ async function handle(message: SessionRequest): Promise<SessionResult> {
   }
   if (!database) throw new Error('PostgreSQL writer session is unavailable');
   if (message.kind === 'close') return { rows: [], changes: 0 };
+  const started = performance.now();
   const result = await database.query(message.sql, message.values);
-  return { rows: result.rows, changes: result.rowCount ?? 0 };
+  return {
+    rows: result.rows,
+    changes: result.rowCount ?? 0,
+    databaseMs: performance.now() - started,
+  };
 }
 
 try {

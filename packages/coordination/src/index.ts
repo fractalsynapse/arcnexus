@@ -3,6 +3,7 @@ import { textDigest as digest } from '../../foundation/src/index.js';
 import { createHash } from 'node:crypto';
 import type { Context } from 'cordis';
 import { sqliteBackend } from './sqlite-store.js';
+import { JournalHistory } from './journal-history.js';
 import type { JournalBackend, JournalStore } from './journal-store.js';
 import { type StagingIntegration, StagingIntegrationUnavailable } from './staging-integration.js';
 export type {
@@ -77,19 +78,24 @@ declare module 'cordis' {
   }
 }
 
+import { measureHost, type HostPhase } from './host-timing.js';
+export type { HostPhase };
+
 /** Store the ordered observations for a single admitted task. */
-export class Journal {
+export class Journal extends JournalHistory {
   private architecture = false;
 
   /** Bind this writer to the database row claimed at admission. */
   constructor(
     private readonly database: JournalStore,
-    readonly run: number,
+    run: number,
     readonly goal: string,
-    readonly retained?: RetainedRun,
-    readonly taskID = digest(goal),
+    retained?: RetainedRun,
+    taskID = digest(goal),
     readonly parent?: number,
-  ) {}
+  ) {
+    super(database, run, taskID, retained);
+  }
 
   /** Compare the writer against the selected backend's exact project binding. */
   belongsTo(key: string) {
@@ -172,6 +178,15 @@ export class Journal {
     return digest(this.goal);
   }
 
+  /** Retain operation timings under the same write fence as workflow observations. */
+  measure<T>(phase: HostPhase, work: () => Promise<T>, listen?: (frame: JournalEvent) => void) {
+    return measureHost(phase, work, (entry) => {
+      const frame = this.record(entry);
+      listen?.(frame);
+      return frame;
+    });
+  }
+
   /** Append only while the native backend still owns this project. */
   record(event: unknown) {
     this.database.exec('BEGIN IMMEDIATE');
@@ -242,37 +257,6 @@ export class Journal {
       this.database.exec('ROLLBACK');
       throw error;
     }
-  }
-
-  /** Expose retained observations in write order. */
-  events(): unknown[] {
-    return this.database
-      .prepare('SELECT content FROM events WHERE run = ? ORDER BY id')
-      .all(this.run)
-      .map(({ content }) => JSON.parse(String(content)));
-  }
-
-  /** Render complete task history with durable identities, including honest unknown historical timestamps. */
-  timeline(): JournalEvent[] {
-    return this.database
-      .prepare(
-        `
-      SELECT events.id, events.run, runs.task_id, runs.goal_id, runs.parent_id,
-        events.recorded_at, events.content
-      FROM events JOIN runs ON events.run = runs.id
-      WHERE runs.task_id = ? ORDER BY events.id
-    `,
-      )
-      .all(this.taskID)
-      .map((row) => ({
-        sequence: String(row.id),
-        run: Number(row.run),
-        taskID: String(row.task_id),
-        goalID: String(row.goal_id),
-        parent: row.parent_id === null ? undefined : Number(row.parent_id),
-        timestamp: typeof row.recorded_at === 'string' ? row.recorded_at : null,
-        observation: JSON.parse(String(row.content)) as unknown,
-      }));
   }
 
   /** Authorize a retained artifact by its original host event in this verified project's store. */

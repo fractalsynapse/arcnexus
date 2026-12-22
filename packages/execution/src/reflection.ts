@@ -31,6 +31,8 @@ export async function reflect(
 ) {
   if (outcome === 'blocked' && awaitingDecision(task)) return;
   for (const [contribution, origin] of reflectionInputs(task, milestone)) {
+    // A paused assignment has not reached its conclusion. Keep its entire evidence scope.
+    if (outcome === 'blocked' && origin.milestone !== undefined) continue;
     const activity = task.capture.components[origin.component]?.activityFlow?.reflection;
     if (!activity) continue;
     await reflectContribution(task, agent, { contribution, origin, activity, outcome }, signal);
@@ -239,7 +241,7 @@ async function validateReply(
 async function collect(task: HostTask, agent: Agent, input: Input, signal: AbortSignal) {
   const { origin, activity } = input;
   const selection = { component: origin.component, activity };
-  const context = await reflectionContext(task, input);
+  const context = await task.measure('reflection-context', () => reflectionContext(task, input));
   let { repair, pending } = pendingReflection(task, origin.activation);
   const accepted = new Map(repair?.accepted.map((proposal) => [proposal.key, proposal]));
   const seen = new Set<string>();

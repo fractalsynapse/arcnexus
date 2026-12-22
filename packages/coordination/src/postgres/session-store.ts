@@ -1,4 +1,6 @@
-import { randomUUID } from 'node:crypto';
+import { chargeQuery } from '../host-timing.js';
+import { channel } from 'node:diagnostics_channel';
+import { createHash, randomUUID } from 'node:crypto';
 import { isUtf8 } from 'node:buffer';
 import { Coordination } from '../index.js';
 import type {
@@ -21,6 +23,8 @@ export interface HostedProject {
   request?: string;
   exclusivePublication?: boolean;
 }
+
+const queries = channel('arcnexus.host.query');
 
 type Parameter = JournalValue | Record<string, JournalValue>;
 
@@ -192,7 +196,26 @@ class PostgresStore implements JournalStore {
 
   /** Execute on the dedicated writer and wait for PostgreSQL to acknowledge it. */
   private query(sql: string, values: Array<string | number | null> = []) {
-    return this.peer.request({ kind: 'query', sql, values });
+    const start = performance.now();
+    let result;
+    try {
+      result = this.peer.request({ kind: 'query', sql, values });
+      return result;
+    } finally {
+      const elapsedMs = performance.now() - start;
+      const fingerprint = createHash('sha256').update(sql).digest('hex');
+      chargeQuery(fingerprint, elapsedMs, result?.databaseMs, result?.rows.length);
+      if (queries.hasSubscribers)
+        queries.publish({
+          start,
+          elapsedMs,
+          databaseMs: result?.databaseMs,
+          fingerprint,
+          rows: result?.rows.length,
+          changes: result?.changes,
+          failed: !result,
+        });
+    }
   }
 }
 

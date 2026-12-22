@@ -81,7 +81,7 @@ export async function runCheck(
   );
   if ('id' in runtime) return runtime;
   const history = task
-    .observations<{ command?: CommandObservation }>()
+    .observations<{ command?: CommandObservation }>('command')
     .flatMap(({ command }) => (command?.inputs ? [command] : []));
   const result = await runSelectedCheck(
     context.capture,

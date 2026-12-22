@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { textDigest } from '../../foundation/src/index.js';
 import type { Agent, ActivationInput } from '../../agent/src/index.js';
 import type { ActivitySelection, Capture, TaskContext } from '../../architecture/src/index.js';
-import type { Journal, JournalEvent } from '../../coordination/src/index.js';
+import type { HostPhase, Journal, JournalEvent } from '../../coordination/src/index.js';
 import type { Candidate } from '../../verification/src/index.js';
 import { reconcileCheckpoint, saveCheckpoint } from './checkpoint.js';
 import type { TaskEvent, TaskOutcome, TaskSession } from '../../workflow/src/index.js';
@@ -79,15 +79,7 @@ export class HostTask implements TaskSession {
   ) {
     this.capture = config.capture;
     this.#artifacts = new HostArtifacts(this, this.evidenceDirectory());
-    const prefix = this.evidenceDirectory() + '/';
-    const closeEvidence = this.observations<{ outcome?: TaskOutcome; artifact?: string }>().flatMap(
-      ({ artifact, outcome }) => [...(outcome?.evidence ?? []), ...(artifact ? [artifact] : [])],
-    );
-    this.evidence.push(
-      ...new Set(
-        closeEvidence.filter((path) => path.startsWith(prefix) && this.#artifacts.available(path)),
-      ),
-    );
+    this.#artifacts.restoreEvidence();
   }
 
   /** Propagate hosted writer loss to every active provider and tool. */
@@ -133,6 +125,11 @@ export class HostTask implements TaskSession {
   childOutcome(goal: string, scope: string) {
     const events = this.journal.childEvents(goal, scope) as Array<{ outcome?: TaskOutcome }>;
     return events.findLast((event) => event?.outcome)?.outcome;
+  }
+
+  /** Link Host timings to this task and forward each durable measurement once. */
+  measure<T>(phase: HostPhase, work: () => Promise<T>) {
+    return this.journal.measure(phase, work, this.listener);
   }
 
   /** Record Workflow observations through Coordination. */
@@ -216,9 +213,8 @@ export class HostTask implements TaskSession {
   }
 
   /** Read one activity stream across previous attempts and the current writer. */
-  observations<T>(source: 'all' | 'current' = 'all'): T[] {
-    const retained = source === 'all' ? this.journal.retained?.events : undefined;
-    return [...(retained ?? []), ...this.journal.events()] as T[];
+  observations<T>(source: 'all' | 'current' | 'command' = 'all'): T[] {
+    return this.journal.observations(source) as T[];
   }
 
   /** Materialize a read-only planning snapshot at the captured revision. */
@@ -390,7 +386,9 @@ export class HostTask implements TaskSession {
     refresh?: ContextRefresh,
   ) {
     this.journal.assertWriter();
-    return activateActor(this, agent, selection, data, signal, refresh);
+    return this.measure('activation', () =>
+      activateActor(this, agent, selection, data, signal, refresh),
+    );
   }
 
   /** Return the research evidence used by this captured actor activation. */
@@ -432,7 +430,7 @@ export class HostTask implements TaskSession {
   /** Run a declared check and record its real exit, duration and transcript. */
   async check(id: string, signal: AbortSignal, scope?: CheckScope) {
     this.journal.assertWriter();
-    return runCheck(this, id, signal, scope);
+    return this.measure('verification', () => runCheck(this, id, signal, scope));
   }
 
   /** Publish complete artifact bytes through the admitted project writer. */

@@ -363,3 +363,16 @@ test('Director can request scoped catalog review only for the existing owned def
   assert.throws(() => decode({ ...review, contract: 'consumer/contract.md' }));
   assert.throws(() => decode(review, { ...review, id: 'duplicate' }));
 });
+
+test('DI-1: reject transitive dependence on the producer paused for this checkpoint', () => {
+  const supplier = { ...assignment('supply', 'supplier', ['bridge']), checkpointFrom: 'requester' };
+  assert.throws(
+    () =>
+      decode(
+        assignment('requester', 'consumer'),
+        assignment('bridge', 'supplier', ['requester']),
+        supplier,
+      ),
+    /paused requester/,
+  );
+});

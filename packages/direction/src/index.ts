@@ -205,11 +205,25 @@ function validateBoundaries(capture: Capture, plan: Plan, milestone: Milestone, 
   }
   if (checkpointFrom !== undefined) {
     const requester = plan.milestones.find((m) => m.id === checkpointFrom);
-    if (!requester || requester.owner === owner || milestone.dependsOn?.includes(checkpointFrom))
+    if (
+      !requester ||
+      requester.owner === owner ||
+      requiresCompleted(plan, milestone, checkpointFrom)
+    )
       throw new Error(
         'Checkpoint needs a distinct paused requester, not a completed dependency: ' + id,
       );
   }
+}
+
+function requiresCompleted(plan: Plan, supplier: Milestone, paused: string) {
+  const required = new Set(supplier.dependsOn);
+  // Dependency order is validated before this boundary. Walk each predecessor once.
+  for (let i = plan.milestones.indexOf(supplier) - 1; i >= 0; i--) {
+    const prior = plan.milestones[i]!;
+    if (required.has(prior.id)) for (const id of prior.dependsOn ?? []) required.add(id);
+  }
+  return required.has(paused);
 }
 
 /** Require every named prerequisite to be a distinct earlier assignment. */

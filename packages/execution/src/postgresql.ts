@@ -127,7 +127,7 @@ export class PrivateCheck {
   private recover(saved: RequiredCheckResult) {
     const log = saved.artifacts[0]!;
     const event = this.task
-      .observations<{ command?: CommandObservation }>()
+      .observations<{ command?: CommandObservation }>('command')
       .findLast(({ command }) => command?.log === log)?.command;
     const bytes = this.task.journal.readArtifact(log);
     if (

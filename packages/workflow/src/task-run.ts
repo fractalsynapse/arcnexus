@@ -50,6 +50,7 @@ import {
 } from './plan-escalation.js';
 import { adoptedActivityPlan, startActivity, approveScope } from './adopted-activity-plan.js';
 import {
+  unmeasured,
   assignmentStart,
   stopped,
   type ActivityCheckpoint,
@@ -114,7 +115,8 @@ export class TaskRun {
   async execute(): Promise<TaskOutcome> {
     const resumed = await this.publication.resume();
     if (resumed) return resumed;
-    const setup = await this.prepare();
+    const measure = this.session.measure?.bind(this.session) ?? unmeasured;
+    const setup = await measure('preparation', () => this.prepare());
     if (setup) return setup;
     while (true) {
       this.signal.throwIfAborted();
@@ -129,12 +131,12 @@ export class TaskRun {
       const milestone = this.plan.milestones[this.completed];
       if (milestone) {
         const interrupted = await withStewardContribution(milestone, () =>
-          this.executeMilestone(milestone),
+          measure('milestone', () => this.executeMilestone(milestone)),
         );
         if (interrupted) return interrupted;
         continue;
       }
-      const result = await this.review(this.plan!);
+      const result = await measure('review', () => this.review(this.plan!));
       if (result) return result;
     }
   }
