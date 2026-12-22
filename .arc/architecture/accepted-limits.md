@@ -51,3 +51,12 @@ Stop at the cutoff or first unrecoverable blocker, confirm that the receipt and
 worker stopped, and preserve the candidate, checks, journal and failure evidence.
 This records the human architect's explicit approval of this exact entry in
 the #861 experiment conversation for the rule in [recovery](../../docs/plans/recovery.md).
+
+## Isolated Experiment D milestone duration
+
+Each milestone in the isolated #809 functional exercise has a maximum elapsed
+time of 30 minutes. Measure from the start of the milestone through completion
+on the same receipt, including repairs and resumptions. The human architect set
+the per-milestone scope and confirmed on 2026-12-22 in the #861 experiment
+conversation, “That 30 minutes should be a maximum time limit.” This leaves
+the separate timed feature delivery rule above in force.
