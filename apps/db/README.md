@@ -126,6 +126,15 @@ and receipt version. It preserves the question, work and original journal.
 Configure the matching Launcher image before answering the same question through
 the normal operator path. Never substitute an answer for a missing test result.
 
+## Recover a failed task before publication
+
+For a failed task already eligible for activity Retry, use the same approval
+and confirmed checkpoint with `"failedTask": true` in place of `gate`.
+The setup command verifies the inactive execution, work and staging refs,
+runtime and writer state. It changes the pin and version while retaining
+the failure. Use ordinary Retry on that receipt after checking the new pin.
+A pending approval or publication effect prevents this recovery.
+
 ## Recover a supplier stopped before activation
 
 For a stopped task whose latest run blocked before its first model activation

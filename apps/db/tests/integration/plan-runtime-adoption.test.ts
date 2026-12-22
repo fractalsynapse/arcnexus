@@ -340,7 +340,7 @@ function recordSupplier(journal: Journal, model: boolean) {
   return outcome;
 }
 
-async function heldTask(t: TestContext, blocked: boolean | 'model' = false) {
+async function heldTask(t: TestContext, blocked: boolean | 'model' | 'failed' = false) {
   const { caller, owner, requests, setup } = await runtimeFixture(t);
   const goal = 'Repair the blocked command observer';
   const gate = { id: 'a'.repeat(64), question: goal };
@@ -351,9 +351,13 @@ async function heldTask(t: TestContext, blocked: boolean | 'model' = false) {
   journal.record({ checkpoint: { head: checkpoint.head } });
   journal.record({ gitWorkCheckpoint: { ...checkpoint, remote: caller.remote } });
   journal.record({ confirmed: checkpoint.head });
-  const outcome = blocked
-    ? recordSupplier(journal, blocked === 'model')
-    : { kind: 'blocked' as const };
+  if (blocked === 'failed') journal.record({ baseRevision: revision });
+  const outcome =
+    blocked === 'failed'
+      ? { kind: 'failed' as const, reason: 'Invalid draft' }
+      : blocked
+        ? recordSupplier(journal, blocked === 'model')
+        : { kind: 'blocked' as const };
   journal.finish(outcome);
   journal.close();
   await requests.bind(owner, owner.request, journal.taskID);
@@ -406,3 +410,34 @@ function recordRejection(child: Journal, tree: string) {
     verdict: { kind: 'rejected', candidate: tree },
   });
 }
+
+test(
+  'A failed retryable task can change its pin only at confirmed work before ordinary Retry',
+  { skip: !url },
+  async (t) => {
+    const { caller, owner, requests, setup, held, approval, checkpoint } = await heldTask(
+      t,
+      'failed',
+    );
+    const { gate, ...input } = approval;
+    const decision = { ...input, failedTask: true };
+    const adopt = (request: unknown) => setup.adoptTaskRuntime(caller.remote, revision, request);
+    for (const change of [
+      { gate },
+      { previous: replacement },
+      { checkpoint: { ...checkpoint, head: revision } },
+      { version: '0' },
+    ])
+      await assert.rejects(adopt({ ...decision, ...change }));
+    assert.deepEqual(await requests.read(caller, owner.request), held);
+    const applied = await adopt(decision);
+    assert.deepEqual(await adopt(decision), applied);
+    const next = await requests.read(caller, owner.request);
+    assert.deepEqual(next, {
+      ...held,
+      version: String(BigInt(held.version) + 1n),
+      runtime: replacement,
+    });
+    assert.equal((await requests.retryCheckpoint(caller, next))?.kind, 'activity');
+  },
+);

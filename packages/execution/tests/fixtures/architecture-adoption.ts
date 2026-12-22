@@ -321,8 +321,8 @@ const base = {
     id: 'architecture',
     purpose: 'Maintain approved guides',
     owns: ['.arc', 'registry.yaml', 'AGENTS.md'],
-    activityFlow: { sequence: [], requested: [] },
-    activities: { updating: activity },
+    activityFlow: { sequence: ['documentation'], requested: [] },
+    activities: { updating: activity, documentation: activity },
   }),
   '.arc/architecture/standards/service-guide.yaml': stringify({
     id: 'service-guide',

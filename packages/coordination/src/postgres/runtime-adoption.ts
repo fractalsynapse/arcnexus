@@ -38,6 +38,7 @@ const blockedSupplier = z.strictObject({
 export const taskRuntimeApproval = z.union([
   planRuntimeApproval.extend({ checkpoint, gate: planRuntimeApproval.shape.execution }),
   planRuntimeApproval.extend({ checkpoint, blockedSupplier }),
+  planRuntimeApproval.extend({ checkpoint, failedTask: z.literal(true) }),
 ]);
 const pendingApproval = planRuntimeApproval.extend({
   reviewTree: planRuntimeApproval.shape.revision.optional(),
@@ -116,12 +117,18 @@ async function retainedAdoption(database: Client, remote: string, approved: Appr
   if (rows[0]) return { ...approved, remote, ...rows[0] };
 }
 
+function stoppedCommand(approved: Approval) {
+  if ('failedTask' in approved) return 'task_run';
+  return 'landing' in approved || 'proposal' in approved ? 'architecture_update' : 'task_plan';
+}
+
 async function stoppedCheckpoint(database: Client, remote: string, approved: Approval) {
   const { rows } = await database.query<WorkflowReceipt>(
     `SELECT ${workflowReceiptColumns} FROM ${workflowRequestStore}
      WHERE project=$1 AND principal=$2 AND id=$3 AND worker IS NULL
        AND version=$4::bigint AND execution=$5 AND revision=$6 AND runtime=$7::jsonb
        AND state='finished' AND gate IS NULL AND NOT documentation_only
+       AND ($8::text <> 'task_run' OR outcome->>'kind'='failed')
        AND NOT cancellation AND request->>'command'=$8 AND NOT (${retainedStagingEffect})
      FOR UPDATE`,
     [
@@ -132,18 +139,16 @@ async function stoppedCheckpoint(database: Client, remote: string, approved: App
       approved.execution,
       approved.revision,
       JSON.stringify(approved.previous),
-      'landing' in approved || 'proposal' in approved ? 'architecture_update' : 'task_plan',
+      stoppedCommand(approved),
     ],
   );
   const receipt = rows[0];
-  return (
-    receipt &&
-    (await readRetryCheckpoint(
-      database,
-      { remote, principal: approved.operator },
-      receipt,
-      'reviewTree' in approved && !!approved.reviewTree,
-    ))
+  if (!receipt) return;
+  return readRetryCheckpoint(
+    database,
+    { remote, principal: approved.operator },
+    receipt,
+    'reviewTree' in approved && !!approved.reviewTree,
   );
 }
 
@@ -153,7 +158,11 @@ async function changePin(database: Client, remote: string, approved: Approval) {
     return saveAdoption(database, remote, approved);
   }
   const checkpoint = await stoppedCheckpoint(database, remote, approved);
-  if ('proposal' in approved) {
+  if ('failedTask' in approved) {
+    if (checkpoint?.kind !== 'activity')
+      throw Error('Expected a retryable failed task before publication');
+    await requireConfirmedWork(database, remote, approved);
+  } else if ('proposal' in approved) {
     await prepareDelivery(database, remote, approved, checkpoint);
   } else if ('landing' in approved) {
     if (checkpoint?.kind !== 'staging')

@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Preserve unchanged catalog bytes with exact replacement proposals and support approved runtime repair before a failed task retries (#861, #809).
 - Let Direction request separate steward and human review of existing project and component catalog files during a task (#861, #809).
 - Bind supervised verification to approved activity or project commands and isolate PostgreSQL fixtures from nested commands (#861, #809).
 - Allow an operator-approved Host replacement to recover a supplier blocked before activation at its confirmed work checkpoint (#861).

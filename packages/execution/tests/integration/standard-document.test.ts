@@ -79,16 +79,7 @@ function confirmFromOwner(
       const draft = direct ? undefined : { path: contract, content: authored };
       assert.deepEqual(request.requestedDraft, draft);
       const activation = 'owner-confirmation';
-      task.note({
-        nativeStarted: {
-          ...selection,
-          activation,
-          assignment: id,
-          revision: task.capture.source.revision,
-          workspace: git(workspace, 'rev-parse', 'HEAD'),
-        },
-      });
-      task.note({ nativeFinished: { activation } });
+      recordActivation(task, workspace, selection, activation);
       return direct ? contractDraft(contract) : { kind: 'confirm-draft' };
     },
   );
@@ -204,12 +195,12 @@ function contractDraft(path: string) {
   };
 }
 
-function contractMilestone({ task, contract }: AdoptionFixture) {
+function contractMilestone({ task, contract }: AdoptionFixture, catalogPaths?: string[]) {
   const milestone = {
     id,
-    owner: 'service',
+    owner: catalogPaths ? 'architecture' : 'service',
     intent: 'Review service scope',
-    contract,
+    ...(catalogPaths ? { catalogPaths } : { contract }),
     criteria: [],
     steps: [],
     dependsOn: [],
@@ -243,3 +234,73 @@ test('refusing a Director-requested contract leaves the checkpoint and authority
     /Unbound/,
   );
 });
+
+test('catalog review corrects whole-file drafts before asking for a decision', async (t) => {
+  const fixture = new AdoptionFixture(t);
+  const { task, architecture, workspace } = fixture;
+  const path = '.arc/architecture/components/architecture.yaml';
+  const milestone = contractMilestone(fixture, [path]);
+  const replies = catalogReplies(t, fixture, path, milestone.intent);
+  task.ask = async () => {
+    assert.deepEqual([...replies], ['first', 'corrected']);
+    return 'skip';
+  };
+  await assert.rejects(
+    approveStewardBatch(task, new Agent(architecture), milestone, signal),
+    /declined/,
+  );
+  assert.equal(git(workspace, 'status', '--porcelain'), '');
+});
+
+function recordActivation(
+  task: HostTask,
+  workspace: string,
+  selection: Parameters<HostTask['activate']>[1],
+  activation: string,
+) {
+  task.note({
+    nativeStarted: {
+      ...selection,
+      activation,
+      assignment: id,
+      revision: task.capture.source.revision,
+      workspace: git(workspace, 'rev-parse', 'HEAD'),
+    },
+  });
+  task.note({ nativeFinished: { activation } });
+}
+
+interface CatalogPrompt {
+  feedback?: string;
+  response: { changes: { expected: string }[] };
+}
+
+function catalogReplies(
+  t: TestContext,
+  { task, workspace }: AdoptionFixture,
+  path: string,
+  purpose: string,
+) {
+  const original = gitSource(workspace, 'HEAD', path);
+  const [before, after] = ['Maintain approved guides', 'Maintain reviewed guides'];
+  const replies = new Set<string>();
+  t.mock.method(
+    task,
+    'activate',
+    async (...[agent, selection, input]: Parameters<HostTask['activate']>) => {
+      agent.prepareRequest(task.capture, selection, input);
+      const { feedback, response } = input.assignment as CatalogPrompt;
+      const activation = feedback ? 'corrected' : 'first';
+      assert(!replies.has(activation));
+      replies.add(activation);
+      recordActivation(task, workspace, selection, activation);
+      if (feedback) assert.match(feedback, /transform/);
+      const change = feedback
+        ? { expected: response.changes[0]!.expected, transform: { replace: [{ before, after }] } }
+        : { content: original.replace(before, after) };
+      const draft = { purpose, consequences: [], implementation: [] };
+      return { ...draft, changes: [{ path, ...change }] };
+    },
+  );
+  return replies;
+}
