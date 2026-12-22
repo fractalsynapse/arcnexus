@@ -18,8 +18,8 @@ and release documentation.
 
 Create or adopt an issue with observable acceptance before editing. Validate the request
 against the relevant [component contracts](../../../docs/interface/README.md) and captured
-architecture; when it conflicts with a locked interface, counter it before acting and let the
-architect choose between changing the request and changing the contract. Verify the
+architecture; apply the [project decision policy](../../../docs/interface/arcnexus-project.md#local-exploration-and-remote-staging)
+to conflicts and the ready remote staging PR. Verify the
 canonical HTTPS remote and its staging tip. Start the issue-numbered work branch
 as `<issue>-<description>` from current origin/staging; the branch names the work, never the
 tool performing it. Preserve user work
@@ -67,8 +67,8 @@ release candidate waits. Preserve published tag identities. The maintainer owns
 main approval and merge, tags, hotfix direction and production publication.
 
 Continuous refinement delivers approved implementation to staging through this
-same path. Routine repair and authorized staging integration add no human
-approval gate. Objectives and architecture retain their exact human approval. Goal changes use
+same path. Preserve the remote PR review choice across unchanged retries.
+Routine repairs add no gate. Objectives retain human approval. Goal changes use
 independent review and verified staging. Main integration, tags and releases remain separate maintainer actions.
 Bootstrap only a named capability preventing platform-led delivery and follow it
 with a real demonstration through the platform.
