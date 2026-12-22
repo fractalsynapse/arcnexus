@@ -253,3 +253,19 @@ test(
       assert.ok(plan.includes(index), 'Missing indexed history path: ' + index);
   },
 );
+
+test(
+  'host artifact membership can seek an exact path without reading every journal record',
+  { skip: !url },
+  async (t) => {
+    const { database, service } = await bind(t);
+    await service.apply();
+    await database.query('SET enable_seqscan = off');
+    const { rows } = await database.query<{ 'QUERY PLAN': string }>(
+      `EXPLAIN SELECT 1 FROM arcnexus_coordination.events
+       WHERE arcnexus_coordination.json_extract(content, '$.artifact') = $1 LIMIT 1`,
+      ['evidence/exact.log'],
+    );
+    assert.match(rows.map((row) => row['QUERY PLAN']).join('\n'), /Index Cond: .*json_extract/);
+  },
+);

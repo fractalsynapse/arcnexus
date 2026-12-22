@@ -192,4 +192,9 @@ export const migrationFingerprints = [
     bytes: 2374,
     digest: '5e3445679c8547a9db1bc318e52b355356ba89b3e85015c06d99ab40cd8ffe54',
   },
+  {
+    id: 'coordination/artifact-lookup',
+    bytes: 226,
+    digest: '93b97903bce343e9989aaa13ce0cf683d91b448845d3fd52861925bb794f32b1',
+  },
 ];

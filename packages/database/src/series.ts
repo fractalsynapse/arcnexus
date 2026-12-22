@@ -18,6 +18,7 @@ import {
   journalNotificationMigration,
   hostedCoordinationMigration,
   hostSessionMigration,
+  artifactLookupMigration,
   evidenceArtifactsMigration,
   historySearchMigration,
 } from './journal.js';
@@ -87,5 +88,6 @@ export const migrations = Object.freeze(
     requiredCheckMigration,
     historyLookupMigration,
     reviewEvidenceMigration,
+    artifactLookupMigration,
   ].map((migration) => Object.freeze(migration)),
 );
