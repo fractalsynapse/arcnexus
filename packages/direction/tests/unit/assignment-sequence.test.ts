@@ -44,7 +44,10 @@ const components = Object.fromEntries(
     },
   ]),
 );
-const capture = { components } as unknown as Capture;
+const capture = {
+  components,
+  contracts: [{ file: 'consumer/contract.md', owner: 'consumer' }],
+} as unknown as Capture;
 
 function assignment(id: string, owner = id, dependsOn: string[] = []) {
   return {
@@ -314,4 +317,27 @@ test('DI-1 supplier insertion preserves the selected contribution on the returni
       supplierRevision(accepted, assignment('supplier'), { ...consumer, contribution: 'other' }),
     /not permitted/,
   );
+});
+
+test('Direction binds only registered owned contracts and distinct paused producers', () => {
+  const contract = 'consumer/contract.md';
+  const requester = { ...assignment('consumer'), contract };
+  const supplier = { ...assignment('supplier'), checkpointFrom: requester.id };
+  const plan = decode(requester, supplier);
+  assert.equal(plan.milestones[0]?.contract, contract);
+  assert.equal(plan.milestones[1]?.checkpointFrom, requester.id);
+  assert.throws(() => decode(requester, { ...supplier, contract }), /registered owner/);
+  assert.throws(
+    () => decode({ ...requester, contract: 'consumer/unregistered.md' }),
+    /registered owner/,
+  );
+  assert.throws(
+    () => decode(requester, { ...supplier, dependsOn: [requester.id] }),
+    /paused requester/,
+  );
+  assert.throws(
+    () => decode(requester, { ...supplier, checkpointFrom: 'absent' }),
+    /paused requester/,
+  );
+  assert.throws(() => decode({ ...requester, approval: 'approve' }), /not permitted/);
 });

@@ -233,6 +233,12 @@ export class Execution {
       return prepareStagingRecovery(task, this.architecture, issue, signal);
     await task.setupWorkspace(issue, signal);
     if (task.guide) await refreshArchitecture(task, task.guide.proposal.id, signal, false);
+    else {
+      const prior = task
+        .observations<{ architectureAdoption?: { id: string } }>()
+        .findLast((event) => event.architectureAdoption)?.architectureAdoption;
+      if (prior) await refreshArchitecture(task, prior.id, signal);
+    }
   }
 
   /** Reuse the retained issue branch when staging advances before hosted integration. */

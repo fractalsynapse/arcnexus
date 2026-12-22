@@ -163,13 +163,24 @@ function step(value: unknown, path: string, historical = true): void {
 
 function bindAssignment(capture: Capture, value: unknown, path: string) {
   const entry = mapping(value, path);
-  permittedFields(entry, path, ['id', 'owner', 'intent', 'criteria', 'dependsOn', 'contribution']);
+  permittedFields(entry, path, [
+    'id',
+    'owner',
+    'intent',
+    'criteria',
+    'dependsOn',
+    'contribution',
+    'contract',
+    'checkpointFrom',
+  ]);
   ownership(entry, path, true);
   assignmentFields(entry, path);
   return directorBoundary(() => bindAssignmentSequence(capture, entry as unknown as Assignment));
 }
 
 function assignmentFields(entry: Record<string, unknown>, path: string) {
+  for (const key of ['contract', 'checkpointFrom'])
+    if (entry[key] !== undefined) string(entry[key], path + '.' + key);
   if (entry.contribution !== undefined) string(entry.contribution, `${path}.contribution`);
   string(entry.intent, `${path}.intent`);
   list(entry.dependsOn, `${path}.dependsOn`, string);

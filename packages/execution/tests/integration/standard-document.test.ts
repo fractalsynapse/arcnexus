@@ -7,7 +7,8 @@ import { Agent } from '../../../agent/src/index.js';
 import { architectureFileDataPlugin } from '../../../architecture/src/file-data.js';
 import { standardDocumentSource } from '../../../architecture/src/standard-document.js';
 import { dataPlugin } from '../../../data/src/index.js';
-import { approveStewardBatch, type HostTask } from '../../src/index.js';
+import { Coordination } from '../../../coordination/src/index.js';
+import { approveStewardBatch, Execution, type HostTask } from '../../src/index.js';
 import { refreshArchitecture } from '../../src/architecture-edits.js';
 import { git, gitSource } from '../../src/git.js';
 import { AdoptionFixture } from '../fixtures/architecture-adoption.js';
@@ -62,15 +63,20 @@ async function approveAssignment(fixture: AdoptionFixture) {
   return { baseline, proposal: decision.proposal };
 }
 
-function confirmFromOwner(t: TestContext, { task, workspace, contract }: AdoptionFixture) {
+function confirmFromOwner(
+  t: TestContext,
+  { task, workspace, contract }: AdoptionFixture,
+  direct = false,
+) {
   t.mock.method(
     task,
     'activate',
     async (...[_agent, selection, input]: Parameters<HostTask['activate']>) => {
       assert.deepEqual(selection, { component: 'service', activity: 'documentation' });
       assert.equal(input.readOnly, true);
-      const request = input.assignment as { requestedDraft: { path: string; content: string } };
-      assert.deepEqual(request.requestedDraft, { path: contract, content: authored });
+      const request = input.assignment as { requestedDraft?: unknown };
+      const draft = direct ? undefined : { path: contract, content: authored };
+      assert.deepEqual(request.requestedDraft, draft);
       const activation = 'owner-confirmation';
       task.note({
         nativeStarted: {
@@ -82,7 +88,7 @@ function confirmFromOwner(t: TestContext, { task, workspace, contract }: Adoptio
         },
       });
       task.note({ nativeFinished: { activation } });
-      return { kind: 'confirm-draft' };
+      return direct ? contractDraft(contract) : { kind: 'confirm-draft' };
     },
   );
 }
@@ -143,3 +149,81 @@ function retarget({ architecture, workspace, dependent }: AdoptionFixture) {
   const capture = architecture.capture(workspace);
   return { earlier, unrelated, capture };
 }
+
+test('a Director contract request reaches separate owner review without a guide assignment', async (t) => {
+  const fixture = new AdoptionFixture(t);
+  fixture.controlAvailability(t);
+  const { task, architecture, workspace, contract } = fixture;
+  const milestone = contractMilestone(fixture);
+  const agent = new Agent(architecture);
+  const base = git(workspace, 'rev-parse', 'HEAD');
+  task.ask = async () => {
+    assert.equal(git(workspace, 'rev-parse', 'HEAD'), base);
+    return 'approve';
+  };
+  confirmFromOwner(t, fixture, true);
+  await approveStewardBatch(task, agent, milestone, signal);
+  assert.equal(gitSource(workspace, 'HEAD', contract), authored);
+  const applied = git(workspace, 'rev-parse', 'HEAD');
+  assert.equal(task.capture.source.revision, applied);
+  await approveStewardBatch(task, agent, milestone, signal);
+  assert.equal(git(workspace, 'rev-parse', 'HEAD'), applied);
+  task.capture = task.config.capture;
+  t.mock.method(task, 'setupWorkspace', async () => {});
+  const execution = new Execution(
+    architecture,
+    new Coordination(task.config.storage),
+    task.config.storage,
+  );
+  await execution.prepare(task, '10', signal);
+  assert.equal(task.capture.source.revision, applied);
+});
+
+function contractDraft(path: string) {
+  return {
+    purpose: 'Clarify service',
+    changes: [{ path, content: authored }],
+    implementation: [],
+    consequences: [],
+  };
+}
+
+function contractMilestone({ task, contract }: AdoptionFixture) {
+  const milestone = {
+    id,
+    owner: 'service',
+    intent: 'Review service scope',
+    contract,
+    criteria: [],
+    steps: [],
+    dependsOn: [],
+  };
+  task.note({
+    plan: {
+      focus: {
+        purpose: 'Clarify service',
+        objectives: ['Review scope'],
+        constraints: ['No new grants'],
+      },
+      milestones: [milestone],
+    },
+  });
+  return milestone;
+}
+
+test('refusing a Director-requested contract leaves the checkpoint and authority intact', async (t) => {
+  const fixture = new AdoptionFixture(t);
+  const { task, architecture, workspace } = fixture;
+  const milestone = contractMilestone(fixture);
+  const agent = new Agent(architecture);
+  const base = task.capture.source.revision;
+  confirmFromOwner(t, fixture, true);
+  task.ask = async () => 'skip';
+  await assert.rejects(approveStewardBatch(task, agent, milestone, signal), /declined/);
+  assert.equal(task.capture.source.revision, base);
+  assert.equal(git(workspace, 'rev-parse', 'HEAD'), base);
+  await assert.rejects(
+    approveStewardBatch(task, agent, { ...milestone, contract: fixture.dependent }, signal),
+    /Unbound/,
+  );
+});

@@ -41,6 +41,10 @@ const milestoneIdentity = {
 
 const plannedAssignment = {
   ...milestoneIdentity,
+  contract:
+    'optional exact registered contract file owned by this milestone when a change requires separate human approval before work; otherwise omit',
+  checkpointFrom:
+    'optional paused requester milestone id on its linked supplier when Host Compose preflight is required on the confirmed producer checkpoint. Omit the requester from dependsOn and schedule the requester first until it requests this supplier.',
   contribution: 'optional declared contribution name, omitted for the default sequence',
   intent: 'observable work for this accountable owner',
   dependsOn: ['earlier milestone id, or use an empty array'],

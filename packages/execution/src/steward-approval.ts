@@ -20,6 +20,7 @@ import {
   assertStewardActivation,
   refreshArchitecture,
 } from './architecture-edits.js';
+import { stewardAssignment } from './guided-work.js';
 import { git } from './git.js';
 import type { HostTask } from './index.js';
 
@@ -37,19 +38,27 @@ export async function approveStewardBatch(
   signal: AbortSignal,
 ) {
   const initial = task.guide?.proposal;
-  const assignment = initial?.assignments?.find(({ id }) => id === milestone.id);
+  const assignment = stewardAssignment(task, milestone.id);
+  if (milestone.contract && !assignment?.protectedPaths.includes(milestone.contract))
+    throw new Error('Unbound contract review');
   if (!assignment?.protectedPaths.length) return;
   if (assignment.owner !== milestone.owner) throw new Error('The steward assignment owner changed');
-  const requested = initial?.requestedDraft;
+  const requested = initial?.assignments?.some((m) => m.id === milestone.id)
+    ? initial.requestedDraft
+    : undefined;
   const proposal = await reviewStewardBatch(
     task,
     agent,
     { assignment, acceptance: milestone.criteria, requested },
     signal,
   );
-  if (appliedArchitecture(task, proposal.id)) return;
-  await applyArchitecture(task, proposal.id, signal);
-  await refreshArchitecture(task, initial!.id, signal, false);
+  if (initial) {
+    if (appliedArchitecture(task, proposal.id)) return;
+    await applyArchitecture(task, proposal.id, signal);
+    await refreshArchitecture(task, initial.id, signal, false);
+  } else {
+    await refreshArchitecture(task, proposal.id, signal);
+  }
 }
 
 /** Reuse the recorded proposal across restarts and send revisions to the same accountable owner. */
@@ -173,7 +182,7 @@ function recordDraft(
   const capture = new Architecture().capture(authority.source.root, head);
   const contribution = {
     assignment: assignment.id,
-    execution: task.parent!.taskID,
+    execution: (task.parent ?? task).taskID,
     owner: assignment.owner,
     authority: authority.source.revision,
     activation,

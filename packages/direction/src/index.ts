@@ -26,13 +26,18 @@ export interface Milestone {
   id: string;
   owner: string;
   criteria: readonly Criterion[];
+  contract?: string;
+  checkpointFrom?: string;
   contribution?: string;
   intent?: string;
   dependsOn?: readonly string[];
   steps: readonly Step[];
 }
 
-export interface Assignment extends Pick<Milestone, 'id' | 'owner' | 'criteria' | 'contribution'> {
+export interface Assignment extends Pick<
+  Milestone,
+  'id' | 'owner' | 'criteria' | 'contribution' | 'contract' | 'checkpointFrom'
+> {
   intent: string;
   dependsOn: readonly string[];
 }
@@ -152,6 +157,7 @@ export function validatePlan(capture: Capture, plan: Plan, completed = 0) {
     if (!milestone.id.trim() || ids.has(milestone.id))
       throw new Error(`Duplicate or empty milestone id: ${milestone.id}`);
     validateDependencies(milestone, ids);
+    validateBoundaries(capture, plan, milestone, index);
     ids.add(milestone.id);
     if (index >= completed) validateMilestone(capture, milestone);
     for (const { id, description } of milestone.criteria) {
@@ -166,6 +172,31 @@ export function validatePlan(capture: Capture, plan: Plan, completed = 0) {
     }
   }
   validateEngineeringCoverage(capture, plan, acceptance.keys(), completed);
+}
+
+/** A plan can request review or verification, never supply the authority or a commit. */
+function validateBoundaries(capture: Capture, plan: Plan, milestone: Milestone, index: number) {
+  const { contract, owner, checkpointFrom, id } = milestone;
+  if (contract !== undefined) {
+    const records = capture.contracts.filter((entry) => entry.file === contract);
+    const resolved = team.ownerFor(Object.values(capture.components), contract);
+    if (
+      !contract ||
+      records.length !== 1 ||
+      records[0]?.owner !== owner ||
+      resolved.kind !== 'owned' ||
+      resolved.owner.id !== owner ||
+      plan.milestones.slice(0, index).some((m) => m.contract === contract)
+    )
+      throw new Error('Contract review needs a unique registered owner path: ' + contract);
+  }
+  if (checkpointFrom !== undefined) {
+    const requester = plan.milestones.find((m) => m.id === checkpointFrom);
+    if (!requester || requester.owner === owner || milestone.dependsOn?.includes(checkpointFrom))
+      throw new Error(
+        'Checkpoint needs a distinct paused requester, not a completed dependency: ' + id,
+      );
+  }
 }
 
 /** Require every named prerequisite to be a distinct earlier assignment. */
@@ -320,8 +351,7 @@ export function validateRevision(
     throw new Error('A revised plan must preserve completed milestones');
   for (const milestone of before.milestones) {
     const current = after.milestones.find(({ id }) => id === milestone.id);
-    if (current?.contribution !== milestone.contribution)
-      throw new Error('A revision must retain the captured contribution for ' + milestone.id);
+    validateRetainedScope(milestone, current);
     if (current?.owner !== milestone.owner || !unchanged(current.criteria, milestone.criteria))
       throw new Error(`A revised plan must preserve owner and acceptance for ${milestone.id}`);
     if (
@@ -334,6 +364,16 @@ export function validateRevision(
     if (!unchanged(milestone.steps.slice(0, position), current.steps.slice(0, position)))
       throw new Error(`A revised plan must preserve completed Steps for ${milestone.id}`);
   }
+}
+
+function validateRetainedScope(milestone: Milestone, current: Milestone | undefined) {
+  if (
+    current?.contract !== milestone.contract ||
+    current?.checkpointFrom !== milestone.checkpointFrom
+  )
+    throw new Error('A revision must retain the contract and checkpoint for ' + milestone.id);
+  if (current?.contribution !== milestone.contribution)
+    throw new Error('A revision must retain the captured contribution for ' + milestone.id);
 }
 
 // A caller's failed command is evidence for a foreign supplier, never its assignment.

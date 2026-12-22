@@ -48,7 +48,7 @@ import {
   retainedEscalation,
   type PendingEscalation,
 } from './plan-escalation.js';
-import { adoptedActivityPlan, startAssignmentActivity } from './adopted-activity-plan.js';
+import { adoptedActivityPlan, startActivity, approveScope } from './adopted-activity-plan.js';
 import {
   assignmentStart,
   stopped,
@@ -332,8 +332,8 @@ export class TaskRun {
   /** Execute the captured sequence and reflect on the completed contribution. */
   private async executeMilestone(milestone: Milestone): Promise<TaskOutcome | undefined> {
     const initialAuthority = this.session.capture;
-    if (this.input.guide)
-      await this.services.agent.approveProtectedChanges?.(this.session, milestone, this.signal);
+    if (this.input.guide || milestone.contract)
+      await approveScope(this.services, this.session, milestone, this.signal);
     if (initialAuthority !== this.session.capture) return;
     const start = this.activityPositions.get(milestone.id) ?? 0;
     const recheck = retainedActivityCheck(this.services, this.session, this.completed, start);
@@ -412,7 +412,7 @@ export class TaskRun {
   private activate(milestone: Milestone, activity: Milestone['steps'][number]['activity']) {
     this.report(assignmentStart(milestone, activity));
     if (this.planningMode) return this.services.planner!.apply(this.session, this.signal);
-    return startAssignmentActivity(this.services, this.session, milestone, activity, this.signal);
+    return startActivity(this.services, this.session, milestone, activity, this.signal);
   }
 
   /** Persist Director feedback and accept its new sequence before any further activation. */

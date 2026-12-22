@@ -201,7 +201,8 @@ async function probeActivities(
 /** Reject any authority mutation outside reviewed bytes, including candidate-added native instructions. */
 function validateAuthority(task: HostTask, proposal: ArchitectureProposal, next?: Capture) {
   const before = task.config.capture;
-  const changed = gitChangedPaths(task.worktree!, proposal.baseline, 'HEAD');
+  const base = proposal.contribution ? before.source.revision : proposal.baseline;
+  const changed = gitChangedPaths(task.worktree!, base, 'HEAD');
   const files = new Map(
     [proposal, ...appliedStewardProposals(task)].flatMap((batch) =>
       batch.files.map((file) => [file.path, file] as const),

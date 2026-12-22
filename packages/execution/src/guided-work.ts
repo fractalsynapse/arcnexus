@@ -38,11 +38,43 @@ export function approvedAssignment(task: HostTask, milestone: Milestone) {
   );
 }
 
+/** Recover review scope only from the accepted plan or the admitted parent guide. */
+export function stewardAssignment(task: HostTask, id: string): ArchitectureAssignment | undefined {
+  const guided = task.guide?.proposal.assignments?.find((m) => m.id === id);
+  const milestone = task
+    .history()
+    .findLast((event) => 'plan' in event)
+    ?.plan.milestones.find((m) => m.id === id);
+  if (!milestone?.contract) return guided;
+  const { owner, contract, intent } = milestone;
+  const registered = task.config.capture.contracts.filter((entry) => entry.file === contract);
+  if (
+    !intent ||
+    registered.length !== 1 ||
+    registered[0]?.owner !== owner ||
+    (guided && (guided.owner !== owner || !guided.protectedPaths.includes(contract)))
+  )
+    throw new Error('Invalid registered contract assignment: ' + id);
+  return (
+    guided ?? {
+      id,
+      owner,
+      purpose: intent,
+      protectedPaths: [contract],
+      implementationPaths: [],
+      dependsOn: [...(milestone.dependsOn ?? [])],
+    }
+  );
+}
+
 /** Keep activities with pending bindings out of the harness while prerequisite work can proceed. */
 export function requireAdoptedBindings(task: HostTask, milestone: Milestone, activity: string) {
   const guide = task.guide?.proposal;
-  if (!guide || !task.worktree) return;
-  const assignment = approvedAssignment(task, milestone);
+  if (!guide && !milestone.contract) return;
+  const assignment = stewardAssignment(task, milestone.id);
+  if (milestone.contract && !assignment?.protectedPaths.includes(milestone.contract))
+    throw new Error('Unbound contract review');
+  if (!task.worktree) throw new Error('Missing assignment worktree');
   if (assignment?.protectedPaths.length) requireCommittedApproval(task, assignment);
   const { owner } = milestone;
   const head = git(task.worktree, 'rev-parse', 'HEAD');

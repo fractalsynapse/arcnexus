@@ -8,6 +8,10 @@ import type { HostTask } from './index.js';
 type Commit = CheckpointCheckRequest['candidate'];
 
 interface CheckpointEvent {
+  checkpoint?: { head: string };
+  activation?: { milestone: string; outcome: NonNullable<CheckpointEvent['feedback']> };
+  feedback?: { kind: string; requester?: string; milestone?: string; owner?: string };
+  supplier?: { milestone: string; request: NonNullable<CheckpointEvent['feedback']> };
   confirmed?: string;
   checkpointProducer?: { id: string; owner: string; revision: Commit };
   consumerCheckpoint?: { key: string; run: number; evidence: string };
@@ -42,6 +46,10 @@ export async function verifyConsumerCheckpoint(
   const consumers = approvedAssignment(task, milestone)?.consumes ?? [];
   const before = task.evidence.length;
   try {
+    if (milestone.checkpointFrom) {
+      const events = task.observations<CheckpointEvent>();
+      await verifyAndRecord(task, pausedCheckpoint(task, milestone, events), events, signal);
+    }
     for (const boundary of consumers) {
       if (!boundary.checkpoint || boundary.check.activity !== activity) continue;
       const events = task.observations<CheckpointEvent>();
@@ -56,6 +64,76 @@ export async function verifyConsumerCheckpoint(
       evidence: task.evidence.slice(before),
     };
   }
+}
+
+/**
+ * Resolve the producer at the linked request, before any supplier edits.
+ * Never run the requester's deliberately failing regression as a passing preflight.
+ */
+function pausedCheckpoint(
+  task: HostTask,
+  milestone: Milestone,
+  events: CheckpointEvent[],
+): CheckpointCheckRequest {
+  const { worktree, branch } = task;
+  if (!worktree || !branch) throw new Error('Checkpoint verification requires a work branch');
+  const { owner, id } = milestone;
+  const head = linkedProducer(milestone, events);
+  const producer = identity(worktree, head);
+  const checks = milestone.steps.flatMap(({ activity, inapplicable }) => {
+    if (inapplicable || task.capture.components[owner]?.activities[activity]?.executor) return [];
+    const { shell } = task.capture.inspect(owner, activity).grants;
+    return shell.verification.flatMap((command) => {
+      const service = shell.checkServices?.[command];
+      return service ? [{ owner, activity, command, service }] : [];
+    });
+  });
+  if (!checks.length) throw new Error('Supplier has no required Compose verification: ' + id);
+  return {
+    branch,
+    producer,
+    candidate: producer,
+    retained: identity(worktree, 'HEAD'),
+    fixturePaths: [],
+    checks,
+  };
+}
+
+function linkedProducer(milestone: Milestone, events: CheckpointEvent[]) {
+  const { id, owner, checkpointFrom } = milestone;
+  const link = events.findLastIndex((e) => e.supplier?.milestone === id);
+  const request = events[link]?.supplier?.request;
+  if (
+    request?.kind !== 'supplier' ||
+    request.requester !== checkpointFrom ||
+    request.owner !== owner ||
+    request.milestone !== id
+  )
+    throw new Error('Missing linked paused requester for ' + id);
+  return confirmedRequest(events.slice(0, link), milestone);
+}
+
+function confirmedRequest(prior: CheckpointEvent[], { id, owner, checkpointFrom }: Milestone) {
+  const feedback = prior.findLastIndex(
+    (e) =>
+      e.feedback?.kind === 'supplier' &&
+      e.feedback.requester === checkpointFrom &&
+      e.feedback.milestone === id &&
+      e.feedback.owner === owner,
+  );
+  const prefix = prior.slice(0, feedback);
+  const head = prefix.findLast((e) => e.checkpoint)?.checkpoint?.head;
+  if (feedback < 0 || !head || prefix.findLast((e) => e.confirmed)?.confirmed !== head)
+    throw new Error('Paused requester has no confirmed producer checkpoint: ' + checkpointFrom);
+  const activation = prefix.findLast((e) => e.activation)?.activation;
+  if (
+    activation?.milestone !== checkpointFrom ||
+    activation?.outcome.kind !== 'supplier' ||
+    activation.outcome.owner !== owner ||
+    activation.outcome.milestone !== id
+  )
+    throw new Error('Missing matching requesting activation for ' + id);
+  return head;
 }
 
 /** Reuse only an exact successful proof in this writer run. */

@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Require separate steward approval for registered contract changes in task plans and verify a paused requester’s confirmed checkpoint before linked supplier work (#861).
 - Preserve partial Compose output and environment evidence for interrupted owner checks and clarify supplier planning and verification guidance (#861).
 
 - Survey Architect bindings and scoped SQL history, separate assessment decisions from inventory and locate retained instructions per affected activity (#861).

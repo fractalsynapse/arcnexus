@@ -34,7 +34,7 @@ export function adoptedActivityPlan(
 }
 
 /** Select the Host gate or the steward through the activity's captured executor. */
-export async function startAssignmentActivity(
+export async function startActivity(
   { agent, execution }: WorkflowServices,
   session: TaskSession,
   milestone: Milestone,
@@ -48,4 +48,16 @@ export async function startAssignmentActivity(
   if (!execution.hostActivity)
     throw new Error(`Host activity is unavailable: ${milestone.owner}/${activity}`);
   return execution.hostActivity(session, milestone, activity, signal);
+}
+
+/** A requested contract gate must be available before the first ordinary activity. */
+export async function approveScope(
+  { agent }: WorkflowServices,
+  session: TaskSession,
+  milestone: Milestone,
+  signal: AbortSignal,
+) {
+  if (milestone.contract && !agent.approveProtectedChanges)
+    throw new Error('Contract approval service unavailable');
+  await agent.approveProtectedChanges?.(session, milestone, signal);
 }

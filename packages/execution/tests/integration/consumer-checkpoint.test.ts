@@ -210,3 +210,86 @@ test('a lost Compose reply preserves partial evidence without confirming an exit
   assert.equal(check.images?.tests, 'fixture-tests');
   assert.equal(check.serviceCwd, '/workspace');
 });
+
+test('a linked supplier verifies a paused requester without completing its assignment', async (t) => {
+  const fixture = new AdoptionFixture(t, 'checkpoint');
+  const { task, workspace } = fixture;
+  const execution = new Execution(
+    fixture.architecture,
+    new Coordination(task.config.storage),
+    task.config.storage,
+  );
+  fixture.commit(fixturePath, 'Approved native fixture');
+  const head = git(workspace, 'rev-parse', 'HEAD');
+  const supplier = linkProducer(task, head);
+  t.mock.method(GitHub.prototype, 'remoteHead', async () => head);
+  const calls: Array<{ service: string; args: string[] }> = [];
+  const broker = await checkpointBroker(task, calls);
+  t.after(() => broker.server.close());
+  const signal = new AbortController().signal;
+  assert.equal(
+    (await execution.prepareActivity(task, supplier, activity, signal))?.kind,
+    'blocked',
+  );
+  broker.pass();
+  calls.length = 0;
+  assert.equal(await execution.prepareActivity(task, supplier, activity, signal), undefined);
+  assert.equal(calls.length, 1);
+  assert.equal(await execution.prepareActivity(task, supplier, activity, signal), undefined);
+  assert.equal(calls.length, 1);
+});
+
+function linkProducer(task: HostTask, head: string, confirmed = true, requester = producer.id) {
+  const supplier = {
+    ...consumer,
+    checkpointFrom: producer.id,
+    steps: [{ activity, checklist: [] }],
+  };
+  const request = {
+    kind: 'supplier',
+    owner: consumer.owner,
+    requester: producer.id,
+    milestone: consumer.id,
+  };
+  task.note({ checkpoint: { head } });
+  if (confirmed) task.note({ confirmed: head });
+  task.note({ activation: { milestone: requester, owner: producer.owner, outcome: request } });
+  task.note({ feedback: request });
+  task.note({
+    plan: { milestones: [supplier, producer] },
+    supplier: { milestone: consumer.id, request },
+  });
+  return supplier;
+}
+
+test('the Host refuses unconfirmed and unrelated producer links before a supplier check', async (t) => {
+  const fixture = new AdoptionFixture(t, 'checkpoint');
+  const { task, workspace } = fixture;
+  const execution = new Execution(
+    fixture.architecture,
+    new Coordination(task.config.storage),
+    task.config.storage,
+  );
+  const head = git(workspace, 'rev-parse', 'HEAD');
+  const linked = linkProducer(task, head, false);
+  const run = (milestone: Milestone) =>
+    execution.prepareActivity(task, milestone, activity, new AbortController().signal);
+  assert.match((await run(linked))?.reason ?? '', /no confirmed producer/);
+  assert.match((await run({ ...linked, checkpointFrom: 'other' }))?.reason ?? '', /Missing linked/);
+});
+
+test('a confirmed commit cannot stand in for the requesting activation', async (t) => {
+  const fixture = new AdoptionFixture(t, 'checkpoint');
+  const { task, workspace } = fixture;
+  const execution = new Execution(
+    fixture.architecture,
+    new Coordination(task.config.storage),
+    task.config.storage,
+  );
+  const linked = linkProducer(task, git(workspace, 'rev-parse', 'HEAD'), true, 'another');
+  assert.match(
+    (await execution.prepareActivity(task, linked, activity, new AbortController().signal))
+      ?.reason ?? '',
+    /requesting activation/,
+  );
+});
