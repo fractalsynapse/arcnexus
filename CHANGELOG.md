@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Keep later approved catalog bindings when an earlier contract assignment resumes after a supplier checkpoint (#861, #809).
 - Preserve unchanged catalog bytes with exact replacement proposals and support approved runtime repair before a failed task retries (#861, #809).
 - Let Direction request separate steward and human review of existing project and component catalog files during a task (#861, #809).
 - Bind supervised verification to approved activity or project commands and isolate PostgreSQL fixtures from nested commands (#861, #809).

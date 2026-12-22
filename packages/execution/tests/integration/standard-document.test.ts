@@ -164,7 +164,7 @@ test('a Director contract request reaches separate owner review without a guide 
 });
 
 async function recoverSupplier(t: TestContext, fixture: AdoptionFixture, applied: string) {
-  const { task, architecture, workspace } = fixture;
+  const { task, workspace } = fixture;
   await fixture.commitImplementation('src/service.txt', signal);
   await fixture.commitImplementation('src/supplier.txt', signal);
   const adoptions = () =>
@@ -174,14 +174,7 @@ async function recoverSupplier(t: TestContext, fixture: AdoptionFixture, applied
   task.note({
     architectureAdoption: { ...adoptions(), revision: git(workspace, 'rev-parse', 'HEAD') },
   });
-  task.capture = task.config.capture;
-  t.mock.method(task, 'setupWorkspace', async () => {});
-  const execution = new Execution(
-    architecture,
-    new Coordination(task.config.storage),
-    task.config.storage,
-  );
-  await execution.prepare(task, '10', signal);
+  await restart(t, fixture);
   assert.equal(adoptions().revision, applied);
   assert.equal(task.capture.source.revision, applied);
 }
@@ -197,7 +190,7 @@ function contractDraft(path: string) {
 
 function contractMilestone({ task, contract }: AdoptionFixture, catalogPaths?: string[]) {
   const milestone = {
-    id,
+    id: catalogPaths ? 'catalog' : id,
     owner: catalogPaths ? 'architecture' : 'service',
     intent: 'Review service scope',
     ...(catalogPaths ? { catalogPaths } : { contract }),
@@ -212,7 +205,10 @@ function contractMilestone({ task, contract }: AdoptionFixture, catalogPaths?: s
         objectives: ['Review scope'],
         constraints: ['No new grants'],
       },
-      milestones: [milestone],
+      milestones: [
+        ...(task.history().findLast((e) => 'plan' in e)?.plan.milestones ?? []),
+        milestone,
+      ],
     },
   });
   return milestone;
@@ -262,7 +258,7 @@ function recordActivation(
     nativeStarted: {
       ...selection,
       activation,
-      assignment: id,
+      assignment: selection.component === 'architecture' ? 'catalog' : id,
       revision: task.capture.source.revision,
       workspace: git(workspace, 'rev-parse', 'HEAD'),
     },
@@ -303,4 +299,41 @@ function catalogReplies(
     },
   );
   return replies;
+}
+
+test('an earlier contract resumes under the separately adopted catalog and rejects later drift', async (t) => {
+  const fixture = new AdoptionFixture(t);
+  fixture.controlAvailability(t);
+  const { task, architecture, workspace } = fixture;
+  const agent = new Agent(architecture);
+  task.ask = async () => 'approve';
+  const earlier = contractMilestone(fixture);
+  confirmFromOwner(t, fixture, true);
+  await approveStewardBatch(task, agent, earlier, signal);
+  const path = '.arc/architecture/components/architecture.yaml';
+  const catalog = contractMilestone(fixture, [path]);
+  catalogReplies(t, fixture, path, catalog.intent);
+  await approveStewardBatch(task, agent, catalog, signal);
+  const revision = task.capture.source.revision;
+  await fixture.commitImplementation('src/service.txt', signal);
+  await restart(t, fixture);
+  const adopted = task.capture;
+  assert.equal(adopted.source.revision, revision);
+  await approveStewardBatch(task, agent, earlier, signal);
+  assert.equal(task.capture, adopted);
+  writeFileSync(join(workspace, path), gitSource(workspace, 'HEAD', path) + '\n');
+  git(workspace, 'commit', '-am', 'Unreviewed catalog mutation');
+  await assert.rejects(approveStewardBatch(task, agent, earlier, signal), /contents changed/);
+  assert.equal(task.capture, adopted);
+});
+
+async function restart(t: TestContext, { task, architecture }: AdoptionFixture) {
+  task.capture = task.config.capture;
+  t.mock.method(task, 'setupWorkspace', async () => {});
+  const execution = new Execution(
+    architecture,
+    new Coordination(task.config.storage),
+    task.config.storage,
+  );
+  await execution.prepare(task, '10', signal);
 }

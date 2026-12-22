@@ -73,12 +73,37 @@ function adoptionCapture(task: HostTask, proposal: ArchitectureProposal, head: s
   const applied = appliedArchitecture(task, proposal.id);
   if (!applied) throw new Error('Missing committed contract approval');
   if (applied === head) return candidate;
-  const authority = architecture.capture(root, applied);
+  const authority =
+    retainedSuccessor(task, proposal, applied) ?? architecture.capture(root, applied);
   requireUnchangedAuthority(authority, candidate);
   return authority;
 }
 
 const approved = new WeakMap<HostTask, Capture>();
+
+/** Resume an earlier assignment without rolling back a later, independently adopted checkpoint. */
+function retainedSuccessor(task: HostTask, proposal: ArchitectureProposal, applied: string) {
+  const current = approved.get(task);
+  if (!current || current !== task.capture) return;
+  const { revision, root } = current.source;
+  if (revision === applied || git(root, 'merge-base', applied, revision) !== applied) return;
+  const events = task.observations<Adoption>();
+  const latest = events.findLast((e) => e.architectureAdoption)?.architectureAdoption;
+  if (!latest || latest.revision !== revision || appliedArchitecture(task, latest.id) !== revision)
+    return;
+  const earlier = events.some(
+    ({ architectureAdoption: entry }) => entry?.id === proposal.id && entry.revision === applied,
+  );
+  if (!earlier) return;
+  const changed = new Set(gitChangedPaths(root, applied, revision));
+  if (
+    proposal.files.some(
+      (file) => changed.has(file.path) && file.path !== current.project.contractRegistry,
+    )
+  )
+    throw new Error('Retained steward scope changed after approval');
+  return current;
+}
 
 /** Resolve only a validated transition for this task and its original launch assignment. */
 export function approvedActivityAuthority(task: HostTask, launch: ActivityAuthority) {
