@@ -332,7 +332,7 @@ export class TaskRun {
   /** Execute the captured sequence and reflect on the completed contribution. */
   private async executeMilestone(milestone: Milestone): Promise<TaskOutcome | undefined> {
     const initialAuthority = this.session.capture;
-    if (this.input.guide || milestone.contract)
+    if (this.input.guide || milestone.contract || milestone.catalogPaths)
       await approveScope(this.services, this.session, milestone, this.signal);
     if (initialAuthority !== this.session.capture) return;
     const start = this.activityPositions.get(milestone.id) ?? 0;

@@ -2,6 +2,7 @@ import type { ArchitectureAssignment } from '../../architecture/src/review.js';
 import { AgentActivityHold } from '../../agent/src/index.js';
 import {
   Architecture,
+  assertCatalogReview,
   canEdit,
   type ArchitectureRecord,
   type Capture,
@@ -45,32 +46,49 @@ export function stewardAssignment(task: HostTask, id: string): ArchitectureAssig
     .history()
     .findLast((event) => 'plan' in event)
     ?.plan.milestones.find((m) => m.id === id);
-  if (!milestone?.contract) return guided;
-  const { owner, contract, intent } = milestone;
-  const registered = task.config.capture.contracts.filter((entry) => entry.file === contract);
-  if (
-    !intent ||
-    registered.length !== 1 ||
-    registered[0]?.owner !== owner ||
-    (guided && (guided.owner !== owner || !guided.protectedPaths.includes(contract)))
-  )
-    throw new Error('Invalid registered contract assignment: ' + id);
+  if (!milestone?.contract && !milestone?.catalogPaths) return guided;
+  const { owner, intent, dependsOn } = milestone;
+  if (!intent) throw new Error('Missing protected assignment intent: ' + id);
+  const protectedPaths = reviewPaths(task, milestone, guided);
   return (
     guided ?? {
       id,
       owner,
       purpose: intent,
-      protectedPaths: [contract],
+      protectedPaths,
       implementationPaths: [],
-      dependsOn: [...(milestone.dependsOn ?? [])],
+      dependsOn: [...(dependsOn ?? [])],
     }
   );
+}
+
+function reviewPaths(
+  task: HostTask,
+  { catalogPaths, contract, owner, id }: Milestone,
+  guided?: ArchitectureAssignment,
+) {
+  const { capture } = task.config;
+  if (catalogPaths) {
+    if (task.guide || contract !== undefined)
+      throw new Error('Invalid catalog review scope: ' + id);
+    assertCatalogReview(capture, owner, catalogPaths);
+    return [...catalogPaths];
+  }
+  const registered = capture.contracts.filter((entry) => entry.file === contract);
+  if (
+    !contract ||
+    registered.length !== 1 ||
+    registered[0]?.owner !== owner ||
+    (guided && (guided.owner !== owner || !guided.protectedPaths.includes(contract)))
+  )
+    throw new Error('Invalid registered contract assignment: ' + id);
+  return [contract];
 }
 
 /** Keep activities with pending bindings out of the harness while prerequisite work can proceed. */
 export function requireAdoptedBindings(task: HostTask, milestone: Milestone, activity: string) {
   const guide = task.guide?.proposal;
-  if (!guide && !milestone.contract) return;
+  if (!guide && !milestone.contract && !milestone.catalogPaths) return;
   const assignment = stewardAssignment(task, milestone.id);
   if (milestone.contract && !assignment?.protectedPaths.includes(milestone.contract))
     throw new Error('Unbound contract review');

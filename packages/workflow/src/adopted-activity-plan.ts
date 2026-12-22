@@ -57,7 +57,7 @@ export async function approveScope(
   milestone: Milestone,
   signal: AbortSignal,
 ) {
-  if (milestone.contract && !agent.approveProtectedChanges)
+  if ((milestone.contract || milestone.catalogPaths) && !agent.approveProtectedChanges)
     throw new Error('Contract approval service unavailable');
   await agent.approveProtectedChanges?.(session, milestone, signal);
 }

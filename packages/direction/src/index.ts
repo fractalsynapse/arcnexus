@@ -1,6 +1,6 @@
 import type { VerifiedGoalRun } from '../../execution/src/index.js';
 import { team } from '../../team/src/index.js';
-import type { Capture } from '../../architecture/src/index.js';
+import { assertCatalogReview, type Capture } from '../../architecture/src/index.js';
 
 export const activities = [
   'documentation',
@@ -27,6 +27,7 @@ export interface Milestone {
   owner: string;
   criteria: readonly Criterion[];
   contract?: string;
+  catalogPaths?: readonly string[];
   checkpointFrom?: string;
   contribution?: string;
   intent?: string;
@@ -36,7 +37,7 @@ export interface Milestone {
 
 export interface Assignment extends Pick<
   Milestone,
-  'id' | 'owner' | 'criteria' | 'contribution' | 'contract' | 'checkpointFrom'
+  'id' | 'owner' | 'criteria' | 'contribution' | 'contract' | 'catalogPaths' | 'checkpointFrom'
 > {
   intent: string;
   dependsOn: readonly string[];
@@ -171,7 +172,19 @@ export function validatePlan(capture: Capture, plan: Plan, completed = 0) {
       acceptance.set(id, { owner: milestone.owner, description });
     }
   }
+  validateCatalogRequests(capture, plan);
   validateEngineeringCoverage(capture, plan, acceptance.keys(), completed);
+}
+
+function validateCatalogRequests(capture: Capture, plan: Plan) {
+  const requested = new Set<string>();
+  for (const { owner, contract, catalogPaths } of plan.milestones) {
+    if (catalogPaths === undefined) continue;
+    if (contract !== undefined || catalogPaths.some((path) => requested.has(path)))
+      throw new Error('Catalog review requires its own distinct assignment');
+    assertCatalogReview(capture, owner, catalogPaths);
+    for (const path of catalogPaths) requested.add(path);
+  }
 }
 
 /** A plan can request review or verification, never supply the authority or a commit. */
@@ -368,6 +381,7 @@ export function validateRevision(
 
 function validateRetainedScope(milestone: Milestone, current: Milestone | undefined) {
   if (
+    JSON.stringify(current?.catalogPaths) !== JSON.stringify(milestone.catalogPaths) ||
     current?.contract !== milestone.contract ||
     current?.checkpointFrom !== milestone.checkpointFrom
   )

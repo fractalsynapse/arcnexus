@@ -45,6 +45,7 @@ export {
   architectureIdentity,
   isNativeGuidance,
   isTargetCodexConfig,
+  assertCatalogReview,
   requiresArchitectureApproval,
 } from './proposal.js';
 export { architectureGate, architectureQuestion } from './approval.js';

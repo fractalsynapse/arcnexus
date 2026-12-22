@@ -27,7 +27,7 @@ const components = Object.fromEntries(
     {
       id,
       purpose: id,
-      owns: [id],
+      owns: id === 'consumer' ? [id, '.arc/architecture'] : [id],
       activityFlow: {
         sequence: id === 'observer' ? [] : id === 'host' ? ['record-handoff'] : sequence,
         requested: ['research'],
@@ -44,7 +44,13 @@ const components = Object.fromEntries(
     },
   ]),
 );
+const catalogPaths = [
+  '.arc/architecture/project.yaml',
+  '.arc/architecture/components/consumer.yaml',
+];
 const capture = {
+  project: { architect: { component: 'consumer' } },
+  source: { files: [...catalogPaths, 'consumer/source.ts', '.arc/architecture/other.yaml'] },
   components,
   contracts: [{ file: 'consumer/contract.md', owner: 'consumer' }],
 } as unknown as Capture;
@@ -340,4 +346,20 @@ test('Direction binds only registered owned contracts and distinct paused produc
     /paused requester/,
   );
   assert.throws(() => decode({ ...requester, approval: 'approve' }), /not permitted/);
+});
+
+test('Director can request scoped catalog review only for the existing owned definitions', () => {
+  const review = { ...assignment('consumer'), catalogPaths };
+  assert.deepEqual(decode(review).milestones[0]?.catalogPaths, catalogPaths);
+  for (const paths of [
+    [],
+    ['.arc/architecture/other.yaml'],
+    ['consumer/source.ts'],
+    ['.arc/architecture/components/missing.yaml'],
+    [...catalogPaths, ...catalogPaths],
+  ])
+    assert.throws(() => decode({ ...review, catalogPaths: paths }));
+  assert.throws(() => decode({ ...assignment('supplier'), catalogPaths }));
+  assert.throws(() => decode({ ...review, contract: 'consumer/contract.md' }));
+  assert.throws(() => decode(review, { ...review, id: 'duplicate' }));
 });

@@ -171,6 +171,7 @@ function bindAssignment(capture: Capture, value: unknown, path: string) {
     'dependsOn',
     'contribution',
     'contract',
+    'catalogPaths',
     'checkpointFrom',
   ]);
   ownership(entry, path, true);
@@ -179,6 +180,7 @@ function bindAssignment(capture: Capture, value: unknown, path: string) {
 }
 
 function assignmentFields(entry: Record<string, unknown>, path: string) {
+  if (entry.catalogPaths !== undefined) list(entry.catalogPaths, path + '.catalogPaths', string);
   for (const key of ['contract', 'checkpointFrom'])
     if (entry[key] !== undefined) string(entry[key], path + '.' + key);
   if (entry.contribution !== undefined) string(entry.contribution, `${path}.contribution`);

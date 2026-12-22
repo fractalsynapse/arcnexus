@@ -43,6 +43,9 @@ const plannedAssignment = {
   ...milestoneIdentity,
   contract:
     'optional exact registered contract file owned by this milestone when a change requires separate human approval before work; otherwise omit',
+  catalogPaths: [
+    'optional existing project or component YAML paths for a separate Architect-owned milestone. Use for exact catalog approval before dependent work. Omit for contracts and ordinary implementation.',
+  ],
   checkpointFrom:
     'optional paused requester milestone id on its linked supplier when Host Compose preflight is required on the confirmed producer checkpoint. Omit the requester from dependsOn and schedule the requester first until it requests this supplier.',
   contribution: 'optional declared contribution name, omitted for the default sequence',
