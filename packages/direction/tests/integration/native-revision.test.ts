@@ -271,7 +271,9 @@ function assertAssignmentFields(value: object) {
   const fields = Object.keys(value).sort();
   assert.deepEqual(
     fields,
-    'checkpointFrom contract contribution criteria dependsOn id intent owner'.split(' '),
+    'catalogPaths checkpointFrom contract contribution criteria dependsOn id intent owner'.split(
+      ' ',
+    ),
   );
 }
 test('the actual native request omits completed work and reconstructs its partial pending milestone', async (t) => {
