@@ -416,3 +416,46 @@ test('Direction must run activity verification before accepting its reply', asyn
   );
   assert.equal(check.mock.callCount(), 1);
 });
+
+test('native revisions distinguish a completed supplier and name the exact supervised regression route', async (t) => {
+  const fixture = new NativeRevision(t);
+  const command = 'npm test -- supplied';
+  fixture.task.record({ position: { completed: 200, activities: { pending: 1 } } });
+  supervise(t, fixture.task.capture, command);
+  fixture.replies.push({
+    kind: 'plan',
+    plan: { milestones: [{ id: 'pending', steps: fixture.plan.milestones[200]!.steps.slice(1) }] },
+  });
+  await fixture.revise({
+    kind: 'supplier',
+    owner: 'direction',
+    milestone: 'completed-199',
+    criterion: 'completed-199',
+    requester: 'pending',
+    reason: 'Rejected dispatch',
+    evidence: [],
+  });
+  const input = fixture.inputs.at(-1)!.rendered;
+  assert.match(input, /completedSupplier/);
+  assert.match(input, /arc-expect/);
+  assert(input.includes(command));
+});
+
+function supervise(t: TestContext, capture: Capture, command: string) {
+  const inspect = capture.inspectVerification.bind(capture);
+  t.mock.method(capture, 'inspectVerification', (owner: string, step: string) => {
+    const view = inspect(owner, step);
+    return {
+      ...view,
+      grants: {
+        ...view.grants,
+        shell: {
+          ...view.grants.shell,
+          commands: ['arc-expect'],
+          supervisedChecks: [command],
+          optionalChecks: [command],
+        },
+      },
+    };
+  });
+}

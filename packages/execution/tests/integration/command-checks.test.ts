@@ -228,3 +228,33 @@ test('A supervised check cannot fall back to an ordinary local check', (t) => {
     /supervised/i,
   );
 });
+
+test('a direct supervised regression refusal identifies the prediction client', async (t) => {
+  const { workspace } = checkDirectories(t, 'exit 0');
+  const grants = checkGrants();
+  const command = 'npm test';
+  const services = commandChecks(
+    {
+      ...grants,
+      shell: {
+        ...grants.shell,
+        commands: [command, 'arc-expect'],
+        verification: [],
+        optionalChecks: [command],
+        supervisedChecks: [command],
+      },
+    },
+    {
+      workspace,
+      signal: t.signal,
+      inputs: () => identities,
+      log: () => assert.fail(),
+      retain: () => assert.fail(),
+      stack: { config: { storage: workspace, testStackSocket: 'fixture' }, worktree: workspace },
+      supervision: new Map([
+        [command, { owner: 'example', activity: 'testing', mode: 'regression' }],
+      ]),
+    },
+  );
+  await assert.rejects(services.get(command)!([]), /arc-expect --stdin/);
+});

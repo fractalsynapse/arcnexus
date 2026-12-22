@@ -135,6 +135,16 @@ runtime and writer state. It changes the pin and version while retaining
 the failure. Use ordinary Retry on that receipt after checking the new pin.
 A pending approval or publication effect prevents this recovery.
 
+## Recover a repeated supplier planning hold
+
+Use `blockedRevision` instead of `gate` only after correcting the reason a
+Director revision repeated the same validation finding. Copy `requester`,
+`owner`, `milestone` and `criterion` from the retained supplier feedback and
+`diagnostic` from its plan repair. The setup command matches the original
+activation and terminal hold on the same stopped attempt. It fences the
+confirmed branch and requeues the same receipt for planning on the approved
+replacement Host. It cannot accept a plan or answer a question.
+
 ## Recover a supplier stopped before activation
 
 For a stopped task whose latest run blocked before its first model activation

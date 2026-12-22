@@ -8,7 +8,7 @@ import {
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import type { resolveCapabilities } from '../../architecture/src/index.js';
+import { workflowNames, type resolveCapabilities } from '../../architecture/src/index.js';
 import { digest as contentDigest } from './edits.js';
 import type { CommandService } from './command-channel.js';
 import { assemblyExit, runStackCheck } from './test-stack.js';
@@ -186,14 +186,7 @@ function bindCheck(
     const argv = [...prefix.split(/\s+/), ...args];
     const command = allowed.find((item) => isDeepStrictEqual(item.split(' '), argv));
     if (!command) throw new Error('Arguments differ from the captured verification command');
-    const supervised = bound.supervision?.get(command);
-    if (
-      supervised &&
-      (!bound.expected ||
-        bound.prepare ||
-        (supervised.mode === 'regression') !== Boolean(bound.expected(command)))
-    )
-      throw new UnavailableCheck('Supervised check requires the exact Host verification scope');
+    requireHostScope(bound, command);
     const scoped = { ...bound, scope: scopes.get(command) };
     if (bound.prepare && !targets.has(command)) scoped.dependencies = await bound.prepare();
     if (inventory.has(command)) return inventoryCheck(scoped, command);
@@ -482,4 +475,22 @@ function checkDiagnostic(
     diagnostic = 'Unavailable check inputs: ' + String(error);
   }
   return diagnostic;
+}
+
+function requireHostScope(bound: CheckRuntime, command: string) {
+  const supervised = bound.supervision?.get(command);
+  if (
+    supervised &&
+    (!bound.expected ||
+      bound.prepare ||
+      (supervised.mode === 'regression') !== Boolean(bound.expected(command)))
+  )
+    throw new UnavailableCheck(
+      supervised.mode === 'regression'
+        ? 'Supervised optional Testing requires an exact prediction via ' +
+            workflowNames.expect +
+            ' --stdin for ' +
+            command
+        : 'Supervised check requires the exact Host verification scope',
+    );
 }

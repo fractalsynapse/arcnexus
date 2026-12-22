@@ -340,7 +340,8 @@ function recordSupplier(journal: Journal, model: boolean) {
   return outcome;
 }
 
-async function heldTask(t: TestContext, blocked: boolean | 'model' | 'failed' = false) {
+type Hold = boolean | 'model' | 'failed' | 'revision';
+async function heldTask(t: TestContext, blocked: Hold = false) {
   const { caller, owner, requests, setup } = await runtimeFixture(t);
   const goal = 'Repair the blocked command observer';
   const gate = { id: 'a'.repeat(64), question: goal };
@@ -351,13 +352,7 @@ async function heldTask(t: TestContext, blocked: boolean | 'model' | 'failed' = 
   journal.record({ checkpoint: { head: checkpoint.head } });
   journal.record({ gitWorkCheckpoint: { ...checkpoint, remote: caller.remote } });
   journal.record({ confirmed: checkpoint.head });
-  if (blocked === 'failed') journal.record({ baseRevision: revision });
-  const outcome =
-    blocked === 'failed'
-      ? { kind: 'failed' as const, reason: 'Invalid draft' }
-      : blocked
-        ? recordSupplier(journal, blocked === 'model')
-        : { kind: 'blocked' as const };
+  const outcome = recordHold(journal, blocked);
   journal.finish(outcome);
   journal.close();
   await requests.bind(owner, owner.request, journal.taskID);
@@ -441,3 +436,54 @@ test(
     assert.equal((await requests.retryCheckpoint(caller, next))?.kind, 'activity');
   },
 );
+
+const repair = {
+  requester: 'producer',
+  owner: 'schema',
+  milestone: 'supplied',
+  criterion: 'schema-ready',
+  diagnostic: 'Duplicate catalog',
+};
+function recordRevision(journal: Journal) {
+  const { requester, diagnostic, ...scope } = repair;
+  const outcome = { kind: 'supplier', ...scope, reason: 'Investigate', evidence: [] };
+  journal.record({
+    activation: { milestone: requester, owner: 'producer', step: 'testing', outcome },
+  });
+  journal.record({
+    feedback: { kind: 'plan-repair', original: { ...outcome, requester }, diagnostic },
+  });
+  return {
+    kind: 'blocked' as const,
+    reason: 'Director repeated an unchanged validation finding: ' + diagnostic,
+  };
+}
+
+test(
+  'only a matching stopped supplier revision can resume with corrected runtime',
+  { skip: !url },
+  async (t) => {
+    const { caller, owner, requests, setup, held, approval } = await heldTask(t, 'revision');
+    const { gate, ...common } = approval;
+    const adopt = (blockedRevision: unknown) =>
+      setup.adoptTaskRuntime(caller.remote, revision, { ...common, blockedRevision });
+    for (const key of Object.keys(repair))
+      await assert.rejects(adopt({ ...repair, [key]: 'different' }));
+    assert.deepEqual(await requests.read(caller, owner.request), held);
+    const saved = await adopt(repair);
+    assert.deepEqual(await adopt(repair), saved);
+    const next = await requests.read(caller, owner.request);
+    assert.equal(next.state, 'queued');
+    assert.equal(next.execution, held.execution);
+    assert.deepEqual(next.runtime, replacement);
+  },
+);
+
+function recordHold(journal: Journal, blocked: Hold) {
+  if (blocked === 'revision') return recordRevision(journal);
+  if (blocked === 'failed') {
+    journal.record({ baseRevision: revision });
+    return { kind: 'failed' as const, reason: 'Invalid draft' };
+  }
+  return blocked ? recordSupplier(journal, blocked === 'model') : { kind: 'blocked' as const };
+}

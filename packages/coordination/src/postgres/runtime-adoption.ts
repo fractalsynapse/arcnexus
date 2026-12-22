@@ -35,9 +35,16 @@ const blockedSupplier = z.strictObject({
   step: z.string().min(1),
   reason: z.string().min(1),
 });
+const blockedRevision = blockedSupplier.omit({ step: true, reason: true }).extend({
+  requester: z.string().min(1),
+  criterion: z.string().min(1),
+  diagnostic: z.string().min(1),
+});
+const repeatedFinding = 'Director repeated an unchanged validation finding: ';
 export const taskRuntimeApproval = z.union([
   planRuntimeApproval.extend({ checkpoint, gate: planRuntimeApproval.shape.execution }),
   planRuntimeApproval.extend({ checkpoint, blockedSupplier }),
+  planRuntimeApproval.extend({ checkpoint, blockedRevision }),
   planRuntimeApproval.extend({ checkpoint, failedTask: z.literal(true) }),
 ]);
 const pendingApproval = planRuntimeApproval.extend({
@@ -153,7 +160,7 @@ async function stoppedCheckpoint(database: Client, remote: string, approved: App
 }
 
 async function changePin(database: Client, remote: string, approved: Approval) {
-  if ('gate' in approved || 'blockedSupplier' in approved) {
+  if ('gate' in approved || 'blockedSupplier' in approved || 'blockedRevision' in approved) {
     await requireHeldTask(database, remote, approved);
     return saveAdoption(database, remote, approved);
   }
@@ -215,7 +222,9 @@ async function saveAdoption(
     [approved.receipt, approved.version, approvalRecord(remote, approved)],
   );
   const resume =
-    'blockedSupplier' in approved ? ",state='queued',outcome=NULL,scoped_claim=NULL" : '';
+    'blockedSupplier' in approved || 'blockedRevision' in approved
+      ? ",state='queued',outcome=NULL,scoped_claim=NULL"
+      : '';
   await database.query(
     `UPDATE ${workflowRequestStore} SET runtime=$2::jsonb${resume} WHERE id=$1`,
     [approved.receipt, JSON.stringify(approved.replacement)],
@@ -281,7 +290,7 @@ async function requireHeldTask(database: Client, remote: string, approved: TaskA
       approved.revision,
       JSON.stringify(approved.previous),
       'gate' in approved ? approved.gate : null,
-      'blockedSupplier' in approved ? approved.blockedSupplier.reason : null,
+      heldReason(approved),
     ],
   );
   if (!locked.rowCount) throw Error('The exact stopped task is unavailable for runtime adoption');
@@ -310,6 +319,27 @@ const supplierStop = `EXISTS (
    AND m->>'checkpointFrom'=link.fact#>>'{supplier,request,requester}'))
 `;
 
+// A rejected Director revision must still refer to the exact pending supplier activation.
+const revisionStop = `EXISTS (
+ SELECT FROM facts request JOIN facts repair ON repair.run=request.run AND repair.id>request.id
+ JOIN facts terminal ON terminal.run=request.run AND terminal.id>repair.id
+ WHERE request.run=(SELECT max(id) FROM attempts) AND request.id>acknowledged
+ AND request.id=(SELECT max(id) FROM facts WHERE fact ? 'activation')
+ AND request.fact#>>'{activation,outcome,kind}'='supplier'
+ AND request.fact#>>'{activation,milestone}'=$10::jsonb->>'requester'
+ AND request.fact#>'{activation,outcome}' @> ($10::jsonb-'diagnostic'-'requester')
+ AND repair.id=(SELECT max(id) FROM facts WHERE fact ? 'feedback')
+ AND repair.fact#>>'{feedback,kind}'='plan-repair'
+ AND repair.fact#>>'{feedback,diagnostic}'=$10::jsonb->>'diagnostic'
+ AND repair.fact#>'{feedback,original}'=(request.fact#>'{activation,outcome}') ||
+     jsonb_build_object('requester', $10::jsonb->>'requester')
+ AND terminal.id=(SELECT max(id) FROM facts WHERE fact ? 'outcome')
+ AND terminal.fact#>>'{outcome,kind}'='blocked'
+ AND terminal.fact#>>'{outcome,reason}'='${repeatedFinding}' || ($10::jsonb->>'diagnostic')
+ AND NOT EXISTS (SELECT FROM facts WHERE id>request.id AND fact ?| ARRAY[
+ 'plan','position','verdict','escalationQuestion','architectureDecision','architectureWrite','architecturePending'])
+)`;
+
 const confirmedWork = `WITH attempts AS (SELECT id,active,parent_id,task_id FROM arcnexus_coordination.runs
  WHERE project=$1 AND request_id=$2), facts AS (
  SELECT e.id,e.run,e.content::jsonb AS fact FROM arcnexus_coordination.events e
@@ -321,7 +351,7 @@ const confirmedWork = `WITH attempts AS (SELECT id,active,parent_id,task_id FROM
  )
  SELECT 1 FROM latest
  JOIN facts a ON a.id=saved JOIN facts b ON b.id=sent JOIN facts c ON c.id=acknowledged
- WHERE ($9::jsonb IS NULL OR ${supplierStop})
+ WHERE ($9::jsonb IS NULL OR ${supplierStop}) AND ($10::jsonb IS NULL OR ${revisionStop})
  AND saved<sent AND sent<acknowledged AND a.fact->'checkpoint'->>'head'=$4
  AND b.fact->'gitWorkCheckpoint'->>'remote'=$1
  AND b.fact->'gitWorkCheckpoint'->>'branch'=$5
@@ -372,6 +402,7 @@ async function requireConfirmedWork(
       : null,
     'reviewTree' in approved ? approved.reviewTree : null,
     'blockedSupplier' in approved ? JSON.stringify(approved.blockedSupplier) : null,
+    'blockedRevision' in approved ? JSON.stringify(approved.blockedRevision) : null,
   ]);
   if (!result.rowCount)
     throw Error('Task requires an inactive, confirmed work checkpoint before publication');
@@ -400,4 +431,11 @@ async function prepareDelivery(
     ))
   )
     throw Error('Rejected Architect checkpoint changed before re-review');
+}
+
+function heldReason(approved: TaskApproval) {
+  if ('blockedSupplier' in approved) return approved.blockedSupplier.reason;
+  return 'blockedRevision' in approved
+    ? repeatedFinding + approved.blockedRevision.diagnostic
+    : null;
 }

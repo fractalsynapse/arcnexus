@@ -1,3 +1,4 @@
+import { workflowNames, workflowInputs } from '../../architecture/src/index.js';
 import { taskRecords, workRecord } from '../../execution/src/index.js';
 import type { Agent } from '../../agent/src/index.js';
 import {
@@ -116,6 +117,7 @@ function directorInput(
   return {
     assignment: {
       ...actorAssignment(task, assigned, feedback, standing, revision),
+      ...completedSupplier(task, plan, revision),
       ...(assigned && historicalPendingAssignments(plan, revision?.position.completed)),
     },
     milestone: revision
@@ -125,6 +127,27 @@ function directorInput(
         : 'Initial planning',
     acceptance: [],
     evidence: revision ? revisionEvidence(revision) : retainedEvidence(task),
+  };
+}
+
+/** Identify a previously accepted supplier and the caller's actual optional verification route. */
+function completedSupplier(task: HostTask, plan?: Plan, revision?: RevisionRequest) {
+  if (!plan || revision?.finding.kind !== 'supplier') return;
+  const { finding, position } = revision;
+  const supplier = plan.milestones
+    .slice(0, position.completed)
+    .find((m) => m.id === finding.milestone && m.owner === finding.owner);
+  const requester = plan.milestones.find((m) => m.id === finding.requester);
+  const activity = requester?.steps[position.activities[finding.requester] ?? 0]?.activity;
+  if (!supplier || !requester || !activity) return;
+  return {
+    completedSupplier: {
+      id: supplier.id,
+      owner: supplier.owner,
+      catalogPaths: supplier.catalogPaths,
+      link: 'Reuse the completed supplier by retaining the pending sequence when its contribution applies. Do not request an already assigned catalog path again.',
+      requesterRegression: regressionRoute(task, requester.owner, activity),
+    },
   };
 }
 
@@ -375,5 +398,21 @@ function actorAssignment(
     ...directorAssignment(assigned, feedback, standing, revision),
     architecture: architectureDirective(task),
     inbox: task.inbox,
+  };
+}
+
+function regressionRoute(task: HostTask, owner: string, activity: string) {
+  if (activity !== 'testing') return;
+  const { shell } = task.capture.inspectVerification(owner, activity).grants;
+  const commands = shell.optionalChecks?.filter((command) =>
+    shell.supervisedChecks?.includes(command),
+  );
+  if (!commands?.length || !shell.commands.includes(workflowNames.expect)) return;
+  return {
+    commands,
+    requiredClient: workflowNames.expect + ' --stdin',
+    usage: workflowInputs.expect.description,
+    dispatch:
+      'Direct shell execution is refused even with matching command text. Check the submitted invocation before inferring a missing grant or applicability rule.',
   };
 }
