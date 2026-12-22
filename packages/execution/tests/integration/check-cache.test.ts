@@ -312,6 +312,7 @@ test('VI-9 accept only the exact stack exit around a predicted TAP failure', nat
     raw + marker + 'extra',
     raw + marker.replace(' 1', ' 2'),
     raw + 'extra\n' + marker,
+    ...contradictions(raw).map((text) => text + marker),
   ])
     assert.equal(confirm(text), undefined);
 });
@@ -336,3 +337,19 @@ test('Testing recovery requires exact restoration and cannot replay premature pr
   task.edits('owner', 'testing', [{ path, expected: observed.after, content: null }]);
   assert.throws(() => task.edits('owner', 'testing', [edit]), /Implementation/);
 });
+
+function contradictions(raw: string) {
+  return (
+    [
+      ['1..1', '1..2'],
+      ['# tests 1', '# tests 2'],
+      ['# pass 0', '# pass 1'],
+      ['# skipped 0', '# skipped 1'],
+      ['# todo 0', '# todo 1'],
+      ['# fail 1', '# fail 1\n# fail 0'],
+    ] as const
+  ).map(([before, after]) => {
+    assert(raw.includes(before));
+    return raw.replace(before, after);
+  });
+}
