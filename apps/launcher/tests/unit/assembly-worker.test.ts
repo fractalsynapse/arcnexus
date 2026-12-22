@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -38,6 +39,7 @@ test('Assembly uses an offline read-only guest and reaps the lease after interru
   mkdirSync(join(storage, source.directory));
   mkdirSync(join(storage, 'dependencies', key, 'node_modules'), { recursive: true });
   let live = false;
+  let invocation: string[] = [];
   const signal = new AbortController();
   const worker = new AssemblyWorker(
     storage,
@@ -47,7 +49,7 @@ test('Assembly uses an offline read-only guest and reaps the lease after interru
     async (args, active) => {
       active.throwIfAborted();
       if (args[0] === 'create') {
-        assertGuest(args);
+        invocation = args;
         live = true;
       } else if (args[0] === 'start') {
         signal.abort();
@@ -59,6 +61,7 @@ test('Assembly uses an offline read-only guest and reaps the lease after interru
   );
   await assert.rejects(worker.run(request, signal.signal), { name: 'AbortError' });
   assert.equal(live, false);
+  assertGuest(invocation);
 });
 
 function assertGuest(args: string[]) {
@@ -72,6 +75,20 @@ function assertGuest(args: string[]) {
       .filter((value) => value.startsWith('type=bind'))
       .every((value) => value.endsWith(',readonly')),
   );
+  const supervisor = args.at(-5)!.split('\n').at(-1)!;
+  const script = supervisor.replace('/app/dist/apps/host/src/assembly.js', '-e');
+  const guest = spawnSync(
+    '/bin/sh',
+    [
+      '-ec',
+      script,
+      'assembly',
+      'console.error("supervisor"); console.log("TAP version 13"); console.error("diagnostic");console.log("1..0")',
+    ],
+    { encoding: 'utf8' },
+  );
+  assert.equal(guest.status, 0);
+  assert.equal(guest.stdout + guest.stderr, 'supervisor\nTAP version 13\ndiagnostic\n1..0\n');
   assert.deepEqual(args.slice(-3), [source.digest, 'npm', 'test']);
 }
 

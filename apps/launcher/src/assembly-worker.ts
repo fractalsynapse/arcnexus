@@ -157,7 +157,7 @@ const prepare = [
   'git add -f -- .',
   'git -c user.name=Verification -c user.email=verification@example.invalid commit -qm Snapshot',
   'mkdir node_modules',
-  'exec node /app/dist/apps/host/src/assembly.js "$@"',
+  'exec node /app/dist/apps/host/src/assembly.js "$@" 2>&1',
 ].join('\n');
 
 function guestMounts(source: string, deps: string, socket?: string) {

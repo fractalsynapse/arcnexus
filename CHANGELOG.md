@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Preserve the order of supervisor diagnostics and test output so strict TAP verification sees the actual report (#861, #809).
 - Show the supervised regression route for completed supplier requests and support verified recovery of a repeated planning hold (#861, #809).
 - Keep later approved catalog bindings when an earlier contract assignment resumes after a supplier checkpoint (#861, #809).
 - Preserve unchanged catalog bytes with exact replacement proposals and support approved runtime repair before a failed task retries (#861, #809).
