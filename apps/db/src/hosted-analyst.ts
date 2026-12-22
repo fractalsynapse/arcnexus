@@ -15,7 +15,7 @@ interface Assignment {
   revision: string;
 }
 
-type Selection = ActivitySelection & { authority: ActivityAuthority };
+type Selection = ActivitySelection & { authority: ActivityAuthority; documents?: boolean };
 
 declare module 'cordis' {
   interface Context {
@@ -34,7 +34,7 @@ async function bind(
   const { remote, revision, worker, request } = assignment;
   if (authority.source.remote !== remote || authority.source.revision !== revision)
     throw new Error('Analytical authority differs from assignment');
-  const { resources } = authority.inspect(component, activity).grants;
+  const { resources } = authority.inspect(component, activity, selection.documents).grants;
   const claim = [request, worker, remote, revision];
   const current = () => withDatabaseSession(database, () => readClaim(database, claim));
   const { principal, execution: task, version } = await current();

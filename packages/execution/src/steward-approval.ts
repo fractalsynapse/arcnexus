@@ -131,6 +131,7 @@ function stewardDraftContext(
 ) {
   return {
     readOnly: true,
+    protectedDraft: true,
     milestone: { id: assignment.id, purpose: assignment.purpose },
     acceptance,
     assignment: {

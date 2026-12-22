@@ -25,6 +25,7 @@ export interface TaskContext {
   capturedDocumentation?: Record<string, unknown>;
   outputSchema?: Record<string, unknown>;
   readOnly?: boolean;
+  protectedDraft?: boolean;
 }
 
 export function activityContext(

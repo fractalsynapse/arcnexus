@@ -4,10 +4,11 @@ import { approvedGuide } from './architecture-edits.js';
 import { collaborationResumeContext } from './task-records.js';
 
 import type { Agent } from '../../agent/src/index.js';
-import type {
-  ActivitySelection,
-  AgentInspection,
-  TaskContext,
+import {
+  documentScope,
+  type ActivitySelection,
+  type AgentInspection,
+  type TaskContext,
 } from '../../architecture/src/index.js';
 import type { CompletedRefinementRound } from '../../workflow/src/index.js';
 import { candidateDiff, git } from './git.js';
@@ -208,11 +209,10 @@ async function taskEndpoint(
 ) {
   const open = task.config.projectTools;
   if (!open) throw new Error('Missing authenticated project tools');
-  const { grants } = task.capture.inspect(view.component, view.activity);
+  const { documents } = documentScope(input);
+  const { grants } = task.capture.inspect(view.component, view.activity, documents);
   const prepare =
-    task.worktree && !input.capturedDocumentation
-      ? () => taskCommands(task, task, grants, signal, view)
-      : undefined;
+    task.worktree && !documents ? () => taskCommands(task, task, grants, signal, view) : undefined;
   const endpoint = await open(
     view,
     {

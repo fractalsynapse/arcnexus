@@ -1,3 +1,4 @@
+import { documentScope } from '../../architecture/src/index.js';
 import { executionRelations } from '../../database/src/index.js';
 import { Context } from 'cordis';
 import type { Agent } from '../../agent/src/index.js';
@@ -36,13 +37,13 @@ export function foregroundTools(
     await validate();
     const workspace = task.config.harness ? guestWorkspace : runtime.worktree;
     const view = agent.prepareRequest(authority, selection, { ...input, worktree: workspace });
-    const documents = !!input.capturedDocumentation;
+    const { documents, committedDraft } = documentScope(input);
     const resources = authority.inspect(selection.component, selection.activity, documents).grants
       .resources;
     const scope = readerScope(task, selection.component, resources);
     const endpoint = await claimedProjectTools(
       await projectParsers(resources, scope),
-      { ...selection, authority, documents },
+      { ...selection, authority, documents, committedDraft },
       {
         ...runtime,
         validate,

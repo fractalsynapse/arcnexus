@@ -6,7 +6,7 @@ import { checkOwnership, validateSpecification, type OwnershipAudit } from './wo
 import { openProject, type ProjectSource } from './source.js';
 import { previewAuthority } from './activity-preview.js';
 import { activityRequest } from './activity-request.js';
-export { projectToolBindings } from './activity-request.js';
+export { documentScope, projectToolBindings } from './activity-request.js';
 export type ActivityInspection = ReturnType<typeof activityRequest>;
 import { captureAuthority, resolveAuthority } from './authority.js';
 export type { ActivityAuthority } from './authority.js';

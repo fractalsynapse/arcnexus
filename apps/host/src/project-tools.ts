@@ -4,6 +4,7 @@ import { Context } from 'cordis';
 import type { Client } from 'pg';
 import { hostedAnalystPlugin } from '../../db/src/index.js';
 import {
+  documentScope,
   type ActivitySelection,
   type ActivityInspection,
   type TaskContext,
@@ -94,7 +95,7 @@ function activation(
     const { component, activity } = activitySelection;
     const launch = capture();
     const authority = adoption ? approvedActivityAuthority(adoption, launch) : launch;
-    const selection = { authority, component, activity, documents: !!task.capturedDocumentation };
+    const selection = { authority, component, activity, ...documentScope(task) };
     // The reader remains fenced by the original claim and its exact analytical grants.
     const original = { ...selection, authority: launch };
     const binding = await readers.hostedAnalyst.bind(original, reviewExecution);

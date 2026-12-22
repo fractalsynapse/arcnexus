@@ -71,9 +71,10 @@ function confirmFromOwner(
   t.mock.method(
     task,
     'activate',
-    async (...[_agent, selection, input]: Parameters<HostTask['activate']>) => {
+    async (...[agent, selection, input]: Parameters<HostTask['activate']>) => {
       assert.deepEqual(selection, { component: 'service', activity: 'documentation' });
-      assert.equal(input.readOnly, true);
+      assert.ok(input.readOnly && input.protectedDraft);
+      agent.prepareRequest(task.capture, selection, input);
       const request = input.assignment as { requestedDraft?: unknown };
       const draft = direct ? undefined : { path: contract, content: authored };
       assert.deepEqual(request.requestedDraft, draft);

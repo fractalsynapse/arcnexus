@@ -82,7 +82,11 @@ interface NativeRuntime {
   ) => Promise<{ client: Client; close(): Promise<void> }>;
 }
 
-type Selection = ActivitySelection & { authority: ActivityAuthority; documents?: boolean };
+type Selection = ActivitySelection & {
+  authority: ActivityAuthority;
+  documents?: boolean;
+  committedDraft?: boolean;
+};
 type Binding = Omit<NativeRuntime, 'workspace'> & { validate?: () => Promise<void> };
 type ClaimedRuntime = Binding & {
   worktree: string;
@@ -152,7 +156,7 @@ export async function claimedProjectTools(
           await runtime.validate();
           if (input !== undefined) return bash(input);
         },
-        selection.documents,
+        selection.documents && !selection.committedDraft,
       );
     };
     await run();
