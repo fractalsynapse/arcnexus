@@ -1,4 +1,4 @@
-import { assertTestingScope, completionPrediction } from './testing-red.js';
+import { assertTestingScope, completionScope } from './testing-red.js';
 import { candidateAuthority, guideChecks } from './guide-checks.js';
 import { git } from './git.js';
 import { DependencyFailure, taskCommands } from './task-commands.js';
@@ -67,15 +67,7 @@ export async function runCheck(
   const context = scope ? task : candidateContext(task);
   const worktree = context.worktree;
   if (!worktree) throw new Error('Missing verification workspace');
-  if (
-    scope?.activity === 'testing' &&
-    scope.expected === 'fail' &&
-    !scope.checkOrigin &&
-    !scope.regression
-  ) {
-    const regression = completionPrediction(task, scope.owner, id);
-    if (regression) scope = { ...scope, regression };
-  }
+  scope = completionScope(task, id, scope);
   const grants = select(task, context, id, scope);
   if (scope?.regression) task.note({ regressionIntent: { id, scope } });
   const runtime = await taskCommands(task, context, grants, signal, undefined, scope).catch(

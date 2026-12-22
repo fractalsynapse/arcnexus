@@ -15,7 +15,15 @@ interface Event {
 }
 
 /** Recover the prediction alone. Host completion must still validate the actual observation. */
-export function completionPrediction(task: HostTask, owner: string, id: string) {
+export function completionScope(task: HostTask, id: string, scope?: StewardScope<string>) {
+  if (
+    scope?.activity !== 'testing' ||
+    scope.expected !== 'fail' ||
+    scope.checkOrigin ||
+    scope.regression
+  )
+    return scope;
+  const { owner } = scope;
   const events = task.observations<Event>();
   const index = events.findLastIndex(
     ({ checkOrigin, check, scope }) =>
@@ -26,10 +34,11 @@ export function completionPrediction(task: HostTask, owner: string, id: string) 
   );
   const prior = events[index];
   if (!prior?.check || prior.scope?.expected !== 'fail' || !verifiedCheck(prior.check, 'fail'))
-    return;
+    return scope;
   const boundary = testingBoundary(events, owner);
   if (boundary && boundary === testingBoundary(events.slice(0, index), owner))
-    return prior.check.regression;
+    return { ...scope, regression: prior.check.regression };
+  return scope;
 }
 
 /** Recognize established Testing red without treating a new defect as a satisfied negative test. */
