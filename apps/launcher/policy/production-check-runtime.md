@@ -118,7 +118,7 @@ failed observations. This hold creates no second delivery or publication.
 Keep the hold until the exact implementation receives separate review and passes the tests below.
 Only the trusted Launcher may provision a disposable verification guest from the approved base image.
 Require the exact operator-configured command and captured Host project verification to agree.
-Refuse interactive, steward, optional, scripted, inventory and private database requests on this path.
+Refuse interactive, steward, optional, scripted, inventory and private database requests on the assembled path.
 Keep service checks on their existing managed stack. Bind the worker to the same receipt, candidate
 snapshot digest, prepared dependency identity and admitted image. Do not reuse ordinary check evidence
 across the two environments.
@@ -141,3 +141,42 @@ Require independent positive and negative checks at both levels, including direc
 mount refusal, source immutability, denied access to the supervisor from nested commands, stale input
 rejection and descendant cancellation. Run the exact assembled and hosted delivery commands against
 the frozen candidate before answering its existing receipt. Never substitute a filtered suite.
+
+## Isolated verification for issues 861 and 809
+
+For this disposable exercise, the Launcher may provision a separate supervised
+guest only where its trusted configuration and the approved capture agree on
+scope, exact command and fixture. The following are the eligible checks.
+
+- Execution Testing and Implementation may use the complete owner command
+  `npm test -- execution` with no database.
+- Those activities may also use
+  `npm test -- execution --tag hosted-delivery --require-complete true`
+  with an isolated PostgreSQL fixture. This additional check must exercise
+  EX-7 and EX-35. It cannot replace either full suite.
+- Project acceptance and staging may use the complete
+  `npm run test:hosted-delivery --` with an isolated PostgreSQL fixture
+  if separately approved in the captured project checks.
+
+Testing may request only the captured regression check through the Host's
+expected-failure path. Implementation must retain required passing checks.
+The Host resolves every check from the authenticated assignment. Reject
+unbound or interactive requests, shell variants, extra arguments, scripts,
+inventory, service redirection and stale or cross-receipt requests. Keep
+the complete assembled and hosted delivery checks independently required.
+
+Apply the assembled guest restrictions and independent tests above. For a
+declared database check the only additional resource in the candidate test
+process is its disposable PostgreSQL socket under EX-40 through EX-43.
+The trusted provider must resolve the socket from the verified assignment.
+Never accept a candidate socket path or pass the database or supervisor
+handles into nested payloads. Preserve direct namespace denial, read-only
+inputs, no external network and checked persistence. Dispose of the fixture
+and guest on completion, cancellation or worker loss.
+
+Bind evidence to scope, command, supervised environment, fixture, runtime,
+source and dependencies. Require the predicted EX-7 assertion before the
+correction and actual EX-7 and EX-35 passes afterward. Refuse skipped required
+cases, unrelated failures and missing cleanup evidence. This proposal grants
+no activity or deployment changes. Require independent implementation review,
+exact catalog approval and approved runtime adoption before live use.
