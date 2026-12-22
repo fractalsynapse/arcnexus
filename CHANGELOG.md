@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Keep failed optional Testing attempts in history when the same prediction is confirmed through a different supervised command and both commands remain required in Implementation (#861, #809).
 - Revalidate the confirmed Testing prediction when completing the same milestone after recovery (#861, #809).
 - Reject contradictory Node test totals and incomplete plans when confirming a predicted failure (#861, #809).
 - Preserve the order of supervisor diagnostics and test output so strict TAP verification sees the actual report (#861, #809).

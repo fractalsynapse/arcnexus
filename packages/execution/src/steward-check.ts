@@ -7,7 +7,7 @@ import { AgentActivityHold, InvalidAgentResponse } from '../../agent/src/index.j
 import { canEdit, type ActivitySelection, type Capture } from '../../architecture/src/index.js';
 import { localRepairTargets } from '../../workflow/src/index.js';
 import type { HostTask } from './index.js';
-import { establishedTestingRed } from './testing-red.js';
+import { correctedRoute, establishedTestingRed } from './testing-red.js';
 import type { Clarification } from './clarifications.js';
 import type { ResearchResult } from './research.js';
 
@@ -55,6 +55,7 @@ export function pendingStewardCheck<Activity extends string>(
   events: readonly unknown[],
   scope: StewardScope<Activity>,
   id?: string,
+  capture?: Capture,
 ) {
   const pending = new Map<string, CheckFailure<Activity>>();
   for (const event of events as readonly CheckEvent[]) {
@@ -73,6 +74,10 @@ export function pendingStewardCheck<Activity extends string>(
       observeExpectationRepair(pending, event);
     observeCheck(pending, event, scope);
   }
+  if (capture && scope.activity === 'testing')
+    for (const failure of pending.values())
+      if (correctedRoute(capture, events as readonly CheckEvent[], scope.owner, failure))
+        pending.delete(failure.id);
   return id ? pending.get(id) : [...pending.values()].at(-1);
 }
 
@@ -222,7 +227,7 @@ export function expectationRepair(
   scope: StewardScope<string>,
   observed?: CheckResult,
 ) {
-  const pending = pendingStewardCheck(task.observations(), scope, id);
+  const pending = pendingStewardCheck(task.observations(), scope, id, task.capture);
   if (!pending || pending.expected === scope.expected) return;
   const redLog =
     scope.expected === 'fail' ? establishedTestingRed(task, scope, pending) : undefined;

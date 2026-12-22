@@ -416,7 +416,7 @@ export class HostTask implements TaskSession {
 
   /** Resolve an unresolved check from the task's retained steward observations. */
   pendingCheck(scope: StewardScope) {
-    return pendingStewardCheck(this.observations(), scope);
+    return pendingStewardCheck(this.observations(), scope, undefined, this.capture);
   }
 
   /** Bind exact owner observations to the clean checkpoint when the edit history permits it. */

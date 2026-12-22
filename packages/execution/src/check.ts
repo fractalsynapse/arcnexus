@@ -8,6 +8,8 @@ import type { ProjectScript } from './project-scripts.js';
 import { checkMounts } from './check-sandbox.js';
 import { capturedMembers } from './quality-observation.js';
 import type { QualityScope } from '../../foundation/src/index.js';
+export const unconfirmedPrediction =
+  'Expected assertion was not confirmed by the original prediction and complete test report';
 export { checkEnvironment } from './check-sandbox.js';
 export { checkMatches };
 

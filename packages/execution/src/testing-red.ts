@@ -1,7 +1,8 @@
-import { researchDirectory } from '../../architecture/src/index.js';
+import { isDeepStrictEqual } from 'node:util';
+import { researchDirectory, type Capture } from '../../architecture/src/index.js';
 import type { ObservedEdit } from './edits.js';
 import type { Plan, StewardCheckFailure } from '../../direction/src/index.js';
-import { verifiedCheck, type CheckResult } from './check.js';
+import { unconfirmedPrediction, verifiedCheck, type CheckResult } from './check.js';
 import type { HostTask } from './index.js';
 import { checkFailureSignature, type StewardScope } from './steward-check.js';
 
@@ -39,6 +40,52 @@ export function completionScope(task: HostTask, id: string, scope?: StewardScope
   if (boundary && boundary === testingBoundary(events.slice(0, index), owner))
     return { ...scope, regression: prior.check.regression };
   return scope;
+}
+
+type Pending = Pick<StewardCheckFailure, 'expected' | 'id' | 'log' | 'status'>;
+
+/** Retire only the unsuccessful optional route. Neither command receives Implementation credit. */
+export function correctedRoute(
+  capture: Capture,
+  events: readonly Event[],
+  owner: string,
+  pending: Pending,
+) {
+  if (pending.expected !== 'fail' || !capture.components[owner]?.activities.implementation)
+    return false;
+  const at = events.findLastIndex((e) => e.check?.log === pending.log);
+  const failed = events[at];
+  const prediction = failed?.scope?.regression;
+  if (!prediction || prediction.status !== pending.status) return false;
+  const boundary = testingBoundary(events, owner);
+  if (!boundary || boundary !== testingBoundary(events.slice(0, at), owner)) return false;
+  const route = supervisedRoutes(capture, owner);
+  if (failed?.check?.diagnostic !== unconfirmedPrediction || !route(failed)) return false;
+  return events.some(
+    (e, i) =>
+      i > at &&
+      route(e) &&
+      e.check &&
+      e.check.id !== pending.id &&
+      verifiedCheck(e.check, 'fail') &&
+      isDeepStrictEqual(prediction, e.check.regression) &&
+      boundary === testingBoundary(events.slice(0, i), owner),
+  );
+}
+
+/** Both supervised alternatives must still be mandatory passing commands in Implementation. */
+function supervisedRoutes(capture: Capture, owner: string) {
+  const testing = capture.inspectVerification(owner, 'testing').grants.shell;
+  const implementation = capture.inspectVerification(owner, 'implementation').grants.shell;
+  return (e: Event) =>
+    e.checkOrigin === 'tool' &&
+    e.scope?.owner === owner &&
+    e.scope.activity === 'testing' &&
+    e.scope.expected === 'fail' &&
+    e.check?.inputs?.authority === capture.source.revision &&
+    testing.optionalChecks?.includes(e.check.id) &&
+    testing.supervisedChecks?.includes(e.check.id) &&
+    implementation.verification.includes(e.check.id);
 }
 
 /** Recognize established Testing red without treating a new defect as a satisfied negative test. */

@@ -1,3 +1,8 @@
+import { unconfirmedPrediction } from '../../src/check.js';
+import {
+  requestActivity,
+  requestAuthority,
+} from '../../../architecture/tests/fixtures/request-authority.js';
 import assert from 'node:assert/strict';
 import { readFileSync, unlinkSync } from 'node:fs';
 import test from 'node:test';
@@ -210,3 +215,54 @@ for (const invalid of [
     assert.equal(fixture.task.pendingCheck(fixture.scope)?.expected, 'pass');
   });
 }
+
+function routeFixture(t: import('node:test').TestContext) {
+  const { task, scope } = new TestingRewindFixture(t, false);
+  const routes = ['npm test -- owner', 'npm test -- owner --tag hosted'].map((command) => ({
+    command,
+    supervised: true,
+  }));
+  const activity = { ...requestActivity, shell: { commands: ['npm test', 'arc-edit'] } };
+  const capture = requestAuthority({
+    id: 'owner',
+    owns: ['fixture.txt', 'tests'],
+    activityFlow: { sequence: ['testing', 'implementation'], requested: [] },
+    activities: {
+      testing: { ...activity, shell: { ...activity.shell, optionalChecks: routes } },
+      implementation: { ...activity, verification: routes },
+    },
+  });
+  task.capture = { ...capture, source: task.capture.source };
+  return { task, scope, routes };
+}
+
+test('Testing can correct the optional route for one prediction without crediting a failed run', async (t) => {
+  const { task, scope, routes } = routeFixture(t);
+  const prediction = { intent: 'fixed', assertion: 'observed failure', status: 1 };
+  function observe(index: number, assertion?: string) {
+    const regression = { ...prediction, assertion: assertion ?? prediction.assertion };
+    const log = task.store('attempt.log', 'controlled report');
+    task.note({
+      checkOrigin: 'tool',
+      scope: { ...scope, expected: 'fail', regression },
+      check: {
+        id: routes[index]!.command,
+        status: 1,
+        log,
+        inputs: { authority: task.capture.source.revision },
+        ...(assertion ? { regression } : { diagnostic: unconfirmedPrediction }),
+      },
+    });
+    return log;
+  }
+  const failed = observe(0);
+  observe(1, 'different');
+  assert.equal(task.pendingCheck(scope)?.log, failed);
+  observe(1, prediction.assertion);
+  assert.equal(task.pendingCheck(scope), undefined);
+  assert.deepEqual(
+    task.capture.inspectVerification(scope.owner, 'implementation').grants.shell.verification,
+    routes.map((r) => r.command),
+  );
+  assert.equal(readFileSync(failed, 'utf8'), 'controlled report');
+});

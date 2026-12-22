@@ -5,7 +5,13 @@ import { DependencyFailure, taskCommands } from './task-commands.js';
 import { runSelectedCheck } from './project-tools.js';
 import type { CommandObservation } from './command-checks.js';
 import type { HostTask } from './index.js';
-import { UnavailableCheck, checkResult, type CheckScope, type CheckResult } from './check.js';
+import {
+  unconfirmedPrediction,
+  UnavailableCheck,
+  checkResult,
+  type CheckScope,
+  type CheckResult,
+} from './check.js';
 export type CheckContext = Pick<
   HostTask,
   'artifact' | 'capture' | 'config' | 'note' | 'observations' | 'worktree'
@@ -185,8 +191,6 @@ async function assess(
     const { confirmedRegression } = await import('../../verification/src/index.js');
     const regression = confirmedRegression(event, scope.regression, history);
     if (regression) check.regression = regression;
-    else
-      check.diagnostic =
-        'Expected assertion was not confirmed by the original prediction and complete test report';
+    else check.diagnostic = unconfirmedPrediction;
   }
 }
