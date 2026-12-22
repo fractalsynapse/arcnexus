@@ -46,6 +46,12 @@ function select(task: HostTask, context: CheckContext, id: string, scope?: Check
     (scope.activity !== 'testing' || scope.expected !== 'fail' || shell.verification.includes(id))
   )
     throw new Error('Only optional Testing commands may establish a regression');
+  if (
+    shell.supervisedChecks?.includes(id) &&
+    shell.optionalChecks?.includes(id) &&
+    !scope?.regression
+  )
+    throw new Error('Supervised optional checks require a captured regression');
   if (scope?.regression) assertTestingScope(task, scope.owner);
   return { ...grants, shell: { ...shell, verification: [id], optionalChecks: [] } };
 }

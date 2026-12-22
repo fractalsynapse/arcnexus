@@ -134,7 +134,7 @@ class ManagedWorker {
     readonly environment: string,
     stack?: TestStackRuntime,
   ) {
-    this.testStack = stack && new TestStackBroker(stack);
+    this.testStack = stack && new TestStackBroker(stack, () => this.postgresql);
     void this.ready.catch(() => {});
   }
 

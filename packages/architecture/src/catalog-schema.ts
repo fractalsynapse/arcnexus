@@ -12,6 +12,7 @@ export const checks = z.array(
   z.union([
     name,
     serviceCheck,
+    z.strictObject({ command: name, supervised: z.literal(true), fixture: fixture.optional() }),
     z.strictObject({ command: name, fixture }),
     z.strictObject({ command: name, git: z.literal('inventory') }),
   ]),

@@ -1,4 +1,7 @@
-import { realpathSync } from 'node:fs';
+import type { PostgreSQLBroker } from './postgresql-broker.js';
+import type { TestStackConfig } from './test-stack-compose.js';
+import { isDeepStrictEqual } from 'node:util';
+import { lstatSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import type {
   StackRequest,
@@ -19,16 +22,49 @@ export class AssemblyWorker {
     private readonly storage: string,
     project: string,
     private readonly image: string,
-    private readonly command: string,
+    private readonly command: string | undefined,
     private readonly docker: Docker,
+    private readonly approved: NonNullable<TestStackConfig['supervised']> = [],
   ) {
     this.label = 'io.arcnexus.assembly=' + project;
   }
 
-  /** Mount only the checked export and its prepared dependencies, both read-only. */
-  async run(request: Verification, signal: AbortSignal): Promise<StackObservation> {
-    if (request.command !== this.command || !/^sha256:[a-f0-9]{64}$/.test(this.image))
+  /** Bind the lease before looking up a path or creating a container. */
+  private authorize(
+    { supervision, assignment, command, source }: Verification,
+    provider?: Pick<PostgreSQLBroker, 'socketFor'>,
+  ) {
+    const match = supervision
+      ? this.approved.some((entry) => isDeepStrictEqual(entry, { ...supervision, command }))
+      : command === this.command;
+    if (
+      !match ||
+      Boolean(assignment) !== Boolean(supervision?.fixture) ||
+      !/^sha256:[a-f0-9]{64}$/.test(this.image)
+    )
       throw new Error('Verification requires the approved command and pinned base image');
+    if (!assignment) return;
+    if (
+      !provider ||
+      assignment.check.command !== command ||
+      assignment.candidate !== source.digest ||
+      assignment.owner !== supervision?.owner ||
+      assignment.activity !== supervision.activity
+    )
+      throw new Error('Unmatched PostgreSQL verification scope');
+    const socket = provider.socketFor(assignment);
+    if (socket.includes(',') || realpathSync(socket) !== socket || !lstatSync(socket).isSocket())
+      throw new Error('Invalid verification socket');
+    return socket;
+  }
+
+  /** Mount only the checked export and its prepared dependencies, both read-only. */
+  async run(
+    request: Verification,
+    signal: AbortSignal,
+    provider?: Pick<PostgreSQLBroker, 'socketFor'>,
+  ): Promise<StackObservation> {
+    const socket = this.authorize(request, provider);
     const source = stackInputPath(this.storage, request.source.directory);
     const deps = join(this.storage, 'dependencies', request.dependencies, 'node_modules');
     if (realpathSync(deps) !== deps || [deps, source].some((path) => path.includes(',')))
@@ -36,7 +72,7 @@ export class AssemblyWorker {
     await this.remove();
     try {
       const created = await withHostPolicy((policy) =>
-        this.docker(this.create(policy, source, deps, request.source.digest), signal),
+        this.docker(this.create(policy, source, deps, request, socket), signal),
       );
       const id = created.output.trim();
       if (created.status !== 0 || !/^[a-f0-9]{64}$/.test(id))
@@ -48,7 +84,13 @@ export class AssemblyWorker {
   }
 
   /** Use fixed guest destinations and no network or host control interfaces. */
-  private create(policy: string[], source: string, deps: string, digest: string) {
+  private create(
+    policy: string[],
+    source: string,
+    deps: string,
+    request: Verification,
+    socket?: string,
+  ) {
     return [
       'create',
       '--pull=never',
@@ -57,24 +99,15 @@ export class AssemblyWorker {
       ...policy,
       '--network=none',
       '--read-only',
-      '--tmpfs',
-      '/tmp:exec',
-      '--tmpfs',
-      '/workspace:exec,uid=1000,gid=1000',
-      '--tmpfs',
-      '/control:uid=1000,gid=1000',
-      '--mount',
-      'type=bind,src=' + source + ',dst=/source,readonly',
-      '--mount',
-      'type=bind,src=' + deps + ',dst=/dependencies,readonly',
+      ...guestMounts(source, deps, socket),
       '--workdir=/workspace',
       '--entrypoint=/bin/sh',
       this.image,
       '-ec',
       prepare,
       'assembly',
-      digest,
-      ...this.command.split(' '),
+      request.source.digest,
+      ...request.command.split(' '),
     ];
   }
 
@@ -126,3 +159,21 @@ const prepare = [
   'mkdir node_modules',
   'exec node /app/dist/apps/host/src/assembly.js "$@"',
 ].join('\n');
+
+function guestMounts(source: string, deps: string, socket?: string) {
+  const bind = (source: string, target: string) => [
+    '--mount',
+    'type=bind,src=' + source + ',dst=' + target + ',readonly',
+  ];
+  return [
+    '--tmpfs',
+    '/tmp:exec',
+    '--tmpfs',
+    '/workspace:exec,uid=1000,gid=1000',
+    '--tmpfs',
+    '/control:uid=1000,gid=1000',
+    ...bind(source, '/source'),
+    ...bind(deps, '/dependencies'),
+    ...(socket ? ['--env=ARC_PRIVATE_CHECK=postgresql', ...bind(socket, '/postgres.sock')] : []),
+  ];
+}

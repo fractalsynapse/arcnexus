@@ -209,3 +209,22 @@ test('VI-1 the retained check digest distinguishes invalid UTF-8 bytes', native,
   writeFileSync(event.log, bytes);
   assert.equal(applicableCommand(event, events), undefined);
 });
+
+test('A supervised check cannot fall back to an ordinary local check', (t) => {
+  const { workspace } = checkDirectories(t, 'exit 0');
+  const grants = checkGrants();
+  assert.throws(
+    () =>
+      commandChecks(
+        { ...grants, shell: { ...grants.shell, supervisedChecks: ['npm test'] } },
+        {
+          workspace,
+          signal: t.signal,
+          inputs: () => identities,
+          log: () => assert.fail(),
+          retain: () => assert.fail(),
+        },
+      ),
+    /supervised/i,
+  );
+});

@@ -11,7 +11,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { resolveCapabilities } from '../../architecture/src/index.js';
 import { digest as contentDigest } from './edits.js';
 import type { CommandService } from './command-channel.js';
-import { runStackCheck } from './test-stack.js';
+import { assemblyExit, runStackCheck } from './test-stack.js';
 import { confinedBash } from './bash.js';
 import type { ProjectScript } from './project-scripts.js';
 import { guestWorkspace } from './check-sandbox.js';
@@ -59,6 +59,7 @@ export function completeInputs(inputs: Inputs) {
 }
 interface CheckRuntime {
   assembly?: string;
+  supervision?: ReadonlyMap<string, import('./test-stack-protocol.js').Supervision>;
   privateDatabase?: Map<string, import('./postgresql.js').PrivateCheck>;
   availability?: (result: Awaited<ReturnType<typeof validateCheckExecutable>>) => void;
   repository?: RepositoryInventory;
@@ -185,6 +186,14 @@ function bindCheck(
     const argv = [...prefix.split(/\s+/), ...args];
     const command = allowed.find((item) => isDeepStrictEqual(item.split(' '), argv));
     if (!command) throw new Error('Arguments differ from the captured verification command');
+    const supervised = bound.supervision?.get(command);
+    if (
+      supervised &&
+      (!bound.expected ||
+        bound.prepare ||
+        (supervised.mode === 'regression') !== Boolean(bound.expected(command)))
+    )
+      throw new UnavailableCheck('Supervised check requires the exact Host verification scope');
     const scoped = { ...bound, scope: scopes.get(command) };
     if (bound.prepare && !targets.has(command)) scoped.dependencies = await bound.prepare();
     if (inventory.has(command)) return inventoryCheck(scoped, command);
@@ -322,7 +331,7 @@ async function observe(runtime: ObservationRuntime, command: string, service?: s
   const event = { ...fact, digest: logDigest(log), ...exit, ...evidence, diagnostic };
   if (policy.inputs.postgresql) await runtime.privateDatabase!.get(command)!.complete(event);
   runtime.retain(event);
-  const managed = service || policy.inputs.postgresql || runtime.assembly === command;
+  const managed = service || policy.inputs.postgresql || isolatedCheck(runtime, command);
   if (managed && result.status === null) throw new UnavailableServiceCheck(diagnostic);
   if (diagnostic || result.status === null) throw new Error(diagnostic ?? 'Missing command exit');
   return { stdout, stderr, status: result.status };
@@ -339,36 +348,45 @@ async function runCheck(
     const check = runtime.privateDatabase?.get(assignment.check.command);
     if (!check || request.script || service)
       throw new UnavailableCheck('Unavailable private PostgreSQL check');
-    return check.execute(request, assignment);
+    const managed = runtime.supervision?.has(assignment.check.command);
+    return check.execute(
+      request,
+      assignment,
+      managed ? () => runLocalOrManaged(request, runtime, undefined, assignment) : undefined,
+    );
   }
   return runLocalOrManaged(request, runtime, service);
+}
+
+function isolatedCheck(runtime: CheckRuntime, command: string) {
+  return runtime.assembly === command || runtime.supervision?.has(command);
 }
 
 async function runLocalOrManaged(
   request: Parameters<typeof runConfinedCheck>[0],
   runtime: CheckRuntime,
   service?: string,
+  assignment?: Inputs['postgresql'],
 ) {
   const task = runtime.stack;
   const id = [request.executable, ...request.args].join(' ');
-  if (
-    runtime.assembly === id &&
-    (service || request.script || request.inventory || !request.dependencies)
-  )
+  const supervision = runtime.supervision?.get(id);
+  const isolated = isolatedCheck(runtime, id);
+  if (isolated && (service || request.script || request.inventory || !request.dependencies))
     throw new UnavailableCheck('Incompatible isolated verification command');
-  if (!service && runtime.assembly !== id) return runConfinedCheck(request);
+  if (!service && !isolated) return runConfinedCheck(request);
   if (!task?.worktree) throw new Error('Missing managed check worktree');
   const { executable, args, log, signal } = request;
   const stack = service
     ? { action: 'exec' as const, service }
-    : { action: 'verify' as const, dependencies: runtime.inputs(id).dependencies };
-  const result = await runStackCheck(
-    task,
-    id,
-    { executable, args, cwd: task.worktree, stack },
-    log,
-    signal,
-  );
+    : {
+        action: 'verify' as const,
+        dependencies: runtime.inputs(id).dependencies,
+        supervision,
+        assignment,
+      };
+  const operation = { executable, args, cwd: task.worktree, stack };
+  const result = await runStackCheck(task, id, operation, log, signal);
   if (!service) return assemblyExit(result);
   return managedExit(result, service);
 }
@@ -408,6 +426,17 @@ function validateProvider(runtime: CheckRuntime, shell: Grants['shell'], permitt
       Boolean(runtime.privateDatabase?.has(command))
     )
       throw new UnavailableCheck('Missing or unmatched PostgreSQL provider: ' + command);
+  }
+  for (const command of permitted) {
+    const binding = runtime.supervision?.get(command);
+    if (
+      Boolean(binding) !== Boolean(shell.supervisedChecks?.includes(command)) ||
+      (binding &&
+        (!runtime.stack?.config.testStackSocket ||
+          !runtime.stack.worktree ||
+          Boolean(binding.fixture) !== Boolean(runtime.privateDatabase?.has(command))))
+    )
+      throw new UnavailableCheck('Missing or unmatched supervised verification: ' + command);
   }
   const managed = permitted.some((command) => Object.hasOwn(shell.checkServices ?? {}, command));
   if (managed && (!runtime.stack?.config.testStackSocket || !runtime.stack.worktree))
@@ -453,17 +482,4 @@ function checkDiagnostic(
     diagnostic = 'Unavailable check inputs: ' + String(error);
   }
   return diagnostic;
-}
-
-function assemblyExit(result: Awaited<ReturnType<typeof runStackCheck>>) {
-  const { status, durationMs, diagnostic, providerFailure, log } = result;
-  if (status === 'not-applicable') throw new UnavailableCheck('Missing assembly result');
-  return {
-    status,
-    durationMs,
-    diagnostic,
-    providerFailure,
-    stdout: readFileSync(log, 'utf8'),
-    stderr: '',
-  };
 }

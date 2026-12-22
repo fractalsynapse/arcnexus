@@ -72,32 +72,35 @@ type ConfinedResult = Pick<CheckResult, 'durationMs' | 'diagnostic'> & {
   stderr: string;
 };
 
+export function databaseMount(socket: string) {
+  return [
+    '--tmpfs',
+    '/run/arc',
+    '--ro-bind',
+    socket,
+    '/run/arc/.s.PGSQL.5432',
+    '--remount-ro',
+    '/run/arc',
+    '--setenv',
+    'PGHOST',
+    '/run/arc',
+    '--setenv',
+    'PGUSER',
+    'postgres',
+    '--setenv',
+    'PGDATABASE',
+    'postgres',
+    '--setenv',
+    'ARC_TEST_DATABASE_URL',
+    'postgresql://postgres@localhost/postgres?host=%2Frun%2Farc',
+  ];
+}
+
 async function checkInvocation(input: ConfinedCheck) {
   const { worktree, common, dependencies, executable, args, cwd, script, signal } = input;
   if (script) return scriptInvocation(worktree, signal, script, args);
   const mounts = checkMounts(worktree, common, dependencies);
-  if (input.socket)
-    mounts.push(
-      '--tmpfs',
-      '/run/arc',
-      '--ro-bind',
-      input.socket,
-      '/run/arc/.s.PGSQL.5432',
-      '--remount-ro',
-      '/run/arc',
-      '--setenv',
-      'PGHOST',
-      '/run/arc',
-      '--setenv',
-      'PGUSER',
-      'postgres',
-      '--setenv',
-      'PGDATABASE',
-      'postgres',
-      '--setenv',
-      'ARC_TEST_DATABASE_URL',
-      'postgresql://postgres@localhost/postgres?host=%2Frun%2Farc',
-    );
+  if (input.socket) mounts.push(...databaseMount(input.socket));
   if (input.inventory) mounts.push('--ro-bind', input.inventory, join(cwd, '.git'));
   return { invocation: [...mounts, '--chdir', cwd, '--', executable, ...args], inputs: [] };
 }

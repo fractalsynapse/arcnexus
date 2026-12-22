@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+import { supervisedChecks, type Supervision } from './test-stack-protocol.js';
 import { privateCheck } from './postgresql.js';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -19,7 +21,7 @@ export class DependencyFailure extends Error {
   }
 }
 
-type Grants = ReturnType<Capture['inspect']>['grants'];
+type Grants = ReturnType<Capture['inspect']>['grants'] & { supervisedStage?: string };
 
 /** Prepare dependencies for local checks and bind inputs independently of agent arguments. */
 export async function taskCommands(
@@ -51,30 +53,66 @@ export async function taskCommands(
   };
 }
 
+type EvidenceOptions = {
+  dependencies?: CheckDependencies;
+  selection?: ActivitySelection;
+  position?: import('./check.js').CheckScope;
+  signal: AbortSignal;
+};
+
 async function commandEvidence(
   task: HostTask,
   context: CheckContext,
   grants: Grants,
-  options: {
-    dependencies?: CheckDependencies;
-    selection?: ActivitySelection;
-    position?: { owner: string; activity: string };
-    signal: AbortSignal;
-  },
+  options: EvidenceOptions,
 ) {
   const { dependencies, selection, position } = options;
-  const { config } = context;
   const scope = selection && interactiveScope(selection);
-  const hosted = !selection && !position && config.testStackSocket;
+  const hosted = !selection && !position && context.config.testStackSocket;
   const assembly = hosted ? process.env.ARC_HOST_ASSEMBLY_COMMAND : undefined;
+  const target =
+    scope ??
+    position ??
+    (grants.supervisedStage ? { owner: 'project', activity: grants.supervisedStage } : undefined);
+  const supervision = bindSupervision(grants, target, position?.regression !== undefined);
   const inputs = commandInputs(context, grants, dependencies);
   return {
-    privateDatabase: await privateCheck(task, grants.shell, scope ?? position),
+    supervision,
+    privateDatabase: await privateCheck(task, grants.shell, target),
     assembly,
-    inputs: (command: string) => (command === assembly ? assemblyInputs(inputs, command) : inputs),
+    inputs: (command: string) =>
+      verificationInputs(inputs, command, assembly, supervision.get(command)),
     log: () => context.artifact('command.log'),
     retain: (command: CommandObservation) => retainCommand(task, context, command, scope, options),
   };
+}
+
+/** Require agreement between the captured declaration and trusted deployment. */
+function bindSupervision(
+  { shell, supervisedStage }: Grants,
+  target: { owner: string; activity: string } | undefined,
+  regression: boolean,
+) {
+  const bound = new Map<string, Supervision>();
+  if (!shell.supervisedChecks?.length) return bound;
+  const approved = supervisedChecks.parse(
+    JSON.parse(process.env.ARC_HOST_SUPERVISED_CHECKS ?? '[]'),
+  );
+  for (const command of shell.supervisedChecks) {
+    if (!shell.verification.includes(command) && !shell.optionalChecks?.includes(command)) continue;
+    if (!target) throw new UnavailableCheck('Missing supervised check scope');
+    const optional = regression || shell.optionalChecks?.includes(command);
+    const binding: Supervision = {
+      owner: target.owner,
+      activity: target.activity,
+      mode: supervisedStage ? 'project' : optional ? 'regression' : 'required',
+      ...(shell.postgresqlChecks?.includes(command) ? { fixture: 'postgresql' } : {}),
+    };
+    if (!approved.some((entry) => isDeepStrictEqual(entry, { ...binding, command })))
+      throw new UnavailableCheck('Unapproved supervised verification: ' + command);
+    bound.set(command, binding);
+  }
+  return bound;
 }
 
 function commandInputs(
@@ -148,9 +186,16 @@ async function prepareDependencies(
   return dependencies?.directory;
 }
 
-function assemblyInputs<T extends { services: string }>(inputs: T, command: string) {
+function verificationInputs<T extends { services: string }>(
+  inputs: T,
+  command: string,
+  assembly: string | undefined,
+  binding?: Supervision,
+) {
+  if (!binding && command !== assembly) return inputs;
+  const route = binding ? ['supervised', command, binding] : ['assembly', command];
   return {
     ...inputs,
-    services: textDigest(JSON.stringify([inputs.services, 'assembly', command])),
+    services: textDigest(JSON.stringify([inputs.services, ...route])),
   };
 }

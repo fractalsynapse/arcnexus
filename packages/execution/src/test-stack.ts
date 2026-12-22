@@ -18,7 +18,7 @@ import { providerRequest } from './provider-request.js';
 import { basename, dirname, join, relative } from 'node:path';
 import { stackProgress, stackObservation, type StackRequest } from './test-stack-protocol.js';
 import { git } from './git.js';
-import type { CheckResult } from './check.js';
+import { UnavailableCheck, type CheckResult } from './check.js';
 import type { HostTask } from './index.js';
 
 type StackShell = ReturnType<typeof resolveCapabilities>['shell'];
@@ -31,7 +31,7 @@ type ManagedStack = StackCheck & Pick<HostTask, 'artifact' | 'note'>;
 type Command = Pick<CheckResult, 'args' | 'cwd'> & {
   executable: string;
   stack:
-    | { action: 'verify'; dependencies: string }
+    | Omit<Extract<StackRequest, { action: 'verify' }>, 'command' | 'source'>
     | { action: 'up' | 'logs' | 'status' | 'down' }
     | { action: 'exec' | 'restart'; service: string };
 };
@@ -219,4 +219,17 @@ export function stackCommands(shell: StackShell, signal: AbortSignal, task?: Man
   if (shell.restartService)
     bind({ action: 'restart', service: stackServiceName.parse(shell.restartService) });
   return services;
+}
+
+export function assemblyExit(result: Awaited<ReturnType<typeof runStackCheck>>) {
+  const { status, durationMs, diagnostic, providerFailure, log } = result;
+  if (status === 'not-applicable') throw new UnavailableCheck('Missing assembly result');
+  return {
+    status,
+    durationMs,
+    diagnostic,
+    providerFailure,
+    stdout: readFileSync(log, 'utf8'),
+    stderr: '',
+  };
 }

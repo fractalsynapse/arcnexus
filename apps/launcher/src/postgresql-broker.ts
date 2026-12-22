@@ -21,6 +21,15 @@ export class PostgreSQLBroker extends WorkerBroker<Request> {
     this.container = container;
   }
 
+  private preparedSocket?: string;
+
+  /** Only this lease's active preparation may supply a database mount. */
+  socketFor(assignment: RequiredCheckAssignment) {
+    if (!this.preparedSocket || !isDeepStrictEqual(assignment, this.current))
+      throw new Error('No matching active PostgreSQL fixture');
+    return this.preparedSocket;
+  }
+
   private current?: RequiredCheckAssignment;
   private readonly serverRuntime: PrivatePostgres;
 
@@ -43,6 +52,7 @@ export class PostgreSQLBroker extends WorkerBroker<Request> {
   /** Dispose the current attempt even after transport loss. */
   protected async release() {
     if (!this.current) return;
+    this.preparedSocket = undefined;
     await this.serverRuntime.dispose(this.current);
     this.current = undefined;
   }
@@ -74,6 +84,8 @@ export class PostgreSQLBroker extends WorkerBroker<Request> {
       this.resume = await this.scheduler.suspend(this.container);
     }
     this.current = assignment;
-    return (await this.serverRuntime.prepare(assignment, signal)).fixture;
+    const prepared = await this.serverRuntime.prepare(assignment, signal);
+    this.preparedSocket = prepared.socket;
+    return prepared.fixture;
   }
 }

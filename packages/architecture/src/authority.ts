@@ -88,6 +88,7 @@ function boundScripts(grants: ReturnType<typeof resolveParsed>, catalog: Scripts
 function stageGrants(
   grants: ReturnType<typeof resolveParsed>,
   catalog: Scripts,
+  stage: string,
   entries: Policies['acceptance'],
 ) {
   const parallel = new Map<string, string>();
@@ -102,6 +103,7 @@ function stageGrants(
   return freeze({
     ...grants,
     scripts: boundScripts(grants, catalog),
+    ...(grants.shell.supervisedChecks ? { supervisedStage: stage } : {}),
     ...(parallel.size ? { parallelWith: Object.fromEntries(parallel) } : {}),
   });
 }
@@ -149,7 +151,7 @@ function bindPolicies(catalog: Catalog, { environment, ...stages }: Policies, sc
       const mapping = { environment, shell: { commands }, data: { resources: [] }, verification };
       index.set(
         stage,
-        stageGrants(resolveParsed(catalog, mapping, stage, false), scripts, verification),
+        stageGrants(resolveParsed(catalog, mapping, stage, false), scripts, stage, verification),
       );
     } catch (cause) {
       throw new Error('checks.' + stage + ': ' + String(cause), { cause });
@@ -246,7 +248,7 @@ function validateAssessment({ shell }: ReturnType<typeof resolveParsed>) {
     if (clients.has(command.split(' ')[0]) && !permitted.includes(command))
       throw new Error('Unavailable assessment command: ' + command);
   }
-  if (shell.checkServices || shell.postgresqlChecks)
+  if (shell.checkServices || shell.postgresqlChecks || shell.supervisedChecks)
     throw new Error('Managed services unavailable for assessment');
 }
 

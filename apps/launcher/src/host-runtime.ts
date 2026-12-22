@@ -364,8 +364,7 @@ async function bootManagedHost(
   const lease = await allocateWorker(config, name, workers);
   const args = containerArguments(config, file, name, binding, provider);
   args.push(...managedContainerArguments(lease));
-  if (config.testStack?.assembly)
-    args.push('--env', 'ARC_HOST_ASSEMBLY_COMMAND=' + config.testStack.assembly);
+  verificationEnvironment(args, config.testStack);
   let id: string | undefined;
   try {
     id = await withHostPolicy(async (policy) =>
@@ -439,4 +438,10 @@ function allocateWorker(config: HostAssignment, name: string, workers: ManagedWo
       ? { request: config.request, postgresqlImage: config.postgresqlImage }
       : undefined,
   );
+}
+
+function verificationEnvironment(args: string[], stack: HostAssignment['testStack']) {
+  if (stack?.supervised)
+    args.push('--env', 'ARC_HOST_SUPERVISED_CHECKS=' + JSON.stringify(stack.supervised));
+  if (stack?.assembly) args.push('--env', 'ARC_HOST_ASSEMBLY_COMMAND=' + stack.assembly);
 }

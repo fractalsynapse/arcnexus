@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Bind supervised verification to approved activity or project commands and isolate PostgreSQL fixtures from nested commands (#861, #809).
 - Allow an operator-approved Host replacement to recover a supplier blocked before activation at its confirmed work checkpoint (#861).
 - Restore the approved task contract revision after supplier edits so detached producer checks retain their original authority (#861).
 - Require separate steward approval for registered contract changes in task plans and verify a paused requester’s confirmed checkpoint before linked supplier work (#861).

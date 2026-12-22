@@ -143,14 +143,18 @@ export class PrivateCheck {
   }
 
   /** Persist the original artifact before completing its fenced assignment. */
-  async execute(request: Request, assignment: RequiredCheckAssignment) {
+  async execute(
+    request: Request,
+    assignment: RequiredCheckAssignment,
+    supervised?: () => Promise<Exit>,
+  ) {
     this.task.journal.assertWriter();
     if (assignment.id !== this.id)
       throw new UnavailableCheck('Reconcile inapplicable PostgreSQL evidence before redispatch');
     const confirmed = await this.service.assign(structuredClone(assignment));
     if (!isDeepStrictEqual(confirmed, assignment))
       throw new UnavailableCheck('Mismatched PostgreSQL assignment');
-    const observation = await this.observe(request, assignment);
+    const observation = await this.observe(request, assignment, supervised);
     if (!existsSync(request.log))
       appendFileSync(request.log, observation.exit.diagnostic ?? 'Unavailable', { mode: 0o600 });
     this.task.retainArtifact(request.log);
@@ -173,7 +177,11 @@ export class PrivateCheck {
   }
 
   /** Dispose the owned server on every process and preparation path. */
-  private async observe(request: Request, assignment: RequiredCheckAssignment) {
+  private async observe(
+    request: Request,
+    assignment: RequiredCheckAssignment,
+    supervised?: () => Promise<Exit>,
+  ) {
     const start = performance.now();
     let phase: 'setup-failed' | 'unavailable' = 'setup-failed';
     let result: { exit: Exit; outcome: Outcome };
@@ -182,7 +190,7 @@ export class PrivateCheck {
       phase = 'unavailable';
       this.task.journal.assertWriter();
       this.record(assignment, 'prepared');
-      const exit = await runConfinedCheck({ ...request, socket });
+      const exit = supervised ? await supervised() : await runConfinedCheck({ ...request, socket });
       result = observed(exit);
       this.record(assignment, 'process', result.outcome);
     } catch (error) {
@@ -194,11 +202,8 @@ export class PrivateCheck {
         result = failure('cleanup-failed', error, start);
       }
     }
-    this.record(
-      assignment,
-      result.outcome.kind === 'cleanup-failed' ? 'cleanup-failed' : 'disposed',
-      result.outcome,
-    );
+    const terminal = result.outcome.kind === 'cleanup-failed' ? 'cleanup-failed' : 'disposed';
+    this.record(assignment, terminal, result.outcome);
     result.exit.durationMs = Math.round(performance.now() - start);
     return result;
   }

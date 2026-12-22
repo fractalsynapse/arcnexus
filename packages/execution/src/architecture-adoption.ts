@@ -153,10 +153,11 @@ function availabilityProbe(task: HostTask, capture: Capture, signal: AbortSignal
     services?: ReturnType<ActivationTools['commands']>,
     position?: { owner: string; activity: string },
   ) {
-    const key = JSON.stringify(grants);
+    const key = JSON.stringify([grants, grants.shell.supervisedChecks && position]);
     if (seen.has(key)) return;
     if (
       grants.shell.checkServices ||
+      grants.shell.supervisedChecks ||
       grants.shell.commands.some((name) => name.startsWith('arc-stack '))
     )
       await probeTestStack(task.config.testStackSocket, signal);

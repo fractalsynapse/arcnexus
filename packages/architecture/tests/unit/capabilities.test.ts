@@ -205,6 +205,10 @@ test('EX-40/42 private verification requires an explicit environment and exact c
       'example',
     ).shell;
   assert.deepEqual(resolve(check).postgresqlChecks, ['npm test -- example']);
+  assert.deepEqual(resolve({ ...check, supervised: true }).supervisedChecks, [
+    'npm test -- example',
+  ]);
+  assert.throws(() => resolve({ ...check, supervised: true, service: 'tests' }));
   assert.throws(() => resolve(check, false), /fixture/);
   assert.throws(() => resolve({ ...check, service: 'tests' }));
   assert.throws(() => resolve({ ...check, path: '/tmp' }));

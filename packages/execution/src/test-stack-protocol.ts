@@ -1,6 +1,19 @@
 import { stackServiceName } from '../../foundation/src/runtime-image.js';
 import { z } from 'zod';
 
+import { requiredCheckAssignment } from '../../coordination/src/index.js';
+
+const supervision = z.strictObject({
+  owner: z.string().min(1),
+  activity: z.string().min(1),
+  mode: z.enum(['required', 'regression', 'project']),
+  fixture: z.literal('postgresql').optional(),
+});
+export type Supervision = z.infer<typeof supervision>;
+export const supervisedChecks = z.array(
+  supervision.extend({ command: z.string().regex(/^[^\s-]\S*(?: \S+)*$/) }),
+);
+
 const snapshot = z.strictObject({
   directory: z.string().regex(/^stack-source-[a-zA-Z0-9]+$/),
   digest: z.string().regex(/^[a-f0-9]{64}$/),
@@ -9,6 +22,8 @@ const snapshot = z.strictObject({
 export const stackRequest = z.discriminatedUnion('action', [
   z.strictObject({
     action: z.literal('verify'),
+    supervision: supervision.optional(),
+    assignment: requiredCheckAssignment.optional(),
     source: snapshot,
     command: z.string(),
     dependencies: z.string().regex(/^[a-f0-9]{64}$/),

@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { AssemblyWorker } from '../../src/assembly-worker.js';
-import { stackRequest } from '../../../../packages/execution/src/test-stack-protocol.js';
+import {
+  stackRequest,
+  type Supervision,
+} from '../../../../packages/execution/src/test-stack-protocol.js';
 
 export const suite = { owner: 'launcher-app', level: 'unit', tags: ['host'] } as const;
 
@@ -71,3 +74,87 @@ function assertGuest(args: string[]) {
   );
   assert.deepEqual(args.slice(-3), [source.digest, 'npm', 'test']);
 }
+
+test('A supervised verification request binds its exact scope and cannot choose a socket', () => {
+  const scope = { owner: 'component', activity: 'implementation', mode: 'required' };
+  const supervised = { ...request, supervision: scope };
+  assert.deepEqual(stackRequest.parse(supervised), supervised);
+  for (const invalid of [
+    { socket: '/tmp/other' },
+    { supervision: { ...scope, mode: 'interactive' } },
+    { supervision: { ...scope, socket: '/tmp/other' } },
+  ])
+    assert.equal(stackRequest.safeParse({ ...supervised, ...invalid }).success, false);
+});
+
+function refusalWorker(supervision: Supervision) {
+  return new AssemblyWorker(
+    '/absent',
+    'unit',
+    image,
+    request.command,
+    async () => assert.fail('unexpected Docker call'),
+    [{ ...supervision, command: request.command }],
+  );
+}
+
+test('A scoped check cannot borrow the assembled command or a different activity', async () => {
+  const supervision = { owner: 'component', activity: 'implementation', mode: 'required' } as const;
+  const worker = refusalWorker(supervision);
+  const signal = new AbortController().signal;
+  for (const change of [
+    { owner: 'other' },
+    { activity: 'other' },
+    { mode: 'regression' as const },
+    { fixture: 'postgresql' as const },
+  ])
+    await assert.rejects(
+      worker.run({ ...request, supervision: { ...supervision, ...change } }, signal),
+      /approved command/,
+    );
+});
+
+function privateWorker() {
+  const supervision = {
+    owner: 'component',
+    activity: 'testing',
+    mode: 'regression',
+    fixture: 'postgresql',
+  } as const;
+  const worker = refusalWorker(supervision);
+  const assignment = {
+    id: 'check',
+    receipt: 'receipt',
+    execution: 'execution',
+    run: 1,
+    candidate: source.digest,
+    authority: 'capture',
+    owner: supervision.owner,
+    activity: supervision.activity,
+    check: { command: request.command, input: key },
+    provider: 'private',
+    runtime: image,
+    fixture: 'fixture',
+    attempt: 'attempt',
+  };
+  return { supervision, worker, assignment };
+}
+
+test('Private supervision rejects missing, stale and mismatched assignments before mounting', async () => {
+  const { supervision, worker, assignment } = privateWorker();
+  const scoped = { ...request, supervision };
+  const signal = new AbortController().signal;
+  const provider = { socketFor: () => assert.fail('unexpected socket resolution') };
+  await assert.rejects(worker.run(scoped, signal, provider), /approved command/);
+  await assert.rejects(worker.run({ ...scoped, assignment }, signal), /verification scope/);
+  for (const change of [
+    { candidate: key },
+    { owner: 'other' },
+    { activity: 'other' },
+    { check: { command: 'npm test -- extra', input: key } },
+  ])
+    await assert.rejects(
+      worker.run({ ...scoped, assignment: { ...assignment, ...change } }, signal, provider),
+      /verification scope/,
+    );
+});

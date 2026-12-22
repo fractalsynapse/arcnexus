@@ -2,9 +2,10 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer, type Socket } from 'node:net';
 import { createInterface } from 'node:readline';
 import { once } from 'node:events';
-import { rmSync } from 'node:fs';
+import { lstatSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
+  databaseMount,
   verifyCheckSandbox,
   environment,
   siblingInvocation,
@@ -13,6 +14,9 @@ import {
 
 if (snapshotDigest('/workspace') !== process.argv[2])
   throw new Error('Verification snapshot changed');
+const database = process.env.ARC_PRIVATE_CHECK === 'postgresql';
+if (database !== Boolean(lstatSync('/postgres.sock', { throwIfNoEntry: false })?.isSocket()))
+  throw new Error('Verification database mount mismatch');
 const endpoint = '/control/verification.sock';
 verifyCheckSandbox('/tmp');
 const broker = createServer((client) => {
@@ -30,6 +34,7 @@ const root = spawn(
   '/usr/bin/bwrap',
   [
     ...environment,
+    ...(database ? databaseMount('/postgres.sock') : []),
     '--bind',
     '/tmp',
     '/tmp',

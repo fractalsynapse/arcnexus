@@ -61,11 +61,11 @@ export class TestStackRuntime {
     image?: string,
   ) {
     this.directory = join(storage, 'provider-test-stack');
-    if (approval.assembly && image)
-      this.worker = new AssemblyWorker(storage, project, image, approval.assembly, (args, signal) =>
-        this.docker(args, signal),
-      );
-    this.networks = new TestStackNetworks(project, (args, signal) => this.docker(args, signal));
+    const docker = (args: string[], signal: AbortSignal) => this.docker(args, signal);
+    const { assembly, supervised } = approval;
+    if ((assembly || supervised?.length) && image)
+      this.worker = new AssemblyWorker(storage, project, image, assembly, docker, supervised);
+    this.networks = new TestStackNetworks(project, docker);
     mkdirSync(this.directory, { mode: 0o700, recursive: true });
     if (realpathSync(this.directory) !== this.directory)
       throw new Error('Invalid provider stack directory');
@@ -95,12 +95,13 @@ export class TestStackRuntime {
     input: StackRequest,
     signal: AbortSignal,
     progress?: StackProgress,
+    provider?: Parameters<AssemblyWorker['run']>[2],
   ): Promise<StackObservation> {
     signal.throwIfAborted();
     if (input.action === 'verify') {
       if (!this.worker) throw new Error('No approved verification worker');
       mkdirSync(this.directory, { mode: 0o700, recursive: true });
-      return this.worker.run(input, signal);
+      return this.worker.run(input, signal, provider);
     }
     if (input.action === 'down') return this.stop(signal);
     if (input.action === 'status' || input.action === 'logs')
