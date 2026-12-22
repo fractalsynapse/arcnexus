@@ -5,13 +5,7 @@ import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { Architecture, prepareArchitectureProposal } from '../../../architecture/src/index.js';
 import { stringify } from 'yaml';
-import {
-  editFingerprint,
-  Execution,
-  HostTask,
-  reconcileCheckpoint,
-  saveCheckpoint,
-} from '../../src/index.js';
+import { Execution, HostTask } from '../../src/index.js';
 import { Coordination } from '../../../coordination/src/index.js';
 import { AgentActivityHold } from '../../../agent/src/index.js';
 import { bindAssignmentSequence } from '../../../direction/src/index.js';
@@ -397,25 +391,13 @@ async function checkImplementationPrerequisite(
   assert(!serviceCheck(task));
   assertMissingImplementationRepairs(task, target);
   if (sibling) {
-    await commitImplementation(fixture, sibling);
+    await fixture.commitImplementation(sibling, signal);
     assert.equal(await edits.refreshArchitecture(task, proposal.id, signal, false), false);
     assertMissingImplementationRepairs(task, target);
   }
-  await commitImplementation(fixture, path);
+  await fixture.commitImplementation(path, signal);
   assert.equal(await edits.refreshArchitecture(task, proposal.id, signal), true);
   assert(serviceCheck(task));
-}
-
-async function commitImplementation({ task, workspace }: AdoptionFixture, path: string) {
-  task.edits('service', 'implementation', [
-    {
-      path,
-      expected: editFingerprint(workspace, task.capture, 'service', path),
-      content: 'Implemented prerequisite',
-    },
-  ]);
-  saveCheckpoint(task);
-  await reconcileCheckpoint(task, signal);
 }
 
 function assertMissingImplementationRepairs(task: HostTask, path: string) {

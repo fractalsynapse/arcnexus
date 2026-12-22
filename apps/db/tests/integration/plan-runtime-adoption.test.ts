@@ -121,15 +121,20 @@ async function cutover({ sqlite, setup, directory, project }: Awaited<ReturnType
   await setup.cutover(directory, project);
 }
 
-function recordPlan(owner: { remote: string; worker: string; request: string }, extra?: object) {
+function runtimeJournal(owner: { remote: string; worker: string; request: string }, goal: string) {
   const journal = hostedProjectCoordination({
     project: owner.remote,
     worker: owner.worker,
     request: owner.request,
     connectionString: url!,
     exclusivePublication: true,
-  }).admit(owner.remote, 'Align the retained objective');
+  }).admit(owner.remote, goal);
   assert(journal instanceof Journal);
+  return journal;
+}
+
+function recordPlan(owner: { remote: string; worker: string; request: string }, extra?: object) {
+  const journal = runtimeJournal(owner, 'Align the retained objective');
   journal.record({ baseRevision: revision, hostRuntime: previous });
   journal.record({
     clarification: { answer: 'approve', evidence: ['original objective approval'] },
@@ -277,28 +282,82 @@ test(
   },
 );
 
-async function heldTask(t: TestContext) {
+const supplier = {
+  milestone: 'migration',
+  owner: 'store',
+  step: 'testing',
+  reason: 'Unavailable verification runtime',
+};
+
+test('only the exact blocked supplier can resume with a new runtime', { skip: !url }, async (t) => {
+  const { caller, owner, requests, setup, held, approval, checkpoint } = await heldTask(t, true);
+  const { gate, ...common } = approval;
+  const decision = { ...common, blockedSupplier: supplier };
+  const adopt = (input: unknown) => setup.adoptTaskRuntime(caller.remote, revision, input);
+  for (const change of [
+    { version: '0' },
+    { operator: 'other' },
+    { previous: replacement },
+    { checkpoint: { ...checkpoint, head: revision } },
+    { gate },
+    ...Object.keys(supplier).map((key) => ({ blockedSupplier: { ...supplier, [key]: 'other' } })),
+  ])
+    await assert.rejects(adopt({ ...decision, ...change }));
+  assert.deepEqual(await requests.read(caller, owner.request), held);
+  const saved = await adopt(decision);
+  assert.deepEqual(await adopt(decision), saved);
+  const next = await requests.read(caller, owner.request);
+  assert.equal(next.state, 'queued');
+  assert.equal(next.execution, held.execution);
+  assert.deepEqual(next.runtime, replacement);
+  await assert.rejects(requests.claim(owner), /pinned Host image/);
+  assert.equal(
+    (await requests.claim({ ...owner, runtime: replacement }))?.execution,
+    held.execution,
+  );
+});
+
+test('a model hold cannot be replaced by supplier runtime adoption', { skip: !url }, async (t) => {
+  const { caller, setup, approval, held, requests } = await heldTask(t, 'model');
+  const { gate, ...common } = approval;
+  await assert.rejects(
+    setup.adoptTaskRuntime(caller.remote, revision, { ...common, blockedSupplier: supplier }),
+  );
+  assert.deepEqual(await requests.read(caller, held.id), held);
+});
+
+function recordSupplier(journal: Journal, model: boolean) {
+  const { milestone, owner, step, reason } = supplier;
+  const requester = 'producer';
+  const outcome = { kind: 'blocked' as const, reason, evidence: [] };
+  const request = { kind: 'supplier', requester, owner, milestone };
+  journal.record({
+    supplier: { milestone, request },
+    plan: { milestones: [{ id: milestone, owner, checkpointFrom: requester }] },
+  });
+  if (model) journal.record({ nativeStarted: { component: owner, activity: step } });
+  journal.record({ activation: { milestone, owner, step, outcome } });
+  return outcome;
+}
+
+async function heldTask(t: TestContext, blocked: boolean | 'model' = false) {
   const { caller, owner, requests, setup } = await runtimeFixture(t);
   const goal = 'Repair the blocked command observer';
   const gate = { id: 'a'.repeat(64), question: goal };
   const checkpoint = { head: 'c'.repeat(40), branch: '2-task' };
   await requests.submit(caller, owner.request, { command: 'task_run', goal }, revision);
   assert(await requests.claim(owner));
-  const journal = hostedProjectCoordination({
-    project: owner.remote,
-    worker: owner.worker,
-    request: owner.request,
-    connectionString: url!,
-    exclusivePublication: true,
-  }).admit(owner.remote, goal);
-  assert(journal instanceof Journal);
+  const journal = runtimeJournal(owner, goal);
   journal.record({ checkpoint: { head: checkpoint.head } });
   journal.record({ gitWorkCheckpoint: { ...checkpoint, remote: caller.remote } });
   journal.record({ confirmed: checkpoint.head });
-  journal.finish({ kind: 'blocked' });
+  const outcome = blocked
+    ? recordSupplier(journal, blocked === 'model')
+    : { kind: 'blocked' as const };
+  journal.finish(outcome);
   journal.close();
   await requests.bind(owner, owner.request, journal.taskID);
-  await requests.settle(owner, owner.request, { kind: 'blocked' }, gate);
+  await requests.settle(owner, owner.request, outcome, blocked ? undefined : gate);
   const held = await requests.read(caller, owner.request);
   const approval = {
     ...approveReplacement(held, caller.principal, journal.taskID),

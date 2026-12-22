@@ -25,17 +25,24 @@ const landedApproval = planRuntimeApproval.extend({
     target: z.string().min(1),
   }),
 });
-export const taskRuntimeApproval = planRuntimeApproval.extend({
-  gate: planRuntimeApproval.shape.execution,
-  checkpoint: z.strictObject({
-    branch: z.string().min(1),
-    head: planRuntimeApproval.shape.revision,
-  }),
+const checkpoint = z.strictObject({
+  branch: z.string().min(1),
+  head: planRuntimeApproval.shape.revision,
 });
+const blockedSupplier = z.strictObject({
+  milestone: z.string().min(1),
+  owner: z.string().min(1),
+  step: z.string().min(1),
+  reason: z.string().min(1),
+});
+export const taskRuntimeApproval = z.union([
+  planRuntimeApproval.extend({ checkpoint, gate: planRuntimeApproval.shape.execution }),
+  planRuntimeApproval.extend({ checkpoint, blockedSupplier }),
+]);
 const pendingApproval = planRuntimeApproval.extend({
   reviewTree: planRuntimeApproval.shape.revision.optional(),
   proposal: planRuntimeApproval.shape.execution,
-  checkpoint: taskRuntimeApproval.shape.checkpoint,
+  checkpoint,
 });
 export const architectRuntimeApproval = z.union([landedApproval, pendingApproval]);
 type TaskApproval = z.output<typeof taskRuntimeApproval>;
@@ -57,7 +64,7 @@ export async function adoptPlanRuntime(
   return adopt(database, remote, approved);
 }
 
-/** Keep the exact question open while replacing a stopped task's pinned Host. */
+/** Replace a stopped task runtime while preserving questions and confirmed work. */
 export async function adoptTaskRuntime(
   database: Client,
   remote: string,
@@ -141,7 +148,7 @@ async function stoppedCheckpoint(database: Client, remote: string, approved: App
 }
 
 async function changePin(database: Client, remote: string, approved: Approval) {
-  if ('gate' in approved) {
+  if ('gate' in approved || 'blockedSupplier' in approved) {
     await requireHeldTask(database, remote, approved);
     return saveAdoption(database, remote, approved);
   }
@@ -198,10 +205,12 @@ async function saveAdoption(
      VALUES ($1,$2,$3) RETURNING recorded_at AS "recordedAt"`,
     [approved.receipt, approved.version, approvalRecord(remote, approved)],
   );
-  await database.query(`UPDATE ${workflowRequestStore} SET runtime=$2::jsonb WHERE id=$1`, [
-    approved.receipt,
-    JSON.stringify(approved.replacement),
-  ]);
+  const resume =
+    'blockedSupplier' in approved ? ",state='queued',outcome=NULL,scoped_claim=NULL" : '';
+  await database.query(
+    `UPDATE ${workflowRequestStore} SET runtime=$2::jsonb${resume} WHERE id=$1`,
+    [approved.receipt, JSON.stringify(approved.replacement)],
+  );
   return { ...approved, remote, recordedAt: rows[0]!.recordedAt };
 }
 
@@ -246,7 +255,11 @@ async function requireHeldTask(database: Client, remote: string, approved: TaskA
     `SELECT id FROM ${workflowRequestStore}
  WHERE project=$1 AND principal=$2 AND id=$3 AND version=$4::bigint
  AND execution=$5 AND revision=$6 AND runtime=$7::jsonb
- AND worker IS NULL AND state='waiting' AND gate->>'id'=$8 AND NOT (gate ? 'review')
+ AND worker IS NULL AND (
+   (state='waiting' AND gate->>'id'=$8 AND NOT (gate ? 'review')) OR
+   (state='finished' AND gate IS NULL AND outcome->>'reason'=$9 AND continuation IS NULL
+    AND NOT EXISTS (SELECT FROM ${workflowRequestStore} other WHERE other.project=$1
+      AND other.id<>$3 AND (other.state<>'finished' OR (other.execution=$5 AND other.ordinal>${workflowRequestStore}.ordinal)))))
  AND request->>'command'='task_run' AND outcome->>'kind'='blocked'
  AND NOT documentation_only AND NOT cancellation AND reply IS NULL
  AND continuation->'stagingRecovery' IS NULL AND NOT (${retainedStagingEffect}) FOR UPDATE`,
@@ -258,12 +271,35 @@ async function requireHeldTask(database: Client, remote: string, approved: TaskA
       approved.execution,
       approved.revision,
       JSON.stringify(approved.previous),
-      approved.gate,
+      'gate' in approved ? approved.gate : null,
+      'blockedSupplier' in approved ? approved.blockedSupplier.reason : null,
     ],
   );
-  if (!locked.rowCount) throw Error('The exact waiting task is unavailable for runtime adoption');
+  if (!locked.rowCount) throw Error('The exact stopped task is unavailable for runtime adoption');
   await requireConfirmedWork(database, remote, approved);
 }
+
+// A model hold, unanswered question or rejected review cannot substitute for a blocked supplier.
+const supplierStop = `EXISTS (
+ SELECT FROM facts link JOIN facts blocked ON blocked.id>link.id
+ JOIN facts terminal ON terminal.run=blocked.run AND terminal.id>blocked.id
+ WHERE blocked.id>acknowledged AND blocked.run=(SELECT max(id) FROM attempts)
+ AND NOT EXISTS (SELECT FROM facts turn WHERE turn.run=blocked.run AND turn.id<blocked.id
+   AND turn.fact ?| ARRAY['nativeStarted','activation','verdict','architectureWrite'])
+ AND blocked.id=(SELECT max(id) FROM facts WHERE fact ? 'activation')
+ AND terminal.id=(SELECT max(id) FROM facts WHERE fact ? 'outcome')
+ AND terminal.fact#>>'{outcome,kind}'='blocked' AND terminal.fact#>>'{outcome,reason}'=$9::jsonb->>'reason'
+ AND blocked.fact->'activation' @> ($9::jsonb-'reason')
+ AND blocked.fact#>>'{activation,outcome,kind}'='blocked'
+ AND blocked.fact#>>'{activation,outcome,reason}'=$9::jsonb->>'reason'
+ AND link.id=(SELECT max(id) FROM facts WHERE fact ? 'plan')
+ AND link.fact#>>'{supplier,milestone}'=$9::jsonb->>'milestone'
+ AND link.fact#>>'{supplier,request,kind}'='supplier'
+ AND link.fact#>>'{supplier,request,owner}'=$9::jsonb->>'owner'
+ AND EXISTS (SELECT FROM jsonb_array_elements(link.fact#>'{plan,milestones}') m
+   WHERE m->>'id'=$9::jsonb->>'milestone' AND m->>'owner'=$9::jsonb->>'owner'
+   AND m->>'checkpointFrom'=link.fact#>>'{supplier,request,requester}'))
+`;
 
 const confirmedWork = `WITH attempts AS (SELECT id,active,parent_id,task_id FROM arcnexus_coordination.runs
  WHERE project=$1 AND request_id=$2), facts AS (
@@ -276,7 +312,8 @@ const confirmedWork = `WITH attempts AS (SELECT id,active,parent_id,task_id FROM
  )
  SELECT 1 FROM latest
  JOIN facts a ON a.id=saved JOIN facts b ON b.id=sent JOIN facts c ON c.id=acknowledged
- WHERE saved<sent AND sent<acknowledged AND a.fact->'checkpoint'->>'head'=$4
+ WHERE ($9::jsonb IS NULL OR ${supplierStop})
+ AND saved<sent AND sent<acknowledged AND a.fact->'checkpoint'->>'head'=$4
  AND b.fact->'gitWorkCheckpoint'->>'remote'=$1
  AND b.fact->'gitWorkCheckpoint'->>'branch'=$5
  AND b.fact->'gitWorkCheckpoint'->>'head'=$4 AND c.fact->>'confirmed'=$4
@@ -325,6 +362,7 @@ async function requireConfirmedWork(
         })
       : null,
     'reviewTree' in approved ? approved.reviewTree : null,
+    'blockedSupplier' in approved ? JSON.stringify(approved.blockedSupplier) : null,
   ]);
   if (!result.rowCount)
     throw Error('Task requires an inactive, confirmed work checkpoint before publication');

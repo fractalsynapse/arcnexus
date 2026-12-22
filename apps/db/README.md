@@ -125,3 +125,15 @@ checkpoint or review gate prevents adoption. Adoption changes the runtime pin
 and receipt version. It preserves the question, work and original journal.
 Configure the matching Launcher image before answering the same question through
 the normal operator path. Never substitute an answer for a missing test result.
+
+## Recover a supplier stopped before activation
+
+For a stopped task whose latest run blocked before its first model activation
+while preparing a linked supplier, use `adopt-task-runtime` with the same
+verified checkout, checkpoint, pins and exact human approval described above.
+Replace `gate` with `blockedSupplier` containing the recorded `milestone`,
+`owner`, `step` and exact `reason`. Reconcile the previous worker and configure
+the approved replacement before running the command. Adoption queues that same
+receipt in the transaction that records the new pin. The Host must still verify
+the producer checkpoint before supplier work. Cancellation, an open gate,
+a model hold, changed work or an unresolved publication prevents this recovery.

@@ -25,7 +25,7 @@ import { probeTestStack } from './test-stack.js';
 import { git, gitChangedPaths, gitSource } from './git.js';
 import { requiresArchitectureApproval } from './edits.js';
 import type { HostTask } from './index.js';
-import type { ArchitectureAdoption } from './landed-authority.js';
+import { requireUnchangedAuthority, type ArchitectureAdoption } from './landed-authority.js';
 
 interface Adoption {
   architectureAdoption?: ArchitectureAdoption;
@@ -50,21 +50,32 @@ export async function refreshArchitecture(
   const head = git(task.worktree, 'rev-parse', 'HEAD');
   try {
     if (required) validateStewardApprovals(task, proposal);
-    const capture = new Architecture().capture(task.config.capture.source.root, head);
+    const capture = adoptionCapture(task, proposal, head);
     validateAuthority(task, proposal, capture);
     validateRetainedWork(task, capture);
     validateAssignmentImplementation(task, proposal.assignments ?? []);
-    if (task.capture.source.revision === head) return true;
+    if (task.capture.source.revision === capture.source.revision) return true;
     validateCapture(capture);
     await validateAvailability(task, capture, signal);
 
-    const prior = task
-      .observations<Adoption>()
-      .findLast((event) => event.architectureAdoption?.revision === head)?.architectureAdoption;
-    return adoptCapture(task, capture, id, receipt, prior);
+    return adoptCapture(task, capture, id, receipt);
   } catch (error) {
     return pending(task, id, head, error, required);
   }
+}
+
+/** Ordinary work after a contract approval does not advance the authority for producer checks. */
+function adoptionCapture(task: HostTask, proposal: ArchitectureProposal, head: string) {
+  const architecture = new Architecture();
+  const root = task.config.capture.source.root;
+  const candidate = architecture.capture(root, head);
+  if (!proposal.contribution || task.guide) return candidate;
+  const applied = appliedArchitecture(task, proposal.id);
+  if (!applied) throw new Error('Missing committed contract approval');
+  if (applied === head) return candidate;
+  const authority = architecture.capture(root, applied);
+  requireUnchangedAuthority(authority, candidate);
+  return authority;
 }
 
 const approved = new WeakMap<HostTask, Capture>();
@@ -85,15 +96,12 @@ export function approvedActivityAuthority(task: HostTask, launch: ActivityAuthor
 }
 
 /** Persist the approved transition before switching the next request, while making recorded replay idempotent. */
-function adoptCapture(
-  task: HostTask,
-  capture: Capture,
-  id: string,
-  receipt: string,
-  prior: Adoption['architectureAdoption'],
-) {
+function adoptCapture(task: HostTask, capture: Capture, id: string, receipt: string) {
   if (task.capture.source.revision === capture.source.revision) return true;
-  if (!prior)
+  const prior = task
+    .observations<Adoption>()
+    .findLast((e) => e.architectureAdoption)?.architectureAdoption;
+  if (prior?.revision !== capture.source.revision || prior.id !== id || prior.receipt !== receipt)
     task.note({
       architectureAdoption: {
         id,

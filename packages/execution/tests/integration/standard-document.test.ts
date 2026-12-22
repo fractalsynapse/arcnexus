@@ -169,6 +169,20 @@ test('a Director contract request reaches separate owner review without a guide 
   assert.equal(task.capture.source.revision, applied);
   await approveStewardBatch(task, agent, milestone, signal);
   assert.equal(git(workspace, 'rev-parse', 'HEAD'), applied);
+  await recoverSupplier(t, fixture, applied);
+});
+
+async function recoverSupplier(t: TestContext, fixture: AdoptionFixture, applied: string) {
+  const { task, architecture, workspace } = fixture;
+  await fixture.commitImplementation('src/service.txt', signal);
+  await fixture.commitImplementation('src/supplier.txt', signal);
+  const adoptions = () =>
+    task
+      .observations<{ architectureAdoption?: { revision: string } }>()
+      .findLast((e) => e.architectureAdoption)!.architectureAdoption!;
+  task.note({
+    architectureAdoption: { ...adoptions(), revision: git(workspace, 'rev-parse', 'HEAD') },
+  });
   task.capture = task.config.capture;
   t.mock.method(task, 'setupWorkspace', async () => {});
   const execution = new Execution(
@@ -177,8 +191,9 @@ test('a Director contract request reaches separate owner review without a guide 
     task.config.storage,
   );
   await execution.prepare(task, '10', signal);
+  assert.equal(adoptions().revision, applied);
   assert.equal(task.capture.source.revision, applied);
-});
+}
 
 function contractDraft(path: string) {
   return {
