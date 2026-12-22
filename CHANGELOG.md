@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Validate protected drafts in isolated local runs and offer personal review before remote staging integration (#861).
 - Measure Host phases and PostgreSQL calls, stream incremental history, defer paused milestone Reflection and reject blocked supplier chains before work begins (#861, #809).
 - Index exact Host evidence lookups to avoid reparsing the full PostgreSQL journal for each artifact (#861).
 - Keep failed optional Testing attempts in history when the same prediction is confirmed through a different supervised command and both commands remain required in Implementation (#861, #809).

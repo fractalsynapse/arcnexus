@@ -337,3 +337,45 @@ async function restart(t: TestContext, { task, architecture }: AdoptionFixture) 
   );
   await execution.prepare(task, '10', signal);
 }
+
+test('isolated steward applies a bound contract without a human answer and refuses destination drift', async (t) => {
+  const fixture = new AdoptionFixture(t);
+  fixture.controlAvailability(t);
+  bindLocal(fixture);
+  const { task, architecture, workspace, contract } = fixture;
+  const milestone = contractMilestone(fixture);
+  task.ask = async () => assert.fail('Unexpected local approval prompt');
+  confirmFromOwner(t, fixture, true);
+  const agent = new Agent(architecture);
+  await approveStewardBatch(task, agent, milestone, signal);
+  assert.equal(gitSource(workspace, 'HEAD', contract), authored);
+  assert.equal(task.observations<object>().filter((e) => 'localArchitecture' in e).length, 1);
+  assert.doesNotMatch(
+    gitSource(workspace, 'HEAD', 'registry.yaml'),
+    /human-reviewed|foreground human approval/,
+  );
+  git(workspace, 'remote', 'set-url', '--push', 'origin', 'https://github.com/example/shared.git');
+  const event = task
+    .observations<{ localArchitecture?: { id: string } }>()
+    .find((e) => e.localArchitecture)!;
+  await assert.rejects(refreshArchitecture(task, event.localArchitecture!.id, signal), /isolation/);
+});
+
+/** Bind the real fixture to a disposable bare destination. */
+function bindLocal(fixture: AdoptionFixture) {
+  const { task, architecture, workspace, root } = fixture;
+  const repository = join(root, 'staging.git');
+  git(workspace, 'init', '--bare', repository);
+  const remote = 'file://' + repository;
+  git(workspace, 'remote', 'set-url', 'origin', remote);
+  const file = '.arc/architecture/project.yaml';
+  writeFileSync(
+    join(workspace, file),
+    gitSource(workspace, 'HEAD', file).replace(task.capture.source.remote, remote),
+  );
+  git(workspace, 'commit', '-am', 'Bind disposable staging');
+  task.capture = task.config.capture = architecture.capture(workspace);
+  Object.assign(task.config, {
+    localExploration: { remote, directory: workspace, storage: task.config.storage },
+  });
+}

@@ -16,6 +16,7 @@ import { formatterPreview } from './formatter.js';
 import { observePreparedPublication, recoverPrepared } from './prepared-recovery.js';
 import { applyEdits, type CheckedEdit, canEdit } from './edits.js';
 import { git } from './git.js';
+export { verifyIsolation } from './local-draft.js';
 import type { HostConfig } from './host-config.js';
 import { assertTestingScope } from './testing-red.js';
 import { runCheck } from './run-check.js';

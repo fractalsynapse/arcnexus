@@ -39,6 +39,7 @@ const path = z.string().refine(isAbsolute);
 const assignmentSchema = z.strictObject({
   remote: z.string().refine((value) => canonicalProjectRemote(value) === value),
   directory: path,
+  localExploration: z.literal(true).optional(),
   storage: path,
   runtime: runtimeImageSchema,
   postgresqlImage: imageDigest.optional(),

@@ -4,7 +4,8 @@ import {
 } from '../../../packages/collaboration/src/index.js';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { textDigest } from '../../../packages/foundation/src/index.js';
 import { hostAssignmentSchema, type HostAssignment } from './host-assignment.js';
 import { docker, dockerWithDiagnostics, verifyHostImage } from './docker-host-image.js';
@@ -70,6 +71,7 @@ function writeAssignment(config: HostAssignment) {
 
 function assignmentBody(config: HostAssignment, runtime: { image: string; base: string }) {
   return {
+    localExploration: config.localExploration,
     remote: config.remote,
     revision: config.revision,
     directory: checkout,
@@ -137,7 +139,7 @@ function bareRepositoryMount(config: HostAssignment) {
     )
   )
     throw new Error('The bare repository mount overlaps Host runtime paths');
-  return mount(directory, directory, true);
+  return mount(config.localExploration ? config.source! : directory, directory, true);
 }
 
 function containerEnvironment(config: HostAssignment, name: string) {
@@ -259,6 +261,14 @@ function releasedHost(host: NonNullable<Awaited<ReturnType<typeof existingHost>>
 
 /** Use request-specific mounts while retaining the evidence path inside the shared root. */
 function scopedHost(config: HostAssignment): HostAssignment {
+  if (
+    config.localExploration &&
+    (!config.source ||
+      !directBareRepository(pathToFileURL(config.source).href, config.source) ||
+      dirname(config.source) !== dirname(config.storage) ||
+      dirname(config.checkout) !== dirname(config.storage))
+  )
+    throw new Error('Local exploration requires a disposable bare source and private publisher');
   mkdirSync(config.storage, { recursive: true, mode: 0o700 });
   regularPath(config.storage, true);
   return {

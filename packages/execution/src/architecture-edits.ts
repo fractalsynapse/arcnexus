@@ -1,3 +1,4 @@
+import { localArchitecture } from './local-draft.js';
 import { architectInvocation } from '../../architecture/src/index.js';
 import {
   architectureGate,
@@ -150,6 +151,8 @@ function approvedReceipt(
   selection: NonNullable<HostTask['capture']['project']['architect']>,
   proposal: ArchitectureProposal,
 ) {
+  const local = localArchitecture(parent, proposal);
+  if (local) return { evidence: local };
   const gate = architectureGate(proposal);
   const receipt =
     parent.decisionRecord(selection, gate, architectureReviewLabel) ??
