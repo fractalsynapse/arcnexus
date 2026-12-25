@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Advance ready, predeclared supplier requests and reuse verified checkpoint evidence and executable probes when their inputs still match (#861, #809).
 - Validate protected drafts in isolated local runs and offer personal review before remote staging integration (#861).
 - Measure Host phases and PostgreSQL calls, stream incremental history, defer paused milestone Reflection and reject blocked supplier chains before work begins (#861, #809).
 - Index exact Host evidence lookups to avoid reparsing the full PostgreSQL journal for each artifact (#861).

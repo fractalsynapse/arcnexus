@@ -468,3 +468,12 @@ test(
     assert(fixture.task.evidence.includes(result.log));
   },
 );
+
+test('one adoption probes a shared executable once across distinct command grants', async (t) => {
+  const fixture = new AdoptionFixture(t, 'check', 'cat src/service.txt', true);
+  fixture.controlAvailability(t);
+  await fixture.approve();
+  assert.equal(await adopt(fixture), true);
+  const events = fixture.task.observations<{ executableAvailability?: { args: string[] } }>();
+  assert.equal(events.filter((e) => e.executableAvailability?.args.at(-1) === 'cat').length, 1);
+});

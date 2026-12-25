@@ -14,6 +14,7 @@ import { HostTask } from '../../../execution/src/index.js';
 import { Workflow, type WorkflowServices } from '../../../workflow/src/index.js';
 import {
   activities,
+  bindAssignmentSequence,
   direct,
   type DirectionResult,
   type Feedback,
@@ -459,3 +460,34 @@ function supervise(t: TestContext, capture: Capture, command: string) {
     };
   });
 }
+
+test('Direction advances an explicitly linked checkpoint supplier without another model turn', async (t) => {
+  const fixture = new NativeRevision(t);
+  const { task } = fixture;
+  const storage = { ...task.capture.components.direction!, id: 'storage' };
+  task.capture = { ...task.capture, components: { ...task.capture.components, storage } };
+  const assignment = (id: string, owner: string) =>
+    bindAssignmentSequence(task.capture, { ...milestone(id), owner, intent: id, dependsOn: [] });
+  const requester = assignment('pending', 'direction');
+  const other = assignment('later', 'direction');
+  const supplier = { ...assignment('migration', 'storage'), checkpointFrom: requester.id };
+  fixture.plan.milestones = [...fixture.plan.milestones.slice(0, 200), requester, other, supplier];
+  const feedback = {
+    kind: 'supplier',
+    owner: supplier.owner,
+    requester: requester.id,
+    milestone: supplier.id,
+    criterion: supplier.id,
+    reason: 'Need migration',
+    evidence: [],
+  } as const;
+  const result = (await fixture.revise(feedback)) as DirectionResult;
+  assert.equal(fixture.inputs.length, 0);
+  assert.equal(result.kind, 'plan');
+  assert.deepEqual(result.plan.milestones.slice(200), [supplier, requester, other]);
+  assert.equal(fixture.plan.milestones[200], requester);
+  supplier.dependsOn = [other.id];
+  fixture.replies.push({ kind: 'question', question: 'Resolve the prerequisite', evidence: [] });
+  assert.equal(((await fixture.revise(feedback)) as DirectionResult).kind, 'question');
+  assert.equal(fixture.inputs.length, 1);
+});

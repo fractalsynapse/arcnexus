@@ -41,6 +41,7 @@ export async function probeTestStack(socket: string | undefined, signal: AbortSi
   if (!socket) throw new Error('The admitted provider has no configured Compose test stack');
   const result = await sendStack(socket, { action: 'status' }, signal);
   if (result.status !== 0) throw new Error(result.diagnostic ?? result.output);
+  return result;
 }
 
 /** Send a captured operation to the provider with the current checked worktree as input. */

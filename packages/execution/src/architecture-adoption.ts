@@ -172,6 +172,10 @@ async function validateAvailability(task: HostTask, capture: Capture, signal: Ab
 
 function availabilityProbe(task: HostTask, capture: Capture, signal: AbortSignal) {
   const seen = new Set<string>();
+  const probes = {
+    availableExecutables: new Set<string>(),
+    availability: retainProbe(task, capture),
+  };
   const context = candidateContext(task, capture);
   return async function probe(
     grants: ReturnType<Capture['inspectChecks']>,
@@ -180,24 +184,33 @@ function availabilityProbe(task: HostTask, capture: Capture, signal: AbortSignal
   ) {
     const key = JSON.stringify([grants, grants.shell.supervisedChecks && position]);
     if (seen.has(key)) return;
-    if (
-      grants.shell.checkServices ||
-      grants.shell.supervisedChecks ||
-      grants.shell.commands.some((name) => name.startsWith('arc-stack '))
-    )
-      await probeTestStack(task.config.testStackSocket, signal);
-    if (grants.shell.postgresqlChecks && !task.config.postgresql?.admission)
-      throw new Error('Missing PostgreSQL provider');
+    await verifyProviders(task, grants.shell, signal);
     const runtime = await taskCommands(task, context, grants, signal, undefined, position);
     await probeCommands(capture, grants, {
       ...runtime,
-      checks: runtime.checks && { ...runtime.checks, availability: retainProbe(task, capture) },
+      checks: runtime.checks && { ...runtime.checks, ...probes },
       worktree: context.worktree!,
       signal,
       services,
     });
     seen.add(key);
   };
+}
+
+/** Provider admission is independent of local executable discovery. */
+async function verifyProviders(
+  task: HostTask,
+  shell: ReturnType<Capture['inspectChecks']>['shell'],
+  signal: AbortSignal,
+) {
+  if (
+    shell.checkServices ||
+    shell.supervisedChecks ||
+    shell.commands.some((name) => name.startsWith('arc-stack '))
+  )
+    await probeTestStack(task.config.testStackSocket, signal);
+  if (shell.postgresqlChecks && !task.config.postgresql?.admission)
+    throw new Error('Missing PostgreSQL provider');
 }
 function retainProbe(task: HostTask, capture: Capture) {
   return (result: Awaited<ReturnType<typeof import('./check.js').validateCheckExecutable>>) => {

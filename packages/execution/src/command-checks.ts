@@ -61,6 +61,7 @@ interface CheckRuntime {
   assembly?: string;
   supervision?: ReadonlyMap<string, import('./test-stack-protocol.js').Supervision>;
   privateDatabase?: Map<string, import('./postgresql.js').PrivateCheck>;
+  availableExecutables?: Set<string>;
   availability?: (result: Awaited<ReturnType<typeof validateCheckExecutable>>) => void;
   repository?: RepositoryInventory;
   workspace: string;
@@ -103,22 +104,22 @@ function checkList({ verification, optionalChecks = [] }: Grants['shell']) {
 
 /** Check the actual guest PATH before exposing clients, without starting candidate code. */
 export async function admitChecks(grants: Grants, runtime: CheckRuntime) {
-  const { shell, bash } = grants;
+  const { shell, bash: version } = grants;
   const { workspace, signal } = runtime;
   const local = checkList(shell).filter((name) => !Object.hasOwn(shell.checkServices ?? {}, name));
-  for (const executable of new Set(local.map((command) => command.split(' ')[0]!))) {
+  for (const [executable, command] of new Map(
+    local.map((command) => [command.split(' ')[0]!, command]),
+  )) {
     const script = approvedScript(grants, executable);
     if (script) {
-      await confinedBash({
-        workspace,
-        signal,
-        version: bash,
-        executables: ['node'],
-        scripts: [script],
-      });
+      await confinedBash({ workspace, signal, version, executables: ['node'], scripts: [script] });
       continue;
     }
+    const seen = runtime.availableExecutables;
+    const key = seen && JSON.stringify([executable, runtime.dependencies, runtime.inputs(command)]);
+    if (key && seen?.has(key)) continue;
     await probeExecutable(runtime, executable);
+    if (key) seen?.add(key);
   }
 }
 

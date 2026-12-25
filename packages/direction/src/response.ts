@@ -204,6 +204,36 @@ export interface RevisionRequest {
 
 type RevisionMilestone = Pick<Milestone, 'id' | 'steps' | 'intent' | 'dependsOn'>;
 
+/** Advance the exact predeclared supplier only when its complete assignment is runnable now. */
+export function linkedRevision(
+  capture: Capture,
+  accepted: Plan,
+  request: RevisionRequest,
+): DirectionResult | undefined {
+  const {
+    finding,
+    position: { completed, activities },
+  } = request;
+  if (finding.kind !== 'supplier' || accepted.milestones[completed]?.id !== finding.requester)
+    return;
+  const milestones = [...accepted.milestones];
+  const index = milestones.findIndex(
+    (m) => m.id === finding.milestone && m.checkpointFrom === finding.requester,
+  );
+  const supplier = milestones[index];
+  if (!supplier || index <= completed || !supplier.intent || activities[supplier.id]) return;
+  milestones.splice(index, 1);
+  milestones.splice(completed, 0, supplier);
+  const plan = { ...accepted, milestones };
+  try {
+    validateRevisionPlan(capture, accepted, plan, request, completed, activities);
+    return { kind: 'plan', plan };
+  } catch (error) {
+    if (!(error instanceof DirectorResponseError)) throw error;
+    return;
+  }
+}
+
 /** Reconstruct and validate a pending-only proposal without mutating accepted inputs. */
 export function decodeRevisionResponse(
   response: unknown,

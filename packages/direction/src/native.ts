@@ -26,6 +26,7 @@ import type { RevisionRequest } from './response.js';
 import {
   decodeDirectorResponse,
   decodeRevisionResponse,
+  linkedRevision,
   DirectorResponseError,
 } from './response.js';
 
@@ -80,6 +81,15 @@ export async function direct(
   const revision = plan && feedback ? revisionRequest(task, plan, feedback) : undefined;
   const assigned = assignmentPlanning(task.capture);
   try {
+    signal.throwIfAborted();
+    const linked =
+      plan && revision && feedback?.kind === 'supplier' && !task.config.guide
+        ? linkedRevision(task.capture, plan, revision)
+        : undefined;
+    if (linked) {
+      await requireActivityVerification(task, selection, signal);
+      return linked;
+    }
     const input = directorInput(task, assigned, feedback, standing, revision, plan);
     const reply = await task.activate(agent, selection, input, signal);
     const result = directorResult(reply, task, assigned, standing, plan, revision);
