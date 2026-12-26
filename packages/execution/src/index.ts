@@ -481,10 +481,10 @@ export function hostTask(session: TaskSession): HostTask {
 export * from './repository.js';
 export { executionPlugin, executionPluginFor } from './execution-plugin.js';
 export { steward } from './steward.js';
-export { checkFailureSignature } from './steward-check.js';
 export type { HoldContext, StewardOutcome } from './hold-context.js';
 export { approvedArchitecture } from './architecture-edits.js';
-export { approveStewardBatch } from './steward-approval.js';
+export { approveStewardBatch, verificationPrerequisite } from './steward-approval.js';
+export { checkFailureSignature } from './steward-check.js';
 export { activityVerificationIDs, requireActivityVerification } from './steward-check.js';
 export * from './app-server.js';
 export { landedCheckAuthority, stagingAuthority, verifyLandedChecks } from './landed-checks.js';

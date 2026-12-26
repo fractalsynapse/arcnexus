@@ -29,6 +29,7 @@ import {
 import {
   applicationStorage,
   approveStewardBatch,
+  verificationPrerequisite,
   hostTask,
   executionPluginFor,
   reflect,
@@ -176,17 +177,27 @@ function services(context: Context, publisher?: HostedStagingPublisher): Workflo
       revise: (session, plan, feedback, signal, standing) =>
         direct(context.agent, session, signal, { plan, feedback, standing }),
     },
-    agent: {
-      approveProtectedChanges: (session, milestone, signal) =>
-        approveStewardBatch(hostTask(session), agent, milestone, signal),
-      execute: (session, milestone, activity, signal) =>
-        steward(context.agent, session, milestone, activity, signal),
-    },
+    agent: agentServices(context),
     verification: {
       assess: (session, plan, candidate, signal) =>
         verify(context.agent, session, plan, candidate, signal),
     },
     delivery: deliveryService(context, publisher),
+  };
+}
+
+/** Keep guarded review separate from ordinary actor execution. */
+function agentServices(context: Context): WorkflowServices['agent'] {
+  const { agent } = context;
+  return {
+    verificationPrerequisite: (session, consumer, pending) =>
+      hostTask(session).guide
+        ? undefined
+        : verificationPrerequisite(session.capture, consumer, pending),
+    approveProtectedChanges: (session, milestone, signal) =>
+      approveStewardBatch(hostTask(session), agent, milestone, signal),
+    execute: (session, milestone, activity, signal) =>
+      steward(context.agent, session, milestone, activity, signal),
   };
 }
 

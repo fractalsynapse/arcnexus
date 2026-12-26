@@ -1,3 +1,4 @@
+export { verificationPrerequisite } from './verification-prerequisite.js';
 import { textDigest } from '../../foundation/src/index.js';
 import { AgentActivityHold, InvalidAgentResponse, type Agent } from '../../agent/src/index.js';
 import {
@@ -21,7 +22,9 @@ import {
   assertStewardActivation,
   refreshArchitecture,
 } from './architecture-edits.js';
-import { stewardAssignment } from './guided-work.js';
+import { isDeepStrictEqual } from 'node:util';
+import { parse } from 'yaml';
+import { stagedReview, stewardAssignment } from './guided-work.js';
 import { git, gitSource } from './git.js';
 import type { HostTask } from './index.js';
 
@@ -262,14 +265,28 @@ function recordDraft(
     capture,
     reply as Record<string, unknown>,
     feedback,
-    {
-      authority,
-      contribution,
-    },
+    { authority, contribution },
   );
   assertStewardActivation(task, proposal, authority);
   validateScope(proposal, assignment, capture.project.contractRegistry, requested);
+  validatePrerequisite(task, proposal);
   return recordArchitectureProposal(task, proposal).proposal;
+}
+
+/** Only an exact binding-only diff can proceed to the independent decision. */
+function validatePrerequisite(task: HostTask, proposal: ArchitectureRecord['proposal']) {
+  const review = stagedReview(task, proposal.contribution!.assignment);
+  if (review) {
+    const [file] = proposal.files;
+    if (
+      proposal.files.length !== 1 ||
+      !file?.content ||
+      !isDeepStrictEqual(parse(file.content), review.expected)
+    )
+      throw new InvalidAgentResponse(
+        'Change only the specified existing checks to supervised execution, retaining every other declaration.',
+      );
+  }
 }
 
 function validateScope(

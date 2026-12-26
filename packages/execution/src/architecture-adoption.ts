@@ -1,3 +1,4 @@
+import { prospectiveChecks } from './verification-prerequisite.js';
 import type { RunnerBinding } from './runner-availability.js';
 import { validateContributorOwnership } from './contributor-import.js';
 import { ActivationTools } from './activation-tools.js';
@@ -348,13 +349,19 @@ export function validateRetainedActivities(task: HostTask, capture: Capture) {
   const { completed, cursor } = adoptionPosition(events);
   const authority = retainedVerificationAuthority(task, capture);
   const plan = retainedActivityPlan(task, capture, saved, completed, cursor);
+  const pending = plan.milestones.slice(completed).filter((m) => !cursor(m.id));
   for (const [index, milestone] of saved.milestones.entries()) {
     if (milestone.intent === undefined) continue;
     const finished = milestone.steps.slice(0, index < completed ? undefined : cursor(milestone.id));
     for (const { activity } of finished)
       if (
         requiredVerification(authority, milestone.owner, activity) !==
-        requiredVerification(capture, milestone.owner, activity)
+          requiredVerification(capture, milestone.owner, activity) &&
+        !(
+          milestone.contract &&
+          index < completed &&
+          prospectiveChecks(authority, capture, milestone.owner, activity, pending)
+        )
       )
         throw new RetainedActivityAuthorityHold(
           `Approved verification changes retained evidence for ${milestone.owner}/${activity}`,

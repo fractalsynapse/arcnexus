@@ -48,7 +48,7 @@ import {
   retainedEscalation,
   type PendingEscalation,
 } from './plan-escalation.js';
-import { adoptedActivityPlan, startActivity, approveScope } from './adopted-activity-plan.js';
+import * as activities from './adopted-activity-plan.js';
 import {
   unmeasured,
   assignmentStart,
@@ -120,16 +120,10 @@ export class TaskRun {
     if (setup) return setup;
     while (true) {
       this.signal.throwIfAborted();
-      const before = this.plan!;
-      this.plan = adoptedActivityPlan(
-        this.session.capture,
-        before,
-        this.completed,
-        (id) => this.activityPositions.get(id) ?? 0,
-      );
-      if (before !== this.plan) this.session.record({ plan: this.plan });
+      this.plan = activities.currentPlan(this.session, this.cursor);
       const milestone = this.plan.milestones[this.completed];
       if (milestone) {
+        if (await activities.prepareVerification(this.context, this.cursor)) continue;
         const interrupted = await withStewardContribution(milestone, () =>
           measure('milestone', () => this.executeMilestone(milestone)),
         );
@@ -200,12 +194,17 @@ export class TaskRun {
     this.completed = restored.completed;
     const pending = retainedEscalation(restored.pending);
     if (pending) return this.resumeEscalation(pending);
-    return replayOutcomes(this.session, restored.pending, this.signal, {
-      milestone: () => this.plan!.milestones[this.completed],
+    return replayOutcomes(this.context, restored.pending, {
+      cursor: () => this.cursor,
       correct: this.correct.bind(this),
       repair: this.repairChecks.bind(this),
       activity: this.applyActivity.bind(this),
     });
+  }
+
+  /** Expose the accepted cursor to preparation and replay. */
+  private get cursor() {
+    return { plan: this.plan!, completed: this.completed, positions: this.activityPositions };
   }
 
   /** Persist a checkpoint before exposing it to the observer. */
@@ -335,7 +334,7 @@ export class TaskRun {
   private async executeMilestone(milestone: Milestone): Promise<TaskOutcome | undefined> {
     const initialAuthority = this.session.capture;
     if (this.input.guide || milestone.contract || milestone.catalogPaths)
-      await approveScope(this.services, this.session, milestone, this.signal);
+      await activities.approveScope(this.services, this.session, milestone, this.signal);
     if (initialAuthority !== this.session.capture) return;
     const start = this.activityPositions.get(milestone.id) ?? 0;
     const recheck = retainedActivityCheck(this.services, this.session, this.completed, start);
@@ -414,7 +413,7 @@ export class TaskRun {
   private activate(milestone: Milestone, activity: Milestone['steps'][number]['activity']) {
     this.report(assignmentStart(milestone, activity));
     if (this.planningMode) return this.services.planner!.apply(this.session, this.signal);
-    return startActivity(this.services, this.session, milestone, activity, this.signal);
+    return activities.startActivity(this.services, this.session, milestone, activity, this.signal);
   }
 
   /** Persist Director feedback and accept its new sequence before any further activation. */

@@ -112,6 +112,12 @@ export interface CompletedRefinementRound {
   evidence: readonly string[];
 }
 
+export interface VerificationReview {
+  stage: Milestone;
+  expected: unknown;
+  index: number;
+}
+
 export type TaskEvent =
   | Observation
   | { retainedVerification: string }
@@ -129,6 +135,7 @@ export type TaskEvent =
   | {
       position: { completed: number; activities: Readonly<Record<string, number>> };
       repair?: ActivityRepair;
+      verificationReview?: VerificationReview;
     }
   | { candidate: Candidate; verdict: Verdict }
   | { candidate: Candidate; candidateCheckFailure: CandidateCheckFailure }
@@ -391,6 +398,11 @@ export interface WorkflowServices {
     ): Promise<unknown>;
   };
   agent: {
+    verificationPrerequisite?(
+      session: TaskSession,
+      consumer: Milestone,
+      pending: readonly Milestone[],
+    ): VerificationReview | undefined;
     approveProtectedChanges?(
       session: TaskSession,
       milestone: Milestone,

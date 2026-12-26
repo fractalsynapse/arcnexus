@@ -13,6 +13,7 @@ import {
   type ActivityOutcome,
   type ActivityRepair,
   type TaskEvent,
+  type VerificationReview,
   type TaskSession,
   type WorkflowServices,
 } from './services.js';
@@ -139,10 +140,12 @@ export function recordPosition(
   completed: number,
   activities: ReadonlyMap<string, number>,
   repair?: ActivityRepair,
+  verificationReview?: VerificationReview,
 ) {
   session.record({
     position: { completed, activities: Object.fromEntries(activities) },
     ...(repair && { repair }),
+    ...(verificationReview && { verificationReview }),
   });
 }
 

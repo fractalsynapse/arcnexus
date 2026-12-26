@@ -39,13 +39,24 @@ export function approvedAssignment(task: HostTask, milestone: Milestone) {
   );
 }
 
+/** Resolve only the exact verification review recorded with a durable Host cursor. */
+export function stagedReview(task: HostTask, id: string) {
+  for (const event of task.history().slice().reverse()) {
+    if ('position' in event && event.verificationReview?.stage.id === id)
+      return event.verificationReview;
+  }
+}
+
 /** Recover review scope only from the accepted plan or the admitted parent guide. */
 export function stewardAssignment(task: HostTask, id: string): ArchitectureAssignment | undefined {
   const guided = task.guide?.proposal.assignments?.find((m) => m.id === id);
-  const milestone = task
+  const scheduled = task
     .history()
     .findLast((event) => 'plan' in event)
     ?.plan.milestones.find((m) => m.id === id);
+  const review = stagedReview(task, id);
+  if (review && (scheduled || guided)) throw new Error('Verification review identity reused');
+  const milestone = scheduled ?? review?.stage;
   if (!milestone?.contract && !milestone?.catalogPaths) return guided;
   const { owner, intent, dependsOn } = milestone;
   if (!intent) throw new Error('Missing protected assignment intent: ' + id);

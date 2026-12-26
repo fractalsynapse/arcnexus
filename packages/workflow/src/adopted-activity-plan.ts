@@ -1,3 +1,6 @@
+import { recordPosition } from './activity-repair.js';
+import type { PlanningContext } from './assembly.js';
+import { withStewardContribution } from '../../execution/src/index.js';
 import type { Capture } from '../../architecture/src/index.js';
 import { bindAssignmentSequence, type Milestone, type Plan } from '../../direction/src/index.js';
 import type { TaskSession, WorkflowServices } from './services.js';
@@ -60,4 +63,53 @@ export async function approveScope(
   if ((milestone.contract || milestone.catalogPaths) && !agent.approveProtectedChanges)
     throw new Error('Contract approval service unavailable');
   await agent.approveProtectedChanges?.(session, milestone, signal);
+}
+
+export interface Cursor {
+  plan: Plan;
+  completed: number;
+  positions: Map<string, number>;
+}
+
+/** Rebind pending activities once after adoption while preserving completed steps. */
+export function currentPlan(session: TaskSession, { plan, completed, positions }: Cursor) {
+  const next = adoptedActivityPlan(
+    session.capture,
+    plan,
+    completed,
+    (id) => positions.get(id) ?? 0,
+  );
+  if (next !== plan) session.record({ plan: next });
+  return next;
+}
+
+/** Stage the narrow approval at the caller's cursor without completing or reordering its supplier. */
+export async function prepareVerification(
+  { services, session, signal }: PlanningContext,
+  { plan, completed, positions }: Cursor,
+  supplier?: string,
+) {
+  const consumer = plan.milestones[completed]!;
+  const pending = plan.milestones.slice(completed + 1);
+  const saved = session.history?.().findLast((e) => 'position' in e)?.verificationReview;
+  const review =
+    saved ??
+    services.agent.verificationPrerequisite?.(
+      session,
+      consumer,
+      supplier ? pending.filter((m) => m.id === supplier) : pending,
+    );
+  if (!review) return false;
+  if (plan.milestones.some((m) => m.id === review.stage.id))
+    throw new Error('Verification review conflicts with an accepted assignment');
+  if (!saved) {
+    const start = positions.get(consumer.id) ?? 0;
+    positions.set(consumer.id, Math.min(start, review.index));
+    recordPosition(session, completed, positions, undefined, review);
+  }
+  await withStewardContribution(review.stage, () =>
+    approveScope(services, session, review.stage, signal),
+  );
+  recordPosition(session, completed, positions);
+  return true;
 }
