@@ -45,6 +45,16 @@ export const taskRuntimeApproval = z.union([
   planRuntimeApproval.extend({ checkpoint, gate: planRuntimeApproval.shape.execution }),
   planRuntimeApproval.extend({ checkpoint, blockedSupplier }),
   planRuntimeApproval.extend({ checkpoint, blockedRevision }),
+  planRuntimeApproval.extend({
+    checkpoint,
+    blockedVerification: z.strictObject({
+      id: planRuntimeApproval.shape.execution,
+      revision: planRuntimeApproval.shape.revision,
+      diagnostic: z
+        .string()
+        .regex(/^Approved verification changes retained evidence for [^/\s]+\/[^/\s]+$/),
+    }),
+  }),
   planRuntimeApproval.extend({ checkpoint, failedTask: z.literal(true) }),
 ]);
 const pendingApproval = planRuntimeApproval.extend({
@@ -160,7 +170,12 @@ async function stoppedCheckpoint(database: Client, remote: string, approved: App
 }
 
 async function changePin(database: Client, remote: string, approved: Approval) {
-  if ('gate' in approved || 'blockedSupplier' in approved || 'blockedRevision' in approved) {
+  if (
+    'gate' in approved ||
+    'blockedSupplier' in approved ||
+    'blockedRevision' in approved ||
+    'blockedVerification' in approved
+  ) {
     await requireHeldTask(database, remote, approved);
     return saveAdoption(database, remote, approved);
   }
@@ -222,7 +237,9 @@ async function saveAdoption(
     [approved.receipt, approved.version, approvalRecord(remote, approved)],
   );
   const resume =
-    'blockedSupplier' in approved || 'blockedRevision' in approved
+    'blockedSupplier' in approved ||
+    'blockedRevision' in approved ||
+    'blockedVerification' in approved
       ? ",state='queued',outcome=NULL,scoped_claim=NULL"
       : '';
   await database.query(
@@ -340,6 +357,23 @@ const revisionStop = `EXISTS (
  'plan','position','verdict','escalationQuestion','architectureDecision','architectureWrite','architecturePending'])
 )`;
 
+// Only restore a stopped replay of an already adopted catalog, before any model work.
+const verificationStop = `EXISTS (
+ SELECT FROM facts adopted JOIN facts pending ON pending.id>adopted.id
+ JOIN facts terminal ON terminal.run=pending.run AND terminal.id>pending.id
+ WHERE pending.run=(SELECT max(id) FROM attempts) AND pending.id>acknowledged
+ AND adopted.id=(SELECT max(id) FROM facts WHERE fact ? 'architectureAdoption')
+ AND adopted.fact->'architectureAdoption' @> ($11::jsonb-'diagnostic')
+ AND adopted.fact#>>'{architectureAdoption,receipt}' IS NOT NULL
+ AND pending.id=(SELECT max(id) FROM facts WHERE fact ? 'architecturePending')
+ AND pending.fact->'architecturePending'=($11::jsonb-'revision') || jsonb_build_object('head',$4::text)
+ AND terminal.id=(SELECT max(id) FROM facts WHERE fact ? 'outcome')
+ AND terminal.fact#>>'{outcome,kind}'='blocked'
+ AND terminal.fact#>>'{outcome,reason}'=$11::jsonb->>'diagnostic'
+ AND NOT EXISTS (SELECT FROM facts WHERE run=pending.run AND fact ?| ARRAY[
+ 'nativeStarted','activation','plan','position','verdict','escalationQuestion','architectureDecision','architectureWrite'])
+)`;
+
 const confirmedWork = `WITH attempts AS (SELECT id,active,parent_id,task_id FROM arcnexus_coordination.runs
  WHERE project=$1 AND request_id=$2), facts AS (
  SELECT e.id,e.run,e.content::jsonb AS fact FROM arcnexus_coordination.events e
@@ -352,6 +386,7 @@ const confirmedWork = `WITH attempts AS (SELECT id,active,parent_id,task_id FROM
  SELECT 1 FROM latest
  JOIN facts a ON a.id=saved JOIN facts b ON b.id=sent JOIN facts c ON c.id=acknowledged
  WHERE ($9::jsonb IS NULL OR ${supplierStop}) AND ($10::jsonb IS NULL OR ${revisionStop})
+ AND ($11::jsonb IS NULL OR ${verificationStop})
  AND saved<sent AND sent<acknowledged AND a.fact->'checkpoint'->>'head'=$4
  AND b.fact->'gitWorkCheckpoint'->>'remote'=$1
  AND b.fact->'gitWorkCheckpoint'->>'branch'=$5
@@ -403,6 +438,7 @@ async function requireConfirmedWork(
     'reviewTree' in approved ? approved.reviewTree : null,
     'blockedSupplier' in approved ? JSON.stringify(approved.blockedSupplier) : null,
     'blockedRevision' in approved ? JSON.stringify(approved.blockedRevision) : null,
+    'blockedVerification' in approved ? JSON.stringify(approved.blockedVerification) : null,
   ]);
   if (!result.rowCount)
     throw Error('Task requires an inactive, confirmed work checkpoint before publication');
@@ -434,6 +470,7 @@ async function prepareDelivery(
 }
 
 function heldReason(approved: TaskApproval) {
+  if ('blockedVerification' in approved) return approved.blockedVerification.diagnostic;
   if ('blockedSupplier' in approved) return approved.blockedSupplier.reason;
   return 'blockedRevision' in approved
     ? repeatedFinding + approved.blockedRevision.diagnostic

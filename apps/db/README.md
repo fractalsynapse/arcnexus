@@ -156,3 +156,13 @@ the approved replacement before running the command. Adoption queues that same
 receipt in the transaction that records the new pin. The Host must still verify
 the producer checkpoint before supplier work. Cancellation, an open gate,
 a model hold, changed work or an unresolved publication prevents this recovery.
+
+## Recover a verification hold during catalog restoration
+
+After independently verifying the corrected Host against the retained journal,
+use the task approval and confirmed checkpoint with `blockedVerification` in
+place of `gate`. Provide the latest architecture adoption's exact `id` and
+`revision` and the matching pending verification `diagnostic`. The stopped run
+must have blocked while restoring that adoption before any model activity.
+The command queues the original receipt. It neither approves the pending
+proposal nor credits any verification result.

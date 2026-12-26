@@ -9,6 +9,13 @@ import {
 } from '../../../../packages/coordination/src/index.js';
 import { fixture, url } from '../fixtures/hosted-coordination.js';
 
+import {
+  repair,
+  recordRevision,
+  verification,
+  recordVerification,
+} from '../fixtures/runtime-holds.js';
+
 export const suite = {
   owner: 'db-app',
   level: 'integration',
@@ -340,7 +347,7 @@ function recordSupplier(journal: Journal, model: boolean) {
   return outcome;
 }
 
-type Hold = boolean | 'model' | 'failed' | 'revision';
+type Hold = 'verification' | 'activated' | boolean | 'model' | 'failed' | 'revision';
 async function heldTask(t: TestContext, blocked: Hold = false) {
   const { caller, owner, requests, setup } = await runtimeFixture(t);
   const goal = 'Repair the blocked command observer';
@@ -352,7 +359,7 @@ async function heldTask(t: TestContext, blocked: Hold = false) {
   journal.record({ checkpoint: { head: checkpoint.head } });
   journal.record({ gitWorkCheckpoint: { ...checkpoint, remote: caller.remote } });
   journal.record({ confirmed: checkpoint.head });
-  const outcome = recordHold(journal, blocked);
+  const outcome = recordHold(journal, blocked, checkpoint.head);
   journal.finish(outcome);
   journal.close();
   await requests.bind(owner, owner.request, journal.taskID);
@@ -437,49 +444,9 @@ test(
   },
 );
 
-const repair = {
-  requester: 'producer',
-  owner: 'schema',
-  milestone: 'supplied',
-  criterion: 'schema-ready',
-  diagnostic: 'Duplicate catalog',
-};
-function recordRevision(journal: Journal) {
-  const { requester, diagnostic, ...scope } = repair;
-  const outcome = { kind: 'supplier', ...scope, reason: 'Investigate', evidence: [] };
-  journal.record({
-    activation: { milestone: requester, owner: 'producer', step: 'testing', outcome },
-  });
-  journal.record({
-    feedback: { kind: 'plan-repair', original: { ...outcome, requester }, diagnostic },
-  });
-  return {
-    kind: 'blocked' as const,
-    reason: 'Director repeated an unchanged validation finding: ' + diagnostic,
-  };
-}
-
-test(
-  'only a matching stopped supplier revision can resume with corrected runtime',
-  { skip: !url },
-  async (t) => {
-    const { caller, owner, requests, setup, held, approval } = await heldTask(t, 'revision');
-    const { gate, ...common } = approval;
-    const adopt = (blockedRevision: unknown) =>
-      setup.adoptTaskRuntime(caller.remote, revision, { ...common, blockedRevision });
-    for (const key of Object.keys(repair))
-      await assert.rejects(adopt({ ...repair, [key]: 'different' }));
-    assert.deepEqual(await requests.read(caller, owner.request), held);
-    const saved = await adopt(repair);
-    assert.deepEqual(await adopt(repair), saved);
-    const next = await requests.read(caller, owner.request);
-    assert.equal(next.state, 'queued');
-    assert.equal(next.execution, held.execution);
-    assert.deepEqual(next.runtime, replacement);
-  },
-);
-
-function recordHold(journal: Journal, blocked: Hold) {
+function recordHold(journal: Journal, blocked: Hold, head: string) {
+  if (blocked === 'verification' || blocked === 'activated')
+    return recordVerification(journal, head, blocked === 'activated');
   if (blocked === 'revision') return recordRevision(journal);
   if (blocked === 'failed') {
     journal.record({ baseRevision: revision });
@@ -487,3 +454,24 @@ function recordHold(journal: Journal, blocked: Hold) {
   }
   return blocked ? recordSupplier(journal, blocked === 'model') : { kind: 'blocked' as const };
 }
+
+for (const mode of ['revision', 'verification', 'activated'] as const)
+  test(`runtime recovery checks exact hold and activation (${mode})`, { skip: !url }, async (t) => {
+    const { caller, owner, requests, setup, held, approval } = await heldTask(t, mode);
+    const { gate, ...common } = approval;
+    const key = mode === 'revision' ? 'blockedRevision' : 'blockedVerification';
+    const hold = mode === 'revision' ? repair : verification;
+    const adopt = (value: unknown) =>
+      setup.adoptTaskRuntime(caller.remote, revision, { ...common, [key]: value });
+    for (const [field, value] of Object.entries(hold))
+      await assert.rejects(adopt({ ...hold, [field]: 'a'.repeat(value.length) }));
+    if (mode === 'activated') await assert.rejects(adopt(hold));
+    assert.deepEqual(await requests.read(caller, owner.request), held);
+    if (mode === 'activated') return;
+    const saved = await adopt(hold);
+    assert.deepEqual(await adopt(hold), saved);
+    const next = await requests.read(caller, owner.request);
+    assert.equal(next.state, 'queued');
+    assert.equal(next.execution, held.execution);
+    assert.deepEqual(next.runtime, replacement);
+  });
