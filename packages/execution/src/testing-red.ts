@@ -1,3 +1,4 @@
+import type { ArchitectureAdoption } from './landed-authority.js';
 import { isDeepStrictEqual } from 'node:util';
 import { researchDirectory, type Capture } from '../../architecture/src/index.js';
 import type { ObservedEdit } from './edits.js';
@@ -7,6 +8,8 @@ import type { HostTask } from './index.js';
 import { checkFailureSignature, type StewardScope } from './steward-check.js';
 
 interface Event {
+  architectureAdoption?: ArchitectureAdoption;
+  architectureDecision?: { id: string; action: string; receipt: string };
   plan?: Plan;
   position?: { completed: number };
   baseRevision?: string;
@@ -61,9 +64,12 @@ export function correctedRoute(
   if (!boundary || boundary !== testingBoundary(events.slice(0, at), owner)) return false;
   const route = supervisedRoutes(capture, owner);
   if (failed?.check?.diagnostic !== unconfirmedPrediction || !route(failed)) return false;
+  const revision = capture.source.revision;
+  const after = approvalBoundary(events, at, revision);
   return events.some(
     (e, i) =>
-      i > at &&
+      i > after &&
+      e.check?.inputs?.authority === revision &&
       route(e) &&
       e.check &&
       e.check.id !== pending.id &&
@@ -71,6 +77,25 @@ export function correctedRoute(
       isDeepStrictEqual(prediction, e.check.regression) &&
       boundary === testingBoundary(events.slice(0, i), owner),
   );
+}
+
+/**
+ * An old failure can be retired, never credited. Require an explicit decision
+ * linked to the direct adoption before accepting a replacement observation.
+ */
+function approvalBoundary(events: readonly Event[], at: number, revision: string) {
+  const before = events[at]?.check?.inputs?.authority;
+  if (before === revision) return at;
+  const index = events.findLastIndex((event) => event.architectureAdoption);
+  const adoption = events[index]?.architectureAdoption;
+  if (!adoption?.receipt || adoption.before !== before || adoption.revision !== revision)
+    return events.length;
+  const decision = events
+    .slice(at + 1, index)
+    .findLast((event) => event.architectureDecision?.id === adoption.id)?.architectureDecision;
+  return decision?.action === 'approve' && decision.receipt === adoption.receipt
+    ? index
+    : events.length;
 }
 
 /** Both supervised alternatives must still be mandatory passing commands in Implementation. */
@@ -82,7 +107,7 @@ function supervisedRoutes(capture: Capture, owner: string) {
     e.scope?.owner === owner &&
     e.scope.activity === 'testing' &&
     e.scope.expected === 'fail' &&
-    e.check?.inputs?.authority === capture.source.revision &&
+    !!e.check?.inputs?.authority &&
     testing.optionalChecks?.includes(e.check.id) &&
     testing.supervisedChecks?.includes(e.check.id) &&
     implementation.verification.includes(e.check.id);

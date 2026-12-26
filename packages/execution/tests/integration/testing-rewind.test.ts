@@ -236,10 +236,10 @@ function routeFixture(t: import('node:test').TestContext) {
   return { task, scope, routes };
 }
 
-test('Testing can correct the optional route for one prediction without crediting a failed run', async (t) => {
+function predictionFixture(t: import('node:test').TestContext) {
   const { task, scope, routes } = routeFixture(t);
   const prediction = { intent: 'fixed', assertion: 'observed failure', status: 1 };
-  function observe(index: number, assertion?: string) {
+  function observe(index: number, assertion?: string, authority = task.capture.source.revision) {
     const regression = { ...prediction, assertion: assertion ?? prediction.assertion };
     const log = task.store('attempt.log', 'controlled report');
     task.note({
@@ -249,12 +249,17 @@ test('Testing can correct the optional route for one prediction without creditin
         id: routes[index]!.command,
         status: 1,
         log,
-        inputs: { authority: task.capture.source.revision },
+        inputs: { authority },
         ...(assertion ? { regression } : { diagnostic: unconfirmedPrediction }),
       },
     });
     return log;
   }
+  return { task, scope, routes, prediction, observe };
+}
+
+test('Testing can correct the optional route for one prediction without crediting a failed run', async (t) => {
+  const { task, scope, routes, prediction, observe } = predictionFixture(t);
   const failed = observe(0);
   observe(1, 'different');
   assert.equal(task.pendingCheck(scope)?.log, failed);
@@ -264,5 +269,24 @@ test('Testing can correct the optional route for one prediction without creditin
     task.capture.inspectVerification(scope.owner, 'implementation').grants.shell.verification,
     routes.map((r) => r.command),
   );
+  assert.equal(readFileSync(failed, 'utf8'), 'controlled report');
+});
+
+test('Only a newly confirmed alternate route after approved adoption retires an old prediction', (t) => {
+  const { task, scope, observe, prediction } = predictionFixture(t);
+  const revision = task.capture.source.revision;
+  const failed = observe(0, undefined, 'previous');
+  const unresolved = () => assert.equal(task.pendingCheck(scope)?.log, failed);
+  observe(1, prediction.assertion);
+  unresolved();
+  const id = 'binding';
+  const receipt = task.store('review.json', 'approval');
+  task.note({ architectureDecision: { id, action: 'approve', receipt } });
+  task.note({ architectureAdoption: { id, before: 'previous', revision, receipt } });
+  unresolved();
+  observe(1, 'unrelated assertion');
+  unresolved();
+  observe(1, prediction.assertion);
+  assert.equal(task.pendingCheck(scope), undefined);
   assert.equal(readFileSync(failed, 'utf8'), 'controlled report');
 });
