@@ -9,12 +9,7 @@ import {
 } from '../../../../packages/coordination/src/index.js';
 import { fixture, url } from '../fixtures/hosted-coordination.js';
 
-import {
-  repair,
-  recordRevision,
-  verification,
-  recordVerification,
-} from '../fixtures/runtime-holds.js';
+import * as holds from '../fixtures/runtime-holds.js';
 
 export const suite = {
   owner: 'db-app',
@@ -347,7 +342,7 @@ function recordSupplier(journal: Journal, model: boolean) {
   return outcome;
 }
 
-type Hold = 'verification' | 'activated' | boolean | 'model' | 'failed' | 'revision';
+type Hold = 'cancelled' | 'verification' | 'activated' | boolean | 'model' | 'failed' | 'revision';
 async function heldTask(t: TestContext, blocked: Hold = false) {
   const { caller, owner, requests, setup } = await runtimeFixture(t);
   const goal = 'Repair the blocked command observer';
@@ -363,6 +358,7 @@ async function heldTask(t: TestContext, blocked: Hold = false) {
   journal.finish(outcome);
   journal.close();
   await requests.bind(owner, owner.request, journal.taskID);
+  if (blocked === 'cancelled') await requests.cancel(caller, owner.request, 'Operator stop');
   await requests.settle(owner, owner.request, outcome, blocked ? undefined : gate);
   const held = await requests.read(caller, owner.request);
   const approval = {
@@ -370,7 +366,7 @@ async function heldTask(t: TestContext, blocked: Hold = false) {
     gate: gate.id,
     checkpoint,
   };
-  return { caller, owner, requests, setup, held, approval, checkpoint };
+  return { caller, owner, requests, setup, held, approval, checkpoint, run: journal.run };
 }
 
 const failedDelivery = { kind: 'failed' } as const;
@@ -445,9 +441,11 @@ test(
 );
 
 function recordHold(journal: Journal, blocked: Hold, head: string) {
+  if (blocked === 'cancelled')
+    return { kind: 'cancelled' as const, reason: 'Cancelled by operator' };
   if (blocked === 'verification' || blocked === 'activated')
-    return recordVerification(journal, head, blocked === 'activated');
-  if (blocked === 'revision') return recordRevision(journal);
+    return holds.recordVerification(journal, head, blocked === 'activated');
+  if (blocked === 'revision') return holds.recordRevision(journal);
   if (blocked === 'failed') {
     journal.record({ baseRevision: revision });
     return { kind: 'failed' as const, reason: 'Invalid draft' };
@@ -460,7 +458,7 @@ for (const mode of ['revision', 'verification', 'activated'] as const)
     const { caller, owner, requests, setup, held, approval } = await heldTask(t, mode);
     const { gate, ...common } = approval;
     const key = mode === 'revision' ? 'blockedRevision' : 'blockedVerification';
-    const hold = mode === 'revision' ? repair : verification;
+    const hold = mode === 'revision' ? holds.repair : holds.verification;
     const adopt = (value: unknown) =>
       setup.adoptTaskRuntime(caller.remote, revision, { ...common, [key]: value });
     for (const [field, value] of Object.entries(hold))
@@ -475,3 +473,26 @@ for (const mode of ['revision', 'verification', 'activated'] as const)
     assert.equal(next.execution, held.execution);
     assert.deepEqual(next.runtime, replacement);
   });
+
+test(
+  'only explicit adoption of the exact cancelled attempt can resume it',
+  { skip: !url },
+  async (t) => {
+    const { caller, owner, requests, setup, held, approval, run } = await heldTask(t, 'cancelled');
+    const { gate, ...common } = approval;
+    const adopt = (attempt: number, reason: string) =>
+      setup.adoptTaskRuntime(caller.remote, revision, {
+        ...common,
+        cancelledTask: { run: attempt, reason },
+      });
+    await assert.rejects(adopt(run + 1, 'Operator stop'));
+    await assert.rejects(adopt(run, 'Other'));
+    assert.deepEqual(await requests.read(caller, owner.request), held);
+    const saved = await adopt(run, 'Operator stop');
+    assert.deepEqual(await adopt(run, 'Operator stop'), saved);
+    const next = await requests.read(caller, owner.request);
+    assert.equal(next.execution, held.execution);
+    assert.equal(next.state, 'queued');
+    assert.equal((await requests.claim({ ...owner, runtime: replacement }))?.id, held.id);
+  },
+);

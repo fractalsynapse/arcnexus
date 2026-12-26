@@ -166,3 +166,13 @@ place of `gate`. Provide the latest architecture adoption's exact `id` and
 must have blocked while restoring that adoption before any model activity.
 The command queues the original receipt. It neither approves the pending
 proposal nor credits any verification result.
+
+## Resume an explicitly cancelled engineering checkpoint
+
+Only after the operator requests resumption, use the task approval with
+`cancelledTask` containing the exact terminal journal `run` and original
+operator `reason`. Use a verified replacement runtime. This requires an
+inactive, confirmed checkpoint before publication, with no gate or competing
+work. The transaction records the new approval and queues the same receipt.
+The original cancellation remains in the journal. Ordinary Retry cannot
+reverse an operator cancellation.
