@@ -15,6 +15,20 @@ import {
 
 export type { AppServerNotification } from './app-server-events.js';
 
+/** Retain a provider's terminal refusal independently of transport and validation failures. */
+export class ProviderRefusal extends Error {
+  readonly name = 'ProviderRefusal';
+
+  /** Identify the exact refused turn without copying its prompt into diagnostic summaries. */
+  constructor(
+    message: string,
+    readonly turn: string,
+    readonly activation: string,
+  ) {
+    super(message);
+  }
+}
+
 export interface AppServerPort {
   request(method: string, params: Record<string, unknown>): Promise<unknown>;
   subscribe(
@@ -308,6 +322,15 @@ class AppServerTurn {
   /** Fail closed after terminal cleanup when evidence or native execution failed. */
   private answer(result: CompletedTurn) {
     if (this.observationFailure !== undefined) throw this.observationFailure;
+    const message = result.error?.message;
+    if (
+      result.status === 'failed' &&
+      message &&
+      /^Invalid prompt: your prompt was flagged as potentially violating our usage policy\./i.test(
+        message,
+      )
+    )
+      throw new ProviderRefusal(message, result.id, this.activation.log);
     if (result.status !== 'completed')
       throw new Error(
         result.error?.message ?? `Codex turn ${result.status}; evidence: ${this.activation.log}`,

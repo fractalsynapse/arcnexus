@@ -144,7 +144,8 @@ export type TaskEvent =
   | { reflectionOutcome: Extract<TaskOutcome, { kind: 'merged' | 'planned' | 'satisfied' }> }
   | {
       taskInterruption: Interrupted & {
-        route: 'infrastructure' | 'prerequisite' | 'admission' | 'interrupted';
+        route: 'infrastructure' | 'prerequisite' | 'admission' | 'interrupted' | 'provider-refusal';
+        provider?: { turn: string; activation: string };
         assignment?: string;
       };
     }

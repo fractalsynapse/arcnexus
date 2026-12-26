@@ -373,3 +373,27 @@ test('a provider reroute invalidates the turn and preserves the native event', a
   await rejected;
   assert.match(readFileSync(activation.log, 'utf8'), /model\/rerouted/);
 });
+
+test('terminal provider policy refusal is distinct from an infrastructure error and is never replayed', async (t) => {
+  for (const [message, name] of [
+    [
+      'Invalid prompt: your prompt was flagged as potentially violating our usage policy. Please try again with a different prompt.',
+      'ProviderRefusal',
+    ],
+    ['Invalid prompt: unavailable input', 'Error'],
+  ] as const) {
+    const port = new IsolatedTurns();
+    const invocation = start(t, port, 'reader');
+    await new Promise(setImmediate);
+    port.publish('reader', 'turn/completed', {
+      turn: { id: 'turn-reader', status: 'failed', error: { message, codexErrorInfo: 'other' } },
+    });
+    await assert.rejects(invocation.reply, {
+      name,
+      message,
+      ...(name === 'ProviderRefusal' ? { turn: 'turn-reader', activation: invocation.log } : {}),
+    });
+    assert.equal(port.calls.filter((c) => c.method === 'turn/start').length, 1);
+    assert.match(readFileSync(invocation.log, 'utf8'), /turn-reader/);
+  }
+});

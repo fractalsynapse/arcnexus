@@ -33,11 +33,19 @@ function validateArguments(tool: Binding) {
   return validator.getValidator<Arguments>(tool.inputSchema);
 }
 
+const active = new AsyncLocalStorage<{ host: LocalMcp; call: string; signal: AbortSignal }>();
+
+/** Combine the caller's lifetime with the activation only for disposable shell work. */
+export function shellSignal(activation: AbortSignal) {
+  const request = active.getStore();
+  return request ? AbortSignal.any([activation, request.signal]) : activation;
+}
+
 /** Expose only the tool bindings captured for one native activation. */
 export class LocalMcp {
   private readonly evidence = new ResultEvidence();
   private mounted = false;
-  private readonly active = new AsyncLocalStorage<string>();
+  private readonly lifetime = new AbortController();
   private path = `/${randomUUID()}`;
   private readonly listener = createServer((request, response) => {
     // The next turn can bind a new listener at the same relay path.
@@ -94,6 +102,7 @@ export class LocalMcp {
 
   /** Stop accepting calls and wait for effects already in flight. */
   async close() {
+    this.lifetime.abort(new Error('Activity endpoint closed'));
     this.listener.close();
     this.listener.closeAllConnections();
     await this.pending;
@@ -116,7 +125,11 @@ export class LocalMcp {
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
     });
-    this.bind(server);
+    const client = new AbortController();
+    response.once('close', () => {
+      if (!response.writableFinished) client.abort(new Error('MCP client disconnected'));
+    });
+    this.bind(server, client.signal);
     try {
       await server.connect(transport);
       await transport.handleRequest(request, response, await this.requestBody(request));
@@ -128,15 +141,18 @@ export class LocalMcp {
   }
 
   /** Bind activation-local resources and serialize project tool effects. */
-  private bind(server: Server) {
+  private bind(server: Server, client: AbortSignal) {
     server.setRequestHandler(ListResourcesRequestSchema, () => ({ resources: [] }));
     server.setRequestHandler(ReadResourceRequestSchema, async ({ params }) => {
       await this.validate?.();
       return this.evidence.read(params.uri);
     });
     server.setRequestHandler(ListToolsRequestSchema, () => this.listTools());
-    server.setRequestHandler(CallToolRequestSchema, ({ params }) => {
-      const result = this.pending.then(() => this.call(params.name, params.arguments ?? {}));
+    server.setRequestHandler(CallToolRequestSchema, ({ params }, extra) => {
+      const signal = AbortSignal.any([this.lifetime.signal, client, extra.signal]);
+      const result = this.pending.then(() =>
+        this.call(params.name, params.arguments ?? {}, signal),
+      );
       this.pending = result.catch(() => {});
       return result;
     });
@@ -196,13 +212,15 @@ SCRIPT
   }
 
   /** Validate the captured binding and propagate its call identity through nested commands. */
-  private async dispatch(call: string, name: string, args: Arguments) {
+  private async dispatch(name: string, args: Arguments, signal: AbortSignal) {
+    if (signal.aborted) throw new InterruptedProcess(signal.reason, { stdout: '', stderr: '' });
     const binding = this.bindings.get(name);
     if (!binding) throw new Error(`Tool ${name} is not mapped to this activity`);
     const validation = binding.validate(args);
     if (!validation.valid) throw new Error(validation.errorMessage);
     await this.validate?.();
-    const output = await this.active.run(call, this.invoke, binding.tool, validation.data);
+    if (signal.aborted) throw new InterruptedProcess(signal.reason, { stdout: '', stderr: '' });
+    const output = await this.invoke(binding.tool, validation.data);
     const response = { content: [{ type: 'text' as const, text: JSON.stringify(output) }] };
     const failed = binding.tool.handler === 'shell' && hasFailedExit(output);
     const result = failed ? { ...response, isError: true } : response;
@@ -210,20 +228,24 @@ SCRIPT
   }
 
   /** Refuse unmapped tools and invalid input before dispatch and retain their diagnostics. */
-  private async call(name: string, args: Arguments) {
-    const parentCall = this.active.getStore();
+  private async call(name: string, args: Arguments, lifetime?: AbortSignal) {
+    const parent = active.getStore();
+    const source = parent?.host === this ? parent : undefined;
+    const parentCall = source?.call;
+    const signal = lifetime ?? source?.signal ?? this.lifetime.signal;
     const identity = { call: randomUUID(), ...(parentCall && { parentCall }) };
     const start = performance.now();
     this.observe(name, undefined, { ...identity, phase: 'started', args });
-    const outcome = await this.dispatch(identity.call, name, args).then(
-      ({ failed, result }) => ({
-        phase: failed ? ('failed' as const) : ('completed' as const),
-        result,
-        reason: undefined,
-      }),
-      errorResponse,
-    );
-    const { phase, reason, result } = outcome;
+    const { phase, reason, result } = await active
+      .run({ host: this, call: identity.call, signal }, () => this.dispatch(name, args, signal))
+      .then(
+        ({ failed, result }) => ({
+          phase: failed ? ('failed' as const) : ('completed' as const),
+          result,
+          reason: undefined,
+        }),
+        errorResponse,
+      );
     if (!parentCall) {
       const header = this.evidence.retain(identity.call, result.content[0]!.text, this.mounted);
       result.content.unshift(header);

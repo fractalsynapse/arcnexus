@@ -7,6 +7,7 @@ import { bindCommands, commandChannel, type CommandService } from './command-cha
 import { stageScripts, type ProjectScript } from './project-scripts.js';
 import { accessSync, constants, existsSync } from 'node:fs';
 import { execute } from './process.js';
+import { shellSignal } from './mcp.js';
 
 interface BashRuntime {
   results?: string;
@@ -79,16 +80,18 @@ export async function confinedBash(runtime: BashRuntime) {
   const staged = stageScripts(scripts, bound.clients);
   const args = [...isolation, ...namespacePolicy(), ...files, ...staged.args];
   args.push(...workspaceArguments(workspace, runtime.results));
-  const run = (input: string) =>
-    execute('/usr/bin/bwrap', [...args, '/usr/bin/bash', '--noprofile', '--norc', '-s'], {
-      channel: commandChannel(bound.routes, signal),
+  const run = (input: string) => {
+    const lifetime = shellSignal(signal);
+    return execute('/usr/bin/bwrap', [...args, '/usr/bin/bash', '--noprofile', '--norc', '-s'], {
+      channel: commandChannel(bound.routes, lifetime),
       retainInterruption: true,
       cwd: workspace,
-      signal,
+      signal: lifetime,
       input,
       descriptorInputs: staged.inputs,
       env: {},
     });
+  };
   await validateRuntime(run, version, staged.probes);
   return run;
 }

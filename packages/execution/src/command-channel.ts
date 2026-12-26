@@ -101,9 +101,10 @@ export function commandChannel(routes: Routes, signal: AbortSignal) {
         continue;
       }
       const { status, stdout, stderr } = await dispatch(routes, frame, signal, confirmed);
+      if (signal.aborted) return;
       if (!wire.destroyed) wire.write([status, encode(stdout), encode(stderr), ''].join('\0'));
     }
-    if (awaitingAck) throw new Error('Missing command acknowledgement');
+    if (awaitingAck && !signal.aborted) throw new Error('Missing command acknowledgement');
   };
 }
 

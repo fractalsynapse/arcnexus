@@ -4,6 +4,7 @@ import {
 } from '../../../architecture/tests/fixtures/request-authority.js';
 import { mapping, root } from '../../../architecture/tests/fixtures/activity.js';
 import assert from 'node:assert/strict';
+import { ProviderRefusal } from '../../../execution/src/index.js';
 import { test } from 'node:test';
 import type { Activity, Capture } from '../../../architecture/src/index.js';
 import {
@@ -448,32 +449,35 @@ test('WFL-2: unchanged host evidence does not reopen a rejected tree', async () 
   assert.equal(task.reviewed, 1);
 });
 
-test('a failed supplier run exposes the interrupted objective before reflection starts', async (t) => {
-  const task = new SupplierTask('linked');
-  const events: unknown[] = [];
-  const admit = task.execution.admit;
-  t.mock.method(task.execution, 'admit', async (...args: Parameters<typeof admit>) => ({
-    ...(await admit(...args)),
-    history: () => events,
-    record: (event: unknown) => events.push(event),
-  }));
-  t.mock.method(task.agent, 'execute', async () => {
-    throw new Error('unavailable writer');
+for (const failure of [
+  new Error('unavailable writer'),
+  new ProviderRefusal('provider refused', 'turn', 'transcript'),
+])
+  test('a failed supplier run exposes ' + failure.name + ' before reflection starts', async (t) => {
+    const task = new SupplierTask('linked');
+    const events: unknown[] = [];
+    const admit = task.execution.admit;
+    t.mock.method(task.execution, 'admit', async (...args: Parameters<typeof admit>) => ({
+      ...(await admit(...args)),
+      history: () => events,
+      record: (event: unknown) => events.push(event),
+    }));
+    t.mock.method(task.agent, 'execute', async () => {
+      throw failure;
+    });
+    const reflect = t.mock.fn(async () => events.at(-1));
+    Object.assign(task, { reflect });
+    assert.equal((await task.run()).kind, 'failed');
+    assert.equal(reflect.mock.callCount(), 1);
+    assert.deepEqual(await reflect.mock.calls[0]?.result, {
+      taskInterruption: {
+        kind: 'failed',
+        reason: failure.message,
+        evidence: [],
+        ...(failure instanceof ProviderRefusal
+          ? { route: 'provider-refusal', provider: { turn: 'turn', activation: 'transcript' } }
+          : { route: 'infrastructure' }),
+        assignment: 'accepted',
+      },
+    });
   });
-  let before: unknown;
-  Object.assign(task, {
-    reflect: async () => {
-      before = events.at(-1);
-    },
-  });
-  assert.equal((await task.run()).kind, 'failed');
-  assert.deepEqual(before, {
-    taskInterruption: {
-      kind: 'failed',
-      reason: 'unavailable writer',
-      evidence: [],
-      route: 'infrastructure',
-      assignment: 'accepted',
-    },
-  });
-});

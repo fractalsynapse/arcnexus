@@ -1,5 +1,5 @@
 export { requiredCheckContinuation } from './required-check.js';
-import { withTaskConversations } from '../../execution/src/index.js';
+import { ProviderRefusal, withTaskConversations } from '../../execution/src/index.js';
 import { roundCount, type RoundCount } from './round-count.js';
 import type { Context } from 'cordis';
 import { interruptedRun, stopped } from './services.js';
@@ -148,6 +148,7 @@ export class Workflow {
       return stopped('invalid', 'Task execution services are unavailable in this build');
     let session: TaskSession | undefined;
     let outcome: TaskOutcome;
+    let refusal: ProviderRefusal | undefined;
     let active = signal;
     try {
       const admitted = await this.services.execution.admit(input, signal, parent);
@@ -159,9 +160,10 @@ export class Workflow {
       observer.admittedSession(session);
       outcome = retainedReflectionOutcome(session) ?? (await execute(session, active));
     } catch (error) {
+      if (error instanceof ProviderRefusal) refusal = error;
       outcome = interruptedRun(error, active, session?.evidence);
     }
-    return this.complete(session, outcome, active);
+    return this.complete(session, outcome, active, refusal);
   }
 
   /** Release one admitted session only after its cleanup and terminal observation are recorded. */
@@ -169,6 +171,7 @@ export class Workflow {
     session: TaskSession | undefined,
     outcome: TaskOutcome,
     signal: AbortSignal,
+    refusal?: ProviderRefusal,
   ) {
     try {
       if (session?.signal?.aborted)
@@ -176,7 +179,7 @@ export class Workflow {
       if (signal.aborted && signal.reason instanceof HostedWorkerInterrupted)
         return interruptedRun(signal.reason, signal, session?.evidence);
       outcome = this.finalize(session, outcome);
-      if (session && 'reason' in outcome) recordInterruption(session, outcome);
+      if (session && 'reason' in outcome) recordInterruption(session, outcome, refusal);
       if (session && this.services?.reflect) {
         if (outcome.kind === 'merged' || outcome.kind === 'planned' || outcome.kind === 'satisfied')
           session.record({ reflectionOutcome: outcome });
@@ -265,6 +268,7 @@ export class Workflow {
 function recordInterruption(
   session: TaskSession,
   outcome: Extract<TaskOutcome, { reason: string }>,
+  refusal?: ProviderRefusal,
 ) {
   const history = session.history?.() ?? [];
   const plan = history.findLast((event) => 'plan' in event)?.plan;
@@ -278,7 +282,12 @@ function recordInterruption(
   session.record({
     taskInterruption: {
       ...outcome,
-      route: route[outcome.kind],
+      ...(refusal && outcome.kind === 'failed' && outcome.reason === refusal.message
+        ? {
+            route: 'provider-refusal' as const,
+            provider: { turn: refusal.turn, activation: refusal.activation },
+          }
+        : { route: route[outcome.kind] }),
       assignment: plan?.milestones[cursor]?.id,
     },
   });

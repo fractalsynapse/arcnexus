@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Report provider refusals separately, stop abandoned shell commands while draining trusted effects and support direct SQL decoding of authorized text evidence (#861).
 - Scope verification to its assignment, probe hosted capabilities before work and report supplier time and interruption causes across resumes (#861).
 - Plan regression coverage per criterion, identify automatic Host checks and coalesce adjacent identical passing requests within one steward reply (#861).
 - Reconcile unconfirmed Testing predictions across a directly approved verification change only after the current alternate check confirms the same prediction (#861).

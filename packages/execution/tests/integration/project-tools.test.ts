@@ -1,3 +1,4 @@
+import { EventEmitter, once } from 'node:events';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Context } from 'cordis';
@@ -110,7 +111,10 @@ test('EX-16 a Shell without commands offers only index after a refusal', async (
   ]);
 });
 
-async function interruptible(t: TestContext) {
+async function interruptible(
+  t: TestContext,
+  service?: () => Promise<{ status: number; stdout: string; stderr: string }>,
+) {
   const workspace = mkdtempSync(join(tmpdir(), 'arc-bash-observe-'));
   t.after(() => rmSync(workspace, { recursive: true, force: true }));
   const controller = new AbortController();
@@ -126,7 +130,7 @@ async function interruptible(t: TestContext) {
     workspace,
     signal: controller.signal,
     executables: ['arc-stop'],
-    services: new Map([['arc-stop', stop]]),
+    services: new Map([['arc-stop', service ?? stop]]),
   });
   return fixture(bash, ['printf', 'false', 'arc-stop']);
 }
@@ -154,5 +158,36 @@ test(
     assert.equal(interrupted.isError, true);
     for (const text of ['Operator cancellation', 'partial', 'stopped', 'interrupted'])
       assert.ok(JSON.stringify(interrupted.content).includes(text));
+  },
+);
+
+test(
+  'EX-16 closing the endpoint interrupts the shell but drains an admitted service',
+  { skip: process.env.ARCNEXUS_NATIVE_TESTS !== '1' },
+  async (t) => {
+    const gate = new EventEmitter();
+    const effects: string[] = [];
+    const { host, events } = await interruptible(t, async () => {
+      if (!effects.length) {
+        gate.emit('entered');
+        await once(gate, 'release');
+      }
+      effects.push('committed');
+      return { status: 0, stdout: 'ok', stderr: '' };
+    });
+    const client = await connect(t, host);
+    const reply = client
+      .callTool({
+        name: 'shell',
+        arguments: { action: 'bash', exec: 'printf received; arc-stop; arc-stop' },
+      })
+      .catch(() => undefined);
+    await once(gate, 'entered');
+    const closing = host.close();
+    gate.emit('release');
+    await closing;
+    await reply;
+    assert.deepEqual(effects, ['committed']);
+    assert.deepEqual(events, ['started', 'interrupted']);
   },
 );
