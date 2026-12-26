@@ -118,8 +118,8 @@ export function assignmentPlanning(capture: Capture) {
 
 /** Attach every activity and derive its checklist from the assignment's stable criteria. */
 export function bindAssignmentSequence(capture: Capture, assignment: Assignment): Milestone {
-  const { owner, criteria } = assignment;
-  const sequence = assignmentSequence(capture, owner, assignment.contribution);
+  const { criteria } = assignment;
+  const sequence = assignmentSequence(capture, assignment);
   return {
     ...assignment,
     steps: sequence.map((activity) => ({
@@ -135,7 +135,10 @@ export function bindAssignmentSequence(capture: Capture, assignment: Assignment)
   };
 }
 
-function assignmentSequence(capture: Capture, owner: string, contribution?: string) {
+function assignmentSequence(
+  capture: Capture,
+  { owner, contribution, contract }: Pick<Milestone, 'owner' | 'contribution' | 'contract'>,
+) {
   if (!Object.hasOwn(capture.components, owner))
     throw new Error(`Unknown milestone owner: ${owner}`);
   const flow = capture.components[owner]?.activityFlow;
@@ -144,7 +147,10 @@ function assignmentSequence(capture: Capture, owner: string, contribution?: stri
   if (contribution === undefined) return flow.sequence;
   if (!flow.sequences || !Object.hasOwn(flow.sequences, contribution))
     throw new Error(`Unknown contribution ${owner}/${contribution}`);
-  return flow.sequences[contribution]!.sequence;
+  const selected = flow.sequences[contribution]!;
+  if (selected.contractOnly && !contract)
+    throw Error('This contribution requires a registered contract');
+  return selected.sequence;
 }
 
 /** Check the Director's proposed work against captured ownership and the plan template. */
@@ -318,9 +324,7 @@ function validateMilestone(capture: Capture, milestone: Milestone) {
 function validateSequence(capture: Capture, milestone: Milestone, assigned: boolean) {
   if (assigned && (!milestone.intent?.trim() || milestone.dependsOn === undefined))
     throw new Error(`Milestone ${milestone.id} needs assignment intent and dependencies`);
-  const sequence = assigned
-    ? assignmentSequence(capture, milestone.owner, milestone.contribution)
-    : activities;
+  const sequence = assigned ? assignmentSequence(capture, milestone) : activities;
   if (
     milestone.steps.length !== sequence.length ||
     milestone.steps.some(({ activity }, index) => activity !== sequence[index])

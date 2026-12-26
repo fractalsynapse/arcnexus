@@ -54,13 +54,17 @@ Retain evidence only while relevant source, authority, dependencies, scripts,
 environment, service state, setup, fixture and predecessor still apply. Matching
 images or source alone cannot establish state equivalence.
 
-Run a direct check for a decision needed before the gate, including the public
-red, diagnosis, correction or a handoff requiring current evidence. Otherwise
-use the Host's required final-input execution. Inspect the work inside a suite.
-Use a cheaper relevant diagnostic for a known blocker. Check formatted source
-against the actual lint rule, and compiler errors against the failing phase
-including declaration emission. Avoid duplicate builds when a required native
-check already compiles that input. Keep required fresh and assembled checks.
+Before handoff, test the change that could invalidate the next owner's work.
+Use a listed diagnostic for fast feedback. Append one owned test path for
+a single suite, or omit it to check types across direct consumers and lint
+the owner. Check runtime parsers as well as typed fixtures. Request a small
+supplier correction for a foreign break. Preserve required fields.
+A probe never counts toward acceptance. Use the captured fixture and exact
+command for regression proof. Let the Host perform outstanding checks once
+on the final inputs. Reuse equivalent observations.
+
+For a contract-only contribution, verify the applied amendment and registry
+and review its obligations. Ordinary edits need a separate assignment.
 
 For behavioral changes record intent, predict the public assertion and cause
 and observe that regression in Testing before correction. Inspect failedCheck.log.

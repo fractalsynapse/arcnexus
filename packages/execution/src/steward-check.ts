@@ -27,6 +27,7 @@ type CheckFailure<Activity extends string> = Omit<StewardCheckFailure, 'activity
 /** Preserve the setup failure separately when the requested command never ran. */
 function failureDetails(check: CheckResult) {
   return {
+    ...(check.predictionReview?.reason ? { predictionReview: check.predictionReview } : {}),
     ...(check.diagnostic ? { diagnostic: check.diagnostic } : {}),
     ...(check.prerequisite && check.reason ? { prerequisiteReason: check.reason } : {}),
   };

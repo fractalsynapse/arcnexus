@@ -28,7 +28,9 @@ export function logDigest(path: string) {
   return contentDigest(readFileSync(path));
 }
 
-export function retainedCommand({ inputs, log, digest, selection }: CommandObservation) {
+export function retainedCommand(event: CommandObservation) {
+  const { inputs, log, digest, selection, diagnosticOnly } = event;
+  if (diagnosticOnly) return false;
   const bytes = readFileSync(log);
   if (contentDigest(bytes) !== digest) return false;
   const { scope } = inputs;
@@ -75,6 +77,7 @@ interface CheckRuntime {
   retain: (event: CommandObservation) => void;
 }
 export interface CommandObservation extends ReturnType<typeof qualityEvidence> {
+  diagnosticOnly?: true;
   contribution?: import('../../coordination/src/index.js').RequiredCheckResult;
   command: string;
   cwd: string;

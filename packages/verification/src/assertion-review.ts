@@ -11,75 +11,165 @@ import { textDigest } from '../../foundation/src/index.js';
 import { isDeepStrictEqual } from 'node:util';
 import { latestCommand, sameCommandInputs } from './identity.js';
 
+type Prediction = NonNullable<CommandObservation['expected']>;
+interface PredictedCase extends Prediction {
+  id: string;
+  detail: string;
+  command: string;
+  evidence: string;
+  fixture?: string;
+}
+export interface PredictionReview {
+  prediction?: Prediction;
+  cases: PredictedCase[];
+  reason?: string;
+  expected?: unknown;
+  actual?: unknown;
+  next?: string;
+}
+
+/** Refuse incomplete or mismatched reports with facts the caller can act on. */
+function refuse(
+  reason: string,
+  expected: unknown,
+  actual: unknown,
+  cases: PredictedCase[] = [],
+): PredictionReview {
+  const next = ['assertion', 'cases', 'criterion', 'prediction'].includes(reason)
+    ? 'Compare the original intent and named failures. Correct the test or request a scope decision.'
+    : 'Restore the captured inputs and rerun the authorized check. Report unavailable prerequisites with this evidence.';
+  return { reason, expected, actual, cases, next };
+}
+
 /** Corroborate one predicted Node assertion against the original, complete TAP report. */
-export function confirmedRegression(
+export function reviewRegression(
   event: CommandObservation,
   expected: CommandObservation['expected'],
   history: readonly CommandObservation[],
-) {
-  if (!expected || event.status !== expected.status || event.diagnostic) return;
+): PredictionReview {
+  if (
+    !expected?.intent.trim() ||
+    !expected.assertion.trim() ||
+    !isDeepStrictEqual(event.expected, expected)
+  )
+    return refuse('prediction', expected, event.expected);
+  if (event.status !== expected.status) return refuse('status', expected.status, event.status);
   const first = history.find(
     (prior) => prior.status !== null && prior.status > 0 && sameCommandInputs(prior, event),
   );
-  if (first && !isDeepStrictEqual(first.expected, expected)) return;
-  if (!isDeepStrictEqual(event.expected, expected)) return;
+  if (first && !isDeepStrictEqual(first.expected, expected))
+    return refuse('prediction', first.expected, expected);
   const failures = assertions(event);
-  if (
-    failures?.length === 1 &&
-    failures[0]?.message === expected.assertion &&
-    expected.intent.trim() &&
-    expected.assertion.trim()
-  )
-    return expected;
+  if (!failures) return refuse('report', 'complete retained TAP', event.log);
+  if (failures.length !== 1 || failures[0]?.message !== expected.assertion)
+    return refuse('assertion', expected.assertion, failures);
+  const failure = failures[0];
+  const { command, log: evidence } = event;
+  const fixture = event.inputs.postgresql?.fixture;
+  const cases = failure.id
+    ? [{ ...expected, id: failure.id, detail: failure.detail, command, evidence, fixture }]
+    : [];
+  return { prediction: expected, cases };
 }
 
-/** Recover only the prediction. Acceptance needs a separate fresh run with every case still present. */
-export function reconciledRegression(
+export function confirmedRegression(...args: Parameters<typeof reviewRegression>) {
+  return reviewRegression(...args).prediction;
+}
+
+/** Cross-criterion reconciliation needs the accepted assignment's criteria from the Host. */
+export function reviewPredictions(
   pending: CommandObservation,
   prior: readonly CommandObservation[],
   fresh?: CommandObservation,
   runtime?: RuntimeImage,
-) {
-  const expected = prior[0]?.expected;
-  if (!expected || pending.expected || pending.status !== expected.status) return;
-  if (!expected.intent.trim() || !expected.assertion.trim()) return;
-  if (
-    !prior.some((e) => e.command === pending.command) ||
-    !prior.some((e) => e.inputs.source === pending.inputs.source)
-  )
-    return;
-  const cases = predictedCases(prior, pending, expected);
-  if (!cases || cases.size === 1 || !matchesCases(pending, cases)) return;
-  if (
-    fresh &&
-    (!newObservation(fresh, pending, runtime) ||
-      !isDeepStrictEqual(fresh.expected, expected) ||
-      !matchesCases(fresh, cases))
-  )
-    return;
-  return expected;
+  criteria?: readonly string[],
+): PredictionReview {
+  const anchor = prior.find((e) => e.command === pending.command)?.expected;
+  if (!anchor || pending.expected || !prior.some((e) => e.inputs.source === pending.inputs.source))
+    return refuse('prediction', pending.command, pending.log);
+  const result = collectCases(prior, pending, anchor, criteria);
+  if (result.reason) return result;
+  const { cases } = result;
+  const mismatch = compareCases(pending, cases);
+  if (mismatch) return mismatch;
+  if (fresh) {
+    const failure = compareFresh(fresh, pending, anchor, cases, runtime);
+    if (failure) return failure;
+  }
+  return { prediction: anchor, cases };
 }
 
-function predictedCases(
+function collectCases(
   prior: readonly CommandObservation[],
   pending: CommandObservation,
-  expected: NonNullable<CommandObservation['expected']>,
-) {
-  const cases = new Map<string, string>();
+  anchor: Prediction,
+  criteria?: readonly string[],
+): PredictionReview {
+  const cases: PredictedCase[] = [];
   for (const event of prior) {
-    if (!sameEnvironment(event, pending) || !isDeepStrictEqual(event.expected, expected)) return;
-    const failures = assertions(event);
-    const failure = failures?.[0];
+    const item = reviewRegression(event, event.expected, []);
+    if (!item.prediction) return item;
     if (
-      failures?.length !== 1 ||
-      !failure?.id ||
-      failure.message !== expected.assertion ||
-      cases.has(failure.id)
+      criteria
+        ? !criteria.includes(item.prediction.intent)
+        : !isDeepStrictEqual(item.prediction, anchor)
     )
-      return;
-    cases.set(failure.id, failure.detail);
+      return refuse('criterion', criteria ?? anchor, item.prediction, cases);
+    if (!sameEnvironment(event, pending))
+      return refuse('environment', pending.inputs, event.inputs, cases);
+    const current = item.cases[0];
+    if (!current || cases.some((c) => c.id === current.id))
+      return refuse('cases', 'distinct identified tests', item.cases, cases);
+    cases.push(current);
   }
-  return cases;
+  if (cases.length < 2) return refuse('cases', 'independent corroboration', cases);
+  return { cases };
+}
+
+export function reconciledRegression(...args: Parameters<typeof reviewPredictions>) {
+  return reviewPredictions(...args).prediction;
+}
+
+/** Fail closed on the actual changed field, including an unexpected supporting image. */
+function compareFresh(
+  event: CommandObservation,
+  pending: CommandObservation,
+  anchor: Prediction,
+  cases: PredictedCase[],
+  runtime?: RuntimeImage,
+) {
+  if (event.status !== pending.status) return refuse('status', pending.status, event.status, cases);
+  if (!isDeepStrictEqual(event.expected, anchor))
+    return refuse('prediction', anchor, event.expected, cases);
+  if (event.log === pending.log) return refuse('evidence', 'fresh observation', event.log, cases);
+  if (!newObservation(event, pending, runtime)) {
+    for (const key of Object.keys(pending.inputs) as (keyof CommandObservation['inputs'])[]) {
+      if (!isDeepStrictEqual(event.inputs[key], pending.inputs[key]) && key !== 'runtime')
+        return refuse(key, pending.inputs[key], event.inputs[key], cases);
+    }
+    if (
+      event.inputs.runtime !== pending.inputs.runtime &&
+      event.inputs.runtime !== JSON.stringify(runtime)
+    )
+      return refuse('runtime', runtime, event.inputs.runtime, cases);
+    if (!isDeepStrictEqual(event.stack, pending.stack))
+      return refuse('stack', pending.stack, event.stack, cases);
+    return refuse('command', [pending.command, pending.cwd], [event.command, event.cwd], cases);
+  }
+  return compareCases(event, cases);
+}
+
+function compareCases(event: CommandObservation, cases: PredictedCase[]) {
+  const failures = assertions(event);
+  if (!failures) return refuse('report', 'complete retained TAP', event.log, cases);
+  const remaining = new Map(cases.map((c) => [c.id, c]));
+  for (const failure of failures) {
+    const item = failure.id && remaining.get(failure.id);
+    if (!item) return refuse('cases', [...remaining.keys()], failure, cases);
+    if (item.detail !== failure.detail) return refuse('assertion', item.detail, failure, cases);
+    remaining.delete(item.id);
+  }
+  if (remaining.size) return refuse('cases', [...remaining.keys()], failures, cases);
 }
 
 function sameEnvironment(event: CommandObservation, pending: CommandObservation) {
@@ -143,15 +233,6 @@ function sameStack(
   return (
     stack.source === inputs.source &&
     isDeepStrictEqual(stack, { ...old, images: { ...old.images, [stack.service]: image } })
-  );
-}
-
-function matchesCases(event: CommandObservation, cases: Map<string, string>) {
-  const failures = assertions(event);
-  if (failures?.length !== cases.size) return false;
-  const remaining = new Map(cases);
-  return failures.every(
-    ({ id, detail }) => !!id && remaining.get(id) === detail && remaining.delete(id),
   );
 }
 

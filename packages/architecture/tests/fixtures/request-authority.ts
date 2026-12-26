@@ -20,6 +20,7 @@ const commands = [
   'arc-research request',
   'arc-escalate',
   'npm test',
+  'npm run probe',
   'node',
 ];
 export const requestActivity = {
@@ -49,6 +50,7 @@ const unassigned = { sequence: [], requested: [] };
 /** Exercise the actual authority decoder with arbitrary user-authored activity content. */
 interface Options {
   hints?: object[];
+  ownerProbes?: Record<string, string>;
   resources?: string[];
   applicability?: Record<string, string>;
   live?: boolean;
@@ -72,6 +74,7 @@ export function requestDefinitions(acting: object, other: object = {}, options: 
       capabilities: {
         ...project.capabilities,
         hints: options.hints,
+        ownerProbes: options.ownerProbes,
         resources: options.resources ?? project.capabilities.resources,
         applicability: options.applicability,
       },

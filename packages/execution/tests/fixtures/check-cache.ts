@@ -84,32 +84,45 @@ export class CheckCacheFixture {
 
   /** Capture explicit fixture authority separately from writer and worktree lifecycle. */
   private capture() {
-    const activity = {
-      ...requestActivity,
-      shell: { commands: ['node', 'arc-edit'] },
-      verification: [fixtureCommand],
-    };
-    const authority = requestAuthority({
-      id: 'owner',
-      owns: ['fixture.txt', 'probe.cjs', 'tests', 'src'],
-      activityFlow: { sequence: ['testing', 'implementation'], requested: [] },
-      activities: {
-        implementation: { ...activity, verification: [fixtureCommand, ...this.variants] },
-        testing: {
-          ...activity,
-          shell: {
-            optionalChecks: this.variants.length ? this.variants : [fixtureRegression],
-            commands: [...activity.shell.commands, 'arc-expect'],
-          },
-        },
+    const authority = requestAuthority(
+      {
+        id: 'owner',
+        owns: ['fixture.txt', 'probe.cjs', 'tests', 'src', 'packages/example'],
+        activityFlow,
+        activities: this.checkActivities(),
       },
-    });
+      {},
+      { ownerProbes: { 'npm run probe': 'npm run probe -- {owner}' } },
+    );
     return {
       ...authority,
       source: {
         ...authority.source,
         root: this.source,
         revision: git(this.source, 'rev-parse', 'HEAD'),
+      },
+    };
+  }
+
+  /** Give both check phases their captured commands and the distinct optional tool. */
+  private checkActivities() {
+    const activity = {
+      ...requestActivity,
+      shell: { commands: ['node', 'arc-edit'] },
+      verification: [fixtureCommand],
+    };
+    return {
+      implementation: {
+        ...activity,
+        shell: { commands: [...activity.shell.commands, 'npm run probe'] },
+        verification: [fixtureCommand, ...this.variants],
+      },
+      testing: {
+        ...activity,
+        shell: {
+          optionalChecks: this.variants.length ? this.variants : [fixtureRegression],
+          commands: [...activity.shell.commands, 'arc-expect'],
+        },
       },
     };
   }
@@ -129,3 +142,15 @@ export class CheckCacheFixture {
     );
   }
 }
+
+const activityFlow = {
+  sequence: ['testing', 'implementation'],
+  requested: [],
+  sequences: {
+    review: {
+      contractOnly: true,
+      purpose: 'Verify a protected proposal',
+      sequence: ['implementation'],
+    },
+  },
+};

@@ -1,3 +1,4 @@
+import { team } from '../../team/src/index.js';
 import { isDeepStrictEqual } from 'node:util';
 import { parse } from 'yaml';
 import { definitionPath, type Capture } from '../../architecture/src/index.js';
@@ -154,4 +155,31 @@ function hasRequiredChecks(
     (s) => capture.inspectVerification(m.owner, s.activity).grants.shell.verification,
   );
   return added.every((c) => required.includes(c));
+}
+
+/** Give planning evidence of consumers and missing bindings. Neither fact grants a route. */
+export function integrationInputs(capture: Capture, bindings: Bindings = deployedSupervision()) {
+  const members = Object.values(capture.components);
+  function resolve(path: string) {
+    const result = team.ownerFor(members, path);
+    if (result.kind === 'owned') return result.owner.id;
+  }
+  const consumers = capture.source.relativeImports?.().flatMap(({ file, target }) => {
+    const owner = resolve(target),
+      consumer = resolve(file);
+    return owner && consumer && owner !== consumer ? [{ owner, consumer, file, target }] : [];
+  });
+  const unbound = bindings.filter(({ owner, activity, mode, command, fixture }) => {
+    if (mode === 'project' || !capture.components[owner]?.activities[activity]) return false;
+    const { shell } = capture.inspectVerification(owner, activity).grants;
+    const commands = mode === 'required' ? shell.verification : shell.optionalChecks;
+    return (
+      commands?.includes(command) &&
+      !shell.supervisedChecks?.includes(command) &&
+      !shell.checkServices?.[command] &&
+      !shell.inventoryChecks?.includes(command) &&
+      Boolean(shell.postgresqlChecks?.includes(command)) === Boolean(fixture)
+    );
+  });
+  return { revision: capture.source.revision, consumers, unbound };
 }

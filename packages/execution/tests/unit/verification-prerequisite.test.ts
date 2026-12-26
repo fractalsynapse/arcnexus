@@ -89,3 +89,27 @@ test('new supervised checks need unstarted required owner work and cannot replac
   assert(!ready('prove', after([command])));
   assert(!prospectiveChecks(capture, pending, 'acting', 'prove', [provider]));
 });
+
+test('planning reports later consumers and undeclared deployed routes without granting them', () => {
+  const source = {
+    ...capture.source,
+    relativeImports: () => [
+      { file: 'other/tests/unit/receipt.ts', target: 'acting/api.ts' },
+      { file: 'acting/local.ts', target: 'acting/api.ts' },
+    ],
+  };
+  const facts = execution.integrationInputs({ ...capture, source }, [binding]);
+  assert.deepEqual(facts.consumers, [
+    {
+      owner: 'acting',
+      consumer: 'other',
+      file: 'other/tests/unit/receipt.ts',
+      target: 'acting/api.ts',
+    },
+  ]);
+  assert.deepEqual(facts.unbound, [binding]);
+  assert.equal(
+    capture.inspectVerification('acting', 'deliver').grants.shell.supervisedChecks,
+    undefined,
+  );
+});

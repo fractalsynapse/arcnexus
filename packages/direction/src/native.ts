@@ -1,7 +1,7 @@
 import { team } from '../../team/src/index.js';
 import { textDigest } from '../../foundation/src/index.js';
 import { catalogRoot, workflowNames, workflowInputs } from '../../architecture/src/index.js';
-import { taskRecords, workRecord } from '../../execution/src/index.js';
+import { taskRecords, workRecord, integrationInputs } from '../../execution/src/index.js';
 import type { Agent } from '../../agent/src/index.js';
 import {
   GitHubIssueCreationFailure,
@@ -127,6 +127,7 @@ function directorInput(
   return {
     assignment: {
       ...actorAssignment(task, assigned, feedback, standing, revision),
+      ...(assigned && !revision && !standing && planningInputs(task)),
       ...completedSupplier(task, plan, revision),
       ...(assigned && historicalPendingAssignments(plan, revision?.position.completed)),
     },
@@ -467,4 +468,22 @@ function resolvePlan(
   if (plan && revision && feedback?.kind === 'supplier')
     return linkedRevision(task.capture, plan, revision);
   if (assigned && !plan && !feedback && !standing && !task.inbox) return capturedAssignments(task);
+}
+
+/** Keep the full import inventory in retained evidence, away from the recurring prompt. */
+function planningInputs(task: HostTask) {
+  const { revision, consumers, unbound } = integrationInputs(task.capture);
+  if (!consumers?.length && !unbound.length) return;
+  const reference = task.store(
+    'integration-inputs.json',
+    JSON.stringify({ revision, consumers, unbound }),
+  );
+  return {
+    integration: {
+      reference,
+      unbound,
+      coverage:
+        'Direct relative TypeScript import sites by owner and consumer. Confirm the affected symbols before scheduling a fixture supplier. Deployed but unbound checks need separate catalog review.',
+    },
+  };
 }

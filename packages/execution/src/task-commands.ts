@@ -37,6 +37,7 @@ export async function taskCommands(
   const stack = commandStack(context, worktree);
   const { shell } = grants;
   const commands = [...shell.verification, ...(shell.optionalChecks ?? [])];
+  if (selection) commands.push(...(shell.diagnostics ?? []));
   if (!commands.length) return { stack };
   if (!config.runtime) throw new UnavailableCheck('Missing admitted runtime identity');
   const dependencies = localDependencies(context, commands, shell, worktree);
@@ -144,7 +145,7 @@ function retainCommand(
       check: checkResult(command),
       scope: options.position,
     });
-  if (!scope) return context.note({ command });
+  if (!scope || command.diagnosticOnly) return context.note({ command });
   const check = checkResult(command);
   const repair = expectationRepair(task, check.id, scope, check);
   if (repair) context.note(repair);

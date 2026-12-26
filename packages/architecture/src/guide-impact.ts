@@ -30,6 +30,7 @@ export function bindings(capture: Capture, query: z.output<typeof bindingSelecti
             grants,
             missing: query.commands?.filter((id) => !grants.includes(id)),
             verification: selection?.shell.verification ?? [],
+            diagnostics: selection?.shell.diagnostics,
             resources: selection?.resources ?? [],
             standards: v.standards,
             sequences: Object.keys(paths).filter((key) => paths[key]?.includes(activity)),

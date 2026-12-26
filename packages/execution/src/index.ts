@@ -20,7 +20,7 @@ export { verifyIsolation } from './local-draft.js';
 import type { HostConfig } from './host-config.js';
 import { assertTestingScope } from './testing-red.js';
 import { runCheck } from './run-check.js';
-import { bindObligation } from './obligation.js';
+import { amendmentOnly, bindObligation } from './obligation.js';
 import { pendingStewardCheck, type StewardScope } from './steward-check.js';
 import type { CheckScope } from './check.js';
 export type { CheckResult, CheckScope } from './check.js';
@@ -403,7 +403,7 @@ export class HostTask implements TaskSession {
 
   /** Apply structured edits only in the admitted steward's editable activities. */
   edits(owner: string, activity: string, edits: readonly CheckedEdit[], activation?: string) {
-    if (!this.worktree || !canEdit(this.capture, owner, activity))
+    if (!this.worktree || !canEdit(this.capture, owner, activity) || amendmentOnly(this, owner))
       throw new Error(`Checked edits are unavailable in ${owner}/${activity}`);
     const authority = this.capture.source.revision;
     const observed = applyEdits(this.worktree, this.capture, owner, edits, (editIntent) => {
@@ -484,6 +484,7 @@ export { steward } from './steward.js';
 export type { HoldContext, StewardOutcome } from './hold-context.js';
 export { approvedArchitecture } from './architecture-edits.js';
 export { approveStewardBatch, verificationPrerequisite } from './steward-approval.js';
+export { integrationInputs } from './verification-prerequisite.js';
 export { checkFailureSignature } from './steward-check.js';
 export { activityVerificationIDs, requireActivityVerification } from './steward-check.js';
 export * from './app-server.js';
@@ -496,5 +497,4 @@ export * from './command-checks.js';
 export { privateInput, type PostgreSQLBinding } from './postgresql.js';
 export * from './project-tools.js';
 export { foregroundTools, projectParsers } from './foreground-tools.js';
-
 export { approvedActivityAuthority } from './architecture-adoption.js';

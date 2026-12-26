@@ -190,12 +190,12 @@ async function assess(
     check.status > 0 &&
     !check.diagnostic
   ) {
-    const { confirmedRegression, reconciledRegression } =
-      await import('../../verification/src/index.js');
-    const regression = repair
-      ? reconciledRegression(repair.pending, repair.prior, event, repair.runtime)
-      : confirmedRegression(event, scope.regression, history);
-    if (regression) check.regression = regression;
+    const { reviewRegression, reviewPredictions } = await import('../../verification/src/index.js');
+    const decision = repair
+      ? reviewPredictions(repair.pending, repair.prior, event, repair.runtime, repair.criteria)
+      : reviewRegression(event, scope.regression, history);
+    check.predictionReview = decision;
+    if (decision.prediction) check.regression = decision.prediction;
     else check.diagnostic = unconfirmedPrediction;
   }
 }

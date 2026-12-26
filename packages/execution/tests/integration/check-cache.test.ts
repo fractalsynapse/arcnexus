@@ -212,11 +212,13 @@ test(
       regression: { ...regression, assertion: 'unrelated' },
     });
     assert.ok(failed.diagnostic);
+    assert.equal(failed.predictionReview?.reason, 'assertion');
     fixture.restart();
     const copied = await run();
     assert.equal(copied.regression, undefined);
     assert.match(copied.diagnostic ?? '', /prediction/);
     assert.equal(fixture.task.pendingCheck(predicted)?.log, copied.log);
+    assert.equal(copied.predictionReview?.reason, 'prediction');
     fixture.change();
     assert.deepEqual((await run()).regression, regression);
   },
@@ -391,21 +393,24 @@ test(
 );
 
 const another = fixtureRegression + ' alternate';
-const criterion = { id: regression.intent, description: 'Preserve both paths' };
+const criterion = { id: regression.intent, description: 'Preserve the receipt' };
+const alternate = { ...regression, intent: 'Distinct handoff', assertion: 'missing alternate' };
+const criteria = [criterion, { id: alternate.intent, description: 'Preserve a separate handoff' }];
 
 async function pairedChecks(t: TestContext) {
   const probe = `const alternate=process.argv.includes('alternate');
  if(!alternate){${assertionProbe}}
- if(alternate || require('fs').readFileSync('fixture.txt','utf8')==='changed'){${assertionProbe.replace('preserve receipt', 'preserve alternate')}}`;
+ if(alternate || require('fs').readFileSync('fixture.txt','utf8')==='changed'){${assertionProbe.replaceAll('receipt', 'alternate')}}`;
   const fixture = new CheckCacheFixture(t, probe, [fixtureRegression, another]);
   const { task } = fixture;
   task.note({ baseRevision: 'baseline' });
-  task.note({ plan: { milestones: [{ id: 'current', owner: 'owner', criteria: [criterion] }] } });
-  const run = (id: string) => task.check(id, t.signal, { ...predicted, checkOrigin: 'tool' });
+  task.note({ plan: { milestones: [{ id: 'current', owner: 'owner', criteria }] } });
+  const run = (id: string, expect = regression) =>
+    task.check(id, t.signal, { ...predicted, regression: expect, checkOrigin: 'tool' });
   assert.deepEqual((await run(fixtureRegression)).regression, regression);
   fixture.change();
-  assert.deepEqual((await run(another)).regression, regression);
-  const { call } = await attachedWorker(t, task, 'owner', 'testing', [criterion]);
+  assert.deepEqual((await run(another, alternate)).regression, alternate);
+  const { call } = await attachedWorker(t, task, 'owner', 'testing', criteria);
   await assert.rejects(call(fixtureRegression), /# fail 2/);
   assert.equal(task.pendingCheck(predicted)?.expected, 'pass');
   fixture.restart();
@@ -419,11 +424,15 @@ test(
     const fixture = await pairedChecks(t);
     const { task } = fixture;
     const pending = task.pendingCheck(predicted)!;
-    const { call } = await attachedWorker(t, task, 'owner', 'testing', [criterion]);
+    const { call } = await attachedWorker(t, task, 'owner', 'testing', criteria);
     const result = await call('arc-expect', { command: fixtureRegression, ...regression });
     const fresh = JSON.parse(result.stdout);
     assert.deepEqual(fresh.regression, regression);
     assert.notEqual(fresh.log, pending.log);
+    assert.deepEqual(
+      fresh.predictionReview.cases.map((c: { intent: string }) => c.intent).sort(),
+      criteria.map((c) => c.id).sort(),
+    );
     assert.equal(task.pendingCheck(predicted), undefined);
     fixture.restart();
     assert.equal(fixture.task.pendingCheck(predicted), undefined);
@@ -433,3 +442,59 @@ test(
     assert.equal(fixture.task.pendingCheck(fixture.scope)?.expected, 'pass');
   },
 );
+
+test('EX-14 amendment verification cannot use the ordinary checked writer', (t) => {
+  const { task } = new CheckCacheFixture(t);
+  task.note({
+    plan: {
+      milestones: [{ id: 'review', owner: 'owner', contract: 'locked.md', contribution: 'review' }],
+    },
+  });
+  assert.throws(
+    () =>
+      task.edits('owner', 'implementation', [
+        { path: 'src/change.ts', expected: null, content: 'change' },
+      ]),
+    /unavailable/,
+  );
+});
+
+test(
+  'VI-6 a single owner diagnostic runs through Shell and cannot discharge verification',
+  native,
+  async (t) => {
+    const { task, scope } = new CheckCacheFixture(t, '');
+    const file = 'packages/example/tests/unit/example.test.ts';
+    prepareSuite(task.worktree!, file);
+    const { call } = await attachedWorker(t, task, 'owner', 'implementation', []);
+    const probe = 'npm run probe -- owner ';
+    const result = await call(probe + file);
+    assert.match(result.stdout, /selected owner packages\/example/);
+    for (const path of [
+      '../' + file,
+      '--help',
+      file + ' unexpected',
+      file.replace('example/', 'foreign/'),
+    ])
+      await assert.rejects(call(probe + path));
+    const event = task
+      .observations<{ command?: import('../../src/index.js').CommandObservation }>()
+      .find((e) => e.command?.diagnosticOnly)?.command;
+    assert.equal(event?.command, probe + file);
+    assert.equal(task.pendingCheck(scope), undefined);
+    await assert.rejects(task.check(probe + file, t.signal, scope), /Unavailable/);
+  },
+);
+
+function prepareSuite(root: string, file: string) {
+  mkdirSync(join(root, 'packages/example/tests/unit'), { recursive: true });
+  writeFileSync(join(root, file), '');
+  writeFileSync(
+    join(root, 'package.json'),
+    JSON.stringify({ scripts: { probe: 'echo selected' } }),
+  );
+  writeFileSync(
+    join(root, 'package-lock.json'),
+    JSON.stringify({ lockfileVersion: 3, packages: { '': {} } }),
+  );
+}

@@ -88,7 +88,13 @@ export function validateVerdict(plan: Plan, candidate: Candidate, verdict: Verdi
     throw new Error('Reviewer rejection must name known criteria, owners and evidence');
 }
 
-export { confirmedRegression, reconciledRegression } from './assertion-review.js';
+export {
+  confirmedRegression,
+  reconciledRegression,
+  reviewPredictions,
+  reviewRegression,
+  type PredictionReview,
+} from './assertion-review.js';
 export { verify, verificationChecks } from './native.js';
 
 export {

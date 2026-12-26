@@ -13,6 +13,7 @@ import { commandPrefix, validateScriptGrants } from '../../shell/src/index.js';
 export const capabilityCatalog = z.strictObject({
   environments: z.record(z.string(), environment),
   defaults: names.optional(),
+  ownerProbes: z.record(z.string(), z.string()).optional(),
   hints: z
     .array(
       z.strictObject({
@@ -225,11 +226,33 @@ export function resolveParsed(
   const resolved = [...commands, ...scripts];
   if (new Set(resolved).size !== resolved.length) throw new Error('Duplicate resolved command');
   const checklist = resolveChecks(activity, resolved, owner, runtime, applicability);
+  const diagnostics = inherit ? diagnosticCommands(catalog, commands, owner, checklist) : undefined;
   return freeze({
     bash: runtime.bash,
-    shell: { environment: name, commands, scripts, ...checklist },
+    shell: { environment: name, commands, scripts, ...checklist, ...diagnostics },
     resources: activity.data.resources,
   });
+}
+
+/** An exact diagnostic needs its own granted prefix and cannot stand in for a required check. */
+function diagnosticCommands(
+  catalog: z.output<typeof capabilityCatalog>,
+  commands: string[],
+  owner: string,
+  checklist: ReturnType<typeof resolveChecks>,
+) {
+  const seen = new Set<string>();
+  for (const [prefix, command] of Object.entries(catalog.ownerProbes ?? {})) {
+    if (!commands.includes(prefix)) continue;
+    if (
+      [...checklist.verification, ...(checklist.optionalChecks ?? [])].some(
+        (id) => id === prefix || id.startsWith(prefix + ' '),
+      )
+    )
+      throw Error('A diagnostic cannot be a verification command');
+    exactCommand(command, owner, [commandPrefix(prefix)], seen);
+  }
+  if (seen.size) return { diagnostics: [...seen], diagnosticOwner: owner };
 }
 
 function activityCommands(

@@ -311,7 +311,7 @@ function componentIndex(capture: Capture, current: string) {
   const acceptsAssignments: string[] = [];
   const otherComponents: string[] = [];
   const summaries = new Map<string, string>();
-  const contributions = new Map<string, unknown>();
+  const grouped = new Map<string, string[]>();
   for (const { id, summary, activityFlow } of team.list<Capture['components'][string]>(
     capture.components,
   )) {
@@ -319,14 +319,21 @@ function componentIndex(capture: Capture, current: string) {
     const members = activityFlow?.sequence.length ? acceptsAssignments : otherComponents;
     members.push(id);
     if (summary !== undefined) summaries.set(id, summary);
-    if (activityFlow?.sequences) contributions.set(id, activityFlow.sequences);
+    for (const [name, flow] of Object.entries(activityFlow?.sequences ?? {})) {
+      const key = JSON.stringify({ name, ...flow });
+      const owners = grouped.get(key) ?? [];
+      owners.push(id);
+      grouped.set(key, owners);
+    }
   }
   return {
     source: definitionPath('components', '<id>'),
     acceptsAssignments,
     otherComponents,
     ...(summaries.size && { summaries: Object.fromEntries(summaries) }),
-    ...(contributions.size && { contributions: Object.fromEntries(contributions) }),
+    ...(grouped.size && {
+      contributions: Array.from(grouped, ([entry, owners]) => ({ ...JSON.parse(entry), owners })),
+    }),
   };
 }
 

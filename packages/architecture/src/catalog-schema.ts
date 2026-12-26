@@ -74,7 +74,14 @@ export const componentOwnership = definition.extend({ owns: lines });
 export const componentActivityFlow = z.strictObject({
   sequence: z.array(id),
   sequences: z
-    .record(id, z.strictObject({ purpose: text.trim().min(1), sequence: z.array(id).nonempty() }))
+    .record(
+      id,
+      z.strictObject({
+        contractOnly: z.literal(true).optional(),
+        purpose: text.trim().min(1),
+        sequence: z.array(id).nonempty(),
+      }),
+    )
     .optional(),
   requested: z.array(id),
   reflection: id.optional(),
@@ -119,7 +126,10 @@ export function validateModel(
 
 interface Flow {
   activityFlow: ComponentActivityFlow;
-  activities: Record<string, { purpose?: string }>;
+  activities: Record<
+    string,
+    { purpose?: string; environment: string; verification: z.output<typeof checks> }
+  >;
 }
 
 export function validateFlow({ activityFlow, activities }: Flow, context: z.RefinementCtx) {
@@ -227,10 +237,12 @@ export function definitionIssues(family: ArchitectureFamily, expected: string, c
 /** Check membership separately for each named contribution, allowing shared activities. */
 function validateContributions(
   activityFlow: ComponentActivityFlow,
-  activities: object,
+  activities: Flow['activities'],
   context: z.RefinementCtx,
 ) {
   for (const [type, flow] of Object.entries(activityFlow.sequences ?? {})) {
+    if (flow.contractOnly)
+      validateCoverage(activityFlow.sequence, flow.sequence, activities, context, type);
     const members = new Set(activityFlow.requested);
     if (activityFlow.reflection) members.add(activityFlow.reflection);
     for (const [index, name] of flow.sequence.entries()) {
@@ -244,4 +256,29 @@ function validateContributions(
       members.add(name);
     }
   }
+}
+
+/** Omitting an agent turn cannot drop or rebind a required check. */
+function validateCoverage(
+  original: string[],
+  selected: string[],
+  activities: Flow['activities'],
+  context: z.RefinementCtx,
+  type: string,
+) {
+  const inputs = (sequence: string[]) =>
+    sequence.flatMap((name) => {
+      const activity = activities[name];
+      return (
+        activity?.verification.map((check) => JSON.stringify([activity.environment, check])) ?? []
+      );
+    });
+  const kept = new Set(inputs(selected));
+  for (const required of new Set(inputs(original)))
+    if (!kept.has(required))
+      context.addIssue({
+        code: 'custom',
+        path: ['activityFlow', 'sequences', type],
+        message: 'Contract-only work must retain required verification ' + required,
+      });
 }

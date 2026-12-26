@@ -58,7 +58,11 @@ checks:
     - npm test
 capabilities:
   defaults: [basic]
+  ownerProbes:
+    npm run probe: npm run probe -- {owner}
   hints:
+    - commands: [npm run probe]
+      text: 'Run the exact command in diagnostics for owner lint and type errors including direct consumers. Append one owned .test.ts path to run just that suite instead. Request the smallest failing foreign fixture from its owner. Probes never satisfy verification.'
     - commands: [arc-survey, arc-sql]
       text: 'Run arc-survey --summary | arc-sql for historical activity and usage by component. See arc-survey --help for scoped queries.'
     - commands: [arc-compare]
@@ -82,6 +86,7 @@ capabilities:
         - arc-escalate
         - ls
         - npm run format:check
+        - npm run probe
         - npm run lint
         - npm test
         - git log
@@ -195,12 +200,14 @@ capabilities:
     quality:
       commands:
         - npm run format:check
+        - npm run probe
         - npm run lint
         - npm run check
         - npm run build
         - npm test
     hosted:
       commands:
+        - npm run probe
         - npm run format:check
         - npm run lint
         - npm run check
@@ -220,6 +227,7 @@ capabilities:
     testing:
       commands:
         - npm run format:check
+        - npm run probe
         - npm run lint
         - npm run build
         - npm test

@@ -84,6 +84,16 @@ function retirements(task: HostTask, scope: CheckScope, fact: Fact) {
   });
 }
 
+/** Only the protected application path may change bytes in an amendment-only contribution. */
+export function amendmentOnly(task: HostTask, owner: string) {
+  const current = assignment(task.history() as readonly Fact[], { owner, activity: '' });
+  if (current?.owner !== owner || !current.contribution) return false;
+  return (
+    task.capture.components[owner]?.activityFlow?.sequences?.[current.contribution]
+      ?.contractOnly === true
+  );
+}
+
 function assignment(events: readonly Fact[], scope: CheckScope) {
   const plan = events.findLast((e) => e.plan)?.plan;
   const id = scope.activityVerification?.milestone;

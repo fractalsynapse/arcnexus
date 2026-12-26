@@ -42,7 +42,25 @@ computed metadata and duplicate fields are refused before filtering. Every
 maintained suite declares its metadata. Tags describe suites; native selection
 does not claim that a controlled provider fixture was a live model observation.
 
-Before running the optional `owner-tests` operation, ArcNexus checks for
+## Early feedback for stewards
+
+When Shell lists the diagnostic command, run `npm run probe -- <owner>` to
+check owner TypeScript files, immediate static importers and owner TypeScript
+lint. A finding in a foreign consumer identifies a potential supplier. Confirm
+the intended public contract and request the smallest needed change from its
+owner. Indirect consumers and runtime dependencies still need integrated checks.
+
+To investigate one suite, append its literal path. For example,
+`npm run probe -- coordination packages/coordination/tests/unit/child-sessions.test.ts`
+transpiles the project and its child-process fixtures into disposable output
+under `dist/` and runs only that suite. It omits type checking and application
+packaging. A missing service, skipped case or failed test prevents a clean
+result. Use the declared fixture route for service-dependent cases.
+Neither probe can satisfy an expected failure or a passing verification gate.
+
+## Owner checks
+
+Before running the owner test command, ArcNexus checks for
 suites in the steward's current worktree. An owner with no suites gets an
 inapplicability record. It remains a valid component and still needs applicable
 formatting and lint, shared types/build and mandatory assembled verification.

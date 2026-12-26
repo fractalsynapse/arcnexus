@@ -22,6 +22,10 @@ owns:
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   sequences:
+    amendment:
+      contractOnly: true
+      purpose: Verify only the approved contract patch and its registry entry. No other writes. Retain all owner checks and separate review.
+      sequence: [implementation, review]
     integrated:
       purpose: Only for settled journal work with available services and no ownership or cutover uncertainty and unchanged public behavior. Record intent and characterize the public boundary before editing. Keep separate self-review.
       sequence: [implementation, review]

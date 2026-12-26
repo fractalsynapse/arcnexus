@@ -15,6 +15,11 @@ owns:
   - .arc/research/collaboration
 activityFlow:
   sequence: [documentation, testing, implementation, review]
+  sequences:
+    amendment:
+      contractOnly: true
+      purpose: Verify only the approved contract patch and its registry entry. No other writes. Retain all owner checks and separate review.
+      sequence: [implementation, review]
   requested: [research]
   reflection: reflection
 activities:

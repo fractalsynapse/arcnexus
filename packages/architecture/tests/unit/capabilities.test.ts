@@ -229,3 +229,29 @@ test('ARC-30 binds only adjacent local and provider activity commands', () => {
   assert.throws(() => bind([remote, local]), /parallelWith/);
   assert.throws(() => bind([{ command: local, service: 'tests' }, remote]), /parallelWith/);
 });
+
+test('owner diagnostics follow explicit grants and stay separate from acceptance', () => {
+  const command = 'npm run probe';
+  const augmented = {
+    ...catalog,
+    environments: {
+      development: {
+        ...catalog.environments.development,
+        commands: [...catalog.environments.development.commands, command],
+      },
+    },
+    ownerProbes: { [command]: 'npm run probe -- {owner}' },
+  };
+  const mapping = { ...activity, shell: { commands: ['npm test', command] } };
+  const { shell } = resolveCapabilities(augmented, mapping, 'example');
+  assert.deepEqual(shell.diagnostics, ['npm run probe -- example']);
+  assert.deepEqual(shell.verification, ['npm test -- example']);
+  assert.equal(resolveCapabilities(augmented, activity, 'example').shell.diagnostics, undefined);
+  assert.throws(() =>
+    resolveCapabilities(
+      { ...augmented, ownerProbes: { [command]: 'npm test -- foreign' } },
+      mapping,
+      'example',
+    ),
+  );
+});

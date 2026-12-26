@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Let stewards diagnose owner and consumer errors or run a single owned test suite in confinement. Keep these observations outside acceptance. Allow approved contract-only work to retain owner checks and review without ordinary edits, and show case-level verification decisions across restart (#861).
 - Reconcile a mistaken Testing pass expectation only against independently confirmed failures and require a fresh exact recheck before advancing (#861).
 - Stage approved supervised verification routes before dependent activities and recover linked supplier pauses at the affected check without reordering accepted work (#861).
 - Report provider refusals separately, stop abandoned shell commands while draining trusted effects and support direct SQL decoding of authorized text evidence (#861).

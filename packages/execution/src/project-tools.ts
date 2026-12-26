@@ -1,4 +1,4 @@
-import { schedule } from './check-order.js';
+import { schedule, orderedStageChecks } from './check-order.js';
 import { ActivityEndpoint } from './activity-endpoint.js';
 export * from './project-turns.js';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -8,7 +8,6 @@ import { guestWorkspace } from './check-sandbox.js';
 import { assertRepository, writeDocuments } from './git.js';
 import { writeSnapshot, stackCommands, snapshotDigest } from './test-stack.js';
 import { isDeepStrictEqual } from 'node:util';
-import { orderedStageChecks } from './check-order.js';
 import {
   commandChecks,
   checkExecutor,
@@ -23,7 +22,7 @@ import type { ProjectScript } from './project-scripts.js';
 import { confinedBash } from './bash.js';
 import type { Context } from 'cordis';
 import type { DataScope, Relation } from '../../data/src/index.js';
-import { type ParserAdapter } from '../../foundation/src/index.js';
+import { ownedSuite, type ParserAdapter } from '../../foundation/src/index.js';
 import type {
   ActivityAuthority,
   ActivitySelection,
@@ -441,10 +440,13 @@ async function activityServices(
       throw new Error('Conflicting Compose service: ' + name);
   for (const [name, service] of stackCommands(grants.shell, signal, stack))
     services.set(name, service);
-  if (!grants.shell.verification.length && !grants.shell.optionalChecks?.length) return services;
+  const { shell } = grants;
+  if (!shell.verification.length && !shell.optionalChecks?.length && !shell.diagnostics?.length)
+    return services;
   if (!checks) throw new Error('Missing Host verification context');
   const context = { ...checks, signal, workspace, stack };
   const captured = { ...grants, scripts };
+  if (shell.diagnostics) await bindDiagnostics(captured, context, services);
   const authorized = commandChecks(captured, context);
   await admitChecks(captured, context);
   for (const [prefix, service] of authorized) {
@@ -452,4 +454,47 @@ async function activityServices(
     services.set(prefix, service);
   }
   return services;
+}
+
+/** Only diagnostics may append one source suite from the current owner's exported snapshot. */
+async function bindDiagnostics(
+  grants: Checklist,
+  runtime: Parameters<typeof commandChecks>[1],
+  services: Map<string, CommandService>,
+) {
+  const { shell } = grants;
+  const probes = shell.diagnostics!;
+  const isolated = {
+    ...runtime,
+    retain: (event: CommandObservation) => runtime.retain({ ...event, diagnosticOnly: true }),
+  };
+  const select = (verification: string[]) => ({
+    ...grants,
+    shell: { ...shell, verification, optionalChecks: [] },
+  });
+  const base = select(probes);
+  await admitChecks(base, isolated);
+  for (const [prefix, run] of commandChecks(base, isolated)) {
+    if (services.has(prefix)) throw Error('Conflicting diagnostic service: ' + prefix);
+    services.set(prefix, async (args) => {
+      const command = [prefix, ...args].join(' ');
+      if (probes.includes(command)) return run(args);
+      const base = [prefix, ...args.slice(0, -1)].join(' ');
+      if (!probes.includes(base) || !allowedSuite(runtime, shell.diagnosticOwner!, args.at(-1)))
+        throw Error('Expected a single owned source suite');
+      return commandChecks(select([command]), isolated).get(prefix)!(args);
+    });
+  }
+}
+
+function allowedSuite(
+  { repository, workspace }: Parameters<typeof commandChecks>[1],
+  owner: string,
+  path?: string,
+) {
+  return (
+    repository &&
+    path &&
+    ownedSuite(workspace, path, owner, Object.values(repository.authority.components))
+  );
 }

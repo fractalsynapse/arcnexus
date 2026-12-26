@@ -1,3 +1,4 @@
+import * as verification from '../../src/index.js';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -164,4 +165,30 @@ test('VI-9 a new admitted Host may rebuild its runner but cannot substitute a su
       reconciledRegression(original, prior, { ...fresh, stack: { ...updated, images } }, admitted),
       undefined,
     );
+});
+
+test('VI-9 combined proof preserves distinct accepted criteria and diagnoses a changed case', (t) => {
+  const { first, observation } = evidence(t);
+  const other = { ...expected, intent: 'retention', assertion: 'lost value' };
+  const alternate = report(['retained']).replace('wrong order', other.assertion);
+  const second = { ...observation('second', alternate, 'subset'), expected: other };
+  const text = report(['retained', 'first']).replace('wrong order', other.assertion);
+  const pending = { ...observation('whole', text), expected: undefined };
+  const fresh = observation('new', text);
+  const prior = [second, first];
+  const decide = (candidate: CommandObservation, criteria = ['ordering', 'retention']) =>
+    verification.reviewPredictions(pending, prior, candidate, undefined, criteria);
+  const result = decide(fresh);
+  assert.deepEqual(result.prediction, expected);
+  assert.deepEqual(result.cases.map((c) => c.intent).sort(), ['ordering', 'retention']);
+  assert.equal(decide(fresh, ['ordering']).reason, 'criterion');
+  const changed = decide(observation('changed', text.replace('actual: false', 'actual: true')));
+  assert.equal(changed.reason, 'assertion');
+  assert.match(JSON.stringify(changed.actual), /retained/);
+  assert.equal(changed.prediction, undefined);
+  assert.equal(
+    decide({ ...fresh, inputs: { ...fresh.inputs, authority: 'other' } }).reason,
+    'authority',
+  );
+  assert.equal(decide({ ...fresh, status: null }).reason, 'status');
 });

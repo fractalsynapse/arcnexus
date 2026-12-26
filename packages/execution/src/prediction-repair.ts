@@ -33,12 +33,28 @@ export async function reconcileTesting(
   if (!pending || pending.command !== failure.id || !eligible(task, events, index, scope.owner))
     return;
   const prior = predictions(task, events, index, scope.owner);
-  if (!prior.length) return;
-  const { reconciledRegression } = await import('../../verification/src/index.js');
-  const regression = reconciledRegression(pending, prior);
-  if (!regression || (scope.regression && !isDeepStrictEqual(regression, scope.regression))) return;
+  if (prior.length < 2) return;
+  const criteria = events[index]?.obligation?.criteria;
+  const regression = await resolvePrediction(scope, pending, prior, criteria);
+  if (!regression) return;
   const corrected: CheckScope = { ...scope, expected: 'fail', regression };
   task.note({ checkExpectationRepair: repairRecord(corrected, pending, prior) });
+}
+
+async function resolvePrediction(
+  scope: CheckScope,
+  pending: CommandObservation,
+  prior: CommandObservation[],
+  criteria?: string[],
+) {
+  const { reviewPredictions } = await import('../../verification/src/index.js');
+  const decision = reviewPredictions(pending, prior, undefined, undefined, criteria);
+  if (scope.regression && !decision.prediction)
+    throw Error(
+      JSON.stringify({ owner: scope.owner, id: pending.command, log: pending.log, decision }),
+    );
+  if (!scope.regression || isDeepStrictEqual(decision.prediction, scope.regression))
+    return decision.prediction;
 }
 
 function repairRecord(scope: CheckScope, pending: CommandObservation, prior: CommandObservation[]) {
@@ -188,5 +204,7 @@ export function predictionRepair(task: HostTask, id: string, scope?: CheckScope)
     )
   )
     throw Error('Missing or changed prediction evidence');
-  return { pending, prior, regression: repair.scope.regression, runtime: task.config.runtime };
+  const criteria = events[at]?.obligation?.criteria;
+  const regression = repair.scope.regression;
+  return { pending, prior, criteria, regression, runtime: task.config.runtime };
 }

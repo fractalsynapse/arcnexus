@@ -35,6 +35,7 @@ export interface CheckScope<Activity extends string = string> {
 }
 
 export interface CheckResult {
+  predictionReview?: import('../../verification/src/index.js').PredictionReview;
   regression?: CommandObservation['expected'];
   inputs?: import('./command-checks.js').CommandObservation['inputs'];
   id: string;

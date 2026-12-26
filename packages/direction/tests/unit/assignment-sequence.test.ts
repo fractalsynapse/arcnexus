@@ -33,6 +33,7 @@ const components = Object.fromEntries(
         requested: ['research'],
         sequences: {
           fixture: { purpose: 'Prepare public test inputs', sequence: ['schema-check'] },
+          amendment: { purpose: 'Contract only', contractOnly: true, sequence: ['schema-check'] },
         },
       },
       activities: {
@@ -381,4 +382,15 @@ test('two assignments cannot each require the other to be the paused producer', 
   const consumer = { ...assignment('consumer'), checkpointFrom: 'supplier' };
   const supplier = { ...assignment('supplier'), checkpointFrom: 'consumer' };
   assert.throws(() => decode(consumer, supplier), /paused requester/);
+});
+
+test('DI-1 contract-only paths require a registered amendment and preserve the ordinary default', () => {
+  const item = { ...assignment('consumer'), contribution: 'amendment' };
+  assert.throws(() => decode(item), /contract/i);
+  const approved = decode({ ...item, contract: 'consumer/contract.md' });
+  assert.deepEqual(
+    approved.milestones[0]?.steps.map((s) => s.activity),
+    ['schema-check'],
+  );
+  assert.equal(decode(assignment('consumer')).milestones[0]?.steps.length, sequence.length);
 });
