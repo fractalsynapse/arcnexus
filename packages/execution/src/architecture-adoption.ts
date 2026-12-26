@@ -1,3 +1,4 @@
+import type { RunnerBinding } from './runner-availability.js';
 import { validateContributorOwnership } from './contributor-import.js';
 import { ActivationTools } from './activation-tools.js';
 import { validateProposalCatalog } from '../../architecture/src/proposal-catalog.js';
@@ -161,21 +162,31 @@ function pending(task: HostTask, id: string, head: string, error: unknown, requi
 
 /** Check executable availability in the actual confined environment; full behavioral acceptance remains mandatory. */
 async function validateAvailability(task: HostTask, capture: Capture, signal: AbortSignal) {
-  const probe = availabilityProbe(task, capture, signal);
+  const bindings: RunnerBinding[] = [];
+  const probe = availabilityProbe(task, capture, signal, bindings);
   await probeActivities(task, capture, signal, probe);
   for (const stage of ['acceptance', 'guide', 'staging', 'production'] as const)
     if (capture.project.checks[stage]) await probe(capture.inspectChecks(stage));
   task.note({
-    commandAvailability: { revision: capture.source.revision, runtime: task.config.runtime },
+    commandAvailability: {
+      revision: capture.source.revision,
+      runtime: task.config.runtime,
+      execution: task.taskID,
+      receipt: task.journal.stagingReceipt,
+      image: task.config.runtime?.image,
+      bindings,
+    },
   });
 }
 
-function availabilityProbe(task: HostTask, capture: Capture, signal: AbortSignal) {
+function availabilityProbe(
+  task: HostTask,
+  capture: Capture,
+  signal: AbortSignal,
+  bindings: RunnerBinding[],
+) {
   const seen = new Set<string>();
-  const probes = {
-    availableExecutables: new Set<string>(),
-    availability: retainProbe(task, capture),
-  };
+  const probes = availabilityCache(task, capture);
   const context = candidateContext(task, capture);
   return async function probe(
     grants: ReturnType<Capture['inspectChecks']>,
@@ -193,6 +204,8 @@ function availabilityProbe(task: HostTask, capture: Capture, signal: AbortSignal
       signal,
       services,
     });
+    for (const [command, binding] of runtime.checks?.supervision ?? [])
+      bindings.push({ ...binding, command });
     seen.add(key);
   };
 }
@@ -407,4 +420,8 @@ function adoptionPosition(events: ReturnType<HostTask['history']>) {
         ? Math.max(checkpoint.index + 1, position?.activities[id] ?? 0)
         : (position?.activities[id] ?? 0),
   };
+}
+
+function availabilityCache(task: HostTask, capture: Capture) {
+  return { availableExecutables: new Set<string>(), availability: retainProbe(task, capture) };
 }

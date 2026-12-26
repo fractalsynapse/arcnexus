@@ -20,7 +20,7 @@ import { hostTask, type HostTask } from './index.js';
 import { citedAssemblyChecks, correctionFinding, escalationDecision } from './correction.js';
 import type { CheckResult } from './check.js';
 import type { ContextRefresh } from './activation.js';
-import { archiveResearch, pendingResearch } from './research-archive.js';
+import { archiveResearch, archiveContext } from './research-archive.js';
 import { formatterAvailable, materializeEdits } from './formatter.js';
 import { CheckedEditOwnershipRefusal, StaleCheckedEdit } from './edits.js';
 import { InvalidCodexResponse } from './codex.js';
@@ -366,13 +366,6 @@ function stewardContinuation(
   });
 }
 
-/** Offer the editable steward a checked path for archiving reusable reports. */
-function archiveContext(task: ReturnType<typeof hostTask>, scope: StewardScope) {
-  if (scope.activity === 'review') return {};
-  const reports = pendingResearch(task, scope.owner);
-  return reports.length ? { researchArchive: { reports } } : {};
-}
-
 /** Attach the recorded reason a correction was scheduled, alongside any required recheck. */
 async function stewardAssignment(
   task: ReturnType<typeof hostTask>,
@@ -382,7 +375,7 @@ async function stewardAssignment(
 ) {
   const history = task.history();
   const finding = correctionFinding(history, milestone);
-  const suppliers = supplierAssignment(history, taskPlan(task), milestone, scope.activity, finding);
+  const suppliers = supplierAssignment(task, history, milestone, scope.activity, finding);
   const failedCheck = task.pendingCheck(scope);
   const from = milestone.steps.findIndex(({ activity }) => activity === scope.activity);
   return {

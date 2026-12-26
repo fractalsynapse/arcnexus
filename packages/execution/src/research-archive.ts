@@ -50,3 +50,10 @@ function reportBytes(task: HostTask, report: ResearchResult) {
     throw new Error('Retained research report no longer matches its recorded digest');
   return content;
 }
+
+/** Offer the editable steward a checked path for archiving reusable reports. */
+export function archiveContext(task: HostTask, scope: { activity: string; owner: string }) {
+  if (scope.activity === 'review') return {};
+  const reports = pendingResearch(task, scope.owner);
+  return reports.length ? { researchArchive: { reports } } : {};
+}

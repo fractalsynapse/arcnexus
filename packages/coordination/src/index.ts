@@ -366,6 +366,7 @@ export class Coordination {
 
   /** Reuse the oldest unfinished round in its namespace or capture a new inventory. */
   round(remote: string, captureInventory: () => string, namespace = 'task') {
+    const key = (this.backend.roundPrefix ?? '') + namespace;
     const database = this.backend.open(remote);
     try {
       database.exec('BEGIN IMMEDIATE');
@@ -374,13 +375,13 @@ export class Coordination {
         .prepare(
           'SELECT id, inventory FROM rounds WHERE finished = 0 AND namespace = ? ORDER BY id LIMIT 1',
         )
-        .get(namespace);
+        .get(key);
       const inventory = previous ? String(previous.inventory) : captureInventory();
       const id =
         previous?.id ??
         database
           .prepare('INSERT INTO rounds(inventory, namespace) VALUES (?, ?)')
-          .run(inventory, namespace).lastInsertRowid;
+          .run(inventory, key).lastInsertRowid;
       database.exec('COMMIT');
       return { id: Number(id), inventory };
     } finally {

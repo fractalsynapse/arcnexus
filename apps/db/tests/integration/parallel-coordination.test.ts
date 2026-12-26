@@ -77,7 +77,7 @@ async function claimTask(
   assert(journal instanceof Journal);
   const caller = { remote: project, principal: 'operator' };
   assert.equal((await requests.read(caller, receipt)).execution, journal.taskID);
-  return { owner, journal };
+  return { owner, journal, coordination };
 }
 
 async function verifyParallelJournals(
@@ -90,6 +90,7 @@ async function verifyParallelJournals(
   const a = await claimTask(first, project, left, 'Left goal');
   const b = await claimTask(second, project, right, 'Right goal');
   try {
+    verifyRounds(a.coordination, b.coordination, project);
     a.journal.record({ message: 'left observation' });
     b.journal.record({ message: 'right observation' });
     assert.notEqual(a.journal.taskID, b.journal.taskID);
@@ -216,4 +217,18 @@ async function waitingProject(t: Parameters<typeof fixture>[0]) {
   const requests = new WorkflowRequests(database);
   const caller = { remote: project, principal: 'operator' };
   return { requests, caller };
+}
+
+function verifyRounds(left: Coordination, right: Coordination, project: string) {
+  const inventory = left.round(project, () => 'left');
+  const other = right.round(project, () => 'right');
+  assert.notEqual(inventory.id, other.id);
+  assert.equal(other.inventory, 'right');
+  right.completeRound(project, inventory.id);
+  assert.deepEqual(
+    left.round(project, () => assert.fail('lost inventory')),
+    inventory,
+  );
+  left.completeRound(project, inventory.id);
+  assert.equal(left.round(project, () => 'next').inventory, 'next');
 }

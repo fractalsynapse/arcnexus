@@ -5,7 +5,7 @@ import {
 } from '../../../architecture/tests/fixtures/request-authority.js';
 import assert from 'node:assert/strict';
 import { readFileSync, unlinkSync } from 'node:fs';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { TestingRewindFixture, rewindMilestone } from '../fixtures/testing-rewind.js';
 
 export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
@@ -216,7 +216,7 @@ for (const invalid of [
   });
 }
 
-function routeFixture(t: import('node:test').TestContext, supervised = true) {
+function routeFixture(t: TestContext, supervised = true) {
   const { task, scope } = new TestingRewindFixture(t, false);
   const routes = ['npm test -- owner', 'npm test -- owner --tag hosted'].map((command) => ({
     command,
@@ -237,7 +237,7 @@ function routeFixture(t: import('node:test').TestContext, supervised = true) {
   return { task, scope, routes };
 }
 
-function predictionFixture(t: import('node:test').TestContext, supervised = true) {
+function predictionFixture(t: TestContext, supervised = true) {
   const { task, scope, routes } = routeFixture(t, supervised);
   const prediction = { intent: 'fixed', assertion: 'observed failure', status: 1 };
   function observe(index: number, assertion?: string, authority = task.capture.source.revision) {
@@ -299,3 +299,53 @@ for (const supervised of [true, false])
     assert.equal(task.pendingCheck(scope), undefined);
     assert.equal(readFileSync(failed, 'utf8'), 'controlled report');
   });
+
+for (const changed of ['none', 'revision', 'image', 'execution', 'receipt', 'deployment'] as const)
+  test(`Steward receives only current Host runner evidence (changed ${changed})`, async (t) => {
+    const fixture = new TestingRewindFixture(t);
+    const { task } = fixture;
+    const { observed, binding } = probeFixture(fixture, t, changed === 'deployment');
+    task.note({
+      commandAvailability:
+        changed === 'none' || changed === 'deployment'
+          ? observed
+          : { ...observed, [changed]: 'stale' },
+    });
+    const result = (await fixture.context()).runnerAvailability;
+    if (changed !== 'none') assert.equal(result, undefined);
+    else
+      assert.deepEqual(result, {
+        ...observed,
+        bindings: [binding],
+        purpose: 'Provisioning only. Check results remain required.',
+      });
+  });
+
+function probeFixture(fixture: TestingRewindFixture, t: TestContext, missing: boolean) {
+  const { task } = fixture;
+  const image = 'sha256:' + '1'.repeat(64);
+  task.config.runtime = { image, base: image };
+  task.config.testStackSocket = '/private/runner';
+  const binding = {
+    owner: 'owner',
+    activity: 'testing',
+    mode: 'regression',
+    command: 'npm test -- owner',
+  };
+  const unrelated = { ...binding, owner: 'other' };
+  const old = process.env.ARC_HOST_SUPERVISED_CHECKS;
+  t.after(() => {
+    if (old === undefined) delete process.env.ARC_HOST_SUPERVISED_CHECKS;
+    else process.env.ARC_HOST_SUPERVISED_CHECKS = old;
+  });
+  process.env.ARC_HOST_SUPERVISED_CHECKS = JSON.stringify(missing ? [] : [binding, unrelated]);
+  const observed = {
+    revision: task.capture.source.revision,
+    execution: task.taskID,
+    receipt: 'receipt',
+    image,
+    bindings: [binding, unrelated],
+  };
+  Object.defineProperty(task.journal, 'stagingReceipt', { value: 'receipt' });
+  return { observed, binding };
+}

@@ -78,3 +78,7 @@ export function stackReport(output: string, status: number, nonce?: string) {
     return;
   return parts[0];
 }
+
+export function deployedSupervision() {
+  return supervisedChecks.parse(JSON.parse(process.env.ARC_HOST_SUPERVISED_CHECKS ?? '[]'));
+}

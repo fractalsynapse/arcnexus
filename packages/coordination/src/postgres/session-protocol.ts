@@ -2,6 +2,9 @@ import { readSync, writeSync } from 'node:fs';
 import { StringDecoder } from 'node:string_decoder';
 import type { JournalRow } from '../journal-store.js';
 
+// Keep project inventories distinct from every independent hosted receipt.
+export const receiptRounds = 'hosted-receipt:';
+
 export type SessionRequest =
   | {
       kind: 'open';

@@ -9,6 +9,7 @@ import type {
   JournalStore,
   JournalValue,
 } from '../journal-store.js';
+import { receiptRounds } from './session-protocol.js';
 import { SessionPeer } from './session-peer.js';
 import { postgresStagingIntegration } from './staging-integration.js';
 import { lockHostedProject } from './session-schema.js';
@@ -227,8 +228,10 @@ export function hostedProjectCoordination(project: HostedProject) {
       throw new Error('The hosted writer belongs to a different project');
     return identity;
   };
+  const independentHosted = Boolean(project.request) && !project.exclusivePublication;
   const backend: JournalBackend = {
-    independentHosted: Boolean(project.request) && !project.exclusivePublication,
+    independentHosted,
+    ...(independentHosted ? { roundPrefix: receiptRounds + project.request + ':' } : {}),
     exclusiveReceipt: project.exclusivePublication ? project.request : undefined,
     key,
     open: (remote) => new PostgresStore(key(remote), project),

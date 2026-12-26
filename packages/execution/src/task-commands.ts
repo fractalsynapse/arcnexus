@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { supervisedChecks, type Supervision } from './test-stack-protocol.js';
+import { deployedSupervision, type Supervision } from './test-stack-protocol.js';
 import { privateCheck } from './postgresql.js';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -95,9 +95,7 @@ function bindSupervision(
 ) {
   const bound = new Map<string, Supervision>();
   if (!shell.supervisedChecks?.length) return bound;
-  const approved = supervisedChecks.parse(
-    JSON.parse(process.env.ARC_HOST_SUPERVISED_CHECKS ?? '[]'),
-  );
+  const approved = deployedSupervision();
   for (const command of shell.supervisedChecks) {
     if (!shell.verification.includes(command) && !shell.optionalChecks?.includes(command)) continue;
     if (!target) throw new UnavailableCheck('Missing supervised check scope');
