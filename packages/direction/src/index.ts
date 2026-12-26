@@ -208,6 +208,7 @@ function validateBoundaries(capture: Capture, plan: Plan, milestone: Milestone, 
     if (
       !requester ||
       requester.owner === owner ||
+      requester.checkpointFrom === id ||
       requiresCompleted(plan, milestone, checkpointFrom)
     )
       throw new Error(

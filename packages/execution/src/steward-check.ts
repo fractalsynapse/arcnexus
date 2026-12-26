@@ -1,3 +1,4 @@
+import { obligationHistory } from './obligation.js';
 import { schedule } from './check-order.js';
 import { StewardResponseError, type StewardResult } from './steward-response.js';
 import { readFileSync } from 'node:fs';
@@ -32,6 +33,7 @@ function failureDetails(check: CheckResult) {
 }
 
 interface CheckEvent {
+  obligation?: { retired?: { id: string; log: string }[] };
   feedback?: Feedback;
   check?: CheckResult;
   scope?: StewardScope<string>;
@@ -58,6 +60,7 @@ export function pendingStewardCheck<Activity extends string>(
   id?: string,
   capture?: Capture,
 ) {
+  events = obligationHistory(events, scope);
   const pending = new Map<string, CheckFailure<Activity>>();
   for (const event of events as readonly CheckEvent[]) {
     const feedback = event.feedback;
@@ -115,6 +118,9 @@ function observeCheck<Activity extends string>(
     typeof check.status !== 'number'
   )
     return;
+  if (observed.expected === 'fail' && verifiedCheck(check, 'fail'))
+    for (const prior of event.obligation?.retired ?? [])
+      if (pending.get(prior.id)?.log === prior.log) pending.delete(prior.id);
   const expected = pending.get(check.id)?.expected ?? observed.expected;
   if (!expected) return;
   pending.delete(check.id);

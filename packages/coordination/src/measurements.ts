@@ -1,3 +1,4 @@
+import { AssignmentMeasurements } from './assignment-measurements.js';
 import { profilePricing } from '../../architecture/src/index.js';
 import type { JournalEvent } from './index.js';
 
@@ -81,6 +82,7 @@ type MeasuredAttempt = { run: number; startedAt: number; lastAt: number; ended: 
 
 /** Derive live or replayed accounting from canonical events without another persistent store or budget. */
 export class RunMeasurements {
+  private readonly assignments = new AssignmentMeasurements();
   private readonly transitions = new Map<string, Transition>();
   private readonly profiles = new Map<string, Profile>();
   private readonly active = new Map<string, Activation>();
@@ -102,6 +104,7 @@ export class RunMeasurements {
     const at = frame.timestamp === null ? null : Date.parse(frame.timestamp);
     const record = frame.observation as NativeRecord | null;
     this.measureWall(frame, at, record);
+    this.assignments.accept(frame, at);
     if (record?.nativeInvocation) this.historicalUnmeasuredActivations++;
     if (record?.nativeStarted) this.start(record.nativeStarted, at, frame.run);
     if (record?.nativeEvent?.event?.type === 'turn.completed' && this.usage(record.nativeEvent))
@@ -143,6 +146,7 @@ export class RunMeasurements {
       0,
     );
     return {
+      assignments: this.assignments.snapshot(this.endedAt ?? now),
       wallElapsedMs: this.startedAt === null ? null : (this.endedAt ?? now) - this.startedAt,
       processingElapsedMs: this.processingElapsed(now),
       nativeElapsedMs: profiles.some((profile) => profile.elapsedMs === null)

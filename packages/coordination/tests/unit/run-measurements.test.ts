@@ -209,3 +209,25 @@ test('CO-25: estimate complete priced work including corrections at each capture
   );
   assert.equal(pricedTurn(new MeasurementScenario(), 'other', 'b', 9, usage).cost.estimate, null);
 });
+
+test('original assignment time spans supplier insertion, restart and a Host change', () => {
+  const scenario = new MeasurementScenario();
+  const plan = (...ids: string[]) => ({ plan: { milestones: ids.map((id) => ({ id })) } });
+  const advance = (completed: number) => ({ position: { completed } });
+  scenario.feed({ hostRuntime: { image: 'a' } }, 0);
+  scenario.feed(plan('shipping', 'invoicing'), 10);
+  scenario.feed(plan('stock', 'shipping', 'invoicing'), 100);
+  scenario.feed(advance(1), 300);
+  scenario.feed({ outcome: { kind: 'blocked' } }, 400);
+  scenario.feed({ hostRuntime: { image: 'b' } }, 600, 2);
+  scenario.feed(advance(2), 800, 2);
+  scenario.feed(advance(3), 900, 3, 2);
+  const ledger = scenario.projection.snapshot(1000).assignments;
+  assert.deepEqual(ledger?.original, ['shipping', 'invoicing']);
+  assert.deepEqual(ledger?.inserted, ['stock']);
+  assert.deepEqual(ledger?.accepted, ['stock', 'shipping']);
+  assert.equal(ledger?.elapsedMs.shipping, 790);
+  assert.equal(ledger?.elapsedMs.stock, 200);
+  assert.equal(ledger?.elapsedMs.invoicing, 200);
+  assert.equal(ledger?.runtimeChanges, 1);
+});

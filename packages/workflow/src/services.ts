@@ -142,6 +142,12 @@ export type TaskEvent =
   | { activation: ActivityCheckpoint }
   | { reviewedHold: HoldContext }
   | { reflectionOutcome: Extract<TaskOutcome, { kind: 'merged' | 'planned' | 'satisfied' }> }
+  | {
+      taskInterruption: Interrupted & {
+        route: 'infrastructure' | 'prerequisite' | 'admission' | 'interrupted';
+        assignment?: string;
+      };
+    }
   | { reflectionRecorded: true }
   | { assessment: Extract<TaskOutcome, { kind: 'satisfied' | 'planned' }> };
 

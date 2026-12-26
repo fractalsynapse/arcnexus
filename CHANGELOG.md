@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Scope verification to its assignment, probe hosted capabilities before work and report supplier time and interruption causes across resumes (#861).
 - Plan regression coverage per criterion, identify automatic Host checks and coalesce adjacent identical passing requests within one steward reply (#861).
 - Reconcile unconfirmed Testing predictions across a directly approved verification change only after the current alternate check confirms the same prediction (#861).
 - Route isolated changes to verification bindings and grants through explicit architecture review while keeping automatic local approval limited to eligible drafts (#861).

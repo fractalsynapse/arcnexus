@@ -161,7 +161,7 @@ function pending(task: HostTask, id: string, head: string, error: unknown, requi
 }
 
 /** Check executable availability in the actual confined environment; full behavioral acceptance remains mandatory. */
-async function validateAvailability(task: HostTask, capture: Capture, signal: AbortSignal) {
+export async function validateAvailability(task: HostTask, capture: Capture, signal: AbortSignal) {
   const bindings: RunnerBinding[] = [];
   const probe = availabilityProbe(task, capture, signal, bindings);
   await probeActivities(task, capture, signal, probe);

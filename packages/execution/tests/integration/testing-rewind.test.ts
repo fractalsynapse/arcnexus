@@ -349,3 +349,38 @@ function probeFixture(fixture: TestingRewindFixture, t: TestContext, missing: bo
   Object.defineProperty(task.journal, 'stagingReceipt', { value: 'receipt' });
   return { observed, binding };
 }
+
+test('an independent assignment cannot inherit or clear an earlier failure on the same route', (t) => {
+  const { task, scope, observe, prediction } = predictionFixture(t);
+  const milestones = [
+    rewindMilestone,
+    { ...rewindMilestone, id: 'shipment', criteria: [{ id: 'ship', description: 'Dispatch' }] },
+  ];
+  task.record({
+    plan: { focus: { purpose: 'test', objectives: [], constraints: [] }, milestones },
+  });
+  const move = (completed: number) => task.record({ position: { completed, activities: {} } });
+  const failed = observe(0);
+  move(1);
+  assert.equal(task.pendingCheck(scope), undefined);
+  observe(0, prediction.assertion);
+  move(0);
+  assert.equal(task.pendingCheck(scope)?.log, failed);
+  observe(1, prediction.assertion);
+  assert.equal(task.pendingCheck(scope), undefined);
+  move(1);
+  assert.equal(task.pendingCheck(scope), undefined);
+});
+
+test('a confirmed route retirement survives a later adoption, but never clears a new failure', (t) => {
+  const { task, scope, observe, prediction } = predictionFixture(t);
+  observe(0);
+  observe(1, prediction.assertion);
+  assert.equal(task.pendingCheck(scope), undefined);
+  const before = task.capture.source.revision;
+  const revision = 'successor';
+  task.note({ architectureAdoption: { id: 'another', before, revision, receipt: 'next' } });
+  task.capture = { ...task.capture, source: { ...task.capture.source, revision } };
+  assert.equal(task.pendingCheck(scope), undefined);
+  assert.equal(observe(0), task.pendingCheck(scope)?.log);
+});

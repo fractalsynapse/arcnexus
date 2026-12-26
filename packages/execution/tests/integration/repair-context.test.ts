@@ -1,3 +1,5 @@
+import { AdoptionFixture } from '../fixtures/architecture-adoption.js';
+import { Coordination } from '../../../coordination/src/index.js';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -6,7 +8,7 @@ import test, { type TestContext } from 'node:test';
 import { Agent } from '../../../agent/src/index.js';
 import { Architecture, type TaskContext } from '../../../architecture/src/index.js';
 import { activities, type Milestone } from '../../../direction/src/index.js';
-import { requireActivityVerification, steward } from '../../src/index.js';
+import { Execution, requireActivityVerification, steward } from '../../src/index.js';
 import { StewardFixture } from '../fixtures/steward.js';
 import { TestingRewindFixture, rewindMilestone } from '../fixtures/testing-rewind.js';
 
@@ -262,8 +264,9 @@ test('Testing plans observable coverage per criterion before editing on a rewind
     coveragePlan.criteria,
     rewindMilestone.criteria.map(({ id }) => id),
   );
-  assert.match(coveragePlan.beforeEditing, /effective/);
-  assert.match(coveragePlan.beforeEditing, /order/);
+  assert.deepEqual(coveragePlan.scenarios, [
+    { criterion: 'fixed', outcome: rewindMilestone.criteria[0]!.description, observations: [] },
+  ]);
   assert.match(coveragePlan.beforeEditing, /negative/);
   assert.match(coveragePlan.handoff, /uncovered/);
   assert.equal(completionPlan, undefined);
@@ -314,4 +317,23 @@ test('one completion reply cannot schedule the same passing request twice', asyn
   );
   assert.equal(result.kind, 'completed');
   assert.equal(check.mock.callCount(), 1);
+});
+
+test('hosted preparation verifies the initial catalog before any steward is activated', async (t) => {
+  const fixture = new AdoptionFixture(t);
+  fixture.controlAvailability(t);
+  const { task } = fixture;
+  Object.defineProperty(task.journal, 'stagingReceipt', { value: 'isolated' });
+  const execution = new Execution(
+    fixture.architecture,
+    new Coordination(task.config.storage),
+    task.config.storage,
+  );
+  await execution.prepare(task, '10', t.signal);
+  const records = task.observations<{
+    commandAvailability?: { revision: string; receipt: string };
+  }>();
+  const probe = records.findLast((e) => e.commandAvailability)?.commandAvailability;
+  assert.equal(probe?.revision, task.capture.source.revision);
+  assert.equal(probe?.receipt, 'isolated');
 });

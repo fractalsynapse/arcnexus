@@ -20,6 +20,7 @@ export { verifyIsolation } from './local-draft.js';
 import type { HostConfig } from './host-config.js';
 import { assertTestingScope } from './testing-red.js';
 import { runCheck } from './run-check.js';
+import { bindObligation } from './obligation.js';
 import { pendingStewardCheck, type StewardScope } from './steward-check.js';
 import type { CheckScope } from './check.js';
 export type { CheckResult, CheckScope } from './check.js';
@@ -102,7 +103,7 @@ export class HostTask implements TaskSession {
   /** Record a delivery intent or provider observation through the task journal. */
   note(event: TaskEvent | Record<string, unknown>, detail?: unknown) {
     this.#artifacts.retainCheck(event);
-    const recorded = this.journal.record(event);
+    const recorded = this.journal.record(bindObligation(this, event));
     this.listener?.(detail === undefined ? recorded : { ...recorded, detail });
   }
 

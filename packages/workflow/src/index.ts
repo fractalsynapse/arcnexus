@@ -176,6 +176,7 @@ export class Workflow {
       if (signal.aborted && signal.reason instanceof HostedWorkerInterrupted)
         return interruptedRun(signal.reason, signal, session?.evidence);
       outcome = this.finalize(session, outcome);
+      if (session && 'reason' in outcome) recordInterruption(session, outcome);
       if (session && this.services?.reflect) {
         if (outcome.kind === 'merged' || outcome.kind === 'planned' || outcome.kind === 'satisfied')
           session.record({ reflectionOutcome: outcome });
@@ -258,6 +259,29 @@ export class Workflow {
       return stopped('failed', `Task workspace cleanup failed: ${message}`, outcome.evidence);
     }
   }
+}
+
+/** Publish the original stopping cause before terminal reflection can be interrupted. */
+function recordInterruption(
+  session: TaskSession,
+  outcome: Extract<TaskOutcome, { reason: string }>,
+) {
+  const history = session.history?.() ?? [];
+  const plan = history.findLast((event) => 'plan' in event)?.plan;
+  const cursor = history.findLast((event) => 'position' in event)?.position.completed ?? 0;
+  const route = {
+    failed: 'infrastructure',
+    blocked: 'prerequisite',
+    cancelled: 'interrupted',
+    invalid: 'admission',
+  } as const;
+  session.record({
+    taskInterruption: {
+      ...outcome,
+      route: route[outcome.kind],
+      assignment: plan?.milestones[cursor]?.id,
+    },
+  });
 }
 
 /** Recover a concluded task if its worker departed before Reflection was recorded. */

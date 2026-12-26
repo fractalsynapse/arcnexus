@@ -447,3 +447,33 @@ test('WFL-2: unchanged host evidence does not reopen a rejected tree', async () 
   assert.equal((await task.run()).kind, 'failed');
   assert.equal(task.reviewed, 1);
 });
+
+test('a failed supplier run exposes the interrupted objective before reflection starts', async (t) => {
+  const task = new SupplierTask('linked');
+  const events: unknown[] = [];
+  const admit = task.execution.admit;
+  t.mock.method(task.execution, 'admit', async (...args: Parameters<typeof admit>) => ({
+    ...(await admit(...args)),
+    history: () => events,
+    record: (event: unknown) => events.push(event),
+  }));
+  t.mock.method(task.agent, 'execute', async () => {
+    throw new Error('unavailable writer');
+  });
+  let before: unknown;
+  Object.assign(task, {
+    reflect: async () => {
+      before = events.at(-1);
+    },
+  });
+  assert.equal((await task.run()).kind, 'failed');
+  assert.deepEqual(before, {
+    taskInterruption: {
+      kind: 'failed',
+      reason: 'unavailable writer',
+      evidence: [],
+      route: 'infrastructure',
+      assignment: 'accepted',
+    },
+  });
+});

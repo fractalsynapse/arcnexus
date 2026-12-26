@@ -90,8 +90,9 @@ function verificationPlan(capture: Capture, milestone: Milestone, scope: Steward
       scope.activity === 'testing'
         ? {
             criteria: milestone.criteria.map(({ id }) => id),
+            scenarios: behaviorScenarios(milestone),
             beforeEditing:
-              'Map each criterion to a public assertion and a plausible wrong result it rejects. Cover positive and negative paths. Where relevant, vary requested and effective values independently after recovery, pit conflicting candidates against each other and assert exact order and unaffected state, beyond membership.',
+              'Map each criterion to a public assertion and a plausible wrong result it rejects. Cover positive and negative paths. Trace the real consumer through its supplier and back. Isolate the deciding condition, keep other inputs valid, and show the protected state remains intact. Identify what a fixture cannot prove and where the production path will be exercised.',
             handoff:
               'Keep the predicted regression distinct. In the summary link criteria to assertions and flag uncovered cases.',
           }
@@ -121,4 +122,19 @@ function completedSteps(events: readonly TaskEvent[], milestone: Milestone) {
     .slice(0, cursor)
     .filter((step) => !step.inapplicable)
     .map((step) => step.activity);
+}
+
+/** Connect each observed outcome to the checks selected by the captured plan. */
+function behaviorScenarios(milestone: Milestone) {
+  return milestone.criteria.map(({ id: criterion, description: outcome }) => ({
+    criterion,
+    outcome,
+    observations: milestone.steps.flatMap((step) =>
+      step.inapplicable
+        ? []
+        : step.checklist
+            .filter((check) => check.criteria.includes(criterion))
+            .map(({ expected }) => ({ activity: step.activity, expected })),
+    ),
+  }));
 }

@@ -1,4 +1,5 @@
-import { Agent } from '../../agent/src/index.js';
+import { validateAvailability } from './architecture-adoption.js';
+import { Agent, AgentActivityHold } from '../../agent/src/index.js';
 import { foregroundTools } from './foreground-tools.js';
 import { architectInvocation } from '../../architecture/src/index.js';
 import type { RuntimeImage } from '../../foundation/src/runtime-image.js';
@@ -238,6 +239,7 @@ export class Execution {
         .observations<{ architectureAdoption?: { id: string } }>()
         .findLast((event) => event.architectureAdoption)?.architectureAdoption;
       if (prior) await refreshArchitecture(task, prior.id, signal);
+      else if (task.journal.stagingReceipt) await admitHostedTools(task, signal);
     }
   }
 
@@ -338,6 +340,25 @@ export class Execution {
       evidence: [log],
       ownerEvidenceDigest: ownerEvidenceDigest(task.ownerReviewChecks(), digest),
     };
+  }
+}
+
+/** Fail closed before a hosted steward can write against an unprovisioned catalog. */
+async function admitHostedTools(task: HostTask, signal: AbortSignal) {
+  try {
+    await validateAvailability(task, task.capture, signal);
+  } catch (error) {
+    signal.throwIfAborted();
+    const reason = error instanceof Error ? error.message : String(error);
+    task.note({
+      capabilityPrerequisite: {
+        execution: task.taskID,
+        revision: task.capture.source.revision,
+        runtime: task.config.runtime,
+        reason,
+      },
+    });
+    throw new AgentActivityHold('Hosted capability prerequisite: ' + reason, task.evidence);
   }
 }
 

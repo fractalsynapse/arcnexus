@@ -376,3 +376,9 @@ test('DI-1: reject transitive dependence on the producer paused for this checkpo
     /paused requester/,
   );
 });
+
+test('two assignments cannot each require the other to be the paused producer', () => {
+  const consumer = { ...assignment('consumer'), checkpointFrom: 'supplier' };
+  const supplier = { ...assignment('supplier'), checkpointFrom: 'consumer' };
+  assert.throws(() => decode(consumer, supplier), /paused requester/);
+});

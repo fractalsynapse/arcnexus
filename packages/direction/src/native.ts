@@ -53,7 +53,8 @@ const plannedAssignment = {
   checkpointFrom:
     'optional paused requester milestone id on its linked supplier when Host Compose preflight is required on the confirmed producer checkpoint. Omit the requester from dependsOn and schedule the requester first until it requests this supplier.',
   contribution: 'optional declared contribution name, omitted for the default sequence',
-  intent: 'observable work for this accountable owner',
+  intent:
+    'Name the observable public outcome and its negative control. For a handoff identify the consumer regression, producer input, supplier result and real return check. Verify each completed prerequisite can pass independently before ordering it.',
   dependsOn: ['earlier milestone id, or use an empty array'],
 };
 
