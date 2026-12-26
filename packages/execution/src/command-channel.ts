@@ -2,6 +2,7 @@ import type { Duplex } from 'node:stream';
 import { commandPrefix } from '../../shell/src/index.js';
 
 interface CommandResult {
+  confirmedRegression?: string;
   stdout: string;
   stderr: string;
   status: number;
@@ -37,7 +38,7 @@ export function bindCommands(
 }
 
 /** Validate actual argv from the namespace, independently of the submitted Bash syntax. */
-async function dispatch(routes: Routes, raw: string, signal: AbortSignal) {
+async function dispatch(routes: Routes, raw: string, signal: AbortSignal, confirmed: Set<string>) {
   try {
     signal.throwIfAborted();
     const fields = raw.split('\0');
@@ -46,7 +47,14 @@ async function dispatch(routes: Routes, raw: string, signal: AbortSignal) {
     const argv = fields.map((field) => field.slice(1));
     const route = routes.find(({ words }) => words.every((word, i) => argv[i] === word));
     if (!route) throw new Error('Command not authorized');
-    return await route.service(argv.slice(route.words.length));
+    if (confirmed.has(JSON.stringify(argv)))
+      throw new Error(
+        'The Host already executed and confirmed this regression. A plain invocation requests a pass. Use the returned evidence or start a separate Bash call for a new check.',
+      );
+    const result = await route.service(argv.slice(route.words.length));
+    if (result.confirmedRegression)
+      confirmed.add(JSON.stringify(result.confirmedRegression.split(/\s+/)));
+    return result;
   } catch (error) {
     return {
       status: 1,
@@ -82,6 +90,8 @@ export function commandChannel(routes: Routes, signal: AbortSignal) {
     // A process that never invokes a service closes with its initial turn unread.
     turn.on('error', () => {});
     turn.write('.');
+    // A later Bash invocation must still be able to request an independent passing check.
+    const confirmed = new Set<string>();
     let awaitingAck = false;
     for await (const frame of frames(wire)) {
       if (awaitingAck !== !frame) throw new Error('Invalid command sequence');
@@ -90,7 +100,7 @@ export function commandChannel(routes: Routes, signal: AbortSignal) {
         turn.write('.');
         continue;
       }
-      const { status, stdout, stderr } = await dispatch(routes, frame, signal);
+      const { status, stdout, stderr } = await dispatch(routes, frame, signal, confirmed);
       if (!wire.destroyed) wire.write([status, encode(stdout), encode(stderr), ''].join('\0'));
     }
     if (awaitingAck) throw new Error('Missing command acknowledgement');

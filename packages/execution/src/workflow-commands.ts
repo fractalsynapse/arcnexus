@@ -23,7 +23,10 @@ export function workflowCommands(
       const checked = validate(JSON.parse(args[0]!));
       if (!checked.valid) throw new Error(checked.errorMessage);
       authorize(action);
-      return output(JSON.stringify(await actions[action](checked.data)));
+      const result = output(JSON.stringify(await actions[action](checked.data)));
+      return action === 'expect'
+        ? { ...result, confirmedRegression: String(checked.data.command) }
+        : result;
     });
   }
   return commands;

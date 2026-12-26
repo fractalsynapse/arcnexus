@@ -28,7 +28,7 @@ export const workflowNames = Object.freeze({
 
 export const workflowInputs = {
   expect: tool(
-    'Record intent before running an exact optional Testing command. Supply the accepted criterion ID in intent, the exact first line of the predicted Node assertion error in assertion, and its failing exit status. The Host verifies the complete TAP report. Required checks must still pass.',
+    'This client records intent and runs the command itself. Use it alone for the exact optional Testing command. Do not append the command or repeat it as a passing check. Supply the accepted criterion ID in intent, the exact first line of the predicted Node assertion error in assertion, and its failing exit status. The Host verifies the complete TAP report. Required checks must still pass.',
     { command: string, intent: string, assertion: string, status: { type: 'integer' } },
     ['command', 'intent', 'assertion', 'status'],
   ),

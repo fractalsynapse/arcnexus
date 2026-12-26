@@ -374,3 +374,18 @@ test(
     assert.equal((await complete()).regression, undefined);
   },
 );
+
+test(
+  'VI-9 a chained plain command cannot overwrite the regression it just confirmed',
+  native,
+  async (t) => {
+    const { task, call, command } = await testingClient(t);
+    const payload = JSON.stringify({ ...regression, command });
+    await assert.rejects(call(`arc-expect '${payload}' && ${command}`), /already executed/);
+    assert.equal(task.observations<{ command?: unknown }>().filter((e) => e.command).length, 1);
+    assert.equal(task.pendingCheck({ owner: 'beta', activity: 'testing' }), undefined);
+    assert.match((await call('arc-expect --help')).stdout, /runs the command/);
+    await assert.rejects(call(command), /"status":1/);
+    assert.equal(task.pendingCheck({ owner: 'beta', activity: 'testing' })?.expected, 'pass');
+  },
+);

@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Clarify that arc-expect executes the regression and refuse a contradictory duplicate in the same Bash call while preserving independent passing checks (#861, #809).
 - Advance ready, predeclared supplier requests and reuse verified checkpoint evidence and executable probes when their inputs still match (#861, #809).
 - Validate protected drafts in isolated local runs and offer personal review before remote staging integration (#861).
 - Measure Host phases and PostgreSQL calls, stream incremental history, defer paused milestone Reflection and reject blocked supplier chains before work begins (#861, #809).
