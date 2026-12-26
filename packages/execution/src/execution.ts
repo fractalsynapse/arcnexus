@@ -1,3 +1,4 @@
+import { verifyOwnerEnvironments } from './owner-environments.js';
 import { validateAvailability } from './architecture-adoption.js';
 import { Agent, AgentActivityHold } from '../../agent/src/index.js';
 import { foregroundTools } from './foreground-tools.js';
@@ -347,6 +348,13 @@ export class Execution {
 async function admitHostedTools(task: HostTask, signal: AbortSignal) {
   try {
     await validateAvailability(task, task.capture, signal);
+    const plan = task.history().findLast((e) => 'plan' in e)?.plan;
+    if (plan?.milestones.length)
+      await verifyOwnerEnvironments(
+        task,
+        plan.milestones.map((m) => m.owner),
+        signal,
+      );
   } catch (error) {
     signal.throwIfAborted();
     const reason = error instanceof Error ? error.message : String(error);

@@ -183,3 +183,4 @@ export function integrationInputs(capture: Capture, bindings: Bindings = deploye
   });
   return { revision: capture.source.revision, consumers, unbound };
 }
+export { verifyOwnerEnvironments } from './owner-environments.js';

@@ -418,3 +418,54 @@ test('an interrupted review remains mandatory across restart even if discovery c
   assert.equal((await task.run()).kind, 'merged');
   assert.equal(task.calls[0], 'review');
 });
+
+for (const dependent of [false, true])
+  test(`prepare independent amendments before verification (dependent=${dependent})`, async () => {
+    const task = new SupplierTask('already-complete');
+    const services = amendmentServices(task, dependent);
+    services.agent.approveProtectedChanges = async (_, m) => {
+      task.calls.push('approval/' + m.id);
+    };
+    services.agent.execute = async (_, m) => {
+      task.calls.push('activity/' + m.id);
+      return { kind: 'completed', evidence: [] };
+    };
+    services.execution.hostActivity = async () => ({ kind: 'completed', evidence: [] });
+    const workflow = new Workflow(services);
+    const result = await workflow.run(
+      { directory: '.', goal: 'Verify complete flows' },
+      { progress() {} },
+      new AbortController().signal,
+    );
+    assert.equal(result.kind, 'merged', JSON.stringify(result));
+    assert.deepEqual(task.calls.slice(0, 2), [
+      'approval/owner',
+      dependent ? 'activity/owner' : 'approval/supplier',
+    ]);
+    assert.equal(task.calls.filter((v) => v.startsWith('approval/')).length, 2);
+  });
+
+function amendmentServices(task: SupplierTask, dependent: boolean) {
+  const captured = { ...sequenceCapture(), contracts: [...capture.contracts] };
+  const services = sequenceServices(task, captured);
+  const input = sequencePlan(captured);
+  for (const m of input.plan.milestones) {
+    const flow = captured.components[m.owner]!.activityFlow!;
+    captured.components[m.owner]!.owns = [m.owner];
+    flow.sequences = {
+      amendment: { contractOnly: true, sequence: flow.sequence, purpose: 'Only a contract' },
+    };
+    m.contribution = 'amendment';
+    m.contract = m.owner + '/contract.md';
+    captured.contracts.push({
+      owner: m.owner,
+      file: m.contract,
+      id: m.owner,
+      stage: 'proposed',
+      digest: 'fixture',
+    });
+  }
+  if (dependent) input.plan.milestones[1]!.dependsOn = ['owner'];
+  services.direction.plan = async () => input;
+  return services;
+}

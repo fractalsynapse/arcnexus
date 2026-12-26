@@ -113,3 +113,56 @@ export async function prepareVerification(
   recordPosition(session, completed, positions);
   return true;
 }
+
+/** Coordinate adjacent independent contract drafts without advancing any owner's activity cursor. */
+export class ProtectedPreparation {
+  private prepared = new Set<Milestone>();
+  private authority?: Capture;
+  private plan?: Plan;
+
+  /** Keep every approval bound to its own assignment. Restart revalidates through the Host. */
+  async prepare(context: PlanningContext, cursor: Cursor) {
+    const { session, services, input, signal } = context;
+    const current = cursor.plan.milestones[cursor.completed]!;
+    if (input.guide || !amendment(session.capture, current)) {
+      if (input.guide || current.contract || current.catalogPaths)
+        await approveScope(services, session, current, signal);
+      return;
+    }
+    if (this.authority !== session.capture || this.plan !== cursor.plan) this.prepared.clear();
+    if (this.prepared.has(current)) return;
+    this.plan = cursor.plan;
+    for (const item of independentAmendments(session.capture, cursor)) {
+      signal.throwIfAborted();
+      await withStewardContribution(item, () => approveScope(services, session, item, signal));
+      this.prepared.add(item);
+      this.authority = session.capture;
+    }
+  }
+}
+
+function amendment(capture: Capture, milestone: Milestone) {
+  const { contract, contribution, owner, checkpointFrom } = milestone;
+  return (
+    contract &&
+    contribution &&
+    !checkpointFrom &&
+    capture.components[owner]?.activityFlow?.sequences?.[contribution]?.contractOnly
+  );
+}
+
+/** Stop at an unfinished dependency, a started successor, or any ordinary work. */
+function independentAmendments(capture: Capture, { plan, completed, positions }: Cursor) {
+  const accepted = new Set(plan.milestones.slice(0, completed).map((m) => m.id));
+  const group: Milestone[] = [];
+  for (const m of plan.milestones.slice(completed)) {
+    if (
+      !amendment(capture, m) ||
+      m.dependsOn?.some((id) => !accepted.has(id)) ||
+      positions.get(m.id)
+    )
+      break;
+    group.push(m);
+  }
+  return group.length ? group : [plan.milestones[completed]!];
+}

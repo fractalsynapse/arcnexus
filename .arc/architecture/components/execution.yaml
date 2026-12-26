@@ -80,7 +80,7 @@ activities:
       include: [source, changes, archiving, quality, escalation]
       commands: [arc-expect]
       optionalChecks:
-        - npm test -- {owner}
+        - { command: "npm test -- {owner}", supervised: true }
     data:
       resources:
         - execution_evidence
@@ -118,7 +118,7 @@ activities:
         git: inventory
       - npm run check
       - npm run build
-      - npm test -- {owner}
+      - { command: "npm test -- {owner}", supervised: true }
     standards:
       - investigation
       - readable-typescript

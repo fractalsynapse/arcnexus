@@ -69,6 +69,7 @@ import {
 export class TaskRun {
   readonly evidence: string[] = [];
   private readonly context: PlanningContext;
+  private readonly preparation = new activities.ProtectedPreparation();
   private plan?: Plan;
   private guideReview = false;
   private standing?: StandingGoalEvidence;
@@ -333,8 +334,7 @@ export class TaskRun {
   /** Execute the captured sequence and reflect on the completed contribution. */
   private async executeMilestone(milestone: Milestone): Promise<TaskOutcome | undefined> {
     const initialAuthority = this.session.capture;
-    if (this.input.guide || milestone.contract || milestone.catalogPaths)
-      await activities.approveScope(this.services, this.session, milestone, this.signal);
+    await this.preparation.prepare(this.context, this.cursor);
     if (initialAuthority !== this.session.capture) return;
     const start = this.activityPositions.get(milestone.id) ?? 0;
     const recheck = retainedActivityCheck(this.services, this.session, this.completed, start);

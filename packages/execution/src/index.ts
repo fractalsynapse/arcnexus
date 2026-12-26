@@ -484,7 +484,7 @@ export { steward } from './steward.js';
 export type { HoldContext, StewardOutcome } from './hold-context.js';
 export { approvedArchitecture } from './architecture-edits.js';
 export { approveStewardBatch, verificationPrerequisite } from './steward-approval.js';
-export { integrationInputs } from './verification-prerequisite.js';
+export { integrationInputs, verifyOwnerEnvironments } from './verification-prerequisite.js';
 export { checkFailureSignature } from './steward-check.js';
 export { activityVerificationIDs, requireActivityVerification } from './steward-check.js';
 export * from './app-server.js';

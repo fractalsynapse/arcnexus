@@ -17,6 +17,11 @@ accepted plan in Coordination. The host renders it under Direction's
 
 ## Activities and evidence
 
+Group independent contract-only amendments together before their consumers.
+The Host coordinates their separate protected drafts and approvals before
+verification. A dependency on unfinished work ends the group. Each owner
+retains its checks, independent evidence and contribution review.
+
 The Director may name an applicable captured contribution for an assignment.
 The host binds that contribution's complete ordered sequence, or the owner's
 complete default sequence when no contribution is named. The rendered plan

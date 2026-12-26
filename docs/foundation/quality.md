@@ -203,3 +203,18 @@ their existing contracts.
 
 For rejected input, assert both the rule ID and message ID. For valid input,
 assert zero diagnostics.
+
+### Hosted baseline
+
+Before ordinary hosted engineering the Host exercises the owners in the
+accepted plan on the clean captured checkout. An optional regression command
+can share its equivalent passing route. Unavailable services, wrong bindings,
+interruption and failed checks block engineering. An owner without suites
+keeps the explicit applicability result. The journal distinguishes these
+observations from regression evidence and candidate checks.
+
+Validate the entire catalog when provisioning the deployment. For checks
+that create sandboxes, bind both supervised modes in the approved launcher
+configuration and the matching activity definitions. Preserve direct user
+namespace denial. A successful run outside the Host does not qualify the
+worker. Revalidate when inputs change.
