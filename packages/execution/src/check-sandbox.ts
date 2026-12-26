@@ -81,7 +81,7 @@ export const checkEnvironment = Object.freeze({
   PLAYWRIGHT_BROWSERS_PATH: '/usr/local/share/arcnexus/playwright',
 });
 
-const environment = [
+export const environment = [
   '--unshare-all',
   '--unshare-user',
   '--die-with-parent',

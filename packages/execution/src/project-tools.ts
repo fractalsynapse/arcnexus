@@ -1,3 +1,4 @@
+import { schedule } from './check-order.js';
 import { ActivityEndpoint } from './activity-endpoint.js';
 export * from './project-turns.js';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -65,10 +66,7 @@ function serve(
   observe: Observe,
   validate?: () => Promise<void>,
 ) {
-  return new LocalMcp(async (tool, args) => {
-    await validate?.();
-    return endpoints[tool.handler](args);
-  }, observe);
+  return new LocalMcp((tool, args) => endpoints[tool.handler](args), observe, validate);
 }
 
 interface NativeRuntime {
@@ -85,7 +83,11 @@ interface NativeRuntime {
   ) => Promise<{ client: Client; close(): Promise<void> }>;
 }
 
-type Selection = ActivitySelection & { authority: ActivityAuthority; documents?: boolean };
+type Selection = ActivitySelection & {
+  authority: ActivityAuthority;
+  documents?: boolean;
+  committedDraft?: boolean;
+};
 type Binding = Omit<NativeRuntime, 'workspace'> & { validate?: () => Promise<void> };
 type ClaimedRuntime = Binding & {
   worktree: string;
@@ -93,25 +95,24 @@ type ClaimedRuntime = Binding & {
   prepare?: () => Promise<Pick<NativeRuntime, 'checks' | 'stack'>>;
 };
 
+type BashBinding = Omit<NativeRuntime, 'scope'> & Pick<Binding, 'validate'> & { results?: string };
+
 async function prepareBash(
   { authority, component, activity, documents }: Selection,
-  runtime: Omit<NativeRuntime, 'scope'> & Pick<Binding, 'validate'>,
+  runtime: BashBinding,
 ) {
   const { grants, scripts } = authority.inspect(component, activity, documents);
   return admitBash(authority, { ...grants, scripts }, runtime);
 }
 
-async function admitBash(
-  authority: ActivityAuthority,
-  grants: Checklist,
-  runtime: Omit<NativeRuntime, 'scope'> & Pick<Binding, 'validate'>,
-) {
+async function admitBash(authority: ActivityAuthority, grants: Checklist, runtime: BashBinding) {
   const scripts = grants.scripts ?? [];
   const services = await activityServices(grants, runtime, scripts);
   const clients = scripts.filter(({ name }) => services.has(name));
   const commands = clients.map(({ name }) => name);
   return confinedBash({
     workspace: runtime.workspace,
+    results: runtime.results,
     signal: runtime.signal,
     version: grants.bash,
     source: authority.source,
@@ -132,7 +133,7 @@ export async function nativeProjectTools(
     context,
     selection,
     runtime,
-    (services) => prepareBash(selection, { ...runtime, services }),
+    (services, results) => prepareBash(selection, { ...runtime, services, results }),
     observe,
   );
 }
@@ -144,29 +145,25 @@ export async function claimedProjectTools(
   runtime: ClaimedRuntime,
   observe: Observe,
 ) {
-  return endpoint(
-    context,
-    selection,
-    runtime,
-    async (services) => {
-      const run = async (input?: string) => {
-        await runtime.validate();
-        return withSnapshot(
-          selection.authority,
-          runtime,
-          async (snapshot) => {
-            const bash = await prepareBash(selection, { ...runtime, ...snapshot, services });
-            await runtime.validate();
-            if (input !== undefined) return bash(input);
-          },
-          selection.documents,
-        );
-      };
-      await run();
-      return run;
-    },
-    observe,
-  );
+  const prepare: PrepareShell = async (services, results) => {
+    const bound = { ...runtime, services, results };
+    const run = async (input?: string) => {
+      await runtime.validate();
+      return withSnapshot(
+        selection.authority,
+        runtime,
+        async (snapshot) => {
+          const bash = await prepareBash(selection, { ...bound, ...snapshot });
+          await runtime.validate();
+          if (input !== undefined) return bash(input);
+        },
+        selection.documents && !selection.committedDraft,
+      );
+    };
+    await run();
+    return run;
+  };
+  return endpoint(context, selection, runtime, prepare, observe);
 }
 
 type ExportRuntime = Pick<ClaimedRuntime, 'worktree' | 'checks' | 'stack' | 'signal' | 'prepare'>;
@@ -289,13 +286,15 @@ export function runActivityChecks(
     return Promise.resolve([]);
   }
   return checklist(authority, { ...grants, shell, scripts }, runtime, async (execute, initial) => {
-    const results: CommandObservation[] = [];
-    for (const command of shell.verification) {
-      await runtime.validate();
-      runtime.signal.throwIfAborted();
-      results.push(await observeRequired(shell, command, initial, execute, reuse));
-    }
-    return results;
+    return schedule(
+      shell.verification,
+      (left, right) => shell.parallelWith?.[right] === left,
+      async (command) => {
+        await runtime.validate();
+        runtime.signal.throwIfAborted();
+        return observeRequired(shell, command, initial, execute, reuse);
+      },
+    );
   });
 }
 
@@ -375,27 +374,36 @@ function snapshotChecks(runtime: ExportRuntime, source: string, authority: Activ
   };
 }
 
+type PrepareShell = (
+  services: ReadonlyMap<string, CommandService>,
+  results?: string,
+) => Promise<ParserAdapter>;
+
 async function endpoint(
   context: Context,
   { authority, component, activity, documents }: Selection,
   runtime: Binding,
-  prepare: (services: ReadonlyMap<string, CommandService>) => Promise<ParserAdapter>,
+  prepare: PrepareShell,
   observe: Observe,
 ) {
   const { grants } = authority.inspect(component, activity, documents);
   const scope = Object.freeze({ ...runtime.scope });
 
   const lease = await acquire(scope, grants.resources, runtime.openAnalyst);
+  let host: LocalMcp | undefined;
   try {
     const data = lease
       ? await context.data.postgres(scope, lease.client, grants.resources)
       : context.data.emptyAnalytics();
-    const host = serve({ shell: (input) => shell(input), data }, observe, runtime.validate);
-    const services = withAnalyst(runtime.services, (args) => host.query(args));
-    const shell = context.shell.bind(grants.shell, await prepare(services));
+    host = serve({ shell: (input) => shell(input), data }, observe, runtime.validate);
+    const services = withAnalyst(runtime.services, host.query.bind(host));
+    const results =
+      grants.shell.commands.length || grants.shell.scripts.length ? host.mountResults() : undefined;
+    const shell = context.shell.bind(grants.shell, await prepare(services, results));
     runtime.signal.throwIfAborted();
     return new ActivityEndpoint(host, runtime.signal, lease);
   } catch (error) {
+    await host?.close();
     await lease?.close();
     throw error;
   }

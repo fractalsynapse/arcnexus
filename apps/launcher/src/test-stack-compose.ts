@@ -1,3 +1,4 @@
+import { supervisedChecks } from '../../../packages/execution/src/test-stack-protocol.js';
 import { dirname, isAbsolute, join, posix, relative } from 'node:path';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { parse } from 'yaml';
@@ -31,6 +32,11 @@ const predecessor = z.strictObject({
 export type TestStackPredecessor = z.infer<typeof predecessor>;
 
 export const testStackConfig = z.strictObject({
+  supervised: supervisedChecks.optional(),
+  assembly: z
+    .string()
+    .regex(/^[^\s-]\S*(?: \S+)*$/)
+    .optional(),
   compose: stackPath,
   images: z.record(z.string(), imageDigest),
   builder: imageDigest.optional(),

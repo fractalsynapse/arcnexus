@@ -1,10 +1,17 @@
+import { assertTestingScope, completionScope } from './testing-red.js';
 import { candidateAuthority, guideChecks } from './guide-checks.js';
 import { git } from './git.js';
 import { DependencyFailure, taskCommands } from './task-commands.js';
 import { runSelectedCheck } from './project-tools.js';
 import type { CommandObservation } from './command-checks.js';
 import type { HostTask } from './index.js';
-import { UnavailableCheck, checkResult, type CheckScope, type CheckResult } from './check.js';
+import {
+  unconfirmedPrediction,
+  UnavailableCheck,
+  checkResult,
+  type CheckScope,
+  type CheckResult,
+} from './check.js';
 export type CheckContext = Pick<
   HostTask,
   'artifact' | 'capture' | 'config' | 'note' | 'observations' | 'worktree'
@@ -45,6 +52,13 @@ function select(task: HostTask, context: CheckContext, id: string, scope?: Check
     (scope.activity !== 'testing' || scope.expected !== 'fail' || shell.verification.includes(id))
   )
     throw new Error('Only optional Testing commands may establish a regression');
+  if (
+    shell.supervisedChecks?.includes(id) &&
+    shell.optionalChecks?.includes(id) &&
+    !scope?.regression
+  )
+    throw new Error('Supervised optional checks require a captured regression');
+  if (scope?.regression) assertTestingScope(task, scope.owner);
   return { ...grants, shell: { ...shell, verification: [id], optionalChecks: [] } };
 }
 
@@ -59,6 +73,7 @@ export async function runCheck(
   const context = scope ? task : candidateContext(task);
   const worktree = context.worktree;
   if (!worktree) throw new Error('Missing verification workspace');
+  scope = completionScope(task, id, scope);
   const grants = select(task, context, id, scope);
   if (scope?.regression) task.note({ regressionIntent: { id, scope } });
   const runtime = await taskCommands(task, context, grants, signal, undefined, scope).catch(
@@ -66,7 +81,7 @@ export async function runCheck(
   );
   if ('id' in runtime) return runtime;
   const history = task
-    .observations<{ command?: CommandObservation }>()
+    .observations<{ command?: CommandObservation }>('command')
     .flatMap(({ command }) => (command?.inputs ? [command] : []));
   const result = await runSelectedCheck(
     context.capture,
@@ -176,8 +191,6 @@ async function assess(
     const { confirmedRegression } = await import('../../verification/src/index.js');
     const regression = confirmedRegression(event, scope.regression, history);
     if (regression) check.regression = regression;
-    else
-      check.diagnostic =
-        'Expected assertion was not confirmed by the original prediction and complete test report';
+    else check.diagnostic = unconfirmedPrediction;
   }
 }

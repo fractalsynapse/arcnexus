@@ -1,6 +1,52 @@
 # Changelog
 
 ## [Unreleased]
+- Plan regression coverage per criterion, identify automatic Host checks and coalesce adjacent identical passing requests within one steward reply (#861).
+- Reconcile unconfirmed Testing predictions across a directly approved verification change only after the current alternate check confirms the same prediction (#861).
+- Route isolated changes to verification bindings and grants through explicit architecture review while keeping automatic local approval limited to eligible drafts (#861).
+- Resolve captured assignment graphs against the exact goal and source before binding steward activities (#861).
+- Prepare linked supplier source inventories during producer turns, carry forward scoped checkpoint summaries and confirmed producer regressions, and overlap declared independent build and managed verification pairs (#861).
+- Clarify that arc-expect executes the regression and refuse a contradictory duplicate in the same Bash call while preserving independent passing checks (#861, #809).
+- Advance ready, predeclared supplier requests and reuse verified checkpoint evidence and executable probes when their inputs still match (#861, #809).
+- Validate protected drafts in isolated local runs and offer personal review before remote staging integration (#861).
+- Measure Host phases and PostgreSQL calls, stream incremental history, defer paused milestone Reflection and reject blocked supplier chains before work begins (#861, #809).
+- Index exact Host evidence lookups to avoid reparsing the full PostgreSQL journal for each artifact (#861).
+- Keep failed optional Testing attempts in history when the same prediction is confirmed through a different supervised command and both commands remain required in Implementation (#861, #809).
+- Revalidate the confirmed Testing prediction when completing the same milestone after recovery (#861, #809).
+- Reject contradictory Node test totals and incomplete plans when confirming a predicted failure (#861, #809).
+- Preserve the order of supervisor diagnostics and test output so strict TAP verification sees the actual report (#861, #809).
+- Show the supervised regression route for completed supplier requests and support verified recovery of a repeated planning hold (#861, #809).
+- Keep later approved catalog bindings when an earlier contract assignment resumes after a supplier checkpoint (#861, #809).
+- Preserve unchanged catalog bytes with exact replacement proposals and support approved runtime repair before a failed task retries (#861, #809).
+- Let Direction request separate steward and human review of existing project and component catalog files during a task (#861, #809).
+- Bind supervised verification to approved activity or project commands and isolate PostgreSQL fixtures from nested commands (#861, #809).
+- Allow an operator-approved Host replacement to recover a supplier blocked before activation at its confirmed work checkpoint (#861).
+- Restore the approved task contract revision after supplier edits so detached producer checks retain their original authority (#861).
+- Require separate steward approval for registered contract changes in task plans and verify a paused requester’s confirmed checkpoint before linked supplier work (#861).
+- Preserve partial Compose output and environment evidence for interrupted owner checks and clarify supplier planning and verification guidance (#861).
+
+- Survey Architect bindings and scoped SQL history, separate assessment decisions from inventory and locate retained instructions per affected activity (#861).
+
+
+- Give independent guide reviewers access to their active delivery evidence and support operator-approved re-review of the unchanged rejected checkpoint (#861).
+
+- Offer echo and common text, path, condition and comparison commands to activities with basic Shell access (#861).
+
+- Index project history for analytical joins, align Testing instructions with checked edits, and preserve approved Host authority across Architect delivery and checkpoint recovery (#861).
+
+- Support an operator-bound offline verification guest for project checks that exercise production sandbox creation (#861).
+
+- Provision lockfile-matched Chromium for confined browser tests and keep CLI ownership diagnostics inside the Git fixture (#861).
+
+- Confirm predicted failures from complete managed test reports, protect production files during Testing and support approved Host recovery at a waiting task checkpoint (#861).
+
+- Bind managed Codex threads to the Launcher’s assigned checkout while keeping Bash inside its virtual workspace (#861).
+
+- Lead project tool replies with a verifiable activation-local reference to the exact result, including diagnostics (#861).
+
+- Require a separate supported conclusion for each assigned research lifecycle stage before returning or archiving a report (#861).
+
+- Distinguish the instruction revision, inspected checkout and recorded task admission, and reject duplicate acceptance claims (#861).
 
 - Run declared PostgreSQL checks against disposable private servers, retain results on the original receipt and lend the waiting activity’s slot to queued work (#821).
 

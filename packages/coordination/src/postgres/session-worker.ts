@@ -1,6 +1,11 @@
 import { createInterface } from 'node:readline';
 import { Client } from 'pg';
-import { sendFrame, type SessionRequest, type SessionResult } from './session-protocol.js';
+import {
+  receiptRounds,
+  sendFrame,
+  type SessionRequest,
+  type SessionResult,
+} from './session-protocol.js';
 
 const fields = {
   runs: 'id,goal_id,task_id,goal,active,lease,parent_id',
@@ -31,7 +36,7 @@ async function open({ connectionString, project, worker, request }: Opening) {
     await database.query(`
       CREATE TEMP VIEW ${table} AS SELECT ${columns} FROM arcnexus_coordination.${table}
       WHERE project=current_setting('arcnexus.project')
-      ${independent ? executionFilter(table) : ''} WITH CHECK OPTION
+      ${independent ? executionFilter(table) : table === 'rounds' ? `AND NOT starts_with(namespace, '${receiptRounds}')` : ''} WITH CHECK OPTION
     `);
   }
 }
@@ -55,7 +60,7 @@ function executionFilter(table: string) {
   if (table === 'events')
     return `AND EXISTS (SELECT 1 FROM arcnexus_coordination.runs r
       WHERE r.project=events.project AND r.id=events.run AND r.request_id=${request})`;
-  return 'AND FALSE';
+  return `AND starts_with(namespace, '${receiptRounds}' || ${request}::text || ':')`;
 }
 
 async function handle(message: SessionRequest): Promise<SessionResult> {
@@ -65,8 +70,13 @@ async function handle(message: SessionRequest): Promise<SessionResult> {
   }
   if (!database) throw new Error('PostgreSQL writer session is unavailable');
   if (message.kind === 'close') return { rows: [], changes: 0 };
+  const started = performance.now();
   const result = await database.query(message.sql, message.values);
-  return { rows: result.rows, changes: result.rowCount ?? 0 };
+  return {
+    rows: result.rows,
+    changes: result.rowCount ?? 0,
+    databaseMs: performance.now() - started,
+  };
 }
 
 try {

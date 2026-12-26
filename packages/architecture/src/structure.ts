@@ -48,3 +48,35 @@ export function structure({ components, roles }: Capture) {
     .map((locations) => ({ locations }));
   return { components: inventory, roles: shared, repetitions };
 }
+
+/** Summarize shared bindings once. An inventory is not a claim of assessment. */
+export function assessmentSurvey(capture: Capture) {
+  const entries = Object.entries(capture.components).flatMap(([component, member]) =>
+    Object.entries(member.activities).map(([activity, { role, standards, executor }]) => ({
+      component,
+      value: { activity, role, standards, executor },
+    })),
+  );
+  const { repetitions } = structure(capture);
+  return {
+    bindings: groupBindings(entries),
+    repetitions: repetitions.map(({ locations }) =>
+      locations.map((item) =>
+        'component' in item
+          ? [item.component, item.activity, item.line]
+          : [item.role, item.instruction, item.line],
+      ),
+    ),
+  };
+}
+
+export function groupBindings<T extends object>(entries: { component: string; value: T }[]) {
+  const groups = new Map<string, T & { components: string[] }>();
+  for (const { component, value } of entries) {
+    const key = JSON.stringify(value);
+    const group = groups.get(key);
+    if (group) group.components.push(component);
+    else groups.set(key, { ...value, components: [component] });
+  }
+  return [...groups.values()];
+}

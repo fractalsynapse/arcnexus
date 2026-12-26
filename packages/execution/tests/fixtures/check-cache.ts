@@ -87,7 +87,7 @@ export class CheckCacheFixture {
     };
     const authority = requestAuthority({
       id: 'owner',
-      owns: ['fixture.txt', 'probe.cjs'],
+      owns: ['fixture.txt', 'probe.cjs', 'tests', 'src'],
       activityFlow: { sequence: ['testing', 'implementation'], requested: [] },
       activities: {
         implementation: activity,

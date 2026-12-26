@@ -5,13 +5,7 @@ import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { Architecture, prepareArchitectureProposal } from '../../../architecture/src/index.js';
 import { stringify } from 'yaml';
-import {
-  editFingerprint,
-  Execution,
-  HostTask,
-  reconcileCheckpoint,
-  saveCheckpoint,
-} from '../../src/index.js';
+import { Execution, HostTask } from '../../src/index.js';
 import { Coordination } from '../../../coordination/src/index.js';
 import { AgentActivityHold } from '../../../agent/src/index.js';
 import { bindAssignmentSequence } from '../../../direction/src/index.js';
@@ -81,6 +75,10 @@ test('approved architecture changes the next request in the same task while pres
   assert.equal(await adopt(fixture), true);
   assert.notEqual(fixture.task.capture.source.revision, baseline.source.revision);
   assert.equal(fixture.task.config.capture, baseline);
+  const { approvedActivityAuthority } = await import('../../src/index.js');
+  assert.equal(approvedActivityAuthority(fixture.task, baseline), fixture.task.capture);
+  assert.throws(() => approvedActivityAuthority(fixture.task, fixture.task.capture), /assignment/);
+  assert.throws(() => approvedActivityAuthority(Object.create(fixture.task), baseline), /adoption/);
   const next = new Architecture().request(fixture.task.capture, {
     component: 'service',
     activity: 'implementation',
@@ -175,25 +173,37 @@ function retainAssignmentPrefix(task: HostTask, position: number) {
   return milestone;
 }
 
-test('restart restores the journaled architecture version without treating adoption as a changed approval baseline', async (context) => {
-  const fixture = new AdoptionFixture(context);
-  fixture.controlAvailability(context);
-  await fixture.approve();
-  await adopt(fixture);
-  const recovered = new HostTask(
-    fixture.task.config,
-    fixture.task.goal,
-    fixture.task.journal,
-    fixture.parent,
-  );
-  Object.assign(recovered, { worktree: fixture.workspace, branch: '10-task', issue: '10' });
-  assert.equal(await adopt(fixture, true, recovered), true);
-  assert.equal(recovered.capture.source.revision, fixture.task.capture.source.revision);
-  assert.equal(
-    edits.approvedArchitecture(recovered, fixture.proposal.id).proposal.id,
-    fixture.proposal.id,
-  );
-});
+for (const mismatch of [false, true])
+  test(`restart restores completed verification only with its adopted approval (mismatch=${mismatch})`, async (context) => {
+    const fixture = new AdoptionFixture(context);
+    fixture.controlAvailability(context);
+    await fixture.approve();
+    await adopt(fixture);
+    retainAssignmentPrefix(fixture.task, 2);
+    const recovered = new HostTask(
+      fixture.task.config,
+      fixture.task.goal,
+      fixture.task.journal,
+      fixture.parent,
+    );
+    Object.assign(recovered, { worktree: fixture.workspace, branch: '10-task', issue: '10' });
+    if (mismatch) {
+      const adoption = recovered
+        .observations<{ architectureAdoption?: object }>()
+        .findLast((e) => e.architectureAdoption)?.architectureAdoption;
+      assert.ok(adoption);
+      recovered.note({ architectureAdoption: { ...adoption, receipt: 'unrelated' } });
+      await assert.rejects(adopt(fixture, true, recovered), /differs from the approved checkpoint/);
+      assert.equal(recovered.capture, recovered.config.capture);
+      return;
+    }
+    assert.equal(await adopt(fixture, true, recovered), true);
+    assert.equal(recovered.capture.source.revision, fixture.task.capture.source.revision);
+    assert.equal(
+      edits.approvedArchitecture(recovered, fixture.proposal.id).proposal.id,
+      fixture.proposal.id,
+    );
+  });
 
 test('a confirmed failed squash landing preserves only its already adopted authority during repair and restart', async (context) => {
   const fixture = new AdoptionFixture(context);
@@ -393,25 +403,13 @@ async function checkImplementationPrerequisite(
   assert(!serviceCheck(task));
   assertMissingImplementationRepairs(task, target);
   if (sibling) {
-    await commitImplementation(fixture, sibling);
+    await fixture.commitImplementation(sibling, signal);
     assert.equal(await edits.refreshArchitecture(task, proposal.id, signal, false), false);
     assertMissingImplementationRepairs(task, target);
   }
-  await commitImplementation(fixture, path);
+  await fixture.commitImplementation(path, signal);
   assert.equal(await edits.refreshArchitecture(task, proposal.id, signal), true);
   assert(serviceCheck(task));
-}
-
-async function commitImplementation({ task, workspace }: AdoptionFixture, path: string) {
-  task.edits('service', 'implementation', [
-    {
-      path,
-      expected: editFingerprint(workspace, task.capture, 'service', path),
-      content: 'Implemented prerequisite',
-    },
-  ]);
-  saveCheckpoint(task);
-  await reconcileCheckpoint(task, signal);
 }
 
 function assertMissingImplementationRepairs(task: HostTask, path: string) {
@@ -482,3 +480,12 @@ test(
     assert(fixture.task.evidence.includes(result.log));
   },
 );
+
+test('one adoption probes a shared executable once across distinct command grants', async (t) => {
+  const fixture = new AdoptionFixture(t, 'check', 'cat src/service.txt', true);
+  fixture.controlAvailability(t);
+  await fixture.approve();
+  assert.equal(await adopt(fixture), true);
+  const events = fixture.task.observations<{ executableAvailability?: { args: string[] } }>();
+  assert.equal(events.filter((e) => e.executableAvailability?.args.at(-1) === 'cat').length, 1);
+});

@@ -1,15 +1,11 @@
+export { investigationIdentity } from './investigation.js';
 import { publishTaskProgress } from './task-records.js';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { createHash } from 'node:crypto';
+import { textDigest } from '../../foundation/src/index.js';
 import type { Agent, ActivationInput } from '../../agent/src/index.js';
-import {
-  canEdit,
-  type ActivitySelection,
-  type Capture,
-  type TaskContext,
-} from '../../architecture/src/index.js';
-import type { Journal, JournalEvent } from '../../coordination/src/index.js';
+import type { ActivitySelection, Capture, TaskContext } from '../../architecture/src/index.js';
+import type { HostPhase, Journal, JournalEvent } from '../../coordination/src/index.js';
 import type { Candidate } from '../../verification/src/index.js';
 import { reconcileCheckpoint, saveCheckpoint } from './checkpoint.js';
 import type { TaskEvent, TaskOutcome, TaskSession } from '../../workflow/src/index.js';
@@ -18,9 +14,11 @@ import { activateActor, type ContextRefresh } from './activation.js';
 import { callerRevision, inboxIdentity, usedResearch } from './research.js';
 import { formatterPreview } from './formatter.js';
 import { observePreparedPublication, recoverPrepared } from './prepared-recovery.js';
-import { applyEdits, type CheckedEdit } from './edits.js';
+import { applyEdits, type CheckedEdit, canEdit } from './edits.js';
 import { git } from './git.js';
+export { verifyIsolation } from './local-draft.js';
 import type { HostConfig } from './host-config.js';
+import { assertTestingScope } from './testing-red.js';
 import { runCheck } from './run-check.js';
 import { pendingStewardCheck, type StewardScope } from './steward-check.js';
 import type { CheckScope } from './check.js';
@@ -37,6 +35,7 @@ import { readToolFile } from './tool-files.js';
 import { HostArtifacts } from './host-artifacts.js';
 import { approvedGuide, recoverArchitectureWrites } from './architecture-edits.js';
 import { boundContributor, prepareContributor } from './contributor-import.js';
+export { stackReport } from './test-stack-protocol.js';
 export { stackCommands, snapshotDigest } from './test-stack.js';
 export {
   withResponseCorrections,
@@ -44,13 +43,14 @@ export {
   withTaskConversations,
 } from './correction-turns.js';
 export { Execution, Clarifications, boundContributor, prepareContributor };
-export { guestWorkspace, verifyCheckSandbox } from './check-sandbox.js';
+export { siblingInvocation } from './sibling-invocation.js';
+export { guestWorkspace, verifyCheckSandbox, environment } from './check-sandbox.js';
 export { type CheckedEdit, editFingerprint } from './edits.js';
 export { reconcileCheckpoint, saveCheckpoint } from './checkpoint.js';
 export { citesVerifiedRun, verifiedGoalRun, type VerifiedGoalRun } from './goal-evidence.js';
 export { applicationStorage } from './host-config.js';
 export { InvalidCodexResponse } from './codex.js';
-export { checkMatches } from './check.js';
+export { checkMatches, databaseMount } from './check.js';
 export {
   checkpointCheckRequest,
   verifyCheckpointChecks,
@@ -80,15 +80,7 @@ export class HostTask implements TaskSession {
   ) {
     this.capture = config.capture;
     this.#artifacts = new HostArtifacts(this, this.evidenceDirectory());
-    const prefix = this.evidenceDirectory() + '/';
-    const closeEvidence = this.observations<{ outcome?: TaskOutcome; artifact?: string }>().flatMap(
-      ({ artifact, outcome }) => [...(outcome?.evidence ?? []), ...(artifact ? [artifact] : [])],
-    );
-    this.evidence.push(
-      ...new Set(
-        closeEvidence.filter((path) => path.startsWith(prefix) && this.#artifacts.available(path)),
-      ),
-    );
+    this.#artifacts.restoreEvidence();
   }
 
   /** Propagate hosted writer loss to every active provider and tool. */
@@ -134,6 +126,11 @@ export class HostTask implements TaskSession {
   childOutcome(goal: string, scope: string) {
     const events = this.journal.childEvents(goal, scope) as Array<{ outcome?: TaskOutcome }>;
     return events.findLast((event) => event?.outcome)?.outcome;
+  }
+
+  /** Link Host timings to this task and forward each durable measurement once. */
+  measure<T>(phase: HostPhase, work: () => Promise<T>) {
+    return this.journal.measure(phase, work, this.listener);
   }
 
   /** Record Workflow observations through Coordination. */
@@ -217,9 +214,8 @@ export class HostTask implements TaskSession {
   }
 
   /** Read one activity stream across previous attempts and the current writer. */
-  observations<T>(source: 'all' | 'current' = 'all'): T[] {
-    const retained = source === 'all' ? this.journal.retained?.events : undefined;
-    return [...(retained ?? []), ...this.journal.events()] as T[];
+  observations<T>(source: 'all' | 'current' | 'command' = 'all'): T[] {
+    return this.journal.observations(source) as T[];
   }
 
   /** Materialize a read-only planning snapshot at the captured revision. */
@@ -391,7 +387,9 @@ export class HostTask implements TaskSession {
     refresh?: ContextRefresh,
   ) {
     this.journal.assertWriter();
-    return activateActor(this, agent, selection, data, signal, refresh);
+    return this.measure('activation', () =>
+      activateActor(this, agent, selection, data, signal, refresh),
+    );
   }
 
   /** Return the research evidence used by this captured actor activation. */
@@ -407,16 +405,17 @@ export class HostTask implements TaskSession {
     if (!this.worktree || !canEdit(this.capture, owner, activity))
       throw new Error(`Checked edits are unavailable in ${owner}/${activity}`);
     const authority = this.capture.source.revision;
-    const observed = applyEdits(this.worktree, this.capture, owner, edits, (editIntent) =>
-      this.note({ owner, activity, authority, nativeActivation: activation, editIntent }),
-    );
+    const observed = applyEdits(this.worktree, this.capture, owner, edits, (editIntent) => {
+      if (activity === 'testing') assertTestingScope(this, owner, editIntent);
+      this.note({ owner, activity, authority, nativeActivation: activation, editIntent });
+    });
     this.note({ owner, activity, edits: observed });
     return observed;
   }
 
   /** Resolve an unresolved check from the task's retained steward observations. */
   pendingCheck(scope: StewardScope) {
-    return pendingStewardCheck(this.observations(), scope);
+    return pendingStewardCheck(this.observations(), scope, undefined, this.capture);
   }
 
   /** Bind exact owner observations to the clean checkpoint when the edit history permits it. */
@@ -432,7 +431,7 @@ export class HostTask implements TaskSession {
   /** Run a declared check and record its real exit, duration and transcript. */
   async check(id: string, signal: AbortSignal, scope?: CheckScope) {
     this.journal.assertWriter();
-    return runCheck(this, id, signal, scope);
+    return this.measure('verification', () => runCheck(this, id, signal, scope));
   }
 
   /** Publish complete artifact bytes through the admitted project writer. */
@@ -469,7 +468,7 @@ export class HostTask implements TaskSession {
 
   /** Derive artifact locations from the verified project and journal identities. */
   private location(run: number) {
-    const project = createHash('sha256').update(this.capture.source.remote).digest('hex');
+    const project = textDigest(this.capture.source.remote);
     return join(this.config.storage, project, 'runs', String(run));
   }
 }
@@ -496,3 +495,5 @@ export * from './command-checks.js';
 export { privateInput, type PostgreSQLBinding } from './postgresql.js';
 export * from './project-tools.js';
 export { foregroundTools, projectParsers } from './foreground-tools.js';
+
+export { approvedActivityAuthority } from './architecture-adoption.js';

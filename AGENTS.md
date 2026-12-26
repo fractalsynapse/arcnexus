@@ -6,13 +6,14 @@ architecture-directed self-development through the host CLI.
 
 ## Authority and ownership
 
-The architect owns project intent, boundaries and contract changes. Before editing,
+The architect owns project intent, boundaries and contract changes. Follow the
+[project decision policy](docs/interface/arcnexus-project.md#local-exploration-and-remote-staging)
+for local exploration and the remote staging PR review choice. Outside its scope,
 check the request against the applicable locked clauses. If they conflict, name
 the clause and consequence, propose a resolution, and wait for the architect.
 Approval can authorize a named editor or the trusted host to apply the exact
 reviewed change on an issue branch. Agent checked-edit tools refuse locks and
-their registry. Host application requires the recorded human approval and matching
-baseline. After validating required implementation and available handlers, the
+their registry. Host application requires a matching baseline and recorded authority under that policy. After validating required implementation and available handlers, the
 trusted host can adopt the approved resolved architecture between activities in
 the same run. Revalidate pending work and affected evidence together; preserve
 original acceptance and the authority identity of historical activations.
@@ -102,7 +103,7 @@ that capability through the platform and use it for subsequent work.
 Refinement runs Plan, Architect and all approved priority-ordered goals. Each round
 reassesses the guides and implementation using prior results. Goals contain
 outcomes and success measures without component owners or execution results.
-Architecture proposals require an exact human-approved diff. Deliver prerequisites
+Keep exact architecture diffs and record their authority under the project decision policy. Deliver prerequisites
 inside Architect through the normal task workflow before Run captures the new
 accepted model. Approval pauses and interruptions retain the same round cursor.
 Qualify with three consecutive live rounds showing useful guide and implementation
@@ -125,6 +126,7 @@ use the issue-numbered work branch. Keep commits and the staging PR issue-linked
 Record a changelog entry for visible changes. Use
 [ArcNexus guidance](.agents/skills/arcnexus-guidance/SKILL.md) for guidance changes and
 [verification](.agents/skills/arcnexus-verification/SKILL.md) before claiming readiness.
+Ask whether the architect wants to review the ready remote staging PR under the project decision policy.
 Agents integrate only after verified acceptance, green required CI and required
 review. The architect controls production actions.
 

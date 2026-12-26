@@ -98,3 +98,29 @@ test('ARC-13 shared instructions reach all consumers and stage-only changes stay
   assert.match(JSON.stringify(stage.stages), /inspect-project assembled/);
   assert.throws(() => preview(patch('contracts/project.md', 'Changed lock')), /locked contract/);
 });
+
+test('ARC-13 review locates surviving text per consumer without treating it as approval', (t) => {
+  const { authority, project } = fixture(t);
+  const path = root + 'roles/steward.yaml';
+  const role = authority.roles.steward!;
+  const repeated = authority.components.beta!.activities.maintenance!.instructions;
+  project.yaml(path, { ...role, instructions: [repeated + ' Keep the receipt.'] });
+  project.git('add', path);
+  project.git('commit', '-qm', 'Shared obligation');
+  const base = architecture.captureAuthority(project.root, project.git('rev-parse', 'HEAD').trim());
+  const result = architecture.previewAuthority(base, [
+    { path, before: base.source.read(path), content: stringify(role) },
+  ]);
+  const change = result.changes[result.affected['beta/maintenance'] as number] as {
+    removedGuidance: { text: string; matchingLines: number[] }[];
+  };
+  assert.ok(
+    change.removedGuidance?.some(
+      (row) => row.text.includes('Keep the receipt.') && !row.matchingLines.length,
+    ),
+    'Missing displaced rule',
+  );
+  assert.ok(
+    change.removedGuidance.some((row) => row.text.includes(repeated) && row.matchingLines.length),
+  );
+});

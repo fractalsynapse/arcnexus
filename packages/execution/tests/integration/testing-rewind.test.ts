@@ -1,6 +1,11 @@
+import { unconfirmedPrediction } from '../../src/check.js';
+import {
+  requestActivity,
+  requestAuthority,
+} from '../../../architecture/tests/fixtures/request-authority.js';
 import assert from 'node:assert/strict';
 import { readFileSync, unlinkSync } from 'node:fs';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { TestingRewindFixture, rewindMilestone } from '../fixtures/testing-rewind.js';
 
 export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
@@ -209,4 +214,138 @@ for (const invalid of [
     assert((await fixture.call('fail')).isError);
     assert.equal(fixture.task.pendingCheck(fixture.scope)?.expected, 'pass');
   });
+}
+
+function routeFixture(t: TestContext, supervised = true) {
+  const { task, scope } = new TestingRewindFixture(t, false);
+  const routes = ['npm test -- owner', 'npm test -- owner --tag hosted'].map((command) => ({
+    command,
+    supervised: true,
+  }));
+  const checks = supervised ? routes : routes.map((r) => r.command);
+  const activity = { ...requestActivity, shell: { commands: ['npm test', 'arc-edit'] } };
+  const capture = requestAuthority({
+    id: 'owner',
+    owns: ['fixture.txt', 'tests'],
+    activityFlow: { sequence: ['testing', 'implementation'], requested: [] },
+    activities: {
+      testing: { ...activity, shell: { ...activity.shell, optionalChecks: checks } },
+      implementation: { ...activity, verification: checks },
+    },
+  });
+  task.capture = { ...capture, source: task.capture.source };
+  return { task, scope, routes };
+}
+
+function predictionFixture(t: TestContext, supervised = true) {
+  const { task, scope, routes } = routeFixture(t, supervised);
+  const prediction = { intent: 'fixed', assertion: 'observed failure', status: 1 };
+  function observe(index: number, assertion?: string, authority = task.capture.source.revision) {
+    const regression = { ...prediction, assertion: assertion ?? prediction.assertion };
+    const log = task.store('attempt.log', 'controlled report');
+    task.note({
+      checkOrigin: 'tool',
+      scope: { ...scope, expected: 'fail', regression },
+      check: {
+        id: routes[index]!.command,
+        status: 1,
+        log,
+        inputs: { authority },
+        ...(assertion ? { regression } : { diagnostic: unconfirmedPrediction }),
+      },
+    });
+    return log;
+  }
+  return { task, scope, routes, prediction, observe };
+}
+
+test('Testing can correct the optional route for one prediction without crediting a failed run', async (t) => {
+  const { task, scope, routes, prediction, observe } = predictionFixture(t);
+  const failed = observe(0);
+  observe(1, 'different');
+  assert.equal(task.pendingCheck(scope)?.log, failed);
+  observe(1, prediction.assertion);
+  assert.equal(task.pendingCheck(scope), undefined);
+  assert.deepEqual(
+    task.capture.inspectVerification(scope.owner, 'implementation').grants.shell.verification,
+    routes.map((r) => r.command),
+  );
+  assert.equal(readFileSync(failed, 'utf8'), 'controlled report');
+});
+
+test('Ordinary alternatives without adoption leave the original prediction pending', (t) => {
+  const { task, scope, observe, prediction } = predictionFixture(t, false);
+  const failed = observe(0);
+  observe(1, prediction.assertion);
+  assert.equal(task.pendingCheck(scope)?.log, failed);
+});
+
+for (const supervised of [true, false])
+  test(`Only a confirmed alternate after approval retires an old prediction (supervised=${supervised})`, (t) => {
+    const { task, scope, observe, prediction } = predictionFixture(t, supervised);
+    const revision = task.capture.source.revision;
+    const failed = observe(0, undefined, 'previous');
+    const unresolved = () => assert.equal(task.pendingCheck(scope)?.log, failed);
+    observe(1, prediction.assertion);
+    unresolved();
+    const id = 'binding';
+    const receipt = task.store('review.json', 'approval');
+    task.note({ architectureDecision: { id, action: 'approve', receipt } });
+    task.note({ architectureAdoption: { id, before: 'previous', revision, receipt } });
+    unresolved();
+    observe(1, 'unrelated assertion');
+    unresolved();
+    observe(1, prediction.assertion);
+    assert.equal(task.pendingCheck(scope), undefined);
+    assert.equal(readFileSync(failed, 'utf8'), 'controlled report');
+  });
+
+for (const changed of ['none', 'revision', 'image', 'execution', 'receipt', 'deployment'] as const)
+  test(`Steward receives only current Host runner evidence (changed ${changed})`, async (t) => {
+    const fixture = new TestingRewindFixture(t);
+    const { task } = fixture;
+    const { observed, binding } = probeFixture(fixture, t, changed === 'deployment');
+    task.note({
+      commandAvailability:
+        changed === 'none' || changed === 'deployment'
+          ? observed
+          : { ...observed, [changed]: 'stale' },
+    });
+    const result = (await fixture.context()).runnerAvailability;
+    if (changed !== 'none') assert.equal(result, undefined);
+    else
+      assert.deepEqual(result, {
+        ...observed,
+        bindings: [binding],
+        purpose: 'Provisioning only. Check results remain required.',
+      });
+  });
+
+function probeFixture(fixture: TestingRewindFixture, t: TestContext, missing: boolean) {
+  const { task } = fixture;
+  const image = 'sha256:' + '1'.repeat(64);
+  task.config.runtime = { image, base: image };
+  task.config.testStackSocket = '/private/runner';
+  const binding = {
+    owner: 'owner',
+    activity: 'testing',
+    mode: 'regression',
+    command: 'npm test -- owner',
+  };
+  const unrelated = { ...binding, owner: 'other' };
+  const old = process.env.ARC_HOST_SUPERVISED_CHECKS;
+  t.after(() => {
+    if (old === undefined) delete process.env.ARC_HOST_SUPERVISED_CHECKS;
+    else process.env.ARC_HOST_SUPERVISED_CHECKS = old;
+  });
+  process.env.ARC_HOST_SUPERVISED_CHECKS = JSON.stringify(missing ? [] : [binding, unrelated]);
+  const observed = {
+    revision: task.capture.source.revision,
+    execution: task.taskID,
+    receipt: 'receipt',
+    image,
+    bindings: [binding, unrelated],
+  };
+  Object.defineProperty(task.journal, 'stagingReceipt', { value: 'receipt' });
+  return { observed, binding };
 }

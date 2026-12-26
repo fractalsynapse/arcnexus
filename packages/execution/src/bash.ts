@@ -1,3 +1,4 @@
+import { resultMount } from './result-evidence.js';
 import { readGitDiff } from '../../foundation/src/index.js';
 import { validateScriptGrants } from '../../shell/src/index.js';
 import type { ProjectSource } from '../../architecture/src/index.js';
@@ -8,6 +9,7 @@ import { accessSync, constants, existsSync } from 'node:fs';
 import { execute } from './process.js';
 
 interface BashRuntime {
+  results?: string;
   source?: ProjectSource;
   /** A Host-exported source snapshot without Git metadata or private bindings. */
   workspace: string;
@@ -41,7 +43,7 @@ async function mounts({ executables, signal }: Pick<BashRuntime, 'executables' |
   return [...files].flatMap((file) => ['--ro-bind', file, file]);
 }
 
-const isolation = [
+export const isolation = [
   '--unshare-all',
   '--unshare-user',
   '--die-with-parent',
@@ -76,20 +78,17 @@ export async function confinedBash(runtime: BashRuntime) {
   const files = await mounts({ ...runtime, executables: bound.binaries });
   const staged = stageScripts(scripts, bound.clients);
   const args = [...isolation, ...namespacePolicy(), ...files, ...staged.args];
+  args.push(...workspaceArguments(workspace, runtime.results));
   const run = (input: string) =>
-    execute(
-      '/usr/bin/bwrap',
-      [...args, ...workspaceArguments(workspace), '/usr/bin/bash', '--noprofile', '--norc', '-s'],
-      {
-        channel: commandChannel(bound.routes, signal),
-        retainInterruption: true,
-        cwd: workspace,
-        signal,
-        input,
-        descriptorInputs: staged.inputs,
-        env: {},
-      },
-    );
+    execute('/usr/bin/bwrap', [...args, '/usr/bin/bash', '--noprofile', '--norc', '-s'], {
+      channel: commandChannel(bound.routes, signal),
+      retainInterruption: true,
+      cwd: workspace,
+      signal,
+      input,
+      descriptorInputs: staged.inputs,
+      env: {},
+    });
   await validateRuntime(run, version, staged.probes);
   return run;
 }
@@ -110,8 +109,18 @@ async function validateRuntime(
   }
 }
 
-function workspaceArguments(workspace: string) {
-  return ['--ro-bind', workspace, guestWorkspace, '--chdir', guestWorkspace, '--remount-ro', '/'];
+export function workspaceArguments(workspace: string, results?: string) {
+  const evidence = results ? ['--ro-bind', results, resultMount] : [];
+  return [
+    ...evidence,
+    '--ro-bind',
+    workspace,
+    guestWorkspace,
+    '--chdir',
+    guestWorkspace,
+    '--remount-ro',
+    '/',
+  ];
 }
 
 /** Verification gets the captured program and Node only, with no workflow channel. */

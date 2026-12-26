@@ -12,12 +12,17 @@ function researchCapture(commands: string[], extra: Record<string, unknown> = {}
     activities: { research },
   });
 }
-for (const grants of [[], ['cat', 'ls'], ['rg', 'git log']])
+for (const grants of [
+  [],
+  ['cat', 'ls'],
+  ['rg', 'git log'],
+  ['echo', 'test', 'grep', 'tr', 'diff', 'stat'],
+])
   test('read-only research admits ' + JSON.stringify(grants), () =>
     assert.ok(canResearch(researchCapture(grants), 'acting')),
   );
 
-for (const command of ['missing', 'arc-edit', 'npm test', 'arc-escalate', 'node'])
+for (const command of ['missing', 'arc-edit', 'npm test', 'arc-escalate', 'node', 'xargs'])
   test('research rejects ' + command, () =>
     assert.throws(() => researchCapture([command]), /read.only|Unknown/),
   );

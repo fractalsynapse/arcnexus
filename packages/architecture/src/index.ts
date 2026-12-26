@@ -6,7 +6,7 @@ import { checkOwnership, validateSpecification, type OwnershipAudit } from './wo
 import { openProject, type ProjectSource } from './source.js';
 import { previewAuthority } from './activity-preview.js';
 import { activityRequest } from './activity-request.js';
-export { projectToolBindings } from './activity-request.js';
+export { documentScope, projectToolBindings } from './activity-request.js';
 export type ActivityInspection = ReturnType<typeof activityRequest>;
 import { captureAuthority, resolveAuthority } from './authority.js';
 export type { ActivityAuthority } from './authority.js';
@@ -23,14 +23,20 @@ export type { OwnershipAudit } from './working-tree.js';
 export type { OwnershipFinding } from './ownership.js';
 export { ownershipDiagnostic } from './ownership.js';
 
-export { projectCatalogPath, type Activity } from './catalog.js';
+export { catalogRoot, projectCatalogPath, type Activity } from './catalog.js';
 export { openProject, ProjectRevisionUnavailable, type ProjectSource } from './source.js';
 
 export type { ActivitySelection, Capture, TaskContext };
 export { architectBinding, architectInvocation } from './architect-binding.js';
 export { activityActor, stewardSelection } from './activity.js';
 export { revisionCitation, type RevisionCitation } from './revision-citation.js';
-export { canResearch, requestedActivity, researchDirectory } from './research.js';
+export {
+  canResearch,
+  requestedActivity,
+  researchDirectory,
+  researchLifecycle,
+  reportSchema,
+} from './research.js';
 export type AgentInspection = ActivityInspection;
 export { workflowNames, workflowInputs } from './tools.js';
 export type { ArchitectureProposal, ArchitectureDecision } from './proposal.js';
@@ -39,6 +45,7 @@ export {
   architectureIdentity,
   isNativeGuidance,
   isTargetCodexConfig,
+  assertCatalogReview,
   requiresArchitectureApproval,
 } from './proposal.js';
 export { architectureGate, architectureQuestion } from './approval.js';

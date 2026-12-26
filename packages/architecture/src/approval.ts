@@ -1,3 +1,4 @@
+import { localArchitecture } from '../../execution/src/local-draft.js';
 import { unifiedDiff } from '../../foundation/src/index.js';
 import type { ArchitectureProposal } from './proposal.js';
 import {
@@ -83,6 +84,23 @@ export async function askArchitectureDecision(
   proposal: ArchitectureProposal,
   signal: AbortSignal,
   legacy = false,
+) {
+  signal.throwIfAborted();
+  const local = localArchitecture(task, proposal, true);
+  if (local)
+    return {
+      choice: { action: 'approve' as const, id: proposal.id, baseline: proposal.baseline },
+      receipt: { evidence: local },
+    };
+  return humanDecision(task, selection, proposal, signal, legacy);
+}
+/** Preserve the existing gate for scopes without local authority. */
+async function humanDecision(
+  task: HostTask,
+  selection: ActivitySelection,
+  proposal: ArchitectureProposal,
+  signal: AbortSignal,
+  legacy: boolean,
 ) {
   const review = architectureReviewReference(proposal);
   const prompt = architectureQuestion(proposal);

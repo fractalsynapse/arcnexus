@@ -1,9 +1,14 @@
 import { requiredCheckMigration } from './required-check.js';
-import { analystLeaseMigration, executionEvidenceMigration } from './analyst-lease.js';
+import {
+  analystLeaseMigration,
+  executionEvidenceMigration,
+  reviewEvidenceMigration,
+} from './analyst-lease.js';
 import { analyticalHistoryMigration } from './analytical-history.js';
 import {
   analyticalViewsMigration,
   activityLookupMigration,
+  historyLookupMigration,
   outcomeFieldsMigration,
   executionHistoryMigration,
   verificationInputsMigration,
@@ -13,6 +18,7 @@ import {
   journalNotificationMigration,
   hostedCoordinationMigration,
   hostSessionMigration,
+  artifactLookupMigration,
   evidenceArtifactsMigration,
   historySearchMigration,
 } from './journal.js';
@@ -80,5 +86,8 @@ export const migrations = Object.freeze(
     activityLookupMigration,
     outcomeFieldsMigration,
     requiredCheckMigration,
+    historyLookupMigration,
+    reviewEvidenceMigration,
+    artifactLookupMigration,
   ].map((migration) => Object.freeze(migration)),
 );

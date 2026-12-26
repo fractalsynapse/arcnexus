@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { RecoveredAssessment } from '../../../verification/tests/fixtures/recovered-assessment.js';
-import { integrate } from '../../src/index.js';
+import { integrate, reviewStaging } from '../../src/index.js';
 
 export const suite = { owner: 'delivery', level: 'integration', tags: ['regression'] } as const;
 
@@ -66,3 +66,32 @@ for (const change of ['base', 'capture', 'acceptance', 'required'] as const) {
     },
   );
 }
+
+test('remote staging holds for personal review and reuses only the identical PR changes', async (t) => {
+  const f = new RecoveredAssessment(t);
+  const signal = new AbortController().signal;
+  const change = { parent: f.original.source.revision, head: f.checkpoint, target: 'staging' };
+  const pr = 'https://github.com/example/recovered-verification/pull/8';
+  const ask = () => reviewStaging(f.task, change, pr, signal);
+  const prompts: string[] = [];
+  f.task.ask = async (prompt) => {
+    prompts.push(prompt);
+    return prompts.length === 1 ? 'review' : undefined;
+  };
+  await assert.rejects(ask());
+  assert.equal(prompts.length, 2);
+  assert.match(prompts[0]!, /pull\/8/);
+  f.task.ask = async () => 'accept';
+  await ask();
+  f.reopen();
+  f.task.ask = async () => assert.fail('Repeated review');
+  await ask();
+  const changed = f.advance('capture');
+  change.head = changed.source.revision;
+  f.task.ask = async (prompt) => {
+    prompts.push(prompt);
+    return 'skip';
+  };
+  await ask();
+  assert.equal(prompts.length, 3);
+});

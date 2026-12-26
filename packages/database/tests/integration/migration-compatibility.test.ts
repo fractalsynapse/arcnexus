@@ -232,3 +232,40 @@ test(
     assert.equal(await nativeDispatchType(database), undefined);
   },
 );
+
+test(
+  'scoped history joins can seek outcomes, turns, checks and conversations without parsing the entire journal',
+  { skip: !url },
+  async (t) => {
+    const { database, service } = await bind(t);
+    await service.apply();
+    await database.query('SET enable_seqscan = off');
+    const { rows } = await database.query<{ 'QUERY PLAN': string }>(`
+    EXPLAIN SELECT a.sequence, c.model, t.output_tokens, v.status,
+      (SELECT max(o.sequence) FROM arcnexus_analytics.observations o
+       WHERE o.run=a.run AND o.outcome_kind IS NOT NULL)
+    FROM arcnexus_analytics.activities a
+    JOIN arcnexus_analytics.conversations c USING (run, activation)
+    LEFT JOIN arcnexus_analytics.turn_usage t USING (run, activation)
+    LEFT JOIN arcnexus_analytics.verification v USING (run)`);
+    const plan = rows.map((row) => row['QUERY PLAN']).join('\n');
+    for (const index of ['journal_outcomes', 'journal_turns', 'journal_checks', 'activity_starts'])
+      assert.ok(plan.includes(index), 'Missing indexed history path: ' + index);
+  },
+);
+
+test(
+  'host artifact membership can seek an exact path without reading every journal record',
+  { skip: !url },
+  async (t) => {
+    const { database, service } = await bind(t);
+    await service.apply();
+    await database.query('SET enable_seqscan = off');
+    const { rows } = await database.query<{ 'QUERY PLAN': string }>(
+      `EXPLAIN SELECT 1 FROM arcnexus_coordination.events
+       WHERE arcnexus_coordination.json_extract(content, '$.artifact') = $1 LIMIT 1`,
+      ['evidence/exact.log'],
+    );
+    assert.match(rows.map((row) => row['QUERY PLAN']).join('\n'), /Index Cond: .*json_extract/);
+  },
+);

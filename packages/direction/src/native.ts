@@ -1,3 +1,6 @@
+import { team } from '../../team/src/index.js';
+import { textDigest } from '../../foundation/src/index.js';
+import { catalogRoot, workflowNames, workflowInputs } from '../../architecture/src/index.js';
 import { taskRecords, workRecord } from '../../execution/src/index.js';
 import type { Agent } from '../../agent/src/index.js';
 import {
@@ -25,6 +28,7 @@ import type { RevisionRequest } from './response.js';
 import {
   decodeDirectorResponse,
   decodeRevisionResponse,
+  linkedRevision,
   DirectorResponseError,
 } from './response.js';
 
@@ -41,6 +45,13 @@ const milestoneIdentity = {
 
 const plannedAssignment = {
   ...milestoneIdentity,
+  contract:
+    'optional exact registered contract file owned by this milestone when a change requires separate human approval before work; otherwise omit',
+  catalogPaths: [
+    'optional existing project or component YAML paths for a separate Architect-owned milestone. Use for exact catalog approval before dependent work. Omit for contracts and ordinary implementation.',
+  ],
+  checkpointFrom:
+    'optional paused requester milestone id on its linked supplier when Host Compose preflight is required on the confirmed producer checkpoint. Omit the requester from dependsOn and schedule the requester first until it requests this supplier.',
   contribution: 'optional declared contribution name, omitted for the default sequence',
   intent: 'observable work for this accountable owner',
   dependsOn: ['earlier milestone id, or use an empty array'],
@@ -72,6 +83,12 @@ export async function direct(
   const revision = plan && feedback ? revisionRequest(task, plan, feedback) : undefined;
   const assigned = assignmentPlanning(task.capture);
   try {
+    signal.throwIfAborted();
+    const resolved = resolvePlan(task, { plan, feedback, standing }, revision, assigned);
+    if (resolved) {
+      await requireActivityVerification(task, selection, signal);
+      return resolved;
+    }
     const input = directorInput(task, assigned, feedback, standing, revision, plan);
     const reply = await task.activate(agent, selection, input, signal);
     const result = directorResult(reply, task, assigned, standing, plan, revision);
@@ -109,6 +126,7 @@ function directorInput(
   return {
     assignment: {
       ...actorAssignment(task, assigned, feedback, standing, revision),
+      ...completedSupplier(task, plan, revision),
       ...(assigned && historicalPendingAssignments(plan, revision?.position.completed)),
     },
     milestone: revision
@@ -118,6 +136,27 @@ function directorInput(
         : 'Initial planning',
     acceptance: [],
     evidence: revision ? revisionEvidence(revision) : retainedEvidence(task),
+  };
+}
+
+/** Identify a previously accepted supplier and the caller's actual optional verification route. */
+function completedSupplier(task: HostTask, plan?: Plan, revision?: RevisionRequest) {
+  if (!plan || revision?.finding.kind !== 'supplier') return;
+  const { finding, position } = revision;
+  const supplier = plan.milestones
+    .slice(0, position.completed)
+    .find((m) => m.id === finding.milestone && m.owner === finding.owner);
+  const requester = plan.milestones.find((m) => m.id === finding.requester);
+  const activity = requester?.steps[position.activities[finding.requester] ?? 0]?.activity;
+  if (!supplier || !requester || !activity) return;
+  return {
+    completedSupplier: {
+      id: supplier.id,
+      owner: supplier.owner,
+      catalogPaths: supplier.catalogPaths,
+      link: 'Reuse the completed supplier by retaining the pending sequence when its contribution applies. Do not request an already assigned catalog path again.',
+      requesterRegression: regressionRoute(task, requester.owner, activity),
+    },
   };
 }
 
@@ -369,4 +408,62 @@ function actorAssignment(
     architecture: architectureDirective(task),
     inbox: task.inbox,
   };
+}
+
+function regressionRoute(task: HostTask, owner: string, activity: string) {
+  if (activity !== 'testing') return;
+  const { shell } = task.capture.inspectVerification(owner, activity).grants;
+  const commands = shell.optionalChecks?.filter((command) =>
+    shell.supervisedChecks?.includes(command),
+  );
+  if (!commands?.length || !shell.commands.includes(workflowNames.expect)) return;
+  return {
+    commands,
+    requiredClient: workflowNames.expect + ' --stdin',
+    usage: workflowInputs.expect.description,
+    dispatch:
+      'Direct shell execution is refused even with matching command text. Check the submitted invocation before inferring a missing grant or applicability rule.',
+  };
+}
+
+/** Only a graph added alone to its declared baseline can supply initial Director input. */
+function capturedAssignments(task: HostTask) {
+  const { source } = task.capture;
+  const path = `${catalogRoot}/assignments/${textDigest(task.goal)}.json`;
+  if (!source.files?.includes(path) || !source.changedSince) return;
+  const owner = team.ownerFor(Object.values(task.capture.components), path);
+  if (owner.kind !== 'owned' || owner.owner.id !== task.capture.project.architect?.component)
+    throw new DirectorResponseError('Assignment graph lacks exclusive Architect ownership');
+  const raw = source.read(path);
+  const { baseline, plan } = JSON.parse(raw) as { baseline: unknown; plan: unknown };
+  if (typeof baseline !== 'string' || !/^([\da-f]{40}|[\da-f]{64})$/.test(baseline))
+    throw new DirectorResponseError('Assignment graph needs a full baseline revision');
+  const identity = { path, baseline, revision: source.revision };
+  let changes;
+  try {
+    changes = source.changedSince(baseline);
+  } catch (error) {
+    task.note({
+      assignmentGraphUnavailable: { ...identity, reason: String(error) },
+    });
+    return;
+  }
+  if (changes.length !== 1 || changes[0]?.path !== path || changes[0].kind !== 'A') return;
+  const result = decodeDirectorResponse({ kind: 'plan', plan }, undefined, task.capture);
+  task.note({
+    assignmentGraph: { ...identity, digest: textDigest(raw) },
+  });
+  return result;
+}
+
+function resolvePlan(
+  task: HostTask,
+  { plan, feedback, standing }: DirectorOptions,
+  revision: RevisionRequest | undefined,
+  assigned: boolean,
+) {
+  if (task.config.guide) return;
+  if (plan && revision && feedback?.kind === 'supplier')
+    return linkedRevision(task.capture, plan, revision);
+  if (assigned && !plan && !feedback && !standing && !task.inbox) return capturedAssignments(task);
 }

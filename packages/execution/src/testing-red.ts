@@ -1,14 +1,116 @@
+import type { ArchitectureAdoption } from './landed-authority.js';
+import { isDeepStrictEqual } from 'node:util';
+import { researchDirectory, type Capture } from '../../architecture/src/index.js';
+import type { ObservedEdit } from './edits.js';
 import type { Plan, StewardCheckFailure } from '../../direction/src/index.js';
-import { verifiedCheck, type CheckResult } from './check.js';
+import { unconfirmedPrediction, verifiedCheck, type CheckResult } from './check.js';
 import type { HostTask } from './index.js';
 import { checkFailureSignature, type StewardScope } from './steward-check.js';
 
 interface Event {
+  architectureAdoption?: ArchitectureAdoption;
+  architectureDecision?: { id: string; action: string; receipt: string };
   plan?: Plan;
   position?: { completed: number };
   baseRevision?: string;
   check?: CheckResult;
+  checkOrigin?: StewardScope['checkOrigin'];
   scope?: StewardScope;
+}
+
+/** Recover the prediction alone. Host completion must still validate the actual observation. */
+export function completionScope(task: HostTask, id: string, scope?: StewardScope<string>) {
+  if (
+    scope?.activity !== 'testing' ||
+    scope.expected !== 'fail' ||
+    scope.checkOrigin ||
+    scope.regression
+  )
+    return scope;
+  const { owner } = scope;
+  const events = task.observations<Event>();
+  const index = events.findLastIndex(
+    ({ checkOrigin, check, scope }) =>
+      checkOrigin === 'tool' &&
+      check?.id === id &&
+      scope?.owner === owner &&
+      scope.activity === 'testing',
+  );
+  const prior = events[index];
+  if (!prior?.check || prior.scope?.expected !== 'fail' || !verifiedCheck(prior.check, 'fail'))
+    return scope;
+  const boundary = testingBoundary(events, owner);
+  if (boundary && boundary === testingBoundary(events.slice(0, index), owner))
+    return { ...scope, regression: prior.check.regression };
+  return scope;
+}
+
+type Pending = Pick<StewardCheckFailure, 'expected' | 'id' | 'log' | 'status'>;
+
+/** Retire only the unsuccessful optional route. Neither command receives Implementation credit. */
+export function correctedRoute(
+  capture: Capture,
+  events: readonly Event[],
+  owner: string,
+  pending: Pending,
+) {
+  if (pending.expected !== 'fail' || !capture.components[owner]?.activities.implementation)
+    return false;
+  const at = events.findLastIndex((e) => e.check?.log === pending.log);
+  const failed = events[at];
+  const prediction = failed?.scope?.regression;
+  if (!prediction || prediction.status !== pending.status) return false;
+  const boundary = testingBoundary(events, owner);
+  if (!boundary || boundary !== testingBoundary(events.slice(0, at), owner)) return false;
+  const revision = capture.source.revision;
+  const route = requiredRoutes(capture, owner, failed?.check?.inputs?.authority === revision);
+  if (failed?.check?.diagnostic !== unconfirmedPrediction || !route(failed)) return false;
+  const after = approvalBoundary(events, at, revision);
+  return events.some(
+    (e, i) =>
+      i > after &&
+      e.check?.inputs?.authority === revision &&
+      route(e) &&
+      e.check &&
+      e.check.id !== pending.id &&
+      verifiedCheck(e.check, 'fail') &&
+      isDeepStrictEqual(prediction, e.check.regression) &&
+      boundary === testingBoundary(events.slice(0, i), owner),
+  );
+}
+
+/**
+ * An old failure can be retired, never credited. Require an explicit decision
+ * linked to the direct adoption before accepting a replacement observation.
+ */
+function approvalBoundary(events: readonly Event[], at: number, revision: string) {
+  const before = events[at]?.check?.inputs?.authority;
+  if (before === revision) return at;
+  const index = events.findLastIndex((event) => event.architectureAdoption);
+  const adoption = events[index]?.architectureAdoption;
+  if (!adoption?.receipt || adoption.before !== before || adoption.revision !== revision)
+    return events.length;
+  const decision = events
+    .slice(at + 1, index)
+    .findLast((event) => event.architectureDecision?.id === adoption.id)?.architectureDecision;
+  return decision?.action === 'approve' && decision.receipt === adoption.receipt
+    ? index
+    : events.length;
+}
+
+/** Only direct approval can change ordinary routes. Both must still pass in Implementation. */
+function requiredRoutes(capture: Capture, owner: string, unchanged: boolean) {
+  const testing = capture.inspectVerification(owner, 'testing').grants.shell;
+  const implementation = capture.inspectVerification(owner, 'implementation').grants.shell;
+  return (e: Event) =>
+    e.checkOrigin === 'tool' &&
+    e.scope?.owner === owner &&
+    e.scope.activity === 'testing' &&
+    e.scope.expected === 'fail' &&
+    !!e.check?.inputs?.authority &&
+    testing.optionalChecks?.includes(e.check.id) &&
+    (!unchanged || testing.supervisedChecks?.includes(e.check.id)) &&
+    implementation.verification.includes(e.check.id);
 }
 
 /** Recognize established Testing red without treating a new defect as a satisfied negative test. */
@@ -63,4 +165,53 @@ function testingBoundary(events: readonly Event[], owner: string) {
   const base = events.findLast(({ baseRevision }) => baseRevision)?.baseRevision;
   if (!milestone || milestone.owner !== owner || !base) return;
   return JSON.stringify([base, milestone.id, milestone.owner, milestone.criteria]);
+}
+
+/** Refuse product edits during separate Testing, including reapplication after an exact rollback. */
+export function assertTestingScope(task: HostTask, owner: string, edits?: readonly ObservedEdit[]) {
+  const component = task.capture.components[owner];
+  if (!component?.activities.implementation) return;
+  const archive = researchDirectory(task.capture, owner) + '/';
+  const product = (path: string) =>
+    !path.startsWith(archive) &&
+    !component.owns.some((root) =>
+      path.startsWith((root === 'tests' ? root : root + '/tests') + '/'),
+    );
+  if (edits?.every((e) => !product(e.path))) return;
+  const pending = prematureChanges(task, owner, product);
+  if (!edits && pending.size)
+    throw Error(
+      'Before predicting a regression restore the original production files changed during Testing: ' +
+        [...pending.keys()].join(', '),
+    );
+  for (const { path, before, after } of edits ?? []) {
+    if (!product(path)) continue;
+    const prior = pending.get(path);
+    if (prior && prior.before === after && prior.after === before) continue;
+    throw Error(
+      'Testing may edit only owned tests and fixtures under tests/ and research archives. Leave production changes to Implementation. To undo a premature Testing edit restore its exact preimage: ' +
+        path,
+    );
+  }
+}
+
+/** Match each production file to its first preimage in the current activity. */
+function prematureChanges(task: HostTask, owner: string, product: (path: string) => boolean) {
+  const pending = new Map<string, ObservedEdit>();
+  const events = task.observations<{
+    position?: unknown;
+    owner?: string;
+    activity?: string;
+    edits?: ObservedEdit[];
+  }>();
+  for (const event of events.slice(events.findLastIndex((e) => e.position) + 1)) {
+    if (event.owner !== owner || event.activity !== 'testing') continue;
+    for (const edit of event.edits ?? []) {
+      if (!product(edit.path)) continue;
+      const first = pending.get(edit.path) ?? edit;
+      if (first.before === edit.after) pending.delete(edit.path);
+      else pending.set(edit.path, { ...edit, before: first.before });
+    }
+  }
+  return pending;
 }

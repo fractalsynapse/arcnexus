@@ -91,7 +91,7 @@ test('EX-16 discovery explains parser actions and corrects an unavailable action
     assert.ok(description.includes('exec'));
     const result = await client.callTool({ name, arguments: { action: 'run', exec: 'x' } });
     assert.ok(result.isError);
-    assert.deepEqual(result.content, [
+    assert.deepEqual((result.content as unknown[]).slice(1), [
       { type: 'text', text: 'Parser unavailable: run. Available actions: index, ' + parser },
     ]);
   }
@@ -105,7 +105,7 @@ test('EX-16 a Shell without commands offers only index after a refusal', async (
     arguments: { action: 'bash', exec: 'printf ok' },
   });
   assert.ok(result.isError);
-  assert.deepEqual(result.content, [
+  assert.deepEqual((result.content as unknown[]).slice(1), [
     { type: 'text', text: 'Parser unavailable: bash. Available actions: index' },
   ]);
 });
@@ -148,7 +148,7 @@ test(
       ['refused', 'completed', 'failed', 'interrupted'],
     );
     assert.equal(failure.isError, true);
-    assert.deepEqual(failure.content, [
+    assert.deepEqual((failure.content as unknown[]).slice(1), [
       { type: 'text', text: JSON.stringify({ status: 1, stdout: '', stderr: 'diagnostic' }) },
     ]);
     assert.equal(interrupted.isError, true);

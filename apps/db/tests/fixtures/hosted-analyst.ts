@@ -14,6 +14,7 @@ export async function setup(
     resources: ['execution_history'],
   },
   shared?: Context,
+  architect = false,
 ) {
   const context = shared ?? (await analyticalDatabase(t));
   const database = shared
@@ -23,15 +24,14 @@ export async function setup(
   const { remote, revision } = selection.authority.source;
   const caller = { remote, principal: 'operator' };
   const owner = { remote, revision, worker: randomUUID(), request: randomUUID() };
-  await database.query("INSERT INTO arcnexus_coordination.sqlite_imports VALUES ($1,'fixture')", [
-    remote,
-  ]);
-  await database.query(
-    "INSERT INTO arcnexus_coordination.hosted_projects VALUES ($1,'fixture','{}')",
-    [remote],
-  );
+  await seedProject(database, remote);
   const requests = new WorkflowRequests(database);
-  await requests.submit(caller, owner.request, { command: 'task_run', goal: 'test' }, revision);
+  await requests.submit(
+    caller,
+    owner.request,
+    architect ? { command: 'architecture_update' } : { command: 'task_run', goal: 'test' },
+    revision,
+  );
   const credentials = await restrictedHost(database, context.isolatedPostgres.url);
   return { ...credentials, owner, selection, caller, requests, database };
 }
@@ -68,4 +68,14 @@ export async function cleanup({
 
 export function activityTask(assignment: unknown, goal: string) {
   return { assignment, goal, milestone: 'proof', acceptance: [goal], evidence: [] };
+}
+
+async function seedProject(database: Client, remote: string) {
+  await database.query("INSERT INTO arcnexus_coordination.sqlite_imports VALUES ($1,'fixture')", [
+    remote,
+  ]);
+  await database.query(
+    "INSERT INTO arcnexus_coordination.hosted_projects VALUES ($1,'fixture','{}')",
+    [remote],
+  );
 }

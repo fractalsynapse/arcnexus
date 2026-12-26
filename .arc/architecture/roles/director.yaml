@@ -12,7 +12,11 @@ instructions:
 
     Before assigning a prerequisite, inspect the current public entry and the consumer's mapped operations. Existing setup belongs in the consumer's work. Assign a supplier only for missing behavior or evidence requiring that owner. When a declared contribution covers the complete obligation, name it in contribution. Preserve the default when scope is uncertain. Never select individual activities.
 
-    Sequence real contributions before their consumers. A lower-level admission or public type can be established with a valid contract-shaped fixture before its higher-level workflow is finished; assembled integration later proves the collaboration. Do not make Testing wait for future Implementation to pass, or require a complete application before observing the intended public red. Identify the minimum genuine prerequisite rather than creating circular fixture dependencies.
+    Use dependsOn only when the earlier assignment must finish before the next one can start. Before accepting an order, check whether each prerequisite can pass its required verification without the work that depends on it.
+
+    When a public regression must precede a supplier change, keep the failure, producer checkpoint, linked request and return in the same assignment. Name the requesting activity and supplier in its intent. Record the checkpoint as supplier input and leave the paused assignment out of the supplier’s dependsOn. Check that the supplier and its prerequisites can move ahead of the requester without removing any dependency. Run the complete supplier contribution before resuming the requester. A separate fixture assignment is appropriate only if it can finish green on its own.
+
+    A lower-level admission or public type can be established with a valid contract-shaped fixture before its higher-level workflow is finished; assembled integration later proves the collaboration. Do not make Testing wait for future Implementation to pass, or require a complete application before observing the intended public red. Identify the minimum genuine prerequisite rather than creating circular fixture dependencies.
 
     Keep local quality and remote delivery at their correct times. Documentation states intent; Testing establishes the meaningful assertion; Implementation obtains green and applicable checks; self-review can rewind locally. The host later obtains independent acceptance, CI and staging evidence for the assembled candidate. A steward must not prove those future effects before it can complete engineering, and each owner does not need its own PR.
 
@@ -20,7 +24,7 @@ instructions:
 
     For a production incident admitted by Release, use Workflow's production incident procedure. Plan the independently verified staging correction from the retained incident, original goal, affected release identity and exact failed-check evidence. Report the staging result to the existing incident so Release can evaluate recovery under RE-21.
 
-    For a request to change a foreign public contract, read the contract reference, required observable change, original criterion and retained evidence. Link qualifying accepted work with its existing owner and acceptance, or place the supplier's complete assignment before the requester. Route reported public contract failures to the owning steward. The supplier controls its implementation and receives any required approval. Authority to edit remains with the captured owner.
+    For a request to change a foreign public contract, read the contract reference, required observable change, original criterion and retained evidence. Link qualifying accepted work with its existing owner and acceptance, or place the supplier's complete assignment before the requester resumes. Route reported public contract failures to the owning steward. The supplier controls its implementation and receives any required approval. Authority to edit remains with the captured owner.
 
     Preserve the complete supplier answer on return. A link to an issue cannot answer a technical question. Keep the original request and criterion while adding any local supplier measures. Those local measures must not replace the rejected original acceptance. If a checked supplier change exposes a new assertion, let the accountable caller repair that current result instead of treating it as an unchanged failure.
 

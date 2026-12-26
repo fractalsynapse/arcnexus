@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { AgentInspection, TaskContext } from '../../architecture/src/index.js';
 import type { HostTask } from './index.js';
 import type { CodexObservation } from './codex-events.js';
@@ -73,7 +74,12 @@ export class NativeObservation {
         view: this.view,
         log: this.activation,
         signal,
-        tools: { schema, url, stderr: this.stderr, observe: (event) => this.record(event) },
+        tools: {
+          schema,
+          url,
+          stderr: this.stderr,
+          observe: AsyncLocalStorage.bind((event: CodexObservation) => this.record(event)),
+        },
       });
     } catch (error) {
       failure = error;

@@ -48,8 +48,9 @@ import {
   retainedEscalation,
   type PendingEscalation,
 } from './plan-escalation.js';
-import { adoptedActivityPlan, startAssignmentActivity } from './adopted-activity-plan.js';
+import { adoptedActivityPlan, startActivity, approveScope } from './adopted-activity-plan.js';
 import {
+  unmeasured,
   assignmentStart,
   stopped,
   type ActivityCheckpoint,
@@ -114,7 +115,8 @@ export class TaskRun {
   async execute(): Promise<TaskOutcome> {
     const resumed = await this.publication.resume();
     if (resumed) return resumed;
-    const setup = await this.prepare();
+    const measure = this.session.measure?.bind(this.session) ?? unmeasured;
+    const setup = await measure('preparation', () => this.prepare());
     if (setup) return setup;
     while (true) {
       this.signal.throwIfAborted();
@@ -129,12 +131,12 @@ export class TaskRun {
       const milestone = this.plan.milestones[this.completed];
       if (milestone) {
         const interrupted = await withStewardContribution(milestone, () =>
-          this.executeMilestone(milestone),
+          measure('milestone', () => this.executeMilestone(milestone)),
         );
         if (interrupted) return interrupted;
         continue;
       }
-      const result = await this.review(this.plan!);
+      const result = await measure('review', () => this.review(this.plan!));
       if (result) return result;
     }
   }
@@ -189,7 +191,12 @@ export class TaskRun {
   /** Recover the accepted cursor and resume pending recorded outcomes. */
   private async restore(): Promise<TaskOutcome | undefined> {
     const events = this.session.history?.() ?? [];
-    const restored = restorePosition(events, this.activityPositions, this.rejectedReviews);
+    const restored = restorePosition(
+      events,
+      this.activityPositions,
+      this.rejectedReviews,
+      this.guideReview ? this.input.reviewTree : undefined,
+    );
     this.completed = restored.completed;
     const pending = retainedEscalation(restored.pending);
     if (pending) return this.resumeEscalation(pending);
@@ -327,8 +334,8 @@ export class TaskRun {
   /** Execute the captured sequence and reflect on the completed contribution. */
   private async executeMilestone(milestone: Milestone): Promise<TaskOutcome | undefined> {
     const initialAuthority = this.session.capture;
-    if (this.input.guide)
-      await this.services.agent.approveProtectedChanges?.(this.session, milestone, this.signal);
+    if (this.input.guide || milestone.contract || milestone.catalogPaths)
+      await approveScope(this.services, this.session, milestone, this.signal);
     if (initialAuthority !== this.session.capture) return;
     const start = this.activityPositions.get(milestone.id) ?? 0;
     const recheck = retainedActivityCheck(this.services, this.session, this.completed, start);
@@ -407,7 +414,7 @@ export class TaskRun {
   private activate(milestone: Milestone, activity: Milestone['steps'][number]['activity']) {
     this.report(assignmentStart(milestone, activity));
     if (this.planningMode) return this.services.planner!.apply(this.session, this.signal);
-    return startAssignmentActivity(this.services, this.session, milestone, activity, this.signal);
+    return startActivity(this.services, this.session, milestone, activity, this.signal);
   }
 
   /** Persist Director feedback and accept its new sequence before any further activation. */

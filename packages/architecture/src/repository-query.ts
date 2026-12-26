@@ -1,4 +1,4 @@
-import { structure } from './structure.js';
+import { groupBindings, structure } from './structure.js';
 import { z } from 'zod';
 import { team } from '../../team/src/index.js';
 import type { Activity, Capture } from './catalog.js';
@@ -104,17 +104,6 @@ function changedFiles({ source, components }: Capture, query: { since: string; p
 }
 
 /** Fold only equal declarations. Preserve command grants and sequence order. */
-function groupBindings<T extends object>(entries: { component: string; value: T }[]) {
-  const groups = new Map<string, T & { components: string[] }>();
-  for (const { component, value } of entries) {
-    const key = JSON.stringify(value);
-    const group = groups.get(key);
-    if (group) group.components.push(component);
-    else groups.set(key, { ...value, components: [component] });
-  }
-  return [...groups.values()];
-}
-
 function activityInventory({ components }: Capture) {
   const entries = Object.entries(components);
   const flows = entries.map(([component, { activityFlow }]) => ({

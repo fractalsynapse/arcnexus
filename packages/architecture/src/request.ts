@@ -5,8 +5,17 @@ import { stringify } from 'yaml';
 import type { resolveActivity } from './activity.js';
 import { activityGuidance } from './activity-guidance.js';
 import { catalogRoot, definitionPath, type Capture } from './catalog.js';
-import { researchIndex, researchReportSchema } from './research.js';
+import { researchIndex, reportSchema, type ResearchStage } from './research.js';
 export interface TaskContext {
+  lifecycle?: readonly ResearchStage[];
+  investigation?: {
+    workspaceRevision: string | null;
+    taskID?: string;
+    recordedRevision?: string | null;
+    requestedPredecessor?: string;
+    comparison?: 'match' | 'mismatch' | 'unknown';
+    admissions?: readonly { taskID: string; revision: string; reference: string }[];
+  };
   assignment?: unknown;
   goal?: string;
   milestone?: unknown;
@@ -16,6 +25,7 @@ export interface TaskContext {
   capturedDocumentation?: Record<string, unknown>;
   outputSchema?: Record<string, unknown>;
   readOnly?: boolean;
+  protectedDraft?: boolean;
 }
 
 export function activityContext(
@@ -70,10 +80,10 @@ function modelOptions(
   { profile, sharedReadOnly }: RequestContext['references'],
   worktree: string,
   report: boolean,
-  { capturedDocumentation, outputSchema: responseSchema, readOnly }: TaskContext,
+  { capturedDocumentation, outputSchema: responseSchema, readOnly, lifecycle }: TaskContext,
 ) {
   const outputSchema =
-    capturedDocumentation ?? responseSchema ?? (report ? researchReportSchema : undefined);
+    capturedDocumentation ?? responseSchema ?? (report ? reportSchema(lifecycle) : undefined);
   return {
     model: modelCapability(profile.model)?.model ?? profile.model,
     modelReasoningEffort: profile.reasoning,
@@ -142,7 +152,7 @@ function sharedContext({ capture, selected }: RequestContext) {
     actor: [
       section('Actor and project', `${catalogRoot}/project.yaml`, {
         actor: selected.actor,
-        revision: capture.source.revision,
+        instructionAuthority: { revision: capture.source.revision },
         project: capture.project.id,
       }),
     ],
@@ -261,6 +271,8 @@ function resolveTask(task: TaskContext) {
     acceptance: task.acceptance ?? '<acceptance>',
     evidence: task.evidence ?? '<evidence>',
     worktree: task.worktree ?? '<worktree>',
+    ...(task.investigation && { investigation: task.investigation }),
+    ...(task.lifecycle?.length ? { lifecycle: task.lifecycle } : {}),
   };
   for (const name of Object.keys(context) as (keyof typeof context)[]) {
     if (task[name] === undefined) placeholders.push(`<${name}>`);

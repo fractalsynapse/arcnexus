@@ -8,7 +8,10 @@ import type { TestStackRuntime } from './test-stack-runtime.js';
 /** Serialize Compose effects for one admitted worker. */
 export class TestStackBroker extends WorkerBroker<ReturnType<typeof stackRequest.parse>> {
   /** Bind the Compose request schema to its socket. */
-  constructor(private readonly runtime: TestStackRuntime) {
+  constructor(
+    private readonly runtime: TestStackRuntime,
+    private readonly fixture?: () => import('./postgresql-broker.js').PostgreSQLBroker | undefined,
+  ) {
     super(testStackSocketName, stackRequest);
   }
 
@@ -24,10 +27,14 @@ export class TestStackBroker extends WorkerBroker<ReturnType<typeof stackRequest
   }
 
   /** A disconnected command may still be running in Docker. Stop its containers before reuse. */
-  protected async apply(input: ReturnType<typeof stackRequest.parse>, signal: AbortSignal) {
+  protected async apply(
+    input: ReturnType<typeof stackRequest.parse>,
+    signal: AbortSignal,
+    progress: (frame: unknown) => void,
+  ) {
     signal.throwIfAborted();
     try {
-      return await this.runtime.apply(input, signal);
+      return await this.runtime.apply(input, signal, progress, this.fixture?.());
     } catch (error) {
       if (signal.aborted) await this.release();
       return { status: null, output: '', diagnostic: String(error) };

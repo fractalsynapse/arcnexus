@@ -4,9 +4,8 @@ project: arcnexus
 authority:
   lockOwner: Adrian Webb (architect)
   agentCheckedEditMayChangeLocked: false
-  hostMayApplyLocked: Only the exact human-approved proposal against its recorded baseline.
-  editorDelegation: Explicit architect approval for a named change and base,
-    applied by a named editor or the trusted host.
+  hostMayApplyLocked: Exact baseline-bound application under arcnexus/project PRJ-18 and PRJ-19 or recorded human approval.
+  editorDelegation: Local issue-branch exploration under arcnexus/project or exact named architect delegation.
   approvalRecord: Issue 842 proposal 9a412363e830c5f6ff438559ef63feead85b869e8e4aad69389ff19f5f8d4924 requires exact architect approval in Codex chat delegating application to Codex on 842-operational-foundation.
   approvedBase: f439ee023f59961addba616537db8a42946d2926
 contracts:
@@ -15,12 +14,17 @@ contracts:
     file: docs/interface/arcnexus-project.md
     owner: architecture
     stage: locked
-    digest: 3cbfd385f2a0b5c6175b073fb1dfabc94f8611d35910b30fc67ad1924fbbdac3
+    digest: 384f3a07c896621efad9b13581c3f7ef0d4a977863b33ebcb979302240cb977f
     dependsOn: []
-    scenarios: 17
+    scenarios: 19
     acceptedBy: Adrian Webb (architect)
-    acceptedAt: '2026-11-30'
+    acceptedAt: '2026-12-22'
     history:
+      - stage: locked
+        digest: 3cbfd385f2a0b5c6175b073fb1dfabc94f8611d35910b30fc67ad1924fbbdac3
+        file: docs/interface/arcnexus-project.md
+        revision: a7730b44ae168d6f788dc919a0b9ec452d44fc90
+        note: Issue 861 local exploration and remote staging review choice. Effective only on exact architect adoption.
       - stage: locked
         digest: cf2d0a0092edaa0077caad848bb0057b1c2185d7c3be9d656cc418ec5b581886
         file: docs/interface/arcnexus-project.md

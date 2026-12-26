@@ -64,8 +64,10 @@ export function affectedActivities<T extends Capture | ActivityAuthority>(
       const before = inspect(capture, component, activity),
         after = inspect(next, component, activity);
       if (isDeepStrictEqual(before, after)) continue;
+      const guidance = passages(before?.input ?? '', after?.input ?? '');
       const delta = {
-        guidance: passages(before?.input ?? '', after?.input ?? ''),
+        guidance,
+        removedGuidance: reviewRemoved(guidance, after?.input ?? ''),
         ...bindingDelta(before, after),
       };
       const key = JSON.stringify(delta);
@@ -118,4 +120,22 @@ function namedSequences(
       Object.entries(flow?.sequences ?? {}).map(([key, v]) => [key, v.sequence]),
     ),
   };
+}
+
+/** Locate literal evidence in this consumer's complete replacement input. Scope and meaning still need review. */
+function reviewRemoved(changes: ReturnType<typeof passages>, input: string) {
+  const sentences = new Intl.Segmenter('en', { granularity: 'sentence' });
+  const lines = input.split('\n');
+  const removed = new Set<string>();
+  for (const { removed: value } of changes) {
+    if (!value) continue;
+    for (const { segment } of sentences.segment(value)) {
+      const text = segment.trim().replace(/^-\s+/, '');
+      if (text) removed.add(text);
+    }
+  }
+  return [...removed].map((text) => ({
+    text,
+    matchingLines: lines.flatMap((line, i) => (line.includes(text) ? [i + 1] : [])),
+  }));
 }

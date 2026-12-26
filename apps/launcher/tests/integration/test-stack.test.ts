@@ -8,8 +8,8 @@ import { shellPlugin } from '../../../../packages/shell/src/index.js';
 import { applicableCommand } from '../../../../packages/verification/src/index.js';
 import * as execution from '../../../../packages/execution/src/index.js';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { watch, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { fixtureImages, ComposeScenario } from '../fixtures/test-stack.js';
 
@@ -177,7 +177,7 @@ async function stackRunner(
   await client.connect(new StreamableHTTPClientTransport(new URL(await host.start())));
   const run: Awaited<ReturnType<typeof execution.confinedBash>> = async (exec) => {
     const reply = await client.callTool({ name: 'shell', arguments: { action: 'bash', exec } });
-    const result = JSON.parse((reply.content as { text: string }[])[0]!.text);
+    const result = JSON.parse((reply.content as { text: string }[])[1]!.text);
     assert.equal(Boolean(reply.isError), result.status !== 0, JSON.stringify(reply.content));
     return result;
   };
@@ -205,4 +205,45 @@ async function verifyService(
       undefined,
     );
   assert.equal(applicableCommand({ ...event, stack: undefined }, events), undefined);
+}
+
+test(
+  'a cancelled owner check retains the emitted log and environment after broker exit',
+  { skip: !Object.values(fixtureImages).every(Boolean) },
+  async (t) => {
+    const fixture = new ComposeScenario(t);
+    const { task, broker, control, worktree } = fixture;
+    await broker.listen(control);
+    writeFileSync(
+      join(worktree, 'probe.cjs'),
+      "console.log('partial candidate');require('node:net').createServer().listen(0)",
+    );
+    const cancel = new AbortController();
+    const directory = dirname(task.artifact('observer'));
+    const watcher = watch(directory, (_, name) => {
+      if (!name?.endsWith('command.log')) return;
+      const path = join(directory, name);
+      if (existsSync(path) && readFileSync(path, 'utf8').includes('partial candidate'))
+        cancel.abort(new Error('stop candidate'));
+    });
+    t.after(() => watcher.close());
+    await assert.rejects(fixture.check('node probe.cjs', cancel.signal), /stop candidate/);
+    await broker.close();
+    assertInterrupted(task);
+  },
+);
+
+function assertInterrupted(task: ComposeScenario['task']) {
+  const record = task
+    .observations<{ check?: execution.CheckResult; command?: execution.CommandObservation }>()
+    .findLast(({ check }) => check);
+  assert.ok(record?.command);
+  assert.equal(applicableCommand(record.command, [record.command]), undefined);
+  const observation = record.check;
+  assert.ok(observation);
+  assert.equal(observation.status, null);
+  assert.match(observation.diagnostic ?? '', /stop candidate/);
+  assert.equal(observation.images?.app, fixtureImages.app);
+  assert.ok(observation.source && observation.inputs);
+  assert.match(task.journal.readArtifact(observation.log)!.toString(), /partial candidate/);
 }

@@ -27,7 +27,7 @@ const components = Object.fromEntries(
     {
       id,
       purpose: id,
-      owns: [id],
+      owns: id === 'consumer' ? [id, '.arc/architecture'] : [id],
       activityFlow: {
         sequence: id === 'observer' ? [] : id === 'host' ? ['record-handoff'] : sequence,
         requested: ['research'],
@@ -44,7 +44,16 @@ const components = Object.fromEntries(
     },
   ]),
 );
-const capture = { components } as unknown as Capture;
+const catalogPaths = [
+  '.arc/architecture/project.yaml',
+  '.arc/architecture/components/consumer.yaml',
+];
+const capture = {
+  project: { architect: { component: 'consumer' } },
+  source: { files: [...catalogPaths, 'consumer/source.ts', '.arc/architecture/other.yaml'] },
+  components,
+  contracts: [{ file: 'consumer/contract.md', owner: 'consumer' }],
+} as unknown as Capture;
 
 function assignment(id: string, owner = id, dependsOn: string[] = []) {
   return {
@@ -313,5 +322,57 @@ test('DI-1 supplier insertion preserves the selected contribution on the returni
     () =>
       supplierRevision(accepted, assignment('supplier'), { ...consumer, contribution: 'other' }),
     /not permitted/,
+  );
+});
+
+test('Direction binds only registered owned contracts and distinct paused producers', () => {
+  const contract = 'consumer/contract.md';
+  const requester = { ...assignment('consumer'), contract };
+  const supplier = { ...assignment('supplier'), checkpointFrom: requester.id };
+  const plan = decode(requester, supplier);
+  assert.equal(plan.milestones[0]?.contract, contract);
+  assert.equal(plan.milestones[1]?.checkpointFrom, requester.id);
+  assert.throws(() => decode(requester, { ...supplier, contract }), /registered owner/);
+  assert.throws(
+    () => decode({ ...requester, contract: 'consumer/unregistered.md' }),
+    /registered owner/,
+  );
+  assert.throws(
+    () => decode(requester, { ...supplier, dependsOn: [requester.id] }),
+    /paused requester/,
+  );
+  assert.throws(
+    () => decode(requester, { ...supplier, checkpointFrom: 'absent' }),
+    /paused requester/,
+  );
+  assert.throws(() => decode({ ...requester, approval: 'approve' }), /not permitted/);
+});
+
+test('Director can request scoped catalog review only for the existing owned definitions', () => {
+  const review = { ...assignment('consumer'), catalogPaths };
+  assert.deepEqual(decode(review).milestones[0]?.catalogPaths, catalogPaths);
+  for (const paths of [
+    [],
+    ['.arc/architecture/other.yaml'],
+    ['consumer/source.ts'],
+    ['.arc/architecture/components/missing.yaml'],
+    [...catalogPaths, ...catalogPaths],
+  ])
+    assert.throws(() => decode({ ...review, catalogPaths: paths }));
+  assert.throws(() => decode({ ...assignment('supplier'), catalogPaths }));
+  assert.throws(() => decode({ ...review, contract: 'consumer/contract.md' }));
+  assert.throws(() => decode(review, { ...review, id: 'duplicate' }));
+});
+
+test('DI-1: reject transitive dependence on the producer paused for this checkpoint', () => {
+  const supplier = { ...assignment('supply', 'supplier', ['bridge']), checkpointFrom: 'requester' };
+  assert.throws(
+    () =>
+      decode(
+        assignment('requester', 'consumer'),
+        assignment('bridge', 'supplier', ['requester']),
+        supplier,
+      ),
+    /paused requester/,
   );
 });

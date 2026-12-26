@@ -88,6 +88,22 @@ leaves the receipt stopped. Configure the Launcher for the replacement,
 then Retry the same receipt. Its original approval still governs the exact
 guide content. A new edit requires a new approval.
 
+For an approved delivery stopped before landing, supply the exact proposal
+ID in `proposal` and the confirmed work `checkpoint` with `branch` and `head`
+instead of `landing`. Staging must still equal the approved baseline. The
+same delivery child must have recorded adoption of that proposal at the
+acknowledged head. Reject active writers, new edits or publication attempts.
+The operator must approve the replacement runtime independently of the guide.
+
+For a guide rejected because the Reviewer could not access delivery evidence,
+verify the correction first. Fetch the confirmed work head into the setup checkout.
+With explicit operator approval include the rejected Git tree as `reviewTree`
+in the pending Architect runtime decision. Setup verifies the work head, tree,
+proposal, recorded verdict and inactive publication state. This form atomically
+queues the same receipt with the replacement Host. The original rejection remains
+in the journal. The Host must assemble the same tree and obtain a fresh independent
+verdict. Ordinary Retry cannot reopen a rejected guide.
+
 ## Isolated predecessor checks
 
 Use `databasePredecessorPlugin(client)` from the DB app on an empty disposable
@@ -97,3 +113,66 @@ retains the intake ledger and build identity in `context.databasePredecessor`.
 Keep the same connection for public seed operations and subsequent candidate
 setup. The caller owns cleanup. Missing provenance or an existing ledger is an
 error. Ordinary candidate-only checks can use `databaseSetupPlugin` directly.
+
+## Recover a waiting task at a confirmed work checkpoint
+
+Use `adopt-task-runtime <verified-checkout> <approval.json>` only after validating
+the replacement Host and reconciling the stopped worker. Supply the Plan approval
+fields, the exact open question ID as `gate` and the confirmed `checkpoint`
+with its `branch` and `head`. Check the captured staging and work refs against
+the trusted remote. A changed pin, writer, version, staging effect, unconfirmed
+checkpoint or review gate prevents adoption. Adoption changes the runtime pin
+and receipt version. It preserves the question, work and original journal.
+Configure the matching Launcher image before answering the same question through
+the normal operator path. Never substitute an answer for a missing test result.
+
+## Recover a failed task before publication
+
+For a failed task already eligible for activity Retry, use the same approval
+and confirmed checkpoint with `"failedTask": true` in place of `gate`.
+The setup command verifies the inactive execution, work and staging refs,
+runtime and writer state. It changes the pin and version while retaining
+the failure. Use ordinary Retry on that receipt after checking the new pin.
+A pending approval or publication effect prevents this recovery.
+
+## Recover a repeated supplier planning hold
+
+Use `blockedRevision` instead of `gate` only after correcting the reason a
+Director revision repeated the same validation finding. Copy `requester`,
+`owner`, `milestone` and `criterion` from the retained supplier feedback and
+`diagnostic` from its plan repair. The setup command matches the original
+activation and terminal hold on the same stopped attempt. It fences the
+confirmed branch and requeues the same receipt for planning on the approved
+replacement Host. It cannot accept a plan or answer a question.
+
+## Recover a supplier stopped before activation
+
+For a stopped task whose latest run blocked before its first model activation
+while preparing a linked supplier, use `adopt-task-runtime` with the same
+verified checkout, checkpoint, pins and exact human approval described above.
+Replace `gate` with `blockedSupplier` containing the recorded `milestone`,
+`owner`, `step` and exact `reason`. Reconcile the previous worker and configure
+the approved replacement before running the command. Adoption queues that same
+receipt in the transaction that records the new pin. The Host must still verify
+the producer checkpoint before supplier work. Cancellation, an open gate,
+a model hold, changed work or an unresolved publication prevents this recovery.
+
+## Recover a verification hold during catalog restoration
+
+After independently verifying the corrected Host against the retained journal,
+use the task approval and confirmed checkpoint with `blockedVerification` in
+place of `gate`. Provide the latest architecture adoption's exact `id` and
+`revision` and the matching pending verification `diagnostic`. The stopped run
+must have blocked while restoring that adoption before any model activity.
+The command queues the original receipt. It neither approves the pending
+proposal nor credits any verification result.
+
+## Resume an explicitly cancelled engineering checkpoint
+
+Only after the operator requests resumption, use the task approval with
+`cancelledTask` containing the exact terminal journal `run` and original
+operator `reason`. Use a verified replacement runtime. This requires an
+inactive, confirmed checkpoint before publication, with no gate or competing
+work. The transaction records the new approval and queues the same receipt.
+The original cancellation remains in the journal. Ordinary Retry cannot
+reverse an operator cancellation.

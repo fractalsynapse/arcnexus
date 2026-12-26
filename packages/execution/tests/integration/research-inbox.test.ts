@@ -1,3 +1,4 @@
+import { assertRepairedLifecycle, repairs, stages } from '../fixtures/research-lifecycle.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
@@ -10,7 +11,7 @@ import {
   type ActivationInput,
   type Agent,
 } from '../../../agent/src/index.js';
-import type { Capture } from '../../../architecture/src/index.js';
+import type { Capture, TaskContext } from '../../../architecture/src/index.js';
 import { Coordination } from '../../../coordination/src/index.js';
 import { HostTask } from '../../src/index.js';
 import { controlledCheck } from '../fixtures/controlled-check.js';
@@ -75,9 +76,19 @@ class ResearchScenario {
   }
 
   /** Run an actor and capture the actual selections and supplied research evidence. */
-  async activate(component: string, activity: string, replies: unknown[]) {
+  async activate(
+    component: string,
+    activity: string,
+    replies: unknown[],
+    lifecycle?: TaskContext['lifecycle'],
+  ) {
     return this.withTask('Research fixture', (task) =>
-      task.activate(this.agent(replies), { component, activity }, { milestone: 'fixture' }, signal),
+      task.activate(
+        this.agent(replies),
+        { component, activity },
+        { milestone: 'fixture', lifecycle },
+        signal,
+      ),
     );
   }
 
@@ -473,4 +484,11 @@ test('unchanged research report failure is retained as optional unavailability',
     readFileSync(assignment.researchResults[0]!.evidence, 'utf8'),
     /unchanged.*findings.*nonempty/,
   );
+});
+
+test('research repairs missing stages and unrelated evidence before returning the report', async (t) => {
+  const fixture = new ResearchScenario(t);
+  const replies = [request, ...repairs(report), { kind: 'plan' }];
+  await fixture.activate('direction', 'planning', replies, stages);
+  assertRepairedLifecycle(fixture.activations);
 });

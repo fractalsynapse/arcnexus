@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+import { deployedSupervision, type Supervision } from './test-stack-protocol.js';
 import { privateCheck } from './postgresql.js';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -19,7 +21,7 @@ export class DependencyFailure extends Error {
   }
 }
 
-type Grants = ReturnType<Capture['inspect']>['grants'];
+type Grants = ReturnType<Capture['inspect']>['grants'] & { supervisedStage?: string };
 
 /** Prepare dependencies for local checks and bind inputs independently of agent arguments. */
 export async function taskCommands(
@@ -39,24 +41,84 @@ export async function taskCommands(
   if (!config.runtime) throw new UnavailableCheck('Missing admitted runtime identity');
   const dependencies = localDependencies(context, commands, shell, worktree);
   const prepare = () => prepareDependencies(dependencies, signal);
-  const checks = await commandEvidence(task, context, grants, dependencies, selection, scope);
+  const checks = await commandEvidence(task, context, grants, {
+    dependencies,
+    selection,
+    position: scope,
+    signal,
+  });
   return {
     stack,
     checks: selection ? { ...checks, prepare } : { ...checks, dependencies: await prepare() },
   };
 }
 
+type EvidenceOptions = {
+  dependencies?: CheckDependencies;
+  selection?: ActivitySelection;
+  position?: import('./check.js').CheckScope;
+  signal: AbortSignal;
+};
+
 async function commandEvidence(
   task: HostTask,
   context: CheckContext,
   grants: Grants,
-  dependencies?: CheckDependencies,
-  selection?: ActivitySelection,
-  position?: { owner: string; activity: string },
+  options: EvidenceOptions,
 ) {
-  const { capture, config } = context;
+  const { dependencies, selection, position } = options;
   const scope = selection && interactiveScope(selection);
-  const inputs = {
+  const hosted = !selection && !position && context.config.testStackSocket;
+  const assembly = hosted ? process.env.ARC_HOST_ASSEMBLY_COMMAND : undefined;
+  const target =
+    scope ??
+    position ??
+    (grants.supervisedStage ? { owner: 'project', activity: grants.supervisedStage } : undefined);
+  const supervision = bindSupervision(grants, target, position?.regression !== undefined);
+  const inputs = commandInputs(context, grants, dependencies);
+  return {
+    supervision,
+    privateDatabase: await privateCheck(task, grants.shell, target),
+    assembly,
+    inputs: (command: string) =>
+      verificationInputs(inputs, command, assembly, supervision.get(command)),
+    log: () => context.artifact('command.log'),
+    retain: (command: CommandObservation) => retainCommand(task, context, command, scope, options),
+  };
+}
+
+/** Require agreement between the captured declaration and trusted deployment. */
+function bindSupervision(
+  { shell, supervisedStage }: Grants,
+  target: { owner: string; activity: string } | undefined,
+  regression: boolean,
+) {
+  const bound = new Map<string, Supervision>();
+  if (!shell.supervisedChecks?.length) return bound;
+  const approved = deployedSupervision();
+  for (const command of shell.supervisedChecks) {
+    if (!shell.verification.includes(command) && !shell.optionalChecks?.includes(command)) continue;
+    if (!target) throw new UnavailableCheck('Missing supervised check scope');
+    const optional = regression || shell.optionalChecks?.includes(command);
+    const binding: Supervision = {
+      owner: target.owner,
+      activity: target.activity,
+      mode: supervisedStage ? 'project' : optional ? 'regression' : 'required',
+      ...(shell.postgresqlChecks?.includes(command) ? { fixture: 'postgresql' } : {}),
+    };
+    if (!approved.some((entry) => isDeepStrictEqual(entry, { ...binding, command })))
+      throw new UnavailableCheck('Unapproved supervised verification: ' + command);
+    bound.set(command, binding);
+  }
+  return bound;
+}
+
+function commandInputs(
+  { capture, config }: CheckContext,
+  grants: Grants,
+  dependencies?: CheckDependencies,
+) {
+  return {
     source: capture.source.revision,
     authority: capture.source.revision,
     runtime: JSON.stringify(config.runtime),
@@ -65,12 +127,6 @@ async function commandEvidence(
     dependencies: dependencies?.key ?? 'none',
     services: textDigest(JSON.stringify(grants.shell.checkServices ?? {})),
   };
-  return {
-    privateDatabase: await privateCheck(task, grants.shell, scope ?? position),
-    inputs: () => inputs,
-    log: () => context.artifact('command.log'),
-    retain: (command: CommandObservation) => retainCommand(task, context, command, scope),
-  };
 }
 
 /** Journal an interactive correction before the new observation resolves the pending check. */
@@ -78,9 +134,16 @@ function retainCommand(
   task: HostTask,
   context: CheckContext,
   command: CommandObservation,
-  scope?: ReturnType<typeof interactiveScope>,
+  scope: ReturnType<typeof interactiveScope> | undefined,
+  options: Parameters<typeof commandEvidence>[3],
 ) {
   task.retainArtifact(command.log);
+  if (!scope && options.signal.aborted && command.status === null)
+    return context.note({
+      command,
+      check: checkResult(command),
+      scope: options.position,
+    });
   if (!scope) return context.note({ command });
   const check = checkResult(command);
   const repair = expectationRepair(task, check.id, scope, check);
@@ -119,4 +182,18 @@ async function prepareDependencies(
   const failure = await dependencies?.prepare(signal);
   if (failure) throw new DependencyFailure(failure);
   return dependencies?.directory;
+}
+
+function verificationInputs<T extends { services: string }>(
+  inputs: T,
+  command: string,
+  assembly: string | undefined,
+  binding?: Supervision,
+) {
+  if (!binding && command !== assembly) return inputs;
+  const route = binding ? ['supervised', command, binding] : ['assembly', command];
+  return {
+    ...inputs,
+    services: textDigest(JSON.stringify([inputs.services, ...route])),
+  };
 }

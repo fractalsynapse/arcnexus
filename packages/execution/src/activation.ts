@@ -1,12 +1,14 @@
+import { taskIdentity } from './investigation.js';
 import { taskCommands } from './task-commands.js';
 import { approvedGuide } from './architecture-edits.js';
 import { collaborationResumeContext } from './task-records.js';
 
 import type { Agent } from '../../agent/src/index.js';
-import type {
-  ActivitySelection,
-  AgentInspection,
-  TaskContext,
+import {
+  documentScope,
+  type ActivitySelection,
+  type AgentInspection,
+  type TaskContext,
 } from '../../architecture/src/index.js';
 import type { CompletedRefinementRound } from '../../workflow/src/index.js';
 import { candidateDiff, git } from './git.js';
@@ -107,10 +109,12 @@ function actorInvoker(
 
 /** Preserve explicit initial input and add current indexed history only when resuming an actor. */
 function invocationContext(task: HostTask, current: ActivityData, observed?: number): TaskContext {
+  const worktree = task.worktree ?? task.capture.source.root;
   const context = {
     ...current,
     goal: activationGoal(task, current),
-    worktree: task.worktree ?? task.capture.source.root,
+    worktree,
+    investigation: taskIdentity(task, worktree),
   };
   const retained = completedRoundContext(task, context.assignment);
   const collaboration = collaborationResumeContext(task);
@@ -205,17 +209,30 @@ async function taskEndpoint(
 ) {
   const open = task.config.projectTools;
   if (!open) throw new Error('Missing authenticated project tools');
-  const worktree = input.worktree!;
-  const { grants } = task.capture.inspect(view.component, view.activity);
+  const { documents } = documentScope(input);
+  const { grants } = task.capture.inspect(view.component, view.activity, documents);
   const prepare =
-    task.worktree && !input.capturedDocumentation
-      ? () => taskCommands(task, task, grants, signal, view)
-      : undefined;
+    task.worktree && !documents ? () => taskCommands(task, task, grants, signal, view) : undefined;
   const endpoint = await open(
     view,
-    { prepare, task: input, signal, worktree, bindServices: () => actions.commands() },
+    {
+      prepare,
+      task: input,
+      signal,
+      worktree: input.worktree!,
+      reviewExecution: attachedReview(task, view),
+      ...(task.capture !== task.config.capture && { adoption: task }),
+      bindServices: () => actions.commands(),
+    },
     recordTools(task, view),
   );
+  return matchingEndpoint(view, endpoint);
+}
+
+async function matchingEndpoint(
+  view: AgentInspection,
+  endpoint: Awaited<ReturnType<TaskActivation>>,
+) {
   if (!isDeepStrictEqual(view, endpoint.view)) {
     await endpoint.close();
     throw new Error('Project activation differs from captured request');
@@ -253,4 +270,10 @@ function outputFile(task: HostTask, view: AgentInspection) {
 /** App Server operates inside the worker, while a direct subprocess requires its real issue directory. */
 function transportContext(task: HostTask, context: TaskContext) {
   return task.config.harness ? { ...context, worktree: guestWorkspace } : context;
+}
+
+function attachedReview(task: HostTask, view: AgentInspection) {
+  const verifier = task.capture.project.verifier;
+  if (task.parent && verifier?.component === view.component && verifier.activity === view.activity)
+    return task.taskID;
 }

@@ -8,15 +8,10 @@ import { openProject, type ProjectSource } from './source.js';
 import { load, freeze, readProjectIdentity, readLocks } from './catalog.js';
 import { catalogDirectory } from './catalog-paths.js';
 import { actorBindings, validateMembership, validateOwnership } from './validation.js';
-import { id, definitionSchemas, activityCapabilities, serviceCheck } from './catalog-schema.js';
+import { id, definitionSchemas, activityCapabilities } from './catalog-schema.js';
 import { validateGroups, checkTemplate, capabilityCatalog, resolveParsed } from './capabilities.js';
 const component = definitionSchemas.components;
-const commands = z.array(
-  z.union([
-    activityCapabilities.shape.verification.element,
-    serviceCheck.extend({ parallelWith: z.string().trim().nonempty() }),
-  ]),
-);
+const commands = activityCapabilities.shape.verification;
 const policies = z.strictObject({
   environment: id,
   acceptance: commands,
@@ -85,24 +80,13 @@ function boundScripts(grants: ReturnType<typeof resolveParsed>, catalog: Scripts
   return grants.shell.scripts.map((name) => catalog.get(name)!);
 }
 
-function stageGrants(
-  grants: ReturnType<typeof resolveParsed>,
-  catalog: Scripts,
-  entries: Policies['acceptance'],
-) {
-  const parallel = new Map<string, string>();
-  const { verification, checkServices } = grants.shell;
-  for (const [index, entry] of entries.entries()) {
-    if (typeof entry === 'string' || !('parallelWith' in entry)) continue;
-    const previous = verification[index - 1];
-    if (previous !== entry.parallelWith || Object.hasOwn(checkServices ?? {}, previous))
-      throw new Error('parallelWith requires the preceding local command: ' + entry.parallelWith);
-    parallel.set(verification[index]!, previous);
-  }
+function stageGrants(grants: ReturnType<typeof resolveParsed>, catalog: Scripts, stage: string) {
+  const { parallelWith } = grants.shell;
   return freeze({
     ...grants,
     scripts: boundScripts(grants, catalog),
-    ...(parallel.size ? { parallelWith: Object.fromEntries(parallel) } : {}),
+    ...(grants.shell.supervisedChecks ? { supervisedStage: stage } : {}),
+    ...(parallelWith ? { parallelWith } : {}),
   });
 }
 
@@ -147,10 +131,7 @@ function bindPolicies(catalog: Catalog, { environment, ...stages }: Policies, sc
       if (exact.some((command) => /[{}]/.test(command))) throw new Error('Unbound project check');
       const commands = checkPrefixes(runtime, exact);
       const mapping = { environment, shell: { commands }, data: { resources: [] }, verification };
-      index.set(
-        stage,
-        stageGrants(resolveParsed(catalog, mapping, stage, false), scripts, verification),
-      );
+      index.set(stage, stageGrants(resolveParsed(catalog, mapping, stage, false), scripts, stage));
     } catch (cause) {
       throw new Error('checks.' + stage + ': ' + String(cause), { cause });
     }
@@ -177,6 +158,27 @@ const investigativeCommands = new Set([
   'jq',
   'bash',
   'printf',
+  'echo',
+  'grep',
+  'tr',
+  'paste',
+  'comm',
+  'cmp',
+  'diff',
+  'basename',
+  'dirname',
+  'realpath',
+  'readlink',
+  'stat',
+  'du',
+  'date',
+  'test',
+  'true',
+  'false',
+  'seq',
+  'tac',
+  'rev',
+  'fold',
 ]);
 
 export function readOnlyShell({
@@ -225,7 +227,7 @@ function validateAssessment({ shell }: ReturnType<typeof resolveParsed>) {
     if (clients.has(command.split(' ')[0]) && !permitted.includes(command))
       throw new Error('Unavailable assessment command: ' + command);
   }
-  if (shell.checkServices || shell.postgresqlChecks)
+  if (shell.checkServices || shell.postgresqlChecks || shell.supervisedChecks)
     throw new Error('Managed services unavailable for assessment');
 }
 

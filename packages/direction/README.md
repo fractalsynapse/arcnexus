@@ -4,6 +4,21 @@ Direction turns the goal into the smallest sufficient sequential plan. Its
 [contract](contract.md) and the [plan template](../../.arc/architecture/plan-template.md)
 govern ownership, acceptance and the five Steps.
 
+## Captured initial assignments
+
+For a repeatable goal the Architect can supply a JSON document under
+`.arc/architecture/assignments/`. Name it with the lowercase SHA-256 of the
+exact UTF-8 goal followed by `.json`. The document contains `baseline` (the full
+ancestor commit) and `plan` (the normal Director focus and assignments, without
+steps). Add the document as the only change from that baseline. Direction checks
+exclusive Architect ownership, reads the captured tree and journals the document
+digest. It binds activities and verifies the Director gate as for a fresh plan.
+
+A changed source tree or goal takes the ordinary planning path. Invalid selected
+assignments fail validation. Questions, guide work, standing goals and revisions
+retain their own decision paths. Never include generated answers or evaluation
+material in the graph.
+
 ## Bounded native revisions
 
 The host retains the canonical accepted plan and committed position. On explicit

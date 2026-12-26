@@ -9,6 +9,8 @@ import {
 } from '../../../../packages/coordination/src/index.js';
 import { fixture, url } from '../fixtures/hosted-coordination.js';
 
+import * as holds from '../fixtures/runtime-holds.js';
+
 export const suite = {
   owner: 'db-app',
   level: 'integration',
@@ -121,15 +123,20 @@ async function cutover({ sqlite, setup, directory, project }: Awaited<ReturnType
   await setup.cutover(directory, project);
 }
 
-function recordPlan(owner: { remote: string; worker: string; request: string }, extra?: object) {
+function runtimeJournal(owner: { remote: string; worker: string; request: string }, goal: string) {
   const journal = hostedProjectCoordination({
     project: owner.remote,
     worker: owner.worker,
     request: owner.request,
     connectionString: url!,
     exclusivePublication: true,
-  }).admit(owner.remote, 'Align the retained objective');
+  }).admit(owner.remote, goal);
   assert(journal instanceof Journal);
+  return journal;
+}
+
+function recordPlan(owner: { remote: string; worker: string; request: string }, extra?: object) {
+  const journal = runtimeJournal(owner, 'Align the retained objective');
   journal.record({ baseRevision: revision, hostRuntime: previous });
   journal.record({
     clarification: { answer: 'approve', evidence: ['original objective approval'] },
@@ -143,27 +150,81 @@ function recordPlan(owner: { remote: string; worker: string; request: string }, 
   return journal.taskID;
 }
 
+test('only a verified Architect landing can adopt a recovery Host', { skip: !url }, async (t) => {
+  const { setup, caller, owner, requests, approval, landing } = await verifiedArchitect(t);
+  const adopt = setup.adoptArchitectRuntime;
+  await assert.rejects(adopt(caller.remote, revision, approval), /staging/i);
+  await assert.rejects(
+    adopt(caller.remote, landing.commit, {
+      ...approval,
+      landing: { ...landing, tree: revision },
+    }),
+    /verified/i,
+  );
+  await adopt(caller.remote, landing.commit, approval);
+  assert.deepEqual((await requests.read(caller, owner.request)).runtime, replacement);
+  assert.equal((await requests.retryIntegration(caller, owner.request)).id, owner.request);
+});
+
 test(
-  'only an already verified Architect landing can adopt a recovery Host',
+  'an approved but unlanded Architect delivery can recover only its acknowledged adoption',
   { skip: !url },
   async (t) => {
-    const { setup, caller, owner, requests, approval, landing } = await verifiedArchitect(t);
+    const checkpoint = { head: 'c'.repeat(40), branch: '4-task' };
+    const proposal = 'e'.repeat(64);
+    const { setup, caller, owner, requests, approval } = await verifiedArchitect(t, {
+      proposal,
+      checkpoint,
+    });
     const adopt = setup.adoptArchitectRuntime;
-    await assert.rejects(adopt(caller.remote, revision, approval), /staging/i);
-    await assert.rejects(
-      adopt(caller.remote, landing.commit, {
-        ...approval,
-        landing: { ...landing, tree: revision },
-      }),
-      /verified/i,
-    );
-    await adopt(caller.remote, landing.commit, approval);
-    assert.deepEqual((await requests.read(caller, owner.request)).runtime, replacement);
-    assert.equal((await requests.retryIntegration(caller, owner.request)).id, owner.request);
+    for (const change of [
+      { proposal: 'b'.repeat(64) },
+      { checkpoint: { ...checkpoint, branch: 'other' } },
+      { version: '0' },
+    ])
+      await assert.rejects(adopt(caller.remote, revision, { ...approval, ...change }));
+    await assert.rejects(adopt(caller.remote, checkpoint.head, approval));
+    await adopt(caller.remote, revision, approval);
+    const current = await requests.read(caller, owner.request);
+    assert.deepEqual(current.runtime, replacement);
+    assert.equal((await requests.retryCheckpoint(caller, current))?.kind, 'architecture');
   },
 );
 
-async function verifiedArchitect(t: TestContext) {
+const rejection = {
+  kind: 'blocked',
+  reason: 'Independent review rejected the exact approved guide.',
+} as const;
+test(
+  're-review requires an operator decision matching the exact rejected candidate',
+  { skip: !url },
+  async (t) => {
+    const reviewTree = 'd'.repeat(40);
+    const { setup, caller, owner, requests, approval } = await verifiedArchitect(t, {
+      proposal: 'e'.repeat(64),
+      checkpoint: { branch: '4-task', head: 'c'.repeat(40) },
+      reviewTree,
+    });
+    const retry = async () =>
+      requests.retryCheckpoint(caller, await requests.read(caller, owner.request));
+    assert.equal(await retry(), undefined);
+    const adopt = setup.adoptArchitectRuntime;
+    for (const tree of [undefined, 'a'.repeat(40)])
+      await assert.rejects(adopt(caller.remote, revision, { ...approval, reviewTree: tree }));
+    await adopt(caller.remote, revision, approval);
+    const current = await requests.read(caller, owner.request);
+    assert.equal(current.state, 'queued');
+    assert.deepEqual(current.runtime, replacement);
+    assert.equal(await retry(), undefined);
+  },
+);
+type PendingDelivery = {
+  reviewTree?: string;
+  proposal: string;
+  checkpoint: { head: string; branch: string };
+};
+
+async function verifiedArchitect(t: TestContext, work?: PendingDelivery) {
   const { setup, caller, owner, requests } = await runtimeFixture(t);
   const landing = { commit: 'b'.repeat(40), tree: 'c'.repeat(40), target: 'staging' };
   await requests.submit(caller, owner.request, { command: 'architecture_update' }, revision);
@@ -178,15 +239,260 @@ async function verifiedArchitect(t: TestContext) {
   assert(root instanceof Journal);
   t.after(() => root.close());
   await requests.bind(owner, owner.request, root.taskID);
-  const child = root.child('Delivery', 'architecture:delivery');
-  assert(child instanceof Journal);
-  child.record({ gitLandingConfirmed: landing.commit });
-  child.record({ protectedStagingVerified: { ...landing, parent: revision } });
-  const blocked = { kind: 'blocked', resume: 'staging' } as const;
-  child.finish(blocked);
+  const blocked = recordDelivery(root, caller.remote, landing, work);
   root.finish(blocked);
   await requests.settle(owner, owner.request, blocked);
   const stopped = await requests.read(caller, owner.request);
-  const approval = { ...approveReplacement(stopped, caller.principal, root.taskID), landing };
+  const approval = {
+    ...approveReplacement(stopped, caller.principal, root.taskID),
+    ...(work ?? { landing }),
+  };
   return { setup, caller, owner, requests, approval, landing };
 }
+
+test(
+  'adopt a waiting task only at its confirmed work checkpoint without answering the gate',
+  { skip: !url },
+  async (t) => {
+    const { caller, owner, requests, setup, held, approval, checkpoint } = await heldTask(t);
+    const adopt = setup.adoptTaskRuntime;
+    for (const change of [
+      { gate: 'b'.repeat(64) },
+      { version: '0' },
+      { previous: replacement },
+      { operator: 'other' },
+      { checkpoint: { ...checkpoint, head: revision } },
+      { checkpoint: { ...checkpoint, branch: 'other' } },
+    ]) {
+      await assert.rejects(adopt(caller.remote, revision, { ...approval, ...change }));
+    }
+    await assert.rejects(adopt(caller.remote, checkpoint.head, approval));
+    assert.deepEqual(await requests.read(caller, owner.request), held);
+    const recorded = await adopt(caller.remote, revision, approval);
+    assert.deepEqual(await adopt(caller.remote, revision, approval), recorded);
+    assert.deepEqual(await requests.read(caller, owner.request), {
+      ...held,
+      version: String(BigInt(held.version) + 1n),
+      runtime: replacement,
+    });
+    await requests.answer(caller, owner.request, approval.gate, 'Resume checkpoint');
+    await assert.rejects(requests.claim(owner), /pinned Host image/);
+    assert.equal(
+      (await requests.claim({ ...owner, runtime: replacement }))?.execution,
+      approval.execution,
+    );
+  },
+);
+
+const supplier = {
+  milestone: 'migration',
+  owner: 'store',
+  step: 'testing',
+  reason: 'Unavailable verification runtime',
+};
+
+test('only the exact blocked supplier can resume with a new runtime', { skip: !url }, async (t) => {
+  const { caller, owner, requests, setup, held, approval, checkpoint } = await heldTask(t, true);
+  const { gate, ...common } = approval;
+  const decision = { ...common, blockedSupplier: supplier };
+  const adopt = (input: unknown) => setup.adoptTaskRuntime(caller.remote, revision, input);
+  for (const change of [
+    { version: '0' },
+    { operator: 'other' },
+    { previous: replacement },
+    { checkpoint: { ...checkpoint, head: revision } },
+    { gate },
+    ...Object.keys(supplier).map((key) => ({ blockedSupplier: { ...supplier, [key]: 'other' } })),
+  ])
+    await assert.rejects(adopt({ ...decision, ...change }));
+  assert.deepEqual(await requests.read(caller, owner.request), held);
+  const saved = await adopt(decision);
+  assert.deepEqual(await adopt(decision), saved);
+  const next = await requests.read(caller, owner.request);
+  assert.equal(next.state, 'queued');
+  assert.equal(next.execution, held.execution);
+  assert.deepEqual(next.runtime, replacement);
+  await assert.rejects(requests.claim(owner), /pinned Host image/);
+  assert.equal(
+    (await requests.claim({ ...owner, runtime: replacement }))?.execution,
+    held.execution,
+  );
+});
+
+test('a model hold cannot be replaced by supplier runtime adoption', { skip: !url }, async (t) => {
+  const { caller, setup, approval, held, requests } = await heldTask(t, 'model');
+  const { gate, ...common } = approval;
+  await assert.rejects(
+    setup.adoptTaskRuntime(caller.remote, revision, { ...common, blockedSupplier: supplier }),
+  );
+  assert.deepEqual(await requests.read(caller, held.id), held);
+});
+
+function recordSupplier(journal: Journal, model: boolean) {
+  const { milestone, owner, step, reason } = supplier;
+  const requester = 'producer';
+  const outcome = { kind: 'blocked' as const, reason, evidence: [] };
+  const request = { kind: 'supplier', requester, owner, milestone };
+  journal.record({
+    supplier: { milestone, request },
+    plan: { milestones: [{ id: milestone, owner, checkpointFrom: requester }] },
+  });
+  if (model) journal.record({ nativeStarted: { component: owner, activity: step } });
+  journal.record({ activation: { milestone, owner, step, outcome } });
+  return outcome;
+}
+
+type Hold = 'cancelled' | 'verification' | 'activated' | boolean | 'model' | 'failed' | 'revision';
+async function heldTask(t: TestContext, blocked: Hold = false) {
+  const { caller, owner, requests, setup } = await runtimeFixture(t);
+  const goal = 'Repair the blocked command observer';
+  const gate = { id: 'a'.repeat(64), question: goal };
+  const checkpoint = { head: 'c'.repeat(40), branch: '2-task' };
+  await requests.submit(caller, owner.request, { command: 'task_run', goal }, revision);
+  assert(await requests.claim(owner));
+  const journal = runtimeJournal(owner, goal);
+  journal.record({ checkpoint: { head: checkpoint.head } });
+  journal.record({ gitWorkCheckpoint: { ...checkpoint, remote: caller.remote } });
+  journal.record({ confirmed: checkpoint.head });
+  const outcome = recordHold(journal, blocked, checkpoint.head);
+  journal.finish(outcome);
+  journal.close();
+  await requests.bind(owner, owner.request, journal.taskID);
+  if (blocked === 'cancelled') await requests.cancel(caller, owner.request, 'Operator stop');
+  await requests.settle(owner, owner.request, outcome, blocked ? undefined : gate);
+  const held = await requests.read(caller, owner.request);
+  const approval = {
+    ...approveReplacement(held, caller.principal, journal.taskID),
+    gate: gate.id,
+    checkpoint,
+  };
+  return { caller, owner, requests, setup, held, approval, checkpoint, run: journal.run };
+}
+
+const failedDelivery = { kind: 'failed' } as const;
+const pendingLanding = { kind: 'blocked', resume: 'staging' } as const;
+function recordDelivery(
+  root: Journal,
+  remote: string,
+  landing: { commit: string; tree: string; target: string },
+  work?: PendingDelivery,
+) {
+  if (work) {
+    root.record({
+      architectureDecision: { action: 'approve', id: work.proposal, baseline: revision },
+    });
+    root.record({ architectureDelivery: work.proposal });
+  }
+  const child = root.child('Delivery', 'architecture:delivery');
+  if (!(child instanceof Journal)) throw Error('Missing delivery');
+  if (work) {
+    child.record({ checkpoint: { head: work.checkpoint.head } });
+    child.record({ gitWorkCheckpoint: { remote, ...work.checkpoint } });
+    child.record({ confirmed: work.checkpoint.head });
+    child.record({
+      architectureAdoption: { id: work.proposal, before: revision, revision: work.checkpoint.head },
+    });
+  } else {
+    child.record({ gitLandingConfirmed: landing.commit });
+    child.record({ protectedStagingVerified: { ...landing, parent: revision } });
+  }
+  if (work?.reviewTree) recordRejection(child, work.reviewTree);
+  const blocked = work?.reviewTree ? rejection : work ? failedDelivery : pendingLanding;
+  child.finish(blocked);
+  return blocked;
+}
+
+function recordRejection(child: Journal, tree: string) {
+  child.record({
+    candidate: { digest: tree },
+    verdict: { kind: 'rejected', candidate: tree },
+  });
+}
+
+test(
+  'A failed retryable task can change its pin only at confirmed work before ordinary Retry',
+  { skip: !url },
+  async (t) => {
+    const { caller, owner, requests, setup, held, approval, checkpoint } = await heldTask(
+      t,
+      'failed',
+    );
+    const { gate, ...input } = approval;
+    const decision = { ...input, failedTask: true };
+    const adopt = (request: unknown) => setup.adoptTaskRuntime(caller.remote, revision, request);
+    for (const change of [
+      { gate },
+      { previous: replacement },
+      { checkpoint: { ...checkpoint, head: revision } },
+      { version: '0' },
+    ])
+      await assert.rejects(adopt({ ...decision, ...change }));
+    assert.deepEqual(await requests.read(caller, owner.request), held);
+    const applied = await adopt(decision);
+    assert.deepEqual(await adopt(decision), applied);
+    const next = await requests.read(caller, owner.request);
+    assert.deepEqual(next, {
+      ...held,
+      version: String(BigInt(held.version) + 1n),
+      runtime: replacement,
+    });
+    assert.equal((await requests.retryCheckpoint(caller, next))?.kind, 'activity');
+  },
+);
+
+function recordHold(journal: Journal, blocked: Hold, head: string) {
+  if (blocked === 'cancelled')
+    return { kind: 'cancelled' as const, reason: 'Cancelled by operator' };
+  if (blocked === 'verification' || blocked === 'activated')
+    return holds.recordVerification(journal, head, blocked === 'activated');
+  if (blocked === 'revision') return holds.recordRevision(journal);
+  if (blocked === 'failed') {
+    journal.record({ baseRevision: revision });
+    return { kind: 'failed' as const, reason: 'Invalid draft' };
+  }
+  return blocked ? recordSupplier(journal, blocked === 'model') : { kind: 'blocked' as const };
+}
+
+for (const mode of ['revision', 'verification', 'activated'] as const)
+  test(`runtime recovery checks exact hold and activation (${mode})`, { skip: !url }, async (t) => {
+    const { caller, owner, requests, setup, held, approval } = await heldTask(t, mode);
+    const { gate, ...common } = approval;
+    const key = mode === 'revision' ? 'blockedRevision' : 'blockedVerification';
+    const hold = mode === 'revision' ? holds.repair : holds.verification;
+    const adopt = (value: unknown) =>
+      setup.adoptTaskRuntime(caller.remote, revision, { ...common, [key]: value });
+    for (const [field, value] of Object.entries(hold))
+      await assert.rejects(adopt({ ...hold, [field]: 'a'.repeat(value.length) }));
+    if (mode === 'activated') await assert.rejects(adopt(hold));
+    assert.deepEqual(await requests.read(caller, owner.request), held);
+    if (mode === 'activated') return;
+    const saved = await adopt(hold);
+    assert.deepEqual(await adopt(hold), saved);
+    const next = await requests.read(caller, owner.request);
+    assert.equal(next.state, 'queued');
+    assert.equal(next.execution, held.execution);
+    assert.deepEqual(next.runtime, replacement);
+  });
+
+test(
+  'only explicit adoption of the exact cancelled attempt can resume it',
+  { skip: !url },
+  async (t) => {
+    const { caller, owner, requests, setup, held, approval, run } = await heldTask(t, 'cancelled');
+    const { gate, ...common } = approval;
+    const adopt = (attempt: number, reason: string) =>
+      setup.adoptTaskRuntime(caller.remote, revision, {
+        ...common,
+        cancelledTask: { run: attempt, reason },
+      });
+    await assert.rejects(adopt(run + 1, 'Operator stop'));
+    await assert.rejects(adopt(run, 'Other'));
+    assert.deepEqual(await requests.read(caller, owner.request), held);
+    const saved = await adopt(run, 'Operator stop');
+    assert.deepEqual(await adopt(run, 'Operator stop'), saved);
+    const next = await requests.read(caller, owner.request);
+    assert.equal(next.execution, held.execution);
+    assert.equal(next.state, 'queued');
+    assert.equal((await requests.claim({ ...owner, runtime: replacement }))?.id, held.id);
+  },
+);

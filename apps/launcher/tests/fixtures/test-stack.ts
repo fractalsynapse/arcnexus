@@ -166,10 +166,10 @@ export class ComposeScenario {
   }
 
   /** Retrieve the public check result and its retained transcript. */
-  async check(id: string) {
+  async check(id: string, signal = this.signal) {
     const observed = id.startsWith('arc-stack ')
       ? await this.lifecycle(id)
-      : await this.task.check(id, this.signal, { owner, activity });
+      : await this.task.check(id, signal, { owner, activity });
     const output = readFileSync(observed.log, 'utf8');
     return { ...observed, output };
   }

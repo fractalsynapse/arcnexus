@@ -52,6 +52,17 @@ export interface CandidateCheckFailure {
 
 export type VerificationResult = Verdict | CandidateCheckFailure;
 
+/** Check independently established obligations exactly once, regardless of reporting order. */
+export function validateCoverage(required: readonly string[], observed: readonly string[]) {
+  const remaining = new Set(required);
+  if (
+    remaining.size !== required.length ||
+    observed.some((id) => !id.trim() || !remaining.delete(id)) ||
+    remaining.size
+  )
+    throw new Error('Reviewer verdict does not cover the complete acceptance');
+}
+
 /** Reject a verdict that does not bind to the assembled candidate and its acceptance. */
 export function validateVerdict(plan: Plan, candidate: Candidate, verdict: Verdict) {
   if (verdict.kind === 'blocked') return;
@@ -62,9 +73,7 @@ export function validateVerdict(plan: Plan, candidate: Candidate, verdict: Verdi
     ),
   );
   if (verdict.kind === 'accepted') {
-    const accepted = new Set(verdict.criteria);
-    if (accepted.size !== criteria.size || [...accepted].some((id) => !criteria.has(id)))
-      throw new Error('Reviewer verdict does not cover the complete acceptance');
+    validateCoverage([...criteria.keys()], verdict.criteria);
     return;
   }
   if (

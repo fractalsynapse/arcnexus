@@ -1,4 +1,5 @@
-import { AgentActivityHold, type Agent } from '../../agent/src/index.js';
+import { textDigest } from '../../foundation/src/index.js';
+import { AgentActivityHold, InvalidAgentResponse, type Agent } from '../../agent/src/index.js';
 import {
   Architecture,
   prepareArchitectureProposal,
@@ -20,12 +21,14 @@ import {
   assertStewardActivation,
   refreshArchitecture,
 } from './architecture-edits.js';
-import { git } from './git.js';
+import { stewardAssignment } from './guided-work.js';
+import { git, gitSource } from './git.js';
 import type { HostTask } from './index.js';
 
 interface StewardDraft {
   assignment: ArchitectureAssignment;
   acceptance: Milestone['criteria'];
+  catalogPaths?: readonly string[];
   requested?: ArchitectureProposalDetail['requestedDraft'];
 }
 
@@ -37,19 +40,27 @@ export async function approveStewardBatch(
   signal: AbortSignal,
 ) {
   const initial = task.guide?.proposal;
-  const assignment = initial?.assignments?.find(({ id }) => id === milestone.id);
+  const assignment = stewardAssignment(task, milestone.id);
+  if (milestone.contract && !assignment?.protectedPaths.includes(milestone.contract))
+    throw new Error('Unbound contract review');
   if (!assignment?.protectedPaths.length) return;
   if (assignment.owner !== milestone.owner) throw new Error('The steward assignment owner changed');
-  const requested = initial?.requestedDraft;
+  const requested = initial?.assignments?.some((m) => m.id === milestone.id)
+    ? initial.requestedDraft
+    : undefined;
   const proposal = await reviewStewardBatch(
     task,
     agent,
-    { assignment, acceptance: milestone.criteria, requested },
+    { assignment, acceptance: milestone.criteria, requested, catalogPaths: milestone.catalogPaths },
     signal,
   );
-  if (appliedArchitecture(task, proposal.id)) return;
-  await applyArchitecture(task, proposal.id, signal);
-  await refreshArchitecture(task, initial!.id, signal, false);
+  if (initial) {
+    if (appliedArchitecture(task, proposal.id)) return;
+    await applyArchitecture(task, proposal.id, signal);
+    await refreshArchitecture(task, initial.id, signal, false);
+  } else {
+    await refreshArchitecture(task, proposal.id, signal);
+  }
 }
 
 /** Reuse the recorded proposal across restarts and send revisions to the same accountable owner. */
@@ -98,48 +109,117 @@ async function draftBatch(
   head: string,
   signal: AbortSignal,
   feedback?: string,
+): Promise<ArchitectureRecord['proposal']> {
+  let correction = feedback;
+  while (true) {
+    signal.throwIfAborted();
+    try {
+      return await draftAttempt(task, agent, draft, head, signal, correction);
+    } catch (error) {
+      if (!draft.catalogPaths || !(error instanceof InvalidAgentResponse)) throw error;
+      correction = [feedback, 'The Host refused the previous draft: ' + error.message]
+        .filter(Boolean)
+        .join('\n');
+    }
+  }
+}
+
+async function draftAttempt(
+  task: HostTask,
+  agent: Agent,
+  draft: StewardDraft,
+  head: string,
+  signal: AbortSignal,
+  feedback?: string,
 ) {
   const { assignment } = draft;
   const selection = stewardSelection(assignment.owner, task.capture);
   const authority = task.capture;
-  if (git(task.worktree!, 'status', '--porcelain'))
+  if (
+    git(task.worktree!, 'rev-parse', 'HEAD') !== head ||
+    git(task.worktree!, 'status', '--porcelain')
+  )
     throw new Error('Steward proposal requires a clean committed checkpoint');
   const position = task.observations().length;
-  const reply = await task.activate(agent, selection, stewardDraftContext(draft, feedback), signal);
+  const input = stewardDraftContext(task.worktree!, head, draft, feedback);
+  const reply = await task.activate(agent, selection, input, signal);
   const events = task.observations<{ nativeStarted?: { activation: string } }>();
   const activation = events.slice(position).findLast(({ nativeStarted }) => nativeStarted)
     ?.nativeStarted?.activation;
   if (!activation || !reply || typeof reply !== 'object')
     throw new Error(`No scoped protected proposal from ${assignment.owner}`);
+  if (draft.catalogPaths) requireTransforms(reply, draft.catalogPaths);
   const proposal = stewardReply(draft, reply, feedback);
   return recordDraft(task, draft, head, authority, activation, proposal, feedback);
 }
 
+function requireTransforms(reply: object, paths: readonly string[]) {
+  const changes = 'changes' in reply ? reply.changes : undefined;
+  if (
+    !Array.isArray(changes) ||
+    changes.length !== paths.length ||
+    !paths.every((path) =>
+      changes.some(
+        (entry: unknown) =>
+          entry &&
+          typeof entry === 'object' &&
+          'path' in entry &&
+          entry.path === path &&
+          'transform' in entry &&
+          entry.transform !== undefined &&
+          !('content' in entry),
+      ),
+    )
+  )
+    throw new InvalidAgentResponse(
+      'Supply one transform per assigned catalog path without content',
+    );
+}
+
 /** Give the steward the approved scope and a response format without exposing write operations. */
 function stewardDraftContext(
-  { assignment, acceptance, requested }: StewardDraft,
+  workspace: string,
+  head: string,
+  { assignment, acceptance, requested, catalogPaths }: StewardDraft,
   feedback?: string,
 ) {
   return {
     readOnly: true,
+    protectedDraft: true,
     milestone: { id: assignment.id, purpose: assignment.purpose },
     acceptance,
     assignment: {
       approvedAssignment: assignment,
       feedback,
       requestedDraft: requested && { path: requested.path, content: requested.content },
-      instructions: draftInstructions(requested, feedback),
-      response:
-        requested && !feedback
-          ? { kind: 'confirm-draft' }
-          : {
-              purpose: 'string',
-              consequences: ['string'],
-              implementation: [],
-              changes: [{ path: 'assigned protected path', content: 'complete proposed contents' }],
-            },
+      instructions: catalogPaths
+        ? 'Read the committed files. Return JSON only with the supplied path and expected digest for each file. Use transform.replace for precise changes. Each before must occur exactly once in the original file. Include distinguishing context and preserve it in after. Use separate non-overlapping replacements for repeated sections. The Host constructs complete files for review.'
+        : draftInstructions(requested, feedback),
+      response: draftResponse(workspace, head, catalogPaths, !!requested && !feedback),
     },
   };
+}
+
+function draftResponse(
+  workspace: string,
+  head: string,
+  catalogPaths: readonly string[] | undefined,
+  confirm: boolean,
+) {
+  return confirm
+    ? { kind: 'confirm-draft' }
+    : {
+        purpose: 'string',
+        consequences: ['string'],
+        implementation: [],
+        changes: catalogPaths?.map((path) => ({
+          path,
+          expected: textDigest(gitSource(workspace, head, path)),
+          transform: {
+            replace: [{ before: 'unique exact original excerpt', after: 'replacement excerpt' }],
+          },
+        })) ?? [{ path: 'assigned protected path', content: 'complete proposed contents' }],
+      };
 }
 
 function draftInstructions(requested: StewardDraft['requested'], feedback?: string) {
@@ -173,7 +253,7 @@ function recordDraft(
   const capture = new Architecture().capture(authority.source.root, head);
   const contribution = {
     assignment: assignment.id,
-    execution: task.parent!.taskID,
+    execution: (task.parent ?? task).taskID,
     owner: assignment.owner,
     authority: authority.source.revision,
     activation,

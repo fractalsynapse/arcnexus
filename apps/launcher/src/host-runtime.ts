@@ -4,7 +4,8 @@ import {
 } from '../../../packages/collaboration/src/index.js';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { textDigest } from '../../../packages/foundation/src/index.js';
 import { hostAssignmentSchema, type HostAssignment } from './host-assignment.js';
 import { docker, dockerWithDiagnostics, verifyHostImage } from './docker-host-image.js';
@@ -16,8 +17,8 @@ import type { ManagedWorkers } from './managed-workers.js';
 import { TestStackRuntime } from './test-stack-runtime.js';
 import { testStackSocketName } from '../../../packages/execution/src/test-stack-protocol.js';
 
-const checkout = '/var/lib/arcnexus/repository';
-const storage = '/var/lib/arcnexus/state';
+export const checkout = '/var/lib/arcnexus/repository';
+export const storage = '/var/lib/arcnexus/state';
 const assignment = '/run/arcnexus/assignment.json';
 const database = '/run/arcnexus/database';
 const githubKey = '/run/arcnexus/github-app.pem';
@@ -70,6 +71,7 @@ function writeAssignment(config: HostAssignment) {
 
 function assignmentBody(config: HostAssignment, runtime: { image: string; base: string }) {
   return {
+    localExploration: config.localExploration,
     remote: config.remote,
     revision: config.revision,
     directory: checkout,
@@ -137,7 +139,7 @@ function bareRepositoryMount(config: HostAssignment) {
     )
   )
     throw new Error('The bare repository mount overlaps Host runtime paths');
-  return mount(directory, directory, true);
+  return mount(config.localExploration ? config.source! : directory, directory, true);
 }
 
 function containerEnvironment(config: HostAssignment, name: string) {
@@ -259,6 +261,14 @@ function releasedHost(host: NonNullable<Awaited<ReturnType<typeof existingHost>>
 
 /** Use request-specific mounts while retaining the evidence path inside the shared root. */
 function scopedHost(config: HostAssignment): HostAssignment {
+  if (
+    config.localExploration &&
+    (!config.source ||
+      !directBareRepository(pathToFileURL(config.source).href, config.source) ||
+      dirname(config.source) !== dirname(config.storage) ||
+      dirname(config.checkout) !== dirname(config.storage))
+  )
+    throw new Error('Local exploration requires a disposable bare source and private publisher');
   mkdirSync(config.storage, { recursive: true, mode: 0o700 });
   regularPath(config.storage, true);
   return {
@@ -364,6 +374,7 @@ async function bootManagedHost(
   const lease = await allocateWorker(config, name, workers);
   const args = containerArguments(config, file, name, binding, provider);
   args.push(...managedContainerArguments(lease));
+  verificationEnvironment(args, config.testStack);
   let id: string | undefined;
   try {
     id = await withHostPolicy(async (policy) =>
@@ -389,6 +400,7 @@ function testStackFor(config: HostAssignment, name: string) {
       config.testStack,
       config.checkout,
       config.revision,
+      config.image.base,
     );
 }
 
@@ -436,4 +448,10 @@ function allocateWorker(config: HostAssignment, name: string, workers: ManagedWo
       ? { request: config.request, postgresqlImage: config.postgresqlImage }
       : undefined,
   );
+}
+
+function verificationEnvironment(args: string[], stack: HostAssignment['testStack']) {
+  if (stack?.supervised)
+    args.push('--env', 'ARC_HOST_SUPERVISED_CHECKS=' + JSON.stringify(stack.supervised));
+  if (stack?.assembly) args.push('--env', 'ARC_HOST_ASSEMBLY_COMMAND=' + stack.assembly);
 }

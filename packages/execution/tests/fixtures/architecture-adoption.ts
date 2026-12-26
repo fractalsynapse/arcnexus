@@ -15,7 +15,7 @@ import {
 } from '../../../architecture/src/index.js';
 import { GitHub } from '../../../collaboration/src/index.js';
 import { Coordination, Journal } from '../../../coordination/src/index.js';
-import { HostTask } from '../../src/index.js';
+import { HostTask, editFingerprint, saveCheckpoint, reconcileCheckpoint } from '../../src/index.js';
 import { git } from '../../src/git.js';
 
 /** Supply a complete committed generic architecture, real approval gate and real checkpoint journal. */
@@ -112,6 +112,20 @@ export class AdoptionFixture {
         },
       ],
     });
+  }
+
+  /** Save and confirm a service edit through the production checkpoint boundary. */
+  async commitImplementation(path: string, signal: AbortSignal) {
+    const { task, workspace } = this;
+    task.edits('service', 'implementation', [
+      {
+        path,
+        expected: editFingerprint(workspace, task.capture, 'service', path),
+        content: 'Implemented prerequisite',
+      },
+    ]);
+    saveCheckpoint(task);
+    await reconcileCheckpoint(task, signal);
   }
 
   /** Add an ordinary committed candidate edit for unauthorized-authority and ownership scenarios. */
@@ -307,8 +321,8 @@ const base = {
     id: 'architecture',
     purpose: 'Maintain approved guides',
     owns: ['.arc', 'registry.yaml', 'AGENTS.md'],
-    activityFlow: { sequence: [], requested: [] },
-    activities: { updating: activity },
+    activityFlow: { sequence: ['documentation'], requested: [] },
+    activities: { updating: activity, documentation: activity },
   }),
   '.arc/architecture/standards/service-guide.yaml': stringify({
     id: 'service-guide',

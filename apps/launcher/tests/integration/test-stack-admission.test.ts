@@ -49,7 +49,11 @@ test(
     assert.equal(failed.status, null, failed.output);
     assert.equal(failed.providerFailure, 'test-stack');
     assert.match(failed.diagnostic ?? '', /exited|not running|failed/i);
-    const rerun = await fixture.command('exec tail -f /dev/null');
+    const rerun = await fixture.command(
+      'exec tail -f /dev/null',
+      "console.error('observed diagnostic');process.exit(23)",
+    );
+    assert.match(rerun.output, /observed diagnostic/);
     assert.equal(rerun.status, 23, rerun.output);
     assert.equal(rerun.providerFailure, undefined);
     assert.equal(await fixture.network(), network);

@@ -1,3 +1,4 @@
+import { AsyncLocalStorage, AsyncResource } from 'node:async_hooks';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -96,4 +97,30 @@ test('EX-26: production activation streams and retains requests, unknown events,
   const scenario = new NativeScenario(task, agent);
   await scenario.run();
   scenario.assertObservations();
+});
+
+test('EX-26: existing provider transport callbacks retain the calling activation trace', async (t) => {
+  const { task, agent } = await new RoundConsumptionFixture(t).nativeSession(t);
+  const trace = new AsyncLocalStorage<string>();
+  const transport = new AsyncResource('existing-provider');
+  t.after(() => {
+    transport.emitDestroy();
+  });
+  const scenario = new NativeScenario(task, agent);
+  const seen: (string | undefined)[] = [];
+  task.listen(({ observation }) => {
+    if (observation && typeof observation === 'object' && 'nativeEvent' in observation)
+      seen.push(trace.getStore());
+  });
+  task.config.harness = {
+    activate: async ({ tools, log }) => {
+      writeFileSync(log, '');
+      writeFileSync(tools.stderr!, '');
+      transport.runInAsyncScope(() => tools.observe?.({ kind: 'stderr', text: 'diagnostic' }));
+      return { kind: 'completed' };
+    },
+  };
+  await trace.run('current', () => scenario.run());
+  assert(seen.length);
+  assert.deepEqual([...new Set(seen)], ['current']);
 });

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -78,4 +79,26 @@ test('a continuing conversation advertises only the two parsers and refuses old 
   });
   assert.equal(result.isError, true);
   assert.equal(scenario.observations.at(-1)?.phase, 'refused');
+});
+
+test('EX-16 complete results remain readable from the leading reference only during their activation', async (t) => {
+  const connect = async () => {
+    const { client, host } = new McpScenario(t);
+    await client.connect(new StreamableHTTPClientTransport(new URL(await host.start())));
+    return client;
+  };
+  const client = await connect();
+  const other = await connect();
+  for (const name of ['data', 'shell', 'unmapped']) {
+    const result = await client.callTool({ name, arguments: { action: 'index' } });
+    const [header, payload] = result.content as { text: string }[];
+    const { uri, bytes, sha256 } = JSON.parse(header!.text);
+    assert.match(uri, /^arcnexus-result:/);
+    assert.equal(bytes, Buffer.byteLength(payload!.text));
+    assert.equal(sha256, createHash('sha256').update(payload!.text).digest('hex'));
+    const read = await client.readResource({ uri });
+    assert.deepEqual(read.contents, [{ uri, text: payload!.text }]);
+    await assert.rejects(other.readResource({ uri }), /unavailable/);
+    await assert.rejects(client.readResource({ uri: uri + '/../secret' }), /unavailable/);
+  }
 });

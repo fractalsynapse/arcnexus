@@ -1,7 +1,7 @@
 # Plan template
 
 The Director authors one plan per goal. The host validates the plan against
-captured authority, binds each assigned component's sequence and records the
+captured authority, binds each assignment's sequence and records the
 accepted plan in Coordination. The host renders it under Direction's
 `.arc/plans/`.
 
@@ -17,9 +17,11 @@ accepted plan in Coordination. The host renders it under Direction's
 
 ## Activities and evidence
 
-The rendered plan shows the complete ordered assignment sequence from the
-owner's accepted component definition. Model output describes the assignment
-and acceptance; the host derives the activity list and advances its position.
+The Director may name an applicable captured contribution for an assignment.
+The host binds that contribution's complete ordered sequence, or the owner's
+complete default sequence when no contribution is named. The rendered plan
+shows the bound activities. The host advances their position and preserves the
+binding for a started assignment.
 Each activity records the work and observed evidence against stable acceptance
 IDs. If no change is needed, record which evidence supports that outcome.
 Declared activity verification must pass before advancement. For Documentation,
@@ -46,10 +48,11 @@ the decision needed. For a needed change to another component's public contract,
 use the supplier request through Direction. Name the expected observable result.
 The owning steward manages that component's internals.
 
-The Director controls initial assignment order and changes after explicit
-escalation or final independent rejection. Link accepted supplier work or place
-distinct supplier work before its dependent. A new assignment starts at the first
-activity. Revision preserves completed outcomes and original acceptance. Human
+The Director controls initial assignment order and follows the captured Director
+role's triggers for revisions. Link accepted supplier work or place
+distinct supplier work before the dependent activity starts or resumes. A new
+assignment starts at the first activity. Revision preserves completed outcomes
+and original acceptance. Human
 approvals concern objectives and architecture. Unresolved external prerequisites
 retain named holds. Record position, check outcomes and failed observations
 through the host. Measure each milestone and retain a brief evidence-based

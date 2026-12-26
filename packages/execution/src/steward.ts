@@ -1,3 +1,5 @@
+import { sharedProducerEvidence } from './consumer-checkpoint.js';
+import { withSupplierPreparation, preparedSupplier } from './supplier-preparation.js';
 import { withResponseCorrections } from './correction-turns.js';
 
 import { InvalidAgentResponse, type Agent } from '../../agent/src/index.js';
@@ -18,7 +20,7 @@ import { hostTask, type HostTask } from './index.js';
 import { citedAssemblyChecks, correctionFinding, escalationDecision } from './correction.js';
 import type { CheckResult } from './check.js';
 import type { ContextRefresh } from './activation.js';
-import { archiveResearch, pendingResearch } from './research-archive.js';
+import { archiveResearch, archiveContext } from './research-archive.js';
 import { formatterAvailable, materializeEdits } from './formatter.js';
 import { CheckedEditOwnershipRefusal, StaleCheckedEdit } from './edits.js';
 import { InvalidCodexResponse } from './codex.js';
@@ -81,9 +83,8 @@ export async function steward(
   const before = task.evidence.length;
   const scope = { owner: milestone.owner, activity };
   const correction = task.pendingCheck(scope);
-  const result = await withResponseCorrections(
-    () => requestSteward(task, agent, milestone, scope, signal),
-    milestone,
+  const result = await withSupplierPreparation(task, milestone, signal, () =>
+    withResponseCorrections(() => requestSteward(task, agent, milestone, scope, signal), milestone),
   ).catch((error: unknown) => stewardQuestionOutcome(task, milestone, error, signal));
   const outcome =
     result.kind === 'completed'
@@ -365,13 +366,6 @@ function stewardContinuation(
   });
 }
 
-/** Offer the editable steward a checked path for archiving reusable reports. */
-function archiveContext(task: ReturnType<typeof hostTask>, scope: StewardScope) {
-  if (scope.activity === 'review') return {};
-  const reports = pendingResearch(task, scope.owner);
-  return reports.length ? { researchArchive: { reports } } : {};
-}
-
 /** Attach the recorded reason a correction was scheduled, alongside any required recheck. */
 async function stewardAssignment(
   task: ReturnType<typeof hostTask>,
@@ -381,7 +375,7 @@ async function stewardAssignment(
 ) {
   const history = task.history();
   const finding = correctionFinding(history, milestone);
-  const suppliers = supplierAssignment(history, taskPlan(task), milestone, scope.activity, finding);
+  const suppliers = supplierAssignment(task, history, milestone, scope.activity, finding);
   const failedCheck = task.pendingCheck(scope);
   const from = milestone.steps.findIndex(({ activity }) => activity === scope.activity);
   return {
@@ -393,7 +387,8 @@ async function stewardAssignment(
     ...retainedSupplierRepair(task, milestone, scope.activity, history),
     ...responseShape(scope.activity !== 'review' && formatterAvailable(task)),
     ...suppliers,
-    ...stewardProgress(history, milestone),
+    ...supplierEvidenceContext(task, milestone),
+    ...stewardProgress(history, milestone, task.capture, scope),
     retainedTesting: retainedTesting(task, scope),
     inbox: task.inbox,
     answerRequired: task.inbox?.owner === milestone.owner || suppliers.answerRequired,
@@ -489,4 +484,10 @@ function validateActivityTransition(
   throw new StewardResponseError(
     `Unavailable local repair: ${scope.owner}/${result.activity}; available rewind targets: ${available.join(', ') || 'none'}. Finish the current activity; do not jump forward or skip an incomplete Step.`,
   );
+}
+
+function supplierEvidenceContext(task: HostTask, milestone: Milestone) {
+  if (!milestone.checkpointFrom) return;
+  const supplierBaseline = preparedSupplier(task, milestone);
+  return { supplierBaseline, producerRegression: sharedProducerEvidence(task, milestone) };
 }

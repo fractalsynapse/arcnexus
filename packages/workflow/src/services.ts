@@ -5,7 +5,7 @@ import type { RoundCount } from './round-count.js';
 import type { StandingGoal } from '../../planner/src/inventory.js';
 import type { ArchitectureDecision, Capture } from '../../architecture/src/index.js';
 import { AgentActivityHold } from '../../agent/src/index.js';
-import type { JournalEvent, RunMeasurements } from '../../coordination/src/index.js';
+import type { Journal, JournalEvent, RunMeasurements } from '../../coordination/src/index.js';
 import type {
   DirectionResult,
   Feedback,
@@ -39,6 +39,7 @@ export interface TaskInput {
   continuation?: import('../../coordination/src/architecture-continuation.js').ArchitectureContinuation;
   stagingRecovery?: import('../../coordination/src/index.js').StagingRecovery;
   guide?: string;
+  reviewTree?: string;
   inbox?: { owner: string; question: string };
 }
 
@@ -145,6 +146,7 @@ export type TaskEvent =
   | { assessment: Extract<TaskOutcome, { kind: 'satisfied' | 'planned' }> };
 
 export interface TaskSession {
+  measure?: Journal['measure'];
   readonly signal?: AbortSignal;
   readonly capture: Capture;
   readonly goal: string;
@@ -429,4 +431,9 @@ export function assignmentStart(milestone: Milestone, activity: string): Observa
     },
     message: `${milestone.owner}/${activity} (${milestone.id})`,
   };
+}
+
+/** Run the same work when an adapter has no timing journal. */
+export function unmeasured<T>(_phase: string, work: () => Promise<T>) {
+  return work();
 }

@@ -1,3 +1,4 @@
+import { verifyOperations, recordOperations } from '../fixtures/reflection-operations.js';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { Agent } from '../../../agent/src/index.js';
@@ -453,47 +454,25 @@ test('Reflection links repairs and scopes execution costs to the contribution', 
   verifyOperations(input.executionProfile[0], operations);
 });
 
-function verifyOperations(
-  profile: unknown,
-  { first, last, request, sequence }: ReturnType<typeof recordOperations>,
-) {
-  assert.partialDeepStrictEqual(profile, {
-    activity: 'updating',
-    activations: 2,
-    nativeElapsedMs: 510,
-    completed: { 'read-file': 2 },
-    repeatedReads: [{ path: 'guide.yaml', sequences: [first, last] }],
-    refusals: [
-      {
-        name: 'lookup',
-        request,
-        sequence,
-        reason: 'Unavailable',
-        arguments: { action: 'survey', input: { execution: 'other-run' } },
-      },
-    ],
+test('a blocked milestone waits for its conclusion before Reflection', async (t) => {
+  const { parent } = new ArchitectureFixture(t, false);
+  bindReflection(parent);
+  const agent = new Agent(new Architecture());
+  parent.note({
+    nativeStarted: {
+      component: 'architecture',
+      activity: 'updating',
+      milestone: 'held',
+      activation: 'paused',
+    },
   });
-}
-
-function recordOperations(parent: HostTask, actor: { component: string; activity: string }) {
-  const note = (fields: Record<string, unknown>) => {
-    parent.note({ operation: { ...actor, ...fields } });
-    return parent.journal.timeline().at(-1)!.sequence;
-  };
-  const read = { phase: 'completed', name: 'read-file', readPath: 'guide.yaml' };
-  const first = note(read);
-  note({ ...read, component: 'other' });
-  const last = note(read);
-  const source = parent.store(
-    'mcp-observation.json',
-    JSON.stringify({
-      name: 'lookup',
-      call: 'a',
-      phase: 'started',
-      args: { action: 'survey', input: { execution: 'other-run', text: 'unused payload' } },
-    }),
-  );
-  const request = note({ name: 'lookup', call: 'a', phase: 'started', source });
-  const sequence = note({ name: 'lookup', call: 'a', phase: 'refused', refusal: 'Unavailable' });
-  return { first, last, request, sequence };
-}
+  const calls = t.mock.method(parent, 'activate', async () => ({
+    summary: 'No improvement supported',
+    proposals: [],
+  }));
+  await reflect(parent, agent, 'blocked', t.signal);
+  assert.equal(calls.mock.callCount(), 0);
+  await reflect(parent, agent, 'completed', t.signal, 'held');
+  await reflect(parent, agent, 'merged', t.signal);
+  assert.equal(calls.mock.callCount(), 1);
+});

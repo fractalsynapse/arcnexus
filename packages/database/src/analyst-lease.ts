@@ -86,11 +86,7 @@ const claim = `
       AND btrim(w.execution)<>'' FOR SHARE;
    IF NOT FOUND THEN RAISE EXCEPTION 'Missing active analytical claim'; END IF;
  END $$;
- CREATE FUNCTION arcnexus_analytics.open_reader(
-  claim uuid,holder text,target text,revision_id text,expected bigint,task text,resources text[]
- ) RETURNS TABLE("user" text,password text)
- LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
- BEGIN
+${openReader('CREATE')} BEGIN
    PERFORM FROM arcnexus_analytics.reader_claim(claim,holder,target,revision_id) c
     WHERE c.version=expected AND (task IS NULL OR c.execution=task);
    IF NOT FOUND THEN RAISE EXCEPTION 'Changed analytical claim'; END IF;
@@ -145,16 +141,64 @@ const evidenceScope = `
 export const executionEvidenceMigration = {
   id: 'database/execution-evidence',
   sql: `
- CREATE VIEW arcnexus_analytics.execution_evidence WITH (security_barrier) AS
-   SELECT a.execution,a.reference,a.digest,
-     CASE WHEN a.text_content THEN 'utf8' ELSE 'base64' END AS encoding,
-     CASE WHEN a.text_content THEN convert_from(a.contents,'UTF8')
-          ELSE encode(a.contents,'base64') END AS content
-   FROM arcnexus_analytics.evidence a JOIN arcnexus_analytics.identity USING (execution);
- COMMENT ON VIEW arcnexus_analytics.execution_evidence IS
+${evidenceView('CREATE', 'arcnexus_analytics.identity')} COMMENT ON VIEW arcnexus_analytics.execution_evidence IS
    'Retained artifacts of the assigned execution across resumed runs';
  COMMENT ON COLUMN arcnexus_analytics.execution_evidence.content IS
    'Complete original text or base64 of the original binary artifact as indicated by encoding';
  ${allocate('CREATE OR REPLACE', evidenceScope)}
  ${restrictReaders}`,
+};
+
+function openReader(verb: string) {
+  return ` ${verb} FUNCTION arcnexus_analytics.open_reader(
+  claim uuid,holder text,target text,revision_id text,expected bigint,task text,resources text[]
+ ) RETURNS TABLE("user" text,password text)
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+`;
+}
+function evidenceView(verb: string, scope: string) {
+  return ` ${verb} VIEW arcnexus_analytics.execution_evidence WITH (security_barrier) AS
+   SELECT a.execution,a.reference,a.digest,
+     CASE WHEN a.text_content THEN 'utf8' ELSE 'base64' END AS encoding,
+     CASE WHEN a.text_content THEN convert_from(a.contents,'UTF8')
+          ELSE encode(a.contents,'base64') END AS content
+   FROM arcnexus_analytics.evidence a JOIN ${scope} USING (execution);
+`;
+}
+
+const reviewScope = `(
+ SELECT execution FROM arcnexus_analytics.identity
+ UNION SELECT r.task_id FROM arcnexus_analytics.principals p
+ JOIN arcnexus_coordination.runs r ON r.project=p.project AND r.request_id=p.receipt AND r.id=p.review_run
+ JOIN arcnexus_coordination.runs parent ON parent.id=r.parent_id AND parent.project=p.project
+ WHERE p.role_id=session_user::regrole::oid AND r.active=1 AND parent.active=1
+ AND parent.request_id=p.receipt AND parent.task_id=p.execution
+) permitted`;
+
+/** An attached review can see its delivery and the original approval until the writer closes. */
+export const reviewEvidenceMigration = {
+  id: 'database/review-evidence',
+  sql: `
+ ALTER TABLE arcnexus_analytics.principals ADD COLUMN review_run bigint;
+${openReader('CREATE OR REPLACE')} DECLARE root text; delivery bigint;
+ BEGIN
+   SELECT c.execution INTO root FROM arcnexus_analytics.reader_claim(claim,holder,target,revision_id) c
+   WHERE c.version=expected;
+   IF NOT FOUND THEN RAISE EXCEPTION 'Changed analytical claim'; END IF;
+   IF task IS NOT NULL AND task<>root THEN
+     SELECT r.id INTO STRICT delivery FROM arcnexus_coordination.runs r
+     JOIN arcnexus_coordination.runs parent ON parent.project=r.project AND parent.id=r.parent_id
+     WHERE r.project=target AND r.request_id=claim AND r.task_id=task AND r.active=1
+       AND parent.task_id=root AND parent.active=1 AND parent.parent_id IS NULL
+       AND parent.request_id=claim AND resources=ARRAY['execution_evidence'];
+   END IF;
+   SELECT a."user",a.password INTO STRICT "user",password FROM arcnexus_analytics.allocate_reader(
+     target,CASE WHEN task IS NOT NULL THEN root END,resources,claim) a;
+   IF delivery IS NOT NULL THEN
+     UPDATE arcnexus_analytics.principals SET review_run=delivery WHERE role_id="user"::regrole::oid;
+   END IF;
+   RETURN NEXT;
+ EXCEPTION WHEN no_data_found OR too_many_rows THEN RAISE EXCEPTION 'Missing unique delivery claim';
+ END $$;
+${evidenceView('CREATE OR REPLACE', reviewScope)}`,
 };

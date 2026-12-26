@@ -1,3 +1,5 @@
+import { textDigest } from '../../../foundation/src/index.js';
+import { confirmedRegression } from '../../../verification/src/index.js';
 import { workerMcp } from '../fixtures/worker-mcp.js';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -267,5 +269,123 @@ test(
         [first.log, first.log],
       );
     }
+  },
+);
+
+test('Testing refuses production writes before any intent and permits owner fixtures', (t) => {
+  const { task } = new CheckCacheFixture(t);
+  const edit = { path: 'src/change.ts', expected: null, content: 'export const change = true;' };
+  const fixture = { ...edit, path: 'tests/fixtures/sample.ts' };
+  const count = task.observations().length;
+  assert.throws(
+    () => task.edits('owner', 'testing', [fixture, edit]),
+    /leave production.*Implementation/i,
+  );
+  assert.equal(task.observations().length, count);
+  task.edits('owner', 'testing', [fixture]);
+  task.edits('owner', 'implementation', [edit]);
+});
+
+test('VI-9 accept only the exact stack exit around a predicted TAP failure', native, async (t) => {
+  const { task } = new CheckCacheFixture(t, assertionProbe);
+  const check = await task.check(fixtureRegression, t.signal, predicted);
+  const { command } = task
+    .observations<{ command?: import('../../src/index.js').CommandObservation }>()
+    .findLast((e) => e.command)!;
+  assert(command);
+  const raw = readFileSync(check.log, 'utf8');
+  const marker = '\nArcNexus command exit 0badfeef-7247-463d-8da2-0ef320c9c601 1\n';
+  const stack = { service: 'tests', source: 'snapshot', images: { tests: 'image' } };
+  function confirm(text: string, managed = true) {
+    const log = task.store('observed.log', text);
+    return confirmedRegression(
+      { ...command!, log, digest: textDigest(text), ...(managed && { stack }) },
+      regression,
+      [],
+    );
+  }
+  assert.deepEqual(confirm(raw + marker), regression);
+  assert.equal(confirm(raw + marker, false), undefined);
+  for (const text of [
+    raw,
+    raw + marker + marker,
+    raw + marker + 'extra',
+    raw + marker.replace(' 1', ' 2'),
+    raw + 'extra\n' + marker,
+    ...contradictions(raw).map((text) => text + marker),
+  ])
+    assert.equal(confirm(text), undefined);
+});
+
+test('Testing recovery requires exact restoration and cannot replay premature production edits', async (t) => {
+  const { task } = new CheckCacheFixture(t, assertionProbe);
+  const path = 'src/feature.ts';
+  const edit = { path, expected: null, content: 'export const feature = 1;' };
+  const [observed] = task.edits('owner', 'implementation', [edit]);
+  assert(observed);
+  task.note({ position: { completed: 0 } });
+  task.note({ owner: 'owner', activity: 'testing', edits: [observed] });
+  await assert.rejects(
+    task.check(fixtureRegression, t.signal, predicted),
+    /restore.*src\/feature.ts/i,
+  );
+  assert.throws(
+    () =>
+      task.edits('owner', 'testing', [{ ...edit, expected: observed.after, content: 'changed' }]),
+    /restore/i,
+  );
+  task.edits('owner', 'testing', [{ path, expected: observed.after, content: null }]);
+  assert.throws(() => task.edits('owner', 'testing', [edit]), /Implementation/);
+});
+
+function contradictions(raw: string) {
+  return (
+    [
+      ['1..1', '1..2'],
+      ['# tests 1', '# tests 2'],
+      ['# pass 0', '# pass 1'],
+      ['# skipped 0', '# skipped 1'],
+      ['# todo 0', '# todo 1'],
+      ['# fail 1', '# fail 1\n# fail 0'],
+    ] as const
+  ).map(([before, after]) => {
+    assert(raw.includes(before));
+    return raw.replace(before, after);
+  });
+}
+
+test(
+  'VI-9 Testing completion revalidates a confirmed tool prediction after restart',
+  native,
+  async (t) => {
+    const { fixture } = setup(t, assertionProbe);
+    const milestone = { id: 'continuity', owner: predicted.owner, criteria: [regression.intent] };
+    fixture.task.note({ baseRevision: 'start', plan: { milestones: [milestone] } });
+    const observed = await fixture.task.check(fixtureRegression, t.signal, {
+      ...predicted,
+      checkOrigin: 'tool',
+    });
+    assert.deepEqual(observed.regression, regression);
+    fixture.restart();
+    const scope = { owner: predicted.owner, activity: 'testing', expected: 'fail' } as const;
+    const complete = () => fixture.task.check(fixtureRegression, t.signal, scope);
+    assert.deepEqual((await complete()).regression, regression);
+    fixture.task.note({ plan: { milestones: [{ ...milestone, criteria: ['different'] }] } });
+    assert.equal((await complete()).regression, undefined);
+  },
+);
+
+test(
+  'VI-9 a chained plain command cannot overwrite the regression it just confirmed',
+  native,
+  async (t) => {
+    const { task, call, command } = await testingClient(t);
+    const payload = JSON.stringify({ ...regression, command });
+    await assert.rejects(call(`arc-expect '${payload}' && ${command}`), /already executed/);
+    assert.equal(task.observations<{ command?: unknown }>().filter((e) => e.command).length, 1);
+    assert.equal(task.pendingCheck({ owner: 'beta', activity: 'testing' }), undefined);
+    assert.match((await call('arc-expect --help')).stdout, /runs the command/);
+    await assert.rejects(call(command), /"status":1/);
+    assert.equal(task.pendingCheck({ owner: 'beta', activity: 'testing' })?.expected, 'pass');
   },
 );

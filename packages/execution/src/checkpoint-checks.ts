@@ -32,9 +32,7 @@ export async function verifyCheckpointChecks(
   input: CheckpointCheckRequest,
   signal: AbortSignal,
 ) {
-  task.journal.assertWriter();
-  await assertBranch(task, input, signal);
-  const root = await confirmCheckpoint(task, input, signal);
+  const root = await validateCheckpoint(task, input, signal);
   const checks = await inCheckCheckout(
     task,
     root,
@@ -49,6 +47,20 @@ export async function verifyCheckpointChecks(
     ...observation,
     evidence: task.store('checkpoint-verification.json', JSON.stringify(observation)),
   };
+}
+
+/** Check the live work ref and full approved lineage even when detached evidence is reusable. */
+export async function validateCheckpoint(
+  task: HostTask,
+  input: CheckpointCheckRequest,
+  signal: AbortSignal,
+) {
+  signal.throwIfAborted();
+  task.journal.assertWriter();
+  await assertBranch(task, input, signal);
+  const root = await confirmCheckpoint(task, input, signal);
+  signal.throwIfAborted();
+  return root;
 }
 
 /** Bind each object to the retained lineage and allow only the explicitly approved fixture changes. */

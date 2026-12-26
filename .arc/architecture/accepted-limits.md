@@ -41,3 +41,22 @@ Recorded on 2026-11-30 from explicit human approval in this conversation:
 No research request length, report length, source count, unresolved-question count,
 research-history count, Planner document size, or context truncation cap has an
 approval entry. Such limits are not authorized.
+
+## Isolated prioritized concurrency experiment
+
+EXPERIMENT-809 applies only to the disposable #809 feature attempt. Allow 30 minutes
+of wall-clock time from starting the feature task to verified isolated staging
+delivery. Measure preparation and linked Plan and Architect work separately.
+Stop at the cutoff or first unrecoverable blocker, confirm that the receipt and
+worker stopped, and preserve the candidate, checks, journal and failure evidence.
+This records the human architect's explicit approval of this exact entry in
+the #861 experiment conversation for the rule in [recovery](../../docs/plans/recovery.md).
+
+## Isolated Experiment D milestone duration
+
+Each milestone in the isolated #809 functional exercise has a maximum elapsed
+time of 30 minutes. Measure from the start of the milestone through completion
+on the same receipt, including repairs and resumptions. The human architect set
+the per-milestone scope and confirmed on 2026-12-22 in the #861 experiment
+conversation, “That 30 minutes should be a maximum time limit.” This leaves
+the separate timed feature delivery rule above in force.

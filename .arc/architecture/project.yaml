@@ -59,8 +59,10 @@ checks:
 capabilities:
   defaults: [basic]
   hints:
+    - commands: [arc-survey, arc-sql]
+      text: 'Run arc-survey --summary | arc-sql for historical activity and usage by component. See arc-survey --help for scoped queries.'
     - commands: [arc-compare]
-      text: 'Pipe [{key, expected, actual, reference}] to arc-compare --report for counts and source-linked comparisons.'
+      text: 'Pipe [{key, expected, actual, reference}] to arc-compare --exceptions for all counts and source-linked mismatch and unknown rows, or use --report for all comparisons.'
     - commands: [arc-sql, jq]
       text: 'For mixed evidence, pipe arc-sql "SELECT …" into jq in one call. Select the original reference with each value and return decisions and exceptions together.'
   applicability:
@@ -109,15 +111,36 @@ capabilities:
         - jq
         - bash
         - printf
+        - echo
+        - grep
+        - tr
+        - paste
+        - comm
+        - cmp
+        - diff
+        - basename
+        - dirname
+        - realpath
+        - readlink
+        - stat
+        - du
+        - date
+        - test
+        - 'true'
+        - 'false'
+        - seq
+        - tac
+        - rev
+        - fold
         - arc-sql
         - node
-      scripts: [arc-compare]
+      scripts: [arc-compare, arc-survey]
       services:
         - tests
         - postgres
   groups:
     analysis:
-      commands: [node, arc-compare]
+      commands: [node, arc-compare, arc-survey]
     basic:
       commands:
         - pwd
@@ -132,6 +155,27 @@ capabilities:
         - jq
         - bash
         - printf
+        - echo
+        - grep
+        - tr
+        - paste
+        - comm
+        - cmp
+        - diff
+        - basename
+        - dirname
+        - realpath
+        - readlink
+        - stat
+        - du
+        - date
+        - test
+        - 'true'
+        - 'false'
+        - seq
+        - tac
+        - rev
+        - fold
         - arc-sql
     source:
       commands:

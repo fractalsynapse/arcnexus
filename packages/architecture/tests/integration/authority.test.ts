@@ -254,14 +254,7 @@ function assertRequest(view: ActivityInspection, revision: string) {
 
 test('ARC-13 agent inspection and activation share captured grants without inheriting a previous activity', async (t) => {
   const project = new OwnershipProject(t);
-  const revision = prepare(project, {
-    commands: ['npm test', 'arc-edit', 'cat'],
-    verification: ['npm test -- {owner}'],
-    resources: ['activities'],
-  });
-  const authority = architecture.captureAuthority(project.root, revision);
-  const agent = new Agent(architecture);
-  const selection = { component: 'beta', activity: 'maintenance' };
+  const { revision, authority, agent, selection } = maintenance(project);
   project.write(root + 'components/beta.yaml', 'invalid');
   const view = agent.inspectActivity(authority, selection, task);
   assertRequest(view, revision);
@@ -377,4 +370,30 @@ test('ARC-18 defaults leave empty activities, documentation and Host verificatio
   assert.deepEqual(inspect(true).resources, []);
   assert.deepEqual(next.inspect('alpha', 'testing').grants.shell.commands, []);
   assert.deepEqual(next.inspectChecks('acceptance'), original.inspectChecks('acceptance'));
+});
+
+function maintenance(project: OwnershipProject) {
+  const revision = prepare(project, {
+    commands: ['npm test', 'arc-edit', 'cat'],
+    verification: ['npm test -- {owner}'],
+    resources: ['activities'],
+  });
+  const authority = architecture.captureAuthority(project.root, revision);
+  const agent = new Agent(architecture);
+  const selection = { component: 'beta', activity: 'maintenance' };
+  return { revision, authority, agent, selection };
+}
+
+test('ARC-13 protected drafting grants only the owner’s existing document commands', async (t) => {
+  const { authority, agent, selection } = maintenance(new OwnershipProject(t));
+  const draft = { ...task, readOnly: true, protectedDraft: true };
+  const view = await agent.activateActivity(authority, selection, draft, async (v) => v, t.signal);
+  assert.deepEqual(view, agent.inspectActivity(authority, selection, draft));
+  const grants = view.request.input.split('## Activity grants\n')[1]!;
+  assert.match(grants, /"commands":\["cat"\]/);
+  assert.doesNotMatch(grants, /arc-edit|npm test|"activities"/);
+  assert.throws(
+    () => agent.inspectActivity(authority, selection, { ...draft, readOnly: false }),
+    /read.only/,
+  );
 });

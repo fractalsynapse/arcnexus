@@ -55,7 +55,7 @@ class RoundConsumer {
   /** A standalone writer with no SQL grants can advertise reports without granting raw file access. */
   private async advertisedReports(): Promise<Completion[]> {
     const index = await this.call('data', { action: 'index' });
-    const { relations } = JSON.parse(index.content[0].text);
+    const { relations } = JSON.parse(index.content[1].text);
     if (!relations.some(({ name }: { name: string }) => name === 'evidence')) return [];
     return this.task.assignment.completedRounds ?? [];
   }
@@ -85,7 +85,7 @@ class RoundConsumer {
     const exec =
       "SELECT contents FROM evidence WHERE reference = '" + path.replaceAll("'", "''") + "'";
     const result = await this.call('data', { action: 'sql', exec });
-    const rows = JSON.parse(result.content[0].text);
+    const rows = JSON.parse(result.content[1].text);
     if (rows.length !== 1) throw new Error('Missing unique retained evidence: ' + path);
     const text = Buffer.from(rows[0].contents.data).toString('utf8');
     this.reads.set(path, text);

@@ -130,29 +130,39 @@ function checkResolver(grants: string[], owner: string, runtime: Runtime, rules:
   const prefixes = grants.map(commandPrefix);
   const seen = new Set<string>();
   const targets = new Map<string, string>();
-  const postgresqlChecks: string[] = [];
-  const inventoryChecks: string[] = [];
+  const bindings = checkBindings(runtime, targets);
   function resolve(entry: z.infer<typeof checks>[number]) {
     const template = checkTemplate(entry);
     const exact = exactCommand(template, owner, prefixes, seen);
     if (rules && Object.hasOwn(rules, template))
       scopes.set(exact, { owner, applicability: rules[template]! });
     if (typeof entry === 'string') return exact;
+    bindings.bind(entry, exact);
+    return exact;
+  }
+  return { resolve, scopes, targets, ...bindings.checks };
+}
+
+function checkBindings(runtime: Runtime, targets: Map<string, string>) {
+  const postgresqlChecks: string[] = [];
+  const supervisedChecks: string[] = [];
+  const inventoryChecks: string[] = [];
+  function bind(entry: Exclude<z.infer<typeof checks>[number], string>, exact: string) {
     if (runtime.scripts.includes(exact.split(' ')[0]!))
       throw new Error('Script checks require the local script environment: ' + exact);
-    if ('fixture' in entry) {
+    if ('supervised' in entry) supervisedChecks.push(exact);
+    if ('fixture' in entry && entry.fixture) {
       if (!runtime.fixtures?.includes(entry.fixture))
         throw new Error('Unavailable verification fixture: ' + entry.fixture);
       postgresqlChecks.push(exact);
     } else if ('git' in entry) inventoryChecks.push(exact);
-    else {
+    else if ('service' in entry) {
       if (!runtime.services?.includes(entry.service))
         throw new Error('Unavailable check service: ' + entry.service);
       targets.set(exact, entry.service);
     }
-    return exact;
   }
-  return { resolve, scopes, targets, inventoryChecks, postgresqlChecks };
+  return { bind, checks: { postgresqlChecks, supervisedChecks, inventoryChecks } };
 }
 
 function resolveChecks(
@@ -162,21 +172,26 @@ function resolveChecks(
   runtime: Runtime,
   rules: Rules,
 ) {
-  const { resolve, scopes, targets, inventoryChecks, postgresqlChecks } = checkResolver(
-    grants,
-    owner,
-    runtime,
-    rules,
-  );
+  const { resolve, scopes, targets, inventoryChecks, postgresqlChecks, supervisedChecks } =
+    checkResolver(grants, owner, runtime, rules);
   const verification = activity.verification.map(resolve);
   const optionalChecks = activity.shell.optionalChecks?.map(resolve);
+  const parallel = parallelChecks(activity.verification, verification, targets);
+  if (
+    activity.shell.optionalChecks?.some(
+      (entry) => typeof entry !== 'string' && 'parallelWith' in entry,
+    )
+  )
+    throw new Error('parallelWith requires mandatory verification');
   return {
     verification,
     ...restartBinding(grants, runtime.services ?? [], activity.shell.restartService),
     ...(optionalChecks && { optionalChecks }),
     ...(scopes.size ? { checkScopes: Object.fromEntries(scopes) } : {}),
+    ...(supervisedChecks.length ? { supervisedChecks } : {}),
     ...(postgresqlChecks.length ? { postgresqlChecks } : {}),
     ...(inventoryChecks.length ? { inventoryChecks } : {}),
+    ...(parallel.size ? { parallelWith: Object.fromEntries(parallel) } : {}),
     ...(targets.size ? { checkServices: Object.fromEntries(targets) } : {}),
   };
 }
@@ -232,4 +247,28 @@ function activityCommands(
     (command) => data || command !== 'arc-sql',
   );
   return [...new Set([...basic, ...explicit])];
+}
+
+/** Resolve overlap against the previous template and retain only its bound identity. */
+function parallelChecks(
+  entries: z.infer<typeof checks>,
+  commands: string[],
+  services: Map<string, string>,
+) {
+  const pairs = new Map<string, string>();
+  for (const [index, entry] of entries.entries()) {
+    if (typeof entry === 'string' || !('parallelWith' in entry) || entry.parallelWith === undefined)
+      continue;
+    const previous = entries[index - 1];
+    const command = commands[index - 1];
+    if (
+      !previous ||
+      !command ||
+      checkTemplate(previous) !== entry.parallelWith ||
+      services.has(command)
+    )
+      throw new Error('parallelWith requires the preceding local command: ' + entry.parallelWith);
+    pairs.set(commands[index]!, command);
+  }
+  return pairs;
 }

@@ -162,6 +162,7 @@ export class PreparedRecoveryFixture extends RecoveryProject {
     return {
       progress() {},
       answer: async (question: string) => {
+        if (question.includes('Reply review or skip.')) return 'skip';
         this.prompts.push(question);
         return question === continuationQuestion ? continuationAnswer : answer;
       },

@@ -23,13 +23,21 @@ export const projectToolBindings = freeze([
   },
 ] as const);
 
+/** Reuse document grants for owner drafts while reading the committed task checkpoint. */
+export function documentScope(task: TaskContext) {
+  const committedDraft = !!task.protectedDraft && !task.capturedDocumentation;
+  if (task.protectedDraft && !task.readOnly)
+    throw new Error('Protected drafts require a read-only turn');
+  return { documents: committedDraft || !!task.capturedDocumentation, committedDraft };
+}
+
 export function activityRequest(
   capture: ActivityAuthority,
   selection: ActivitySelection,
   task: TaskContext = {},
 ) {
   const { component: id, activity: name } = selection;
-  const { entry, actor, grants } = capture.inspect(id, name, !!task.capturedDocumentation);
+  const { entry, actor, grants } = capture.inspect(id, name, documentScope(task).documents);
   const component = capture.components[id]!;
   const { shell, resources, bash } = grants;
   if ((task.readOnly || task.capturedDocumentation) && !readOnlyShell(shell))

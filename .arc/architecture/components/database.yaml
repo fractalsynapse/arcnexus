@@ -30,10 +30,10 @@ activityFlow:
   sequence: [documentation, testing, implementation, review]
   sequences:
     integrated:
-      purpose: A settled additive supplier change with a known predecessor and verified setup. Combine intent, regression and implementation with separate self-review. Keep engine changes and uncertain compatibility on the default path.
+      purpose: Only for settled supplier work with a known predecessor, verified setup and no engine or compatibility uncertainty and unchanged public behavior. Record intent and characterize the public boundary before editing. Keep separate self-review.
       sequence: [implementation, review]
     migration:
-      purpose: A bounded additive migration with settled acceptance and existing setup. Testing records intent first. Use the default for engine, fixture, cutover or unresolved contract changes.
+      purpose: A bounded additive migration with existing setup and intent, compatibility and acceptance already documented. Use the default for documentation changes, engine, fixture, cutover or unresolved contract changes.
       sequence: [testing, implementation, review]
   requested: [research]
   reflection: reflection
@@ -93,9 +93,9 @@ activities:
     profile: gpt-sol
     conversation: engineering
     instructions: |-
-      When Testing opens the migration contribution, first record intent,
-      compatibility and acceptance in Database documentation before editing
-      tests. Correct that intent here if it needs revision. Preserve the
+      When Testing opens the migration contribution, verify the recorded intent,
+      compatibility and acceptance before editing tests. If documentation needs
+      revision, escalate for the default sequence. Preserve the
       pre-change public failure and the separate final owner gate.
       Use the approved Compose test service and verify that native migration
       cases execute against PostgreSQL. Exercise fresh setup, a real predecessor
@@ -109,7 +109,11 @@ activities:
       Use the shared operating protocol for predecessor setup. Cite setup,
       build provenance, ledger and retained-state assertions in the supplier
       response. Consumers own public behavior assertions. Database owns
-      migration compatibility and the isolated fixture.
+      migration compatibility and the isolated fixture. When available, use supplierBaseline to
+      locate owned inputs and producerRegression to cite the confirmed public
+      failure. Test the migration's distinct failure and compatibility obligations.
+      Compare the supplier change against both admitted and refused cases in
+      the consumer contract before returning it.
     environment: host
     shell:
       include: [source, changes, editing, testing, stack, escalation]
@@ -155,6 +159,7 @@ activities:
       - npm run build
       - command: npm test -- {owner}
         service: tests
+        parallelWith: npm run build
     standards: [investigation, readable-typescript, agent-operating-protocol]
   review:
     role: self-reviewer

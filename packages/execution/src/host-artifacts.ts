@@ -1,3 +1,4 @@
+import type { TaskOutcome } from '../../workflow/src/index.js';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { digest } from './edits.js';
 import { join, dirname } from 'node:path';
@@ -16,6 +17,20 @@ export class HostArtifacts {
     private readonly task: HostTask,
     private readonly directory: string,
   ) {}
+
+  /** Restore available evidence under this exact execution directory only. */
+  restoreEvidence() {
+    const prefix = this.directory + '/';
+    const closeEvidence = this.task
+      .observations<{ outcome?: TaskOutcome; artifact?: string }>()
+      .flatMap(({ artifact, outcome }) => [
+        ...(outcome?.evidence ?? []),
+        ...(artifact ? [artifact] : []),
+      ]);
+    this.task.evidence.push(
+      ...new Set(closeEvidence.filter((path) => path.startsWith(prefix) && this.available(path))),
+    );
+  }
 
   /** Create the private evidence directory and refuse aliased storage before writing. */
   private prepareDirectory() {

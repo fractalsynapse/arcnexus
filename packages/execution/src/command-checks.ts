@@ -8,10 +8,10 @@ import {
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import type { resolveCapabilities } from '../../architecture/src/index.js';
+import { workflowNames, type resolveCapabilities } from '../../architecture/src/index.js';
 import { digest as contentDigest } from './edits.js';
 import type { CommandService } from './command-channel.js';
-import { runStackCheck } from './test-stack.js';
+import { assemblyExit, runStackCheck } from './test-stack.js';
 import { confinedBash } from './bash.js';
 import type { ProjectScript } from './project-scripts.js';
 import { guestWorkspace } from './check-sandbox.js';
@@ -58,7 +58,10 @@ export function completeInputs(inputs: Inputs) {
   );
 }
 interface CheckRuntime {
+  assembly?: string;
+  supervision?: ReadonlyMap<string, import('./test-stack-protocol.js').Supervision>;
   privateDatabase?: Map<string, import('./postgresql.js').PrivateCheck>;
+  availableExecutables?: Set<string>;
   availability?: (result: Awaited<ReturnType<typeof validateCheckExecutable>>) => void;
   repository?: RepositoryInventory;
   workspace: string;
@@ -101,22 +104,22 @@ function checkList({ verification, optionalChecks = [] }: Grants['shell']) {
 
 /** Check the actual guest PATH before exposing clients, without starting candidate code. */
 export async function admitChecks(grants: Grants, runtime: CheckRuntime) {
-  const { shell, bash } = grants;
+  const { shell, bash: version } = grants;
   const { workspace, signal } = runtime;
   const local = checkList(shell).filter((name) => !Object.hasOwn(shell.checkServices ?? {}, name));
-  for (const executable of new Set(local.map((command) => command.split(' ')[0]!))) {
+  for (const [executable, command] of new Map(
+    local.map((command) => [command.split(' ')[0]!, command]),
+  )) {
     const script = approvedScript(grants, executable);
     if (script) {
-      await confinedBash({
-        workspace,
-        signal,
-        version: bash,
-        executables: ['node'],
-        scripts: [script],
-      });
+      await confinedBash({ workspace, signal, version, executables: ['node'], scripts: [script] });
       continue;
     }
+    const seen = runtime.availableExecutables;
+    const key = seen && JSON.stringify([executable, runtime.dependencies, runtime.inputs(command)]);
+    if (key && seen?.has(key)) continue;
     await probeExecutable(runtime, executable);
+    if (key) seen?.add(key);
   }
 }
 
@@ -184,6 +187,7 @@ function bindCheck(
     const argv = [...prefix.split(/\s+/), ...args];
     const command = allowed.find((item) => isDeepStrictEqual(item.split(' '), argv));
     if (!command) throw new Error('Arguments differ from the captured verification command');
+    requireHostScope(bound, command);
     const scoped = { ...bound, scope: scopes.get(command) };
     if (bound.prepare && !targets.has(command)) scoped.dependencies = await bound.prepare();
     if (inventory.has(command)) return inventoryCheck(scoped, command);
@@ -321,8 +325,8 @@ async function observe(runtime: ObservationRuntime, command: string, service?: s
   const event = { ...fact, digest: logDigest(log), ...exit, ...evidence, diagnostic };
   if (policy.inputs.postgresql) await runtime.privateDatabase!.get(command)!.complete(event);
   runtime.retain(event);
-  if ((service || policy.inputs.postgresql) && result.status === null)
-    throw new UnavailableServiceCheck(diagnostic);
+  const managed = service || policy.inputs.postgresql || isolatedCheck(runtime, command);
+  if (managed && result.status === null) throw new UnavailableServiceCheck(diagnostic);
   if (diagnostic || result.status === null) throw new Error(diagnostic ?? 'Missing command exit');
   return { stdout, stderr, status: result.status };
 }
@@ -334,23 +338,50 @@ async function runCheck(
   service?: string,
   assignment?: Inputs['postgresql'],
 ) {
-  const task = runtime.stack;
   if (assignment) {
     const check = runtime.privateDatabase?.get(assignment.check.command);
     if (!check || request.script || service)
       throw new UnavailableCheck('Unavailable private PostgreSQL check');
-    return check.execute(request, assignment);
+    const managed = runtime.supervision?.has(assignment.check.command);
+    return check.execute(
+      request,
+      assignment,
+      managed ? () => runLocalOrManaged(request, runtime, undefined, assignment) : undefined,
+    );
   }
-  if (!service) return runConfinedCheck(request);
+  return runLocalOrManaged(request, runtime, service);
+}
+
+function isolatedCheck(runtime: CheckRuntime, command: string) {
+  return runtime.assembly === command || runtime.supervision?.has(command);
+}
+
+async function runLocalOrManaged(
+  request: Parameters<typeof runConfinedCheck>[0],
+  runtime: CheckRuntime,
+  service?: string,
+  assignment?: Inputs['postgresql'],
+) {
+  const task = runtime.stack;
+  const id = [request.executable, ...request.args].join(' ');
+  const supervision = runtime.supervision?.get(id);
+  const isolated = isolatedCheck(runtime, id);
+  if (isolated && (service || request.script || request.inventory || !request.dependencies))
+    throw new UnavailableCheck('Incompatible isolated verification command');
+  if (!service && !isolated) return runConfinedCheck(request);
   if (!task?.worktree) throw new Error('Missing managed check worktree');
   const { executable, args, log, signal } = request;
-  const command = {
-    executable,
-    args,
-    cwd: task.worktree,
-    stack: { action: 'exec' as const, service },
-  };
-  const result = await runStackCheck(task, [executable, ...args].join(' '), command, log, signal);
+  const stack = service
+    ? { action: 'exec' as const, service }
+    : {
+        action: 'verify' as const,
+        dependencies: runtime.inputs(id).dependencies,
+        supervision,
+        assignment,
+      };
+  const operation = { executable, args, cwd: task.worktree, stack };
+  const result = await runStackCheck(task, id, operation, log, signal);
+  if (!service) return assemblyExit(result);
   return managedExit(result, service);
 }
 
@@ -358,18 +389,17 @@ async function runCheck(
 function managedExit(result: Awaited<ReturnType<typeof runStackCheck>>, service: string) {
   const { source, images, status, durationMs, diagnostic, serviceCwd, log } = result;
   const stdout = readFileSync(log, 'utf8');
-  if (
-    typeof status !== 'number' ||
-    !serviceCwd ||
-    !source ||
-    !images?.[service] ||
-    result.providerFailure
-  )
+  const environment =
+    serviceCwd && source && images?.[service]
+      ? { cwd: serviceCwd, stack: { service, source, images } }
+      : undefined;
+  if (typeof status !== 'number' || !environment || result.providerFailure)
     return {
       stdout,
       stderr: '',
       status: null,
       durationMs,
+      ...environment,
       providerFailure: result.providerFailure,
       diagnostic: diagnostic ?? 'Incomplete Compose evidence',
     };
@@ -379,8 +409,7 @@ function managedExit(result: Awaited<ReturnType<typeof runStackCheck>>, service:
     status,
     durationMs,
     diagnostic,
-    cwd: serviceCwd,
-    stack: { service, source, images },
+    ...environment,
   };
 }
 
@@ -391,6 +420,17 @@ function validateProvider(runtime: CheckRuntime, shell: Grants['shell'], permitt
       Boolean(runtime.privateDatabase?.has(command))
     )
       throw new UnavailableCheck('Missing or unmatched PostgreSQL provider: ' + command);
+  }
+  for (const command of permitted) {
+    const binding = runtime.supervision?.get(command);
+    if (
+      Boolean(binding) !== Boolean(shell.supervisedChecks?.includes(command)) ||
+      (binding &&
+        (!runtime.stack?.config.testStackSocket ||
+          !runtime.stack.worktree ||
+          Boolean(binding.fixture) !== Boolean(runtime.privateDatabase?.has(command))))
+    )
+      throw new UnavailableCheck('Missing or unmatched supervised verification: ' + command);
   }
   const managed = permitted.some((command) => Object.hasOwn(shell.checkServices ?? {}, command));
   if (managed && (!runtime.stack?.config.testStackSocket || !runtime.stack.worktree))
@@ -436,4 +476,22 @@ function checkDiagnostic(
     diagnostic = 'Unavailable check inputs: ' + String(error);
   }
   return diagnostic;
+}
+
+function requireHostScope(bound: CheckRuntime, command: string) {
+  const supervised = bound.supervision?.get(command);
+  if (
+    supervised &&
+    (!bound.expected ||
+      bound.prepare ||
+      (supervised.mode === 'regression') !== Boolean(bound.expected(command)))
+  )
+    throw new UnavailableCheck(
+      supervised.mode === 'regression'
+        ? 'Supervised optional Testing requires an exact prediction via ' +
+            workflowNames.expect +
+            ' --stdin for ' +
+            command
+        : 'Supervised check requires the exact Host verification scope',
+    );
 }

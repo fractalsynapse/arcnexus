@@ -1,3 +1,4 @@
+import { checkout, storage } from '../../src/host-runtime.js';
 import {
   activityTask,
   setup,
@@ -152,7 +153,7 @@ async function registerEnvironment(
   id: string,
   workspace: string,
 ) {
-  const lease = await bridge.allocate(id, '/workspace', '/workspace');
+  const lease = await bridge.allocate(id, checkout, join(storage, id));
   const container = await startExecutor(image, workspace, lease.digest);
   context.after(() => docker('stop', container));
   await docker('exec', container, 'sh', '-c', 'test ! -e ~/.codex/auth.json');
@@ -165,14 +166,14 @@ async function registerEnvironment(
 }
 
 function startExecutor(image: string, workspace: string, digest: string) {
-  const volume = 'type=bind,src=' + workspace + ',dst=/workspace,readonly';
+  const volume = 'type=bind,src=' + workspace + ',dst=' + checkout + ',readonly';
   const runtime = [
     '--publish',
     '127.0.0.1::' + endpoint.executorPort,
     '--mount',
     volume,
     '--workdir',
-    '/workspace',
+    checkout,
   ];
   const executor = [
     'exec-server',
@@ -364,7 +365,7 @@ async function narrowedTurn(
       const response = z
         .object({ content: z.array(z.object({ text: z.string() })) })
         .parse(event.result);
-      assert.deepEqual(JSON.parse(response.content[0]!.text).parsers, []);
+      assert.deepEqual(JSON.parse(response.content[1]!.text).parsers, []);
       observed.add(name);
     },
   );
