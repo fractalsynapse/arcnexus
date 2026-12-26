@@ -1,3 +1,8 @@
+import {
+  imageDigest,
+  runtimeImageSchema,
+  type RuntimeImage,
+} from '../../foundation/src/runtime-image.js';
 import { z } from 'zod';
 import { readFileSync } from 'node:fs';
 import { Parser } from 'tap-parser';
@@ -33,16 +38,11 @@ export function reconciledRegression(
   pending: CommandObservation,
   prior: readonly CommandObservation[],
   fresh?: CommandObservation,
+  runtime?: RuntimeImage,
 ) {
   const expected = prior[0]?.expected;
-  if (
-    !expected ||
-    pending.expected ||
-    pending.status !== expected.status ||
-    !expected.intent.trim() ||
-    !expected.assertion.trim()
-  )
-    return;
+  if (!expected || pending.expected || pending.status !== expected.status) return;
+  if (!expected.intent.trim() || !expected.assertion.trim()) return;
   if (
     !prior.some((e) => e.command === pending.command) ||
     !prior.some((e) => e.inputs.source === pending.inputs.source)
@@ -52,7 +52,7 @@ export function reconciledRegression(
   if (!cases || cases.size === 1 || !matchesCases(pending, cases)) return;
   if (
     fresh &&
-    (!newObservation(fresh, pending) ||
+    (!newObservation(fresh, pending, runtime) ||
       !isDeepStrictEqual(fresh.expected, expected) ||
       !matchesCases(fresh, cases))
   )
@@ -102,7 +102,11 @@ function sameEnvironment(event: CommandObservation, pending: CommandObservation)
 }
 
 /** Runtime adoption requires new evidence. The candidate and selected command must remain exact. */
-function newObservation(event: CommandObservation, pending: CommandObservation) {
+function newObservation(
+  event: CommandObservation,
+  pending: CommandObservation,
+  admitted?: RuntimeImage,
+) {
   const { runtime, dependencies } = event.inputs;
   const inputs = { ...pending.inputs, runtime, dependencies };
   if (dependencies !== pending.inputs.dependencies && !(event.stack && dependencies === 'none'))
@@ -111,7 +115,34 @@ function newObservation(event: CommandObservation, pending: CommandObservation) 
     event.log !== pending.log &&
     event.status === pending.status &&
     sameCommandInputs(event, { ...pending, inputs }) &&
-    isDeepStrictEqual(event.stack, pending.stack)
+    sameStack(event, pending, admitted)
+  );
+}
+
+/** Only a newly executed runner can change after Host replacement. Keep the service graph and all supporting images pinned. */
+function sameStack(
+  event: CommandObservation,
+  pending: CommandObservation,
+  admitted?: RuntimeImage,
+) {
+  const { stack, inputs } = event;
+  const old = pending.stack;
+  if (inputs.runtime === pending.inputs.runtime) return isDeepStrictEqual(stack, old);
+  if (
+    !runtimeImageSchema.safeParse(admitted).success ||
+    inputs.runtime !== JSON.stringify(admitted)
+  )
+    return false;
+  if (!stack || !old) return stack === old;
+  const image = stack.images[stack.service];
+  if (
+    !imageDigest.safeParse(image).success ||
+    !imageDigest.safeParse(old.images[stack.service]).success
+  )
+    return false;
+  return (
+    stack.source === inputs.source &&
+    isDeepStrictEqual(stack, { ...old, images: { ...old.images, [stack.service]: image } })
   );
 }
 

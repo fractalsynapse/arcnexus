@@ -193,7 +193,7 @@ async function assess(
     const { confirmedRegression, reconciledRegression } =
       await import('../../verification/src/index.js');
     const regression = repair
-      ? reconciledRegression(repair.pending, repair.prior, event)
+      ? reconciledRegression(repair.pending, repair.prior, event, repair.runtime)
       : confirmedRegression(event, scope.regression, history);
     if (regression) check.regression = regression;
     else check.diagnostic = unconfirmedPrediction;

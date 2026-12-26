@@ -188,5 +188,5 @@ export function predictionRepair(task: HostTask, id: string, scope?: CheckScope)
     )
   )
     throw Error('Missing or changed prediction evidence');
-  return { pending, prior, regression: repair.scope.regression };
+  return { pending, prior, regression: repair.scope.regression, runtime: task.config.runtime };
 }

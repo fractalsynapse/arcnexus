@@ -118,3 +118,50 @@ function writer(root: string) {
     };
   };
 }
+
+function rebuiltRunner(t: TestContext) {
+  const { pending, first, second, combined, observation } = evidence(t);
+  const image = (hex: string) => 'sha256:' + hex.repeat(64);
+  const stack = {
+    service: 'runner',
+    source: 'current',
+    images: { runner: image('a'), store: image('b') },
+  };
+  const original = { ...pending, stack };
+  const prior = [{ ...first, stack: { ...stack, source: 'before' } }, second];
+  const text = (body: string) =>
+    body + '\nArcNexus command exit 0badfeef-7247-463d-8da2-0ef320c9c601 1\n';
+  for (const e of [original, prior[0]!]) {
+    const raw = text(e === original ? combined : report(['first']));
+    writeFileSync(e.log, raw);
+    e.digest = textDigest(raw);
+  }
+  const admitted = { base: image('c'), image: image('c') };
+  const rerun = observation('rerun', text(combined));
+  const updated = { ...stack, images: { ...stack.images, runner: image('d') } };
+  const fresh = {
+    ...rerun,
+    inputs: { ...rerun.inputs, runtime: JSON.stringify(admitted) },
+    stack: updated,
+  };
+  return { original, prior, fresh, admitted, image, updated };
+}
+
+test('VI-9 a new admitted Host may rebuild its runner but cannot substitute a supporting service', (t) => {
+  const { original, prior, fresh, admitted, image, updated } = rebuiltRunner(t);
+  assert.deepEqual(reconciledRegression(original, prior, fresh, admitted), expected);
+  assert.equal(reconciledRegression(original, prior, fresh), undefined);
+  assert.equal(
+    reconciledRegression(original, prior, fresh, { ...admitted, image: image('e') }),
+    undefined,
+  );
+  for (const images of [
+    { ...updated.images, store: image('e') },
+    { runner: image('d') },
+    { ...updated.images, runner: 'unverified' },
+  ])
+    assert.equal(
+      reconciledRegression(original, prior, { ...fresh, stack: { ...updated, images } }, admitted),
+      undefined,
+    );
+});
