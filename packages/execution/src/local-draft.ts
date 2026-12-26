@@ -6,7 +6,7 @@ import { parse } from 'yaml';
 import type { ArchitectureProposal, Capture } from '../../architecture/src/index.js';
 
 /** Allow text revisions without authorizing executable, verification or scope changes. */
-function validateLocalDraft(capture: Capture, proposal: ArchitectureProposal) {
+function eligibleForLocalApproval(capture: Capture, proposal: ArchitectureProposal) {
   for (const { path, before, content } of proposal.files) {
     if (path === capture.project.contractRegistry || capture.contracts.some((c) => c.file === path))
       continue;
@@ -19,8 +19,9 @@ function validateLocalDraft(capture: Capture, proposal: ArchitectureProposal) {
     )
       continue;
     if (path.endsWith('.md') && !path.endsWith('/accepted-limits.md')) continue;
-    throw new Error('Local exploration cannot change effective privileges or checks: ' + path);
+    return false;
   }
+  return true;
 }
 
 /** Ignore prose only. Preserve every structured declaration and command. */
@@ -61,8 +62,8 @@ export function localArchitecture(task: HostTask, proposal: ArchitectureProposal
     throw new Error('Local exploration isolation changed');
   if (saved) return saved.receipt;
   if (!create) return;
+  if (!eligibleForLocalApproval(capture, proposal)) return;
   assertNoPendingReview(events, id);
-  validateLocalDraft(capture, proposal);
   const record = { id, baseline, remote: binding.remote };
   const receipt = task.store('local-architecture.json', JSON.stringify(record));
   task.note({ localArchitecture: { ...record, receipt } });

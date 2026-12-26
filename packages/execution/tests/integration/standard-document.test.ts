@@ -231,6 +231,26 @@ test('refusing a Director-requested contract leaves the checkpoint and authority
   );
 });
 
+test('isolated command grant review requires an explicit decision', async (t) => {
+  const fixture = new AdoptionFixture(t);
+  bindLocal(fixture);
+  const { task, architecture, workspace } = fixture;
+  const path = '.arc/architecture/components/architecture.yaml';
+  const milestone = contractMilestone(fixture, [path]);
+  catalogReplies(t, fixture, path, milestone.intent, [
+    'shell: {}',
+    'shell: {commands: [npm test]}',
+  ]);
+  const head = git(workspace, 'rev-parse', 'HEAD');
+  task.ask = async () => 'skip';
+  await assert.rejects(
+    approveStewardBatch(task, new Agent(architecture), milestone, signal),
+    /declined/,
+  );
+  assert.equal(git(workspace, 'rev-parse', 'HEAD'), head);
+  assert(!task.observations<object>().some((event) => 'localArchitecture' in event));
+});
+
 test('catalog review corrects whole-file drafts before asking for a decision', async (t) => {
   const fixture = new AdoptionFixture(t);
   const { task, architecture, workspace } = fixture;
@@ -276,9 +296,9 @@ function catalogReplies(
   { task, workspace }: AdoptionFixture,
   path: string,
   purpose: string,
+  [before, after]: [string, string] = ['Maintain approved guides', 'Maintain reviewed guides'],
 ) {
   const original = gitSource(workspace, 'HEAD', path);
-  const [before, after] = ['Maintain approved guides', 'Maintain reviewed guides'];
   const replies = new Set<string>();
   t.mock.method(
     task,
