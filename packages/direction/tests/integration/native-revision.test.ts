@@ -1,7 +1,5 @@
-import {
-  requestActivity as activity,
-  requestAuthority,
-} from '../../../architecture/tests/fixtures/request-authority.js';
+import { textDigest } from '../../../foundation/src/index.js';
+import { milestone, directionCatalog, setAssignmentSequence } from '../fixtures/revision.js';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -23,33 +21,6 @@ import {
 } from '../../src/index.js';
 
 export const suite = { owner: 'direction', level: 'integration', tags: ['regression'] } as const;
-
-/** Build distinct acceptance identities without embedding real project policy in the fixture. */
-function milestone(id: string): Milestone {
-  return {
-    id,
-    owner: 'direction',
-    criteria: [{ id, description: `Retain ${id}` }],
-    steps: activities.map((activity) => ({
-      activity,
-      checklist: [{ id: activity, criteria: [id], expected: activity }],
-    })),
-  };
-}
-
-function directionCatalog(check?: string) {
-  const planning = check ? { ...activity, verification: [check] } : activity;
-  const component = {
-    id: 'direction',
-    activityFlow: { sequence: activities, requested: [] },
-    activities: { ...Object.fromEntries(activities.map((name) => [name, activity])), planning },
-  };
-  return requestAuthority(
-    component,
-    { activities: { research: activity }, activityFlow: { sequence: ['research'], requested: [] } },
-    { director: { component: 'direction', activity: 'planning' } },
-  );
-}
 
 /** Exercise native Direction and the real shared request builder with an isolated journal. */
 class NativeRevision {
@@ -223,21 +194,6 @@ class NativeRevision {
     assert.match(readFileSync(context.retainedEvidence, 'utf8'), /complete earlier answer/);
     assert.match(readFileSync(context.retainedEvidence, 'utf8'), /Retained failed check/);
   }
-}
-
-function setAssignmentSequence(task: HostTask, sequence: string[]) {
-  const owner = task.capture.components.direction!;
-  task.capture = {
-    ...task.capture,
-    components: {
-      ...task.capture.components,
-      direction: {
-        ...owner,
-        activities: { ...owner.activities, 'cross-check': activity },
-        activityFlow: { sequence, requested: [] },
-      },
-    },
-  };
 }
 
 test('DI-1: the native Director receives the assignment shape and the Host adds every declared activity', async (t) => {
@@ -491,3 +447,50 @@ test('Direction advances an explicitly linked checkpoint supplier without anothe
   assert.equal(((await fixture.revise(feedback)) as DirectionResult).kind, 'question');
   assert.equal(fixture.inputs.length, 1);
 });
+
+for (const stale of [false, true, 'missing'] as const)
+  test(
+    'DI-1: captured graph checks source and resolves every activity, stale=' + stale,
+    async (t) => {
+      const fixture = new NativeRevision(t, 0);
+      const { task } = fixture;
+      const plan = installGraph(fixture, stale);
+      fixture.replies.push({ kind: 'plan', plan });
+      const result = (await direct(fixture.agent, task, t.signal)) as DirectionResult;
+      assert.equal(fixture.inputs.length, Number(!!stale));
+      assert(result.kind === 'plan');
+      const steps = result.plan.milestones[0]!.steps;
+      assert.deepEqual(
+        steps.map((step) => step.activity),
+        activities,
+      );
+    },
+  );
+
+function installGraph(fixture: NativeRevision, stale: boolean | 'missing') {
+  const { task } = fixture;
+  const path = '.arc/architecture/assignments/' + textDigest(task.goal) + '.json';
+  const { id, owner, criteria } = milestone('pending');
+  const plan = {
+    focus: fixture.plan.focus,
+    milestones: [{ id, owner, criteria, intent: 'Retain behavior', dependsOn: [] }],
+  };
+  const baseline = 'a'.repeat(40);
+  task.capture = {
+    ...task.capture,
+    project: {
+      ...task.capture.project,
+      architect: { component: 'other', activity: 'research' },
+    },
+    source: {
+      ...task.capture.source,
+      files: [path],
+      read: () => JSON.stringify({ baseline, plan }),
+      changedSince: () => {
+        if (stale === 'missing') throw new Error('Unavailable ancestor');
+        return [{ path: stale ? 'unrelated' : path, kind: 'A' }];
+      },
+    },
+  };
+  return plan;
+}

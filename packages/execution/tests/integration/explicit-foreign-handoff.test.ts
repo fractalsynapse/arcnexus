@@ -177,3 +177,20 @@ function renderedAssignment(scenario: ForeignHandoffScenario): Record<string, un
   const task = input.slice(input.indexOf('Goal:'), input.indexOf('\n\n## Activity'));
   return (parse(task) as { assignment: Record<string, unknown> }).assignment;
 }
+
+test('prepare a linked supplier from captured source alongside the requester without granting writes', async (t) => {
+  const linked = { ...supplier, checkpointFrom: requester.id };
+  const scenario = new ForeignHandoffScenario(t, { ...plan, milestones: [requester, linked] });
+  await scenario.run();
+  const preparations = () =>
+    scenario.task
+      .observations<{ supplierPreparation?: { id: string; revision: string; checks: string[] } }>()
+      .flatMap((e) => e.supplierPreparation ?? []);
+  const [prepared] = preparations();
+  assert.equal(prepared?.id, supplier.id);
+  assert.equal(prepared?.revision, scenario.task.capture.source.revision);
+  assert.deepEqual(prepared?.checks, ['npm test']);
+  scenario.mode = 'acknowledge';
+  await scenario.run();
+  assert.equal(preparations().length, 1);
+});

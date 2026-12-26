@@ -1,4 +1,6 @@
-import { workflowNames, workflowInputs } from '../../architecture/src/index.js';
+import { team } from '../../team/src/index.js';
+import { textDigest } from '../../foundation/src/index.js';
+import { catalogRoot, workflowNames, workflowInputs } from '../../architecture/src/index.js';
 import { taskRecords, workRecord } from '../../execution/src/index.js';
 import type { Agent } from '../../agent/src/index.js';
 import {
@@ -82,13 +84,10 @@ export async function direct(
   const assigned = assignmentPlanning(task.capture);
   try {
     signal.throwIfAborted();
-    const linked =
-      plan && revision && feedback?.kind === 'supplier' && !task.config.guide
-        ? linkedRevision(task.capture, plan, revision)
-        : undefined;
-    if (linked) {
+    const resolved = resolvePlan(task, { plan, feedback, standing }, revision, assigned);
+    if (resolved) {
       await requireActivityVerification(task, selection, signal);
-      return linked;
+      return resolved;
     }
     const input = directorInput(task, assigned, feedback, standing, revision, plan);
     const reply = await task.activate(agent, selection, input, signal);
@@ -425,4 +424,46 @@ function regressionRoute(task: HostTask, owner: string, activity: string) {
     dispatch:
       'Direct shell execution is refused even with matching command text. Check the submitted invocation before inferring a missing grant or applicability rule.',
   };
+}
+
+/** Only a graph added alone to its declared baseline can supply initial Director input. */
+function capturedAssignments(task: HostTask) {
+  const { source } = task.capture;
+  const path = `${catalogRoot}/assignments/${textDigest(task.goal)}.json`;
+  if (!source.files?.includes(path) || !source.changedSince) return;
+  const owner = team.ownerFor(Object.values(task.capture.components), path);
+  if (owner.kind !== 'owned' || owner.owner.id !== task.capture.project.architect?.component)
+    throw new DirectorResponseError('Assignment graph lacks exclusive Architect ownership');
+  const raw = source.read(path);
+  const { baseline, plan } = JSON.parse(raw) as { baseline: unknown; plan: unknown };
+  if (typeof baseline !== 'string' || !/^([\da-f]{40}|[\da-f]{64})$/.test(baseline))
+    throw new DirectorResponseError('Assignment graph needs a full baseline revision');
+  const identity = { path, baseline, revision: source.revision };
+  let changes;
+  try {
+    changes = source.changedSince(baseline);
+  } catch (error) {
+    task.note({
+      assignmentGraphUnavailable: { ...identity, reason: String(error) },
+    });
+    return;
+  }
+  if (changes.length !== 1 || changes[0]?.path !== path || changes[0].kind !== 'A') return;
+  const result = decodeDirectorResponse({ kind: 'plan', plan }, undefined, task.capture);
+  task.note({
+    assignmentGraph: { ...identity, digest: textDigest(raw) },
+  });
+  return result;
+}
+
+function resolvePlan(
+  task: HostTask,
+  { plan, feedback, standing }: DirectorOptions,
+  revision: RevisionRequest | undefined,
+  assigned: boolean,
+) {
+  if (task.config.guide) return;
+  if (plan && revision && feedback?.kind === 'supplier')
+    return linkedRevision(task.capture, plan, revision);
+  if (assigned && !plan && !feedback && !standing && !task.inbox) return capturedAssignments(task);
 }

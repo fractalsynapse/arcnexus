@@ -176,6 +176,13 @@ function resolveChecks(
     checkResolver(grants, owner, runtime, rules);
   const verification = activity.verification.map(resolve);
   const optionalChecks = activity.shell.optionalChecks?.map(resolve);
+  const parallel = parallelChecks(activity.verification, verification, targets);
+  if (
+    activity.shell.optionalChecks?.some(
+      (entry) => typeof entry !== 'string' && 'parallelWith' in entry,
+    )
+  )
+    throw new Error('parallelWith requires mandatory verification');
   return {
     verification,
     ...restartBinding(grants, runtime.services ?? [], activity.shell.restartService),
@@ -184,6 +191,7 @@ function resolveChecks(
     ...(supervisedChecks.length ? { supervisedChecks } : {}),
     ...(postgresqlChecks.length ? { postgresqlChecks } : {}),
     ...(inventoryChecks.length ? { inventoryChecks } : {}),
+    ...(parallel.size ? { parallelWith: Object.fromEntries(parallel) } : {}),
     ...(targets.size ? { checkServices: Object.fromEntries(targets) } : {}),
   };
 }
@@ -239,4 +247,28 @@ function activityCommands(
     (command) => data || command !== 'arc-sql',
   );
   return [...new Set([...basic, ...explicit])];
+}
+
+/** Resolve overlap against the previous template and retain only its bound identity. */
+function parallelChecks(
+  entries: z.infer<typeof checks>,
+  commands: string[],
+  services: Map<string, string>,
+) {
+  const pairs = new Map<string, string>();
+  for (const [index, entry] of entries.entries()) {
+    if (typeof entry === 'string' || !('parallelWith' in entry) || entry.parallelWith === undefined)
+      continue;
+    const previous = entries[index - 1];
+    const command = commands[index - 1];
+    if (
+      !previous ||
+      !command ||
+      checkTemplate(previous) !== entry.parallelWith ||
+      services.has(command)
+    )
+      throw new Error('parallelWith requires the preceding local command: ' + entry.parallelWith);
+    pairs.set(commands[index]!, command);
+  }
+  return pairs;
 }

@@ -1,3 +1,4 @@
+import { textDigest } from '../../../foundation/src/index.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
@@ -8,7 +9,7 @@ import { prepareArchitectureProposal } from '../../../architecture/src/index.js'
 import { GitHub } from '../../../collaboration/src/index.js';
 import { Coordination } from '../../../coordination/src/index.js';
 import type { Milestone } from '../../../direction/src/index.js';
-import { Execution, type HostTask } from '../../src/index.js';
+import { Execution, snapshotDigest, type HostTask } from '../../src/index.js';
 import { git } from '../../src/git.js';
 import { stackRequest } from '../../src/test-stack-protocol.js';
 import { AdoptionFixture } from '../fixtures/architecture-adoption.js';
@@ -220,6 +221,7 @@ test('a linked supplier verifies a paused requester without completing its assig
   const execution = checkpointExecution(fixture);
   fixture.commit(fixturePath, 'Approved native fixture');
   const head = git(workspace, 'rev-parse', 'HEAD');
+  const regression = producerRed(task, workspace);
   const supplier = linkProducer(task, head);
   let remote = head;
   t.mock.method(GitHub.prototype, 'remoteHead', async () => remote);
@@ -232,6 +234,7 @@ test('a linked supplier verifies a paused requester without completing its assig
   broker.pass();
   calls.length = 0;
   assert.equal(await run(), undefined);
+  assert.deepEqual(latestProof(task).producerRed?.regression, regression);
   fixture.commit(failingPath, 'Supplier-only regression');
   assert.match((await run())?.reason ?? '', /retained work branch/);
   remote = git(workspace, 'rev-parse', 'HEAD');
@@ -308,8 +311,38 @@ test('a confirmed commit cannot stand in for the requesting activation', async (
 /** Locate the latest immutable checkpoint proof in this run. */
 function latestProof(task: HostTask) {
   const proof = task
-    .observations<{ consumerCheckpoint?: { evidence: string } }>()
+    .observations<{
+      consumerCheckpoint?: { evidence: string; producerRed?: { regression: unknown } };
+    }>()
     .findLast(({ consumerCheckpoint }) => consumerCheckpoint)?.consumerCheckpoint;
   assert.ok(proof);
   return proof;
+}
+
+function producerRed(task: HostTask, workspace: string) {
+  const regression = {
+    status: 1,
+    intent: 'Preserve unfinished work',
+    assertion: 'Public workflow refused the new request',
+  };
+  const log = task.store('producer.log', 'verified regression');
+  const inputs = { source: snapshotDigest(workspace), authority: task.capture.source.revision };
+  const command = 'npm test';
+  const scope = { owner: producer.owner, activity: 'testing', expected: 'fail', regression };
+  task.note({
+    command: {
+      command,
+      log,
+      inputs,
+      status: 1,
+      expected: regression,
+      digest: textDigest('verified regression'),
+    },
+  });
+  task.note({
+    checkOrigin: 'tool',
+    scope,
+    check: { id: command, inputs, status: 1, regression, log },
+  });
+  return regression;
 }

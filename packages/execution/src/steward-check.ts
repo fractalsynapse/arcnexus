@@ -1,3 +1,4 @@
+import { schedule } from './check-order.js';
 import { StewardResponseError, type StewardResult } from './steward-response.js';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -258,25 +259,25 @@ export async function performChecks<Activity extends string>(
   correction: CheckRequirement,
   signal: AbortSignal,
 ): Promise<CheckFailure<Activity> | undefined> {
-  for (const { id, expected } of checks) {
-    signal.throwIfAborted();
-    const repair = expectationRepair(task, id, { ...scope, expected });
-    if (repair) task.note(repair);
-    const check = await task.check(id, signal, { ...scope, expected });
-    signal.throwIfAborted();
-    if (canSkipCheck(task.capture, scope, check, expected, correction)) continue;
-    requireExit(check, id, expected, correction);
-    if (correction === 'preflight' && !check.prerequisite) continue;
-    if (!verifiedCheck(check, expected))
-      return {
-        id,
-        expected,
-        status: check.status,
-        log: check.log,
-        activity: scope.activity,
-        ...failureDetails(check),
-      };
-  }
+  const pairs =
+    scope.activityVerification && checks.length > 1
+      ? task.capture.inspectVerification(scope.owner, scope.activity).grants.shell.parallelWith
+      : undefined;
+  const failures = await schedule(
+    checks,
+    (left, right) =>
+      left.expected === 'pass' && right.expected === 'pass' && pairs?.[right.id] === left.id,
+    async ({ id, expected }) => {
+      signal.throwIfAborted();
+      const repair = expectationRepair(task, id, { ...scope, expected });
+      if (repair) task.note(repair);
+      const check = await task.check(id, signal, { ...scope, expected });
+      signal.throwIfAborted();
+      return checkFailure(task, scope, check, { id, expected }, correction);
+    },
+    Boolean,
+  );
+  return failures.find(Boolean);
 }
 
 function requireExit(
@@ -449,4 +450,25 @@ export async function completionChecks(
     (await gate(pending)) ??
     task.pendingCheck(scope)
   );
+}
+
+function checkFailure<Activity extends string>(
+  task: HostTask,
+  scope: StewardScope<Activity>,
+  check: CheckResult,
+  { id, expected }: Pick<StewardCheckFailure, 'id' | 'expected'>,
+  correction: CheckRequirement,
+) {
+  if (canSkipCheck(task.capture, scope, check, expected, correction)) return;
+  requireExit(check, id, expected, correction);
+  if (correction === 'preflight' && !check.prerequisite) return;
+  if (!verifiedCheck(check, expected))
+    return {
+      id,
+      expected,
+      status: check.status,
+      log: check.log,
+      activity: scope.activity,
+      ...failureDetails(check),
+    };
 }

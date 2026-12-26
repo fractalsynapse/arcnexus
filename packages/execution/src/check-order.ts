@@ -29,7 +29,7 @@ export async function orderedChecks<T extends Request, R>(
 }
 
 /** Await all started checks before teardown, retaining checklist order even on interruption. */
-async function schedule<T, R>(
+export async function schedule<T, R>(
   requests: readonly T[],
   overlap: (left: T, right: T) => boolean,
   run: (request: T) => Promise<R>,

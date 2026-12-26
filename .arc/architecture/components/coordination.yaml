@@ -132,6 +132,7 @@ activities:
       - npm run build
       - command: npm test -- {owner}
         service: tests
+        parallelWith: npm run build
       - command: npm test -- {owner} --tag postgresql --require-complete true
         fixture: postgresql
     standards:

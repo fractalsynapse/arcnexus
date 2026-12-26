@@ -1,3 +1,4 @@
+import { schedule } from './check-order.js';
 import { ActivityEndpoint } from './activity-endpoint.js';
 export * from './project-turns.js';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -285,13 +286,15 @@ export function runActivityChecks(
     return Promise.resolve([]);
   }
   return checklist(authority, { ...grants, shell, scripts }, runtime, async (execute, initial) => {
-    const results: CommandObservation[] = [];
-    for (const command of shell.verification) {
-      await runtime.validate();
-      runtime.signal.throwIfAborted();
-      results.push(await observeRequired(shell, command, initial, execute, reuse));
-    }
-    return results;
+    return schedule(
+      shell.verification,
+      (left, right) => shell.parallelWith?.[right] === left,
+      async (command) => {
+        await runtime.validate();
+        runtime.signal.throwIfAborted();
+        return observeRequired(shell, command, initial, execute, reuse);
+      },
+    );
   });
 }
 

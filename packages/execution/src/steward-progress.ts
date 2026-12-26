@@ -17,6 +17,7 @@ export function stewardProgress(events: readonly TaskEvent[], milestone: Milesto
   const originatingFinding = repairs[0];
   return {
     completedActivities,
+    lastCheckpoint: lastCheckpoint(events, milestone, completedActivities.at(-1)),
     previouslyCompletedActivities: previousCompletion(events, milestone),
     ...(repair
       ? {
@@ -58,4 +59,22 @@ function previousCompletion(events: readonly TaskEvent[], milestone: Milestone) 
       ),
     ),
   ];
+}
+
+/** Only an advanced cursor may carry the preceding steward's summary across a scope change. */
+function lastCheckpoint(events: readonly TaskEvent[], milestone: Milestone, step?: string) {
+  if (!step) return;
+  const at = events.findLastIndex((event) => 'position' in event);
+  const previous = events
+    .slice(0, at)
+    .findLast(
+      (event) =>
+        'activation' in event &&
+        event.activation.milestone === milestone.id &&
+        event.activation.owner === milestone.owner &&
+        event.activation.step === step,
+    );
+  if (!previous || !('activation' in previous)) return;
+  const { outcome } = previous.activation;
+  if (outcome.kind === 'completed' && outcome.summary) return { step, summary: outcome.summary };
 }

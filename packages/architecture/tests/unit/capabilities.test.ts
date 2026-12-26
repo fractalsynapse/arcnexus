@@ -213,3 +213,19 @@ test('EX-40/42 private verification requires an explicit environment and exact c
   assert.throws(() => resolve({ ...check, service: 'tests' }));
   assert.throws(() => resolve({ ...check, path: '/tmp' }));
 });
+
+test('ARC-30 binds only adjacent local and provider activity commands', () => {
+  const input = {
+    ...catalog,
+    environments: { development: { ...catalog.environments.development, services: ['tests'] } },
+  };
+  const local = 'npm test -- {owner}';
+  const remote = { command: 'npm test -- managed', service: 'tests', parallelWith: local };
+  const bind = (verification: unknown[]) =>
+    resolveCapabilities(input, { ...activity, verification }, 'example').shell;
+  assert.deepEqual(bind([local, remote]).parallelWith, {
+    'npm test -- managed': 'npm test -- example',
+  });
+  assert.throws(() => bind([remote, local]), /parallelWith/);
+  assert.throws(() => bind([{ command: local, service: 'tests' }, remote]), /parallelWith/);
+});

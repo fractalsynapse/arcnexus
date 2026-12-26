@@ -6,7 +6,7 @@ import test, { type TestContext } from 'node:test';
 import { Agent } from '../../../agent/src/index.js';
 import { Architecture, type TaskContext } from '../../../architecture/src/index.js';
 import { activities, type Milestone } from '../../../direction/src/index.js';
-import { steward } from '../../src/index.js';
+import { requireActivityVerification, steward } from '../../src/index.js';
 import { StewardFixture } from '../fixtures/steward.js';
 import { TestingRewindFixture, rewindMilestone } from '../fixtures/testing-rewind.js';
 
@@ -30,6 +30,15 @@ function repairedTask(t: TestContext, completed: boolean) {
       activity: 'testing',
       reason: 'Add missing regression',
       evidence: [],
+    },
+  });
+  task.record({
+    activation: {
+      milestone: milestone.id,
+      owner: milestone.owner,
+      index: 1,
+      step: 'testing',
+      outcome: { kind: 'completed', summary: testingCheckpoint.summary, evidence: [] },
     },
   });
   if (completed) task.record({ position: { completed: 0, activities: { original: 2 } } });
@@ -182,9 +191,11 @@ test('nested findings and retained progress survive journal reopening and later 
   assert.deepEqual(plan.plan.milestones[0], rewindMilestone);
 });
 
+const testingCheckpoint = { step: 'testing', summary: 'Reproduced the public failure' };
 for (const completed of [false, true]) {
   test(`repair context identifies whether the rewind target has completed: ${completed}`, async (t) => {
     const task = repairedTask(t, completed);
+    const expected = completed ? testingCheckpoint : undefined;
     t.mock.method(
       task,
       'activate',
@@ -194,6 +205,7 @@ for (const completed of [false, true]) {
           localRepair: { targetCompleted: boolean };
         };
         assert.equal(context.localRepair.targetCompleted, completed);
+        assert.deepEqual((data.assignment as Record<string, unknown>).lastCheckpoint, expected);
         assert.equal(JSON.stringify(data.assignment).split('Add missing regression').length - 1, 1);
         assert.deepEqual(
           context.completedActivities,
@@ -212,3 +224,34 @@ for (const completed of [false, true]) {
     assert.equal(result.kind, 'completed');
   });
 }
+
+test('activity completion overlaps the captured service pair, drains both and stops on failure', async (t) => {
+  const task = repairedTask(t, false);
+  const original = task.capture;
+  const commands = ['local', 'managed', 'after'];
+  task.capture = {
+    ...original,
+    inspectVerification: (owner, activity) => {
+      const item = original.inspectVerification(owner, activity);
+      const shell = {
+        ...item.grants.shell,
+        verification: commands,
+        checkServices: { managed: 'tests' },
+        parallelWith: { managed: 'local' },
+      };
+      return { ...item, grants: { ...item.grants, shell } };
+    },
+  };
+  const order: string[] = [];
+  t.mock.method(task, 'check', async (id: string) => {
+    order.push(id);
+    await Promise.resolve();
+    order.push('done ' + id);
+    return { id, status: id === 'local' ? 1 : 0, log: id + '.log' };
+  });
+  await assert.rejects(
+    requireActivityVerification(task, { component: 'owner', activity: 'implementation' }, t.signal),
+    /local failed/,
+  );
+  assert.deepEqual(order, ['local', 'managed', 'done local', 'done managed']);
+});

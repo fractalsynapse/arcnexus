@@ -109,7 +109,11 @@ activities:
       Use the shared operating protocol for predecessor setup. Cite setup,
       build provenance, ledger and retained-state assertions in the supplier
       response. Consumers own public behavior assertions. Database owns
-      migration compatibility and the isolated fixture.
+      migration compatibility and the isolated fixture. When available, use supplierBaseline to
+      locate owned inputs and producerRegression to cite the confirmed public
+      failure. Test the migration's distinct failure and compatibility obligations.
+      Compare the supplier change against both admitted and refused cases in
+      the consumer contract before returning it.
     environment: host
     shell:
       include: [source, changes, editing, testing, stack, escalation]
@@ -155,6 +159,7 @@ activities:
       - npm run build
       - command: npm test -- {owner}
         service: tests
+        parallelWith: npm run build
     standards: [investigation, readable-typescript, agent-operating-protocol]
   review:
     role: self-reviewer

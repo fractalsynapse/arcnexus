@@ -1,3 +1,4 @@
+import { producerRegression } from './producer-red.js';
 import { isDeepStrictEqual } from 'node:util';
 import { probeTestStack } from './test-stack.js';
 import { z } from 'zod';
@@ -60,7 +61,7 @@ export async function verifyConsumerCheckpoint(
     if (milestone.checkpointFrom) {
       const events = task.observations<CheckpointEvent>();
       const input = pausedCheckpoint(task, milestone, events);
-      await verifyAndRecord(task, milestone.id, input, events, signal);
+      await verifyAndRecord(task, milestone.id, input, events, signal, milestone);
     }
     for (const boundary of consumers) {
       if (!boundary.checkpoint || boundary.check.activity !== activity) continue;
@@ -149,6 +150,7 @@ function confirmedRequest(prior: CheckpointEvent[], { id, owner, checkpointFrom 
 }
 
 interface Proof {
+  producerRed?: ReturnType<typeof producerRegression>;
   services?: string;
   key: string;
   run: number;
@@ -224,6 +226,7 @@ async function verifyAndRecord(
   input: CheckpointCheckRequest,
   events: CheckpointEvent[],
   signal: AbortSignal,
+  linked?: Milestone,
 ) {
   const key = detachedKey(task, milestone, input);
   const run = task.journal.run;
@@ -234,7 +237,9 @@ async function verifyAndRecord(
     return reuseProof(task, input, prior, signal);
   const { evidence, checks } = await verifyCheckpointChecks(task, input, signal);
   const logs = checks.map(({ result: { log, digest } }) => ({ log, digest }));
+  const source = checks[0]!.result.inputs.source;
   const proof: Proof = {
+    producerRed: linked ? producerRegression(task, linked, source) : undefined,
     key,
     run,
     evidence,
@@ -369,4 +374,20 @@ function identity(root: string, ref: string): Commit {
     commit: git(root, 'rev-parse', ref + '^{commit}'),
     tree: git(root, 'rev-parse', ref + '^{tree}'),
   };
+}
+
+/** Resolve only the current provider and confirmed checkpoint, including after a restart. */
+export function sharedProducerEvidence(task: HostTask, milestone: Milestone) {
+  if (!milestone.checkpointFrom) return;
+  const events = task.observations<CheckpointEvent>();
+  const input = pausedCheckpoint(task, milestone, events);
+  const key = detachedKey(task, milestone.id, input);
+  const proof = events.findLast(
+    (e) => e.consumerCheckpoint?.key === key && e.consumerCheckpoint.run === task.journal.run,
+  )?.consumerCheckpoint;
+  const red = proof?.producerRed;
+  if (!red) return;
+  task.restoreArtifact(red.log, red.digest);
+  if (logDigest(red.log) !== red.digest) throw new Error('Changed producer evidence');
+  return { ...red, checkpoint: input.producer };
 }

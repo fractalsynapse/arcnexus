@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+- Resolve captured assignment graphs against the exact goal and source before binding steward activities (#861).
+- Prepare linked supplier source inventories during producer turns, carry forward scoped checkpoint summaries and confirmed producer regressions, and overlap declared independent build and managed verification pairs (#861).
 - Clarify that arc-expect executes the regression and refuse a contradictory duplicate in the same Bash call while preserving independent passing checks (#861, #809).
 - Advance ready, predeclared supplier requests and reuse verified checkpoint evidence and executable probes when their inputs still match (#861, #809).
 - Validate protected drafts in isolated local runs and offer personal review before remote staging integration (#861).

@@ -6,7 +6,11 @@ import { modelCapability } from './profile-capabilities.js';
 import { stackServiceName } from '../../foundation/src/runtime-image.js';
 const name = z.string().trim().nonempty();
 export const names = z.array(name);
-export const serviceCheck = z.strictObject({ command: name, service: stackServiceName });
+export const serviceCheck = z.strictObject({
+  command: name,
+  service: stackServiceName,
+  parallelWith: name.optional(),
+});
 const fixture = z.literal('postgresql');
 export const checks = z.array(
   z.union([

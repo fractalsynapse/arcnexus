@@ -115,6 +115,21 @@ for that owner identifies its distinct outcome. The Host preserves that
 outcome in the reason sent to Direction. Replaying an acknowledged handoff
 does not impose a new requirement on its original request.
 
+For a declared `checkpointFrom` dependency the Host gathers the supplier's
+owned Git blob identities and check list during producer work. The supplier gets
+a `supplierBaseline` reference only for the same revision and assignment. This
+inventory conveys no edit rights. The Host still verifies the actual confirmed
+producer checkpoint before activation. A matching predicted failure may appear
+as `producerRegression` with the original command and log digest. It describes
+the consumer's public behavior. The supplier must prove its own behavior.
+
+The last completed activity summary follows the durable cursor in
+`lastCheckpoint`. A rewind removes summaries beyond that cursor. Each activity
+keeps its own tool grants and required checks. A managed mandatory check may
+declare `parallelWith` naming the immediately preceding local command. Both
+finish before the next group starts, and failure handling follows declaration
+order. Managed observations still require a fresh provider execution.
+
 Checked supplier contributions also change the task's check inputs. After that
 contribution, a remaining failure returns to the original caller for local repair;
 the supplier's ownership never grants the caller permission to edit its files.
