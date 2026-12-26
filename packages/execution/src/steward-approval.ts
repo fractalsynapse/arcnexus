@@ -1,3 +1,4 @@
+import { Clarifications } from './clarifications.js';
 export { verificationPrerequisite } from './verification-prerequisite.js';
 import { textDigest } from '../../foundation/src/index.js';
 import { AgentActivityHold, InvalidAgentResponse, type Agent } from '../../agent/src/index.js';
@@ -48,15 +49,14 @@ export async function approveStewardBatch(
     throw new Error('Unbound contract review');
   if (!assignment?.protectedPaths.length) return;
   if (assignment.owner !== milestone.owner) throw new Error('The steward assignment owner changed');
+  if (stagedReview(task, milestone.id))
+    await new Clarifications(task, task.capture.project.director, signal).resumeQuestion();
   const requested = initial?.assignments?.some((m) => m.id === milestone.id)
     ? initial.requestedDraft
     : undefined;
-  const proposal = await reviewStewardBatch(
-    task,
-    agent,
-    { assignment, acceptance: milestone.criteria, requested, catalogPaths: milestone.catalogPaths },
-    signal,
-  );
+  const { criteria: acceptance, catalogPaths } = milestone;
+  const draft = { assignment, acceptance, requested, catalogPaths };
+  const proposal = await reviewStewardBatch(task, agent, draft, signal);
   if (initial) {
     if (appliedArchitecture(task, proposal.id)) return;
     await applyArchitecture(task, proposal.id, signal);

@@ -54,3 +54,42 @@ test('an unanswered clarification cites the retained question and resumes with t
     return { summary: 'fixture' };
   });
 });
+
+test('a prerequisite review preserves the outstanding Director answer before changing gates', async () => {
+  const scenario = new ClarificationScenario();
+  await assert.rejects(
+    scenario.run(async () => ({ kind: 'question', question })),
+    ClarificationRequired,
+  );
+  const gate = (actor: typeof selection) =>
+    new Clarifications(scenario.task, actor, new AbortController().signal);
+  const original = gate(selection);
+  scenario.answer = verbatim;
+  const other = gate({ ...selection, component: 'another' });
+  await other.resumeQuestion();
+  assert.deepEqual(original.answers(data), []);
+  await original.resumeQuestion();
+  assert.deepEqual(original.answers(data), [{ question, answer: verbatim }]);
+  const events = scenario.events.length;
+  scenario.answer = undefined;
+  await original.resumeQuestion();
+  await scenario.run(async () => ({ summary: 'continued' }));
+  assert.equal(scenario.events.length, events);
+});
+
+test('a protected decision is never consumed as a plain clarification', async () => {
+  const s = new ClarificationScenario();
+  const gate = new Clarifications(s.task, selection, new AbortController().signal);
+  s.events.push({
+    actor: selection,
+    clarification: {
+      scope: 'scope',
+      question,
+      review: { kind: 'architecture', id: 'exact', baseline: 'baseline' },
+    },
+  });
+  s.answer = verbatim;
+  await gate.resumeQuestion();
+  assert.equal(s.events.length, 1);
+  assert.equal(s.stored.size, 0);
+});
