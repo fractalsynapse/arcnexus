@@ -205,7 +205,8 @@ export class WorkflowRequests extends RequiredCheckContributions {
             THEN answers || jsonb_build_object($4::text,$5::text) ELSE answers END
        WHERE project=$1 AND principal=$2 AND id=$3 AND state='waiting'
          AND NOT documentation_only AND gate->>'id'=$4
-         AND (gate->'review'->>'kind' IS DISTINCT FROM 'architecture' OR NOT (answers ? $4))
+         AND (gate->'review'->>'kind' IS DISTINCT FROM 'architecture' OR NOT (answers ? $4)
+              OR (answers->>$4=$5 AND reply IS NULL AND worker IS NULL AND NOT cancellation))
        RETURNING ${columns}`,
       values,
     );
