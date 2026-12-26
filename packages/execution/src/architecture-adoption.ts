@@ -303,19 +303,44 @@ export function validateRetainedWork(task: HostTask, capture: Capture) {
   }
 }
 
+/**
+ * A restarted Host begins at launch even when completed work used an adopted
+ * catalog. Recover that baseline only for replay of the exact approved commit.
+ */
+function retainedVerificationAuthority(task: HostTask, capture: Capture) {
+  const launch = task.config.capture;
+  if (
+    task.capture !== launch ||
+    !task.worktree ||
+    capture.source.revision === launch.source.revision
+  )
+    return task.capture;
+  const prior = task
+    .observations<Adoption>()
+    .findLast((e) => e.architectureAdoption)?.architectureAdoption;
+  if (!prior || prior.revision !== capture.source.revision) return launch;
+  if (
+    appliedArchitecture(task, prior.id) !== prior.revision ||
+    approvedArchitecture(task, prior.id).receipt !== prior.receipt
+  )
+    throw new Error('Retained verification authority differs from the approved checkpoint');
+  return new Architecture().capture(launch.source.root, prior.revision);
+}
+
 /** Keep prior activity evidence bound to unchanged required checks and a compatible sequence. */
 export function validateRetainedActivities(task: HostTask, capture: Capture) {
   const events = task.history();
   const saved = events.findLast((event) => 'plan' in event)?.plan as Plan | undefined;
   if (!saved) return;
   const { completed, cursor } = adoptionPosition(events);
+  const authority = retainedVerificationAuthority(task, capture);
   const plan = retainedActivityPlan(task, capture, saved, completed, cursor);
   for (const [index, milestone] of saved.milestones.entries()) {
     if (milestone.intent === undefined) continue;
     const finished = milestone.steps.slice(0, index < completed ? undefined : cursor(milestone.id));
     for (const { activity } of finished)
       if (
-        requiredVerification(task.capture, milestone.owner, activity) !==
+        requiredVerification(authority, milestone.owner, activity) !==
         requiredVerification(capture, milestone.owner, activity)
       )
         throw new RetainedActivityAuthorityHold(
@@ -323,7 +348,16 @@ export function validateRetainedActivities(task: HostTask, capture: Capture) {
           task.evidence.slice(),
         );
   }
-  for (const milestone of plan.milestones.slice(completed)) {
+  validatePendingActivities(capture, plan.milestones.slice(completed), cursor);
+}
+
+/** Pending work must still resolve to an agent or a trusted Host executor. */
+function validatePendingActivities(
+  capture: Capture,
+  pending: Plan['milestones'],
+  cursor: (id: string) => number,
+) {
+  for (const milestone of pending) {
     for (const step of milestone.steps.slice(cursor(milestone.id))) {
       if (step.inapplicable || (step.activity === 'release' && !milestone.intent)) continue;
       const mapping = capture.components[milestone.owner]?.activities[step.activity];

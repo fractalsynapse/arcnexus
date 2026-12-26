@@ -173,25 +173,37 @@ function retainAssignmentPrefix(task: HostTask, position: number) {
   return milestone;
 }
 
-test('restart restores the journaled architecture version without treating adoption as a changed approval baseline', async (context) => {
-  const fixture = new AdoptionFixture(context);
-  fixture.controlAvailability(context);
-  await fixture.approve();
-  await adopt(fixture);
-  const recovered = new HostTask(
-    fixture.task.config,
-    fixture.task.goal,
-    fixture.task.journal,
-    fixture.parent,
-  );
-  Object.assign(recovered, { worktree: fixture.workspace, branch: '10-task', issue: '10' });
-  assert.equal(await adopt(fixture, true, recovered), true);
-  assert.equal(recovered.capture.source.revision, fixture.task.capture.source.revision);
-  assert.equal(
-    edits.approvedArchitecture(recovered, fixture.proposal.id).proposal.id,
-    fixture.proposal.id,
-  );
-});
+for (const mismatch of [false, true])
+  test(`restart restores completed verification only with its adopted approval (mismatch=${mismatch})`, async (context) => {
+    const fixture = new AdoptionFixture(context);
+    fixture.controlAvailability(context);
+    await fixture.approve();
+    await adopt(fixture);
+    retainAssignmentPrefix(fixture.task, 2);
+    const recovered = new HostTask(
+      fixture.task.config,
+      fixture.task.goal,
+      fixture.task.journal,
+      fixture.parent,
+    );
+    Object.assign(recovered, { worktree: fixture.workspace, branch: '10-task', issue: '10' });
+    if (mismatch) {
+      const adoption = recovered
+        .observations<{ architectureAdoption?: object }>()
+        .findLast((e) => e.architectureAdoption)?.architectureAdoption;
+      assert.ok(adoption);
+      recovered.note({ architectureAdoption: { ...adoption, receipt: 'unrelated' } });
+      await assert.rejects(adopt(fixture, true, recovered), /differs from the approved checkpoint/);
+      assert.equal(recovered.capture, recovered.config.capture);
+      return;
+    }
+    assert.equal(await adopt(fixture, true, recovered), true);
+    assert.equal(recovered.capture.source.revision, fixture.task.capture.source.revision);
+    assert.equal(
+      edits.approvedArchitecture(recovered, fixture.proposal.id).proposal.id,
+      fixture.proposal.id,
+    );
+  });
 
 test('a confirmed failed squash landing preserves only its already adopted authority during repair and restart', async (context) => {
   const fixture = new AdoptionFixture(context);

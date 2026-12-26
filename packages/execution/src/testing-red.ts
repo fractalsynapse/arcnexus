@@ -62,9 +62,9 @@ export function correctedRoute(
   if (!prediction || prediction.status !== pending.status) return false;
   const boundary = testingBoundary(events, owner);
   if (!boundary || boundary !== testingBoundary(events.slice(0, at), owner)) return false;
-  const route = supervisedRoutes(capture, owner);
-  if (failed?.check?.diagnostic !== unconfirmedPrediction || !route(failed)) return false;
   const revision = capture.source.revision;
+  const route = requiredRoutes(capture, owner, failed?.check?.inputs?.authority === revision);
+  if (failed?.check?.diagnostic !== unconfirmedPrediction || !route(failed)) return false;
   const after = approvalBoundary(events, at, revision);
   return events.some(
     (e, i) =>
@@ -98,8 +98,8 @@ function approvalBoundary(events: readonly Event[], at: number, revision: string
     : events.length;
 }
 
-/** Both supervised alternatives must still be mandatory passing commands in Implementation. */
-function supervisedRoutes(capture: Capture, owner: string) {
+/** Only direct approval can change ordinary routes. Both must still pass in Implementation. */
+function requiredRoutes(capture: Capture, owner: string, unchanged: boolean) {
   const testing = capture.inspectVerification(owner, 'testing').grants.shell;
   const implementation = capture.inspectVerification(owner, 'implementation').grants.shell;
   return (e: Event) =>
@@ -109,7 +109,7 @@ function supervisedRoutes(capture: Capture, owner: string) {
     e.scope.expected === 'fail' &&
     !!e.check?.inputs?.authority &&
     testing.optionalChecks?.includes(e.check.id) &&
-    testing.supervisedChecks?.includes(e.check.id) &&
+    (!unchanged || testing.supervisedChecks?.includes(e.check.id)) &&
     implementation.verification.includes(e.check.id);
 }
 

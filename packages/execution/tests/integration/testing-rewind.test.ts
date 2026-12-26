@@ -216,28 +216,29 @@ for (const invalid of [
   });
 }
 
-function routeFixture(t: import('node:test').TestContext) {
+function routeFixture(t: import('node:test').TestContext, supervised = true) {
   const { task, scope } = new TestingRewindFixture(t, false);
   const routes = ['npm test -- owner', 'npm test -- owner --tag hosted'].map((command) => ({
     command,
     supervised: true,
   }));
+  const checks = supervised ? routes : routes.map((r) => r.command);
   const activity = { ...requestActivity, shell: { commands: ['npm test', 'arc-edit'] } };
   const capture = requestAuthority({
     id: 'owner',
     owns: ['fixture.txt', 'tests'],
     activityFlow: { sequence: ['testing', 'implementation'], requested: [] },
     activities: {
-      testing: { ...activity, shell: { ...activity.shell, optionalChecks: routes } },
-      implementation: { ...activity, verification: routes },
+      testing: { ...activity, shell: { ...activity.shell, optionalChecks: checks } },
+      implementation: { ...activity, verification: checks },
     },
   });
   task.capture = { ...capture, source: task.capture.source };
   return { task, scope, routes };
 }
 
-function predictionFixture(t: import('node:test').TestContext) {
-  const { task, scope, routes } = routeFixture(t);
+function predictionFixture(t: import('node:test').TestContext, supervised = true) {
+  const { task, scope, routes } = routeFixture(t, supervised);
   const prediction = { intent: 'fixed', assertion: 'observed failure', status: 1 };
   function observe(index: number, assertion?: string, authority = task.capture.source.revision) {
     const regression = { ...prediction, assertion: assertion ?? prediction.assertion };
@@ -272,21 +273,29 @@ test('Testing can correct the optional route for one prediction without creditin
   assert.equal(readFileSync(failed, 'utf8'), 'controlled report');
 });
 
-test('Only a newly confirmed alternate route after approved adoption retires an old prediction', (t) => {
-  const { task, scope, observe, prediction } = predictionFixture(t);
-  const revision = task.capture.source.revision;
-  const failed = observe(0, undefined, 'previous');
-  const unresolved = () => assert.equal(task.pendingCheck(scope)?.log, failed);
+test('Ordinary alternatives without adoption leave the original prediction pending', (t) => {
+  const { task, scope, observe, prediction } = predictionFixture(t, false);
+  const failed = observe(0);
   observe(1, prediction.assertion);
-  unresolved();
-  const id = 'binding';
-  const receipt = task.store('review.json', 'approval');
-  task.note({ architectureDecision: { id, action: 'approve', receipt } });
-  task.note({ architectureAdoption: { id, before: 'previous', revision, receipt } });
-  unresolved();
-  observe(1, 'unrelated assertion');
-  unresolved();
-  observe(1, prediction.assertion);
-  assert.equal(task.pendingCheck(scope), undefined);
-  assert.equal(readFileSync(failed, 'utf8'), 'controlled report');
+  assert.equal(task.pendingCheck(scope)?.log, failed);
 });
+
+for (const supervised of [true, false])
+  test(`Only a confirmed alternate after approval retires an old prediction (supervised=${supervised})`, (t) => {
+    const { task, scope, observe, prediction } = predictionFixture(t, supervised);
+    const revision = task.capture.source.revision;
+    const failed = observe(0, undefined, 'previous');
+    const unresolved = () => assert.equal(task.pendingCheck(scope)?.log, failed);
+    observe(1, prediction.assertion);
+    unresolved();
+    const id = 'binding';
+    const receipt = task.store('review.json', 'approval');
+    task.note({ architectureDecision: { id, action: 'approve', receipt } });
+    task.note({ architectureAdoption: { id, before: 'previous', revision, receipt } });
+    unresolved();
+    observe(1, 'unrelated assertion');
+    unresolved();
+    observe(1, prediction.assertion);
+    assert.equal(task.pendingCheck(scope), undefined);
+    assert.equal(readFileSync(failed, 'utf8'), 'controlled report');
+  });
