@@ -1,3 +1,4 @@
+import { predictionRepair } from './prediction-repair.js';
 import type { ArchitectureAdoption } from './landed-authority.js';
 import { isDeepStrictEqual } from 'node:util';
 import { researchDirectory, type Capture } from '../../architecture/src/index.js';
@@ -7,7 +8,7 @@ import { unconfirmedPrediction, verifiedCheck, type CheckResult } from './check.
 import type { HostTask } from './index.js';
 import { checkFailureSignature, type StewardScope } from './steward-check.js';
 
-interface Event {
+export interface TestingEvent {
   architectureAdoption?: ArchitectureAdoption;
   architectureDecision?: { id: string; action: string; receipt: string };
   plan?: Plan;
@@ -27,8 +28,10 @@ export function completionScope(task: HostTask, id: string, scope?: StewardScope
     scope.regression
   )
     return scope;
+  const repair = predictionRepair(task, id, scope);
+  if (repair) return { ...scope, regression: repair.regression };
   const { owner } = scope;
-  const events = task.observations<Event>();
+  const events = task.observations<TestingEvent>();
   const index = events.findLastIndex(
     ({ checkOrigin, check, scope }) =>
       checkOrigin === 'tool' &&
@@ -50,7 +53,7 @@ type Pending = Pick<StewardCheckFailure, 'expected' | 'id' | 'log' | 'status'>;
 /** Retire only the unsuccessful optional route. Neither command receives Implementation credit. */
 export function correctedRoute(
   capture: Capture,
-  events: readonly Event[],
+  events: readonly TestingEvent[],
   owner: string,
   pending: Pending,
 ) {
@@ -83,7 +86,7 @@ export function correctedRoute(
  * An old failure can be retired, never credited. Require an explicit decision
  * linked to the direct adoption before accepting a replacement observation.
  */
-function approvalBoundary(events: readonly Event[], at: number, revision: string) {
+function approvalBoundary(events: readonly TestingEvent[], at: number, revision: string) {
   const before = events[at]?.check?.inputs?.authority;
   if (before === revision) return at;
   const index = events.findLastIndex((event) => event.architectureAdoption);
@@ -102,7 +105,7 @@ function approvalBoundary(events: readonly Event[], at: number, revision: string
 function requiredRoutes(capture: Capture, owner: string, unchanged: boolean) {
   const testing = capture.inspectVerification(owner, 'testing').grants.shell;
   const implementation = capture.inspectVerification(owner, 'implementation').grants.shell;
-  return (e: Event) =>
+  return (e: TestingEvent) =>
     e.checkOrigin === 'tool' &&
     e.scope?.owner === owner &&
     e.scope.activity === 'testing' &&
@@ -120,7 +123,7 @@ export function establishedTestingRed(
   pending: Pick<StewardCheckFailure, 'status' | 'log'>,
 ) {
   if (scope.activity !== 'testing' || pending.status <= 0) return;
-  const events = task.observations<Event>();
+  const events = task.observations<TestingEvent>();
   const index = events.findLastIndex(({ check }) => check?.log === pending.log);
   const current = events[index]?.check;
   if (!current || current.prerequisite || current.diagnostic) return;
@@ -142,7 +145,7 @@ export function establishedTestingRed(
 }
 
 /** Match the actual command and failing exit, excluding dependency setup and other callers. */
-function matchingCommand(event: Event, current: CheckResult, owner: string) {
+function matchingCommand(event: TestingEvent, current: CheckResult, owner: string) {
   const { check, scope } = event;
   return (
     check &&
@@ -158,7 +161,7 @@ function matchingCommand(event: Event, current: CheckResult, owner: string) {
 }
 
 /** Bind observations to accepted identity, acceptance and captured authority, ignoring cursor rewinds. */
-function testingBoundary(events: readonly Event[], owner: string) {
+export function testingBoundary(events: readonly TestingEvent[], owner: string) {
   const plan = events.findLast(({ plan }) => plan)?.plan;
   const position = events.findLast(({ position }) => position)?.position;
   const milestone = plan?.milestones[position?.completed ?? 0];
@@ -167,16 +170,20 @@ function testingBoundary(events: readonly Event[], owner: string) {
   return JSON.stringify([base, milestone.id, milestone.owner, milestone.criteria]);
 }
 
+/** Identify owner test paths consistently for both authoring and historical evidence. */
+export function testingFile(capture: Capture, owner: string, path: string) {
+  return capture.components[owner]?.owns.some((root) =>
+    path.startsWith((root === 'tests' ? root : root + '/tests') + '/'),
+  );
+}
+
 /** Refuse product edits during separate Testing, including reapplication after an exact rollback. */
 export function assertTestingScope(task: HostTask, owner: string, edits?: readonly ObservedEdit[]) {
   const component = task.capture.components[owner];
   if (!component?.activities.implementation) return;
   const archive = researchDirectory(task.capture, owner) + '/';
   const product = (path: string) =>
-    !path.startsWith(archive) &&
-    !component.owns.some((root) =>
-      path.startsWith((root === 'tests' ? root : root + '/tests') + '/'),
-    );
+    !path.startsWith(archive) && !testingFile(task.capture, owner, path);
   if (edits?.every((e) => !product(e.path))) return;
   const pending = prematureChanges(task, owner, product);
   if (!edits && pending.size)

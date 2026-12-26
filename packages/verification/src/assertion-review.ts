@@ -4,7 +4,7 @@ import { Parser } from 'tap-parser';
 import { stackReport, type CommandObservation } from '../../execution/src/index.js';
 import { textDigest } from '../../foundation/src/index.js';
 import { isDeepStrictEqual } from 'node:util';
-import { applicableCommand, sameCommandInputs } from './identity.js';
+import { latestCommand, sameCommandInputs } from './identity.js';
 
 /** Corroborate one predicted Node assertion against the original, complete TAP report. */
 export function confirmedRegression(
@@ -17,23 +17,132 @@ export function confirmedRegression(
     (prior) => prior.status !== null && prior.status > 0 && sameCommandInputs(prior, event),
   );
   if (first && !isDeepStrictEqual(first.expected, expected)) return;
+  if (!isDeepStrictEqual(event.expected, expected)) return;
+  const failures = assertions(event);
+  if (
+    failures?.length === 1 &&
+    failures[0]?.message === expected.assertion &&
+    expected.intent.trim() &&
+    expected.assertion.trim()
+  )
+    return expected;
+}
+
+/** Recover only the prediction. Acceptance needs a separate fresh run with every case still present. */
+export function reconciledRegression(
+  pending: CommandObservation,
+  prior: readonly CommandObservation[],
+  fresh?: CommandObservation,
+) {
+  const expected = prior[0]?.expected;
+  if (
+    !expected ||
+    pending.expected ||
+    pending.status !== expected.status ||
+    !expected.intent.trim() ||
+    !expected.assertion.trim()
+  )
+    return;
+  if (
+    !prior.some((e) => e.command === pending.command) ||
+    !prior.some((e) => e.inputs.source === pending.inputs.source)
+  )
+    return;
+  const cases = predictedCases(prior, pending, expected);
+  if (!cases || cases.size === 1 || !matchesCases(pending, cases)) return;
+  if (
+    fresh &&
+    (!newObservation(fresh, pending) ||
+      !isDeepStrictEqual(fresh.expected, expected) ||
+      !matchesCases(fresh, cases))
+  )
+    return;
+  return expected;
+}
+
+function predictedCases(
+  prior: readonly CommandObservation[],
+  pending: CommandObservation,
+  expected: NonNullable<CommandObservation['expected']>,
+) {
+  const cases = new Map<string, string>();
+  for (const event of prior) {
+    if (!sameEnvironment(event, pending) || !isDeepStrictEqual(event.expected, expected)) return;
+    const failures = assertions(event);
+    const failure = failures?.[0];
+    if (
+      failures?.length !== 1 ||
+      !failure?.id ||
+      failure.message !== expected.assertion ||
+      cases.has(failure.id)
+    )
+      return;
+    cases.set(failure.id, failure.detail);
+  }
+  return cases;
+}
+
+function sameEnvironment(event: CommandObservation, pending: CommandObservation) {
+  const a = event.inputs;
+  const b = pending.inputs;
+  return (
+    event.cwd === pending.cwd &&
+    event.status === pending.status &&
+    a.authority === b.authority &&
+    a.runtime === b.runtime &&
+    a.parser === b.parser &&
+    a.scripts === b.scripts &&
+    (a.dependencies === b.dependencies || (event.stack && a.dependencies === 'none')) &&
+    (event.command !== pending.command ||
+      (a.services === b.services &&
+        isDeepStrictEqual(a.scope, b.scope) &&
+        event.stack?.service === pending.stack?.service &&
+        isDeepStrictEqual(event.stack?.images, pending.stack?.images)))
+  );
+}
+
+/** Runtime adoption requires new evidence. The candidate and selected command must remain exact. */
+function newObservation(event: CommandObservation, pending: CommandObservation) {
+  const { runtime, dependencies } = event.inputs;
+  const inputs = { ...pending.inputs, runtime, dependencies };
+  if (dependencies !== pending.inputs.dependencies && !(event.stack && dependencies === 'none'))
+    return false;
+  return (
+    event.log !== pending.log &&
+    event.status === pending.status &&
+    sameCommandInputs(event, { ...pending, inputs }) &&
+    isDeepStrictEqual(event.stack, pending.stack)
+  );
+}
+
+function matchesCases(event: CommandObservation, cases: Map<string, string>) {
+  const failures = assertions(event);
+  if (failures?.length !== cases.size) return false;
+  const remaining = new Map(cases);
+  return failures.every(
+    ({ id, detail }) => !!id && remaining.get(id) === detail && remaining.delete(id),
+  );
+}
+
+function assertions(event: CommandObservation) {
   try {
-    const { log } = event;
-    const text = readFileSync(log, 'utf8');
-    const digest = textDigest(text);
-    if (digest !== event.digest) return;
-    const report = event.stack ? stackReport(text, expected.status) : text;
-    if (!report) return;
-    const failure = failedAssertion(report);
-    if (!failure) return;
-    const review = { log, digest, failures: [failure] };
-    if (applicableCommand({ ...event, expected }, [event], review)) return expected;
+    if (
+      !event.status ||
+      event.status < 0 ||
+      event.providerFailure ||
+      !latestCommand(event, [event])
+    )
+      return;
+    const text = readFileSync(event.log, 'utf8');
+    if (textDigest(text) !== event.digest) return;
+    const report = event.stack ? stackReport(text, event.status) : text;
+    if (report) return failedAssertions(report);
   } catch {
     // Missing, unreadable or malformed evidence cannot establish an expected regression.
   }
 }
 
-function failedAssertion(text: string) {
+function failedAssertions(text: string) {
   const reports = [...text.matchAll(/^TAP version 13$/gm)];
   const [start] = reports;
   if (!start || reports.length !== 1) return;
@@ -52,35 +161,61 @@ function failedAssertion(text: string) {
     result.bailout ||
     result.plan.start !== 1 ||
     result.plan.end !== result.count ||
-    !completeSummary(report, assertions) ||
-    result.fail !== 1 ||
-    result.failures.length !== 1 ||
+    !completeSummary(report, assertions, result.fail) ||
+    !result.fail ||
+    result.failures.length !== result.fail ||
     result.skip ||
     result.todo
   )
     return;
-  const [failure] = result.failures;
-  if (!failure || !('diag' in failure) || failure.tapError) return;
-  return assertion.safeParse(failure.diag).data?.error.split('\n')[0];
+  return failureDetails(result.failures);
+}
+
+function failureDetails(points: NonNullable<Parser['results']>['failures']) {
+  const failures = [];
+  for (const failure of points) {
+    if (!('diag' in failure) || failure.tapError) return;
+    const diag = assertion.parse(failure.diag);
+    const id =
+      diag.location &&
+      failure.name &&
+      JSON.stringify([failure.name, diag.location.replace(/:\d+:\d+$/, '')]);
+    const detail = JSON.stringify({
+      error: diag.error,
+      operator: diag.operator,
+      expected: diag.expected,
+      actual: diag.actual,
+    });
+    failures.push({ id, detail, message: diag.error.split('\n')[0] });
+  }
+  return failures;
 }
 
 const assertion = z.object({
   failureType: z.literal('testCodeFailure'),
   code: z.literal('ERR_ASSERTION'),
   error: z.string(),
+  location: z.string().optional(),
+  operator: z.string().optional(),
+  expected: z.unknown().optional(),
+  actual: z.unknown().optional(),
 });
 
 /** Compare Node's summary with every observed test point, including nested suite parents. */
-function completeSummary(report: string, assertions: number) {
+function completeSummary(report: string, assertions: number, failures: number) {
   const lines = report.match(
     /^# (?:tests|suites|pass|fail|cancelled|skipped|todo|duration_ms)\b.*$/gm,
   );
   if (!lines) return false;
   const summary =
-    /^# tests (\d+)\n# suites (\d+)\n# pass (\d+)\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms \d+(?:\.\d+)?$/.exec(
+    /^# tests (\d+)\n# suites (\d+)\n# pass (\d+)\n# fail (\d+)\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms \d+(?:\.\d+)?$/.exec(
       lines.join('\n'),
     );
   if (!summary) return false;
-  const [, tests, suites, passed] = summary;
-  return Number(tests) + Number(suites) === assertions && Number(passed) + 1 === Number(tests);
+  const [, tests, suites, passed, failed] = summary;
+  return (
+    Number(tests) + Number(suites) === assertions &&
+    Number(failed) === failures &&
+    Number(passed) + failures === Number(tests)
+  );
 }

@@ -24,7 +24,11 @@ export class CheckCacheFixture {
   private generation = 0;
 
   /** Keep source, worktree and journal storage separate, as production does. */
-  constructor(t: TestContext, probe?: string) {
+  constructor(
+    t: TestContext,
+    probe?: string,
+    private readonly variants: string[] = [],
+  ) {
     mkdirSync(this.source);
     git(this.source, 'init', '-q');
     writeFileSync(join(this.source, 'fixture.txt'), 'original');
@@ -90,11 +94,13 @@ export class CheckCacheFixture {
       owns: ['fixture.txt', 'probe.cjs', 'tests', 'src'],
       activityFlow: { sequence: ['testing', 'implementation'], requested: [] },
       activities: {
-        implementation: activity,
+        implementation: { ...activity, verification: [fixtureCommand, ...this.variants] },
         testing: {
           ...activity,
-          verification: [fixtureCommand],
-          shell: { ...activity.shell, optionalChecks: [fixtureRegression] },
+          shell: {
+            optionalChecks: this.variants.length ? this.variants : [fixtureRegression],
+            commands: [...activity.shell.commands, 'arc-expect'],
+          },
         },
       },
     });

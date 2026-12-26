@@ -1,6 +1,6 @@
 import { textDigest } from '../../../foundation/src/index.js';
 import { confirmedRegression } from '../../../verification/src/index.js';
-import { workerMcp } from '../fixtures/worker-mcp.js';
+import { workerMcp, attachedWorker } from '../fixtures/worker-mcp.js';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -387,5 +387,49 @@ test(
     assert.match((await call('arc-expect --help')).stdout, /runs the command/);
     await assert.rejects(call(command), /"status":1/);
     assert.equal(task.pendingCheck({ owner: 'beta', activity: 'testing' })?.expected, 'pass');
+  },
+);
+
+const another = fixtureRegression + ' alternate';
+const criterion = { id: regression.intent, description: 'Preserve both paths' };
+
+async function pairedChecks(t: TestContext) {
+  const probe = `const alternate=process.argv.includes('alternate');
+ if(!alternate){${assertionProbe}}
+ if(alternate || require('fs').readFileSync('fixture.txt','utf8')==='changed'){${assertionProbe.replace('preserve receipt', 'preserve alternate')}}`;
+  const fixture = new CheckCacheFixture(t, probe, [fixtureRegression, another]);
+  const { task } = fixture;
+  task.note({ baseRevision: 'baseline' });
+  task.note({ plan: { milestones: [{ id: 'current', owner: 'owner', criteria: [criterion] }] } });
+  const run = (id: string) => task.check(id, t.signal, { ...predicted, checkOrigin: 'tool' });
+  assert.deepEqual((await run(fixtureRegression)).regression, regression);
+  fixture.change();
+  assert.deepEqual((await run(another)).regression, regression);
+  const { call } = await attachedWorker(t, task, 'owner', 'testing', [criterion]);
+  await assert.rejects(call(fixtureRegression), /# fail 2/);
+  assert.equal(task.pendingCheck(predicted)?.expected, 'pass');
+  fixture.restart();
+  return fixture;
+}
+
+test(
+  'VI-9 a restarted Testing assignment requires fresh proof for both independently predicted cases',
+  native,
+  async (t) => {
+    const fixture = await pairedChecks(t);
+    const { task } = fixture;
+    const pending = task.pendingCheck(predicted)!;
+    const { call } = await attachedWorker(t, task, 'owner', 'testing', [criterion]);
+    const result = await call('arc-expect', { command: fixtureRegression, ...regression });
+    const fresh = JSON.parse(result.stdout);
+    assert.deepEqual(fresh.regression, regression);
+    assert.notEqual(fresh.log, pending.log);
+    assert.equal(task.pendingCheck(predicted), undefined);
+    fixture.restart();
+    assert.equal(fixture.task.pendingCheck(predicted), undefined);
+    const green = await fixture.task.check(fixtureRegression, t.signal, fixture.scope);
+    assert.equal(green.status, 1);
+    assert.equal(green.regression, undefined);
+    assert.equal(fixture.task.pendingCheck(fixture.scope)?.expected, 'pass');
   },
 );

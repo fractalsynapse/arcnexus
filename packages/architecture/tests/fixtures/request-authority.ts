@@ -14,6 +14,7 @@ const commands = [
   'xargs',
   'git log',
   'arc-edit',
+  'arc-expect',
   'arc-question',
   'arc-supplier',
   'arc-research request',

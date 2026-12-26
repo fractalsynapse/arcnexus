@@ -1,3 +1,4 @@
+import { reconcileTesting } from './prediction-repair.js';
 import { sharedProducerEvidence } from './consumer-checkpoint.js';
 import { withSupplierPreparation, preparedSupplier } from './supplier-preparation.js';
 import { withResponseCorrections } from './correction-turns.js';
@@ -82,6 +83,7 @@ export async function steward(
   requireAdoptedBindings(task, milestone, activity);
   const before = task.evidence.length;
   const scope = { owner: milestone.owner, activity };
+  if (activity === 'testing') await reconcileTesting(task, scope, task.pendingCheck(scope));
   const correction = task.pendingCheck(scope);
   const result = await withSupplierPreparation(task, milestone, signal, () =>
     withResponseCorrections(() => requestSteward(task, agent, milestone, scope, signal), milestone),

@@ -1,3 +1,4 @@
+import { predictionRepair } from './prediction-repair.js';
 import { assertTestingScope, completionScope } from './testing-red.js';
 import { candidateAuthority, guideChecks } from './guide-checks.js';
 import { git } from './git.js';
@@ -120,7 +121,7 @@ async function recordCheck(
   task.journal.assertWriter();
   if (!event || event.command !== id) throw new Error('Missing command observation: ' + id);
   const check = checkResult(event);
-  await assess(check, event, history, scope);
+  await assess(check, event, history, scope, predictionRepair(task, id, scope));
   const reusedFrom = history.includes(event) ? event.log : undefined;
   recordProof(task, check, scope, reusedFrom);
   return check;
@@ -176,6 +177,7 @@ async function assess(
   event: CommandObservation,
   history: CommandObservation[],
   scope?: CheckScope,
+  repair?: ReturnType<typeof predictionRepair>,
 ) {
   if (event.inputs.postgresql) {
     const { confirmedContribution } = await import('../../verification/src/index.js');
@@ -188,8 +190,11 @@ async function assess(
     check.status > 0 &&
     !check.diagnostic
   ) {
-    const { confirmedRegression } = await import('../../verification/src/index.js');
-    const regression = confirmedRegression(event, scope.regression, history);
+    const { confirmedRegression, reconciledRegression } =
+      await import('../../verification/src/index.js');
+    const regression = repair
+      ? reconciledRegression(repair.pending, repair.prior, event)
+      : confirmedRegression(event, scope.regression, history);
     if (regression) check.regression = regression;
     else check.diagnostic = unconfirmedPrediction;
   }
