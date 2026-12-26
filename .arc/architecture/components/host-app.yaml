@@ -73,8 +73,11 @@ activities:
       include: [source, changes, editing, quality, stack, escalation]
       commands: [arc-expect]
       optionalChecks:
-        - command: npm test -- {owner}
+        - command: npm test -- {owner} --exclude-tag supervised
           service: tests
+        - command: npm test -- {owner} --tag supervised --require-complete true
+          supervised: true
+          fixture: postgresql
       restartService: tests
     data:
       resources:
@@ -108,8 +111,11 @@ activities:
         git: inventory
       - npm run check
       - npm run build
-      - command: npm test -- {owner}
+      - command: npm test -- {owner} --exclude-tag supervised
         service: tests
+      - command: npm test -- {owner} --tag supervised --require-complete true
+        supervised: true
+        fixture: postgresql
     standards: [investigation, readable-typescript, agent-operating-protocol]
   review:
     role: self-reviewer

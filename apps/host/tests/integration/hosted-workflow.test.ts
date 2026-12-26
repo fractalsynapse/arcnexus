@@ -25,7 +25,11 @@ import {
 } from '../fixtures/hosted-workflow.js';
 import type { ObjectiveReview } from '../../../../packages/planner/src/objective-review.js';
 
-export const suite = { owner: 'host-app', level: 'integration', tags: ['postgresql'] } as const;
+export const suite = {
+  owner: 'host-app',
+  level: 'integration',
+  tags: ['postgresql', 'supervised'],
+} as const;
 
 const command = { command: 'refine', rounds: '1' } as const;
 
@@ -50,7 +54,7 @@ test(
     const signal = new AbortController().signal;
     const first = await commands(project, remote);
     const held = await dispatchWorkflow(first, project.root, command, { progress() {} }, signal);
-    assert.equal(held.kind, 'blocked');
+    assert.equal(held.kind, 'blocked', JSON.stringify(held));
     const second = await commands(project, remote);
     const questions: string[] = [];
     const complete = await dispatchWorkflow(
@@ -102,7 +106,7 @@ test(
     const owner = { remote, revision, directory: project.root, worker: 'isolated-host' };
     await runHostedRequest(requests, worker, owner, signal);
     const held = await (await call('/' + id)).json();
-    assert.equal(held.state, 'waiting');
+    assert.equal(held.state, 'waiting', JSON.stringify(held));
     assert.equal(
       (await call('/' + id + '/answer', 'POST', { gate: 'different', answer: 'approve' })).status,
       409,

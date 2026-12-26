@@ -213,6 +213,12 @@ interruption and failed checks block engineering. An owner without suites
 keeps the explicit applicability result. The journal distinguishes these
 observations from regression evidence and candidate checks.
 
+Use complementary `--tag` and `--exclude-tag` selections when suites owned by
+one component need different environments. Untagged additions run in the
+default selection. The Host workflow suite requires both a trusted sandbox
+supervisor and a private PostgreSQL fixture. Require every selected case to
+run on that route.
+
 Validate the entire catalog when provisioning the deployment. For checks
 that create sandboxes, bind both supervised modes in the approved launcher
 configuration and the matching activity definitions. Preserve direct user
