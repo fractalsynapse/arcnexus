@@ -315,8 +315,13 @@ function canSkipCheck(
 
 /** Read the verification bindings for the active activity. */
 export function activityVerificationIDs(capture: Capture, { owner, activity }: CheckScope) {
-  const entry = capture.components[owner]?.activities[activity];
-  return entry ? capture.inspectVerification(owner, activity).grants.shell.verification : [];
+  return verificationShell(capture, { owner, activity })?.verification ?? [];
+}
+
+/** Resolve only the captured verification surface for this activity. */
+export function verificationShell(capture: Capture, { owner, activity }: CheckScope) {
+  if (capture.components[owner]?.activities[activity])
+    return capture.inspectVerification(owner, activity).grants.shell;
 }
 
 /** Require the architect-declared passing operations even when the model omits them. */

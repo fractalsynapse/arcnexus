@@ -255,3 +255,63 @@ test('activity completion overlaps the captured service pair, drains both and st
   );
   assert.deepEqual(order, ['local', 'managed', 'done local', 'done managed']);
 });
+
+test('Testing plans observable coverage per criterion before editing on a rewind', async (t) => {
+  const { coveragePlan, completionPlan } = await new TestingRewindFixture(t).context();
+  assert.deepEqual(
+    coveragePlan.criteria,
+    rewindMilestone.criteria.map(({ id }) => id),
+  );
+  assert.match(coveragePlan.beforeEditing, /effective/);
+  assert.match(coveragePlan.beforeEditing, /order/);
+  assert.match(coveragePlan.beforeEditing, /negative/);
+  assert.match(coveragePlan.handoff, /uncovered/);
+  assert.equal(completionPlan, undefined);
+});
+
+test('Implementation sees automatic checks and freshness boundaries without optional grants', async (t) => {
+  const fixture = new TestingRewindFixture(t);
+  fixture.activity = 'implementation';
+  const original = fixture.task.capture;
+  const verification = ['compile', 'service', 'private'];
+  fixture.task.capture = {
+    ...original,
+    inspectVerification: (owner, activity) => {
+      const item = original.inspectVerification(owner, activity);
+      const shell = {
+        ...item.grants.shell,
+        verification,
+        checkServices: { service: 'tests' },
+        postgresqlChecks: ['private'],
+      };
+      return { ...item, grants: { ...item.grants, shell } };
+    },
+  };
+  const { coveragePlan, completionPlan } = await fixture.context();
+  assert.equal(coveragePlan, undefined);
+  assert.deepEqual(completionPlan.automatic, verification);
+  assert.deepEqual(completionPlan.serviceOrFixture, ['service', 'private']);
+});
+
+test('one completion reply cannot schedule the same passing request twice', async (t) => {
+  const { task } = new TestingRewindFixture(t);
+  const id = 'npm test -- owner';
+  const check = t.mock.method(task, 'check', async () => ({ id, status: 0, log: 'passed.log' }));
+  t.mock.method(task, 'activate', async () => ({
+    kind: 'completed',
+    edits: [],
+    checks: [
+      { id, expected: 'pass' },
+      { id, expected: 'pass' },
+    ],
+  }));
+  const result = await steward(
+    new Agent(new Architecture()),
+    task,
+    rewindMilestone,
+    'implementation',
+    t.signal,
+  );
+  assert.equal(result.kind, 'completed');
+  assert.equal(check.mock.callCount(), 1);
+});

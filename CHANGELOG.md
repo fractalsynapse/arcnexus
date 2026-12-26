@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Plan regression coverage per criterion, identify automatic Host checks and coalesce adjacent identical passing requests within one steward reply (#861).
 - Reconcile unconfirmed Testing predictions across a directly approved verification change only after the current alternate check confirms the same prediction (#861).
 - Route isolated changes to verification bindings and grants through explicit architecture review while keeping automatic local approval limited to eligible drafts (#861).
 - Resolve captured assignment graphs against the exact goal and source before binding steward activities (#861).

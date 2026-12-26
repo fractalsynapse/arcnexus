@@ -388,7 +388,7 @@ async function stewardAssignment(
     ...responseShape(scope.activity !== 'review' && formatterAvailable(task)),
     ...suppliers,
     ...supplierEvidenceContext(task, milestone),
-    ...stewardProgress(history, milestone),
+    ...stewardProgress(history, milestone, task.capture, scope),
     retainedTesting: retainedTesting(task, scope),
     inbox: task.inbox,
     answerRequired: task.inbox?.owner === milestone.owner || suppliers.answerRequired,
