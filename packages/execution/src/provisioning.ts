@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
+import { Architecture } from '../../architecture/src/index.js';
 import type { HostTask } from './index.js';
 import type { ActivityCheckpoint, TaskOutcome } from '../../workflow/src/index.js';
 import type { Milestone } from '../../direction/src/index.js';
@@ -180,6 +181,22 @@ export async function resolveProvisioning(
   return true;
 }
 
+function retainedProbe(task: HostTask, log: string) {
+  // The trial clock precedes workspace preparation. Inspect the last committed adoption
+  // without installing its grants or allowing a caller to select the revision.
+  const observations = task.observations<
+    ObligationFact & { architectureAdoption?: { revision: string } }
+  >();
+  const fact = observations.findLast((e) => e.check?.log === log);
+  const revision = observations.findLast((e) => e.architectureAdoption)?.architectureAdoption
+    ?.revision;
+  const capture =
+    revision && revision !== task.capture.source.revision
+      ? new Architecture().capture(task.config.capture.source.root, revision)
+      : task.capture;
+  return { fact, capture };
+}
+
 /** A stopped probe can return to its caller, never certify an assertion or erase a formal failure. */
 function stoppedInvestigation(
   task: HostTask,
@@ -191,9 +208,9 @@ function stoppedInvestigation(
   const cursor = events.findLast((e) => 'position' in e)?.position;
   const plan = events.findLast((e) => 'plan' in e)?.plan;
   const node = plan?.milestones.find((n) => n.id === milestone);
-  const fact = task.observations<ObligationFact>().findLast((e) => e.check?.log === log);
+  const { fact, capture } = retainedProbe(task, log);
   if (
-    proof.authority !== task.capture.source.revision ||
+    proof.authority !== capture.source.revision ||
     node?.owner !== owner ||
     node.steps[index]?.activity !== activity ||
     cursor?.activities[milestone] !== index ||
@@ -202,8 +219,8 @@ function stoppedInvestigation(
     fact.scope?.owner !== owner ||
     fact.scope.activity !== activity ||
     !fact.check?.status ||
-    !investigation(fact, task.capture) ||
-    task.pendingCheck({ owner, activity })
+    !investigation(fact, capture) ||
+    task.pendingCheck({ owner, activity }, undefined, capture)
   )
     throw Error('Unverified investigative check disposition');
   return { activation, ordinal, log };
