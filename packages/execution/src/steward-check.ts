@@ -1,3 +1,4 @@
+import { replayPredictions } from './sequence-replay.js';
 import { obligationHistory } from './obligation.js';
 import { schedule } from './check-order.js';
 import { StewardResponseError, type StewardResult } from './steward-response.js';
@@ -447,8 +448,11 @@ export async function completionChecks(
   correction: StewardCheckFailure | undefined,
   signal: AbortSignal,
 ) {
-  const required = activityVerificationIDs(task.capture, scope);
-  const remaining = new Set(required);
+  const replay = await replayPredictions(task, milestone, scope.activity, signal);
+  if (replay) {
+    return replayFailure(task, scope.owner, replay);
+  }
+  const remaining = new Set(activityVerificationIDs(task.capture, scope));
   const gate = (ids: string[]) => verifyAssignmentActivity(task, milestone, scope, signal, ids);
 
   for (const check of checks) {
@@ -464,6 +468,11 @@ export async function completionChecks(
     (await gate(pending)) ??
     task.pendingCheck(scope)
   );
+}
+
+function replayFailure(task: HostTask, owner: string, replay: CheckResult) {
+  const requirement = { id: replay.id, expected: 'fail' } as const;
+  return checkFailure(task, { owner, activity: 'testing' }, replay, requirement, 'required');
 }
 
 function checkFailure<Activity extends string>(

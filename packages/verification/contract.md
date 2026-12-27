@@ -4,7 +4,11 @@ Stage: **locked**. See the [registry](../../docs/interface/registry.yaml) for au
 
 ## Obligations
 
-Run each activity's captured required verification commands before advancing.
+Run formal contribution checks only after the selected sequence's self-review.
+Preserve the original checkpoint and criterion before implementation. Replay
+the new, owned test inputs on that checkpoint in isolation, then require the
+candidate to pass. A requested development probe is optional and cannot
+waive a mandatory requirement. Standalone checks retain their captured scope.
 An unexpected failure returns to the accountable activity through Workflow.
 Resolve expected-red and deliberate negative tests against their recorded expected
 results.
@@ -58,7 +62,7 @@ finding while retaining the candidate and unchanged check evidence.
 | VI-6 | Reuse a steward observation for the exact required command only with equivalent captured inputs, environment and expected outcome. A diagnostic subset, changed command or changed input digest requires fresh verification. |
 | VI-7 | Verification cannot edit the candidate: an attempted write is refused by the checked-edit path, and no verification stage grants itself write authority. |
 | VI-8 | The reviewer runs under the reviewer profile with read-only scope, and is never the steward who authored the change. |
-| VI-9 | An expected-red regression and a deliberate negative test are recorded as verification that passed, and do not end a clean-cycle sequence. |
+| VI-9 | After self-review the Host replays the predicted public assertion against the unchanged pre-implementation code with only validated owner tests overlaid. Require matching criterion, status and failure evidence and a passing candidate. An unrelated failure, missing prerequisite or unexpected pass cannot count. Preserve deliberate negative tests and confirmed expected failures as successful evidence. |
 | VI-10 | A valid rejected verdict names each failing acceptance id and its accountable owner. Direction revises pending corrective work while preserving original acceptance. A malformed verdict returns to the same Reviewer for repair before any plan revision. |
 | VI-12 | A verification regression consumes the actual assembled record shape and fails when that shape is wrong, even if an alternate fixture would have passed. |
 | VI-13 | The reviewer reads within its captured read scope. Widening that scope is an authority decision for the architect, never a size decision taken by verification. |

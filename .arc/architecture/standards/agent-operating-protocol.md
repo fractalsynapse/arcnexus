@@ -66,8 +66,11 @@ on the final inputs. Reuse equivalent observations.
 For a contract-only contribution, verify the applied amendment and registry
 and review its obligations. Ordinary edits need a separate assignment.
 
-For behavioral changes record intent, predict the public assertion and cause
-and observe that regression in Testing before correction. Inspect failedCheck.log.
+For behavior changes record intent and the predicted public assertion with
+arc-expect before implementation. A deferred receipt preserves that prediction.
+After self-review the Host replays the owned test changes on the original
+checkpoint and checks the candidate. Use run=true only when an immediate
+probe informs a decision. Inspect failedCheck.log when available.
 Separate unrelated failures, catches that turn errors into passes, unavailable
 tools, installation, compilation, setup, teardown and skips from the intended
 red. Correct mistaken predictions against the same check. An unexpected pass

@@ -1,3 +1,4 @@
+import { recordPrediction } from './sequence-replay.js';
 import { reconcileTesting } from './prediction-repair.js';
 import { historicalEdit } from './deleted-source.js';
 import { workflowCommands } from './workflow-commands.js';
@@ -140,6 +141,10 @@ export class ActivationTools {
     )
       throw new Error('Expected an authorized optional Testing command');
     const regression = this.prediction(args);
+    if (this.task.capture.components[owner]?.activityFlow?.verification) {
+      const recorded = recordPrediction(this.task, this.milestone, owner, command, regression);
+      if (args.run !== true) return recorded;
+    }
     const scope = { owner, activity, expected: 'fail', regression } as const;
     await reconcileTesting(this.task, scope, this.task.pendingCheck(scope, command));
     const repair = expectationRepair(this.task, command, scope);

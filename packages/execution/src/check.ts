@@ -25,6 +25,14 @@ export function verifiedCheck(check: CheckResult, expected: 'pass' | 'fail') {
 
 export const confinedExitPolicy = '--json-status-fd';
 
+export interface AssertionPrediction {
+  intent: string;
+  assertion: string;
+  status: number;
+}
+
+export type ExpectedAssertion = AssertionPrediction & { additional?: AssertionPrediction[] };
+
 export interface CheckScope<Activity extends string = string> {
   owner: string;
   activity: Activity;

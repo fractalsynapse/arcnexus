@@ -29,6 +29,7 @@ export class CheckCacheFixture {
     t: TestContext,
     probe?: string,
     private readonly variants: string[] = [],
+    private readonly replay = false,
   ) {
     mkdirSync(this.source);
     git(this.source, 'init', '-q');
@@ -89,7 +90,13 @@ export class CheckCacheFixture {
       {
         id: 'owner',
         owns: ['fixture.txt', 'probe.cjs', 'tests', 'src', 'packages/example'],
-        activityFlow,
+        activityFlow: this.replay
+          ? {
+              sequence: ['testing', 'implementation', 'review'],
+              requested: [],
+              verification: { after: 'review', commands: [fixtureRegression] },
+            }
+          : activityFlow,
         activities: this.checkActivities(),
       },
       {},
@@ -110,14 +117,15 @@ export class CheckCacheFixture {
     const activity = {
       ...requestActivity,
       shell: { commands: ['node', 'arc-edit'] },
-      verification: [fixtureCommand],
+      verification: this.replay ? [] : [fixtureCommand],
     };
     return {
       implementation: {
         ...activity,
         shell: { commands: [...activity.shell.commands, 'npm run probe'] },
-        verification: [fixtureCommand, ...this.variants],
+        verification: this.replay ? [] : [fixtureCommand, ...this.variants],
       },
+      ...(this.replay && { review: requestActivity }),
       testing: {
         ...activity,
         shell: {
@@ -129,7 +137,7 @@ export class CheckCacheFixture {
   }
 
   /** Commit fixture inputs with a fixed local identity and no global Git configuration. */
-  private commit(directory: string) {
+  commit(directory: string) {
     git(directory, 'add', '-A');
     git(
       directory,

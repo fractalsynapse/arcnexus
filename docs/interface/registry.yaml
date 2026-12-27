@@ -1158,7 +1158,7 @@ contracts:
     file: packages/verification/contract.md
     owner: verification
     stage: locked
-    digest: 35a2dea4aeff58aba0647123bb4066733fbdddd8b27aa616001b0e91b6d8316f
+    digest: 3c5c2ac095ba552431c502cc48d146ea3d988bc0a83c35a3078b6fc3c6e843cf
     dependsOn:
       - arcnexus/project
       - arcnexus/architecture-model
@@ -1175,6 +1175,11 @@ contracts:
       227a2950a23886e857e93f282e2e4426507a63cb. Patch SHA-256
       f23f1817311ad5a38ca22f51628f48638eba66e144a433aa8146b19a5d1c2fbf. Issue #822.
     history:
+      - stage: locked
+        digest: 35a2dea4aeff58aba0647123bb4066733fbdddd8b27aa616001b0e91b6d8316f
+        file: packages/verification/contract.md
+        revision: 66aed314b63be23799326a04861e0f25c22b6e82
+        note: "Issue 861 local exploration under PRJ-18. Record pre-change regression intent and independently replay owner tests at the approved sequence boundary."
       - stage: locked
         file: packages/verification/contract.md
         digest: 496d3efad660069e29588c8a99094439b2426a21420e99a00d483b513753b750

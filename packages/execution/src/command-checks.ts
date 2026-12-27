@@ -83,7 +83,7 @@ export interface CommandObservation extends ReturnType<typeof qualityEvidence> {
   command: string;
   cwd: string;
   inputs: Inputs;
-  expected?: { intent: string; assertion: string; status: number };
+  expected?: import('./check.js').ExpectedAssertion;
   providerFailure?: 'test-stack';
   stack?: { service: string; source: string; images: Record<string, string> };
   status: number | null;

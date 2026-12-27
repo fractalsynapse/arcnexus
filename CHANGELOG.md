@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Record assertion predictions before implementation. Replay the owner’s tests
+  on the original checkpoint after self-review and require the corrected
+  candidate to pass independently (#861).
+
 - Run mandatory component checks after self-review and keep earlier
   development checks optional. Inspect and edit sequence verification
   separately from agent grants (#861).

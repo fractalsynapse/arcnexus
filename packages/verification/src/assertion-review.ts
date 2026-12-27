@@ -59,16 +59,33 @@ export function reviewRegression(
   );
   if (first && !isDeepStrictEqual(first.expected, expected))
     return refuse('prediction', first.expected, expected);
+  return matchAssertions(event, expected);
+}
+
+function matchAssertions(event: CommandObservation, expected: Prediction): PredictionReview {
   const failures = assertions(event);
   if (!failures) return refuse('report', 'complete retained TAP', event.log);
-  if (failures.length !== 1 || failures[0]?.message !== expected.assertion)
-    return refuse('assertion', expected.assertion, failures);
-  const failure = failures[0];
-  const { command, log: evidence } = event;
-  const fixture = event.inputs.postgresql?.fixture;
-  const cases = failure.id
-    ? [{ ...expected, id: failure.id, detail: failure.detail, command, evidence, fixture }]
-    : [];
+  const { additional = [], ...primary } = expected;
+  const all = [primary, ...additional];
+  const byMessage = new Map(all.map((p) => [p.assertion, p]));
+  if (all.length !== failures.length || byMessage.size !== all.length)
+    return refuse('assertion', expected, failures);
+  const cases: PredictedCase[] = [];
+  for (const { message, id, detail } of failures) {
+    const predicted = byMessage.get(message ?? '');
+    if (!predicted || !predicted.intent.trim() || predicted.status !== event.status)
+      return refuse('assertion', expected, failures);
+    byMessage.delete(predicted.assertion);
+    if (id)
+      cases.push({
+        ...predicted,
+        id,
+        detail,
+        command: event.command,
+        evidence: event.log,
+        fixture: event.inputs.postgresql?.fixture,
+      });
+  }
   return { prediction: expected, cases };
 }
 

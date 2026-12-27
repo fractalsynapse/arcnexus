@@ -19,12 +19,16 @@ export type CheckContext = Pick<
 >;
 
 /** Candidate checks use admitted commands even if the candidate updates the catalog. */
-export function candidateContext(task: HostTask, capture = candidateAuthority(task)): CheckContext {
-  if (task.capture === capture) return task;
+export function candidateContext(
+  task: HostTask,
+  capture = candidateAuthority(task),
+  worktree = task.worktree,
+): CheckContext {
+  if (task.capture === capture && worktree === task.worktree) return task;
   return {
     capture,
     config: task.config,
-    worktree: task.worktree,
+    worktree,
     artifact: task.artifact.bind(task),
     note: task.note.bind(task),
     observations: task.observations.bind(task),
@@ -69,9 +73,9 @@ export async function runCheck(
   id: string,
   signal: AbortSignal,
   scope?: CheckScope,
+  context: CheckContext = scope ? task : candidateContext(task),
 ): Promise<CheckResult> {
   signal.throwIfAborted();
-  const context = scope ? task : candidateContext(task);
   const worktree = context.worktree;
   if (!worktree) throw new Error('Missing verification workspace');
   scope = completionScope(task, id, scope);
