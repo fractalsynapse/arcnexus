@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { RecoveredProject } from '../../../verification/tests/fixtures/recovered-project.js';
@@ -122,3 +122,57 @@ test('DE-16 an intervening commit invalidates a prospective recheck before CAS',
   assert.equal(merged.kind, 'integrated');
   assert.deepEqual(inspected, ['a', 'c']);
 });
+
+test('DE-16 keep the task head fixed until provider confirmation returns', async (t) => {
+  const project = new RecoveredProject(t);
+  const { task } = project;
+  const a = openContribution(task, { id: 'first', owner: 'work' });
+  const b = openContribution(task, { id: 'second', owner: 'work' });
+  const first = await edit(a, 'checked.txt', 'first');
+  const second = await edit(b, 'baseline.txt', 'second');
+  const current = () => project.git(task.worktree!, 'rev-parse', 'HEAD');
+  const confirmations: string[] = [];
+  const confirm = async () => {
+    const head = current();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(current(), head);
+    confirmations.push(head);
+  };
+  const entries = await Promise.all([
+    integrateContribution(a, first, async () => {}, t.signal, confirm),
+    integrateContribution(b, second, async () => {}, t.signal, confirm),
+  ]);
+  assert.deepEqual(
+    confirmations,
+    entries.map((e) => e.kind === 'integrated' && e.head),
+  );
+});
+
+for (const dirty of [false, true])
+  test(
+    'DE-16 retirement binds to the integrated contribution and refuses dirty state: ' + dirty,
+    async (t) => {
+      const project = new RecoveredProject(t);
+      const { task } = project;
+      const work = openContribution(task, { id: 'done', owner: 'work' });
+      const source = await edit(work, 'checked.txt', 'saved');
+      const merged = await integrateContribution(work, source, async () => {}, t.signal);
+      assert(merged.kind === 'integrated');
+      const finish = () => task.finish({ kind: 'merged', commit: merged.head, evidence: [] });
+      if (dirty) {
+        writeFileSync(join(work.path, 'unrecorded.txt'), 'preserve');
+        assert.throws(finish, /changed|dirty/i);
+      } else finish();
+      assert.equal(existsSync(work.path), dirty);
+      assert.equal(
+        project.git(
+          project.root,
+          'for-each-ref',
+          '--format=%(objectname)',
+          'refs/heads/' + work.branch,
+        ),
+        dirty ? source : '',
+      );
+      assert.equal(project.git(project.root, 'show', merged.head + ':checked.txt'), 'saved');
+    },
+  );

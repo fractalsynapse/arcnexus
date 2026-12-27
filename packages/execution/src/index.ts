@@ -6,6 +6,7 @@ import {
   workspaceEvents,
   workspaceRecord,
   currentContribution,
+  retireContributions,
 } from './milestone-workspace.js';
 export { openContribution, type ContributionWorkspace } from './milestone-workspace.js';
 export { investigationIdentity } from './investigation.js';
@@ -204,6 +205,7 @@ export class HostTask extends TaskCheckout implements TaskSession {
 
   /** Retain the terminal outcome and verified native evidence. */
   finish(outcome: TaskOutcome) {
+    if (outcome.kind === 'merged') retireContributions(this);
     this.#artifacts.finish();
     if (this.journal.projectHistory && ['merged', 'satisfied', 'planned'].includes(outcome.kind))
       this.#artifacts.discardScratch();

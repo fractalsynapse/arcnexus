@@ -13,6 +13,10 @@ interface Binding extends Node {
   run: number;
 }
 interface Entry {
+  milestoneIntegrated?: import('./contribution-commit.js').Integration;
+  retiringContribution?: string;
+  retiredContribution?: string;
+
   contributionWorkspace?: Binding;
   contributionBranch?: string;
   contributionCheckpoint?: { head: string; parent: string };
@@ -177,6 +181,51 @@ export class ContributionWorkspace {
     if (!existsSync(this.path)) git(root, 'worktree', 'add', this.path, this.branch);
     if (this.head() !== expected) throw Error('Unconfirmed milestone checkpoint');
   }
+}
+
+/** Only confirmed landings may retire branches. A retry reconciles an interrupted removal. */
+export function retireContributions(task: HostTask) {
+  const history = task.observations<Entry>();
+  const pending = history.flatMap((event) =>
+    event.contributionWorkspace ? [event.contributionWorkspace] : [],
+  );
+  for (const binding of pending) {
+    if (history.some((e) => e.retiredContribution === binding.branch)) continue;
+    const result = history.findLast(
+      (e) => e.milestoneIntegrated?.branch === binding.branch,
+    )?.milestoneIntegrated;
+    if (
+      !result ||
+      result.owner !== binding.owner ||
+      result.node !== binding.id ||
+      result.base !== binding.base
+    )
+      throw Error('Unconfirmed milestone integration: ' + binding.id);
+    const space = new ContributionWorkspace(task, binding);
+    retire(
+      space,
+      result.source,
+      history.some((e) => e.retiringContribution === binding.branch),
+    );
+  }
+}
+
+function retire(space: ContributionWorkspace, source: string, resuming: boolean) {
+  const { task, path, branch } = space;
+  const root = task.capture.source.root;
+  const ref = 'refs/heads/' + branch;
+  task.journal.assertWriter();
+  if (leases.has(path)) throw Error('Active milestone writer during cleanup');
+  const current = git(root, 'for-each-ref', '--format=%(objectname)', ref);
+  if (current !== source && (!resuming || current))
+    throw Error('Changed milestone branch during cleanup');
+  if (existsSync(path)) {
+    if (space.verifiedHead() !== source) throw Error('Changed integration source');
+    if (!resuming) task.note({ retiringContribution: branch });
+    git(root, 'worktree', 'remove', path);
+  } else if (!resuming) throw Error('Missing milestone checkout before retirement');
+  if (current) git(root, 'update-ref', '-d', ref, source);
+  task.note({ retiredContribution: branch });
 }
 
 /** Derive only the task's own private project storage from trusted identity. */

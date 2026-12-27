@@ -1,4 +1,28 @@
-import { prepareContribution, type ContributionWorkspace } from '../../execution/src/index.js';
+import {
+  hostTask,
+  openContribution,
+  prepareContribution,
+  recheckIntegration,
+  reconcileCheckpoint,
+  publishTaskProgress,
+  type ContributionWorkspace,
+  type HostTask,
+} from '../../execution/src/index.js';
+import type { WorkflowServices } from '../../workflow/src/index.js';
+
+const updates = new WeakMap<HostTask, Promise<unknown>>();
+
+/** Leave merge computation and rechecks concurrent. Hold the task ref until publication returns. */
+async function serialized<T>(task: HostTask, action: () => Promise<T>) {
+  const prior = updates.get(task) ?? Promise.resolve();
+  const next = prior.then(action);
+  updates.set(task, next);
+  try {
+    return await next;
+  } finally {
+    if (updates.get(task) === next) updates.delete(task);
+  }
+}
 
 /** Retry only a superseded prospective merge. Never replay an acknowledged integration. */
 export async function integrateContribution(
@@ -6,26 +30,22 @@ export async function integrateContribution(
   verified: string,
   revalidate: (commit: string) => Promise<void>,
   signal: AbortSignal,
+  confirm?: () => Promise<void>,
 ) {
   while (true) {
     signal.throwIfAborted();
     const candidate = prepareContribution(space, verified);
-    if (candidate.kind !== 'prospective') return candidate;
-    if (candidate.changed) await revalidate(candidate.head);
-    signal.throwIfAborted();
-    const integrated = candidate.apply();
+    if (candidate.kind === 'conflict') return candidate;
+    if (candidate.kind === 'prospective' && candidate.changed) await revalidate(candidate.head);
+    const integrated = await serialized(space.task, async () => {
+      signal.throwIfAborted();
+      const result = candidate.kind === 'prospective' ? candidate.apply() : candidate;
+      if (result) await confirm?.();
+      return result;
+    });
     if (integrated) return integrated;
   }
 }
-
-import type { WorkflowServices } from '../../workflow/src/index.js';
-import {
-  hostTask,
-  openContribution,
-  recheckIntegration,
-  reconcileCheckpoint,
-  publishTaskProgress,
-} from '../../execution/src/index.js';
 
 /** Bind local integration to the authenticated task and the accepted owner assignment. */
 export const hostContribution: NonNullable<WorkflowServices['delivery']['contribution']> = (
@@ -36,18 +56,16 @@ export const hostContribution: NonNullable<WorkflowServices['delivery']['contrib
   const workspace = openContribution(task, node);
   return {
     run: (work) => workspace.run(work),
-    async integrate(signal) {
-      const result = await integrateContribution(
+    integrate: (signal) =>
+      integrateContribution(
         workspace,
         workspace.verifiedHead(),
         (commit) => recheckIntegration(task, node, commit, signal),
         signal,
-      );
-      if (result.kind === 'integrated') {
-        await reconcileCheckpoint(task, signal);
-        await publishTaskProgress(task, signal);
-      }
-      return result;
-    },
+        async () => {
+          await reconcileCheckpoint(task, signal);
+          await publishTaskProgress(task, signal);
+        },
+      ),
   };
 };
