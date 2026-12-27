@@ -1,4 +1,4 @@
-import { bindReflection, comparativeProposal } from '../fixtures/reflector.js';
+import { strictReflection, bindReflection, comparativeProposal } from '../fixtures/reflector.js';
 import { verifyOperations, recordOperations } from '../fixtures/reflection-operations.js';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
@@ -182,7 +182,7 @@ function mockReflection(t: TestContext, task: HostTask, sequence: string) {
     'activate',
     async (...[_agent, selection, data]: Parameters<HostTask['activate']>) => {
       assert.deepEqual(selection, { component: 'architecture', activity: 'reflection' });
-      assert.equal(data.readOnly, true);
+      strictReflection(data, false);
       if (++attempt === 1) throw new Error('Interrupted reflection');
       return {
         summary: 'Reflect on the real failure',

@@ -103,7 +103,9 @@ async function reflectionContext(
     readOnly: true,
     milestone: { component, activity, id: milestone },
     acceptance: originalCriteria(task, origin),
-    outputSchema: z.toJSONSchema(handoffs.length ? reflection.required() : reflection),
+    outputSchema: z.toJSONSchema(
+      handoffs.length ? reflection.required() : reflection.omit({ delegationReviews: true }),
+    ),
     assignment: {
       contribution,
       origin,

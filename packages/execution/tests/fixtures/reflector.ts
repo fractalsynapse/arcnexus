@@ -32,3 +32,21 @@ export function comparativeProposal(local: string, prior: { execution: string; s
     observations: [local, prior],
   };
 }
+
+/** Native structured output rejects optional JSON properties, including nested proposal fields. */
+export function strictReflection(data: Parameters<HostTask['activate']>[2], delegated: boolean) {
+  assert.equal(data.readOnly, true);
+  const schema = data.outputSchema;
+  assert.ok(schema && typeof schema === 'object' && 'properties' in schema);
+  assert.ok(schema.properties && typeof schema.properties === 'object');
+  assert.equal(Object.hasOwn(schema.properties, 'delegationReviews'), delegated);
+  function visit(value: unknown) {
+    if (!value || typeof value !== 'object') return;
+    if ('properties' in value && value.properties && typeof value.properties === 'object') {
+      assert.equal('additionalProperties' in value && value.additionalProperties, false);
+      assert.deepEqual('required' in value && value.required, Object.keys(value.properties));
+    }
+    for (const item of Object.values(value)) visit(item);
+  }
+  visit(schema);
+}

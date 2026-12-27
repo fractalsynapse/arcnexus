@@ -5,7 +5,7 @@ import { Architecture } from '../../../architecture/src/index.js';
 import { reflect, type HostTask } from '../../src/index.js';
 import { ArchitectureFixture } from '../fixtures/architecture.js';
 
-import { bindReflection, comparativeProposal } from '../fixtures/reflector.js';
+import { strictReflection, bindReflection, comparativeProposal } from '../fixtures/reflector.js';
 
 export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
 
@@ -83,6 +83,7 @@ test('milestone Reflection must cover the exact handoff, including a justified p
     'activate',
     async (...[_agent, _selection, data]: Parameters<HostTask['activate']>) => {
       checkHandoff(data.assignment, sequence);
+      strictReflection(data, true);
       return {
         summary: 'Keep the independent registry.',
         proposals: [proposal],

@@ -354,7 +354,12 @@ test('ARC-18 defaults leave empty activities, documentation and Host verificatio
   const project = new OwnershipProject(t);
   const original = architecture.captureAuthority(
     project.root,
-    prepare(project, { commands: ['cat'], resources: ['activities'] }),
+    prepare(project, {
+      commands: ['cat'],
+      resources: ['activities'],
+      services: ['cache'],
+      diagnostics: { cache: ['node --version'] },
+    }),
   );
   const { capabilities } = original.project;
   const host = capabilities.environments.host!;
@@ -369,12 +374,16 @@ test('ARC-18 defaults leave empty activities, documentation and Host verificatio
   assert.deepEqual(inspect().shell.commands, [...basic.commands, 'cat']);
   assert.deepEqual(inspect(true).shell.commands, ['cat']);
   assert.deepEqual(inspect(true).resources, []);
+  assert.equal(inspect(true).services, undefined);
+  assert.deepEqual(inspect().services?.cache, ['node --version']);
   assert.deepEqual(next.inspect('alpha', 'testing').grants.shell.commands, []);
   assert.deepEqual(next.inspectChecks('acceptance'), original.inspectChecks('acceptance'));
 });
 
 function maintenance(project: OwnershipProject) {
   const revision = prepare(project, {
+    services: ['monitor'],
+    diagnostics: { monitor: ['node --version'] },
     commands: ['npm test', 'arc-edit', 'cat'],
     verification: ['npm test -- {owner}'],
     resources: ['activities'],
@@ -392,7 +401,7 @@ test('ARC-13 protected drafting grants only the owner’s existing document comm
   assert.deepEqual(view, agent.inspectActivity(authority, selection, draft));
   const grants = view.request.input.split('## Activity grants\n')[1]!;
   assert.match(grants, /"commands":\["cat"\]/);
-  assert.doesNotMatch(grants, /arc-edit|npm test|"activities"/);
+  assert.doesNotMatch(grants, /arc-edit|npm test|"activities"|monitor/);
   assert.throws(
     () => agent.inspectActivity(authority, selection, { ...draft, readOnly: false }),
     /read.only/,

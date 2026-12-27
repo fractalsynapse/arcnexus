@@ -383,11 +383,10 @@ function lookups(
     const selected = model(owner, name);
     if (selected.entry.executor) throw new Error('Host-only activity: ' + owner + '/' + name);
     if (!documents) return selected;
-    const commands = selected.grants.shell.commands.filter((command) =>
-      documentCommands.has(command),
-    );
+    const commands = selected.grants.shell.commands.filter((c) => documentCommands.has(c));
+    const { service, ...draft } = selected.entry;
     const entry = {
-      ...selected.entry,
+      ...draft,
       shell: { commands },
       data: { resources: [] },
       verification: [],

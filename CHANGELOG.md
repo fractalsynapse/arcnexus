@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Restrict protected drafts to document tools even when the ordinary activity
+  controls services. Request delegation reviews in Reflection only when
+  handoffs occurred (#861).
+
 - Build linked owner contributions from the paused requester’s confirmed
   checkpoint. Keep the combined source private until the requester verifies
   it and integrates the result into the task branch (#861).
