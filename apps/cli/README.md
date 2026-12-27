@@ -362,3 +362,12 @@ selected project's authoritative receipt. The CLI checks that the project
 matches the checkout's origin before submitting anything. It follows the
 receipt and lets a terminal answer its recorded questions. A noninteractive
 caller can use `platform answer` with the printed receipt and gate.
+
+## Hosted agent concurrency
+
+Run `arcnexus platform concurrency` to read the active project's setting.
+Use `arcnexus platform concurrency 4` to allow four agent turns and
+`arcnexus platform concurrency 1` to restore the default. Append `--json`
+for the same `agentConcurrency` field returned by the authenticated
+`GET` and `PATCH` operations at `/projects/{id}/settings/concurrency`.
+An update requires a positive integer and starts no workflow.

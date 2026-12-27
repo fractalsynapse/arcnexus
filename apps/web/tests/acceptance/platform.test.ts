@@ -345,10 +345,20 @@ test('a project saves documentation folders immediately without starting a workf
   const { application, page } = await browserPage(t);
   await responses(page);
   const changes = await documentationSettingsRoutes(page);
+  const limits = await concurrencyRoutes(page);
   await page.goto(application.url);
   await page.getByRole('button', { name: 'Project manager' }).click();
   await page.getByRole('button', { name: 'Project settings for plan', exact: true }).click();
   const settings = page.getByRole('dialog', { name: 'Project settings for plan' });
+  const limit = settings.getByLabel('Concurrent agents');
+  assert.equal(await limit.inputValue(), '1');
+  await limit.fill('0');
+  const apply = settings.getByRole('button', { name: 'Apply concurrency' });
+  assert(await apply.isDisabled());
+  await limit.fill('4');
+  await apply.click();
+  await settings.getByText('Concurrency updated.').waitFor();
+  assert.deepEqual(limits, [4]);
   const directories = settings.getByLabel('Documentation directories');
   assert.equal(await directories.inputValue(), 'handbook');
   await directories.fill('handbook\ndesign/decisions');
@@ -376,4 +386,14 @@ async function documentationSettingsRoutes(page: Page) {
     throw new Error('Saving documentation folders started a workflow: ' + route.request().url());
   });
   return submitted;
+}
+
+async function concurrencyRoutes(page: Page) {
+  const limits: number[] = [];
+  await page.route('**/projects/' + project.id + '/settings/concurrency', (route) => {
+    if (route.request().method() === 'PATCH')
+      limits.push(route.request().postDataJSON().agentConcurrency);
+    return route.fulfill({ json: { agentConcurrency: limits.at(-1) ?? 1 } });
+  });
+  return limits;
 }

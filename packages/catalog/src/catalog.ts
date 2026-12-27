@@ -1,3 +1,4 @@
+import { concurrencySettings } from './concurrency.js';
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 import type { z } from 'zod';
@@ -36,6 +37,27 @@ export class Catalog {
       [operator, id],
     );
     return rows[0];
+  }
+
+  /** Resolve the repository from the operator's live selection inside the same statement. */
+  async agentConcurrency(operator: string, id: string, value?: number) {
+    const requested =
+      value === undefined ? undefined : concurrencySettings.parse({ agentConcurrency: value });
+    const project =
+      'SELECT remote FROM arcnexus_catalog.projects WHERE operator=$1 AND id=$2 AND NOT retired';
+    const operation = requested
+      ? `
+      INSERT INTO arcnexus_catalog.project_limits(remote,agent_concurrency)
+        SELECT remote,$3::bigint FROM selected
+      ON CONFLICT(remote) DO UPDATE SET agent_concurrency=excluded.agent_concurrency
+      RETURNING remote,agent_concurrency,pg_notify('arc_agent_capacity',encode(sha256(convert_to(remote,'UTF8')),'hex'))`
+      : 'SELECT remote,COALESCE(agent_concurrency,1) AS agent_concurrency FROM selected LEFT JOIN arcnexus_catalog.project_limits USING(remote)';
+    const { rows } = await this.database.query<{ agent_concurrency: string }>(
+      'WITH selected AS (' + project + ') ' + operation,
+      requested ? [operator, id, requested.agentConcurrency] : [operator, id],
+    );
+    if (!rows[0]) throw Error('Project unavailable');
+    return concurrencySettings.parse({ agentConcurrency: Number(rows[0].agent_concurrency) });
   }
 
   /** Read the saved source selection. A missing preference allows the repository default. */

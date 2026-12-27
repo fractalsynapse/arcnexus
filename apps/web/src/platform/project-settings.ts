@@ -1,4 +1,8 @@
-import { createElement as h, useState, type ChangeEvent, type SubmitEvent } from 'react';
+import {
+  concurrencySettings,
+  concurrencyPath,
+} from '../../../../packages/catalog/src/concurrency.js';
+import { createElement as h, Fragment, useState, type ChangeEvent, type SubmitEvent } from 'react';
 import {
   documentationSettings,
   type DocumentationSettings,
@@ -21,7 +25,47 @@ function ProjectSettings({ path }: { path: string }) {
   const resource = useResource<DocumentationSettings>(path + '/settings');
   if (resource.error) return h('p', { role: 'alert' }, 'Unable to load settings for this project.');
   if (!resource.value) return h('p', { role: 'status' }, 'Loading project settings…');
-  return h(DocumentationForm, { path, initial: resource.value, key: resource.value.revision });
+  return h(
+    Fragment,
+    null,
+    h(Concurrency, { path: path + concurrencyPath }),
+    h(DocumentationForm, { path, initial: resource.value, key: resource.value.revision }),
+  );
+}
+
+function Concurrency({ path }: { path: string }) {
+  const resource = useResource<{ agentConcurrency: number }>(path);
+  if (resource.error) return h('p', { role: 'alert' }, 'Unable to load agent concurrency.');
+  if (!resource.value) return h('p', { role: 'status' }, 'Loading agent concurrency…');
+  return h(ConcurrencyForm, { path, initial: resource.value.agentConcurrency, key: path });
+}
+
+function ConcurrencyForm({ path, initial }: { path: string; initial: number }) {
+  const { text, setText, pending, error, onSubmit, disabled, confirmed } = useConcurrency(
+    path,
+    initial,
+  );
+  return h(
+    'form',
+    { className: 'arc-platform-stack', onSubmit },
+    h(
+      'label',
+      null,
+      'Concurrent agents',
+      h('input', {
+        type: 'number',
+        min: 1,
+        step: 1,
+        value: text,
+        disabled: pending,
+        onChange: (event: ChangeEvent<HTMLInputElement>) => setText(event.currentTarget.value),
+      }),
+    ),
+    h('small', null, 'Lowering the limit lets active turns finish before new ones start.'),
+    error && h('p', { role: 'alert' }, error),
+    h(Button, { type: 'submit', disabled }, 'Apply concurrency'),
+    confirmed && h('p', { role: 'status' }, 'Concurrency updated.'),
+  );
 }
 
 function DocumentationForm({ path, initial }: { path: string; initial: DocumentationSettings }) {
@@ -54,7 +98,12 @@ function DocumentationForm({ path, initial }: { path: string; initial: Documenta
 function useDocumentationForm(path: string, initial: DocumentationSettings) {
   const [text, setText] = useState(initial.directories.join('\n'));
   const [saved, setSaved] = useState(initial);
-  const { pending, error, submit } = useDocumentationChange(path, setSaved);
+  const { pending, error, submit } = useSetting(
+    path + '/settings',
+    documentationSettings,
+    setSaved,
+    'Could not save documentation directories.',
+  );
   const directories = text
     .split('\n')
     .map((line) => line.trim())
@@ -76,20 +125,52 @@ function useDocumentationForm(path: string, initial: DocumentationSettings) {
   };
 }
 
-function useDocumentationChange(path: string, complete: (saved: DocumentationSettings) => void) {
+function useSetting<T>(
+  path: string,
+  schema: { parse(value: unknown): T },
+  complete: (value: T) => void,
+  message: string,
+) {
   const { gateway } = useBrowserPlatform();
   const { pending, error, perform } = useCommandAction();
-  const submit = (documentation: DocumentationSettings) => {
+  const submit = (value: T) => {
     void perform(async () => {
       complete(
-        documentationSettings.parse(
-          await gateway.read(path + '/settings', {
+        schema.parse(
+          await gateway.read(path, {
             method: 'PATCH',
-            body: JSON.stringify(documentation),
+            body: JSON.stringify(value),
           }),
         ),
       );
-    }, 'Could not save documentation directories.');
+    }, message);
   };
   return { pending, error, submit };
+}
+
+function useConcurrency(path: string, initial: number) {
+  const [text, setText] = useState(String(initial));
+  const [saved, setSaved] = useState<number>();
+  const { pending, error, submit } = useSetting(
+    path,
+    concurrencySettings,
+    (settings) => setSaved(settings.agentConcurrency),
+    'Could not change agent concurrency.',
+  );
+  const next = concurrencySettings.safeParse({ agentConcurrency: Number(text) });
+  const unchanged = (saved ?? initial) === Number(text);
+  const disabled = !next.success || unchanged || pending;
+  const onSubmit = (event: SubmitEvent) => {
+    event.preventDefault();
+    if (!disabled && next.success) submit(next.data);
+  };
+  return {
+    text,
+    setText,
+    pending,
+    error,
+    onSubmit,
+    disabled,
+    confirmed: saved !== undefined && unchanged,
+  };
 }

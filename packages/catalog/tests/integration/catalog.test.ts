@@ -89,3 +89,29 @@ async function assertSelection(
   assert.deepEqual(await invoke('list', {}), { entries: [] });
   assert.deepEqual(await invoke('create', { remote }), { id, remote, revision: newer });
 }
+
+test(
+  'project agent concurrency starts at one and is isolated from unknown or retired bindings',
+  { skip: !isolatedPostgresUrl },
+  async (t) => {
+    const ctx = new Context();
+    await ctx.use(isolatedPostgresPlugin(t));
+    const { database } = ctx.isolatedPostgres;
+    await ctx.use(databasePlugin(database, platformMigrations));
+    await ctx.database.apply();
+    await ctx.use(catalogPlugin(database, async () => ({ revision: original })));
+    const { catalog } = ctx;
+    const a = await catalog.add('operator', { remote });
+    const b = await catalog.add('operator', { remote: 'https://github.com/example/neighbor.git' });
+    const read = () => catalog.agentConcurrency('operator', a.id);
+    assert.deepEqual(await read(), { agentConcurrency: 1 });
+    assert.deepEqual(await catalog.agentConcurrency('operator', a.id, 4), { agentConcurrency: 4 });
+    await assert.rejects(catalog.agentConcurrency('unrelated', a.id, 7), /unavailable/);
+    for (const invalid of [0, -1, 1.5, Infinity, NaN])
+      await assert.rejects(catalog.agentConcurrency('operator', a.id, invalid));
+    assert.deepEqual(await read(), { agentConcurrency: 4 });
+    assert.deepEqual(await catalog.agentConcurrency('operator', b.id), { agentConcurrency: 1 });
+    await catalog.remove('operator', a.id);
+    await assert.rejects(read(), /unavailable/);
+  },
+);

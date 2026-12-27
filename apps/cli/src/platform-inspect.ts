@@ -1,3 +1,8 @@
+import {
+  concurrencyPath,
+  concurrencySettings,
+  parseConcurrency,
+} from '../../../packages/catalog/src/concurrency.js';
 import type { Context } from 'cordis';
 import { platformEndpoint } from '../../../packages/foundation/src/index.js';
 import { readSecret } from '../../../packages/platform/src/index.js';
@@ -26,4 +31,20 @@ export async function platformRequest(path: string, init?: RequestInit) {
     headers,
     redirect: 'error',
   });
+}
+
+/** Read or change live project admission without submitting a workflow. */
+export async function projectConcurrency(value: string | undefined, json: boolean) {
+  const update =
+    value === undefined
+      ? undefined
+      : {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(parseConcurrency(value)),
+        };
+  const response = await platformRequest(concurrencyPath, update);
+  if (!response.ok) throw Error('Project concurrency unavailable (' + response.status + ')');
+  const settings = concurrencySettings.parse(await response.json());
+  console.log(json ? JSON.stringify(settings) : 'Concurrent agents: ' + settings.agentConcurrency);
 }

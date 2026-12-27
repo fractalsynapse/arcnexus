@@ -1,3 +1,4 @@
+import { concurrencySettings } from '../../catalog/src/concurrency.js';
 import type { Context } from 'cordis';
 import { z } from 'zod';
 import {
@@ -32,6 +33,7 @@ function settingsOperations(catalog: Context['catalog'], capture: ResolveCapture
     return project;
   };
   return {
+    ...admissionSettings(catalog),
     read: dataOperation(z.strictObject({}), documentationSettings, async (scope) => {
       const project = await open(scope);
       const saved = await catalog.documentationDirectories(scope.principal, scope.project);
@@ -51,5 +53,19 @@ function settingsOperations(catalog: Context['catalog'], capture: ResolveCapture
       );
       return { revision: settings.revision, directories };
     }),
+  };
+}
+
+function admissionSettings(catalog: Context['catalog']) {
+  return {
+    concurrency: dataOperation(z.strictObject({}), concurrencySettings, (scope) =>
+      catalog.agentConcurrency(scope.principal, scope.project),
+    ),
+    setConcurrency: dataOperation(
+      concurrencySettings,
+      concurrencySettings,
+      (scope, { agentConcurrency }) =>
+        catalog.agentConcurrency(scope.principal, scope.project, agentConcurrency),
+    ),
   };
 }

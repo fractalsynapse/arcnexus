@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { execFile, execFileSync } from 'node:child_process';
-import { promisify } from 'node:util';
+import { execFileSync } from 'node:child_process';
+import { platformCli } from '../fixtures/platform-cli.js';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import test, { type TestContext } from 'node:test';
+import test from 'node:test';
 import { openPlatform } from '../../../../packages/platform/src/index.js';
 import { uiPreferencesDataPlugin } from '../../../../packages/ui/src/preferences/server.js';
 import { Context } from 'cordis';
@@ -15,7 +15,7 @@ import {
   hostedDatabase as url,
   hostedFixture as fixture,
 } from '../fixtures/hosted-platform.js';
-import { apiPlugin, serveApi } from '../../src/index.js';
+import { apiPlugin } from '../../src/index.js';
 
 export const suite = {
   owner: 'api-app',
@@ -195,36 +195,11 @@ test(
     const result: unknown = await response.json();
     assert.deepEqual(result, JSON.parse(expected));
     assert.equal(JSON.parse(expected).conversation, 'testing');
-    assert.deepEqual(await platformCli(t, platform.context, project.id, root, token), result);
+    const invoke = await platformCli(t, platform.context, project.id, root, token);
+    assert.deepEqual(await invoke('inspect', 'work', 'testing'), result);
+    await checkConcurrency(invoke);
   },
 );
-
-async function platformCli(
-  t: TestContext,
-  context: Context,
-  project: string,
-  root: string,
-  token: string,
-) {
-  const { url, server } = await serveApi(context.api);
-  t.after(() => server.close());
-  const file = join(root, 'operator-token');
-  writeFileSync(file, token, { mode: 0o600 });
-  const cli = fileURLToPath(new URL('../../../cli/src/index.js', import.meta.url));
-  const { stdout } = await promisify(execFile)(
-    process.execPath,
-    [cli, '--json', 'platform', 'inspect', 'work', 'testing'],
-    {
-      env: {
-        ...process.env,
-        ARC_API_URL: url,
-        ARC_PROJECT_ID: project,
-        ARC_OPERATOR_TOKEN_FILE: file,
-      },
-    },
-  );
-  return JSON.parse(stdout) as unknown;
-}
 
 test(
   'Plan panels resolve a recorded planning execution and read its projections separately',
@@ -494,4 +469,12 @@ async function seedPlanContext(repository: string, revision: string, root: strin
     nativeStarted: { request: path, component: 'planner' },
   });
   return { execution, request };
+}
+
+async function checkConcurrency(invoke: Awaited<ReturnType<typeof platformCli>>) {
+  assert.deepEqual(await invoke('concurrency'), { agentConcurrency: 1 });
+  assert.deepEqual(await invoke('concurrency', '4'), { agentConcurrency: 4 });
+  await assert.rejects(invoke('concurrency', '-2'));
+  assert.deepEqual(await invoke('concurrency'), { agentConcurrency: 4 });
+  assert.deepEqual(await invoke('concurrency', '1'), { agentConcurrency: 1 });
 }

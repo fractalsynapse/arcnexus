@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Read or change the project agent limit in Project settings, over the API or
+  with `arcnexus platform concurrency` (#861).
+
 - Validate milestone graphs and distinguish available capabilities, delivery
   dependencies, affected consumers, services and exclusive resources (#861).
 

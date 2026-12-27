@@ -15,8 +15,19 @@ const projectDocumentationMigration = {
   sql: `ALTER TABLE arcnexus_catalog.projects ADD COLUMN documentation_directories jsonb;`,
 };
 
+const concurrencyMigration = {
+  id: 'catalog/agent-concurrency',
+  requires: ['catalog/projects'],
+  sql: `
+    CREATE TABLE arcnexus_catalog.project_limits (
+      remote text PRIMARY KEY,
+      agent_concurrency bigint NOT NULL CHECK (agent_concurrency > 0)
+    );
+  `,
+};
+
 /** Public schema contribution for trusted DB app composition. */
 export const catalogMigrations: MigrationContribution = {
   owner: 'catalog',
-  entries: [catalogMigration, projectDocumentationMigration],
+  entries: [catalogMigration, projectDocumentationMigration, concurrencyMigration],
 };

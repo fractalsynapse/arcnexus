@@ -1,3 +1,4 @@
+import { concurrencyPath } from '../../../packages/catalog/src/concurrency.js';
 import { historySelections } from '../../../packages/architecture/src/index.js';
 import {
   architectureFamily,
@@ -59,6 +60,14 @@ export const routes: readonly Route[] = [
     parameter: 'sequence',
     query: Object.keys(historySelections[operation].shape).filter((key) => key !== 'sequence'),
   })),
+  { path: concurrencyPath, resource: 'project-settings', operation: 'concurrency', query: [] },
+  {
+    path: concurrencyPath,
+    resource: 'project-settings',
+    operation: 'setConcurrency',
+    method: 'PATCH',
+    query: [],
+  },
   { path: '/settings', resource: 'project-settings', operation: 'read', query: [] },
   {
     method: 'PATCH',
