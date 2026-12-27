@@ -1,3 +1,4 @@
+import { validateGraphHistory } from './milestone-graph.js';
 import { withResponseCorrections, withStewardContribution } from '../../execution/src/index.js';
 import {
   decodeAdmittedDirectorResponse,
@@ -114,6 +115,7 @@ export class TaskRun {
 
   /** Execute accepted milestones, re-plan on feedback and publish only an accepted candidate. */
   async execute(): Promise<TaskOutcome> {
+    validateGraphHistory(this.session.history?.() ?? []);
     const resumed = await this.publication.resume();
     if (resumed) return resumed;
     const measure = this.session.measure?.bind(this.session) ?? unmeasured;
@@ -300,15 +302,7 @@ export class TaskRun {
 
   /** Admit a validated plan only when its supplier sequence can advance. */
   private commitPlan(plan: Plan, reason?: RevisionFeedback): Interrupted | undefined {
-    const { plan: previous, completed, activityPositions } = this;
-    const checkpoint = planCheckpoint(
-      previous,
-      plan,
-      reason,
-      completed,
-      activityPositions,
-      this.session.capture,
-    );
+    const checkpoint = planCheckpoint(this.session, this.cursor, plan, reason);
     if ('kind' in checkpoint) return checkpoint;
     this.plan = plan;
     this.session.record({

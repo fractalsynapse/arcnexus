@@ -128,13 +128,18 @@ export type TaskEvent =
   | { completedRound: CompletedRefinementRound }
   | {
       plan: Plan;
+      graph?: import('./milestone-graph.js').GraphRevision;
       supplier?: SupplierLink;
       stagingRepair?: string;
       candidateCheckRepair?: string;
       stagingCorrection?: StagingCorrection;
     }
   | {
-      position: { completed: number; activities: Readonly<Record<string, number>> };
+      position: {
+        completed: number;
+        accepted?: readonly string[];
+        activities: Readonly<Record<string, number>>;
+      };
       repair?: ActivityRepair;
       verificationReview?: VerificationReview;
     }

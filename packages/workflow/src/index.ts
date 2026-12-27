@@ -1,3 +1,4 @@
+import { readyMilestones } from './milestone-graph.js';
 export { requiredCheckContinuation } from './required-check.js';
 import { ProviderRefusal, withTaskConversations } from '../../execution/src/index.js';
 import { roundCount, type RoundCount } from './round-count.js';
@@ -56,6 +57,8 @@ declare module 'cordis' {
 
 /** Advance one admitted workflow and record observations through the task services. */
 export class Workflow {
+  readonly readyMilestones = readyMilestones;
+
   /** Use the execution, direction, agent, verification and delivery services supplied by the app. */
   constructor(private readonly services?: WorkflowServices) {}
 

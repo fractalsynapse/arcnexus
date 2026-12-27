@@ -49,6 +49,7 @@ class PlannerCorrectionScenario {
   private changed = 0;
   private readonly session = {
     capture: {
+      source: { revision: 'fixture' },
       components: {
         planner: { id: 'planner', activities: { documentation: { profile: 'fixture' } } },
       },

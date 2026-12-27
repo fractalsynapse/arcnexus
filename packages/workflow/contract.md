@@ -17,6 +17,14 @@ new milestone and passes outcomes back to their owning services.
 | Logs and Report | Coordination retains task position, observations and evidence references. Commands forwards progress and results to the caller. |
 | Agent Registry, Standards and Contracts | [Team](../team/contract.md) resolves eligible stewards. [Architecture](../architecture/contract.md) resolves captured standards and contracts. |
 
+Each accepted engineering plan records a graph version with the source
+revision, original milestone identities, previous version, additions,
+affected nodes and cause in the same journal entry. Positions identify accepted
+nodes explicitly. Recovery checks identity and predecessor closure before
+resuming. Readiness considers stable dependencies and active exclusive
+resources across independent nodes. It does not grant an agent slot or
+permission to share a writer.
+
 `run(input, observer, signal)` drives the canonical admitted task lifecycle.
 It invokes the Director initially, binds and records each accepted assignment's
 complete component sequence (default or selected named contribution), and executes it in order starting at its first
@@ -212,7 +220,7 @@ update is pending.
 | WFL-13 | A pending Architect review resumes after restart. Revision feedback produces a freshly reviewable batch within the same execution. Approval of that batch continues to the next authorized stage without a separate application confirmation. |
 | WFL-14 | The Architect approval and committed application occur before Director activates for assignments. Each affected steward receives a separate exact human approval. Its approved file commit precedes dependent work. Decline at the initial Architect gate creates no delivery work or review record. |
 | WFL-15 | An approved multi-owner delivery retains one work record, branch, staging review record and Architect timeline across owner approvals, retries and restart. A later declined required batch holds integration and preserves earlier checkpoints. A failed required Architect check prevents independent review. |
-| WFL-16 | Explicit hosted task invocations can overlap and each retains its own ordered milestones, question handling, checkpoints, work record and staging review record. Inventory and refinement still preserve their sequential accepted order. |
+| WFL-16 | Independent hosted invocations retain separate graphs, work records, questions, checkpoints and staging reviews. Within a Run, ready independent nodes can overlap under separate ownership fences. Preserve completed nodes on revision and recover by identity. Activities within a node, dependent goals and standalone work remain sequential. |
 | WFL-17 | A failed landed staging check reaches Direction on the original invocation, and a production incident reaches Direction with release evidence. The Reviewer starts for each corrective candidate only after its required checks pass. |
 | WFL-18 | Documentation activates first when declared first, even when existing guidance already covers the assignment. Its no-change evidence and mandatory checks precede Testing. A requested Research activation leaves the position intact. Rewind and restart use the retained sequence; a new corrective assignment starts at its first position. |
 | WFL-19 | A resumed steward reads the original acceptance, confirmed commits, decisions, failed and applicable passing checks, and next action from retained records. Replaying the same workflow event creates no duplicate progress comment. |

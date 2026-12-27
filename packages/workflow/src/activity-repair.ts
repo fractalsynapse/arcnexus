@@ -1,3 +1,4 @@
+import { acceptedPosition } from './milestone-graph.js';
 import type { Capture } from '../../architecture/src/index.js';
 import { reviewKey } from './assembly.js';
 import {
@@ -142,8 +143,14 @@ export function recordPosition(
   repair?: ActivityRepair,
   verificationReview?: VerificationReview,
 ) {
+  const plan = session.history?.().findLast((event) => 'plan' in event)?.plan;
+  const accepted = plan?.milestones.slice(0, completed).map((node) => node.id);
   session.record({
-    position: { completed, activities: Object.fromEntries(activities) },
+    position: {
+      completed,
+      ...(accepted && { accepted }),
+      activities: Object.fromEntries(activities),
+    },
     ...(repair && { repair }),
     ...(verificationReview && { verificationReview }),
   });
@@ -174,7 +181,10 @@ export function restorePosition(
     rejected.delete(reviewKey(last.candidate));
     pending.splice(pending.indexOf(last), 1);
   }
-  return { completed: position?.completed ?? 0, pending };
+  return {
+    completed: acceptedPosition(events, position?.completed ?? 0, position?.accepted),
+    pending,
+  };
 }
 
 /** Resume with a fresh check when the retained failure already led to a durable correction. */

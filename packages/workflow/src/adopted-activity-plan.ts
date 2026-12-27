@@ -1,3 +1,4 @@
+import { graphRevision } from './milestone-graph.js';
 import { recordPosition } from './activity-repair.js';
 import type { PlanningContext } from './assembly.js';
 import { withStewardContribution } from '../../execution/src/index.js';
@@ -79,7 +80,8 @@ export function currentPlan(session: TaskSession, { plan, completed, positions }
     completed,
     (id) => positions.get(id) ?? 0,
   );
-  if (next !== plan) session.record({ plan: next });
+  if (next !== plan)
+    session.record({ plan: next, graph: graphRevision(session, next, { kind: 'architecture' }) });
   return next;
 }
 

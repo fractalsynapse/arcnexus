@@ -1726,7 +1726,7 @@ contracts:
       - arcnexus/coordination
       - arcnexus/verification
       - arcnexus/delivery
-    digest: e2908c6bd8c76e346a2fb49b13e0d0ec3db982d91e6984ac7f654b2a819d2edf
+    digest: 7005c25e9888934831cb5b493d66c75629c4694765cc011e798df866485e7fd3
     namedSequenceApprovalRecord: Exact issue 842 amendments and matching digests against 0d611843 approved by Adrian Webb in Codex chat on 2026-12-15.
     scenarios: 19
     portableGitApprovalRecord: 'Exact amendment 24af1237 approved by Adrian Webb in
@@ -1742,6 +1742,11 @@ contracts:
       Exact human approval and named editor delegation must be recorded before
       applying the templated collaboration records amendment for issue #799.
     history:
+      - stage: proposed
+        digest: e2908c6bd8c76e346a2fb49b13e0d0ec3db982d91e6984ac7f654b2a819d2edf
+        file: packages/workflow/contract.md
+        revision: 6f6509e5d27abc3af316406bd0927f595114d288
+        note: "Issue 861 local exploration under PRJ-18. WFL-16 preserves graph lineage, node readiness and independent ownership."
       - stage: proposed
         digest: bb679e975fa7cb34417859c1ad294ec4afe0a5d4866a3050626d263f4f764281
         file: packages/workflow/contract.md
