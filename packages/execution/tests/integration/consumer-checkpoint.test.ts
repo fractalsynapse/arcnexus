@@ -215,8 +215,8 @@ test('a lost Compose reply preserves partial evidence without confirming an exit
   assert.equal(check.serviceCwd, '/workspace');
 });
 
-test('a linked supplier verifies a paused requester without completing its assignment', async (t) => {
-  const fixture = new AdoptionFixture(t, 'checkpoint');
+test('a linked supplier verifies a paused requester through its Host sequence gate without completing its assignment', async (t) => {
+  const fixture = new AdoptionFixture(t, 'sequence');
   const { task, workspace } = fixture;
   const execution = checkpointExecution(fixture);
   fixture.commit(fixturePath, 'Approved native fixture');
@@ -265,7 +265,10 @@ function linkProducer(task: HostTask, head: string, confirmed = true, requester 
   const supplier = {
     ...consumer,
     checkpointFrom: producer.id,
-    steps: [{ activity, checklist: [] }],
+    steps: [
+      { activity, checklist: [] },
+      { activity: 'review', checklist: [] },
+    ],
   };
   const request = {
     kind: 'supplier',

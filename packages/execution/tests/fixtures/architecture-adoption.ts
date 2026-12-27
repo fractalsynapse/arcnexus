@@ -32,12 +32,12 @@ export class AdoptionFixture {
   /** Prepare an exactly approved operation/activity update without using the repository's own policy. */
   constructor(
     context: TestContext,
-    kind: 'check' | 'checkpoint' = 'check',
+    kind: 'check' | 'checkpoint' | 'sequence' = 'check',
     command = 'cat src/service.txt',
     private readonly verifyArchitect = false,
     private readonly staged = false,
   ) {
-    this.prepare(kind === 'checkpoint');
+    this.prepare(kind === 'checkpoint', kind === 'sequence');
     const capture = this.architecture.capture(this.workspace);
     this.parent = this.admit(capture);
     const journal = this.parent.journal.child('Deliver a useful guide', 'delivery');
@@ -145,13 +145,13 @@ export class AdoptionFixture {
   }
 
   /** Build a complete architecture rooted in one real Git repository, with ownership for every file. */
-  private prepare(checkpoint: boolean) {
+  private prepare(checkpoint: boolean, sequence: boolean) {
     mkdirSync(this.workspace);
     git(this.workspace, 'init', '-b', '10-task');
     git(this.workspace, 'config', 'user.name', 'Adoption fixture');
     git(this.workspace, 'config', 'user.email', 'fixture@example.invalid');
     git(this.workspace, 'remote', 'add', 'origin', 'https://github.com/example/fixture.git');
-    for (const [path, content] of Object.entries(definitions(checkpoint)))
+    for (const [path, content] of Object.entries(definitions(checkpoint, sequence)))
       this.write(path, content);
     this.write('src/service.txt', 'Original implementation');
     const contracts = [this.contract, this.dependent].map((file) => {
@@ -266,18 +266,23 @@ const activity = {
   standards: [],
 };
 
-function definitions(checkpoint: boolean): Record<string, string> {
+function definitions(checkpoint: boolean, sequence: boolean): Record<string, string> {
+  const commands = [{ command: 'npm test -- {owner}', service: 'tests' }];
   const implementation = {
     ...activity,
     shell: { commands: checkpoint ? ['arc-edit', 'npm test'] : ['arc-edit'] },
-    verification: checkpoint ? [{ command: 'npm test -- {owner}', service: 'tests' }] : [],
+    verification: checkpoint ? commands : [],
   };
   const component = (id: string, purpose: string, owns: string[]) =>
     stringify({
       id,
       purpose,
       owns,
-      activityFlow: { sequence: ['documentation', 'implementation', 'review'], requested: [] },
+      activityFlow: {
+        sequence: ['documentation', 'implementation', 'review'],
+        requested: [],
+        ...(sequence && id === 'client' && { verification: { after: 'review', commands } }),
+      },
       activities: { documentation: activity, implementation, review: activity },
     });
   return {

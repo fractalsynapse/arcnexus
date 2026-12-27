@@ -141,7 +141,7 @@ function consumerCheckIssues(capture: Capture, item: Assignment, consumer: Consu
     component?.activityFlow.sequence.includes(activity) &&
     !component.activities[activity]?.executor
   ) {
-    const { shell } = capture.inspect(item.owner, activity).grants;
+    const { shell } = capture.inspectVerification(item.owner, activity).grants;
     if (shell.verification.includes(command) && shell.checkServices?.[command] === service)
       return [];
   }

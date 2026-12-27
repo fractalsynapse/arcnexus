@@ -95,7 +95,7 @@ function pausedCheckpoint(
   const producer = identity(worktree, head);
   const checks = milestone.steps.flatMap(({ activity, inapplicable }) => {
     if (inapplicable || task.capture.components[owner]?.activities[activity]?.executor) return [];
-    const { shell } = task.capture.inspect(owner, activity).grants;
+    const { shell } = task.capture.inspectVerification(owner, activity).grants;
     return shell.verification.flatMap((command) => {
       const service = shell.checkServices?.[command];
       return service ? [{ owner, activity, command, service }] : [];

@@ -194,7 +194,7 @@ export function checkpointGrants(
   scope: { owner: string; activity: string; command: string; service: string },
 ) {
   const { owner, activity, command, service } = scope;
-  const { grants, scripts } = authority.inspect(owner, activity);
+  const { grants, scripts } = authority.inspectVerification(owner, activity);
   const { shell } = grants;
   if (!shell.verification.includes(command) || shell.checkServices?.[command] !== service)
     throw new Error('Checkpoint check differs from captured command or service: ' + command);
