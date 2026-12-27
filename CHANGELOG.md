@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Show stewards the Host’s verified test environment for their component when
+  drafting protected changes. Keep drafts read-only and require the same checks
+  before acceptance (#861).
+
 - Restrict protected drafts to document tools even when the ordinary activity
   controls services. Request delegation reviews in Reflection only when
   handoffs occurred (#861).
@@ -92,7 +96,6 @@
 - Preserve partial Compose output and environment evidence for interrupted owner checks and clarify supplier planning and verification guidance (#861).
 
 - Survey Architect bindings and scoped SQL history, separate assessment decisions from inventory and locate retained instructions per affected activity (#861).
-
 
 - Give independent guide reviewers access to their active delivery evidence and support operator-approved re-review of the unchanged rejected checkpoint (#861).
 

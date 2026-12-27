@@ -15,8 +15,8 @@ interface Availability {
 /** Expose only the Host's successful probe for this receipt, owner and linked consumers. */
 export function runnerAvailability(
   task: HostTask,
-  milestone: Milestone,
-  plan: Plan | undefined,
+  milestone: Pick<Milestone, 'owner'>,
+  plan?: Plan,
   requests?: readonly { requester: string }[],
 ) {
   const record = currentProbe(task);

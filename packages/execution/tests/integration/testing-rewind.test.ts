@@ -1,3 +1,4 @@
+import { probeFixture } from '../fixtures/runner-probe.js';
 import { unconfirmedPrediction } from '../../src/check.js';
 import {
   requestActivity,
@@ -304,7 +305,7 @@ for (const changed of ['none', 'revision', 'image', 'execution', 'receipt', 'dep
   test(`Steward receives only current Host runner evidence (changed ${changed})`, async (t) => {
     const fixture = new TestingRewindFixture(t);
     const { task } = fixture;
-    const { observed, binding } = probeFixture(fixture, t, changed === 'deployment');
+    const { observed, binding } = probeFixture(task, t, 'owner', changed === 'deployment');
     task.note({
       commandAvailability:
         changed === 'none' || changed === 'deployment'
@@ -320,35 +321,6 @@ for (const changed of ['none', 'revision', 'image', 'execution', 'receipt', 'dep
         purpose: 'Provisioning only. Check results remain required.',
       });
   });
-
-function probeFixture(fixture: TestingRewindFixture, t: TestContext, missing: boolean) {
-  const { task } = fixture;
-  const image = 'sha256:' + '1'.repeat(64);
-  task.config.runtime = { image, base: image };
-  task.config.testStackSocket = '/private/runner';
-  const binding = {
-    owner: 'owner',
-    activity: 'testing',
-    mode: 'regression',
-    command: 'npm test -- owner',
-  };
-  const unrelated = { ...binding, owner: 'other' };
-  const old = process.env.ARC_HOST_SUPERVISED_CHECKS;
-  t.after(() => {
-    if (old === undefined) delete process.env.ARC_HOST_SUPERVISED_CHECKS;
-    else process.env.ARC_HOST_SUPERVISED_CHECKS = old;
-  });
-  process.env.ARC_HOST_SUPERVISED_CHECKS = JSON.stringify(missing ? [] : [binding, unrelated]);
-  const observed = {
-    revision: task.capture.source.revision,
-    execution: task.taskID,
-    receipt: 'receipt',
-    image,
-    bindings: [binding, unrelated],
-  };
-  Object.defineProperty(task.journal, 'stagingReceipt', { value: 'receipt' });
-  return { observed, binding };
-}
 
 test('an independent assignment cannot inherit or clear an earlier failure on the same route', (t) => {
   const { task, scope, observe, prediction } = predictionFixture(t);

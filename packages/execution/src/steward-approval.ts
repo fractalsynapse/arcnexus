@@ -1,3 +1,4 @@
+import { runnerAvailability } from './runner-availability.js';
 import { Clarifications } from './clarifications.js';
 export { verificationPrerequisite } from './verification-prerequisite.js';
 import { textDigest } from '../../foundation/src/index.js';
@@ -144,7 +145,7 @@ async function draftAttempt(
   )
     throw new Error('Steward proposal requires a clean committed checkpoint');
   const position = task.observations().length;
-  const input = stewardDraftContext(task.worktree!, head, draft, feedback);
+  const input = stewardDraftContext(task, head, draft, feedback);
   const reply = await task.activate(agent, selection, input, signal);
   const events = task.observations<{ nativeStarted?: { activation: string } }>();
   const activation = events.slice(position).findLast(({ nativeStarted }) => nativeStarted)
@@ -181,7 +182,7 @@ function requireTransforms(reply: object, paths: readonly string[]) {
 
 /** Give the steward the approved scope and a response format without exposing write operations. */
 function stewardDraftContext(
-  workspace: string,
+  task: HostTask,
   head: string,
   { assignment, acceptance, requested, catalogPaths }: StewardDraft,
   feedback?: string,
@@ -193,12 +194,13 @@ function stewardDraftContext(
     acceptance,
     assignment: {
       approvedAssignment: assignment,
+      runnerAvailability: runnerAvailability(task, assignment),
       feedback,
       requestedDraft: requested && { path: requested.path, content: requested.content },
       instructions: catalogPaths
         ? 'Read the committed files. Return JSON only with the supplied path and expected digest for each file. Use transform.replace for precise changes. Each before must occur exactly once in the original file. Include distinguishing context and preserve it in after. Use separate non-overlapping replacements for repeated sections. The Host constructs complete files for review.'
         : draftInstructions(requested, feedback),
-      response: draftResponse(workspace, head, catalogPaths, !!requested && !feedback),
+      response: draftResponse(task.worktree!, head, catalogPaths, !!requested && !feedback),
     },
   };
 }
