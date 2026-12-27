@@ -102,7 +102,7 @@ export class RequiredCheckFixture {
       request: owner.request,
       connectionString: this.url,
     });
-    const journal = coordination.admit(this.project, goal);
+    const journal = coordination.admit(this.project, goal, true, coordination.receiptScope());
     assert(journal instanceof Journal);
     this.journals.push(journal);
     return journal;

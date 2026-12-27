@@ -1,3 +1,4 @@
+export { graphRevision, validateGraphHistory } from './milestone-graph.js';
 import { MilestoneTimers } from './milestone-timing.js';
 import { readyMilestones } from './milestone-graph.js';
 export { requiredCheckContinuation } from './required-check.js';

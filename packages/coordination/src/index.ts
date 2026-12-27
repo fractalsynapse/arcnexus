@@ -22,6 +22,7 @@ import {
   researchReports,
   verifiedRun,
   findings,
+  priorGraph,
   readTimeline,
   readTimelineFile,
   type TimelineWindow,
@@ -147,6 +148,11 @@ export class Journal extends JournalHistory {
   /** Check whether original bytes are available without replaying their contents. */
   hasArtifact(reference: string) {
     return this.database.hasArtifact(reference);
+  }
+
+  /** A child workflow may not inherit engineering strategy from another objective. */
+  priorGraph() {
+    if (this.parent == null) return priorGraph(this.database, this.goal, this.taskID);
   }
 
   /** Bind a captured project-history read to the current database and project. */
@@ -312,6 +318,14 @@ export class Coordination {
   /** Reopen a protected guide workflow at the exact originally assigned receipt. */
   get exclusiveReceipt() {
     return this.backend.exclusiveReceipt;
+  }
+
+  /** Retain the logical root identity when an authorized retry uses a new transport receipt. */
+  receiptScope(scope?: string, continuation?: { scopeReceipt?: string | null }) {
+    const current = this.exclusiveReceipt;
+    if (!current) return scope;
+    const receipt = continuation ? continuation.scopeReceipt : current;
+    return receipt ? JSON.stringify([receipt, scope]) : scope;
   }
 
   /** Verify a supplied parent against this project's actual canonical journal file. */

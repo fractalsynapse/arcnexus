@@ -189,3 +189,31 @@ test(
     }
   },
 );
+
+test(
+  'a clean hosted receipt can retrieve its previous accepted graph without sibling effects',
+  native,
+  async (t) => {
+    const { journal, fixture, owner } = await setup(t);
+    const task = journal.taskID;
+    const goal = journal.goal;
+    const accepted = {
+      graph: { identity: randomUUID() },
+      plan: { focus: 'Retain the assigned behavior' },
+    };
+    journal.record(accepted);
+    journal.record({ checkpoint: 'must-never-cross' });
+    const outcome = { kind: 'failed', reason: 'Interrupted', evidence: [] };
+    journal.finish(outcome);
+    await fixture.requests.settle(owner, owner.request, outcome);
+    journal.close();
+    const next = await fixture.admit(goal);
+    assert.notEqual(next.owner.request, owner.request);
+    assert.deepEqual(next.journal.events(), []);
+    assert.deepEqual(next.journal.priorGraph(), {
+      task,
+      receipt: owner.request,
+      records: [accepted],
+    });
+  },
+);

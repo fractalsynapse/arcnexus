@@ -137,19 +137,11 @@ export class Execution {
           config.capture.source.remote,
           input.goal,
           fresh,
-          this.receiptScope(scope, input.continuation),
+          this.coordination.receiptScope(scope, input.continuation),
           Boolean(
             input.architecture || input.scope === 'refine' || input.planning === 'recommendation',
           ),
         );
-  }
-
-  /** Retain the logical root identity when an authorized retry uses a new transport receipt. */
-  private receiptScope(scope?: string, continuation?: TaskInput['continuation']) {
-    const current = this.coordination.exclusiveReceipt;
-    if (!current) return scope;
-    const receipt = continuation ? continuation.scopeReceipt : current;
-    return receipt ? JSON.stringify([receipt, scope]) : scope;
   }
 
   /** Capture current staging for assessments while retaining ordinary task admission checks. */
