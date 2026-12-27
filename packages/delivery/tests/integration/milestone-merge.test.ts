@@ -176,3 +176,31 @@ for (const dirty of [false, true])
       assert.equal(project.git(project.root, 'show', merged.head + ':checked.txt'), 'saved');
     },
   );
+
+test('DE-16 a checked repair resolves a sibling conflict on the original branch and verifies the combined tree', async (t) => {
+  const project = new RecoveredProject(t);
+  const { task } = project;
+  const a = openContribution(task, { id: 'threshold', owner: 'work' });
+  const b = openContribution(task, { id: 'currency', owner: 'work' });
+  const before = await edit(b, 'checked.txt', 'currency additions\n');
+  const pass = async () => {};
+  const incoming = await edit(a, 'checked.txt', 'threshold addition\n');
+  await integrateContribution(a, incoming, pass, t.signal);
+  const conflict = await integrateContribution(b, before, pass, t.signal);
+  assert.equal(conflict.kind, 'conflict');
+  const untouched = await edit(b, 'baseline.txt', 'unrelated');
+  assert.equal((await integrateContribution(b, untouched, pass, t.signal)).kind, 'conflict');
+  const resumed = openContribution(task, b.binding);
+  assert.equal(resumed.branch, b.branch);
+  const combined = 'threshold addition plus currency additions\n';
+  const repaired = await edit(resumed, 'checked.txt', combined);
+  const observed: string[] = [];
+  const validate = async (commit: string) => {
+    observed.push(project.git(task.worktree!, 'show', commit + ':checked.txt'));
+  };
+  const result = await integrateContribution(resumed, repaired, validate, t.signal);
+  assert.equal(result.kind, 'integrated');
+  assert.deepEqual(observed, [combined.trim()]);
+  assert.equal(readFileSync(join(task.worktree!, 'checked.txt'), 'utf8'), combined);
+  assert.equal(readFileSync(join(task.worktree!, 'baseline.txt'), 'utf8'), 'unrelated');
+});

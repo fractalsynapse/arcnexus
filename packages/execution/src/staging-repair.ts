@@ -78,6 +78,8 @@ export interface Conflict {
 interface ConflictHistory {
   stagingConflict?: Conflict & { identity: string };
   stagingRepair?: string;
+  contributionBranch?: string;
+  contributionConflict?: Conflict;
   owner?: string;
   edits?: readonly ObservedEdit[];
 }
@@ -88,8 +90,11 @@ export function resolvedConflictTree(
   current: Conflict,
   tree: string,
   expected: string,
+  branch?: string,
 ) {
-  const approved = approvedConflict(task, current);
+  const approved = branch
+    ? contributionRepair(task, current, branch)
+    : approvedConflict(task, current);
   if (!approved) return;
   const { root } = task.capture.source;
   const { checkpoint, revision } = approved.original;
@@ -107,6 +112,24 @@ export function resolvedConflictTree(
   );
   if (files.every((file): file is GitTreeFile => file !== undefined))
     return replaceTreeFiles(root, tree, files);
+}
+
+/** A local conflict grants no new permissions. Require a later checked write on that same branch. */
+function contributionRepair(task: HostTask, current: Conflict, branch: string) {
+  const history = task
+    .observations<ConflictHistory>()
+    .filter((e) => e.contributionBranch === branch);
+  const index = history.findLastIndex(
+    ({ contributionConflict: c }) =>
+      c?.revision === current.revision && current.paths.every((path) => c.paths.includes(path)),
+  );
+  const original = history[index]?.contributionConflict;
+  if (
+    original &&
+    git(task.capture.source.root, 'merge-base', current.checkpoint, original.checkpoint) ===
+      original.checkpoint
+  )
+    return { original, edits: history.slice(index + 1) };
 }
 
 /** Locate the exact conflict and the subsequent accepted correction for the same staging base. */
@@ -254,18 +277,7 @@ export function stagingConflict(
   const root = task.capture.source.root;
   const evidence = [task.store('staging-conflict.log', diagnostic)];
   const required = conflictOwners(task, paths, evidence);
-  const patch = git(
-    root,
-    '--literal-pathspecs',
-    'diff',
-    '--no-ext-diff',
-    '--no-textconv',
-    '--binary',
-    expected,
-    revision,
-    '--',
-    ...paths,
-  );
+  const patch = incomingDiff(root, expected, revision, paths);
   evidence.push(task.store('incoming-staging.diff', patch));
   const candidate = git(root, '--literal-pathspecs', 'ls-tree', '-z', checkpoint, '--', ...paths);
   const identity = JSON.stringify([revision, paths, candidate]);
@@ -301,4 +313,25 @@ function conflictOwners(task: HostTask, paths: readonly string[], evidence: read
     activity: 'implementation',
     reason: `Resolve the staging conflict in ${files.join(', ')} while retaining the incoming changes and the original acceptance. The incoming staging diff is in the evidence.`,
   }));
+}
+
+/** Include only the exact incoming paths behind the observed Git conflict. */
+export function incomingDiff(
+  root: string,
+  expected: string,
+  revision: string,
+  paths: readonly string[],
+) {
+  return git(
+    root,
+    '--literal-pathspecs',
+    'diff',
+    '--no-ext-diff',
+    '--no-textconv',
+    '--binary',
+    expected,
+    revision,
+    '--',
+    ...paths,
+  );
 }

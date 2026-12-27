@@ -1,3 +1,5 @@
+import { inspectMerge } from './prepared-recovery.js';
+import { incomingDiff } from './staging-repair.js';
 import { git } from './git.js';
 import type { HostTask } from './index.js';
 import { currentContribution, type ContributionWorkspace } from './milestone-workspace.js';
@@ -34,14 +36,27 @@ function target(task: HostTask) {
 }
 
 /** Compare exact heads and compute a merge without touching the task index. */
-function merged(root: string, parent: string, source: string) {
-  try {
-    return { tree: git(root, 'merge-tree', '--write-tree', parent, source) };
-  } catch (error) {
-    const failure = error as { status?: number; stdout?: Buffer };
-    if (failure.status !== 1 || !failure.stdout?.length) throw error;
-    return { kind: 'conflict' as const, diagnostic: failure.stdout.toString() };
-  }
+function merged(space: ContributionWorkspace, parent: string, source: string) {
+  const { task, branch } = space;
+  const root = task.capture.source.root;
+  const base = git(root, 'merge-base', '--all', source, parent);
+  if (!base || base.includes('\n')) throw Error('Ambiguous contribution ancestry');
+  const result = inspectMerge(task, base, source, parent, branch);
+  if (result.kind === 'clean') return result;
+  const { paths } = result;
+  const patch = incomingDiff(root, base, parent, paths);
+  task.note({
+    contributionBranch: branch,
+    contributionConflict: { checkpoint: source, revision: parent, paths },
+  });
+  return {
+    ...result,
+    diagnostic: [
+      result.diagnostic,
+      'Review the incoming changes below. Return to the owning activity for a checked resolution preserving both contributions.',
+      patch,
+    ].join('\n'),
+  };
 }
 
 /** Preserve both source identities while allowing an evidenced no-change contribution. */
@@ -89,7 +104,7 @@ export function prepareContribution(space: ContributionWorkspace, source: string
   }
   if (git(root, 'status', '--porcelain')) throw Error('Dirty task checkout before integration');
   const parent = git(root, 'rev-parse', 'HEAD');
-  const result = merged(root, parent, source);
+  const result = merged(space, parent, source);
   if (result.kind === 'conflict') return result;
   const { integration, checkpoint } = propose(space, source, parent, result.tree);
   return {

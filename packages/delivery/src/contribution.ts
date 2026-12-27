@@ -61,7 +61,7 @@ export const hostContribution: NonNullable<WorkflowServices['delivery']['contrib
       integrateContribution(
         workspace,
         workspace.verifiedHead(),
-        (commit) => recheckIntegration(task, node, commit, signal),
+        (commit) => recheckIntegration(workspace, node, commit, signal),
         signal,
         async () => {
           await reconcileCheckpoint(task, signal);

@@ -120,18 +120,32 @@ export function mergeCheckpoint(
   checkpoint: string,
   revision: string,
 ) {
+  const result = inspectMerge(task, expected, checkpoint, revision);
+  if (result.kind === 'conflict')
+    throw stagingConflict(task, expected, checkpoint, revision, result.paths, result.diagnostic);
+  return result.tree;
+}
+
+/** Compute the exact prospective tree for either a staging or a milestone integration. */
+export function inspectMerge(
+  task: HostTask,
+  expected: string,
+  checkpoint: string,
+  revision: string,
+  branch?: string,
+) {
   try {
     const output = git(
       task.capture.source.root,
       'merge-tree',
       '--write-tree',
-      ...(task.journal.parallelPublication ? ['-z'] : []),
+      ...(branch || task.journal.parallelPublication ? ['-z'] : []),
       checkpoint,
       revision,
     );
-    return output.split('\0')[0]!;
+    return { kind: 'clean' as const, tree: output.split('\0')[0]! };
   } catch (error) {
-    return resolveMergeFailure(task, expected, checkpoint, revision, error);
+    return resolveMergeFailure(task, expected, checkpoint, revision, error, branch);
   }
 }
 
@@ -142,7 +156,29 @@ function resolveMergeFailure(
   checkpoint: string,
   revision: string,
   error: unknown,
+  branch?: string,
 ) {
+  const { failure, entries, diagnostic, tree } = mergeDiagnostics(error);
+  if (
+    (!branch && !task.journal.parallelPublication) ||
+    failure.status !== 1 ||
+    !entries.length ||
+    !tree
+  )
+    throw new Error(diagnostic, { cause: error });
+  const files = textConflictPaths(task, [expected, checkpoint, revision], entries, diagnostic);
+  const resolved = resolvedConflictTree(
+    task,
+    { checkpoint, revision, paths: files },
+    tree,
+    expected,
+    branch,
+  );
+  if (resolved) return { kind: 'clean' as const, tree: resolved };
+  return { kind: 'conflict' as const, paths: files, diagnostic };
+}
+
+function mergeDiagnostics(error: unknown) {
   const failure = error as Error & {
     status?: number;
     stdout?: string | Buffer;
@@ -153,15 +189,5 @@ function resolveMergeFailure(
     .filter(Boolean)
     .join('\n');
   const [tree, ...entries] = output.split('\0\0')[0]!.split('\0').filter(Boolean);
-  if (!task.journal.parallelPublication || failure.status !== 1 || !entries.length || !tree)
-    throw new Error(diagnostic, { cause: error });
-  const files = textConflictPaths(task, [expected, checkpoint, revision], entries, diagnostic);
-  const resolved = resolvedConflictTree(
-    task,
-    { checkpoint, revision, paths: files },
-    tree,
-    expected,
-  );
-  if (resolved) return resolved;
-  throw stagingConflict(task, expected, checkpoint, revision, files, diagnostic);
+  return { failure, entries, diagnostic, tree };
 }
