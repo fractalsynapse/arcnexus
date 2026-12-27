@@ -63,6 +63,12 @@ A probe never counts toward acceptance. Use the captured fixture and exact
 command for regression proof. Let the Host perform outstanding checks once
 on the final inputs. Reuse equivalent observations.
 
+Use the service index to identify your milestone's private Compose services.
+Check `ps`, `health`, `endpoint` or `logs postgres` with the docker action.
+An observation-only service has a null grant. Where control is granted,
+`restart tests` reconciles the checked source and reruns startup migrations.
+Use only listed diagnostic vectors. Service probes do not certify a check.
+
 For a contract-only contribution, verify the applied amendment and registry
 and review its obligations. Ordinary edits need a separate assignment.
 

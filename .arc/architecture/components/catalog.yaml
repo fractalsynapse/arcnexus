@@ -73,6 +73,7 @@ activities:
     instructions: |-
       Describe how an operator verifies, selects and removes a project without disclosing
       configuration secrets.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, changes, editing, escalation, quality]
@@ -122,6 +123,7 @@ activities:
     instructions: |-
       Check cross-operator selection, unverifiable upstream identity and any execution grant
       inferred from registration.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, coordination, escalation, quality]

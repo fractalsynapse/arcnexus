@@ -215,7 +215,9 @@ export function resolveCapabilities(input: unknown, mapping: unknown, owner: str
   return resolveParsed(capabilityCatalog.parse(input), activityCapabilities.parse(mapping), owner);
 }
 
-function serviceGrants(runtime: z.infer<typeof environment>, names?: string[]) {
+function serviceGrants(runtime: z.infer<typeof environment>, grant: Activity['service']) {
+  const control = Array.isArray(grant);
+  const names = control ? grant : grant?.observe;
   if (!names?.length) return {};
   if (new Set(names).size !== names.length) throw Error('Duplicate service grant');
   const services = Object.fromEntries(
@@ -223,7 +225,11 @@ function serviceGrants(runtime: z.infer<typeof environment>, names?: string[]) {
       if (!runtime.services?.includes(name)) throw Error('Unknown service: ' + name);
       return [
         name,
-        Object.hasOwn(runtime.diagnostics ?? {}, name) ? runtime.diagnostics![name]! : [],
+        !control
+          ? null
+          : Object.hasOwn(runtime.diagnostics ?? {}, name)
+            ? runtime.diagnostics![name]!
+            : [],
       ];
     }),
   );

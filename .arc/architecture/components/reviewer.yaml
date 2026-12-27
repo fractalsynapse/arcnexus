@@ -93,6 +93,7 @@ activities:
     instructions: |-
       Describe the verdict, evidence identity, refusal and correction route. Explain how
       lessons preserve candidate identity.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, changes, archiving, escalation, quality]
@@ -147,6 +148,7 @@ activities:
     instructions: |-
       Check separation from the producing conversation, full criterion coverage, citation
       identity and absence of candidate effects.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, coordination, escalation, quality]

@@ -74,6 +74,7 @@ activities:
     instructions: |-
       Specify exact setup inputs, readiness, rehearsal, refusal and recovery signals.
       Distinguish an application operation from migration authorship.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, changes, editing, escalation, quality]
@@ -93,9 +94,8 @@ activities:
     service: [tests, postgres]
     environment: host
     shell:
-      include: [source, changes, editing, quality, stack, escalation]
+      include: [source, changes, editing, quality, escalation]
       commands: [arc-expect]
-      restartService: postgres
     data:
       resources:
         - execution_evidence
@@ -112,8 +112,7 @@ activities:
     service: [tests, postgres]
     environment: host
     shell:
-      include: [source, changes, editing, quality, stack, escalation]
-      restartService: postgres
+      include: [source, changes, editing, quality, escalation]
     data:
       resources:
         - execution_evidence
@@ -126,6 +125,7 @@ activities:
     instructions: |-
       Compare source and target records, ledger, readiness and unfinished work. Refuse
       migration definitions outside their owning domain or a rehearsal presented as cutover.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, coordination, escalation, quality]

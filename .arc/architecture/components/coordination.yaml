@@ -89,6 +89,7 @@ activities:
     instructions: |-
       Explain which writer can proceed or resume, what a wait retains and how the
       authoritative journal reconstructs answers, checkpoints and child progress.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, changes, archiving, escalation, testing]
@@ -112,9 +113,8 @@ activities:
     service: [tests, postgres]
     environment: host
     shell:
-      include: [source, changes, archiving, testing, stack, escalation]
+      include: [source, changes, archiving, testing, escalation]
       commands: [arc-expect]
-      restartService: tests
     data:
       resources:
         - execution_evidence
@@ -135,8 +135,7 @@ activities:
     service: [tests, postgres]
     environment: host
     shell:
-      include: [source, changes, archiving, testing, stack, escalation]
-      restartService: tests
+      include: [source, changes, archiving, testing, escalation]
     data:
       resources:
         - execution_evidence
@@ -153,6 +152,7 @@ activities:
       Reopen the real store. Trace pending approval, preserved failures, fence loss,
       retained child completion and interrupted parent advancement. Reject simulated
       durability or loss of sibling records.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, coordination, escalation, testing]

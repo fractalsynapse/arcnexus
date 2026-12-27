@@ -77,6 +77,7 @@ activities:
     instructions: |-
       Explain initial planning, escalation, independent rejection, confirmed staging
       correction and Release-admitted incident routes. Keep ordinary repairs local.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, changes, archiving, escalation, quality]
@@ -134,6 +135,7 @@ activities:
       Check the critical dependency path, supplier reuse and return to the original caller.
       Verify that plan-only execution dispatches no steward and local repair does not invoke
       planning.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, coordination, escalation, quality]

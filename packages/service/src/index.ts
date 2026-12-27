@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 const inspect = z.enum(['ps', 'logs', 'health', 'endpoint']);
 const change = z.enum(['restart', 'rebuild']);
-import { diagnostics, type ServiceGrants } from './browser.js';
+import { rights, type ServiceGrants } from './browser.js';
 export type Operation =
   | { action: z.infer<typeof inspect>; services: string[] }
   | { action: z.infer<typeof change>; service: string }
@@ -18,7 +18,7 @@ function command(source: string, services: ServiceGrants): Operation {
   const observation = inspect.safeParse(action);
   if (observation.success && !rest.length)
     return { action: observation.data, services: name ? [name] : Object.keys(services) };
-  if (name) {
+  if (name && services[name] !== null) {
     const operation = change.safeParse(action);
     if (operation.success && !rest.length) return { action: operation.data, service: name };
     if (action === 'exec' && services[name]!.includes(rest.join(' '))) {
@@ -31,16 +31,17 @@ function command(source: string, services: ServiceGrants): Operation {
 
 /** Freeze the caller's grants without allowing a model to bind or select a provider. */
 function bind(grants?: ServiceGrants, broker?: Broker) {
-  const services = diagnostics.parse(grants ?? {});
+  const services = rights.parse(grants ?? {});
   if (!broker || !Object.keys(services).length) return parserEndpoint({ services: {} }, new Map());
   const operations = [
     'ps [service]',
     'logs [service]',
     'health [service]',
     'endpoint [service]',
-    'restart service',
-    'rebuild service',
-    'exec service <listed diagnostic>',
+    ...(Object.values(services).some((s) => s !== null)
+      ? ['restart service', 'rebuild service']
+      : []),
+    ...(Object.values(services).some((s) => s?.length) ? ['exec service <listed diagnostic>'] : []),
   ];
   return parserEndpoint(
     { services, operations },

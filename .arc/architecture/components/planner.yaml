@@ -80,6 +80,7 @@ activities:
     instructions: |-
       Explain objective recommendation and goal-only alignment separately, including their
       decision authority and continuation state.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, changes, archiving, escalation, quality]
@@ -131,6 +132,7 @@ activities:
       Check every changed measure against the original intent, predecessor and observable
       result. Require only active holds and distinguish goal-only review from objective
       approval.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, coordination, escalation, quality]

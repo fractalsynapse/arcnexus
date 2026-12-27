@@ -74,6 +74,7 @@ activities:
     instructions: |-
       Describe the visible journey, user decision, loading and failure states and expected
       behavior after changing selection or reconnecting.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, changes, editing, escalation, quality]
@@ -125,6 +126,7 @@ activities:
       Check actual rendered behavior, responsive layout, selection stability and
       authenticated evidence playback where applicable. Verify that detaching one display
       leaves other consumers active.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, coordination, escalation, quality]

@@ -129,11 +129,6 @@ capabilities:
         - npm run check
         - arc-research request
         - arc-supplier
-        - arc-stack down
-        - arc-stack logs
-        - arc-stack restart
-        - arc-stack status
-        - arc-stack up
         - rg
         - sha256sum
         - git diff
@@ -249,13 +244,6 @@ capabilities:
         - npm run check
         - npm run build
         - npm run test:hosted-delivery
-    stack:
-      commands:
-        - arc-stack up
-        - arc-stack status
-        - arc-stack logs
-        - arc-stack restart
-        - arc-stack down
     editing:
       include: [coordination]
       commands:

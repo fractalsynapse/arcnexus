@@ -75,6 +75,7 @@ activities:
     instructions: |-
       Describe the actual provider boundary, workspace, operation scope, observation stream
       and restart position. State which effects need reconciliation.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, changes, archiving, escalation, quality]
@@ -134,6 +135,7 @@ activities:
       Match each edit and check to the accepted candidate and scope. Verify stale calls are
       refused, checkpoints survive worker loss, prior results remain attributable and no
       descendants outlive cancellation.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, coordination, escalation, quality]

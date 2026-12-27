@@ -70,6 +70,7 @@ activities:
     instructions: |-
       Explain roster order, path matching, ineligible members and the diagnostic for
       ambiguous or missing ownership.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, changes, archiving, escalation, quality]
@@ -124,6 +125,7 @@ activities:
     instructions: |-
       Compare lookup, roster and assignment eligibility on identical inputs. Check that
       discovery cannot change scheduling or grant access.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, coordination, escalation, quality]

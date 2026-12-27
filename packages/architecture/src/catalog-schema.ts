@@ -37,7 +37,12 @@ export const activityCapabilities = z.strictObject({
     optionalChecks: checks.optional(),
     restartService: stackServiceName.optional(),
   }),
-  service: z.array(stackServiceName).optional(),
+  service: z
+    .union([
+      z.array(stackServiceName),
+      z.strictObject({ observe: z.array(stackServiceName).nonempty() }),
+    ])
+    .optional(),
   data: z.strictObject({ resources: names }),
   verification: checks,
 });

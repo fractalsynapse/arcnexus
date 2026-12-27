@@ -63,6 +63,7 @@ activities:
     instructions: Explain discovery, native semantics and refusal evidence.
     profile: gpt-sol
     conversation: engineering
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, changes, editing, escalation, testing]
@@ -105,6 +106,7 @@ activities:
     instructions: Trace grants through nested commands and check retained refusals.
     profile: gpt-sol
     conversation: engineering
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, coordination, escalation, testing]

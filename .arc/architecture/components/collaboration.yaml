@@ -71,6 +71,7 @@ activities:
     instructions: |-
       Describe provider capabilities, guarded writes, lost responses and the authoritative
       observation that reconciles each effect.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, changes, archiving, escalation, quality]
@@ -126,6 +127,7 @@ activities:
     instructions: |-
       Trace exact source and target identities through both adapters. Refuse stale evidence
       and any route that leaks credentials to a steward.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, coordination, escalation, quality]

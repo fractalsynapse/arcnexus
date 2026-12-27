@@ -79,6 +79,7 @@ activities:
     instructions: |-
       State the intended outcome and how an operator can verify it. Link each obligation to
       its authoritative source.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, changes, archiving, escalation, quality]
@@ -127,6 +128,7 @@ activities:
     instructions: |-
       Check that readers can identify the objective, evidence, remaining uncertainty and
       next decision without relying on conversation history.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, coordination, escalation, quality]

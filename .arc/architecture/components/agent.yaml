@@ -74,6 +74,7 @@ activities:
     conversation: engineering
     instructions: |-
       Follow an option and a refused operation from the catalog to the active turn.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, changes, archiving, escalation, quality]
@@ -128,6 +129,7 @@ activities:
     instructions: |-
       Look for a second prompt builder, stale grants or tests that compare a builder with
       itself.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, coordination, escalation, quality]

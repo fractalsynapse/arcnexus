@@ -88,6 +88,7 @@ activities:
       and workflow obligations, readiness, and the consumer check before
       behavioral changes. Document the supplier request and dependency path.
       Link operator procedures and domain rules to their respective owners.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, changes, editing, escalation, testing]
@@ -125,9 +126,8 @@ activities:
     service: [tests, postgres]
     environment: host
     shell:
-      include: [source, changes, editing, testing, stack, escalation]
+      include: [source, changes, editing, testing, escalation]
       commands: [arc-expect]
-      restartService: postgres
     data:
       resources:
         - execution_evidence
@@ -148,8 +148,7 @@ activities:
     service: [tests, postgres]
     environment: host
     shell:
-      include: [source, changes, editing, testing, stack, escalation]
-      restartService: postgres
+      include: [source, changes, editing, testing, escalation]
     data:
       resources:
         - execution_evidence
@@ -165,6 +164,7 @@ activities:
       fresh setup, retained upgrade state, readiness and repeat application.
       Verify consumer-level evidence and return precise corrections for skipped
       or failed checks, incompatible history or a duplicate schema path.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, coordination, escalation, testing]

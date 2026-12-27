@@ -63,6 +63,7 @@ activities:
     instructions: Explain scoped service discovery and diagnostics.
     profile: gpt-sol
     conversation: engineering
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, changes, editing, escalation, testing]
@@ -105,6 +106,7 @@ activities:
     instructions: Check project isolation and retained lifecycle observations.
     profile: gpt-sol
     conversation: engineering
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, coordination, escalation, testing]

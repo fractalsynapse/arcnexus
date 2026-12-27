@@ -73,6 +73,7 @@ activities:
     instructions: |-
       Explain platform and project scope, revision selection, resource availability and the
       distinction between capacity and workflow admission.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, changes, editing, escalation, hosted]
@@ -122,6 +123,7 @@ activities:
     instructions: |-
       Verify identity and revision agreement across transports. Distinguish successful
       composition from actual execution admission and completed delivery.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, coordination, escalation, hosted]

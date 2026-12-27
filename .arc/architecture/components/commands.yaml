@@ -72,6 +72,7 @@ activities:
     instructions: |-
       Document the public input, observable outcome, evidence and continuation identity
       independently of terminal syntax.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, changes, archiving, escalation, quality]
@@ -127,6 +128,7 @@ activities:
     instructions: |-
       Look for terminal dependencies, divergent gateway defaults and parity assertions that
       miss adapter changes.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, coordination, escalation, quality]

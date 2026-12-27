@@ -74,6 +74,7 @@ activities:
     instructions: |-
       Identify the proof each gate requires, who executes it and when existing evidence
       becomes stale.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, changes, archiving, escalation, quality]
@@ -129,6 +130,7 @@ activities:
     instructions: |-
       Check that changed evidence invalidates affected acceptance, that a skipped native
       case remains unproved and that rejection returns actionable findings.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, coordination, escalation, quality]

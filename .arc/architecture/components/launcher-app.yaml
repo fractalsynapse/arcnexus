@@ -54,7 +54,7 @@ activities:
     conversation: research
     purpose: "Resolve the named enrollment, local configuration, assignment, container reconciliation or packaging uncertainty through the Launcher entry and its public Capacity and Host consumers."
     instructions: |-
-      Trace assignment, runtime, stack, workspace and worker identities through readiness,
+      Trace assignment, runtime, workspace and worker identities through readiness,
       disconnect and cleanup.
     environment: host
     shell:
@@ -71,6 +71,7 @@ activities:
     instructions: |-
       Describe enrollment, readiness, resource refusal, restart and cleanup from the
       operator perspective. Identify disposable and reusable inputs.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, changes, editing, escalation, quality]
@@ -121,6 +122,7 @@ activities:
     instructions: |-
       Check fresh admission on reconnect, stack readiness after edits, stale-worker refusal
       and cleanup of networks, processes and temporary resources on every exit.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, coordination, escalation, quality]

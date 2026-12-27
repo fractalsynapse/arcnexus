@@ -80,6 +80,7 @@ activities:
     instructions: |-
       State candidate provenance, required checks, approval points, release notes and
       recovery. Mark unimplemented operations as future work.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, changes, archiving, escalation, quality]
@@ -135,6 +136,7 @@ activities:
     instructions: |-
       Verify source, checks, release notes and authorization agree. A staging correction
       alone cannot establish a recovered production release.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, coordination, escalation, quality]

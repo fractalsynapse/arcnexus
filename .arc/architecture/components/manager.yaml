@@ -72,6 +72,7 @@ activities:
     instructions: |-
       Explain discovery, precedence and update authority. Link to the canonical project rule
       or procedure.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, changes, archiving, escalation, quality]
@@ -126,6 +127,7 @@ activities:
     instructions: |-
       Check rendered guidance against the admitted source and verify that inherited content,
       required review and ownership remain intact.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, coordination, escalation, quality]

@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { serviceScope } from './milestone-workspace.js';
 import type { Broker } from '../../service/src/index.js';
 import { shellSignal } from './mcp.js';
@@ -218,8 +219,8 @@ export function serviceBroker(
 ): Broker | undefined {
   const socket = task?.config.testStackSocket;
   const cwd = task?.worktree;
-  if (!task || !socket || !cwd) return;
-  return async (request) => {
+  if (!task || !socket || !cwd || !serviceScope()) return;
+  return AsyncLocalStorage.bind<Broker>(async (request) => {
     const signal = shellSignal(lifetime);
     signal.throwIfAborted();
     if ('services' in request) return observeServices(socket, request, signal);
@@ -239,7 +240,7 @@ export function serviceBroker(
       stdout: readFileSync(check.log, 'utf8'),
       stderr: check.diagnostic ?? '',
     };
-  };
+  });
 }
 
 /** Provide lifecycle clients bound to the Host receipt. No client can select a socket or service. */

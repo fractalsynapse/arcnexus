@@ -77,6 +77,7 @@ activities:
     instructions: |-
       Document the supported invocation, selection semantics, generated locations and
       distinction between no applicable suite and failed verification.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, changes, archiving, escalation, quality]
@@ -131,6 +132,7 @@ activities:
     instructions: |-
       Verify owner isolation and generated-root confinement. Check malformed input and
       required missing coverage through the built entry.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, coordination, escalation, quality]

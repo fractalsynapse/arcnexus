@@ -144,7 +144,7 @@ function hostMapping(catalog: Catalog, entry: Mapping) {
     shell.include?.length ||
     shell.optionalChecks?.length ||
     shell.restartService ||
-    entry.service?.length ||
+    entry.service ||
     data.resources.length
   )
     throw new Error('Host activity cannot grant model tools');

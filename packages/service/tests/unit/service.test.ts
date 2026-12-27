@@ -77,3 +77,27 @@ async function permitted(call: Endpoint) {
   ])
     await call({ action: 'docker', exec });
 }
+
+test('SVC-2 observers see readiness, endpoints and logs without inheriting lifecycle or exec authority', async () => {
+  const ctx = new Context();
+  await ctx.use(servicePlugin);
+  const calls: Operation[] = [];
+  const call = ctx.service.bind({ catalog: null }, async (request) => calls.push(request));
+  const discovery = await call({ action: 'index' });
+  assert.deepEqual(Reflect.get(Object(discovery), 'operations'), [
+    'ps [service]',
+    'logs [service]',
+    'health [service]',
+    'endpoint [service]',
+  ]);
+  for (const exec of ['ps', 'logs catalog', 'health', 'endpoint catalog'])
+    await call({ action: 'docker', exec });
+  for (const exec of [
+    'restart catalog',
+    'rebuild catalog',
+    'exec catalog node --version',
+    'ps other',
+  ])
+    await assert.rejects(call({ action: 'docker', exec }));
+  assert.equal(calls.length, 4);
+});

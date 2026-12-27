@@ -70,6 +70,7 @@ activities:
     instructions: |-
       Document discovery, typed arguments, returned evidence references and how callers
       follow a wait or resume a receipt.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, changes, editing, escalation, quality]
@@ -118,6 +119,7 @@ activities:
     instructions: |-
       Compare client-visible tools and values with authorized service behavior, including
       refusal and recovery on the same receipt.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, coordination, escalation, quality]

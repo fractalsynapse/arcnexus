@@ -75,6 +75,7 @@ activities:
     instructions: |-
       Distinguish pre-landing repair, unknown publication, pending checks, confirmed failed
       staging checks and verified delivery with pending bookkeeping.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, changes, archiving, escalation, quality]
@@ -132,6 +133,7 @@ activities:
       Trace stale-head refusal, corrective review on the current base and staging barrier
       release. Pending or unavailable checks cannot establish a failure. Never edit a
       candidate in publication.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, coordination, escalation, quality]

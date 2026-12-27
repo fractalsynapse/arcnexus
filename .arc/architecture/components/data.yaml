@@ -74,6 +74,7 @@ activities:
     instructions: |-
       Show how the caller discovers a resource, supplies typed parameters and handles
       absence, invalid input and refusal.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, changes, editing, escalation, quality]
@@ -122,6 +123,7 @@ activities:
     instructions: |-
       Check for scope bypass, leaked registrations, schema drift and a competing copy of
       owner state.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, coordination, escalation, quality]

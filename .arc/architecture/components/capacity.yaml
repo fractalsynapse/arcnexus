@@ -72,6 +72,7 @@ activities:
     instructions: |-
       Distinguish enrollment, pending approval, active capacity, disconnect and revocation.
       State when the operator must act.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, changes, editing, escalation, quality]
@@ -120,6 +121,7 @@ activities:
     instructions: |-
       Trace reuse after revocation and distinguish stale presence from an available worker.
       Check that enrollment material stays private.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, coordination, escalation, quality]

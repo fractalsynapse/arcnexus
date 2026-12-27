@@ -77,6 +77,7 @@ activities:
     instructions: |-
       Show how supported entry points select the same composition, where validation occurs
       and what recovery retains.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, changes, editing, escalation, quality]
@@ -95,9 +96,8 @@ activities:
     service: [tests, postgres]
     environment: host
     shell:
-      include: [source, changes, editing, quality, stack, escalation]
+      include: [source, changes, editing, quality, escalation]
       commands: [arc-expect]
-      restartService: tests
     data:
       resources:
         - execution_evidence
@@ -113,8 +113,7 @@ activities:
     service: [tests, postgres]
     environment: host
     shell:
-      include: [source, changes, editing, quality, stack, escalation]
-      restartService: tests
+      include: [source, changes, editing, quality, escalation]
     data:
       resources:
         - execution_evidence
@@ -127,6 +126,7 @@ activities:
     instructions: |-
       Trace a request through the production composition. Check that an untrusted field
       cannot replace a binding and an old worker cannot acknowledge current work.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, coordination, escalation, quality]

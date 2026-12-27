@@ -79,6 +79,7 @@ activities:
     instructions: |-
       Trace ordinary correction, supplier return, explicit escalation, approved adoption and
       independent rejection. Distinguish staging recovery from a Release-admitted incident.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, changes, archiving, escalation, quality]
@@ -138,6 +139,7 @@ activities:
       Trace interruptions on both sides of every changed effect. Verify the selected
       sequence, supplier lineage, retained answers, independent evidence and actual final
       state. Check that guide-only paths cannot dispatch ordinary engineering.
+    service: { observe: [tests, postgres] }
     environment: host
     shell:
       include: [source, coordination, escalation, quality]
