@@ -49,6 +49,7 @@ const unassigned = { sequence: [], requested: [] };
 
 /** Exercise the actual authority decoder with arbitrary user-authored activity content. */
 interface Options {
+  bash?: string;
   hints?: object[];
   ownerProbes?: Record<string, string>;
   resources?: string[];
@@ -67,12 +68,14 @@ export function requestAuthority(acting: object, other: object = {}, options: Op
 /** Materialize the same project for consumers reading a Git repository. */
 export function requestDefinitions(acting: object, other: object = {}, options: Options = {}) {
   const { live, plain = requestActivity, checks, director, extra } = options;
+  const host = project.capabilities.environments.host;
   return {
     'contracts.yaml': { contracts: [] },
     [root + 'project.yaml']: {
       ...project,
       capabilities: {
         ...project.capabilities,
+        environments: { host: { ...host, bash: options.bash ?? host.bash } },
         hints: options.hints,
         ownerProbes: options.ownerProbes,
         resources: options.resources ?? project.capabilities.resources,

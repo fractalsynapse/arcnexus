@@ -1,3 +1,5 @@
+import { Architecture } from '../../../architecture/src/index.js';
+import { Coordination } from '../../../coordination/src/index.js';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
@@ -50,3 +52,43 @@ test('baseline refuses changed source, cancellation and a tampered result', nati
   writeFileSync(join(source, 'fixture.txt'), 'unapproved');
   await assert.rejects(verify(), /differs from captured source/);
 });
+
+test(
+  'hosted dispatch checks availability without running owner suites as task preparation',
+  native,
+  async (t) => {
+    const { task } = new CheckCacheFixture(t, 'process.exit(7)');
+    const storage = task.config.storage;
+    const host = new execution.Execution(new Architecture(), new Coordination(storage), storage);
+    Object.defineProperty(task.journal, 'stagingReceipt', { value: 'isolated' });
+    task.branch = '10-task';
+    recordPlan(task);
+    await host.prepare(task, '10', t.signal);
+    const records = task.observations<{
+      commandAvailability?: unknown;
+      baselineCommand?: unknown;
+    }>();
+    assert(records.some((entry) => entry.commandAvailability));
+    assert(!records.some((entry) => entry.baselineCommand));
+    await assert.rejects(
+      execution.verifyOwnerEnvironments(task, ['owner'], t.signal),
+      /owner.*node probe.cjs/,
+    );
+  },
+);
+
+function recordPlan(task: execution.HostTask) {
+  task.record({
+    plan: {
+      focus: { purpose: 'Serve reports', objectives: ['Complete'], constraints: ['Retain'] },
+      milestones: [
+        {
+          id: 'accounts',
+          owner: 'owner',
+          criteria: [{ id: 'balance', description: 'Retain balances' }],
+          steps: [],
+        },
+      ],
+    },
+  });
+}

@@ -1,3 +1,4 @@
+import { fixtureBash } from '../../../architecture/tests/fixtures/activity.js';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -92,7 +93,7 @@ export class CheckCacheFixture {
         activities: this.checkActivities(),
       },
       {},
-      { ownerProbes: { 'npm run probe': 'npm run probe -- {owner}' } },
+      { bash: fixtureBash(), ownerProbes: { 'npm run probe': 'npm run probe -- {owner}' } },
     );
     return {
       ...authority,
