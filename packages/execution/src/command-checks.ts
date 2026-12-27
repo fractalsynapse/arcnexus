@@ -60,6 +60,7 @@ export function completeInputs(inputs: Inputs) {
   );
 }
 interface CheckRuntime {
+  attempt?: (command: string, log: string) => string;
   assembly?: string;
   supervision?: ReadonlyMap<string, import('./test-stack-protocol.js').Supervision>;
   privateDatabase?: Map<string, import('./postgresql.js').PrivateCheck>;
@@ -299,7 +300,6 @@ function recordAbsence(
   return { stdout, stderr: '', status: 0 };
 }
 
-/** Only the trusted process exit and retained log may satisfy the Host's checklist. */
 /** Distinguish a recorded service startup failure from an interrupted or rejected request. */
 class UnavailableServiceCheck extends Error {}
 
@@ -365,7 +365,7 @@ async function runLocalOrManaged(
   service?: string,
   assignment?: Inputs['postgresql'],
 ) {
-  const task = runtime.stack;
+  const { stack: task } = runtime;
   const id = [request.executable, ...request.args].join(' ');
   const supervision = runtime.supervision?.get(id);
   const isolated = isolatedCheck(runtime, id);
@@ -378,14 +378,14 @@ async function runLocalOrManaged(
     ? { action: 'exec' as const, service }
     : {
         action: 'verify' as const,
+        attempt: runtime.attempt?.(id, log),
         dependencies: runtime.inputs(id).dependencies,
         supervision,
         assignment,
       };
   const operation = { executable, args, cwd: task.worktree, stack };
   const result = await runStackCheck(task, id, operation, log, signal);
-  if (!service) return assemblyExit(result);
-  return managedExit(result, service);
+  return service ? managedExit(result, service) : assemblyExit(result);
 }
 
 /** A confirmed service exit needs the provider's workdir and immutable image evidence. */

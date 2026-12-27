@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Recover supervised verification results across provider loss, preserve baseline evidence separately and support a supervised Linux Launcher connection (#861).
 - Allow complementary test selections so Host workflow checks can use a supervised sandbox with private PostgreSQL while other Host suites retain Compose (#861).
 - Verify the admitted baseline for planned owners before hosted engineering. Coordinate independent protected drafts while retaining per-owner checks and review (#861).
 - Let stewards diagnose owner and consumer errors or run a single owned test suite in confinement. Keep these observations outside acceptance. Allow approved contract-only work to retain owner checks and review without ordinary edits, and show case-level verification decisions across restart (#861).

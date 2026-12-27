@@ -1,3 +1,4 @@
+import { verificationAttempt } from './verification-attempt.js';
 import { isDeepStrictEqual } from 'node:util';
 import { deployedSupervision, type Supervision } from './test-stack-protocol.js';
 import { privateCheck } from './postgresql.js';
@@ -31,30 +32,27 @@ export async function taskCommands(
   signal: AbortSignal,
   selection?: ActivitySelection,
   scope?: { owner: string; activity: string },
+  baseline = false,
 ) {
-  const { config, worktree } = context;
+  const { worktree } = context;
   if (!worktree) throw new Error('Missing verification workspace');
-  const stack = commandStack(context, worktree);
   const { shell } = grants;
   const commands = [...shell.verification, ...(shell.optionalChecks ?? [])];
   if (selection) commands.push(...(shell.diagnostics ?? []));
-  if (!commands.length) return { stack };
-  if (!config.runtime) throw new UnavailableCheck('Missing admitted runtime identity');
+  if (!commands.length) return { stack: commandStack(context, worktree) };
+  if (!context.config.runtime) throw new UnavailableCheck('Missing admitted runtime identity');
   const dependencies = localDependencies(context, commands, shell, worktree);
   const prepare = () => prepareDependencies(dependencies, signal);
-  const checks = await commandEvidence(task, context, grants, {
-    dependencies,
-    selection,
-    position: scope,
-    signal,
-  });
+  const options = { dependencies, selection, baseline, position: scope, signal };
+  const checks = await commandEvidence(task, context, grants, options);
   return {
-    stack,
+    stack: commandStack(context, worktree),
     checks: selection ? { ...checks, prepare } : { ...checks, dependencies: await prepare() },
   };
 }
 
 type EvidenceOptions = {
+  baseline: boolean;
   dependencies?: CheckDependencies;
   selection?: ActivitySelection;
   position?: import('./check.js').CheckScope;
@@ -77,9 +75,13 @@ async function commandEvidence(
     (grants.supervisedStage ? { owner: 'project', activity: grants.supervisedStage } : undefined);
   const supervision = bindSupervision(grants, target, position?.regression !== undefined);
   const inputs = commandInputs(context, grants, dependencies);
+  if (options.baseline) inputs.services = textDigest(JSON.stringify(['baseline', inputs.services]));
+  const binding = { inputs, target, baseline: options.baseline, expected: position ?? null };
   return {
+    attempt: (command: string, log: string) =>
+      verificationAttempt(task, { ...binding, command }, log),
     supervision,
-    privateDatabase: await privateCheck(task, grants.shell, target),
+    privateDatabase: await privateCheck(task, grants.shell, target, options.baseline),
     assembly,
     inputs: (command: string) =>
       verificationInputs(inputs, command, assembly, supervision.get(command)),

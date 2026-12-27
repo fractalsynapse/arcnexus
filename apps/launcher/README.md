@@ -165,3 +165,28 @@ ports, external volumes, host mounts, privileged settings and imported
 environment files are refused. The provider collects the stack, builder
 and task-local tags when the worker exits and reconciles retained
 resources before replacing that worker.
+
+## Supervised Linux connection
+
+Run one provider connection per identity. For a user service, set absolute
+paths for `ARC_NODE`, `ARC_LAUNCHER` (the built CLI JavaScript entry) and
+`ARC_ASSIGNMENTS` in the private file `~/.config/arcnexus/launcher.env`.
+Include the PATH needed by the approved deployment. Use the registered user's
+existing account and credential files. Keep tokens out of the unit and journal.
+
+Install [the user unit](arcnexus-launcher.service) under
+`~/.config/systemd/user/`, run `systemctl --user daemon-reload` and start it
+with `systemctl --user enable --now arcnexus-launcher`. Verify the admitted
+provider through the operator application. Inspect exits with
+`journalctl --user -u arcnexus-launcher`. Stop the unit explicitly before
+switching provider identity. Operation beyond user logout requires the
+administrator's existing user-manager provisioning.
+
+A reconnect consumes the retained receipt through the normal provider stream.
+The Host records an attempt before dispatch. A replacement writer can recover
+the same unfinished supervised check only against its exact captured inputs.
+The trusted supervisor seals complete output and the Launcher validates the
+guest exit and transcript before cleanup. A private fixture assignment remains
+bound to its own durable PostgreSQL result. Missing or inconsistent evidence
+cannot satisfy a check. Deployment supervision must never reset an external
+experiment clock.

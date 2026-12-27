@@ -22,6 +22,7 @@ const snapshot = z.strictObject({
 export const stackRequest = z.discriminatedUnion('action', [
   z.strictObject({
     action: z.literal('verify'),
+    attempt: z.uuid().optional(),
     supervision: supervision.optional(),
     assignment: requiredCheckAssignment.optional(),
     source: snapshot,

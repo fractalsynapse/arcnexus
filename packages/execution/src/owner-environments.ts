@@ -101,12 +101,13 @@ async function observe(
   history: CommandObservation[],
 ) {
   const selected = select(context.capture, demand);
-  const { owner, activity, command } = demand;
-  const runtime = await taskCommands(task, context, selected, signal, undefined, {
-    owner,
-    activity,
-  });
+  const { command } = demand;
+  const runtime = await taskCommands(task, context, selected, signal, undefined, demand, true);
   if (!runtime.checks) throw Error('No check provider');
+  if (selected.shell.postgresqlChecks?.includes(command))
+    for (const { baselineCommand } of task.observations<Baseline>())
+      if (baselineCommand && !history.some((c) => c.log === baselineCommand.log))
+        history.push(baselineCommand);
   const { retain, reuse } = await recorder(task, history);
   const [event] = await runSelectedCheck(
     context.capture,

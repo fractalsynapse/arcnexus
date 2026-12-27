@@ -1,3 +1,5 @@
+import { VerificationReceipt, type Docker } from './verification-receipt.js';
+import { randomUUID } from 'node:crypto';
 import type { PostgreSQLBroker } from './postgresql-broker.js';
 import type { TestStackConfig } from './test-stack-compose.js';
 import { isDeepStrictEqual } from 'node:util';
@@ -10,8 +12,17 @@ import type {
 import { withHostPolicy } from './host-policy.js';
 import { stackInputPath } from './test-stack-compose.js';
 
-type Docker = (args: string[], signal: AbortSignal) => Promise<{ status: number; output: string }>;
 type Verification = Extract<StackRequest, { action: 'verify' }>;
+
+interface Launch {
+  source: string;
+  deps: string;
+  request: Verification;
+  socket?: string;
+  receipts: VerificationReceipt;
+  key: string;
+  signal: AbortSignal;
+}
 
 /** Run only the operator-selected assembled check in a disposable, offline sibling. */
 export class AssemblyWorker {
@@ -69,15 +80,34 @@ export class AssemblyWorker {
     const deps = join(this.storage, 'dependencies', request.dependencies, 'node_modules');
     if (realpathSync(deps) !== deps || [deps, source].some((path) => path.includes(',')))
       throw new Error('Unsafe verification mount');
+    const receipts = new VerificationReceipt(this.storage, this.label, this.docker);
+    const key = receipts.key(request, this.image);
+    await receipts.reconcile(signal, key);
     await this.remove();
+    const recovered = receipts.read(key);
+    if (recovered) return recovered;
+    return this.launch({ source, deps, request, socket, receipts, key, signal });
+  }
+
+  /** Register the exact Docker identity before starting any candidate process. */
+  private async launch(input: Launch) {
+    const { source, deps, request, socket, receipts, key, signal } = input;
+    const token = randomUUID();
     try {
       const created = await withHostPolicy((policy) =>
-        this.docker(this.create(policy, source, deps, request, socket), signal),
+        this.docker(this.create(policy, source, deps, request, token, socket), signal),
       );
       const id = created.output.trim();
       if (created.status !== 0 || !/^[a-f0-9]{64}$/.test(id))
         throw new Error('Verification container creation failed: ' + created.output);
-      return await this.observe(id, signal);
+      const guest = { id, token, key };
+      receipts.start(guest);
+      const result = await this.observe(id, signal);
+      if (result.status === null) return result;
+      const confirmed = receipts.seal(guest, result.status, result.output);
+      if (!confirmed) throw Error('Incomplete verification transcript');
+      receipts.forget();
+      return confirmed;
     } finally {
       await this.remove();
     }
@@ -89,11 +119,14 @@ export class AssemblyWorker {
     source: string,
     deps: string,
     request: Verification,
+    token: string,
     socket?: string,
   ) {
     return [
       'create',
       '--pull=never',
+      '--env',
+      'ARC_COMPLETION=' + token,
       '--label',
       this.label,
       ...policy,
@@ -134,6 +167,9 @@ export class AssemblyWorker {
   /** Reap disconnected workers before another invocation under this receipt. */
   async remove() {
     const signal = new AbortController().signal;
+    const receipts = new VerificationReceipt(this.storage, this.label, this.docker);
+    await receipts.reconcile(signal);
+    receipts.forget();
     const found = await this.docker(
       ['ps', '-aq', '--no-trunc', '--filter', 'label=' + this.label],
       signal,
@@ -157,7 +193,7 @@ const prepare = [
   'git add -f -- .',
   'git -c user.name=Verification -c user.email=verification@example.invalid commit -qm Snapshot',
   'mkdir node_modules',
-  'exec node /app/dist/apps/host/src/assembly.js "$@" 2>&1',
+  'exec node /app/dist/apps/host/src/assembly-output.js "$@" 2>&1',
 ].join('\n');
 
 function guestMounts(source: string, deps: string, socket?: string) {

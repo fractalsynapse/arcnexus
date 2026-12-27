@@ -1,3 +1,5 @@
+import { VerificationReceipt } from '../../src/verification-receipt.js';
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -34,10 +36,7 @@ test('Assembly requests cannot choose a mount, image or replacement command', as
 });
 
 test('Assembly uses an offline read-only guest and reaps the lease after interrupted attachment', async (t) => {
-  const storage = mkdtempSync(join(tmpdir(), 'assembly-'));
-  t.after(() => rmSync(storage, { recursive: true, force: true }));
-  mkdirSync(join(storage, source.directory));
-  mkdirSync(join(storage, 'dependencies', key, 'node_modules'), { recursive: true });
+  const storage = setup(t);
   let live = false;
   let invocation: string[] = [];
   const signal = new AbortController();
@@ -55,6 +54,7 @@ test('Assembly uses an offline read-only guest and reaps the lease after interru
         signal.abort();
         active.throwIfAborted();
       } else if (args[0] === 'rm') live = false;
+      else if (args[0] === 'inspect') return { status: 0, output: '{}' };
       else assert.equal(args[0], 'ps');
       return { status: 0, output: live ? key : '' };
     },
@@ -76,7 +76,7 @@ function assertGuest(args: string[]) {
       .every((value) => value.endsWith(',readonly')),
   );
   const supervisor = args.at(-5)!.split('\n').at(-1)!;
-  const script = supervisor.replace('/app/dist/apps/host/src/assembly.js', '-e');
+  const script = supervisor.replace('/app/dist/apps/host/src/assembly-output.js', '-e');
   const guest = spawnSync(
     '/bin/sh',
     [
@@ -174,4 +174,88 @@ test('Private supervision rejects missing, stale and mismatched assignments befo
       worker.run({ ...scoped, assignment: { ...assignment, ...change } }, signal, provider),
       /verification scope/,
     );
+});
+
+function setup(t: import('node:test').TestContext) {
+  const storage = mkdtempSync(join(tmpdir(), 'receipt-'));
+  t.after(() => rmSync(storage, { recursive: true, force: true }));
+  mkdirSync(join(storage, source.directory));
+  mkdirSync(join(storage, 'dependencies', key, 'node_modules'), { recursive: true });
+  return storage;
+}
+
+function recordingDocker() {
+  let starts = 0;
+  let token = '';
+  const docker = async (args: string[]) => {
+    if (args[0] === 'create') {
+      token = args.find((v) => v.startsWith('ARC_COMPLETION='))!.split('=')[1]!;
+      return { status: 0, output: key };
+    }
+    if (args[0] === 'start') starts++;
+    if (args[0] === 'inspect')
+      return {
+        status: 0,
+        output: JSON.stringify({ Status: 'exited', ExitCode: 0, OOMKilled: false, Error: '' }),
+      };
+    return {
+      status: 0,
+      output:
+        args[0] === 'start'
+          ? 'verified\n' +
+            token +
+            ' 0 ' +
+            createHash('sha256').update('verified').digest('hex') +
+            '\n'
+          : '',
+    };
+  };
+  return { docker, starts: () => starts };
+}
+
+test('A replacement recovers a confirmed guest once per identical verification attempt', async (t) => {
+  const storage = setup(t);
+  const { docker, starts } = recordingDocker();
+  const run = (attempt: string) =>
+    new AssemblyWorker(storage, 'unit', image, request.command, docker).run(
+      { ...request, attempt },
+      t.signal,
+    );
+  const id = '17d4a0e8-127b-4b36-a28b-5f2f12781c46';
+  assert.equal((await run(id)).status, 0);
+  assert.deepEqual(await run(id), { status: 0, output: 'verified' });
+  assert.equal(starts(), 1);
+  await run('5c831099-f86f-4bdc-99b2-729cbfd23930');
+  assert.equal(starts(), 2);
+});
+
+test('A detached exit requires the exact intact transcript and captured dependency identity', async (t) => {
+  const storage = setup(t);
+  let output = 'partial';
+  const docker = async ([action]: string[]) => ({
+    status: 0,
+    output:
+      action === 'logs'
+        ? output
+        : JSON.stringify({ Status: 'exited', ExitCode: 0, OOMKilled: false, Error: '' }),
+  });
+  const receipt = new VerificationReceipt(storage, 'one', docker);
+  const input = { ...request, attempt: crypto.randomUUID() };
+  const identity = receipt.key(input, image);
+  const token = crypto.randomUUID();
+  receipt.start({ key: identity, id: key, token });
+  await receipt.reconcile(t.signal, identity);
+  assert.equal(receipt.read(identity), undefined);
+  const digest = createHash('sha256').update('complete').digest('hex');
+  output = 'incomplete\n' + token + ' 0 ' + digest + '\n';
+  await receipt.reconcile(t.signal, identity);
+  assert.equal(receipt.read(identity), undefined);
+  output = 'complete\n' + token + ' 0 ' + digest + '\n';
+  await receipt.reconcile(t.signal, identity);
+  assert.deepEqual(receipt.read(identity), { status: 0, output: 'complete' });
+  assert.equal(
+    receipt.read(receipt.key({ ...input, dependencies: 'c'.repeat(64) }, image)),
+    undefined,
+  );
+  assert.equal(new VerificationReceipt(storage, 'two', docker).read(identity), undefined);
 });
