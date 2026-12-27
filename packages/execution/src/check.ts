@@ -1,3 +1,4 @@
+import { lstatSync } from 'node:fs';
 import type { CommandObservation } from './command-checks.js';
 import { join } from 'node:path';
 import { type Capture, type ActivityAuthority } from '../../architecture/src/index.js';
@@ -64,6 +65,7 @@ export interface CheckResult {
 }
 
 type ConfinedCheck = {
+  output?: { path: string; directory: string; readOnly: boolean };
   socket?: string;
   script?: ProjectScript;
   inventory?: string;
@@ -111,6 +113,20 @@ async function checkInvocation(input: ConfinedCheck) {
   const { worktree, common, dependencies, executable, args, cwd, script, signal } = input;
   if (script) return scriptInvocation(worktree, signal, script, args);
   const mounts = checkMounts(worktree, common, dependencies);
+  if (input.output) {
+    const { directory, path, readOnly } = input.output;
+    const destination = join(cwd, directory);
+    if (lstatSync(join(worktree, directory), { throwIfNoEntry: false }))
+      throw Error('Build output shadows source');
+    mounts.push(
+      readOnly ? '--ro-bind' : '--bind',
+      path,
+      destination,
+      '--setenv',
+      readOnly ? 'ARC_BUILD_INPUT' : 'ARC_BUILD_OUTPUT',
+      destination,
+    );
+  }
   if (input.socket) mounts.push(...databaseMount(input.socket));
   if (input.inventory) mounts.push('--ro-bind', input.inventory, join(cwd, '.git'));
   return { invocation: [...mounts, '--chdir', cwd, '--', executable, ...args], inputs: [] };

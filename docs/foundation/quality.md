@@ -66,6 +66,13 @@ inapplicability record. It remains a valid component and still needs applicable
 formatting and lint, shared types/build and mandatory assembled verification.
 `npm run check` checks source, tests, fixtures and tooling without emitting;
 `npm run build` cleans generated output and compiles the assembled program.
+Use `npm run test:built -- <owner>` to run suites against a build you just
+verified. CI runs this same stage for each selection. `npm test` still
+prepares its own build in an ordinary checkout. A confined local check can
+consume a read-only output tree from the captured build command in the same
+execution. The Host verifies the tree digest and source, dependencies,
+toolchain and authority identities. A changed snapshot needs a fresh build.
+Managed services build in their own environments.
 These are repository checks, not owner-suite substitutes.
 
 Repository source preparation uses the locked toolchain. Preparing dependencies

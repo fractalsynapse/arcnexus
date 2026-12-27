@@ -86,6 +86,10 @@ checks:
   production:
     - npm test
 capabilities:
+  buildOutput:
+    command: npm run build
+    directory: dist
+    consumers: [npm test]
   defaults: [basic]
   ownerProbes:
     npm run probe: npm run probe -- {owner}

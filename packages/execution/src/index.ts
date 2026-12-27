@@ -1,3 +1,4 @@
+import { BuildOutputs } from './build-outputs.js';
 import { recoverIntegration } from './contribution-commit.js';
 export { prepareContribution } from './contribution-commit.js';
 import {
@@ -71,6 +72,8 @@ export { retainedEvidence } from './context-evidence.js';
 export { reflect } from './reflection.js';
 /** Carry the admitted authority and its linked worktrees through the workflow. */
 export class HostTask extends TaskCheckout implements TaskSession {
+  readonly builds = new BuildOutputs();
+
   /** Share only the project-bound capacity stream with the dispatcher. */
   get agentLimits() {
     return this.config.harness?.agentLimits;
@@ -218,7 +221,11 @@ export class HostTask extends TaskCheckout implements TaskSession {
 
   /** Close the storage connection without removing retained source or evidence. */
   close() {
-    this.journal.close();
+    try {
+      this.builds.close();
+    } finally {
+      this.journal.close();
+    }
   }
 
   /** Read the public task identity used for recoverable hosted issue creation. */

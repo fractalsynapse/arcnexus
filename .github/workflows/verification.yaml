@@ -57,9 +57,9 @@ jobs:
         run: npx --no-install playwright install --with-deps chromium
       - name: Build and test app and plugin suites
         if: steps.specification.outputs.executable == 'true'
-        run: npm test
+        run: npm run build && npm run test:built
       - name: Verify hosted delivery with PostgreSQL
         if: steps.specification.outputs.executable == 'true'
         env:
           ARC_TEST_DATABASE_URL: postgresql://postgres:isolated@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
-        run: node dist/packages/foundation/scripts/test.js --tag hosted-delivery --require-complete true
+        run: npm run test:built -- --tag hosted-delivery --require-complete true

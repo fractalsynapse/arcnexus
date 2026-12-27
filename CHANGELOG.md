@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Keep compiled output read-only between matching local checks. Use
+  `npm run test:built -- <owner>` to run selected suites after a build.
+  Enforce behavioral predictions before implementation and require a
+  cited Reflection proposal for each handoff (#861).
+
 - Create the task branch before Director strategy. Keep checked milestone
   work in separate worktrees, reconcile interrupted merges and require
   integration and Reflection before closing each milestone (#861).

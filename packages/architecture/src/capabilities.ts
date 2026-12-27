@@ -12,6 +12,16 @@ import { commandPrefix, validateScriptGrants } from '../../shell/src/index.js';
 
 export const capabilityCatalog = z.strictObject({
   environments: z.record(z.string(), environment),
+  buildOutput: z
+    .strictObject({
+      command: z.string().trim().nonempty(),
+      directory: z
+        .string()
+        .regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/)
+        .refine((name) => name !== 'node_modules'),
+      consumers: z.array(z.string().trim().nonempty()).nonempty(),
+    })
+    .optional(),
   defaults: names.optional(),
   ownerProbes: z.record(z.string(), z.string()).optional(),
   hints: z

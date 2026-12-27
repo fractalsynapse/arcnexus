@@ -15,7 +15,7 @@ import { assemblyExit, runStackCheck } from './test-stack.js';
 import { confinedBash } from './bash.js';
 import type { ProjectScript } from './project-scripts.js';
 import { guestWorkspace } from './check-sandbox.js';
-import { qualityEvidence, matchesSelection } from './quality-observation.js';
+import { qualityEvidence, logDigest } from './quality-observation.js';
 import {
   UnavailableCheck,
   missingSuites,
@@ -23,20 +23,7 @@ import {
   validateCheckExecutable,
 } from './check.js';
 
-/** Hash retained bytes before decoding so distinct diagnostics cannot collapse to the same text. */
-export function logDigest(path: string) {
-  return contentDigest(readFileSync(path));
-}
-
-export function retainedCommand(event: CommandObservation) {
-  const { inputs, log, digest, selection, diagnosticOnly } = event;
-  if (diagnosticOnly) return false;
-  const bytes = readFileSync(log);
-  if (contentDigest(bytes) !== digest) return false;
-  const { scope } = inputs;
-  if (!scope || scope.applicability === 'owner-test-suites') return !selection;
-  return matchesSelection(scope.owner, scope.applicability, selection, bytes);
-}
+export { logDigest, retainedCommand } from './quality-observation.js';
 
 const keys = [
   'source',
@@ -60,6 +47,7 @@ export function completeInputs(inputs: Inputs) {
   );
 }
 interface CheckRuntime {
+  local?: ReturnType<import('./build-outputs.js').BuildOutputs['bind']>;
   attempt?: (command: string, log: string) => string;
   assembly?: string;
   supervision?: ReadonlyMap<string, import('./test-stack-protocol.js').Supervision>;
@@ -334,6 +322,10 @@ async function observe(runtime: ObservationRuntime, command: string, service?: s
   return { stdout, stderr, status: result.status };
 }
 
+function isolatedCheck(runtime: CheckRuntime, command: string) {
+  return runtime.assembly === command || runtime.supervision?.has(command);
+}
+
 /** Use the same receipt provider as the lifecycle commands. Never retry a service check locally. */
 async function runCheck(
   request: Parameters<typeof runConfinedCheck>[0],
@@ -355,10 +347,6 @@ async function runCheck(
   return runLocalOrManaged(request, runtime, service);
 }
 
-function isolatedCheck(runtime: CheckRuntime, command: string) {
-  return runtime.assembly === command || runtime.supervision?.has(command);
-}
-
 async function runLocalOrManaged(
   request: Parameters<typeof runConfinedCheck>[0],
   runtime: CheckRuntime,
@@ -371,7 +359,8 @@ async function runLocalOrManaged(
   const isolated = isolatedCheck(runtime, id);
   if (isolated && (service || request.script || request.inventory || !request.dependencies))
     throw new UnavailableCheck('Incompatible isolated verification command');
-  if (!service && !isolated) return runConfinedCheck(request);
+  if (!service && !isolated)
+    return runtime.local?.(request, runtime.inputs(id)) ?? runConfinedCheck(request);
   if (!task?.worktree) throw new Error('Missing managed check worktree');
   const { executable, args, log, signal } = request;
   const stack = service

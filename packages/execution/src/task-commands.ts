@@ -44,7 +44,11 @@ export async function taskCommands(
   const dependencies = localDependencies(context, commands, shell, worktree);
   const prepare = () => prepareDependencies(dependencies, signal);
   const options = { dependencies, selection, baseline, position: scope, signal };
-  const checks = await commandEvidence(task, context, grants, options);
+  const local = task.builds.bind(
+    context.capture.project.capabilities.buildOutput,
+    context.note.bind(context),
+  );
+  const checks = { local, ...(await commandEvidence(task, context, grants, options)) };
   return {
     stack: commandStack(context, worktree),
     checks: selection ? { ...checks, prepare } : { ...checks, dependencies: await prepare() },
