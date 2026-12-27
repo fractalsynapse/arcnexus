@@ -619,7 +619,7 @@ contracts:
     file: packages/coordination/contract.md
     owner: coordination
     stage: locked
-    digest: 0fa2b5ab7dcb3a50b379096d0c971f4f7ff7fb217067a37c2b44c51dc1ac95f7
+    digest: e4bea7b5a5cd21f834c42f48d7ad10ea97ed73dc841a2ac2ad496a933ef6e930
     dependsOn:
       - arcnexus/project
       - arcnexus/architecture-model
@@ -634,6 +634,11 @@ contracts:
       Issue #788, original amendment 19bdfcab. Requires exact human approval and
       delegation to Codex for application on 788-staging-retry-recovery.
     history:
+      - stage: locked
+        digest: 0fa2b5ab7dcb3a50b379096d0c971f4f7ff7fb217067a37c2b44c51dc1ac95f7
+        file: packages/coordination/contract.md
+        revision: e732f31704d16afb90af36f610007da07ce449c8
+        note: "Issue 861 local exploration under PRJ-18. CO-33 assigns receipt migrations and continuity to Coordination."
       - stage: locked
         digest: 924874900e13cd0eab468c1eb2b0af14815428b6d98c229d60dac91c2f436fd5
         file: packages/coordination/contract.md
@@ -1916,5 +1921,11 @@ contracts:
     owner: database
     stage: proposed
     dependsOn: []
-    digest: e28b0b77ca50776862beed03bec93447d65c08334b03d827825b3bd04cca2f08
+    digest: 1679ea246dea43e7a776c4f6f85f19a31aa8a3e23a4033775536d87e740c8977
     scenarios: 1
+    history:
+      - stage: proposed
+        digest: e28b0b77ca50776862beed03bec93447d65c08334b03d827825b3bd04cca2f08
+        file: packages/database/contract.md
+        revision: e732f31704d16afb90af36f610007da07ce449c8
+        note: "Issue 861 local exploration under PRJ-18. Domain migration contributions and historical ledger integrity."

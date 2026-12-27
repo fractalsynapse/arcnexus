@@ -1,3 +1,4 @@
+import { platformMigrations } from '../../../../apps/db/src/index.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Context } from 'cordis';
@@ -39,7 +40,7 @@ test(
     await context.use(isolatedPostgresPlugin(t));
     const { database } = context.isolatedPostgres;
     let revision = original;
-    await context.use(databasePlugin(database));
+    await context.use(databasePlugin(database, platformMigrations));
     await context.database.apply();
     await context.use(
       catalogPlugin(database, async ({ remote }) => {

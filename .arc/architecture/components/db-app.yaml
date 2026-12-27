@@ -2,7 +2,7 @@ id: db-app
 kind: app
 purpose: |
   DB provides operator setup, readiness, predecessor preparation and recovery for supported
-  stores. It applies Database-owned PostgreSQL migrations through the public service.
+  stores. It applies domain-owned PostgreSQL migrations through the public service.
   Rehearsal leaves source records untouched. Cutover requires verified identities, retained
   bytes and the applicable drain conditions.
 objectives:
@@ -119,7 +119,7 @@ activities:
     conversation: engineering
     instructions: |-
       Compare source and target records, ledger, readiness and unfinished work. Refuse
-      migration definitions outside Database or a rehearsal presented as cutover.
+      migration definitions outside their owning domain or a rehearsal presented as cutover.
     environment: host
     shell:
       include: [source, coordination, escalation]

@@ -4,6 +4,7 @@ purpose: |
   Catalog maintains the operator’s verified project selections and repository identity. A
   catalog entry grants discovery only. Platform resolves trusted credentials and execution
   eligibility separately.
+  Own PostgreSQL migrations and continuity for project registration and settings.
 objectives:
   - measure: Only independently verified GitHub projects enter an operator's catalog.
 constraints:

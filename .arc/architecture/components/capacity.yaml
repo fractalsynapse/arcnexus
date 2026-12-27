@@ -4,6 +4,7 @@ purpose: |
   Capacity owns launcher identity, enrollment, admission and revocation. An enrolled or
   connected launcher cannot execute work until its admitted authority and runtime
   capabilities match the requested assignment. Launcher owns local resources.
+  Own PostgreSQL migrations and continuity for provider registration and capacity.
 objectives:
   - measure: A single-use enrollment code identifies one pending launcher and an operator can revoke its credential.
 constraints:

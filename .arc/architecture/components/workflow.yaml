@@ -5,6 +5,7 @@ purpose: |
   cycles. It preserves exact gates, accepted plans and durable positions. Director chooses
   assignments. Host executes the selected complete sequence, including terminal Reflection.
   Independent acceptance precedes guarded delivery.
+  Own PostgreSQL migrations and continuity for task lifecycle and graph state.
 objectives:
   - measure: Each task executes the recorded plan and closes with observed delivery
       or a recorded terminal outcome.

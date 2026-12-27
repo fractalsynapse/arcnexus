@@ -1,3 +1,4 @@
+export { executionRelations } from './schema/analyst-lease.js';
 import { withDatabaseSession } from '../../database/src/index.js';
 import type { Client } from 'pg';
 import { discoverRelations, readAnalytics } from './postgres.js';

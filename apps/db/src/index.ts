@@ -1,3 +1,9 @@
+import { coordinationMigrations } from '../../../packages/coordination/src/migrations.js';
+import { dataMigrations } from '../../../packages/data/src/migrations.js';
+import { capacityMigrations } from '../../../packages/capacity/src/migrations.js';
+import { catalogMigrations } from '../../../packages/catalog/src/migrations.js';
+import { uiMigrations } from '../../../packages/ui/src/migrations.js';
+import { workflowMigrations } from '../../../packages/workflow/src/migrations.js';
 export { hostedAnalystPlugin } from './hosted-analyst.js';
 import { openAnalyst, provisionAnalyst, retireAnalyst } from './runtime-roles.js';
 import { Context } from 'cordis';
@@ -13,10 +19,20 @@ import {
 } from '../../../packages/coordination/src/index.js';
 import { grantAnalystHost, databasePlugin } from '../../../packages/database/src/index.js';
 
+/** Both deployment and readiness use these domain registrations. */
+export const platformMigrations = Object.freeze([
+  coordinationMigrations,
+  dataMigrations,
+  capacityMigrations,
+  catalogMigrations,
+  uiMigrations,
+  workflowMigrations,
+]);
+
 /** Refuse runtime schema mismatches before admitting requests. */
 export async function verifyPlatformDatabase(database: Client) {
   const context = new Context();
-  await context.use(databasePlugin(database));
+  await context.use(databasePlugin(database, platformMigrations));
   await context.database.verify();
 }
 
@@ -54,7 +70,7 @@ export function databaseSetupPlugin(database: Client) {
   return {
     /** Bind Database to the setup connection and expose the maintenance operations. */
     async apply(context: Context) {
-      await context.use(databasePlugin(database));
+      await context.use(databasePlugin(database, platformMigrations));
       await context.use({
         inject: ['database'],
         /** Publish maintenance with access to the injected migration service. */

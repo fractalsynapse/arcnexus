@@ -1,10 +1,11 @@
+import { platformMigrations } from '../../../../apps/db/src/index.js';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { Context } from 'cordis';
 import type { Client } from 'pg';
 import { textDigest } from '../../../foundation/src/index.js';
 import * as databaseEntry from '../../src/index.js';
-import { bootstrapFingerprint, migrationFingerprints } from '../baseline.js';
+const { bootstrapFingerprint, migrationFingerprints } = databaseEntry;
 
 export const suite = {
   owner: 'database',
@@ -17,15 +18,17 @@ const url = databaseEntry.isolatedPostgresUrl;
 async function bind(t: TestContext) {
   const context = new Context();
   await context.use(databaseEntry.isolatedPostgresPlugin(t));
-  await context.use(databaseEntry.databasePlugin(context.isolatedPostgres.database));
+  await context.use(
+    databaseEntry.databasePlugin(context.isolatedPostgres.database, platformMigrations),
+  );
   return { context, database: context.isolatedPostgres.database, service: context.database };
 }
 
 test('fresh apply executes the original SQL in transaction order', { skip: !url }, async (t) => {
   const { database, service } = await bind(t);
   const current = await captureStatements(t, database, () => service.apply());
-  assertCapturedBaseline(current);
-  await assertLedgerPrefix(database);
+  assertCapturedBaseline(current, service.migrations);
+  await assertLedgerPrefix(database, service.migrations);
 });
 
 async function captureStatements(t: TestContext, database: Client, apply: () => Promise<void>) {
@@ -38,15 +41,23 @@ async function captureStatements(t: TestContext, database: Client, apply: () => 
   }
 }
 
-function assertCapturedBaseline(calls: readonly (readonly unknown[])[]) {
+type Series = Context['database']['migrations'];
+
+function expected(series: Series) {
+  const entries = series.map(({ id, sql }) => ({ id, ...fingerprint(sql) }));
+  assert.deepEqual(entries.slice(0, migrationFingerprints.length), migrationFingerprints);
+  return entries;
+}
+
+function assertCapturedBaseline(calls: readonly (readonly unknown[])[], migrations: Series) {
   const [begin, lock, bootstrap, ...seriesAndCommit] = calls;
   assert.deepEqual(begin, ['BEGIN']);
   assert.deepEqual(lock, ["SELECT pg_advisory_xact_lock(hashtext('arcnexus/schema')::bigint)"]);
   assert.deepEqual(fingerprint(bootstrap?.[0]), bootstrapFingerprint);
   assert.deepEqual(seriesAndCommit.at(-1), ['COMMIT']);
   const series = seriesAndCommit.slice(0, -1);
-  assert.equal(series.length, migrationFingerprints.length * 3);
-  for (const [index, { id, bytes, digest }] of migrationFingerprints.entries()) {
+  assert.equal(series.length, migrations.length * 3);
+  for (const [index, { id, bytes, digest }] of expected(migrations).entries()) {
     const [lookup, sql, insert] = series.slice(index * 3, index * 3 + 3);
     assert.deepEqual(lookup, [
       'SELECT digest FROM arcnexus_platform.migrations WHERE id = $1',
@@ -150,15 +161,14 @@ async function bindFixture(t: TestContext) {
   return { database, fixture: context.databaseMigrationFixture, production: service };
 }
 
-async function assertLedgerPrefix(database: Client, before?: string) {
+async function assertLedgerPrefix(database: Client, migrations: Series, before?: string) {
+  const manifest = expected(migrations);
   const end =
-    before === undefined
-      ? migrationFingerprints.length
-      : migrationFingerprints.findIndex(({ id }) => id === before);
+    before === undefined ? manifest.length : manifest.findIndex(({ id }) => id === before);
   assert(end >= 0);
   assert.deepEqual(
     new Map((await ledger(database)).map(({ id, digest }) => [id, digest])),
-    new Map(migrationFingerprints.slice(0, end).map(({ id, digest }) => [id, digest])),
+    new Map(manifest.slice(0, end).map(({ id, digest }) => [id, digest])),
   );
 }
 
@@ -177,13 +187,13 @@ test(
   async (t) => {
     const { database, fixture, production } = await bindFixture(t);
     await fixture.applyBefore(hostedParallel);
-    await assertLedgerPrefix(database, hostedParallel);
+    await assertLedgerPrefix(database, fixture.migrations, hostedParallel);
     await assert.rejects(production.verify(), {
       message: 'Platform migration unavailable: ' + hostedParallel,
     });
     await production.apply();
     await production.verify();
-    await assertLedgerPrefix(database);
+    await assertLedgerPrefix(database, fixture.migrations);
   },
 );
 
@@ -192,18 +202,15 @@ test(
   { skip: !url },
   async (t) => {
     const { database, fixture, production } = await bindFixture(t);
-    assert.deepEqual(
-      fixture.migrations.map(({ id, sql }) => ({ id, ...fingerprint(sql) })),
-      migrationFingerprints,
-    );
+    assert.deepEqual(fixture.migrations, production.migrations);
     await fixture.applyBefore(nativeReceipt);
-    await assertLedgerPrefix(database, nativeReceipt);
+    await assertLedgerPrefix(database, fixture.migrations, nativeReceipt);
     assert.equal(await nativeDispatchType(database), undefined);
     await fixture.apply([fixture.nativeMergeReceiptMigration]);
     assert.equal(await nativeDispatchType(database), 'jsonb');
-    await assertLedgerPrefix(database, 'coordination/evidence-artifacts');
+    await assertLedgerPrefix(database, fixture.migrations, 'coordination/evidence-artifacts');
     await production.apply();
-    await assertLedgerPrefix(database);
+    await assertLedgerPrefix(database, fixture.migrations);
     await production.verify();
   },
 );
@@ -267,5 +274,43 @@ test(
       ['evidence/exact.log'],
     );
     assert.match(rows.map((row) => row['QUERY PLAN']).join('\n'), /Index Cond: .*json_extract/);
+  },
+);
+
+const invoices = {
+  owner: 'invoices',
+  entries: [
+    {
+      id: 'invoices/index',
+      sql: 'CREATE INDEX totals ON invoices(total)',
+      requires: ['invoices/table'],
+    },
+    {
+      id: 'invoices/table',
+      sql: 'CREATE TABLE invoices(total int)',
+      requires: ['catalog/projects'],
+    },
+  ],
+};
+
+test(
+  'a new domain upgrades a populated store without a Database implementation change',
+  { skip: !url },
+  async (t) => {
+    const { database, service } = await bind(t);
+    await service.apply();
+    const before = await ledger(database);
+    const upgraded = new Context();
+    await upgraded.use(databaseEntry.databasePlugin(database, [...platformMigrations, invoices]));
+    await upgraded.database.apply();
+    await upgraded.database.verify();
+    assert.equal(await relation(database, 'totals'), 'totals');
+    await database.query('INSERT INTO invoices VALUES (123)');
+    await upgraded.database.apply();
+    assert.deepEqual((await database.query('SELECT * FROM invoices')).rows, [{ total: 123 }]);
+    assert.deepEqual(
+      (await ledger(database)).filter((row) => !row.id.startsWith('invoices/')),
+      before,
+    );
   },
 );

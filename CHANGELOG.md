@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+
+- Domain owners contribute PostgreSQL migrations through the DB app. Database
+  verifies the historical series and orders new prerequisites before setup (#861).
 - Preserve focused objective discovery through goal alignment and repairs while keeping full inventory checks for open exploration (#861).
 - Recover supervised verification results across provider loss, preserve baseline evidence separately and support a supervised Linux Launcher connection (#861).
 - Allow complementary test selections so Host workflow checks can use a supervised sandbox with private PostgreSQL while other Host suites retain Compose (#861).

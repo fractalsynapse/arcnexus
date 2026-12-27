@@ -90,7 +90,10 @@ before fixture teardown. Confirm release and disposal on failure as well as pass
 
 For PostgreSQL upgrades inspect the current query, public fixture and resolved
 native selection. Reuse Database's isolatedPostgresPlugin(t), seed and snapshot.
-Ask Database for missing shared fixture behavior or migrations and DB app for
+Register domain migrations in your public src/migrations.ts contribution. Give
+each new entry an owner-qualified ID, SQL and explicit requires list. Prove the
+upgrade and continuity through public interfaces. Ask Database for missing shared
+fixture or engine behavior and DB app for
 missing public setup. Consumers own their assertions. Follow
 apps/db/tests/integration/predecessor.test.ts and apps/db/src/index.ts.
 On the empty context.isolatedPostgres.database client await

@@ -4,6 +4,7 @@ purpose: |
   Data publishes discoverable owner-defined operations through one scoped Cordis interface.
   Resource owners supply schemas, handlers and domain behavior. Discovery and invocation
   must agree under the same caller and project authority.
+  Own PostgreSQL migrations and continuity for analytical views and reader functions.
 objectives:
   - measure: An authorized caller can discover and execute each supported owner operation through the Cordis Data service.
 constraints:

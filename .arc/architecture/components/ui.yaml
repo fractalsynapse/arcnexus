@@ -4,6 +4,7 @@ purpose: |
   UI owns reusable browser layouts, controls, displays and interaction state through public
   plugins. Keep view behavior accessible across input methods and viewport sizes. Web
   composes resources. UI cannot start trusted work or determine approval policy.
+  Own PostgreSQL migrations and continuity for user preferences.
 objectives:
   - measure: The web frame and its controls are reusable through the UI plugin's public entry.
   - measure: One selected theme supplies the site background and default presentation across registered workspaces.

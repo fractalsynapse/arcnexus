@@ -116,7 +116,7 @@ records the validated runtime identity and preserves original task evidence.
 | CO-30 | The Host records a required verification contribution on the existing receipt and run with the exact candidate, captured authority, owner, activity, command, input identity, provider, runtime, opaque fixture provenance and fenced attempt. No second task or fixture credential is created by this record. |
 | CO-31 | PostgreSQL atomically refuses foreign, stale, released and duplicate completions. A valid completion retains outcome and artifact references without changing a sibling execution or advancing the receipt. |
 | CO-32 | After worker loss, recover the assigned or completed contribution and reconcile uncertain completion before releasing or replacing an attempt. Preserve original acceptance, reservation and evidence. |
-| CO-33 | Expose assignment, release, completion and scoped history through WorkflowRequests. Database appends the schema migration to its canonical series and verifies predecessor and ledger continuity. Only the trusted workflow can resume after independent verification. |
+| CO-33 | Expose assignment, release, completion and scoped history through WorkflowRequests. Coordination contributes the schema migration and verifies predecessor and ledger continuity. Only the trusted workflow can resume after independent verification. |
 
 ## Deferred
 

@@ -60,3 +60,22 @@ on the same receipt, including repairs and resumptions. The human architect set
 the per-milestone scope and confirmed on 2026-12-22 in the #861 experiment
 conversation, “That 30 minutes should be a maximum time limit.” This leaves
 the separate timed feature delivery rule above in force.
+
+## Project engineering admission and milestone clocks
+
+On 2026-12-27 the human architect approved the #861 execution redesign in
+the Codex conversation. "Start at one active agent per project. Allow live
+positive-integer changes, including four. Treat 15 minutes as a performance
+target and 30 minutes as the hard stop."
+
+Count Director, steward, Reflection and council turns. A reduced limit prevents
+new admissions until capacity returns. Independent provider limits still apply.
+Deterministic checks consume no agent slot.
+
+"Start the first clock at task submission, later clocks at dispatch before setup.
+Include supplier waits, conflicts, recovery and self-review. Charge the final
+council and delivery to the last milestone. Report queue time separately."
+Measure elapsed time including all non-agent work and Reflection. Never renew a
+deadline during repair, resumption or graph revision. Stop the attempt at the
+first hard deadline or unrecoverable blocker. Retain the separate #809 final
+delivery requirement.

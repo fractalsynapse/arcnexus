@@ -1,5 +1,5 @@
 import { documentScope } from '../../architecture/src/index.js';
-import { executionRelations } from '../../database/src/index.js';
+import { executionRelations } from '../../data/src/index.js';
 import { Context } from 'cordis';
 import type { Agent } from '../../agent/src/index.js';
 import { shellPlugin } from '../../shell/src/index.js';

@@ -3,27 +3,20 @@ kind: plugin
 purpose: |
   # Database component purpose
 
-  Database is the sole author of ArcNexus PostgreSQL migrations. It owns the
-  canonical SQL for every model, the ordered series and registration, the
-  migration engine, the ledger and its bootstrap, and migration verification.
-  The DB app applies migrations and verifies readiness through the public
-  Database Cordis service. Preserve the exact deployed IDs, evaluated SQL
-  bytes, SHA-256 digests and order, along with transaction, lock, refusal,
-  rollback and replay behavior.
+  Database owns PostgreSQL migration infrastructure, ledger bootstrap and
+  integrity, transaction handling, connectivity and the shared isolated test
+  fixture. Validate domain registrations and deterministic prerequisites before
+  applying SQL. Preserve all deployed IDs, evaluated SQL bytes, SHA-256 digests,
+  order, advisory locking, refusal, rollback and replay behavior.
 
-  Model stewards own domain records, ordinary runtime operations and feature
-  verification. They request migration changes from Database through Direction's
-  supplier and dependency path. A request names the public contract, required
-  behavior, predecessor and upgrade compatibility, consumer-level acceptance
-  check, criterion and evidence. Database authors, registers and verifies the
-  migration. Direction links qualifying accepted Database work or schedules its
-  assignment before the dependent. The consumer proves its feature against the
-  upgraded database through its public entry. SQLite, Redis and external project
-  services retain their current ownership.
+  Each domain contributes its own schema and verifies its public behavior and
+  continuity. The DB app composes contributions and runs setup and readiness.
+  Supply shared facilities only when a domain cannot use an existing interface.
+  SQLite, Redis and external project services retain their current ownership.
 objectives:
   - measure: On real PostgreSQL, fresh setup reaches readiness with the exact ordered deployed migration identities and digests, a supported predecessor upgrades with exact retained records and an unfinished workflow position, and repeated apply preserves the ledger and retained state.
 constraints:
-  - failure: PostgreSQL model migration SQL or registration has another owner, an applied ID, SQL byte or order changes, or migration compatibility is asserted without an executed PostgreSQL observation.
+  - failure: A domain must delegate ordinary schema evolution to Database, an applied ID, SQL byte or order changes, or migration compatibility is asserted without an executed PostgreSQL observation.
 owns:
   - packages/database
 activityFlow:
@@ -141,7 +134,7 @@ activities:
     profile: gpt-sol
     conversation: engineering
     instructions: |-
-      Implement migration and verification through the Database public Cordis
+      Implement shared migration infrastructure and verification through the Database public Cordis
       entry, using the existing engine and ledger. Preserve exact deployed IDs,
       evaluated SQL bytes, digests, order and readiness behavior. Keep runtime
       queries and model records with their owners. Coordinate consumer edits

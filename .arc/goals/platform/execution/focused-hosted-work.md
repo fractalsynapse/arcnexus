@@ -5,7 +5,7 @@ priority: 105
 
 # Deliver focused hosted work alongside continuous refinement
 
-Let maintainers deliver a focused feature while background refinement remains unfinished. Independent hosted Plan, Architect, inventory Run and Refine invocations retain separate receipts, captured inputs, workspaces, evidence and fenced writers. Preserve standalone SQLite sequencing and sequential children within every run.
+Let maintainers deliver a focused feature while background refinement remains unfinished. Independent hosted Plan, Architect, inventory Run and Refine invocations retain separate receipts, captured inputs, workspaces, evidence and fenced writers. Preserve standalone SQLite sequencing. Within a hosted Run, independent milestones may overlap while activities within each milestone and dependent goals remain ordered.
 
 Give ready focused work and its prerequisites precedence over background refinement when an eligible worker is available, preserving existing production-outage priority. Work waiting for approval or another prerequisite must not prevent independent ready work from using eligible capacity. Priority grants no additional execution or publication authority.
 
@@ -15,7 +15,7 @@ Expose priority and the reason for waiting through the existing receipt surfaces
 
 Use the existing guarded shared staging publication path for concurrent deliveries. Preserve reviewed candidate and staging-parent identities, reconcile uncertain effects, and refresh affected checks and independent acceptance when staging moves. Retain production authority and existing staging barriers.
 
-Present exact objective changes and affected protected contract changes through their normal human review gates before adoption. The hosted amendment must not expand standalone concurrency or overlap sequential children.
+Present exact objective changes and affected protected contract changes through their normal human review gates before adoption. The hosted amendment must not expand standalone concurrency or bypass delivery dependencies.
 
 ## Success measures
 
@@ -25,4 +25,4 @@ Present exact objective changes and affected protected contract changes through 
 - Worker loss and competing claims admit only one current writer for an execution. A stale writer cannot produce effects; recovery reconciles uncertainty and leaves sibling receipts, gates, workspaces and evidence intact.
 - Concurrent deliveries targeting staging use the same guarded publication path. A moved base prevents stale publication and requires refreshed affected checks and independent acceptance, retaining the original work and review identities.
 - On the deployed managed staging provider through MCP, retained observations show a focused feature reaching verified staging completion before an unfinished background refinement receipt, followed by that same refinement receipt resuming from its retained position. Identify the receipts, runtime and captured revisions, ordering observations, reviewed candidate, landing and required checks. Keep deterministic coverage distinct from this deployed demonstration.
-- Standalone SQLite continues to sequence project work, and children within each run remain sequential. Exact protected changes retain their human-approved bytes and baseline before adoption.
+- Standalone SQLite continues to sequence project work, and independent hosted milestones can progress concurrently without overlapping activities inside a milestone. Coordination owns its schema upgrade and proves receipt and ledger continuity. Exercise supplier return separately on a genuine foreign dependency. Exact protected changes retain their human-approved bytes and baseline before adoption.

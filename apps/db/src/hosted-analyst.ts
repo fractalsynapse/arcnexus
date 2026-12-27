@@ -1,4 +1,5 @@
-import { executionRelations, withDatabaseSession } from '../../../packages/database/src/index.js';
+import { executionRelations } from '../../../packages/data/src/index.js';
+import { withDatabaseSession } from '../../../packages/database/src/index.js';
 import type { Context } from 'cordis';
 import { isDeepStrictEqual } from 'node:util';
 import type { Client } from 'pg';
