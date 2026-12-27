@@ -162,7 +162,7 @@ export class PreparedRecoveryFixture extends RecoveryProject {
     return {
       progress() {},
       answer: async (question: string) => {
-        if (question.includes('Reply review or skip.')) return 'skip';
+        assert.doesNotMatch(question, /review or skip|reviewed changes in/i);
         this.prompts.push(question);
         return question === continuationQuestion ? continuationAnswer : answer;
       },
@@ -252,6 +252,7 @@ export class PreparedRecoveryFixture extends RecoveryProject {
     assert(assignment.checks.every(({ status }) => status === 0));
     return {
       ...assignment.accepted,
+      feedback: 'Retain guarded checkpoint recovery.',
       kind: 'accepted',
       criteria: [criterion.id],
       commitMessage: {

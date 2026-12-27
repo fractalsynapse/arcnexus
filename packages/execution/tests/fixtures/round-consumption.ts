@@ -179,7 +179,7 @@ function projectDefinition(repository: string, resources: string[]) {
     planTemplate: catalog + '/plan-template.md',
     bindings: '.git/bindings.yaml',
     director: { component: 'direction', activity: 'planning' },
-    council: [{ component: 'reviewer', activity: 'review' }],
+    council: [{ component: 'reviewer', activity: 'review', requiresResults: true }],
     architect: { component: 'architecture', activity: 'assessment' },
     planner: { component: 'planner', activity: 'planning' },
     delivery: { baseBranch: 'staging', protectedBranch: 'main', requiredGates: [] },

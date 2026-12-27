@@ -8,7 +8,7 @@ architecture-directed self-development through the host CLI.
 
 The architect owns project intent, boundaries and contract changes. Follow the
 [project decision policy](docs/interface/arcnexus-project.md#local-exploration-and-remote-staging)
-for local exploration and the remote staging PR review choice. Outside its scope,
+for local exploration and automatic guarded staging after council approval. Outside its scope,
 check the request against the applicable locked clauses. If they conflict, name
 the clause and consequence, propose a resolution, and wait for the architect.
 Approval can authorize a named editor or the trusted host to apply the exact

@@ -67,7 +67,8 @@ release candidate waits. Preserve published tag identities. The maintainer owns
 main approval and merge, tags, hotfix direction and production publication.
 
 Continuous refinement delivers approved implementation to staging through this
-same path. Preserve the remote PR review choice across unchanged retries.
+same path. Require unanimous council approval and all repository gates.
+Automatically integrate the verified staging PR without a personal review prompt.
 Routine repairs add no gate. Objectives retain human approval. Goal changes use
 independent review and verified staging. Main integration, tags and releases remain separate maintainer actions.
 Bootstrap only a named capability preventing platform-led delivery and follow it

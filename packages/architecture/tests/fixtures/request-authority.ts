@@ -58,7 +58,7 @@ interface Options {
   plain?: typeof requestActivity;
   checks?: object;
   director?: typeof project.director;
-  council?: typeof project.council;
+  council?: import('../../src/index.js').Capture['project']['council'];
   extra?: Record<string, object>;
 }
 export function requestAuthority(acting: object, other: object = {}, options: Options = {}) {

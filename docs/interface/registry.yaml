@@ -14,12 +14,17 @@ contracts:
     file: docs/interface/arcnexus-project.md
     owner: architecture
     stage: locked
-    digest: 384f3a07c896621efad9b13581c3f7ef0d4a977863b33ebcb979302240cb977f
+    digest: 7a3833a73ef3ab30d2016b0f91a4d8e334075b739cdd6603b4e6448f213fc5aa
     dependsOn: []
     scenarios: 19
     acceptedBy: Adrian Webb (architect)
     acceptedAt: '2026-12-22'
     history:
+      - stage: locked
+        digest: 384f3a07c896621efad9b13581c3f7ef0d4a977863b33ebcb979302240cb977f
+        file: docs/interface/arcnexus-project.md
+        revision: 2359283349b4b7875c45528f1f930efd9020f268
+        note: "Issue 861 local exploration under PRJ-18. Apply the requested automatic staging rule after council approval while retaining repository policy."
       - stage: locked
         digest: 3cbfd385f2a0b5c6175b073fb1dfabc94f8611d35910b30fc67ad1924fbbdac3
         file: docs/interface/arcnexus-project.md
@@ -1281,7 +1286,7 @@ contracts:
     file: packages/delivery/contract.md
     owner: delivery
     stage: locked
-    digest: f4b455f75538b8a961333e4ee3a6c1978ddd57a3e0049322c2555b7a7543100d
+    digest: 13f5b43770545e393852a30fd1444004a141db02ba7b53a8b471cf8ec7fcd422
     dependsOn:
       - arcnexus/project
       - arcnexus/coordination
@@ -1305,6 +1310,11 @@ contracts:
       Issue #788, original amendment 19bdfcab. Requires exact human approval and
       delegation to Codex for application on 788-staging-retry-recovery.
     history:
+      - stage: locked
+        digest: f4b455f75538b8a961333e4ee3a6c1978ddd57a3e0049322c2555b7a7543100d
+        file: packages/delivery/contract.md
+        revision: 2359283349b4b7875c45528f1f930efd9020f268
+        note: "Issue 861 local exploration under PRJ-18. Require the actual Host council decision and preserve provider gates before staging."
       - stage: locked
         digest: cfc2c4485589d59f2abf53d13b6c5126df94645aee6742da11adcb26e6a74e6b
         file: packages/delivery/contract.md

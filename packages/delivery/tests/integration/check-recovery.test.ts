@@ -198,6 +198,7 @@ class CheckScenario {
       criteria: ['behavior'],
       evidence: candidate.evidence,
     };
+    this.task.note({ councilDecision: { members: this.task.capture.project.council, verdict } });
     this.task.record({ candidate, verdict });
     const publisher = await this.publisher;
     await assert.rejects(

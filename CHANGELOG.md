@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Integrate staging automatically after the exact council decision, required CI
+  and provider checks. Preserve isolated environment validation and all
+  main and release approvals (#861).
+
 - Run the five independent council activities alongside candidate checks.
   Bind each verdict and Architect feedback to the evidence it saw. Wait for
   unanimous approval and a passing checklist before staging (#861).

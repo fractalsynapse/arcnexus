@@ -298,7 +298,7 @@ const base = {
     contractRegistry: 'registry.yaml',
     planTemplate: '.arc/architecture/plan.md',
     director: { component: 'architecture', activity: 'updating' },
-    council: [{ component: 'architecture', activity: 'updating' }],
+    council: [{ component: 'architecture', activity: 'independent' }],
     architect: { component: 'architecture', activity: 'updating' },
     checks: { environment: 'host', acceptance: [] },
     capabilities: {
@@ -322,7 +322,7 @@ const base = {
     purpose: 'Maintain approved guides',
     owns: ['.arc', 'registry.yaml', 'AGENTS.md'],
     activityFlow: { sequence: ['documentation'], requested: [] },
-    activities: { updating: activity, documentation: activity },
+    activities: { updating: activity, documentation: activity, independent: activity },
   }),
   '.arc/architecture/standards/service-guide.yaml': stringify({
     id: 'service-guide',

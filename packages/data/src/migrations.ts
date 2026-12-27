@@ -7,7 +7,10 @@ import {
   outcomeFieldsMigration,
   historyLookupMigration,
 } from './schema/analytics.js';
-import { analyticalHistoryMigration } from './schema/analytical-history.js';
+import {
+  analyticalHistoryMigration,
+  councilAssessmentsMigration,
+} from './schema/analytical-history.js';
 import {
   analystLeaseMigration,
   executionEvidenceMigration,
@@ -28,5 +31,6 @@ export const dataMigrations: MigrationContribution = {
     analystLeaseMigration,
     executionEvidenceMigration,
     reviewEvidenceMigration,
+    councilAssessmentsMigration,
   ],
 };

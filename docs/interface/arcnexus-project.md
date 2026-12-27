@@ -77,20 +77,15 @@ cannot unlock a shared write, survive a change of scope as authority or
 retroactively clear a pending gate. Explicit decisions on new objectives,
 quantitative limits, privileged access and production remain separate.
 
-Before integrating a ready PR into remote staging, show the architect the PR,
-aggregate diff, protected changes and verification status. Ask whether they
-want to review it. Silence holds delivery. A request to review waits for
-explicit acceptance. Declining personal review permits normal integration
-subject to existing merge authority, independent acceptance, required reviews,
-CI and guarded publication. Record the actual choice and any review outcome.
-Rejection returns the candidate for correction. Never infer consent from
-a local result or write a fictitious human approval into the registry.
-
-Bind the choice to repository, PR, target and reviewed changes including
-paths, modes and before/after content. Reuse it across restarts and retries
-with identical changes. Execution metadata outside the diff cannot invalidate
-it. Changed contents require a fresh choice. Recheck head, base, applicable
-evidence and merge result independently. Direct pushes cannot bypass the PR.
+Automatically integrate a ready PR into shared or isolated staging only
+after unanimous assessment by the captured independent council, passing
+required checks, applicable CI, external reviews and repository rules.
+Retain the exact decision, council roster, candidate, source and parent.
+Recheck isolation on isolated runs. Reconcile uncertain effects before
+repeating publication. Do not request additional personal PR review or
+record a human approval for this automatic decision. Keep unrelated
+protected changes, main and release authority separate. Direct pushes
+cannot bypass the PR.
 
 ## Acceptance scenarios
 
@@ -114,4 +109,4 @@ evidence and merge result independently. Direct pushes cannot bypass the PR.
 | PRJ-16 | A repository awaiting catalog or write setup reports the missing prerequisite. Once set up, its verified repository identity enters the same Plan flow as an existing project. Documentation directories are captured with project settings and grant no authority. |
 | PRJ-17 | Independent hosted tasks for one repository can use separate lanes and immutable admitted bases. Project-exclusive work refuses a conflicting admission. Per-task authority, staging verification and production authority remain in force. |
 | PRJ-18 | Two valid local steward batches proceed without human prompts. A forged local destination, stale preimage, owner mismatch or attempt to weaken required verification blocks application. Local decisions confer no shared authority. |
-| PRJ-19 | A ready remote staging PR holds for a review choice. Choosing review holds until acceptance. Skipping personal review preserves required checks and reviews. Restart reuses the choice for the same diff and target. Changing either invalidates it. |
+| PRJ-19 | An exact council-approved staging candidate with all required gates passes through guarded integration without a personal review prompt. Missing, failed, interrupted or stale evidence cannot authorize publication. |

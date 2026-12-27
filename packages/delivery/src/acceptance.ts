@@ -15,7 +15,10 @@ interface Assessment {
   checks: Awaited<ReturnType<HostTask['check']>>[];
 }
 
+type Council = HostTask['capture']['project']['council'];
 export interface PublicationHistory {
+  councilStarted?: unknown;
+  councilDecision?: { members: Council; verdict: Verdict };
   publication?: Publication;
   verification?: Assessment;
   candidate?: Candidate;
@@ -47,6 +50,7 @@ export function acceptedIdentity(
   )
     throw new Error('Delivery verification identity or required checks changed');
   validateVerdict(plan, { ...candidate, verification: identity }, verdict);
+  requireCouncil(task.observations<PublicationHistory>(), verdict, task.capture.project.council);
   return identity;
 }
 
@@ -91,4 +95,23 @@ export function validateRetainedAcceptance(
     assessment.checks.some(({ status, diagnostic }) => status !== 0 || diagnostic)
   )
     throw new Error('The retained publication has no matching accepting verification identity');
+  requireCouncil(events, accepted.verdict);
+}
+
+/** An interrupted or superseded council cannot authorize another effect. */
+function requireCouncil(
+  events: readonly PublicationHistory[],
+  verdict?: Verdict,
+  expected?: Council,
+) {
+  const latest = events.findLast(
+    (event) => event.councilDecision || event.councilStarted,
+  )?.councilDecision;
+  if (
+    !latest?.members.length ||
+    verdict?.kind !== 'accepted' ||
+    !isDeepStrictEqual(latest.verdict, verdict) ||
+    (expected && !isDeepStrictEqual(latest.members, expected))
+  )
+    throw Error('Missing or changed accepting council decision');
 }

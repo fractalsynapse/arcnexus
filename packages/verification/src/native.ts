@@ -27,6 +27,8 @@ export async function verify(
   signal: AbortSignal,
 ): Promise<VerificationResult> {
   const task = hostTask(session);
+  const members = task.capture.project.council;
+  task.note({ councilStarted: { members, candidate: candidate.digest } });
   const checks = runChecks(task, signal, candidate.digest).then((results) => {
     signal.throwIfAborted();
     const verification = verificationIdentity(session, plan, candidate, results);
@@ -37,11 +39,13 @@ export async function verify(
       failure: requiredCheckFailure(task, verification, results),
     };
   });
-  return conveneCouncil(
+  const verdict = await conveneCouncil(
     { agent, task, plan, candidate, signal },
     verificationChecks(task, candidate.digest),
     checks,
   );
+  task.note({ councilDecision: { members, verdict } });
+  return verdict;
 }
 
 /** Combine captured project acceptance and the independent activity in one checklist. */

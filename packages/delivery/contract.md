@@ -5,7 +5,8 @@ Stage: **locked**. See the [registry](../../docs/interface/registry.yaml) for au
 ## Obligations
 
 Consume one assembled candidate, its retained engineering base and the
-accepting verification verdict. Match the exact candidate tree, source
+accepting verification verdict and its recorded unanimous council decision.
+Automatically guard and integrate both shared and isolated staging under PRJ-19. Match the exact candidate tree, source
 revision, base, applicable checks and review evidence before an effect.
 Retain one stable work record and one stable review record. An authorized
 contributor import keeps its original issue and pull request or review
@@ -124,7 +125,7 @@ follow-up. Keep publication and documentation outcomes separate.
 
 | ID | Observation |
 | --- | --- |
-| DE-1 | A candidate without an accepting verdict cannot be captured; the refusal names the missing verdict. |
+| DE-1 | A candidate without its exact unanimous council decision or matching accepted verification cannot be captured. Recheck applicable authority, CI, repository review and isolation before staging. |
 | DE-2 | `capture` records the retained assembly base as the publication parent. A regression built from the **actual production assembled record**, not an assignment-shaped fixture, proves it; a fixture that hides the real record shape fails this scenario. |
 | DE-3 | Publishing from the architectural authority revision or from a verification checkout is refused with the three identities distinguished. |
 | DE-4 | Delivery retains one work and review record and all applicable checks and review. Guarded Git lands the exact prepared commit. Native GitHub lands the exact retained PR intent under the verified writer policy. Both verify the reviewed tree, expected sole parent and required landed checks. |

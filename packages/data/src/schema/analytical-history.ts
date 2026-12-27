@@ -61,6 +61,28 @@ const conversationFields = `
         event#>>'{nativeStarted,request}' AS request,
         event#>'{nativeStarted,pricing}' AS pricing`;
 
+const assessments = [
+  'assessments',
+  'Recorded evaluation and optimization evidence',
+  'architectureScorecard',
+  'architectureOptimization',
+  'architectureAssessment',
+] as const;
+
+/** Append a column without altering prior definitions, view ownership or grants. */
+export const councilAssessmentsMigration = {
+  id: 'data/council-assessments',
+  requires: [
+    'database/analytical-history',
+    'database/review-evidence',
+    'coordination/receipt-submission',
+  ],
+  sql: records(...assessments, 'councilAssessment').replace(
+    'CREATE VIEW',
+    'CREATE OR REPLACE VIEW',
+  ),
+};
+
 export const analyticalHistoryMigration = {
   id: 'database/analytical-history',
   sql: [
@@ -142,14 +164,7 @@ export const analyticalHistoryMigration = {
       'protectedStagingVerified',
       'protectedStagingIntegrated',
     ),
-    records(
-      'assessments',
-      'Recorded evaluation and optimization evidence',
-      'architectureScorecard',
-      'architectureOptimization',
-      'architectureAssessment',
-      'councilAssessment',
-    ),
+    records(...assessments),
   ].join('\n'),
 };
 

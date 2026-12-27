@@ -1,8 +1,7 @@
-import { reviewStaging } from './review-staging.js';
-export { reviewStaging };
 import { DeliveryRecords, gitDraft, verifiedReview } from './collaboration-records.js';
 import type { Context } from 'cordis';
 import {
+  verifyIsolation,
   boundContributor,
   hostTask,
   type HostTask,
@@ -268,7 +267,8 @@ async function deliver(
   try {
     const checks = await stagingChecks(task, publication, signal, publisher);
     const pr = await checkedReview(task, publication, signal, checks.external, publisher);
-    await reviewStaging(task, publication, pr, signal);
+    signal.throwIfAborted();
+    if (task.config.localExploration) verifyIsolation(task);
     task.note({ gitReview: { head: publication.head, parent: publication.parent, pr } });
     const commit = await publisher.git.land(
       task.journal,

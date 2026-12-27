@@ -117,7 +117,12 @@ class ResearchScenario {
       if (!replies.length)
         replies.push((input: ActivationInput) => {
           const assignment = input.task.assignment as { accepted: object };
-          return { ...assignment.accepted, criteria: [], evidence: [task.evidence[0]] };
+          return {
+            ...assignment.accepted,
+            feedback: 'Keep the request bound to each answer.',
+            criteria: [],
+            evidence: [task.evidence[0]],
+          };
         });
       const plan = {
         focus: { purpose: 'fixture', objectives: [], constraints: [] },
@@ -197,7 +202,7 @@ function researchCapture(root: string, commands: string[], requested = 'research
       extra,
       checks: { environment: 'host', acceptance: ['node --version'] },
       director: { component: 'direction', activity: 'planning' },
-      council: [{ component: 'reviewer', activity: 'assessment' }],
+      council: [{ component: 'reviewer', activity: 'assessment', requiresResults: true }],
     },
   );
   return { ...authority, source: { ...authority.source, ...researchSource(root) } };
