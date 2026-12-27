@@ -12,6 +12,14 @@ constraints:
 owns:
   - packages/execution
   - .arc/research/execution
+dependencies:
+  provides: [checked-execution]
+  requires:
+    - capability: activation
+    - capability: authorized-shell
+    - capability: analytics
+  build: [agent, shell, data]
+  validation: [host-app, workflow]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   sequences:

@@ -1,3 +1,4 @@
+import { checkDeliveries } from './graph.js';
 import type { VerifiedGoalRun } from '../../execution/src/index.js';
 import { team } from '../../team/src/index.js';
 import { assertCatalogReview, type Capture } from '../../architecture/src/index.js';
@@ -178,6 +179,7 @@ export function validatePlan(capture: Capture, plan: Plan, completed = 0) {
       acceptance.set(id, { owner: milestone.owner, description });
     }
   }
+  checkDeliveries(capture, plan, completed);
   validateCatalogRequests(capture, plan);
   validateEngineeringCoverage(capture, plan, acceptance.keys(), completed);
 }

@@ -183,6 +183,17 @@ function supportingSources({ capture, selected, research }: RequestContext) {
     sections.push(section('Research inbox', index.directory, index));
   }
   if (actor === 'director') {
+    const profiles = Object.entries(capture.components).flatMap(([id, member]) =>
+      member.dependencies ? [[id, member.dependencies]] : [],
+    );
+    if (profiles.length)
+      sections.push(
+        section(
+          'Component dependencies',
+          catalogRoot + '/components/',
+          JSON.stringify(Object.fromEntries(profiles)),
+        ),
+      );
     const path = capture.project.planTemplate;
     sections.push(`## Plan template\n${document(path, capture.source.read(path))}`);
   }

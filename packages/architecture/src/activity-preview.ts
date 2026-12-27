@@ -55,6 +55,7 @@ export function inspect(authority: ActivityAuthority, component: string, activit
     grants: { ...grants, executor: entry.executor, scripts: identities(scripts) },
     checks: grants.shell.verification,
     flow,
+    dependencies: member.dependencies,
   };
 }
 

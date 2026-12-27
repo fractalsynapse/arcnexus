@@ -11,6 +11,12 @@ constraints:
   - failure: A caller can supply an unbound path, credentials, or authority for real project execution.
 owns:
   - packages/platform
+dependencies:
+  provides: [project-resources]
+  requires:
+    - capability: project-registration
+  build: [catalog]
+  validation: [api-app]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   requested: [research]

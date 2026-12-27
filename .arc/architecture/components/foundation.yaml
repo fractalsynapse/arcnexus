@@ -19,6 +19,9 @@ owns:
   - eslint.config.ts
   - tsconfig.json
   - .arc/research/foundation
+dependencies:
+  provides: [project-checks]
+  validation: [verification]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   sequences:

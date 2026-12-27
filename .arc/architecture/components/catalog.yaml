@@ -11,6 +11,13 @@ constraints:
   - failure: Catalog discovery discloses a credential reference or authorizes execution directly.
 owns:
   - packages/catalog
+dependencies:
+  provides: [project-registration]
+  requires:
+    - capability: migration-engine
+  build: [database]
+  validation: [platform]
+  services: [postgres]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   requested: [research]

@@ -80,10 +80,18 @@ export function affectedActivities<T extends Capture | ActivityAuthority>(
 }
 
 type Activation =
-  { input: string; options: unknown; grants: unknown; checks: unknown; flow: unknown } | undefined;
+  | {
+      input: string;
+      options: unknown;
+      grants: unknown;
+      checks: unknown;
+      flow: unknown;
+      dependencies?: unknown;
+    }
+  | undefined;
 function bindingDelta(before: Activation, after: Activation) {
   return Object.fromEntries(
-    (['grants', 'checks', 'flow', 'options'] as const).flatMap((field) =>
+    (['grants', 'checks', 'flow', 'dependencies', 'options'] as const).flatMap((field) =>
       isDeepStrictEqual(before?.[field], after?.[field])
         ? []
         : [[field, { before: before?.[field], after: after?.[field] }]],

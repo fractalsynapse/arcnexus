@@ -1,3 +1,4 @@
+import { orderMilestones } from './graph.js';
 import { citesVerifiedRun } from '../../execution/src/index.js';
 import { InvalidAgentResponse } from '../../agent/src/index.js';
 import { revisionCitation, type Capture } from '../../architecture/src/index.js';
@@ -28,28 +29,28 @@ export function decodeDirectorResponse(
 ): DirectionResult {
   if (!capture || !assignmentPlanning(capture))
     return decodeAdmittedDirectorResponse(response, standing);
-  return decodeResponse(
-    response,
-    standing,
-    (plan) => {
-      permittedFields(plan, 'plan', ['focus', 'milestones']);
-      permittedFields(plan.focus as Record<string, unknown>, 'plan.focus', [
-        'purpose',
-        'objectives',
-        'constraints',
-      ]);
-      const milestones: Milestone[] = [];
-      list(plan.milestones, 'plan.milestones', (value, path) => {
-        milestones.push(bindAssignment(capture, value, path));
-      });
-      const bound = { focus: plan.focus as Plan['focus'], milestones };
-      return directorBoundary(() => {
-        validatePlan(capture, bound);
-        return bound;
-      });
-    },
-    true,
-  );
+  return decodeResponse(response, standing, (plan) => bindGraph(capture, plan), true);
+}
+
+function bindGraph(capture: Capture, plan: Record<string, unknown>) {
+  permittedFields(plan, 'plan', ['focus', 'milestones']);
+  permittedFields(plan.focus as Record<string, unknown>, 'plan.focus', [
+    'purpose',
+    'objectives',
+    'constraints',
+  ]);
+  const milestones: Milestone[] = [];
+  list(plan.milestones, 'plan.milestones', (value, path) => {
+    milestones.push(bindAssignment(capture, value, path));
+  });
+  return directorBoundary(() => {
+    const bound = {
+      focus: plan.focus as Plan['focus'],
+      milestones: orderMilestones(milestones),
+    };
+    validatePlan(capture, bound);
+    return bound;
+  });
 }
 
 /** Decode the Host-normalized response at the Workflow boundary. */
@@ -247,7 +248,11 @@ export function decodeRevisionResponse(
   if (assignmentPlanning(capture)) permittedFields(value, 'response', ['kind', 'plan']);
   const proposed = pendingMilestones(value.plan, accepted, capture);
   const { completed, activities: positions } = request.position;
-  const plan = reconstructPlan(accepted, proposed, completed, positions);
+  const proposedPlan = reconstructPlan(accepted, proposed, completed, positions);
+  const plan = directorBoundary(() => ({
+    ...proposedPlan,
+    milestones: orderMilestones(proposedPlan.milestones),
+  }));
   validateRevisionPlan(capture, accepted, plan, request, completed, positions);
   return { kind: 'plan', plan };
 }

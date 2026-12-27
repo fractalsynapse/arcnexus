@@ -10,6 +10,12 @@ constraints:
   - failure: The gateway creates a task lane, reinterprets approvals, or queries another project's journal.
 owns:
   - apps/api
+dependencies:
+  provides: [operator-api]
+  requires:
+    - capability: project-resources
+  build: [platform]
+  validation: [web-app]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   requested: [research]

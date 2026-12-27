@@ -21,6 +21,9 @@ owns:
   - docs/review.5.md
   - docs/plans
   - .arc/research/project
+dependencies:
+  provides: [project-intent]
+  validation: [planner]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   requested: [research]

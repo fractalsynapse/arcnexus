@@ -124,3 +124,25 @@ test('ARC-13 review locates surviving text per consumer without treating it as a
     change.removedGuidance.some((row) => row.text.includes(repeated) && row.matchingLines.length),
   );
 });
+
+test('ARC-31 preview rejects broken delivery references before adoption and identifies affected owners', (t) => {
+  const { authority, preview, patch } = fixture(t);
+  const update = (owner: string, dependencies: object) =>
+    patch(
+      root + 'components/' + owner + '.yaml',
+      stringify({ ...authority.components[owner], dependencies }),
+    );
+  const provider = update('alpha', { provides: ['balances'] });
+  const consumer = update('beta', { requires: [{ capability: 'balances' }] });
+  assert.throws(() => preview(consumer), /unavailable capability/);
+  assert.throws(
+    () => preview(provider, update('beta', { delivers: ['balances'] })),
+    /Ambiguous capability/,
+  );
+  assert.throws(() => preview(update('beta', { validation: ['missing'] })), /unknown dependency/);
+  assert.throws(() => preview(update('beta', { services: ['missing'] })), /unavailable service/);
+  const report = preview(provider, consumer);
+  assert('beta/maintenance' in report.affected);
+  assert.match(JSON.stringify(report.changes), /balances/);
+  assert.equal(authority.components.beta?.dependencies, undefined);
+});

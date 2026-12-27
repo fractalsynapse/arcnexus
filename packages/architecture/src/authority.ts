@@ -305,6 +305,34 @@ function lookups(
   }
 }
 
+/** Reject missing services, build inputs, consumers and providers at capture and preview. */
+function validateDependencies({ components, project }: Authority) {
+  const providers = team.providers(components);
+  for (const { id, dependencies: profile, activities, activityFlow } of Object.values(components)) {
+    if (!profile) continue;
+    for (const name of [...(profile.build ?? []), ...(profile.validation ?? [])]) {
+      if (!Object.hasOwn(components, name))
+        throw Error(id + ': unknown dependency component ' + name);
+    }
+    for (const { capability } of profile.requires ?? []) {
+      const provider = providers.get(capability);
+      if (!provider || (!provider.available && provider.owner === id))
+        throw Error(id + ': unavailable capability ' + capability);
+    }
+    const assignments = [
+      activityFlow.sequence,
+      ...Object.values(activityFlow.sequences ?? {}).map((s) => s.sequence),
+    ];
+    for (const service of profile.services ?? []) {
+      for (const name of new Set(assignments.flat())) {
+        const environment = activities[name]!.environment;
+        if (!project.capabilities.environments[environment]?.services?.includes(service))
+          throw Error(id + ': unavailable service ' + service + ' in ' + environment);
+      }
+    }
+  }
+}
+
 /** Eagerly reject inconsistent authority before a single model can inspect or activate it. */
 export function captureAuthority(directory: string, revision: string) {
   const source = openProject(directory, revision);
@@ -318,6 +346,7 @@ export function resolveAuthority(source: ProjectSource) {
     throw new Error('Legacy operations directory in capability catalog');
   const authority = definitions(source);
   validateOwnership(authority);
+  validateDependencies(authority);
   for (const { document } of Object.values(authority.standards))
     if (!source.files?.includes(document)) throw new Error('Unavailable standard: ' + document);
   const scripts = scriptCatalog(authority);

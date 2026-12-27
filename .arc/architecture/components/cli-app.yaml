@@ -11,6 +11,11 @@ constraints:
 owns:
   - apps/cli
   - .arc/research/cli-app
+dependencies:
+  provides: [terminal]
+  requires:
+    - capability: operator-commands
+  build: [commands]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   sequences:

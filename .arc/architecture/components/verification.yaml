@@ -13,6 +13,12 @@ constraints:
 owns:
   - packages/verification
   - .arc/research/verification
+dependencies:
+  provides: [candidate-acceptance]
+  requires:
+    - capability: independent-review
+  build: [reviewer]
+  validation: [workflow]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   sequences:

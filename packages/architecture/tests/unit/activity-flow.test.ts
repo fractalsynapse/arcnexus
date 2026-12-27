@@ -129,3 +129,27 @@ test('an amendment cannot discard a unique required check or substitute a differ
   assert.match(validate(activities).join('\n'), /retain.*verification/);
   assert.deepEqual(validate({ ...activities, change: inspect }), []);
 });
+
+test('ARC-31 distinguishes development inputs and rejects malformed dependency profiles', () => {
+  const profile = {
+    provides: ['invoice-reports'],
+    delivers: ['yearly-statement'],
+    services: ['store'],
+    build: ['index'],
+    validation: ['export'],
+    exclusive: ['annual-close'],
+    requires: [{ capability: 'payments', when: ['default'] }],
+  };
+  const inspect = (data: object) =>
+    definitionIssues('components', component.id, stringify({ ...component, dependencies: data }));
+  assert.deepEqual(inspect(profile), []);
+  for (const change of [
+    { provides: ['x', 'x'] },
+    { requires: [{ capability: 'x', when: ['missing'] }] },
+    { services: ['--project-name'] },
+    { validation: 'export' },
+    { unknown: ['x'] },
+  ]) {
+    assert.match(inspect({ ...profile, ...change }).join(' '), /dependencies/);
+  }
+});

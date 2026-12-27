@@ -12,6 +12,12 @@ constraints:
 owns:
   - packages/commands
   - .arc/research/commands
+dependencies:
+  provides: [operator-commands]
+  requires:
+    - capability: task-lifecycle
+  build: [workflow]
+  validation: [cli-app, mcp-app]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   sequences:

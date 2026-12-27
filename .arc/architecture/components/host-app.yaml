@@ -11,6 +11,13 @@ constraints:
   - failure: External request data can choose the application's native capability bindings.
 owns:
   - apps/host
+dependencies:
+  provides: [trusted-host]
+  requires:
+    - capability: checked-execution
+    - capability: task-lifecycle
+  build: [execution, workflow]
+  validation: [launcher-app]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   requested: [research]

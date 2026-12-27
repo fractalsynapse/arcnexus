@@ -89,7 +89,20 @@ export const componentActivityFlow = z.strictObject({
 
 export type ComponentActivityFlow = z.output<typeof componentActivityFlow>;
 
+const unique = (items: string[]) => new Set(items).size === items.length;
+const references = z.array(id).refine(unique, 'Duplicate dependency reference');
+const dependencies = z.strictObject({
+  provides: references.optional(),
+  delivers: references.optional(),
+  requires: z.array(z.strictObject({ capability: id, when: references.optional() })).optional(),
+  services: z.array(stackServiceName).refine(unique, 'Duplicate service').optional(),
+  build: references.optional(),
+  validation: references.optional(),
+  exclusive: references.optional(),
+});
+
 const component = componentOwnership.extend({
+  dependencies: dependencies.optional(),
   purpose: text,
   summary: text.optional(),
   constraints: z.array(z.unknown()).optional(),
@@ -166,7 +179,23 @@ const currentComponent = component
     activityFlow: componentActivityFlow,
     activities: z.record(id, activity.superRefine(validateModel)),
   })
-  .superRefine(validateFlow);
+  .superRefine(validateFlow)
+  .superRefine(({ activityFlow, dependencies }, context) => {
+    const sequences = new Set(['default', ...Object.keys(activityFlow.sequences ?? {})]);
+    const capabilities = new Set<string>();
+    for (const { capability, when } of dependencies?.requires ?? []) {
+      if (
+        capabilities.has(capability) ||
+        (when && (!when.length || when.some((name) => !sequences.has(name))))
+      )
+        context.addIssue({
+          code: 'custom',
+          path: ['dependencies', 'requires'],
+          message: 'Duplicate requirement or unavailable sequence for ' + capability,
+        });
+      capabilities.add(capability);
+    }
+  });
 
 const profile = definition.extend({
   model: text,

@@ -14,6 +14,12 @@ constraints:
 owns:
   - packages/agent
   - .arc/research/agent
+dependencies:
+  provides: [activation]
+  requires:
+    - capability: activity-authority
+  build: [architecture]
+  validation: [execution]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   sequences:

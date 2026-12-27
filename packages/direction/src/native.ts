@@ -55,7 +55,7 @@ const plannedAssignment = {
   contribution: 'optional declared contribution name, omitted for the default sequence',
   intent:
     'Name the observable public outcome and its negative control. For a handoff identify the consumer regression, producer input, supplier result and real return check. Verify each completed prerequisite can pass independently before ordering it.',
-  dependsOn: ['earlier milestone id, or use an empty array'],
+  dependsOn: ['required predecessor ID, or use an empty array for independent work'],
 };
 
 const historicalSteps = [
@@ -267,7 +267,7 @@ function directorMilestones(assigned: boolean, revised: boolean) {
     ? {
         id: 'existing accepted milestone id',
         intent: 'optional revised intent',
-        dependsOn: ['retain accepted dependencies; add earlier prerequisites when needed'],
+        dependsOn: ['retain accepted dependencies; add only demonstrated prerequisites'],
       }
     : { id: 'existing accepted milestone id', steps: historicalSteps };
   const added = {

@@ -20,6 +20,13 @@ constraints:
 owns:
   - packages/coordination
   - .arc/research/coordination
+dependencies:
+  provides: [execution-journal]
+  requires:
+    - capability: migration-engine
+  build: [database]
+  validation: [workflow, data]
+  services: [postgres]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   sequences:

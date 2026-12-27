@@ -15,6 +15,15 @@ constraints:
 owns:
   - packages/workflow
   - .arc/research/workflow
+dependencies:
+  provides: [task-lifecycle]
+  requires:
+    - capability: execution-strategy
+    - capability: execution-journal
+    - capability: candidate-acceptance
+  build: [direction, coordination, verification]
+  validation: [commands, host-app]
+  services: [postgres]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   sequences:

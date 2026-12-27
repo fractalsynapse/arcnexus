@@ -108,17 +108,13 @@ test('DI-1: a configured Host checkpoint does not cover engineering acceptance a
   assert.throws(() => decode(assignment('host')), /needs an applicable steward step/i);
 });
 
-test('DI-1: each dependency names a distinct previously ordered assignment', () => {
+test('DI-1: each dependency names a distinct assignment', () => {
   for (const dependencies of [['consumer'], ['missing'], ['supplier', 'supplier']]) {
     assert.throws(
       () => decode(assignment('supplier'), assignment('consumer', 'consumer', dependencies)),
       /dependency/i,
     );
   }
-  assert.throws(
-    () => decode(assignment('consumer', 'consumer', ['supplier']), assignment('supplier')),
-    /dependency/i,
-  );
 });
 
 function supplierRevision(accepted: Plan, ...milestones: unknown[]) {
@@ -393,4 +389,53 @@ test('DI-1 contract-only paths require a registered amendment and preserve the o
     ['schema-check'],
   );
   assert.equal(decode(assignment('consumer')).milestones[0]?.steps.length, sequence.length);
+});
+
+test('DI-6 stable graph order accepts forward edges and refuses a dependency cycle', () => {
+  const work = assignment('apply', 'consumer', ['income']);
+  const sibling = assignment('search', 'consumer');
+  const input = assignment('income', 'supplier');
+  assert.deepEqual(
+    decode(work, sibling, input).milestones.map((node) => node.id),
+    ['search', 'income', 'apply'],
+  );
+  assert.throws(() => decode(work, { ...input, dependsOn: ['apply'] }), /cyclic dependency/i);
+});
+
+function deliveryScope() {
+  return {
+    ...capture,
+    components: {
+      ...capture.components,
+      supplier: {
+        ...capture.components.supplier!,
+        dependencies: { provides: ['balances'], delivers: ['closing-report'] },
+      },
+      consumer: {
+        ...capture.components.consumer!,
+        dependencies: {
+          requires: [
+            { capability: 'balances' },
+            { capability: 'closing-report', when: ['fixture'] },
+          ],
+        },
+      },
+    },
+  };
+}
+
+test('DI-6 available capabilities need no delivery and missing ones require a real provider', () => {
+  const scoped = deliveryScope();
+  const plan = (...milestones: unknown[]) =>
+    decodeDirectorResponse({ kind: 'plan', plan: { focus, milestones } }, undefined, scoped);
+  const work = assignment('report', 'consumer');
+  const correction = { ...work, contribution: 'fixture' };
+  const input = assignment('accounts', 'supplier');
+  assert.equal(plan(work).kind, 'plan');
+  assert.throws(() => plan(input, correction), /closing-report/);
+  assert.throws(
+    () => plan(work, { ...correction, id: 'fix', dependsOn: ['report'] }),
+    /closing-report/,
+  );
+  assert.equal(plan(input, { ...correction, dependsOn: ['accounts'] }).kind, 'plan');
 });

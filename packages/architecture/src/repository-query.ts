@@ -106,9 +106,9 @@ function changedFiles({ source, components }: Capture, query: { since: string; p
 /** Fold only equal declarations. Preserve command grants and sequence order. */
 function activityInventory({ components }: Capture) {
   const entries = Object.entries(components);
-  const flows = entries.map(([component, { activityFlow }]) => ({
+  const flows = entries.map(([component, { activityFlow, dependencies }]) => ({
     component,
-    value: { flow: activityFlow ?? null },
+    value: { flow: activityFlow ?? null, ...(dependencies && { dependencies }) },
   }));
   const bindings = entries.flatMap(([component, member]) =>
     Object.entries(member.activities).map(([activity, definition]) => ({

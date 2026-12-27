@@ -19,6 +19,10 @@ constraints:
   - failure: A domain must delegate ordinary schema evolution to Database, an applied ID, SQL byte or order changes, or migration compatibility is asserted without an executed PostgreSQL observation.
 owns:
   - packages/database
+dependencies:
+  provides: [migration-engine]
+  validation: [db-app, coordination, data, catalog, ui, capacity]
+  services: [postgres]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   sequences:

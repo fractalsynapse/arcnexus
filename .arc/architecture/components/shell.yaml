@@ -10,6 +10,9 @@ constraints:
 owns:
   - packages/shell
   - .arc/research/shell
+dependencies:
+  provides: [authorized-shell]
+  validation: [execution]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   sequences:

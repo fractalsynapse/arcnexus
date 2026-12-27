@@ -13,6 +13,9 @@ constraints:
 owns:
   - packages/collaboration
   - .arc/research/collaboration
+dependencies:
+  provides: [work-tracker]
+  validation: [delivery, direction]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   sequences:

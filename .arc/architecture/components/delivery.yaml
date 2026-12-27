@@ -13,6 +13,13 @@ constraints:
 owns:
   - packages/delivery
   - .arc/research/delivery
+dependencies:
+  provides: [guarded-integration]
+  requires:
+    - capability: work-tracker
+  build: [collaboration]
+  validation: [workflow]
+  exclusive: [publication-policy]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   sequences:

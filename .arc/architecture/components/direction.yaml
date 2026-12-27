@@ -15,6 +15,13 @@ owns:
   - packages/direction
   - .arc/plans
   - .arc/research/direction
+dependencies:
+  provides: [execution-strategy]
+  requires:
+    - capability: resource-ownership
+    - capability: activity-authority
+  build: [team, architecture]
+  validation: [workflow]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   sequences:

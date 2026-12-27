@@ -29,6 +29,12 @@ owns:
   - README.md
   - docs/interface
   - .arc/research/architecture
+dependencies:
+  provides: [activity-authority]
+  requires:
+    - capability: resource-ownership
+  build: [team]
+  validation: [agent, direction, execution]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   sequences:

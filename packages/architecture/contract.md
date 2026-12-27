@@ -201,6 +201,17 @@ and deployment evidence use trusted Release provider bindings and the
 captured declared checks. A candidate cannot amend its own delivery policy,
 select provider credentials or grant itself network or release authority.
 
+## Component dependencies
+
+Declare available capabilities in `dependencies.provides`. Use `delivers`
+for capabilities requiring an engineering contribution. A requirement names
+one capability and may restrict applicability to named sequences in `when`,
+including `default`. Build and validation lists name affected components.
+Services reference captured environment services. Exclusive resource names
+express shared mutation hazards. None of these declarations grant write access.
+Reject ambiguous providers, missing references and invalid sequence conditions
+before adoption. Include the resolved declarations in Director discovery.
+
 ## Acceptance scenarios
 
 | ID | Observation |
@@ -235,4 +246,4 @@ select provider credentials or grant itself network or release authority.
 | ARC-28 | The initial Architect gate covers its exact guide changes and any missing-capability outcome, never assignments. Each steward receives a separate exact protected-batch gate during its assignment. Foreign or forged owner evidence, registry disagreement, an unowned path or a collision blocks the affected gate. |
 | ARC-29 | Host application validates the owning steward evidence, that batch’s human approval and its preimages against the current checkpoint. A different owner’s approval or stale draft grants no write. Matching records permit only the exact approved files and derived registry delta for that stage. |
 | ARC-30 | Guide, acceptance, staging and production commands resolve offline through a common validator. An invalid reference names its catalog field, and a candidate-side edit cannot change the policy used for its own verification. |
-| ARC-31 | The catalog and Architect File agree on ordered assignment, requested activity membership, and the terminal Reflection binding. Unknown IDs, duplicate membership within a sequence, conflicting activity categories and missing bindings are rejected. Components declare different activity IDs, orders and requested activities using the same schema. |
+| ARC-31 | Reject malformed dependency profiles and unresolved capabilities. The catalog and Architect File agree on ordered assignment, requested activity membership, and the terminal Reflection binding. Unknown IDs, duplicate membership within a sequence, conflicting activity categories and missing bindings are rejected. Components declare different activity IDs, orders and requested activities using the same schema. |

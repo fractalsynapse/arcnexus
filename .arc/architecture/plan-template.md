@@ -11,9 +11,15 @@ accepted plan in Coordination. The host renders it under Direction's
 - Objectives name success measures and the evidence that proves them.
 - Constraints reference the captured owner and contract clauses. Exclusions
   name the boundary.
-- Each ordered milestone has a kind, one accountable owner, assignment intent,
+- Each milestone has a kind, one accountable owner, assignment intent,
   stable acceptance IDs and dependencies. A proposed component names the
   missing responsibility and waits at an architectural gate.
+
+Use stable IDs for delivery dependencies. Name a predecessor only for work
+whose result must exist first. Reuse available capabilities. Build inputs,
+affected consumers, service startup, evidence retrieval and exclusive resources
+do not create milestones by themselves. Choose a complete declared sequence.
+Report a missing external input before spending an engineering turn.
 
 ## Activities and evidence
 

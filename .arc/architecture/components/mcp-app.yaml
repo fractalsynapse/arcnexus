@@ -10,6 +10,11 @@ constraints:
   - failure: The gateway creates a task lane, reinterprets approvals, or queries another project's journal.
 owns:
   - apps/mcp
+dependencies:
+  provides: [operator-tools]
+  requires:
+    - capability: operator-commands
+  build: [commands]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   requested: [research]

@@ -11,6 +11,13 @@ constraints:
   - failure: A pending or revoked provider is authorized to start project work.
 owns:
   - packages/capacity
+dependencies:
+  provides: [provider-admission]
+  requires:
+    - capability: migration-engine
+  build: [database]
+  validation: [launcher-app]
+  services: [postgres]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   requested: [research]

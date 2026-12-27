@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Validate milestone graphs and distinguish available capabilities, delivery
+  dependencies, affected consumers, services and exclusive resources (#861).
+
 - Domain owners contribute PostgreSQL migrations through the DB app. Database
   verifies the historical series and orders new prerequisites before setup (#861).
 - Preserve focused objective discovery through goal alignment and repairs while keeping full inventory checks for open exploration (#861).

@@ -19,6 +19,12 @@ owns:
   - CHANGELOG.md
   - docs/release
   - .arc/research/release
+dependencies:
+  provides: [release-policy]
+  requires:
+    - capability: guarded-integration
+  build: [delivery]
+  exclusive: [publication-policy]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   sequences:

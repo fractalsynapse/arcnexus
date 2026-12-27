@@ -10,6 +10,12 @@ constraints:
   - failure: Remote input can choose an unchecked local path, image, or raw command.
 owns:
   - apps/launcher
+dependencies:
+  provides: [worker-lifecycle]
+  requires:
+    - capability: provider-admission
+  build: [capacity]
+  validation: [host-app]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   requested: [research]

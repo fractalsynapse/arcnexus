@@ -13,6 +13,12 @@ constraints:
   - failure: A second implementation of a shared display or layout is authored for fixture use.
 owns:
   - packages/ui
+dependencies:
+  provides: [browser-controls]
+  requires:
+    - capability: migration-engine
+  validation: [web-app]
+  services: [postgres]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   requested: [research]

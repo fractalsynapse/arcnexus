@@ -11,6 +11,14 @@ constraints:
   - failure: Data creates a competing store, changes domain ownership, or grants authority to imported source.
 owns:
   - packages/data
+dependencies:
+  provides: [analytics]
+  requires:
+    - capability: execution-journal
+    - capability: migration-engine
+  build: [database]
+  validation: [execution, db-app]
+  services: [postgres]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   sequences:

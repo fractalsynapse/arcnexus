@@ -18,6 +18,12 @@ owns:
   - .arc/goals
   - .arc/objectives
   - .arc/research/planner
+dependencies:
+  provides: [objective-mapping]
+  requires:
+    - capability: activity-authority
+  build: [architecture]
+  validation: [workflow]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   sequences:

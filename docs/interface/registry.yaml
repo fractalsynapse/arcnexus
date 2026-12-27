@@ -408,7 +408,7 @@ contracts:
     file: packages/architecture/contract.md
     owner: architecture
     stage: locked
-    digest: df063a52b7f57c434073f9735708d5deaefa8d1d9950f98a8111217236bd1328
+    digest: d89a6095386c2aa7e0511b2a44826beeefb4ece019a1dd1675bdbb6dfffb39c4
     namedSequenceApprovalRecord: Exact issue 842 amendments and matching digests against 0d611843 approved by Adrian Webb in Codex chat on 2026-12-15.
     dependsOn:
       - arcnexus/project
@@ -434,6 +434,11 @@ contracts:
       on 2026-12-13 for #842. Patch SHA-256
       2b77bd8a552dbb183803c8a80f1ee0bc8d55091090e66f8080441bc51d9eb862.
     history:
+      - stage: locked
+        digest: df063a52b7f57c434073f9735708d5deaefa8d1d9950f98a8111217236bd1328
+        file: packages/architecture/contract.md
+        revision: 208b86a3d30bb31e4b3c3f67ea7a850242c45239
+        note: "Issue 861 local exploration under PRJ-18. Resolve component capabilities and validate milestone dependencies."
       - stage: locked
         file: packages/architecture/contract.md
         digest: 09e89af50ca4bcd2a7d020ca07d058b12ae8809709b255ffad5c2fd7a7b56873
@@ -972,7 +977,7 @@ contracts:
     file: packages/direction/contract.md
     owner: direction
     stage: locked
-    digest: b43ea65d8e5bcac6aa14e04a3c12e367569e21b35549cb12cb4dcc515ea922ad
+    digest: 829a512b987175eac1c94b7929560a7c2379e1d8267111eca6943d56d0934f91
     namedSequenceApprovalRecord: Exact issue 842 amendments and matching digests against 0d611843 approved by Adrian Webb in Codex chat on 2026-12-15.
     dependsOn:
       - arcnexus/project
@@ -993,6 +998,11 @@ contracts:
       against df23349467831a9691238a2ec5a0fb7f0528ace9. SHA-256
       81d7f3ecaee344820c3c0e1976f9b462bebf9a88e82d6adbe8df9629e8d4cd0a.
     history:
+      - stage: locked
+        digest: b43ea65d8e5bcac6aa14e04a3c12e367569e21b35549cb12cb4dcc515ea922ad
+        file: packages/direction/contract.md
+        revision: 208b86a3d30bb31e4b3c3f67ea7a850242c45239
+        note: "Issue 861 local exploration under PRJ-18. Resolve component capabilities and validate milestone dependencies."
       - stage: locked
         file: packages/direction/contract.md
         digest: 5666bf5eb68a50c6c97136ce54f881e295fbb155afa5e72be750373125825d33
@@ -1509,9 +1519,14 @@ contracts:
       - arcnexus/agent
       - arcnexus/architecture-model
       - arcnexus/coordination
-    digest: 2bd9385a0bdf8b4aad1e7ab0c914173103f4f828b622d1cae179a8e1e390765b
+    digest: 2c7bd920751ed4249f6cbefb18fad1953286a402c0dcc6913e8157f80fc4a51a
     scenarios: 6
     history:
+      - stage: proposed
+        digest: 2bd9385a0bdf8b4aad1e7ab0c914173103f4f828b622d1cae179a8e1e390765b
+        file: packages/team/contract.md
+        revision: 208b86a3d30bb31e4b3c3f67ea7a850242c45239
+        note: "Issue 861 local exploration under PRJ-18. Resolve component capabilities and validate milestone dependencies."
       - id: arcnexus/team
         type: library
         file: packages/team/contract.md

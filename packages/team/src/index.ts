@@ -9,6 +9,11 @@ interface Member extends ResourceOwner {
   readonly activities: Readonly<Record<string, { profile?: string; executor?: string }>>;
 }
 
+interface Provider {
+  id: string;
+  dependencies?: { provides?: readonly string[]; delivers?: readonly string[] };
+}
+
 interface TeamQuery {
   readonly component?: string;
   readonly activity?: string;
@@ -18,6 +23,24 @@ interface TeamQuery {
 
 /** Resolve roster and ownership from one captured set of component definitions. */
 export class Team {
+  /** Resolve all declarations before selecting a supplier so a collision cannot be hidden. */
+  providers(members: Readonly<Record<string, Provider>>) {
+    const owners = new Map<string, { owner: string; available: boolean }>();
+    for (const { id, dependencies } of Object.values(members)) {
+      for (const kind of ['provides', 'delivers'] as const) {
+        for (const capability of dependencies?.[kind] ?? []) {
+          const prior = owners.get(capability);
+          if (prior)
+            throw new Error(
+              'Ambiguous capability ' + capability + ': ' + prior.owner + ' and ' + id,
+            );
+          owners.set(capability, { owner: id, available: kind === 'provides' });
+        }
+      }
+    }
+    return owners;
+  }
+
   /** List eligible members in supplied priority order, then by stable component identity. */
   list<T extends Member>(members: Readonly<Record<string, T>>, query: TeamQuery = {}): T[] {
     const { component, activity, priority, eligible } = query;

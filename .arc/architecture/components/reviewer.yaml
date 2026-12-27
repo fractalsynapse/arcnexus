@@ -14,6 +14,12 @@ owns:
   - packages/reviewer
   - .arc/learning
   - .arc/research/reviewer
+dependencies:
+  provides: [independent-review]
+  requires:
+    - capability: activation
+  build: [agent]
+  validation: [verification]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   sequences:

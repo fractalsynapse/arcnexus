@@ -12,6 +12,9 @@ constraints:
 owns:
   - packages/team
   - .arc/research/team
+dependencies:
+  provides: [resource-ownership]
+  validation: [architecture, direction]
 activityFlow:
   sequence: [documentation, testing, implementation, review]
   sequences:
