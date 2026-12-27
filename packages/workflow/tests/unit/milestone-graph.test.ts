@@ -90,6 +90,10 @@ test('a discontinuous strategy or contradictory accepted state fails before new 
 const minute = 60_000;
 function timed(t: import('node:test').TestContext) {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.UTC(2026, 11, 27) });
+  return clockFixture(t);
+}
+
+function clockFixture(t: import('node:test').TestContext) {
   const { task, events } = observed();
   const admit = task.execution.admit;
   task.execution.admit = async (...args) => ({
@@ -297,3 +301,49 @@ test('WFL-16 conflict on supplier return first records one repair for the origin
     [['requester', 'review', reason]],
   );
 });
+
+test('WFL-16 a fresh session recovers each durable boundary of a timed supplier sequence', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.UTC(2026, 11, 27) });
+  const intact = timedSupplier(t);
+  assert.equal((await intact.run()).kind, 'merged');
+  const baseline = lifecycle(intact.events);
+  assert.deepEqual(baseline.closed, ['accepted', 'required', 'requester']);
+  assert.deepEqual(baseline.order, ['accepted', 'requester', 'required']);
+  for (const [index, frame] of intact.events.entries()) {
+    if ('milestoneTiming' in frame && frame.milestoneTiming.phase === 'delivered') continue;
+    const prefix = structuredClone(intact.events.slice(0, index + 1));
+    const original = lifecycle(prefix).dispatch;
+    const retry = timedSupplier(t, prefix);
+    t.mock.timers.tick(1);
+    const context = 'recovery after ' + index;
+    assert.equal((await retry.run()).kind, 'merged', context);
+    const { closed, order, dispatch } = lifecycle(retry.events);
+    assert.deepEqual(closed, baseline.closed, context);
+    assert.deepEqual(order, baseline.order, context);
+    assert.deepEqual(dispatch.slice(0, original.length), original, context);
+  }
+});
+
+function lifecycle(events: TaskEvent[]) {
+  const dispatch = events.flatMap((e) =>
+    'milestoneTiming' in e && e.milestoneTiming.phase === 'dispatched' ? [e.milestoneTiming] : [],
+  );
+  return {
+    closed: events.flatMap((e) =>
+      'milestoneClosed' in e && e.milestoneClosed ? [e.milestoneClosed.id] : [],
+    ),
+    dispatch,
+    order: dispatch.map((d) => d.node),
+  };
+}
+
+function timedSupplier(t: import('node:test').TestContext, history: TaskEvent[] = []) {
+  const fixture = clockFixture(t);
+  const { task, events } = fixture;
+  assignRequester(task);
+  events.push(...history);
+  // The scripted requester sees the supplier's completed activity even before joint closure.
+  if (events.some((e) => 'position' in e && e.position.activities.required !== undefined))
+    task.calls.push('required/implementation');
+  return fixture;
+}
