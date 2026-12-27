@@ -1,3 +1,4 @@
+import { CheckCacheFixture, fixtureCommand } from '../fixtures/check-cache.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync, existsSync, readFileSync, watch } from 'node:fs';
@@ -258,3 +259,24 @@ test('a direct supervised regression refusal identifies the prediction client', 
   );
   await assert.rejects(services.get(command)!([]), /arc-expect --stdin/);
 });
+
+test(
+  'VI-18 an unrelated Compose grant does not invalidate a local observation',
+  native,
+  async (t) => {
+    const fixture = new CheckCacheFixture(t, '');
+    const run = () => fixture.task.check(fixtureCommand, t.signal, fixture.scope);
+    const initial = await run();
+    assert.equal(initial.status, 0);
+    const { capture } = fixture.task;
+    const inspect = capture.inspectVerification.bind(capture);
+    t.mock.method(capture, 'inspectVerification', (owner: string, activity: string) => {
+      const selected = inspect(owner, activity);
+      const { grants } = selected;
+      const shell = { ...grants.shell, checkServices: { 'node test-worker.cjs': 'worker' } };
+      return { ...selected, grants: { ...grants, shell } };
+    });
+    const next = await run();
+    assert.equal(next.log, initial.log);
+  },
+);

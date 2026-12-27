@@ -73,22 +73,21 @@ async function commandEvidence(
   const scope = selection && interactiveScope(selection);
   const hosted = !selection && !position && context.config.testStackSocket;
   const assembly = hosted ? process.env.ARC_HOST_ASSEMBLY_COMMAND : undefined;
-  const target =
-    scope ??
-    position ??
-    (grants.supervisedStage ? { owner: 'project', activity: grants.supervisedStage } : undefined);
+  const target = scope ?? position ?? projectTarget(grants.supervisedStage);
   const supervision = bindSupervision(grants, target, position?.regression !== undefined);
-  const inputs = commandInputs(context, grants, dependencies);
-  if (options.baseline) inputs.services = textDigest(JSON.stringify(['baseline', inputs.services]));
-  const binding = { inputs, target, baseline: options.baseline, expected: position ?? null };
+  const identity = (command: string) => {
+    const base = commandInputs(context, grants, command, dependencies);
+    if (options.baseline) base.services = textDigest(JSON.stringify(['baseline', base.services]));
+    return verificationInputs(base, command, assembly, supervision.get(command));
+  };
+  const binding = { target, baseline: options.baseline, expected: position ?? null };
   return {
     attempt: (command: string, log: string) =>
-      verificationAttempt(task, { ...binding, command }, log),
+      verificationAttempt(task, { ...binding, command, inputs: identity(command) }, log),
     supervision,
     privateDatabase: await privateCheck(task, grants.shell, target, options.baseline),
     assembly,
-    inputs: (command: string) =>
-      verificationInputs(inputs, command, assembly, supervision.get(command)),
+    inputs: identity,
     log: () => context.artifact('command.log'),
     retain: (command: CommandObservation) => retainCommand(task, context, command, scope, options),
   };
@@ -123,8 +122,11 @@ function bindSupervision(
 function commandInputs(
   { capture, config }: CheckContext,
   grants: Grants,
+  command: string,
   dependencies?: CheckDependencies,
 ) {
+  const routes = grants.shell.checkServices;
+  const service = routes && Object.hasOwn(routes, command) ? { [command]: routes[command] } : {};
   return {
     source: capture.source.revision,
     authority: capture.source.revision,
@@ -132,7 +134,7 @@ function commandInputs(
     parser: grants.bash,
     scripts: 'none',
     dependencies: dependencies?.key ?? 'none',
-    services: textDigest(JSON.stringify(grants.shell.checkServices ?? {})),
+    services: textDigest(JSON.stringify(service)),
   };
 }
 
@@ -203,4 +205,8 @@ function verificationInputs<T extends { services: string }>(
     ...inputs,
     services: textDigest(JSON.stringify([inputs.services, ...route])),
   };
+}
+
+function projectTarget(activity?: string) {
+  if (activity) return { owner: 'project', activity };
 }
