@@ -21,6 +21,11 @@ export class TestStackBroker extends WorkerBroker<Request> {
     return 'milestone' in input ? input.milestone : '';
   }
 
+  /** Resolve a proof service from the same authenticated worker and running project. */
+  proof(milestone: string, image: string) {
+    return this.runtime.milestone(milestone).proof(image);
+  }
+
   /** Reserve provider resources before accepting calls. */
   protected prepare(signal: AbortSignal) {
     return this.runtime.admit(signal);
@@ -42,12 +47,14 @@ export class TestStackBroker extends WorkerBroker<Request> {
     signal.throwIfAborted();
     const scoped = 'milestone' in input;
     const runtime = scoped ? this.runtime.milestone(input.milestone) : this.runtime;
+    const provider = this.fixture?.();
+    const milestone = scoped ? input.milestone : undefined;
     try {
       return await runtime.apply(
         scoped ? input.operation : input,
         signal,
         progress,
-        this.fixture?.(),
+        provider && { socketFor: (assignment) => provider.socketFor(assignment, milestone) },
       );
     } catch (error) {
       if (signal.aborted) await this.cleanup(runtime);

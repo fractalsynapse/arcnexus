@@ -26,6 +26,7 @@ import {
 } from '../../../packages/execution/src/test-stack-protocol.js';
 import {
   prepareCompose,
+  proofService,
   renderCompose,
   stackInputPath,
   type TestStackConfig,
@@ -110,6 +111,15 @@ export class TestStackRuntime {
       this.image,
       join(this.storage, this.prefix + identity),
     );
+  }
+
+  /** Use the running milestone declaration and verify the separate provider image pin. */
+  proof(image: string) {
+    const { services } = JSON.parse(readFileSync(this.manifest, 'utf8'));
+    const profile = services[proofService];
+    if (!profile?.profiles?.includes('verification') || profile.image !== image)
+      throw Error('Missing or mismatched Compose verification database');
+    return { project: this.project, manifest: this.manifest, service: proofService };
   }
 
   /** Enumerate only this authenticated worker's retained projects for safe cleanup after loss. */

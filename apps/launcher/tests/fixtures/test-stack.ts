@@ -56,6 +56,7 @@ export const fixtureImages = {
 /** Describe the complete test app and its two real service dependencies. */
 function fixtureManifest() {
   return {
+    'x-verification-database': 'db',
     services: {
       db: {
         image: 'db',

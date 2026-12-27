@@ -1,3 +1,4 @@
+import { serviceScope } from './contribution-context.js';
 import { digest } from './edits.js';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, readFileSync, existsSync, lstatSync, realpathSync } from 'node:fs';
@@ -12,6 +13,7 @@ import type { HostTask } from './index.js';
 const text = z.string().regex(/\S/);
 const declaration = z.strictObject({
   project: text,
+  milestone: text.optional(),
   receipt: text,
   provider: text,
   runtime: text,
@@ -32,7 +34,7 @@ export interface PostgreSQLBinding {
     receipt: string;
     provider: string;
     reconcile(
-      scope: Pick<Declaration, 'owner' | 'activity' | 'command'>,
+      scope: Pick<Declaration, 'owner' | 'activity' | 'command' | 'milestone'>,
       journal: HostTask['journal'],
     ): Promise<
       (
@@ -108,6 +110,7 @@ export class PrivateCheck {
       throw new UnavailableCheck('Changed PostgreSQL verification inputs');
     const current = {
       id: this.id,
+      ...(this.demand.milestone && { milestone: this.demand.milestone }),
       attempt: this.attempt,
       fixture: this.fixture,
       receipt,
@@ -314,7 +317,9 @@ async function bindCheck(
   expected?: Declaration,
   baseline = false,
 ) {
+  const milestone = serviceScope();
   const context = {
+    ...(milestone && { milestone }),
     owner: scope.owner,
     activity: scope.activity,
     command,
@@ -348,7 +353,10 @@ function restoreObservation(
 ) {
   if (!task.journal.retained) return;
   const history = task.observations<ObservationHistory>();
-  const pending = history.findLast((item) => item.pendingPostgresObservation?.command === command);
+  const pending = history.findLast(
+    ({ pendingPostgresObservation: pending }) =>
+      pending?.command === command && pending.inputs.postgresql?.milestone === serviceScope(),
+  );
   const event = pending?.pendingPostgresObservation;
   const required = event?.inputs.postgresql;
   if (
@@ -361,12 +369,12 @@ function restoreObservation(
   const saved = reconcile(required)?.recover;
   if (!saved || !isDeepStrictEqual(saved, event.contribution)) return;
   task.restoreArtifact(event.log, event.digest);
-  if (
-    !history.some(
-      (item) => (item.command ?? item.baselineCommand)?.contribution?.assignment.id === required.id,
-    )
-  ) {
+  if (!history.some((item) => recordsCheck(item, required.id))) {
     task.journal.assertWriter();
     task.note(pending?.baselineOnly ? { baselineCommand: event } : { command: event });
   }
+}
+
+function recordsCheck(item: ObservationHistory, id: string) {
+  return (item.command ?? item.baselineCommand)?.contribution?.assignment.id === id;
 }

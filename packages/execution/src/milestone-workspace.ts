@@ -1,5 +1,5 @@
 import { currentAssignment } from './correction-turns.js';
-import { AsyncLocalStorage } from 'node:async_hooks';
+import { active } from './contribution-context.js';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { textDigest } from '../../foundation/src/index.js';
@@ -28,7 +28,6 @@ interface Entry {
   editIntent?: unknown;
 }
 
-const active = new AsyncLocalStorage<ContributionWorkspace>();
 export function contributionNode(task: HostTask) {
   return currentContribution(task)?.binding.id ?? currentAssignment();
 }
@@ -39,10 +38,6 @@ export function assignedNode(plan: Plan | undefined, completed?: number, explici
   return id ? plan?.milestones.find((node) => node.id === id) : plan?.milestones[completed ?? 0];
 }
 
-export function serviceScope() {
-  const space = active.getStore();
-  if (space) return textDigest(space.branch);
-}
 const leases = new Set<string>();
 
 /** Scope every async continuation to the correct task as well as its milestone. */

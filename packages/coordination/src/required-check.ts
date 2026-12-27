@@ -4,6 +4,10 @@ const text = z.string().regex(/\S/);
 export const requiredCheckAssignment = z.strictObject({
   id: text,
   receipt: text,
+  milestone: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
   execution: text,
   run: z.number().int(),
   candidate: text,

@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { serviceScope } from './milestone-workspace.js';
+import { serviceScope } from './contribution-context.js';
 import type { Broker } from '../../service/src/index.js';
 import { shellSignal } from './mcp.js';
 import { stackServiceName } from '../../foundation/src/runtime-image.js';

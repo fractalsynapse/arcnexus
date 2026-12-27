@@ -40,6 +40,17 @@ const submissionClock = {
   `,
 };
 
+// Derive the replacement from the immutable original so all other fences stay identical.
+const milestoneChecks = {
+  id: 'coordination/scoped-check-contribution',
+  requires: [requiredCheckMigration.id],
+  sql: requiredCheckMigration.sql.replace('CREATE FUNCTION', 'CREATE OR REPLACE FUNCTION').replace(
+    "AND content::jsonb#>>'{requiredCheck,assignment,owner}'",
+    `AND (content::jsonb#>>'{requiredCheck,assignment,milestone}') IS NOT DISTINCT FROM (assignment->>'milestone')
+            AND content::jsonb#>>'{requiredCheck,assignment,owner}'`,
+  ),
+};
+
 /** Public schema contribution for trusted DB app composition. */
 export const coordinationMigrations: MigrationContribution = {
   owner: 'coordination',
@@ -69,5 +80,6 @@ export const coordinationMigrations: MigrationContribution = {
     runtimeAdoptionMigration,
     nativeMergeReceiptMigration,
     submissionClock,
+    milestoneChecks,
   ],
 };

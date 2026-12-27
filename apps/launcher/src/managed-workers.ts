@@ -156,7 +156,8 @@ class ManagedWorker {
     try {
       mkdirSync(this.control, { mode: 0o700 });
       mkdirSync(this.tools, { mode: 0o700 });
-      this.postgresql = fixture && new PostgreSQLBroker(this.control, fixture, scheduler);
+      this.postgresql =
+        fixture && new PostgreSQLBroker(this.control, fixture, scheduler, this.testStack);
       await this.postgresql?.listen(this.control);
       await this.testStack?.listen(this.control);
       const listener = createServer((socket) => this.connect(socket));
@@ -217,7 +218,11 @@ class ManagedWorker {
     try {
       await this.session?.close();
     } finally {
-      await Promise.all([this.postgresql?.close(), this.testStack?.close()]);
+      try {
+        await this.postgresql?.close();
+      } finally {
+        await this.testStack?.close();
+      }
       rmSync(this.root, { recursive: true, force: true });
     }
   }

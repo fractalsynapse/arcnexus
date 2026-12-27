@@ -18,13 +18,9 @@ export function hostedPrivateCheck(
       receipt: fence.request,
       provider: provider.provider,
       async reconcile(scope, journal) {
-        const history = await requests.reconcileRequiredChecks(fence, journal, provider);
-        const last = history.findLast(
-          ({ assignment }) =>
-            assignment.owner === scope.owner &&
-            assignment.activity === scope.activity &&
-            assignment.check.command === scope.command,
-        );
+        const key = scope.milestone;
+        const history = await requests.reconcileRequiredChecks(fence, journal, provider, key);
+        const last = history.findLast(({ assignment: a }) => sameCommand(a, scope));
         return (current) => requiredCheckContinuation(last, current, journal);
       },
       assign: (input) => requests.assignRequiredCheck(fence, input),
@@ -33,4 +29,15 @@ export function hostedPrivateCheck(
       dispose: (input) => provider.dispose(input),
     },
   };
+}
+
+function sameCommand(
+  input: Parameters<Admission['assign']>[0],
+  scope: Parameters<Admission['reconcile']>[0],
+) {
+  return (
+    input.owner === scope.owner &&
+    input.activity === scope.activity &&
+    input.check.command === scope.command
+  );
 }

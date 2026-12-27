@@ -124,6 +124,14 @@ and read the IDs with `docker image inspect --format '{{.Id}}' <image>`.
 }
 ```
 
+For a private verification check set the provider's `postgresqlImage` to
+the same immutable ID as the database in the approved Compose specification.
+The `x-verification-database` key names that service. The provider derives
+a networkless verification profile from its image alone. Each assigned check
+gets a clean data directory and a private socket in its milestone project.
+This keeps developer changes and frozen predecessor data out of the proof.
+A missing project or a mismatched pin stops the check before execution.
+
 The manifest declares services, container commands, working directories,
 environment values, dependencies, health checks, and private networks or
 volumes. Long-form bind mounts may refer to read-only candidate paths

@@ -124,6 +124,7 @@ const service = z.strictObject({
 });
 const localResource = z.strictObject({}).nullable();
 const compose = z.strictObject({
+  'x-verification-database': stackServiceName.optional(),
   name: stackServiceName.optional(),
   services: z
     .record(stackServiceName, service)
@@ -167,7 +168,15 @@ export function prepareCompose(source: string, approval: TestStackConfig) {
     ]),
   );
   const networks = [...new Set(['default', ...Object.keys(model.networks ?? {})])];
-  return { services, networks, volumes: model.volumes, loopback: approval.loopback };
+  const fixture = model['x-verification-database'];
+  if (
+    fixture &&
+    (!Object.hasOwn(services, fixture) ||
+      !services[fixture]?.image ||
+      Object.hasOwn(services, proofService))
+  )
+    throw Error('Verification requires a pinned database service and a reserved proof name');
+  return { services, networks, volumes: model.volumes, loopback: approval.loopback, fixture };
 }
 
 /** Compose only runs resolved images. Build authority stays with the receipt's provider. */
@@ -186,9 +195,28 @@ export function renderCompose(
   );
   // Compose expands dollar signs even in generated JSON. Leave literals to their container processes.
   const spec = loopbackServices(services, networks, prepared.loopback);
-  return JSON.stringify({ ...spec, volumes: prepared.volumes }, (_key, value) =>
-    typeof value === 'string' ? value.replaceAll('$', () => '$$') : value,
+  const confined = prepared.fixture
+    ? { ...spec.services, [proofService]: proofProfile(images[prepared.fixture]!) }
+    : spec.services;
+  return JSON.stringify(
+    { ...spec, services: confined, volumes: prepared.volumes },
+    (_key, value) => (typeof value === 'string' ? value.replaceAll('$', () => '$$') : value),
   );
+}
+
+export const proofService = 'arc-private-proof';
+/** Only the immutable database image is shared. Never inherit development data or networking. */
+function proofProfile(image: string) {
+  return {
+    image,
+    profiles: ['verification'],
+    network_mode: 'none',
+    pull_policy: 'never',
+    cap_drop: ['ALL'],
+    security_opt: ['no-new-privileges:true'],
+    environment: { PGDATA: '/tmp/data', POSTGRES_HOST_AUTH_METHOD: 'trust' },
+    command: ['-c', 'listen_addresses='],
+  };
 }
 
 /** Admit only named immutable images, private volumes and read-only candidate mounts. */

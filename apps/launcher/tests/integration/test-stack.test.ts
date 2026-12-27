@@ -1,3 +1,10 @@
+import { textDigest } from '../../../../packages/foundation/src/index.js';
+import {
+  postgresClient,
+  fixtureKey,
+} from '../../../../packages/execution/src/postgresql-provider.js';
+import { PostgreSQLBroker } from '../../src/postgresql-broker.js';
+import { docker } from '../../src/docker-host-image.js';
 import { execFileSync } from 'node:child_process';
 import { nativeActivity } from '../../../../packages/architecture/tests/fixtures/activity.js';
 import { Context } from 'cordis';
@@ -99,7 +106,11 @@ test(
     const { run, events } = await stackShell(task, t);
     const up = await run('arc-stack up');
     assert.equal(up.status, 0, up.stderr);
-    await verifyServiceTool(run.client);
+    const standalone = await run.client.callTool({
+      name: 'service',
+      arguments: { action: 'docker', exec: 'ps' },
+    });
+    assert.ok(standalone.isError, 'An unassigned worker cannot use milestone services');
     const status = await run('arc-stack status');
     assert.match(status.stdout, /cache/);
     assert.notEqual((await run('arc-stack restart db')).status, 0);
@@ -293,9 +304,9 @@ test(
       });
       project.edit(label);
       await project.broker.listen(project.control);
-      const { run } = await stackShell(project, t, stackGrants(t, true));
-      const up = await run('arc-stack up');
-      assert.equal(up.status, 0, up.stderr);
+      const work = execution.openContribution(linkBranch(project), { id: 'trial', owner: 'beta' });
+      const grants = stackGrants(t, true);
+      const { run } = await work.run(() => stackShell(project, t, grants), t.signal);
       return { project, client: run.client };
     };
     const [a, b] = await Promise.all([start('left'), start('right')]);
@@ -334,13 +345,7 @@ async function dispatchSiblings(t: TestContext) {
     targets: { app: [8080] },
   });
   await project.broker.listen(project.control);
-  const { task, worktree } = project;
-  const git = (...args: string[]) =>
-    execFileSync('git', args, { cwd: worktree, encoding: 'utf8' }).trim();
-  git('add', '.');
-  git('commit', '-m', 'Test two branches from this accepted task');
-  task.branch = git('branch', '--show-current');
-  task.issue = '28';
+  const task = linkBranch(project);
   const grants = stackGrants(t, true);
   const start = async (id: string) => {
     const work = execution.openContribution(task, { id, owner: 'beta' });
@@ -359,6 +364,8 @@ test(
   { skip: !relay || !Object.values(fixtureImages).every(Boolean) },
   async (t) => {
     const { left, right, project } = await dispatchSiblings(t);
+    const scoped = await right.work.run(() => stackShell(project, t));
+    await verifyServiceTool(scoped.run.client);
     assert.notEqual(left.instance, right.instance);
     assert.notEqual(left.url, right.url);
     const cached = await left.work.run(() => project.check('redis-cli SET receipt private'));
@@ -373,3 +380,100 @@ test(
     await assert.rejects(fetch(right.url));
   },
 );
+
+function sqlAssignment(provider: string, owner: string) {
+  return {
+    id: crypto.randomUUID(),
+    receipt: 'one',
+    execution: 'task',
+    run: 1,
+    owner,
+    provider,
+    authority: 'catalog',
+    runtime: 'runner',
+    candidate: 'snapshot',
+    activity: 'review',
+    check: { command: 'npm test', input: 'source' },
+    fixture: crypto.randomUUID(),
+    attempt: crypto.randomUUID(),
+  };
+}
+
+test(
+  'EX-41 simultaneous checks use pristine sockets within their own running Compose projects',
+  { skip: !relay || !Object.values(fixtureImages).every(Boolean) },
+  async (t) => {
+    const { left, right, project } = await dispatchSiblings(t);
+    const { client, server } = await proofBroker(t, project);
+    const prepare = async ({ work }: typeof left, name: string) =>
+      work.run(async () => {
+        const assignment = {
+          ...sqlAssignment(client.provider, name),
+          milestone: textDigest(work.branch),
+        };
+        const result = await client.prepare(assignment, t.signal);
+        assert.equal(result.socket, server.socketFor(assignment, textDigest(work.branch)));
+        return {
+          assignment,
+          project: await proofProject(assignment, result.socket),
+          scope: textDigest(work.branch),
+        };
+      });
+    const [a, b] = await Promise.all([prepare(left, 'one'), prepare(right, 'two')]);
+    assert.notEqual(a.project, b.project);
+    await assert.rejects(
+      left.work.run(() => client.dispose(b.assignment)),
+      /Foreign/,
+    );
+    await left.work.run(() => client.dispose(a.assignment));
+    assert.throws(() => server.socketFor(a.assignment, a.scope), /matching/);
+    assert.throws(() => server.socketFor(b.assignment, a.scope), /matching/);
+    assert.ok(existsSync(server.socketFor(b.assignment, b.scope)));
+    await right.work.run(() => client.dispose(b.assignment));
+    assert.equal(await discover(left.run.client), left.url);
+  },
+);
+
+async function proofProject(input: ReturnType<typeof sqlAssignment>, socket: string) {
+  assert.ok(existsSync(socket));
+  const id = await docker('ps', '-q', '--filter', 'label=arcnexus.fixture=' + fixtureKey(input));
+  const metadata = JSON.parse(await docker('inspect', id.trim()))[0];
+  const name = metadata.Config.Labels['com.docker.compose.project'];
+  assert.match(name, /^arc-[a-f0-9]+$/);
+  assert.equal(metadata.HostConfig.NetworkMode, 'none');
+  const siblings = await docker(
+    'ps',
+    '-q',
+    '--filter',
+    'label=com.docker.compose.project=' + name,
+    '--filter',
+    'label=com.docker.compose.service=db',
+  );
+  assert.ok(siblings.trim());
+  return name;
+}
+
+async function proofBroker(t: TestContext, project: ComposeScenario) {
+  const image = fixtureImages.db!;
+  const server = new PostgreSQLBroker(
+    project.control,
+    { request: 'one', postgresqlImage: image },
+    undefined,
+    project.broker,
+  );
+  await server.listen(project.control);
+  t.after(() => server.close());
+  const client = postgresClient(project.control, image);
+  return { client, server };
+}
+
+function linkBranch(project: ComposeScenario) {
+  const { task, worktree } = project;
+  const git = (...args: string[]) =>
+    execFileSync('git', args, { cwd: worktree, encoding: 'utf8' }).trim();
+  git('add', '.');
+  git('commit', '-m', 'Test two branches from this accepted task');
+  task.branch = git('branch', '--show-current');
+  task.issue = '28';
+  return task;
+}
