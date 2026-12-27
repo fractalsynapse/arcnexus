@@ -131,7 +131,7 @@ test('ARC-30 working-tree ownership is independent of project verification synta
   assert.throws(() => architecture.checkOwnership(project.root), /origin/);
 });
 
-for (const actor of ['director', 'verifier'] as const) {
+for (const actor of ['director', 'council'] as const) {
   test('ARC-13 ' + actor + ' cannot receive steward capabilities through a bound activity', (t) => {
     const project = new OwnershipProject(t);
     const allowed = ['cat', 'arc-question', 'arc-research request', 'npm test'];
@@ -139,7 +139,8 @@ for (const actor of ['director', 'verifier'] as const) {
     const commands = [...allowed, ...restricted];
     const revision = prepare(project, { commands, services: ['tests'] });
     const base = architecture.captureAuthority(project.root, revision);
-    const { component, activity } = base.project[actor];
+    const { component, activity } =
+      actor === 'director' ? base.project.director : base.project.council[0]!;
     const original = base.components[component]!;
     const capture = (commands: string[], service?: string) => {
       const verification = [service ? { command: 'npm test', service } : 'npm test'];
@@ -465,4 +466,18 @@ test('ARC-31 referenced contribution families resolve against owner activities a
   assert.throws(() => withFamily(['foreign', 'documentation']), /Unavailable/);
   save({ ...activityFlow, sequences: { reconcile } });
   assert.throws(read, /Duplicate contribution/);
+});
+
+test('ARC-19 reject missing and duplicate council membership and Director overlap', (t) => {
+  const repo = new OwnershipProject(t);
+  const { project } = pairedAuthority(repo);
+  const select = (council: unknown) => () => {
+    repo.yaml(root + 'project.yaml', { ...project, council });
+    return architecture.captureAuthority(repo.root, commit(repo));
+  };
+  const member = { component: 'alpha', activity: 'testing' };
+  assert.throws(select([]), /council/i);
+  assert.throws(select([member, member]), /Duplicate independent/);
+  assert.throws(select([project.director]), /Duplicate independent/);
+  assert.throws(select([member, { ...member, activity: 'missing' }]), /unavailable/);
 });

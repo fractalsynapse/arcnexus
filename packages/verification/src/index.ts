@@ -21,6 +21,7 @@ export interface Candidate {
 export type Verdict =
   | {
       kind: 'accepted';
+      feedback?: string;
       commitMessage?: { subject: string; body: string };
       candidate: string;
       verification?: VerificationIdentity;
@@ -30,6 +31,7 @@ export type Verdict =
     }
   | {
       kind: 'rejected';
+      feedback?: string;
       candidate: string;
       verification?: VerificationIdentity;
       findings: readonly Rejection[];
@@ -43,6 +45,7 @@ export type Verdict =
     };
 
 export interface CandidateCheckFailure {
+  findings?: readonly Rejection[];
   kind: 'check-failed';
   reason: string;
   evidence: readonly string[];

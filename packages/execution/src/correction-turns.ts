@@ -1,3 +1,4 @@
+import { activityActor } from '../../architecture/src/index.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import type {
@@ -74,10 +75,18 @@ function selectGroup(task: TurnTask, view: View, input: TaskContext) {
   const source = reflection
     ? (input.assignment as { origin?: { activity: string } })?.origin?.activity
     : view.activity;
-  const independent = task.capture.project.verifier;
-  const reviewer = independent?.component === view.component && independent.activity === source;
+  const reviewer =
+    !!source &&
+    activityActor(task.capture.project, { component: view.component, activity: source }) ===
+      'reviewer';
   const candidate = reviewer ? (input.assignment as { candidate?: unknown })?.candidate : undefined;
-  const key = JSON.stringify([view.component, milestone, reviewer, candidate, view.conversation]);
+  const key = JSON.stringify([
+    view.component,
+    milestone,
+    reviewer ? source : undefined,
+    candidate,
+    view.conversation,
+  ]);
   let group = groups.get(key);
   if (!group) {
     group = new CorrectionTurns(undefined, true);

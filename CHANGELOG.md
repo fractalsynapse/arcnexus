@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Run the five independent council activities alongside candidate checks.
+  Bind each verdict and Architect feedback to the evidence it saw. Wait for
+  unanimous approval and a passing checklist before staging (#861).
+
 - Let the Director select reusable contribution sequences. Carry the
   steward’s opening strategy through corrections and self-review (#861).
 

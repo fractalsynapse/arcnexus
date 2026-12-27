@@ -285,7 +285,7 @@ test('a completed turn permits a correction on the same worker thread', async (t
   await worker.request('thread/unsubscribe', { threadId });
 });
 
-test('idle conversations can be revisited with an explicit turn model but cannot overlap', async (t) => {
+test('conversations sharing one relay can be revisited with a new model but cannot overlap', async (t) => {
   const fixture = new BrokerFixture(t);
   const worker = await fixture.worker('worker-a');
   const open = () => worker.request('thread/start', configuration);
@@ -379,4 +379,28 @@ test('EX-45 a missing record, foreign receipt, account, workspace or wrong nativ
   await assert.rejects(b.request('thread/start', recover));
   assert.equal(f.calls.filter((c) => c.method === 'thread/start').length, 1);
   assert(!f.calls.some((c) => c.method === 'turn/start'));
+});
+
+test('distinct active relay bindings can overlap on one worker without interrupting siblings', async (t) => {
+  const fixture = new BrokerFixture(t);
+  const worker = await fixture.worker('worker-a');
+  const start = async (threadId: string, params: Record<string, unknown>) => {
+    await worker.request('thread/start', params);
+    await worker.request('turn/start', {
+      threadId,
+      input: [{ type: 'text', text: 'assessment', text_elements: [] }],
+      effort: 'medium',
+    });
+  };
+  await start('thread-1', configuration);
+  const config = {
+    ...configuration.config,
+    mcp_servers: { arcnexus: { url: 'http://127.0.0.1/7ded4ddc-e0ca-4ad2-9981-a26d57bbf5b9' } },
+  };
+  await start('thread-2', { ...configuration, config });
+  fixture.finish('thread-2', 'completed');
+  await worker.request('thread/unsubscribe', { threadId: 'thread-2' });
+  await assert.rejects(worker.request('thread/unsubscribe', { threadId: 'thread-1' }), /active/);
+  fixture.finish('thread-1', 'completed');
+  await worker.request('thread/unsubscribe', { threadId: 'thread-1' });
 });

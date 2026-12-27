@@ -133,7 +133,7 @@ export class ForeignHandoffScenario {
       },
       checks: { environment: 'host', acceptance: [] },
       director: { component: 'guidance', activity: 'planning' },
-      verifier: { component: 'guidance', activity: 'review' },
+      council: [{ component: 'guidance', activity: 'review' }],
     });
     this.writeDefinitions();
     git(this.workspace, 'add', '.');

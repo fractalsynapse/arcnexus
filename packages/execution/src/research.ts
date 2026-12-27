@@ -204,12 +204,9 @@ export function verificationContext(
   selection: ActivitySelection,
   data: Assignment,
 ) {
-  const verifier = task.capture.project.verifier;
   const assignment = object(data.assignment);
   if (
-    !verifier ||
-    selection.component !== verifier.component ||
-    selection.activity !== verifier.activity ||
+    activityActor(task.capture.project, selection) !== 'reviewer' ||
     !assignment ||
     !Array.isArray(assignment.checks)
   )
@@ -226,9 +223,7 @@ export function verificationContext(
 
 /** Keep ordinary caller continuity on its original base while independent review uses the current capture. */
 export function callerRevision(task: InboxTask, selection: ActivitySelection) {
-  const verifier = task.capture.project.verifier;
-  if (selection.component === verifier?.component && selection.activity === verifier.activity)
-    return;
+  if (activityActor(task.capture.project, selection) === 'reviewer') return;
   return task.observations<{ baseRevision?: string }>().find(({ baseRevision }) => baseRevision)
     ?.baseRevision;
 }

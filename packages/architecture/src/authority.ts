@@ -219,19 +219,21 @@ const investigativeCommands = new Set([
   'fold',
 ]);
 
-export function readOnlyShell({
-  commands,
-  scripts,
-  verification,
-  optionalChecks,
-}: ReturnType<typeof resolveParsed>['shell']) {
+const inquiries = [workflowNames.question, workflowNames.research];
+export function readOnlyShell(
+  { commands, scripts, verification, optionalChecks }: ReturnType<typeof resolveParsed>['shell'],
+  assessment = false,
+) {
   return (
     !scripts.length &&
     !verification.length &&
     !optionalChecks?.length &&
     commands.every(
       (command) =>
-        investigativeCommands.has(command) || command === 'git log' || command === 'arc-sql',
+        investigativeCommands.has(command) ||
+        command === 'git log' ||
+        command === 'arc-sql' ||
+        (assessment && inquiries.includes(command)),
     )
   );
 }
@@ -240,7 +242,7 @@ function resolve(
   authority: Authority,
   owner: string,
   entry: Mapping,
-  readOnly: boolean,
+  readOnly: boolean | 'assessment',
   documents: boolean,
 ) {
   const { roles, profiles, standards, project } = authority;
@@ -253,7 +255,10 @@ function resolve(
   const grants = resolveParsed(project.capabilities, mapping, owner, !documents && !entry.executor);
   if (
     (documents && grants.services) ||
-    (readOnly && (entry.executor || grants.services || !readOnlyShell(grants.shell)))
+    (readOnly &&
+      (entry.executor ||
+        grants.services ||
+        !readOnlyShell(grants.shell, readOnly === 'assessment')))
   )
     throw new Error('Requested and Reflection activities require read-only access');
   return freeze({ entry, grants });
@@ -264,9 +269,8 @@ function validateAssessment({ shell, services }: ReturnType<typeof resolveParsed
   if (services) throw Error('Assessment cannot control development services');
   const clients = new Set(Object.values(workflowNames).map((name) => name.split(' ')[0]));
   clients.add('arc-stack');
-  const permitted = [workflowNames.question, workflowNames.research];
   for (const command of shell.commands) {
-    if (clients.has(command.split(' ')[0]) && !permitted.includes(command))
+    if (clients.has(command.split(' ')[0]) && !inquiries.includes(command))
       throw new Error('Unavailable assessment command: ' + command);
   }
   if (shell.checkServices || shell.postgresqlChecks || shell.supervisedChecks)
@@ -282,13 +286,16 @@ function selection(
   documents = false,
 ) {
   const flow = authority.components[owner]!.activityFlow;
-  const readOnly = flow.requested.includes(name) || flow.reflection === name;
+  const actor = activityActor(authority.project, { component: owner, activity: name });
+  const readOnly =
+    flow.requested.includes(name) && actor === 'reviewer'
+      ? 'assessment'
+      : flow.requested.includes(name) || flow.reflection === name;
   try {
     const result = resolve(authority, owner, entry, readOnly, documents);
     const shared = flow.reflection === name && authority.roles[entry.role]?.instructions;
     if (!entry.instructions.trim() && !(shared && shared.some((line) => line.trim())))
       throw new Error('Missing activity instructions');
-    const actor = activityActor(authority.project, { component: owner, activity: name });
     if (actor !== 'steward') validateAssessment(result.grants);
     return freeze({
       ...result,
@@ -308,7 +315,7 @@ function activities(authority: Authority, scripts: Scripts) {
   for (const { id, activities, activityFlow, purpose } of Object.values(authority.components)) {
     if (!Object.keys(activities).length) throw new Error('Missing activities: ' + id);
     if (!purpose.trim()) throw new Error('Missing purpose: ' + id);
-    validateMembership(id, activityFlow, activities, bound);
+    validateMembership(id, activityFlow, activities, bound, authority.project.council);
     const gate = activityFlow.verification;
     if (gate) {
       const { after, commands } = gate;

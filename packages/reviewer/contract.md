@@ -2,8 +2,9 @@
 
 Stage: **locked**. The [registry](../../docs/interface/registry.yaml) records its status.
 
-Reviewer supplies the final read-only Agent through the project's explicit
-`reviewer/assessment` binding. [Verification](../verification/contract.md) owns the
+Reviewer supplies each independent read-only Agent selected by the project's
+council. Each member has a distinct activity and conversation, gives Architect
+evidence-linked feedback, and cannot change the candidate. [Verification](../verification/contract.md) owns the
 acceptance gate and supplies the candidate, original goal, captured criteria,
 trusted check results and authorized task evidence by reference.
 
@@ -48,7 +49,7 @@ suggestion leaves the Host to render the same template from verified facts.
 
 | ID | Observation |
 | --- | --- |
-| RVR-1 | Verification obtains one final read-only verdict from the Reviewer Agent. Optional research and human clarification return their recorded responses to the same assessment before the verdict. A rejection routes criterion-linked findings to Direction. |
+| RVR-1 | Verification obtains an independent read-only verdict from every selected council activity. Research and clarification return to the same assessment. Rejections route criterion-linked findings to Direction after all results arrive. |
 | RVR-2 | A lesson cites actual execution evidence and carries no authority to weaken acceptance or change active instructions. |
 | RVR-3 | Recording a lesson through Coordination leaves the accepted candidate digest and its delivery eligibility unchanged. |
 | RVR-4 | An interruption before Reviewer activation preserves observed evidence without inventing a verdict or proposal. An interruption after activation preserves the conclusion and allows the declared Reflection to resume with the original evidence scope. |

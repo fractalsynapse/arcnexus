@@ -12,12 +12,16 @@ import {
   type WorkflowServices,
 } from './services.js';
 
-type CheckRepairEvidence = Pick<CandidateCheckFailure, 'reason' | 'evidence' | 'identity'> & {
+type CheckRepairEvidence = Pick<
+  CandidateCheckFailure,
+  'reason' | 'evidence' | 'identity' | 'findings'
+> & {
   checks: readonly Pick<CandidateCheckFailure['checks'][number], 'selection'>[];
 };
 
 /** Reopen only the first applicable activity implicated by trusted check scope. */
 export function candidateRepair(capture: Capture, plan: Plan, failure: CandidateCheckFailure) {
+  if (failure.findings?.length) return;
   const owner = singleCheckOwner(failure);
   if (!owner) return;
   let match;
@@ -78,7 +82,7 @@ export function directionCheckRepair(plan: Plan, failure: CheckRepairEvidence) {
   return {
     ...failure,
     message: failure.reason,
-    findings: checkCorrectionFindings(plan, failure),
+    findings: [...checkCorrectionFindings(plan, failure), ...(failure.findings ?? [])],
   };
 }
 

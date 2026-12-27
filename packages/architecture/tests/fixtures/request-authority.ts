@@ -37,7 +37,7 @@ const project = {
   contractRegistry: 'contracts.yaml',
   planTemplate: 'plan.md',
   director: { component: 'other', activity: 'direct' },
-  verifier: { component: 'plain', activity: 'review' },
+  council: [{ component: 'plain', activity: 'review' }],
   capabilities: {
     environments: { host: { bash: '5.2.15(1)-release', commands, scripts: [] } },
     groups: {},
@@ -58,7 +58,7 @@ interface Options {
   plain?: typeof requestActivity;
   checks?: object;
   director?: typeof project.director;
-  verifier?: typeof project.verifier;
+  council?: typeof project.council;
   extra?: Record<string, object>;
 }
 export function requestAuthority(acting: object, other: object = {}, options: Options = {}) {
@@ -83,10 +83,10 @@ export function requestDefinitions(acting: object, other: object = {}, options: 
       },
       checks: checks ?? project.checks,
       director: director ?? project.director,
-      verifier: options.verifier ?? project.verifier,
+      council: options.council ?? project.council,
     },
     ...extra,
-    ...components(acting, other, plain, !!options.verifier),
+    ...components(acting, other, plain, !!options.council),
     [root + 'roles/designer.yaml']: { id: 'designer', purpose: 'Design' },
     [root + 'execution-profiles/standard.yaml']: {
       id: 'standard',

@@ -197,7 +197,7 @@ function researchCapture(root: string, commands: string[], requested = 'research
       extra,
       checks: { environment: 'host', acceptance: ['node --version'] },
       director: { component: 'direction', activity: 'planning' },
-      verifier: { component: 'reviewer', activity: 'assessment' },
+      council: [{ component: 'reviewer', activity: 'assessment' }],
     },
   );
   return { ...authority, source: { ...authority.source, ...researchSource(root) } };

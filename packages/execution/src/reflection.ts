@@ -1,3 +1,4 @@
+import { activityActor } from '../../architecture/src/index.js';
 import { contributionHistory } from './reflection-repairs.js';
 import { withResponseCorrections } from './correction-turns.js';
 import { z } from 'zod';
@@ -120,8 +121,7 @@ function originalCriteria(task: HostTask, origin: Contribution) {
     ({ nativeStarted }) => nativeStarted?.activation === origin.activation,
   );
   const plan = observations.slice(0, start).findLast(({ plan }) => plan)?.plan;
-  const verifier = task.capture.project.verifier;
-  if (origin.component === verifier?.component && origin.activity === verifier.activity)
+  if (activityActor(task.capture.project, origin) === 'reviewer')
     return plan?.milestones.flatMap(({ criteria }) => criteria) ?? [];
   return plan?.milestones.find(({ id }) => id === origin.milestone)?.criteria ?? [];
 }

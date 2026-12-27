@@ -86,7 +86,7 @@ export class OwnershipProject {
       contractRegistry: '.arc/contracts.yaml',
       planTemplate: 'plan.md',
       director: { component: 'zeta', activity: 'testing' },
-      verifier: { component: 'alpha', activity: 'testing' },
+      council: [{ component: 'alpha', activity: 'testing' }],
     });
     this.register(contract);
     this.writeMappings();

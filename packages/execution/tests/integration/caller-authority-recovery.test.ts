@@ -26,7 +26,7 @@ class CallerAuthorityScenario {
 
   /** Keep review scope sensitive to capture, candidate, owner evidence and accepted criteria. */
   private observeReview(task: HostTask) {
-    const reviewer = task.capture.project.verifier!;
+    const reviewer = task.capture.project.council[0]!;
     const review = { acceptance: [criterion], assignment: candidate };
     const scope = task.inboxScope(reviewer, review);
     this.reviewScopes.push(scope);

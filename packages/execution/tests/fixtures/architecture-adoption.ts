@@ -298,7 +298,7 @@ const base = {
     contractRegistry: 'registry.yaml',
     planTemplate: '.arc/architecture/plan.md',
     director: { component: 'architecture', activity: 'updating' },
-    verifier: { component: 'architecture', activity: 'updating' },
+    council: [{ component: 'architecture', activity: 'updating' }],
     architect: { component: 'architecture', activity: 'updating' },
     checks: { environment: 'host', acceptance: [] },
     capabilities: {

@@ -1,3 +1,4 @@
+import { activityActor } from '../../architecture/src/index.js';
 import { taskIdentity } from './investigation.js';
 import { commandStack, taskCommands } from './task-commands.js';
 import { approvedGuide } from './architecture-edits.js';
@@ -274,7 +275,5 @@ function transportContext(task: HostTask, context: TaskContext) {
 }
 
 function attachedReview(task: HostTask, view: AgentInspection) {
-  const verifier = task.capture.project.verifier;
-  if (task.parent && verifier?.component === view.component && verifier.activity === view.activity)
-    return task.taskID;
+  if (task.parent && activityActor(task.capture.project, view) === 'reviewer') return task.taskID;
 }

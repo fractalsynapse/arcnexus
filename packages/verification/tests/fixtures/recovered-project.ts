@@ -211,7 +211,7 @@ export class RecoveredProject {
       contractRegistry: 'registry.yaml',
       planTemplate: 'plan.md',
       director: { component: 'work', activity: 'planning' },
-      verifier: { component: 'auditor', activity: 'assessment' },
+      council: [{ component: 'auditor', activity: 'assessment', requiresResults: true }],
       capabilities: {
         environments: {
           host: { bash: '5.2.15(1)-release', commands: ['node', 'arc-edit'], scripts: [] },

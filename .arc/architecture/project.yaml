@@ -23,9 +23,12 @@ delivery:
 director:
   component: direction
   activity: planning
-verifier:
-  component: reviewer
-  activity: assessment
+council:
+  - { component: reviewer, activity: security }
+  - { component: reviewer, activity: performance }
+  - { component: reviewer, activity: code-quality }
+  - { component: reviewer, activity: test-coverage }
+  - { component: reviewer, activity: extensibility }
 architect:
   component: architecture
   activity: updating

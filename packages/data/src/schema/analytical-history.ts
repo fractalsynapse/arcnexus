@@ -148,6 +148,7 @@ export const analyticalHistoryMigration = {
       'architectureScorecard',
       'architectureOptimization',
       'architectureAssessment',
+      'councilAssessment',
     ),
   ].join('\n'),
 };

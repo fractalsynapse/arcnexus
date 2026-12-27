@@ -28,7 +28,7 @@ export interface Project {
     integrationActivity?: Binding;
   };
   director: Binding;
-  verifier: Binding;
+  council: readonly (Binding & { requiresResults?: boolean })[];
   architect?: Binding & { feedbackActivity?: string; selections?: Record<string, string> };
   planner?: Binding;
 }

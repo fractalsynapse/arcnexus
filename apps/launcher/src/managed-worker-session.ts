@@ -71,6 +71,7 @@ export function workerThreadInput(value: unknown, { root, storage }: WorkspaceSc
 }
 
 type WorkerThread = {
+  toolPath: string;
   model: string;
   id: string;
   relay: Awaited<ReturnType<typeof relayManagedTools>>;
@@ -185,8 +186,8 @@ export class ManagedWorkerSession {
   /** Bind the activity's tools and force Codex to use exactly this worker's environment. */
   private async openThread(params: unknown) {
     await this.ready;
-    this.requireIdle();
     const { cwd, model, toolPath, webSearch, continuity } = workerThreadInput(params, this.scope);
+    this.requireIdle(toolPath);
     const relay = await relayManagedTools(this.scope.tools, toolPath);
     try {
       const binding = appServerThreadParameters(
@@ -204,7 +205,7 @@ export class ManagedWorkerSession {
             ),
             release: undefined,
           };
-      this.attach(result.thread.id, model, relay, release);
+      this.attach(result.thread.id, model, toolPath, relay, release);
       return result;
     } catch (error) {
       relay.close();
@@ -213,13 +214,20 @@ export class ManagedWorkerSession {
   }
 
   /** Release ownership of a durable thread only after the native session is detached. */
-  private attach(id: string, model: string, relay: WorkerThread['relay'], release?: () => void) {
+  private attach(
+    id: string,
+    model: string,
+    toolPath: string,
+    relay: WorkerThread['relay'],
+    release?: () => void,
+  ) {
     const detach = this.server.subscribe(
       id,
       (event) => this.observe(event),
       () => this.socket.destroy(),
     );
     this.threads.set(id, {
+      toolPath,
       id,
       model,
       relay,
@@ -231,10 +239,10 @@ export class ManagedWorkerSession {
     });
   }
 
-  /** Park completed threads while another contribution uses the worker. */
-  private requireIdle() {
+  /** Prevent two active threads from sharing the same capability endpoint. */
+  private requireIdle(toolPath: string) {
     for (const entry of this.threads.values())
-      if (entry.turn && !entry.terminal.signal.aborted)
+      if (entry.toolPath === toolPath && entry.turn && !entry.terminal.signal.aborted)
         throw new Error('The worker already owns an active turn');
   }
 
@@ -261,7 +269,7 @@ export class ManagedWorkerSession {
   private async beginTurn(value: unknown) {
     const params = turnStart.parse(value);
     const active = this.requireThread(params.threadId);
-    this.requireIdle();
+    this.requireIdle(active.toolPath);
     if (active.turn && active.completed !== active.turn)
       throw new Error('Only a completed turn can receive a correction');
     const model = await this.configure(active.id, params.model ?? active.model, params.effort);

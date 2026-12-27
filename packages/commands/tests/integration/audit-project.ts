@@ -108,7 +108,7 @@ export class AuditProject {
       contractRegistry: '.arc/contracts.yaml',
       planTemplate: 'contract.md',
       director: { component: 'alpha', activity: 'testing' },
-      verifier: { component: 'beta', activity: 'testing' },
+      council: [{ component: 'beta', activity: 'testing' }],
     });
   }
 

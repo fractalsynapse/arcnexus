@@ -408,7 +408,7 @@ contracts:
     file: packages/architecture/contract.md
     owner: architecture
     stage: locked
-    digest: 5d7c61c8d6f9dd6226ae7381780154dcf916cfa56d8dbd38fe01bac1f66af3a3
+    digest: c83610d01fce86d4b2bc6f88efcbe77a63e36fa8fb91f1892e8f5f755649a5f9
     namedSequenceApprovalRecord: Exact issue 842 amendments and matching digests against 0d611843 approved by Adrian Webb in Codex chat on 2026-12-15.
     dependsOn:
       - arcnexus/project
@@ -434,6 +434,11 @@ contracts:
       on 2026-12-13 for #842. Patch SHA-256
       2b77bd8a552dbb183803c8a80f1ee0bc8d55091090e66f8080441bc51d9eb862.
     history:
+      - stage: locked
+        digest: 5d7c61c8d6f9dd6226ae7381780154dcf916cfa56d8dbd38fe01bac1f66af3a3
+        file: packages/architecture/contract.md
+        revision: 8eac417b23b0efc45fa9a49527f68c54bc7b3fe6
+        note: "Issue 861 local exploration under PRJ-18. Use the Architect-selected review council and concurrent verification for a single candidate."
       - stage: locked
         digest: d89a6095386c2aa7e0511b2a44826beeefb4ece019a1dd1675bdbb6dfffb39c4
         file: packages/architecture/contract.md
@@ -1158,7 +1163,7 @@ contracts:
     file: packages/verification/contract.md
     owner: verification
     stage: locked
-    digest: 3c5c2ac095ba552431c502cc48d146ea3d988bc0a83c35a3078b6fc3c6e843cf
+    digest: 9682e98642d991379c9c37a7fa9e0b190d7415c1e31fbfd6e67d0ee186fda6d1
     dependsOn:
       - arcnexus/project
       - arcnexus/architecture-model
@@ -1175,6 +1180,11 @@ contracts:
       227a2950a23886e857e93f282e2e4426507a63cb. Patch SHA-256
       f23f1817311ad5a38ca22f51628f48638eba66e144a433aa8146b19a5d1c2fbf. Issue #822.
     history:
+      - stage: locked
+        digest: 3c5c2ac095ba552431c502cc48d146ea3d988bc0a83c35a3078b6fc3c6e843cf
+        file: packages/verification/contract.md
+        revision: 8eac417b23b0efc45fa9a49527f68c54bc7b3fe6
+        note: "Issue 861 local exploration under PRJ-18. Use the Architect-selected review council and concurrent verification for a single candidate."
       - stage: locked
         digest: 35a2dea4aeff58aba0647123bb4066733fbdddd8b27aa616001b0e91b6d8316f
         file: packages/verification/contract.md
@@ -1687,7 +1697,7 @@ contracts:
     dependsOn:
       - arcnexus/agent
       - arcnexus/coordination
-    digest: 2695e1e1226c8e534a9944813410981aaf87e9c25e27b0dd27fa020c7782e3b0
+    digest: 75098de2e20d2a9e55b02fd7a52f700e6609900ed1ef13e616126000c3892f87
     scenarios: 5
     templatedCollaborationRecord: >-
       Exact human approval and named editor delegation must be recorded before
@@ -1697,6 +1707,11 @@ contracts:
       227a2950a23886e857e93f282e2e4426507a63cb. Patch SHA-256
       f23f1817311ad5a38ca22f51628f48638eba66e144a433aa8146b19a5d1c2fbf. Issue #822.
     history:
+      - stage: locked
+        digest: 2695e1e1226c8e534a9944813410981aaf87e9c25e27b0dd27fa020c7782e3b0
+        file: packages/reviewer/contract.md
+        revision: 8eac417b23b0efc45fa9a49527f68c54bc7b3fe6
+        note: "Issue 861 local exploration under PRJ-18. Use the Architect-selected review council and concurrent verification for a single candidate."
       - stage: locked
         file: packages/reviewer/contract.md
         digest: eb0b52f34c31555d290566c8a743ad04b564984f24417cc423ee5c55cc8e46db

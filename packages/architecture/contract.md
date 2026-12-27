@@ -60,7 +60,10 @@ interrupted pending Reflection remains recoverable on the same contribution.
 Form and host validation share
 the same model. Keep older captured definitions readable by revision; new live
 definitions and edits require string-valued instructions.
-The project selects director and verifier by their component and explicit activity.
+The project selects the Director and a nonempty council of independent review
+activities by explicit component and activity. Resolve each member through its
+own read-only authority. Reject duplicate, missing or Director-overlapping
+bindings. Members may require completed check results before assessment.
 Architecture updates select the project's explicit architect component and activity;
 a missing binding makes that capability unavailable without affecting inspection.
 A role supplies standing instructions and owns no files or commands.
@@ -234,7 +237,7 @@ before adoption. Include the resolved declarations in Director discovery.
 | ARC-16 | Validation on an unchanged tree produces byte-identical finding output. |
 | ARC-17 | The resolved model identifies each composed plugin. A candidate cannot replace trusted composition. A recorded approved model transition and validated runtime adoption can update subsequent activations without changing an in-flight invocation or historical evidence. |
 | ARC-18 | Empty capability and standard lists remain empty. Activity instructions round-trip as one Markdown string in Form, Raw, inspection and activation. Live definitions with instruction arrays, missing required fields or unknown references are refused. Older captured bytes remain readable. |
-| ARC-19 | The director and independent verifier resolve their role and profile from their own explicitly selected component activity. |
+| ARC-19 | Each council member resolves a distinct independent activity with its own read-only grants, role and profile. No binding can double as the Director. |
 | ARC-20 | The Architecture Agent uses its explicitly mapped activity, can request optional research, and returns a source-linked no-change assessment or one purpose, consequences and exact diff batch. |
 | ARC-21 | Host application refuses missing, declined, forged or stale approval, changed expected content, and bytes outside the approved batch. The journal retains the approval and original failed observations. |
 | ARC-22 | Workflow delivers a required missing capability and approved architecture together through independent verification and staging. Once exact approved application and implementation validation permit adoption, its next prerequisite activity can use the new model in the same run. Unavailable adapters block adoption; Run uses the accepted delivery. |
