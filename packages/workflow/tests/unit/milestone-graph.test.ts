@@ -364,3 +364,33 @@ test('WFL-16 a linked build supplier waits for the explicit requester handoff ev
   assert.deepEqual(flow.readyMilestones(capture, graph, [supplier.id], []), [waiting]);
   assert.deepEqual(flow.readyMilestones(capture, graph, [supplier.id, first.id], []), [consumer]);
 });
+
+test('WFL-16 a historical timeout cannot suppress Reflection after a verified new trial', async (t) => {
+  const { task, run, events } = timed(t);
+  const admit = task.execution.admit;
+  const clock = { at: 1, startedAt: 1, target: 900001, deadline: 1800001 };
+  const node = 'accepted';
+  events.push(
+    { milestoneTiming: { ...clock, phase: 'submitted' } },
+    { milestoneTiming: { ...clock, node, phase: 'dispatched' } },
+    { milestoneTiming: { ...clock, node, at: clock.deadline, phase: 'expired' } },
+  );
+  task.execution.admit = async (...args) => ({
+    ...(await admit(...args)),
+    isolatedTrial: async () => ({
+      node,
+      evidence: 'retained',
+      priorDeadline: clock.deadline,
+      startedAt: Date.now(),
+    }),
+  });
+  const reflections: string[] = [];
+  Object.assign(task, {
+    reflect: async (_: unknown, outcome: string) => {
+      reflections.push(outcome);
+    },
+  });
+  const result = await run();
+  assert.equal(result.kind, 'merged', JSON.stringify(result));
+  assert(reflections.includes('merged'), JSON.stringify(reflections));
+});

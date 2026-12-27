@@ -291,9 +291,12 @@ export class Workflow {
 }
 
 function expired(session: TaskSession) {
-  return session
+  const boundary = session
     .history?.()
-    .some((e) => 'milestoneTiming' in e && e.milestoneTiming.phase === 'expired');
+    .findLast(
+      (e) => 'milestoneTiming' in e && ['expired', 'trial'].includes(e.milestoneTiming.phase),
+    );
+  return boundary && 'milestoneTiming' in boundary && boundary.milestoneTiming.phase === 'expired';
 }
 
 /** Publish the original stopping cause before terminal reflection can be interrupted. */
