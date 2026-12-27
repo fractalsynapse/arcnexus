@@ -150,3 +150,23 @@ function bind(
     plan: { ...task.initial, milestones: nodes },
   });
 }
+
+test('a new supplier is a real delivery prerequisite even when project concurrency permits both nodes', async () => {
+  const task = new SupplierTask('linked');
+  const events: TaskEvent[] = [];
+  const admit = task.execution.admit;
+  task.execution.admit = async (...args) => ({
+    ...(await admit(...args)),
+    record: (e) => events.push(e),
+    history: () => events,
+    async *agentLimits() {
+      yield events.some((e) => 'supplier' in e) ? 4 : 1;
+    },
+  });
+  const result = await task.run();
+  assert.equal(result.kind, 'merged', JSON.stringify(result));
+  const revision = events.findLast((e) => 'plan' in e)?.plan;
+  assert.deepEqual(revision?.milestones.find((node) => node.id === 'requester')?.dependsOn, [
+    'required',
+  ]);
+});

@@ -419,6 +419,12 @@ function supplierFailure({ failedCheck, owner }: Extract<Feedback, { kind: 'supp
   if (!failedCheck?.owner || failedCheck.owner === owner) return failedCheck;
 }
 
+function supplierIndex(plan: Plan, request: Extract<Feedback, { kind: 'supplier' }>) {
+  return plan.milestones.findIndex(
+    ({ id }) => id === request.milestone && id !== request.requester,
+  );
+}
+
 /** Confirm a linked contribution is complete or runnable work is ahead of the paused milestone. */
 export function scheduledSupplier(
   before: Plan,
@@ -427,12 +433,12 @@ export function scheduledSupplier(
   completed: number,
   positions: ReadonlyMap<string, number>,
   capture?: Capture,
+  accepted?: ReadonlySet<string>,
 ) {
-  const linked = before.milestones.findIndex(
-    ({ id }) => id === feedback.milestone && id !== feedback.requester,
-  );
+  const linked = supplierIndex(before, feedback);
   if (supplierLinkDiagnostic(before, feedback)) return;
-  if (linked >= 0 && linked < completed) return before.milestones[linked]?.id;
+  if (linked >= 0 && (linked < completed || accepted?.has(before.milestones[linked]!.id)))
+    return before.milestones[linked]?.id;
 
   const requester = after.milestones.findIndex(({ id }) => id === feedback.requester);
   if (requester < completed) return;

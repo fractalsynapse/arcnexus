@@ -47,21 +47,29 @@ export async function recoverPlanResponse(
 /** Keep supplier sequencing attached to the accepted plan and captured completion cursor. */
 export function planCheckpoint(
   session: TaskSession,
-  cursor: { plan?: Plan; completed: number; positions: ReadonlyMap<string, number> },
+  cursor: Cursor,
   plan: Plan,
   reason?: RevisionFeedback,
 ) {
   const { plan: prior, completed, positions } = cursor;
-  const graph = graphRevision(session, plan, reason);
-  if (!prior || reason?.kind !== 'supplier') return { plan, graph };
-  const milestone = scheduledSupplier(prior, plan, reason, completed, positions, session.capture);
-  return milestone
-    ? { plan, graph, supplier: { milestone, request: reason } }
-    : stopped(
-        'blocked',
-        `The Director must schedule runnable supplier work for ${reason.owner} before ${reason.requester}`,
-        reason.evidence,
-      );
+  if (!prior || reason?.kind !== 'supplier')
+    return { plan, graph: graphRevision(session, plan, reason) };
+  const { capture } = session;
+  const done = cursor.done;
+  const milestone = scheduledSupplier(prior, plan, reason, completed, positions, capture, done);
+  if (milestone) {
+    const linked = done?.has(milestone) ? plan : linkSupplier(plan, reason.requester, milestone);
+    return {
+      plan: linked,
+      graph: graphRevision(session, linked, reason),
+      supplier: { milestone, request: reason },
+    };
+  }
+  return stopped(
+    'blocked',
+    `The Director must schedule runnable supplier work for ${reason.owner} before ${reason.requester}`,
+    reason.evidence,
+  );
 }
 
 /** Check proposal shape, plan rules and preservation of any already accepted work. */
@@ -88,4 +96,16 @@ export function validateProposal(
     throw new DirectorResponseError(error.message, { cause: error });
   }
   return result;
+}
+
+/** Ordering alone cannot stop the requester and its new supplier running simultaneously. */
+function linkSupplier(plan: Plan, requester: string, supplier: string): Plan {
+  return {
+    ...plan,
+    milestones: plan.milestones.map((node) =>
+      node.id !== requester || node.dependsOn?.includes(supplier)
+        ? node
+        : { ...node, dependsOn: [...(node.dependsOn ?? []), supplier] },
+    ),
+  };
 }

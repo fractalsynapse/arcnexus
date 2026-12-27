@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { textDigest } from '../../foundation/src/index.js';
-import type { Milestone } from '../../direction/src/index.js';
+import type { Milestone, Plan } from '../../direction/src/index.js';
 import { provisionServices } from './test-stack.js';
 import { git } from './git.js';
 import type { HostTask } from './index.js';
@@ -28,6 +28,12 @@ interface Entry {
 }
 
 const active = new AsyncLocalStorage<ContributionWorkspace>();
+/** Resolve activity-local obligations against the dispatched identity even when another owner is first. */
+export function assignedNode(plan: Plan | undefined, completed?: number, explicit?: string) {
+  const id = explicit ?? active.getStore()?.binding.id;
+  return id ? plan?.milestones.find((node) => node.id === id) : plan?.milestones[completed ?? 0];
+}
+
 export function serviceScope() {
   const space = active.getStore();
   if (space) return textDigest(space.branch);

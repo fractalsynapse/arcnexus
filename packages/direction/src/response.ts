@@ -199,7 +199,11 @@ function permittedFields(entry: Record<string, unknown>, path: string, fields: r
 export interface RevisionRequest {
   acceptedPlan: string;
   retainedEvidence: string;
-  position: { completed: number; activities: Readonly<Record<string, number>> };
+  position: {
+    completed: number;
+    accepted?: readonly string[];
+    activities: Readonly<Record<string, number>>;
+  };
   finding: RevisionFeedback;
 }
 
@@ -248,7 +252,7 @@ export function decodeRevisionResponse(
   if (assignmentPlanning(capture)) permittedFields(value, 'response', ['kind', 'plan']);
   const proposed = pendingMilestones(value.plan, accepted, capture);
   const { completed, activities: positions } = request.position;
-  const proposedPlan = reconstructPlan(accepted, proposed, completed, positions);
+  const proposedPlan = reconstructPlan(accepted, proposed, request.position);
   const plan = directorBoundary(() => ({
     ...proposedPlan,
     milestones: orderMilestones(proposedPlan.milestones),
@@ -306,17 +310,25 @@ function reviseAssignment(
   };
 }
 
+function closedNodes(plan: Plan, completed: number, accepted?: readonly string[]) {
+  const prefix = plan.milestones.slice(0, completed);
+  if (!accepted) return prefix;
+  const done = plan.milestones.filter((node) => accepted.includes(node.id));
+  if (done.length !== accepted.length || prefix.some((n) => !done.includes(n)))
+    throw new DirectorResponseError('Inconsistent completed milestone identities');
+  return done;
+}
+
 /** Rebuild the trusted plan while preserving completed milestones and Step prefixes. */
 function reconstructPlan(
   accepted: Plan,
   proposed: readonly RevisionMilestone[],
-  completed: number,
-  positions: Readonly<Record<string, number>>,
+  { completed, activities: positions, accepted: done }: RevisionRequest['position'],
 ): Plan {
   if (!Number.isInteger(completed) || completed < 0 || completed > accepted.milestones.length)
     throw new DirectorResponseError('position.completed: outside accepted milestone sequence');
   validatePositions(positions, accepted);
-  const prefix = accepted.milestones.slice(0, completed);
+  const prefix = closedNodes(accepted, completed, done);
   const ids = new Set<string>();
   const milestones = [...prefix];
   for (const candidate of proposed) {
@@ -331,7 +343,7 @@ function reconstructPlan(
     );
   }
   for (const original of accepted.milestones.slice(completed))
-    if (!ids.has(original.id))
+    if (!done?.includes(original.id) && !ids.has(original.id))
       throw new DirectorResponseError(
         `plan.milestones: missing pending accepted milestone ${original.id}`,
       );
@@ -373,6 +385,7 @@ function validateRevisionPlan(
         completed,
         new Map(Object.entries(positions)),
         capture,
+        new Set(request.position.accepted),
       )
     )
       throw new Error(

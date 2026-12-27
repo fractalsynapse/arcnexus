@@ -231,3 +231,32 @@ test('original assignment time spans supplier insertion, restart and a Host chan
   assert.equal(ledger?.elapsedMs.invoicing, 200);
   assert.equal(ledger?.runtimeChanges, 1);
 });
+
+test('CO-25 parallel acceptance tracks the actual dispatched lifetimes and charges delivery to the last finisher', () => {
+  const s = new MeasurementScenario();
+  const clock = (phase: string, node: string, at: number, extra: object = {}) =>
+    s.feed({ milestoneTiming: { phase, node, at, ...extra } }, at);
+  s.feed({ plan: { milestones: [{ id: 'invoice' }, { id: 'ledger' }] } }, 20);
+  clock('dispatched', 'invoice', 70, { startedAt: 10, queuedMs: 50 });
+  clock('dispatched', 'ledger', 140, { startedAt: 140, queuedMs: 120 });
+  s.feed(
+    {
+      position: { completed: 0, accepted: ['ledger'] },
+      milestoneTiming: { node: 'ledger', phase: 'accepted', at: 185, final: false },
+    },
+    185,
+  );
+  const interim = s.projection.snapshot(200).assignments;
+  assert.deepEqual(interim?.accepted, ['ledger']);
+  assert.deepEqual(interim?.elapsedMs, { invoice: 190, ledger: 45 });
+  s.feed(
+    {
+      position: { completed: 2, accepted: ['invoice', 'ledger'] },
+      milestoneTiming: { node: 'invoice', phase: 'accepted', at: 250, final: true },
+    },
+    250,
+  );
+  clock('delivered', 'invoice', 340);
+  const final = s.projection.snapshot(455).assignments;
+  assert.deepEqual(final?.elapsedMs, { invoice: 330, ledger: 45 });
+});

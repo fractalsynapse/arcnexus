@@ -1,3 +1,4 @@
+import { assignedNode } from './milestone-workspace.js';
 import type { Plan, Feedback } from '../../direction/src/index.js';
 import type { CheckScope, CheckResult } from './check.js';
 
@@ -97,7 +98,6 @@ export function amendmentOnly(task: HostTask, owner: string) {
 function assignment(events: readonly Fact[], scope: CheckScope) {
   const plan = events.findLast((e) => e.plan)?.plan;
   const id = scope.activityVerification?.milestone;
-  if (id) return plan?.milestones.find((m) => m.id === id);
   const position = events.findLast((e) => e.position)?.position;
-  return plan?.milestones[position?.completed ?? 0];
+  return assignedNode(plan, position?.completed, id);
 }

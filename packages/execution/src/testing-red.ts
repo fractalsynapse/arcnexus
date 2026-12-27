@@ -1,3 +1,4 @@
+import { assignedNode } from './milestone-workspace.js';
 import { predictionRepair } from './prediction-repair.js';
 import type { ArchitectureAdoption } from './landed-authority.js';
 import { isDeepStrictEqual } from 'node:util';
@@ -172,7 +173,7 @@ function matchingCommand(event: TestingEvent, current: CheckResult, owner: strin
 export function testingBoundary(events: readonly TestingEvent[], owner: string) {
   const plan = events.findLast(({ plan }) => plan)?.plan;
   const position = events.findLast(({ position }) => position)?.position;
-  const milestone = plan?.milestones[position?.completed ?? 0];
+  const milestone = assignedNode(plan, position?.completed);
   const base = events.findLast(({ baseRevision }) => baseRevision)?.baseRevision;
   if (!milestone || milestone.owner !== owner || !base) return;
   return JSON.stringify([base, milestone.id, milestone.owner, milestone.criteria]);

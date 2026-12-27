@@ -301,7 +301,7 @@ export class TaskRun {
   private commitPlan(plan: Plan, reason?: RevisionFeedback): Interrupted | undefined {
     const checkpoint = planCheckpoint(this.session, this.cursor, plan, reason);
     if ('kind' in checkpoint) return checkpoint;
-    this.plan = plan;
+    this.plan = checkpoint.plan;
     this.session.record({
       ...checkpoint,
       ...(this.correction && {

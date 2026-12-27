@@ -76,3 +76,40 @@ test('EX-11 overlapping dispatch cannot borrow a sibling writer or enter an exis
   });
   await second.run(async () => assert.equal(task.worktree, workspace.path));
 });
+
+function laterWork(task: HostTask) {
+  const nodes = ['earlier', 'later'].map((id) => ({
+    id,
+    owner: 'work',
+    criteria: [{ id, description: id }],
+    steps: [],
+  }));
+  task.record({
+    plan: {
+      focus: { purpose: 'work', objectives: ['goal'], constraints: ['scope'] },
+      milestones: nodes,
+    },
+  });
+  return openContribution(task, nodes[1]!);
+}
+
+test('EX-11 checks bind to the scoped milestone even when the same owner has an earlier unfinished sibling', async (t) => {
+  const { task } = new RecoveredProject(t);
+  const later = laterWork(task);
+  await later.run(async () => {
+    const check = {
+      id: 'check',
+      status: 0,
+      log: task.store('probe.log', 'ok'),
+      command: 'node',
+      args: [],
+      cwd: later.path,
+      durationMs: 0,
+    };
+    task.note({ check, scope: { owner: 'work', activity: 'implementation', expected: 'pass' } });
+  });
+  const assigned = task
+    .observations<{ obligation?: { assignment: string } }>()
+    .findLast((e) => e.obligation);
+  assert.equal(assigned?.obligation?.assignment, 'later');
+});

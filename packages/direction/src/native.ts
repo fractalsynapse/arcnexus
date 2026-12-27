@@ -129,7 +129,7 @@ function directorInput(
       ...actorAssignment(task, assigned, feedback, standing, revision),
       ...(assigned && !revision && !standing && planningInputs(task)),
       ...completedSupplier(task, plan, revision),
-      ...(assigned && historicalPendingAssignments(plan, revision?.position.completed)),
+      ...(assigned && historicalPendingAssignments(plan, revision?.position)),
     },
     milestone: revision
       ? 'Pending plan revision'
@@ -146,7 +146,7 @@ function completedSupplier(task: HostTask, plan?: Plan, revision?: RevisionReque
   if (!plan || revision?.finding.kind !== 'supplier') return;
   const { finding, position } = revision;
   const supplier = plan.milestones
-    .slice(0, position.completed)
+    .filter((node, index) => position.accepted?.includes(node.id) ?? index < position.completed)
     .find((m) => m.id === finding.milestone && m.owner === finding.owner);
   const requester = plan.milestones.find((m) => m.id === finding.requester);
   const activity = requester?.steps[position.activities[finding.requester] ?? 0]?.activity;
@@ -163,10 +163,13 @@ function completedSupplier(task: HostTask, plan?: Plan, revision?: RevisionReque
 }
 
 /** Guide only the pending grandfathered milestones through their recorded response shape. */
-function historicalPendingAssignments(plan: Plan | undefined, completed: number | undefined) {
+function historicalPendingAssignments(
+  plan: Plan | undefined,
+  position?: RevisionRequest['position'],
+) {
   const ids = plan?.milestones
-    .slice(completed)
-    .filter(({ intent }) => intent === undefined)
+    .slice(position?.completed)
+    .filter(({ intent, id }) => intent === undefined && !position?.accepted?.includes(id))
     .map(({ id }) => id);
   if (ids?.length)
     return {
@@ -207,9 +210,16 @@ function revisionRequest(task: HostTask, plan: Plan, feedback: Feedback): Revisi
 /** Send only pending activity cursors while retaining the complete position in host history. */
 function pendingPosition(plan: Plan, position?: RevisionRequest['position']) {
   const completed = position?.completed ?? 0;
-  const pending = new Set(plan.milestones.slice(completed).map(({ id }) => id));
+  const accepted = position?.accepted;
+  const pending = new Set(
+    plan.milestones
+      .slice(completed)
+      .filter((node) => !accepted?.includes(node.id))
+      .map(({ id }) => id),
+  );
   return {
     completed,
+    ...(accepted && accepted.length !== completed && { accepted }),
     activities: Object.fromEntries(
       Object.entries(position?.activities ?? {}).filter(([id]) => pending.has(id)),
     ),
