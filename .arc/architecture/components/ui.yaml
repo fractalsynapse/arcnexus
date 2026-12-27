@@ -20,6 +20,7 @@ dependencies:
   validation: [web-app]
   services: [postgres]
 activityFlow:
+  include: [documentation, refactoring, correction, migration]
   verification:
     after: review
     optionalDuring: [implementation]

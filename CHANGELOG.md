@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Let the Director select reusable contribution sequences. Carry the
+  steward’s opening strategy through corrections and self-review (#861).
+
 - Record assertion predictions before implementation. Replay the owner’s tests
   on the original checkpoint after self-review and require the corrected
   candidate to pass independently (#861).

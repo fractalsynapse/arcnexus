@@ -73,6 +73,15 @@ export const operationApplicability = [
 ] as const;
 export const componentOwnership = definition.extend({ owns: lines });
 
+export const contributionFamilies = z.record(
+  id,
+  z.strictObject({
+    contractOnly: z.literal(true).optional(),
+    purpose: text.trim().min(1),
+    sequence: z.array(id).nonempty(),
+  }),
+);
+
 /** One component owns both its ordered assignments and separately requested activities. */
 export const componentActivityFlow = z.strictObject({
   verification: z
@@ -83,16 +92,8 @@ export const componentActivityFlow = z.strictObject({
     })
     .optional(),
   sequence: z.array(id),
-  sequences: z
-    .record(
-      id,
-      z.strictObject({
-        contractOnly: z.literal(true).optional(),
-        purpose: text.trim().min(1),
-        sequence: z.array(id).nonempty(),
-      }),
-    )
-    .optional(),
+  include: z.array(id).optional(),
+  sequences: contributionFamilies.optional(),
   requested: z.array(id),
   reflection: id.optional(),
 });
@@ -192,7 +193,11 @@ const currentComponent = component
   })
   .superRefine(validateFlow)
   .superRefine(({ activityFlow, dependencies }, context) => {
-    const sequences = new Set(['default', ...Object.keys(activityFlow.sequences ?? {})]);
+    const sequences = new Set([
+      'default',
+      ...(activityFlow.include ?? []),
+      ...Object.keys(activityFlow.sequences ?? {}),
+    ]);
     const capabilities = new Set<string>();
     for (const { capability, when } of dependencies?.requires ?? []) {
       if (

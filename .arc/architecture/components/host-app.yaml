@@ -19,6 +19,7 @@ dependencies:
   build: [execution, workflow]
   validation: [launcher-app]
 activityFlow:
+  include: [documentation, refactoring, correction, infrastructure]
   verification:
     after: review
     optionalDuring: [implementation]

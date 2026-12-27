@@ -25,6 +25,7 @@ dependencies:
   provides: [project-intent]
   validation: [planner]
 activityFlow:
+  include: [documentation, refactoring, correction]
   verification:
     after: review
     optionalDuring: [implementation]

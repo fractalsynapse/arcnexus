@@ -8,7 +8,12 @@ import { openProject, type ProjectSource } from './source.js';
 import { load, freeze, readProjectIdentity, readLocks } from './catalog.js';
 import { catalogDirectory } from './catalog-paths.js';
 import { actorBindings, validateMembership, validateOwnership } from './validation.js';
-import { id, definitionSchemas, activityCapabilities } from './catalog-schema.js';
+import {
+  id,
+  definitionSchemas,
+  activityCapabilities,
+  contributionFamilies,
+} from './catalog-schema.js';
 import { validateGroups, checkTemplate, capabilityCatalog, resolveParsed } from './capabilities.js';
 const component = definitionSchemas.components;
 const commands = activityCapabilities.shape.verification;
@@ -50,21 +55,23 @@ function scriptCatalog(authority: Authority) {
   return new Map(scripts.map((script) => [script.name, script]));
 }
 
+const timing = z
+  .strictObject({ targetMinutes: z.int().positive(), hardMinutes: z.int().positive() })
+  .refine(
+    (value) => value.targetMinutes <= value.hardMinutes,
+    'The milestone target must be within its deadline',
+  );
+const projectSchema = z.object({
+  capabilities: capabilityCatalog,
+  checks: policies,
+  milestoneTiming: timing.optional(),
+  contributionFamilies: contributionFamilies.optional(),
+});
+
 function definitions(source: ProjectSource) {
   const identity = readProjectIdentity(source, source.remote);
   const contracts = readLocks(source, identity);
-  const timing = z
-    .strictObject({ targetMinutes: z.int().positive(), hardMinutes: z.int().positive() })
-    .refine(
-      (value) => value.targetMinutes <= value.hardMinutes,
-      'The milestone target must be within its deadline',
-    );
-  const schema = z.object({
-    capabilities: capabilityCatalog,
-    checks: policies,
-    milestoneTiming: timing.optional(),
-  });
-  const project = freeze({ ...identity, ...schema.parse(identity) });
+  const project = freeze({ ...identity, ...projectSchema.parse(identity) });
   function family<T extends { id: string }>(name: string, schema: z.ZodType<T>) {
     return load<T>(source, name, (value) => {
       try {
@@ -74,11 +81,31 @@ function definitions(source: ProjectSource) {
       }
     });
   }
-  const components = family('components', component);
+  const components = family(
+    'components',
+    component.transform((entry) => withFamilies(entry, project.contributionFamilies)),
+  );
   const roles = family('roles', definitionSchemas.roles);
   const profiles = family('execution-profiles', definitionSchemas['execution-profiles']);
   const standards = family('standards', definitionSchemas.standards);
   return Object.freeze({ source, contracts, project, components, roles, profiles, standards });
+}
+
+function withFamilies(
+  entry: z.output<typeof component>,
+  families?: z.output<typeof contributionFamilies>,
+) {
+  const { activityFlow } = entry;
+  if (!activityFlow.include?.length) return entry;
+  const sequences = { ...activityFlow.sequences };
+  for (const name of activityFlow.include) {
+    const declared = families && Object.hasOwn(families, name) && families[name];
+    if (!declared) throw Error('Unknown contribution family ' + name);
+    if (name === 'default' || Object.hasOwn(sequences, name))
+      throw Error('Duplicate contribution ' + name);
+    sequences[name] = declared;
+  }
+  return component.parse({ ...entry, activityFlow: { ...activityFlow, sequences } });
 }
 
 type Policies = z.output<typeof policies>;

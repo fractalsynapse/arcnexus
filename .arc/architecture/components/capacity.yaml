@@ -19,6 +19,7 @@ dependencies:
   validation: [launcher-app]
   services: [postgres]
 activityFlow:
+  include: [documentation, refactoring, correction, migration, infrastructure]
   verification:
     after: review
     optionalDuring: [implementation]

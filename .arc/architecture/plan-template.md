@@ -35,7 +35,13 @@ shows the bound activities. The host advances their position and preserves the
 binding for a started assignment.
 Each activity records the work and observed evidence against stable acceptance
 IDs. If no change is needed, record which evidence supports that outcome.
-Declared activity verification must pass before advancement. For Documentation,
+Use the default sequence for changed behavior. Choose refactoring only for
+unchanged behavior, documentation for guidance alone, migration for a domain's
+schema, infrastructure for service or build work, correction for a demonstrated
+gap with settled intent and amendment for an approved contract-only patch.
+Use only a family offered by the selected owner. Keep the steward's strategy
+in the opening turn. The Host runs required checks after self-review.
+For Documentation,
 read relevant documentation, contracts, objectives and goals, then record changed
 intent or why the existing guidance already covers the work.
 

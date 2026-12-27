@@ -428,3 +428,41 @@ test('ARC-25 formal sequence checks follow the terminal review without granting 
   assert.throws(change({ after: 'maintenance' }), /terminal/);
   assert.throws(change({ commands: ['inaccessible'] }), /inaccessible/);
 });
+
+function pairedAuthority(repo: OwnershipProject) {
+  return architecture.captureAuthority(
+    repo.root,
+    prepare(repo, { commands: ['npm test'], paired: true }),
+  );
+}
+
+test('ARC-31 referenced contribution families resolve against owner activities and cannot replace the gate', (t) => {
+  const repo = new OwnershipProject(t);
+  const initial = pairedAuthority(repo);
+  const beta = initial.components.beta!;
+  const reconcile = { purpose: 'Reconcile a report', sequence: ['maintenance', 'documentation'] };
+  const activityFlow = {
+    ...beta.activityFlow,
+    include: ['reconcile'],
+    verification: { after: 'documentation', commands: ['npm test -- {owner}'] },
+  };
+  const save = (flow: object) =>
+    repo.yaml(root + 'components/beta.yaml', { ...beta, activityFlow: flow });
+  save(activityFlow);
+  const read = () => architecture.captureAuthority(repo.root, commit(repo));
+  assert.throws(read, /Unknown contribution family/);
+  function withFamily(sequence: string[]) {
+    repo.yaml(root + 'project.yaml', {
+      ...initial.project,
+      contributionFamilies: { reconcile: { ...reconcile, sequence } },
+    });
+    return read();
+  }
+  const resolved = withFamily(reconcile.sequence);
+  assert.deepEqual(resolved.components.beta!.activityFlow.sequences?.reconcile, reconcile);
+  assert(!resolved.components.alpha!.activityFlow.sequences?.reconcile);
+  assert.throws(() => withFamily(['maintenance']), /terminal/);
+  assert.throws(() => withFamily(['foreign', 'documentation']), /Unavailable/);
+  save({ ...activityFlow, sequences: { reconcile } });
+  assert.throws(read, /Duplicate contribution/);
+});

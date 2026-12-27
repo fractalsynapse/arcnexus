@@ -25,6 +25,7 @@ dependencies:
   validation: [commands, host-app]
   services: [postgres]
 activityFlow:
+  include: [documentation, refactoring, correction, migration, amendment]
   verification:
     after: review
     optionalDuring: [implementation]
@@ -37,11 +38,6 @@ activityFlow:
       - npm run build
       - { command: "npm test -- {owner}", supervised: true }
   sequence: [documentation, testing, implementation, review]
-  sequences:
-    amendment:
-      contractOnly: true
-      purpose: Verify only the approved contract patch and its registry entry. No other writes. Retain all owner checks and separate review.
-      sequence: [implementation, review]
   requested: [research]
   reflection: reflection
 activities:

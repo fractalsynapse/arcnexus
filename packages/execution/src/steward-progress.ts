@@ -15,9 +15,9 @@ export function stewardProgress(
     'position' in event && event.repair?.milestone === milestone.id ? [event.repair] : [],
   );
   const repair = repairs.at(-1);
-  const originatingFinding = repairs[0];
   return {
     ...verificationPlan(capture, milestone, scope),
+    componentStrategy: componentStrategy(events, milestone, capture, scope),
     completedActivities,
     lastCheckpoint: lastCheckpoint(events, milestone, completedActivities.at(-1)),
     previouslyCompletedActivities: previousCompletion(events, milestone),
@@ -25,8 +25,8 @@ export function stewardProgress(
       ? {
           localRepair: {
             ...repair,
-            ...(originatingFinding && !sameFinding(originatingFinding, repair)
-              ? { originatingFinding }
+            ...(repairs[0] && !sameFinding(repairs[0], repair)
+              ? { originatingFinding: repairs[0] }
               : {}),
             targetCompleted: completedActivities.some((activity) => activity === repair.activity),
           },
@@ -137,4 +137,32 @@ function behaviorScenarios(milestone: Milestone) {
             .map(({ expected }) => ({ activity: step.activity, expected })),
     ),
   }));
+}
+
+/** Keep the first accountable strategy available even when later repairs rewind the cursor. */
+function componentStrategy(
+  events: readonly TaskEvent[],
+  milestone: Milestone,
+  capture: Capture,
+  scope: StewardScope,
+) {
+  const flow = capture.components[scope.owner]?.activityFlow;
+  if (!flow?.verification) return;
+  const first = milestone.steps.find((step) => !step.inapplicable)?.activity;
+  for (const event of events) {
+    if (!('activation' in event)) continue;
+    const { milestone: id, owner, step, outcome } = event.activation;
+    const opening = id === milestone.id && owner === scope.owner && step === first;
+    if (opening && outcome.kind === 'completed' && outcome.summary)
+      return { original: outcome.summary };
+  }
+  if (first !== scope.activity) return;
+  const family = milestone.contribution ? flow.sequences?.[milestone.contribution] : undefined;
+  const after = flow.verification.after;
+  return {
+    purpose: family?.purpose,
+    plan: 'Before using tools, identify the public path, implementation approach, dependencies and evidence needed. Include this strategy and your progress in the opening summary. Rewind locally for corrections. Escalate only an invalid strategy or missing authority.',
+    after,
+    required: capture.inspectVerification(scope.owner, after).grants.shell.verification,
+  };
 }

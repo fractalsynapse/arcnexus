@@ -16,6 +16,7 @@ dependencies:
     - capability: operator-commands
   build: [commands]
 activityFlow:
+  include: [documentation, refactoring, correction]
   verification:
     after: review
     optionalDuring: [implementation]
