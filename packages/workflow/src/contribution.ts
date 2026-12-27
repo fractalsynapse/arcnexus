@@ -1,7 +1,13 @@
 import type { Milestone } from '../../direction/src/index.js';
 import { textDigest } from '../../foundation/src/index.js';
 import type { PlanningContext } from './assembly.js';
-import { startActivity } from './adopted-activity-plan.js';
+import type { DirectionRepairVerification } from './candidate-repair.js';
+import {
+  startActivity,
+  prepareVerification,
+  type ProtectedPreparation,
+  type Cursor,
+} from './adopted-activity-plan.js';
 import {
   assignmentStart,
   type ActivityCheckpoint,
@@ -12,7 +18,7 @@ import { retainedActivityCheck, activityCheckpoint } from './activity-repair.js'
 import type { MilestoneClosure } from './services.js';
 
 /** Read-only, planning and trusted preparation work have no engineering branch to integrate. */
-export function openWork({ services, session, input }: PlanningContext, milestone: Milestone) {
+function openWork({ services, session, input }: PlanningContext, milestone: Milestone) {
   const component = session.capture.components[milestone.owner];
   const flow = component?.activityFlow;
   const amendment =
@@ -28,7 +34,7 @@ export function openWork({ services, session, input }: PlanningContext, mileston
 }
 
 /** Join both effects before closing the milestone, retaining any failed integration for local repair. */
-export async function finishContribution(
+async function finishContribution(
   { services, session, signal }: PlanningContext,
   work: ReturnType<typeof openWork>,
   node: Milestone,
@@ -70,7 +76,7 @@ interface Progress {
 }
 
 /** Apply only completed steps in the scoped checkout. Return other decisions to task authority. */
-export async function executeSteps(
+async function executeSteps(
   context: PlanningContext,
   node: Milestone,
   progress: Progress,
@@ -108,4 +114,29 @@ function activate(
   return input.planning
     ? services.planner!.apply(session, signal)
     : startActivity(services, session, node, activity, signal);
+}
+
+/** Fence setup, steward work and joint closure against the assignment's original authority. */
+export async function runContribution(
+  context: PlanningContext,
+  cursor: Cursor & { node: Milestone },
+  preparation: ProtectedPreparation,
+  checks: DirectionRepairVerification,
+  actions: Pick<Progress, 'report' | 'completed'>,
+) {
+  const { session } = context;
+  const { plan, node, positions } = cursor;
+  if (await prepareVerification(context, cursor)) return;
+  const initial = session.capture;
+  await preparation.prepare(context, cursor);
+  if (initial !== session.capture) return;
+  const work = openWork(context, node);
+  const position = plan.milestones.indexOf(node);
+  const result = await work.run(() =>
+    executeSteps(context, node, { ...actions, start: positions.get(node.id) ?? 0, position }),
+  );
+  if (!result || 'kind' in result || 'milestone' in result) return result;
+  const verification = await checks.verify(plan, position + 1);
+  if (verification) return verification.outcome;
+  return finishContribution(context, work, node);
 }

@@ -1,0 +1,152 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { type TaskEvent } from '../../src/index.js';
+import { milestone, SupplierTask } from '../fixtures/supplier-task.js';
+export const suite = { owner: 'workflow', level: 'unit', tags: ['regression'] } as const;
+
+function pause() {
+  let release!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { release, ready };
+}
+
+function concurrent(decrease = false) {
+  const task = new SupplierTask('correction');
+  const events: TaskEvent[] = [];
+  const started: string[] = [];
+  const first = pause(),
+    finish = pause(),
+    limit = pause();
+  bind(task, events, limit, decrease);
+  task.agent.execute = async (_s, node) => {
+    started.push(node.id);
+    if (node.id === 'invoice') {
+      first.release();
+      await finish.ready;
+    }
+    return { kind: 'completed', evidence: [] };
+  };
+  return { task, events, started, first, finish, limit };
+}
+
+test('WFL-16 raising the live limit admits independent work and exposes a satisfied edge before the first node returns', async () => {
+  const { task, events, started, first, limit, finish } = concurrent();
+  const run = task.run();
+  await first.ready;
+  assert.deepEqual(started, ['invoice']);
+  limit.release();
+  await new Promise<void>((r) => setImmediate(r));
+  const inFlight = started.slice();
+  const position = events.findLast((e) => 'position' in e)?.position;
+  finish.release();
+  const result = await run;
+  assert.equal(result.kind, 'merged', JSON.stringify(result));
+  assert.deepEqual(inFlight, ['invoice', 'ledger', 'proof']);
+  assert.deepEqual(position?.accepted, ['ledger', 'proof']);
+  assert.equal(position?.completed, 0);
+  assert.deepEqual(
+    events.flatMap((e) =>
+      'milestoneClosed' in e && e.milestoneClosed ? [e.milestoneClosed.id] : [],
+    ),
+    ['ledger', 'proof', 'invoice'],
+  );
+});
+
+test('WFL-16 restore keeps an accepted sibling and dependent while the first node is incomplete', async () => {
+  const { task, events, started, first, limit, finish } = concurrent();
+  const run = task.run();
+  await first.ready;
+  limit.release();
+  await new Promise<void>((r) => setImmediate(r));
+  const saved = structuredClone(events);
+  finish.release();
+  await run;
+  started.length = 0;
+  events.splice(0, events.length, ...saved);
+  const result = await task.run();
+  assert.equal(result.kind, 'merged', JSON.stringify(result));
+  assert.deepEqual(started, ['invoice']);
+});
+
+test('a sibling position cannot hide a durable activity completion during worker loss', async () => {
+  const { task, events, started, first, limit, finish } = concurrent();
+  const run = task.run();
+  await first.ready;
+  events.push({
+    activation: {
+      owner: 'owner',
+      milestone: 'invoice',
+      step: 'implementation',
+      index: milestone('invoice', 'owner', ['implementation']).steps.findIndex(
+        (s) => s.activity === 'implementation',
+      ),
+      outcome: { kind: 'completed', evidence: ['persisted'] },
+    },
+  });
+  limit.release();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  const saved = structuredClone(events);
+  finish.release();
+  await run;
+  started.length = 0;
+  events.splice(0, events.length, ...saved);
+  const result = await task.run();
+  assert.equal(result.kind, 'merged');
+  assert.deepEqual(started, []);
+});
+
+test('a lower project limit drains active work before admitting a newly ready child', async () => {
+  const { task, started, first, finish, limit } = concurrent(true);
+  const second = pause(),
+    resume = pause();
+  const execute = task.agent.execute;
+  task.agent.execute = async (...args) => {
+    const result = await execute(...args);
+    if (args[1].id === 'ledger') {
+      second.release();
+      await resume.ready;
+    }
+    return result;
+  };
+  const run = task.run();
+  await Promise.all([first.ready, second.ready]);
+  limit.release();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  resume.release();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  const inFlight = started.slice();
+  finish.release();
+  assert.equal((await run).kind, 'merged');
+  assert.deepEqual(inFlight, ['invoice', 'ledger']);
+  assert.deepEqual(started, ['invoice', 'ledger', 'proof']);
+});
+
+function bind(
+  task: SupplierTask,
+  events: TaskEvent[],
+  limit: ReturnType<typeof pause>,
+  decrease: boolean,
+) {
+  const admit = task.execution.admit;
+  task.execution.admit = async (...args) => ({
+    ...(await admit(...args)),
+    history: () => events,
+    record: (event) => events.push(structuredClone(event)),
+    async *agentLimits() {
+      yield decrease ? 4 : 1;
+      await limit.ready;
+      yield decrease ? 1 : 4;
+    },
+  });
+  const nodes = [
+    milestone('invoice', 'owner', ['implementation']),
+    milestone('ledger', 'supplier', ['implementation']),
+    { ...milestone('proof', 'supplier', ['implementation']), dependsOn: ['ledger'] },
+  ];
+  task.direction.plan = async () => ({
+    kind: 'plan',
+    plan: { ...task.initial, milestones: nodes },
+  });
+}

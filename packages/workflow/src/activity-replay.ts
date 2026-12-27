@@ -28,10 +28,16 @@ export async function replayOutcomes(
     if ('candidateCheckFailure' in event) return replay.repair(event.candidateCheckFailure);
     if (!('activation' in event)) continue;
     const cursor = replay.cursor();
-    const caller = cursor.plan.milestones[cursor.completed];
+    const caller = cursor.plan.milestones.find((node) => node.id === event.activation.milestone);
+    if (!caller || cursor.done?.has(caller.id)) continue;
     if (!replayableActivity(context.session.capture, caller, event.activation)) continue;
     if (await supersededReviewedHold(context.session, event.activation, context.signal)) continue;
-    const interrupted = await resumeActivity(context, cursor, event.activation, replay.activity);
+    const interrupted = await resumeActivity(
+      context,
+      { ...cursor, node: caller },
+      event.activation,
+      replay.activity,
+    );
     if (interrupted) return interrupted;
   }
 }
@@ -45,7 +51,7 @@ async function resumeActivity(
 ) {
   const { milestone, owner, outcome, index, step } = checkpoint;
   const { plan, positions, completed } = cursor;
-  const caller = plan.milestones[completed];
+  const caller = cursor.node ?? plan.milestones[completed];
   if (
     outcome.kind === 'supplier' &&
     outcome.milestone &&

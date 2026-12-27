@@ -46,6 +46,11 @@ export const appServerThreadIdentity = z.object({ thread: identity, model: z.str
 
 /** Bind every activation to the exact credential-free environment selected by the trusted launcher. */
 export class AppServerHarness implements CodexHarness {
+  /** Share only the project-bound capacity stream with the dispatcher. */
+  get agentLimits() {
+    return this.admission?.limits;
+  }
+
   /** Bind activations to the environment admitted by the trusted launcher. */
   constructor(
     private readonly server: AppServerPort,

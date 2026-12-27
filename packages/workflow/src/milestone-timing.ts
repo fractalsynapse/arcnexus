@@ -96,8 +96,7 @@ export class MilestoneTimers {
   }
 
   /** Queue time begins once delivery prerequisites are accepted, independently of AI capacity. */
-  queue(plan: Plan, completed: number) {
-    const done = new Set(plan.milestones.slice(0, completed).map((item) => item.id));
+  queue(plan: Plan, done: ReadonlySet<string>) {
     const at = Date.now();
     for (const { id, dependsOn } of plan.milestones)
       if (!done.has(id) && !this.ready.has(id) && !dependsOn?.some((parent) => !done.has(parent)))

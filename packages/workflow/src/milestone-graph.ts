@@ -128,20 +128,49 @@ export function readyMilestones(
   );
 }
 
-/** Check node identities before using the sequential worker's derived cursor. */
+/** Report only the contiguous prefix for consumers of the historical position format. */
+export function prefix(nodes: readonly Milestone[], accepted: ReadonlySet<string>) {
+  const index = nodes.findIndex((node) => !accepted.has(node.id));
+  return index < 0 ? nodes.length : index;
+}
+
+/** Preserve accepted work even when another independent node is still open. */
+export function preserveAccepted(before: Plan, after: Plan, accepted: ReadonlySet<string>) {
+  for (const id of accepted)
+    if (
+      !isDeepStrictEqual(
+        before.milestones.find((node) => node.id === id),
+        after.milestones.find((node) => node.id === id),
+      )
+    )
+      throw Error('A revised plan must preserve completed milestone ' + id);
+}
+
+/** Reconstruct node identities at the position's own graph version. */
 export function acceptedPosition(
   events: readonly TaskEvent[],
   completed: number,
   accepted?: readonly string[],
 ) {
-  if (!accepted) return completed;
   const plan = events.findLast((event): event is AcceptedPlan => 'plan' in event)?.plan;
+  if (!plan && !accepted) return;
+  if (!plan) throw Error('Missing retained milestone graph');
+  const ids = accepted ?? plan.milestones.slice(0, completed).map((node) => node.id);
+  const done = new Set(ids);
+  const closed = new Set(
+    events.flatMap((e) =>
+      'milestoneClosed' in e && e.milestoneClosed ? [e.milestoneClosed.id] : [],
+    ),
+  );
   if (
-    !plan ||
-    accepted.length !== completed ||
-    accepted.some((id, index) => plan.milestones[index]?.id !== id)
+    prefix(plan.milestones, done) !== completed ||
+    ids.slice(completed).some((id) => !closed.has(id)) ||
+    !isDeepStrictEqual(
+      plan.milestones.filter((n) => done.has(n.id)).map((n) => n.id),
+      ids,
+    )
   )
     throw Error('Accepted milestone identity differs from retained graph');
-  checkedState(plan.milestones, accepted, []);
-  return accepted.length;
+  checkedState(plan.milestones, ids, []);
+  return ids;
 }

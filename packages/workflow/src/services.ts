@@ -169,6 +169,7 @@ export type TaskEvent =
   | { assessment: Extract<TaskOutcome, { kind: 'satisfied' | 'planned' }> };
 
 export interface TaskSession {
+  agentLimits?(signal: AbortSignal): AsyncIterable<number>;
   measure?: Journal['measure'];
   readonly signal?: AbortSignal;
   readonly capture: Capture;

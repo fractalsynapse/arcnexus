@@ -23,6 +23,7 @@ export interface CodexConversation {
 }
 
 export interface CodexHarness {
+  agentLimits?(signal: AbortSignal): AsyncIterable<number>;
   conversation?(relay?: boolean): CodexConversation;
   readonly mcpSocketDirectory?: string;
   activate(activation: CodexActivation): Promise<unknown>;

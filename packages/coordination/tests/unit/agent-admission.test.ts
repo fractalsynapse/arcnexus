@@ -170,3 +170,22 @@ test(
     assert.equal(next.submittedAt, claimed.submittedAt);
   },
 );
+
+test(
+  'an open dispatch subscription observes project increases and decreases',
+  native,
+  async (t) => {
+    const { bind, limit } = await setup(t);
+    const current = await bind();
+    const updates = current.limits!(t.signal)[Symbol.asyncIterator]();
+    try {
+      assert.equal((await updates.next()).value, 1);
+      await limit(4);
+      assert.equal((await updates.next()).value, 4);
+      await limit(1);
+      assert.equal((await updates.next()).value, 1);
+    } finally {
+      await updates.return?.();
+    }
+  },
+);

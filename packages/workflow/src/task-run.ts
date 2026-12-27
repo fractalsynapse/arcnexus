@@ -1,12 +1,8 @@
 import type { MilestoneTimers } from './milestone-timing.js';
-import { validateGraphHistory } from './milestone-graph.js';
-import { withResponseCorrections, withStewardContribution } from '../../execution/src/index.js';
+import { Dispatch } from './dispatch.js';
+import { prefix, validateGraphHistory } from './milestone-graph.js';
+import { withResponseCorrections } from '../../execution/src/index.js';
 import {
-  decodeAdmittedDirectorResponse,
-  DirectorResponseError,
-  validateCorrection,
-  validatePlan,
-  validateRevision,
   type DirectionResult,
   type Feedback,
   type Milestone,
@@ -20,7 +16,7 @@ import {
   directionCheckRepair,
   DirectionRepairVerification,
 } from './candidate-repair.js';
-import { finishContribution, openWork, executeSteps } from './contribution.js';
+import { runContribution } from './contribution.js';
 import { TaskPublication } from './task-publication.js';
 import {
   activityRepair,
@@ -42,7 +38,7 @@ import {
 } from './assembly.js';
 import { reviewedHold } from './reviewed-hold.js';
 import { replayOutcomes } from './activity-replay.js';
-import { planCheckpoint, recoverPlanResponse } from './plan-response.js';
+import { validateProposal, planCheckpoint, recoverPlanResponse } from './plan-response.js';
 import {
   answerEscalation,
   openEscalation,
@@ -79,7 +75,13 @@ export class TaskRun {
     identity: string;
     stagingCorrection?: StagingCorrection;
   };
-  private completed = 0;
+  private readonly accepted = new Set<string>();
+
+  /** Retain a derived ordinal only for consumers that still report prefix progress. */
+  private get completed() {
+    return prefix(this.plan?.milestones ?? [], this.accepted);
+  }
+
   private readonly activityPositions = new Map<string, number>();
   private readonly rejectedReviews = new Set<string>();
   private readonly correctionVerification: DirectionRepairVerification;
@@ -124,15 +126,17 @@ export class TaskRun {
     while (true) {
       this.signal.throwIfAborted();
       this.plan = activities.currentPlan(this.session, this.cursor);
-      const milestone = this.plan.milestones[this.completed];
-      if (milestone) {
-        this.timing?.queue(this.plan, this.completed);
-        this.timing?.dispatch(milestone.id);
-        if (await activities.prepareVerification(this.context, this.cursor)) continue;
-        const interrupted = await withStewardContribution(milestone, () =>
-          measure('milestone', () => this.executeMilestone(milestone)),
-        );
-        if (interrupted) return interrupted;
+      if (this.completed < this.plan.milestones.length) {
+        const decisions = await new Dispatch(this.context, {
+          plan: this.plan,
+          accepted: this.accepted,
+          timing: this.timing,
+          run: this.executeMilestone.bind(this),
+        }).run();
+        for (const decision of decisions) {
+          const outcome = 'milestone' in decision ? await this.applyActivity(decision) : decision;
+          if (outcome) return outcome;
+        }
         continue;
       }
       const result = await measure('review', () => this.review(this.plan!));
@@ -199,7 +203,9 @@ export class TaskRun {
       this.rejectedReviews,
       this.guideReview ? this.input.reviewTree : undefined,
     );
-    this.completed = restored.completed;
+    for (const id of restored.accepted ??
+      this.plan!.milestones.slice(0, restored.completed).map((n) => n.id))
+      this.accepted.add(id);
     const pending = retainedEscalation(restored.pending);
     if (pending) return this.resumeEscalation(pending);
     return replayOutcomes(this.context, restored.pending, {
@@ -212,7 +218,12 @@ export class TaskRun {
 
   /** Expose the accepted cursor to preparation and replay. */
   private get cursor() {
-    return { plan: this.plan!, completed: this.completed, positions: this.activityPositions };
+    return {
+      plan: this.plan!,
+      completed: this.completed,
+      positions: this.activityPositions,
+      done: this.accepted,
+    };
   }
 
   /** Persist a checkpoint before exposing it to the observer. */
@@ -255,7 +266,8 @@ export class TaskRun {
     reason?: RevisionFeedback,
     context = reason,
   ): Promise<DirectionResult | Interrupted> {
-    const validate = (response: unknown) => this.validateProposal(response, reason);
+    const validate = (response: unknown) =>
+      validateProposal(this.context, this.cursor, response, this.assessmentInput(), reason);
     const repair = (diagnostic: string) => this.repairPlan(diagnostic, context);
     return withResponseCorrections(() =>
       recoverPlanResponse(propose, validate, repair, this.signal, this.evidence),
@@ -278,26 +290,6 @@ export class TaskRun {
   private directionReply(feedback: Feedback) {
     const { services, session, plan, signal } = this;
     return services.direction.revise(session, plan, feedback, signal, this.assessmentInput());
-  }
-
-  /** Check proposal shape, plan rules and preservation of any already accepted work. */
-  private validateProposal(response: unknown, reason?: RevisionFeedback): DirectionResult {
-    this.signal.throwIfAborted();
-    const result = decodeAdmittedDirectorResponse(response, this.assessmentInput());
-    if (result.kind !== 'plan') return result;
-    try {
-      validatePlan(this.session.capture, result.plan, this.completed);
-      if (this.input.guide)
-        this.services.execution.validateAssignments?.(this.session, result.plan);
-      if (this.plan)
-        validateRevision(this.plan, result.plan, this.completed, this.activityPositions);
-      if (reason?.kind === 'rejection')
-        validateCorrection(result.plan, this.completed, reason.findings, this.session.capture);
-    } catch (error) {
-      if (!(error instanceof Error)) throw error;
-      throw new DirectorResponseError(error.message, { cause: error });
-    }
-    return result;
   }
 
   /** Limit the no-work outcome to the initial standing-goal assessment. */
@@ -331,30 +323,28 @@ export class TaskRun {
   }
 
   /** Execute the captured sequence and reflect on the completed contribution. */
-  private async executeMilestone(milestone: Milestone): Promise<TaskOutcome | undefined> {
-    const initialAuthority = this.session.capture;
-    await this.preparation.prepare(this.context, this.cursor);
-    if (initialAuthority !== this.session.capture) return;
+  private async executeMilestone(
+    milestone: Milestone,
+  ): Promise<ActivityCheckpoint | TaskOutcome | undefined> {
+    const cursor = { ...this.cursor, node: milestone };
     const context = { ...this.context, input: { ...this.input, planning: this.planningMode } };
-    const work = openWork(context, milestone);
-    const result = await work.run(() =>
-      executeSteps(context, milestone, {
-        start: this.activityPositions.get(milestone.id) ?? 0,
-        position: this.completed,
+    const closed = await runContribution(
+      context,
+      cursor,
+      this.preparation,
+      this.correctionVerification,
+      {
         report: this.report.bind(this),
         completed: this.applyActivity.bind(this),
-      }),
+      },
     );
-    if (!result || 'kind' in result) return result;
-    if ('milestone' in result) return this.applyActivity(result);
-    const verification = await this.correctionVerification.verify(this.plan!, this.completed + 1);
-    if (verification) return verification.outcome;
-    const closed = await finishContribution(this.context, work, milestone);
-    if ('outcome' in closed) return this.repair(closed);
-    const final = ++this.completed === this.plan!.milestones.length;
+    if (!closed || 'kind' in closed || 'milestone' in closed) return closed;
+    this.accepted.add(milestone.id);
+    const final = this.accepted.size === this.plan!.milestones.length;
     const milestoneTiming = this.timing?.accept(milestone.id, final);
     recordPosition(this.session, this.completed, this.activityPositions, {
-      milestoneTiming,
+      done: this.accepted,
+      ...(milestoneTiming && { milestoneTiming }),
       milestoneClosed: closed,
     });
   }
@@ -382,11 +372,14 @@ export class TaskRun {
       return this.revise({ ...outcome, requester: milestone, activity: step });
     this.report({ phase: 'activity', message: `Completed ${step}`, evidence: outcome.evidence });
     this.activityPositions.set(milestone, index + 1);
-    recordPosition(this.session, this.completed, this.activityPositions);
+    recordPosition(this.session, this.completed, this.activityPositions, { done: this.accepted });
   }
 
   /** Commit the rewind and its diagnostic together so interruption cannot replay a repair. */
-  private repair(activation: ActivityCheckpoint, target = this.completed) {
+  private repair(
+    activation: ActivityCheckpoint,
+    target = this.plan!.milestones.findIndex((n) => n.id === activation.milestone),
+  ) {
     const milestone = this.plan!.milestones[target]!;
     const result = activityRepair(
       this.session.capture,
@@ -396,9 +389,13 @@ export class TaskRun {
     );
     if ('kind' in result) return result;
     result.repair.revalidateDownstream = target < this.completed || undefined;
-    this.completed = target;
+    if (result.repair.revalidateDownstream)
+      for (const node of this.plan!.milestones.slice(target)) this.accepted.delete(node.id);
     this.activityPositions.set(milestone.id, result.index);
-    recordPosition(this.session, this.completed, this.activityPositions, { repair: result.repair });
+    recordPosition(this.session, this.completed, this.activityPositions, {
+      done: this.accepted,
+      repair: result.repair,
+    });
     this.report({
       phase: 'activity',
       message: `Repair ${milestone.owner}/${result.repair.activity}: ${result.repair.reason}`,

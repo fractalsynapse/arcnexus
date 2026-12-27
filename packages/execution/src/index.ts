@@ -70,6 +70,11 @@ export { retainedEvidence } from './context-evidence.js';
 export { reflect } from './reflection.js';
 /** Carry the admitted authority and its linked worktrees through the workflow. */
 export class HostTask extends TaskCheckout implements TaskSession {
+  /** Share only the project-bound capacity stream with the dispatcher. */
+  get agentLimits() {
+    return this.config.harness?.agentLimits;
+  }
+
   ask?: TaskSession['ask'];
   capture: Capture;
   readonly evidence: string[] = [];

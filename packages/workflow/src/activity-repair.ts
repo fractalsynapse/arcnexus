@@ -14,7 +14,6 @@ import {
   type ActivityOutcome,
   type ActivityRepair,
   type TaskEvent,
-  type VerificationReview,
   type TaskSession,
   type WorkflowServices,
 } from './services.js';
@@ -141,30 +140,56 @@ export function recordPosition(
   completed: number,
   activities: ReadonlyMap<string, number>,
   {
-    repair,
-    verificationReview,
-    milestoneTiming,
-    milestoneClosed,
-  }: {
-    repair?: ActivityRepair;
-    verificationReview?: VerificationReview;
-    milestoneTiming?: import('./milestone-timing.js').MilestoneTiming;
-    milestoneClosed?: import('./services.js').MilestoneClosure;
+    done,
+    ...changes
+  }: Omit<Extract<TaskEvent, { position: unknown }>, 'position'> & {
+    done?: ReadonlySet<string>;
   } = {},
 ) {
   const plan = session.history?.().findLast((event) => 'plan' in event)?.plan;
-  const accepted = plan?.milestones.slice(0, completed).map((node) => node.id);
+  const accepted = plan?.milestones
+    .filter((node, index) => (done ? done.has(node.id) : index < completed))
+    .map((node) => node.id);
   session.record({
     position: {
       completed,
       ...(accepted && { accepted }),
       activities: Object.fromEntries(activities),
     },
-    ...(repair && { repair }),
-    ...(verificationReview && { verificationReview }),
-    ...(milestoneTiming && { milestoneTiming }),
-    ...(milestoneClosed && { milestoneClosed }),
+    ...changes,
   });
+}
+
+/** A position acknowledges the activities it actually advanced, never an unrelated sibling. */
+function pendingEvents(events: readonly TaskEvent[], committed: number) {
+  const plan = events.findLastIndex((entry) => 'plan' in entry);
+  const retained = new Map<string, TaskEvent>();
+  for (const event of events.slice(plan + 1, committed + 1)) {
+    if ('activation' in event) retained.set(event.activation.milestone, event);
+    if (!('position' in event)) continue;
+    for (const [id, record] of retained) {
+      if (!('activation' in record)) continue;
+      if (
+        (event.verificationReview && record.activation.outcome.kind === 'supplier') ||
+        event.position.accepted?.includes(id) ||
+        event.repair?.milestone === id ||
+        (event.position.activities[id] ?? 0) > record.activation.index
+      )
+        retained.delete(id);
+    }
+  }
+  const tail = events
+    .slice(Math.max(plan, committed) + 1)
+    .filter((entry) => !handledCandidateFailure(events, entry));
+  return [...retained.values(), ...tail];
+}
+
+function reopenReview(pending: TaskEvent[], rejected: Set<string>, reviewTree: string) {
+  const last = pending.findLast((e) => 'verdict' in e);
+  if (last?.verdict.kind !== 'rejected' || last.candidate.digest !== reviewTree)
+    throw Error('Matching rejected guide is unavailable for re-review');
+  rejected.delete(reviewKey(last.candidate));
+  pending.splice(pending.indexOf(last), 1);
 }
 
 /** Recover the committed cursor and only the outcomes that can still change it. */
@@ -181,19 +206,15 @@ export function restorePosition(
   const event = events[committed];
   const position = event && 'position' in event ? event.position : undefined;
   for (const [id, index] of Object.entries(position?.activities ?? {})) activities.set(id, index);
-  const plan = events.findLastIndex((entry) => 'plan' in entry);
-  const pending = events
-    .slice(Math.max(plan, committed) + 1)
-    .filter((entry) => !handledCandidateFailure(events, entry));
-  if (reviewTree) {
-    const last = pending.findLast((e) => 'verdict' in e);
-    if (last?.verdict.kind !== 'rejected' || last.candidate.digest !== reviewTree)
-      throw Error('Matching rejected guide is unavailable for re-review');
-    rejected.delete(reviewKey(last.candidate));
-    pending.splice(pending.indexOf(last), 1);
-  }
+  const pending = pendingEvents(events, committed);
+  if (reviewTree) reopenReview(pending, rejected, reviewTree);
   return {
-    completed: acceptedPosition(events, position?.completed ?? 0, position?.accepted),
+    completed: position?.completed ?? 0,
+    accepted: acceptedPosition(
+      events.slice(0, committed + 1),
+      position?.completed ?? 0,
+      position?.accepted,
+    ),
     pending,
   };
 }

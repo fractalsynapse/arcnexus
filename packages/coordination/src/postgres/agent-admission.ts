@@ -12,6 +12,7 @@ interface Assignment {
   worker: string;
 }
 export interface AgentAdmission {
+  limits?(signal: AbortSignal): AsyncIterable<number>;
   run<T>(
     signal: AbortSignal,
     work: (signal: AbortSignal) => Promise<T>,
@@ -87,8 +88,39 @@ async function vacate(client: Client, remote: string) {
   await client.query('SELECT pg_notify($1,$2)', [agentCapacityChannel, textDigest(remote)]);
 }
 
+/** Subscribe before reading so a concurrent settings change cannot strand queued work. */
+async function* limits(owner: Assignment, signal: AbortSignal) {
+  const client = new Client({ connectionString: owner.connectionString });
+  try {
+    await client.connect();
+    const updates = await subscribeWorkflowRequests(
+      client,
+      owner.remote,
+      signal,
+      agentCapacityChannel,
+    );
+    try {
+      let prior: number | undefined;
+      while (true) {
+        signal.throwIfAborted();
+        const limit = await projectAgentLimit(client, owner.remote);
+        if (limit !== prior) {
+          prior = limit;
+          yield limit;
+        }
+        await updates.next();
+      }
+    } finally {
+      await updates.return?.();
+    }
+  } finally {
+    await client.end();
+  }
+}
+
 function admission(owner: Assignment): AgentAdmission {
   return {
+    limits: (signal) => limits(owner, signal),
     async run(signal, work, waiting) {
       signal.throwIfAborted();
       const client = new Client({ connectionString: owner.connectionString });
