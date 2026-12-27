@@ -200,3 +200,27 @@ test('CO-25 diff density measures a single large edit without crediting churn or
   assert.equal(sku!.aboveEfficiencyTarget, false);
   assert.equal(billing!.linesChanged, null);
 });
+
+test('CO-25 resuming retained work charges both attempts without including time between trials', (t) => {
+  const j = start(t);
+  j.record({ contributionNode: 'sku', edits: [{ path: 'sku.ts' }] });
+  j.record({ outcome: { kind: 'blocked' } });
+  j.record({ milestoneTiming: { phase: 'trial', node: 'sku', at: 600000, startedAt: 600000 } });
+  j.record({
+    contributionNode: 'sku',
+    milestoneIntegrated: { node: 'sku', diff: [{ path: 'sku.ts', added: 55, deleted: 5 }] },
+  });
+  close(j, 'sku', 660000);
+  const replay = (timestamp: string | null) =>
+    engineeringReport(
+      j.timeline().map((frame) => ({ ...frame, timestamp })),
+      660000,
+    ).milestones.sku!;
+  const card = replay(new Date(120000).toISOString());
+  assert.equal(card.processingMs, 180000);
+  assert.equal(card.elapsedMs, 60000);
+  assert.equal(card.milestoneEfficiency, 1 / 3);
+  assert.equal(card.linesPerMinute, 20);
+  assert.equal(card.aboveEfficiencyTarget, false);
+  assert.equal(replay(null).linesPerMinute, null);
+});

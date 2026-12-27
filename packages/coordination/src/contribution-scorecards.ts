@@ -29,6 +29,7 @@ interface Diff {
   deleted?: number;
 }
 interface Observation {
+  outcome?: { kind: string };
   diff?: Diff[];
   contributionNode?: string;
   plan?: { milestones?: Node[] };
@@ -177,9 +178,15 @@ class Contribution {
   readonly clocks: Timing[] = [];
   closure?: Observation['milestoneClosed'];
   private ended?: number;
+  private priorMs: number | null = 0;
 
   /** A rewind revokes completion but keeps the first clock and all prior effort. */
-  record(clock: Timing) {
+  record(clock: Timing, heldAt?: number) {
+    if (clock.phase === 'trial') {
+      const prior = heldAt !== undefined && heldAt <= clock.at && this.window(heldAt);
+      this.priorMs =
+        prior && this.priorMs !== null ? this.priorMs + (prior.end - prior.start) : null;
+    }
     this.clocks.push(clock);
     if (clock.phase === 'reopened') {
       this.ended = undefined;
@@ -208,6 +215,9 @@ class Contribution {
     const dispatch = this.clocks.findLast((c) => c.phase === 'dispatched' || c.phase === 'trial');
     const rows = this.frames.map((f) => f.observation as Observation);
     const elapsedMs = window ? window.end - window.start : null;
+    // Committed files and token totals include every attempt. Match their denominator.
+    const processingMs =
+      this.priorMs !== null && elapsedMs !== null ? this.priorMs + elapsedMs : null;
     const files = modifiedPaths(rows);
     return {
       owner: node.owner,
@@ -216,9 +226,10 @@ class Contribution {
       queuedMs: this.clocks.find((c) => c.phase === 'dispatched')?.queuedMs ?? null,
       attempts: this.clocks.filter((c) => c.phase === 'dispatched' || c.phase === 'trial'),
       elapsedMs,
+      processingMs,
       files,
       filesModified: files.length,
-      ...efficiency(rows, files, elapsedMs),
+      ...efficiency(rows, files, processingMs),
       startedAt: window?.start,
       endedAt: window?.end,
       target: dispatch?.target,
@@ -287,10 +298,13 @@ class Accounting {
   private original?: string[];
   private final?: string;
   private delivered?: number;
+  private heldAt?: number;
 
   /** A task-wide verdict is charged only after the finishing contribution enters assembly. */
   accept(record: Observation, frame?: JournalEvent) {
     if (!record) return;
+    if (record.outcome?.kind === 'blocked')
+      this.heldAt = frame?.timestamp ? Date.parse(frame.timestamp) : undefined;
     if (record.plan?.milestones) {
       this.nodes = record.plan.milestones;
       this.original ??= record.graph?.original ?? this.nodes.map((n) => n.id);
@@ -306,7 +320,7 @@ class Accounting {
     this.work.set(id, item);
     if (record.nativeStarted) this.actors.set(record.nativeStarted.activation, id);
     if (frame) item.frames.push(frame);
-    if (clock) item.record(clock);
+    if (clock) item.record(clock, this.heldAt);
     if (closure) item.closure = closure;
   }
 
