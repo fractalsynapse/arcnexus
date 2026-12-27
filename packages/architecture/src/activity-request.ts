@@ -60,7 +60,7 @@ export function activityRequest(
       bindings: {
         shell: { ...shell, bash },
         data: { resources },
-        ...(grants.services && { service: grants.services }),
+        service: grants.services ?? {},
       },
     },
     projectToolBindings,

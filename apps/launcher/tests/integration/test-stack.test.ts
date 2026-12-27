@@ -111,7 +111,7 @@ test(
   },
 );
 
-function stackGrants(t: TestContext) {
+function stackGrants(t: TestContext, endpoint = false) {
   const commands = [
     'arc-stack up',
     'arc-stack status',
@@ -123,8 +123,8 @@ function stackGrants(t: TestContext) {
 
   return nativeActivity(t, {
     commands,
-    services: ['cache'],
-    diagnostics: { cache: ['redis-cli PING'] },
+    services: ['cache', 'app'],
+    diagnostics: endpoint ? { app: [] } : { cache: ['redis-cli PING'] },
     optionalChecks: [{ command: 'redis-cli PING', service: 'cache' }],
     restartService: 'cache',
   });
@@ -140,11 +140,11 @@ const inputs = {
   services: 'receipt',
 };
 
-async function stackShell(scenario: ComposeScenario, t: TestContext) {
+async function stackShell(scenario: ComposeScenario, t: TestContext, selected = stackGrants(t)) {
   const { task, storage } = scenario;
   const workspace = join(storage, 'public');
   mkdirSync(workspace);
-  const selection = stackGrants(t);
+  const selection = selected;
   const { grants } = selection.authority.inspect(selection.component, selection.activity);
   const events: execution.CommandObservation[] = [];
   const checks = {
@@ -278,4 +278,51 @@ function assertInterrupted(task: ComposeScenario['task']) {
   assert.equal(observation.images?.app, fixtureImages.app);
   assert.ok(observation.source && observation.inputs);
   assert.match(task.journal.readArtifact(observation.log)!.toString(), /partial candidate/);
+}
+
+const relay = process.env.ARC_COMPOSE_TCP_IMAGE;
+test(
+  'SVC-3 two private projects publish independent loopback endpoints without exposing sibling services',
+  { skip: !relay || !Object.values(fixtureImages).every(Boolean) },
+  async (t) => {
+    assert(relay);
+    const start = async (label: string) => {
+      const project = new ComposeScenario(t, undefined, undefined, {
+        image: relay,
+        targets: { app: [8080] },
+      });
+      project.edit(label);
+      await project.broker.listen(project.control);
+      const { run } = await stackShell(project, t, stackGrants(t, true));
+      const up = await run('arc-stack up');
+      assert.equal(up.status, 0, up.stderr);
+      return { project, client: run.client };
+    };
+    const [a, b] = await Promise.all([start('left'), start('right')]);
+    const left = await discover(a.client),
+      right = await discover(b.client);
+    assert.notEqual(left, right);
+    assert.match(await (await fetch(left)).text(), /left/);
+    assert.match(await (await fetch(right)).text(), /right/);
+    await a.project.broker.close();
+    await a.project.assertStopped();
+    assert.match(await (await fetch(right)).text(), /right/);
+  },
+);
+
+async function discover(client: Client) {
+  const reply = await client.callTool({
+    name: 'service',
+    arguments: { action: 'docker', exec: 'endpoint' },
+  });
+  assert.ok(!reply.isError, JSON.stringify(reply.content));
+  const { stdout } = JSON.parse((reply.content as { text: string }[])[1]!.text);
+  const services = JSON.parse(stdout);
+  assert.equal(services.length, 1);
+  assert.equal(services[0].service, 'app');
+  const { ports } = services[0];
+  assert.equal(ports.length, 1, stdout);
+  assert.equal(ports[0].host, '127.0.0.1');
+  assert.equal(ports[0].target, 8080);
+  return 'http://127.0.0.1:' + ports[0].port;
 }

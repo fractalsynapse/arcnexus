@@ -1,3 +1,4 @@
+import { loopback, loopbackServices } from './service-ports.js';
 import { supervisedChecks } from '../../../packages/execution/src/test-stack-protocol.js';
 import { dirname, isAbsolute, join, posix, relative } from 'node:path';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
@@ -38,6 +39,7 @@ export const testStackConfig = z.strictObject({
     .regex(/^[^\s-]\S*(?: \S+)*$/)
     .optional(),
   compose: stackPath,
+  loopback: loopback.optional(),
   images: z.record(z.string(), imageDigest),
   builder: imageDigest.optional(),
   npmRegistries: z.array(npmOrigin).optional(),
@@ -165,7 +167,7 @@ export function prepareCompose(source: string, approval: TestStackConfig) {
     ]),
   );
   const networks = [...new Set(['default', ...Object.keys(model.networks ?? {})])];
-  return { services, networks, volumes: model.volumes };
+  return { services, networks, volumes: model.volumes, loopback: approval.loopback };
 }
 
 /** Compose only runs resolved images. Build authority stays with the receipt's provider. */
@@ -183,7 +185,8 @@ export function renderCompose(
     }),
   );
   // Compose expands dollar signs even in generated JSON. Leave literals to their container processes.
-  return JSON.stringify({ services, networks, volumes: prepared.volumes }, (_key, value) =>
+  const spec = loopbackServices(services, networks, prepared.loopback);
+  return JSON.stringify({ ...spec, volumes: prepared.volumes }, (_key, value) =>
     typeof value === 'string' ? value.replaceAll('$', () => '$$') : value,
   );
 }

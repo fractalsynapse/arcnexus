@@ -250,6 +250,7 @@ export class ForeignHandoffScenario {
       await client.connect(new StreamableHTTPClientTransport(new URL(await host.start())));
       assert.deepEqual((await client.listTools()).tools.map((t) => t.name).sort(), [
         'data',
+        'service',
         'shell',
       ]);
       await this.act(client);

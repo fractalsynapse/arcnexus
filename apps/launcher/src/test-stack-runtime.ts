@@ -1,3 +1,4 @@
+import { publishedPorts } from './service-ports.js';
 import { AssemblyWorker } from './assembly-worker.js';
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
@@ -39,6 +40,14 @@ const docker = '/usr/bin/docker';
 type Prepared = ReturnType<typeof prepareCompose>;
 type Sourced = Exclude<Extract<StackRequest, { source: unknown }>, { action: 'verify' }>;
 type Command = Extract<Sourced, { action: 'exec' }>;
+function serviceRows(output: string) {
+  return output
+    .trim()
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+}
+
 const up = ['up', '-d', '--wait', '--remove-orphans', '--no-build', '--pull', 'never'];
 
 /** Reconcile an isolated Compose project for the existing provider's exact worker lease. */
@@ -194,24 +203,26 @@ export class TestStackRuntime {
     signal: AbortSignal,
   ) {
     if (!existsSync(this.manifest)) throw Error('Development services are not running');
-    const { services } = JSON.parse(readFileSync(this.manifest, 'utf8'));
+    const { images: services } = JSON.parse(readFileSync(this.provenance, 'utf8'));
     for (const name of input.services)
       if (!Object.hasOwn(services, name)) throw Error('Unknown development service: ' + name);
     const args =
       input.kind === 'logs' ? ['logs', '--no-color'] : ['ps', '--all', '--format', 'json'];
     const result = await this.compose([...args, '--', ...input.services], signal);
-    if (result.status !== 0 || input.kind === 'logs' || input.kind === 'ps') return result;
-    const rows = result.output
-      .trim()
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => JSON.parse(line));
-    const entries = rows.map(({ Service, Health, State, Publishers }) => {
-      if (!input.services.includes(Service)) throw Error('Unbound service response');
-      return input.kind === 'health'
-        ? { service: Service, state: State, health: Health || null }
-        : { service: Service, host: Service, ports: Publishers ?? [] };
-    });
+    if (result.status !== 0 || input.kind === 'logs') return result;
+    const rows = serviceRows(result.output);
+    const entries = await Promise.all(
+      rows.map(async ({ Service, Health, State, Status, ID }) => {
+        if (!input.services.includes(Service)) throw Error('Unbound service response');
+        if (input.kind === 'ps') return { service: Service, id: ID, state: State, status: Status };
+        if (input.kind === 'health')
+          return { service: Service, state: State, health: Health || null };
+        const ports = await publishedPorts(this.approval.loopback, Service, (args) =>
+          this.compose(args, signal),
+        );
+        return { service: Service, host: Service, ports };
+      }),
+    );
     return { ...result, output: JSON.stringify(entries) };
   }
 

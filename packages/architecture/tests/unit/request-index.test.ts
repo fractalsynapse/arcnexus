@@ -405,7 +405,7 @@ test('the final section states the exact captured grants', () => {
   const { value } = decodedSection(input, 'Activity grants');
   const { shell, bash, resources } = source.inspect('acting', 'work').grants;
   assert(input.endsWith(JSON.stringify(value)));
-  assert.deepEqual(value, { shell: { ...shell, bash }, data: { resources } });
+  assert.deepEqual(value, { shell: { ...shell, bash }, data: { resources }, service: {} });
 });
 
 test('command hints precede Task only when all captured commands and resources apply', () => {

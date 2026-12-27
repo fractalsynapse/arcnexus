@@ -166,6 +166,21 @@ environment files are refused. The provider collects the stack, builder
 and task-local tags when the worker exits and reconciles retained
 resources before replacing that worker.
 
+### Optional loopback access
+
+Use service DNS within a milestone. When a local client must reach a
+development service, specify `loopback` under the trusted test stack
+configuration, alongside `images`. Its `image` is the approved local digest
+of an unprivileged TCP relay with a socat entry point. Its `targets` map
+names the service and container ports, for example `{"app":[8080]}`.
+This setting is independent of the worktree manifest. Docker selects a
+loopback port for each target on a dedicated relay. Only the relay joins
+the extra bridge. Application containers remain on the internal network.
+The Service tool discovers the current mapping with `endpoint app`.
+An unavailable mapping fails discovery. Omit the setting for private-only
+projects. The integration suite accepts the relay digest through
+`ARC_COMPOSE_TCP_IMAGE`.
+
 ## Supervised Linux connection
 
 Run one provider connection per identity. For a user service, set absolute
