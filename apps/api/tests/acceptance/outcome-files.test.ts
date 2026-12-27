@@ -90,6 +90,7 @@ async function fileFixture(t: TestContext, phase: 'run' | 'plan' = 'plan') {
   const address = 'http://arc.test/projects/' + project.id + '/' + phase + '-executions';
   return {
     firstGoal,
+    repository,
     log,
     publish: () => seedDelivery(repository, execution, directory, firstGoal),
     execution,
@@ -247,4 +248,61 @@ async function seedReview(repository: string, execution: string, log: string) {
     nativeEvent: { activation, event: { type: 'item.completed', item } },
   });
   await append(repository, execution, 4, 'finish', { nativeFinished: { activation }, verdict });
+}
+
+test(
+  'Run metrics reconstruct the selected graph, service readiness and an exact reopened node',
+  { skip: !hostedDatabase },
+  async (t) => {
+    const { repository, execution, read } = await fileFixture(t, 'run');
+    const insert = (seq: number, body: object) =>
+      append(repository, execution, seq, 'milestone', body);
+    const source = { id: 'library', owner: 'parser', contribution: 'refactoring' };
+    const consumer = { id: 'release', owner: 'editor', dependsOn: [source.id] };
+    await insert(20, {
+      plan: { milestones: [source, consumer] },
+      graph: { version: 3, original: [source.id] },
+    });
+    await provisionGraph(insert, source.id);
+    const graph = async () => (await (await read('/metrics')).json()).taskGraph;
+    const first = await graph();
+    assert.equal(first?.version, 3);
+    assert.equal(first.nodes[0].checkpoint, 'verified');
+    assert.deepEqual(first.nodes[0].services, {
+      images: { api: 'pinned' },
+      durationMs: 12,
+      ready: true,
+    });
+    assert.ok(!JSON.stringify(first).includes('/sensitive'));
+    assert.deepEqual(first.nodes[1].dependsOn, ['library']);
+    assert.equal(first.nodes[1].original, false);
+    await insert(24, { milestoneTiming: { node: source.id, phase: 'reopened', at: 30 } });
+    const [reopened] = (await graph()).nodes;
+    assert.equal(reopened.phase, 'reopened');
+    assert.equal(reopened.deadline, 600);
+    assert.equal(reopened.checkpoint, undefined);
+  },
+);
+
+async function provisionGraph(insert: (seq: number, body: object) => Promise<void>, id: string) {
+  await insert(21, {
+    milestoneTiming: {
+      node: id,
+      phase: 'dispatched',
+      startedAt: 10,
+      at: 20,
+      queuedMs: 5,
+      deadline: 600,
+    },
+  });
+  await insert(22, {
+    contributionNode: id,
+    developmentServices: {
+      status: 0,
+      images: { api: 'pinned' },
+      log: '/sensitive/path',
+      durationMs: 12,
+    },
+  });
+  await insert(23, { milestoneClosed: { id: id, checkpoint: 'verified' } });
 }

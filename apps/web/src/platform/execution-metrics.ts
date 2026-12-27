@@ -1,3 +1,4 @@
+import { ExecutionGraph, type TaskGraph } from './execution-graph.js';
 import type { ArchitectScorecard } from '../../../../packages/coordination/src/architect-scorecard.js';
 import { createElement as h } from 'react';
 import {
@@ -16,6 +17,7 @@ import type { OptimizationMetrics } from '../../../../packages/coordination/src/
 
 type Reported = { reported?: number | null };
 export interface ExecutionMeasurements {
+  taskGraph?: TaskGraph;
   wallElapsedMs?: number | null;
   processingElapsedMs?: number | null;
   nativeElapsedMs?: number | null;
@@ -51,6 +53,7 @@ export function ExecutionMetrics({
     { className: 'arc-metric-overview' },
     h(Readouts, { className: 'arc-metric-times', values: timeRows(snapshot) }),
     h(TokenMetrics, { usage: value.usage, tokens }),
+    value.taskGraph && h(ExecutionGraph, { graph: value.taskGraph }),
     value.scorecard && h(Scorecard, { card: value.scorecard }),
     value.optimization && h(OptimizationReadouts, { value: value.optimization }),
     h(
