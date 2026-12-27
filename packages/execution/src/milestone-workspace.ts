@@ -3,6 +3,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { textDigest } from '../../foundation/src/index.js';
 import type { Milestone } from '../../direction/src/index.js';
+import { provisionServices } from './test-stack.js';
 import { git } from './git.js';
 import type { HostTask } from './index.js';
 
@@ -27,6 +28,10 @@ interface Entry {
 }
 
 const active = new AsyncLocalStorage<ContributionWorkspace>();
+export function serviceScope() {
+  const space = active.getStore();
+  if (space) return textDigest(space.branch);
+}
 const leases = new Set<string>();
 
 /** Scope every async continuation to the correct task as well as its milestone. */
@@ -101,6 +106,7 @@ export function openContribution(task: HostTask, node: Node) {
 
 /** A private branch persists across activity changes, corrections and worker loss. */
 export class ContributionWorkspace {
+  private prepared = false;
   readonly path: string;
   readonly branch: string;
 
@@ -115,12 +121,18 @@ export class ContributionWorkspace {
   }
 
   /** Bind execution effects without changing any sibling or parent checkout. */
-  async run<T>(work: () => Promise<T>) {
+  async run<T>(work: () => Promise<T>, signal?: AbortSignal) {
     if (leases.has(this.path)) throw Error('Milestone already has an active writer');
     this.task.journal.assertWriter();
     leases.add(this.path);
     try {
-      return await active.run(this, work);
+      return await active.run(this, async () => {
+        if (signal && !this.prepared && this.task.config.testStackSocket) {
+          await provisionServices(this.task, signal);
+          this.prepared = true;
+        }
+        return work();
+      });
     } finally {
       leases.delete(this.path);
     }

@@ -445,7 +445,7 @@ export interface WorkflowServices {
     ): Promise<VerificationResult>;
   };
   delivery: {
-    contribution?(session: TaskSession, milestone: Milestone): Contribution;
+    contribution?(session: TaskSession, milestone: Milestone, signal: AbortSignal): Contribution;
     resume?(
       session: TaskSession,
       signal: AbortSignal,

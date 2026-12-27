@@ -83,14 +83,17 @@ before repeating an unchanged check.
 
 ## Project Compose test stacks
 
-The Launcher owns one isolated Compose stack per configured Host receipt. It
-reserves the captured stack's private Docker networks before the Host can claim
-the work. The provider reports an allocation error in the Launcher log and leaves
-the receipt queued if Docker cannot reserve the network. Build and verification
-reuse that receipt's services. The Launcher reconciles source and image changes
-and tears down its containers, networks, and disposable volumes on close. Use
-the project-scoped Compose teardown to retire a disposable environment and
-release its networks, preserving named data volumes when needed.
+The Host starts one development project per dispatched milestone before the
+first steward activity. The Launcher derives each Compose identity from its
+own lease and the Host's private milestone binding. Siblings share a control
+socket and an approved specification. Each has separate networks, database
+state, build records and optional loopback ports. Service operations serialize
+within that project and independent projects may proceed concurrently.
+
+The Launcher reserves the receipt's baseline network before admission. It
+reconciles source and image changes when a scoped service command runs and
+cleans up the receipt and milestone resources on shutdown or broker recovery.
+A provisioning failure keeps its diagnostic and blocks activation.
 
 Operations reach the provider through the receipt's private control mount.
 If a service cannot start during assembled verification, the Host retains the

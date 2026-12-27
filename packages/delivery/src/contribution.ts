@@ -51,11 +51,12 @@ export async function integrateContribution(
 export const hostContribution: NonNullable<WorkflowServices['delivery']['contribution']> = (
   session,
   node,
+  lifetime,
 ) => {
   const task = hostTask(session);
   const workspace = openContribution(task, node);
   return {
-    run: (work) => workspace.run(work),
+    run: (work) => workspace.run(work, lifetime),
     integrate: (signal) =>
       integrateContribution(
         workspace,

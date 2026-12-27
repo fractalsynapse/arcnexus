@@ -1,3 +1,4 @@
+import { serviceScope } from './milestone-workspace.js';
 import type { Broker } from '../../service/src/index.js';
 import { shellSignal } from './mcp.js';
 import { stackServiceName } from '../../foundation/src/runtime-image.js';
@@ -192,7 +193,9 @@ async function sendStack(
   signal: AbortSignal,
   progress?: (frame: unknown) => void,
 ) {
-  return stackObservation.parse(await providerRequest(socketPath, input, signal, progress));
+  const milestone = serviceScope();
+  const payload = milestone ? { milestone, operation: input } : input;
+  return stackObservation.parse(await providerRequest(socketPath, payload, signal, progress));
 }
 
 async function observeServices(
@@ -279,4 +282,22 @@ export function assemblyExit(result: Awaited<ReturnType<typeof runStackCheck>>) 
     stdout: readFileSync(log, 'utf8'),
     stderr: '',
   };
+}
+
+/** Bring up the captured source and retain readiness and image evidence before activation. */
+export async function provisionServices(task: HostTask, signal: AbortSignal) {
+  const cwd = task.worktree;
+  const scope = serviceScope();
+  if (!cwd || !scope) throw Error('Missing milestone service binding');
+  const prepared = await runStackCheck(
+    task,
+    'development services',
+    { executable: 'arc-stack', args: ['up'], cwd, stack: { action: 'up' } },
+    task.artifact('provision.log'),
+    signal,
+  );
+  task.note({ developmentServices: { scope, ...prepared } });
+  signal.throwIfAborted();
+  if (prepared.status !== 0)
+    throw Error('Development environment unavailable: ' + readFileSync(prepared.log, 'utf8'));
 }

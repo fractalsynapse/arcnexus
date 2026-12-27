@@ -18,7 +18,10 @@ import { retainedActivityCheck, activityCheckpoint } from './activity-repair.js'
 import type { MilestoneClosure } from './services.js';
 
 /** Read-only, planning and trusted preparation work have no engineering branch to integrate. */
-function openWork({ services, session, input }: PlanningContext, milestone: Milestone) {
+function openWork(
+  { services, session, input, signal: lifetime }: PlanningContext,
+  milestone: Milestone,
+) {
   const component = session.capture.components[milestone.owner];
   const flow = component?.activityFlow;
   const amendment =
@@ -26,7 +29,7 @@ function openWork({ services, session, input }: PlanningContext, milestone: Mile
   const scope =
     input.planning || input.inbox || amendment || !milestone.steps.some((s) => !s.inapplicable)
       ? undefined
-      : services.delivery.contribution?.(session, milestone);
+      : services.delivery.contribution?.(session, milestone, lifetime);
   return {
     run: <T>(work: () => Promise<T>) => (scope ? scope.run(work) : work()),
     integrate: (signal: AbortSignal) => scope?.integrate(signal),

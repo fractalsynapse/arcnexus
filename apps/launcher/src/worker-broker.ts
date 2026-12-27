@@ -6,7 +6,7 @@ export abstract class WorkerBroker<T> {
   private readonly server = createServer(
     (request, response) => void this.respond(request, response),
   );
-  private pending = Promise.resolve();
+  private readonly pending = new Map<string, Promise<void>>();
   private closing?: Promise<void>;
 
   /** Pin a single protocol and private socket for the worker lifetime. */
@@ -52,8 +52,28 @@ export abstract class WorkerBroker<T> {
     this.lifetime.abort();
     this.server.close();
     this.server.closeAllConnections();
-    await this.pending;
+    await Promise.all(this.pending.values());
     await this.release();
+  }
+
+  /** Independent provider projects can progress concurrently on one authenticated socket. */
+  protected partition(_input: T) {
+    return '';
+  }
+
+  /** Serialize one partition and remove its queue after the last observation settles. */
+  private enqueue(input: T, signal: AbortSignal, response: ServerResponse) {
+    const key = this.partition(input);
+    const previous = this.pending.get(key) ?? Promise.resolve();
+    const result = previous.then(() =>
+      this.apply(input, signal, (frame) => sendProgress(response, frame)),
+    );
+    const release = () => {
+      if (this.pending.get(key) === completion) this.pending.delete(key);
+    };
+    const completion = result.then(release, release);
+    this.pending.set(key, completion);
+    return result;
   }
 
   /** Decode the wire command while holding receipt identity in the socket, not the request body. */
@@ -68,14 +88,7 @@ export abstract class WorkerBroker<T> {
     try {
       const input = this.schema.parse(await requestBody(request));
       const cancellation = AbortSignal.any([signal, disconnected.signal]);
-      const observing = this.pending.then(() =>
-        this.apply(input, cancellation, (frame) => sendProgress(response, frame)),
-      );
-      this.pending = observing.then(
-        () => {},
-        () => {},
-      );
-      const result = await observing;
+      const result = await this.enqueue(input, cancellation, response);
       if (!response.headersSent) response.writeHead(200, { 'Content-Type': 'application/json' });
       response.end(JSON.stringify(result));
     } catch (error) {

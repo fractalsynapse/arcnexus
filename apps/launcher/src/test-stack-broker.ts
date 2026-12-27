@@ -1,18 +1,24 @@
 import { WorkerBroker } from './worker-broker.js';
 import {
-  stackRequest,
+  stackEnvelope,
   testStackSocketName,
 } from '../../../packages/execution/src/test-stack-protocol.js';
 import type { TestStackRuntime } from './test-stack-runtime.js';
 
-/** Serialize Compose effects for one admitted worker. */
-export class TestStackBroker extends WorkerBroker<ReturnType<typeof stackRequest.parse>> {
+type Request = ReturnType<typeof stackEnvelope.parse>;
+/** Serialize effects per project, allowing sibling projects to progress concurrently. */
+export class TestStackBroker extends WorkerBroker<Request> {
   /** Bind the Compose request schema to its socket. */
   constructor(
     private readonly runtime: TestStackRuntime,
     private readonly fixture?: () => import('./postgresql-broker.js').PostgreSQLBroker | undefined,
   ) {
-    super(testStackSocketName, stackRequest);
+    super(testStackSocketName, stackEnvelope);
+  }
+
+  /** The routing identity is supplied by the Host, outside the public MCP operation. */
+  protected partition(input: Request) {
+    return 'milestone' in input ? input.milestone : '';
   }
 
   /** Reserve provider resources before accepting calls. */
@@ -22,21 +28,29 @@ export class TestStackBroker extends WorkerBroker<ReturnType<typeof stackRequest
 
   /** Treat uncertain cleanup as a provider failure. */
   protected async release() {
-    const result = await this.runtime.stop();
+    for (const runtime of [...this.runtime.retained(), this.runtime]) await this.cleanup(runtime);
+  }
+
+  /** Refuse reuse of a project whose cleanup cannot be confirmed. */
+  private async cleanup(runtime: TestStackRuntime) {
+    const result = await runtime.stop();
     if (result.status !== 0) throw new Error('Compose cleanup failed:\n' + result.output);
   }
 
   /** A disconnected command may still be running in Docker. Stop its containers before reuse. */
-  protected async apply(
-    input: ReturnType<typeof stackRequest.parse>,
-    signal: AbortSignal,
-    progress: (frame: unknown) => void,
-  ) {
+  protected async apply(input: Request, signal: AbortSignal, progress: (frame: unknown) => void) {
     signal.throwIfAborted();
+    const scoped = 'milestone' in input;
+    const runtime = scoped ? this.runtime.milestone(input.milestone) : this.runtime;
     try {
-      return await this.runtime.apply(input, signal, progress, this.fixture?.());
+      return await runtime.apply(
+        scoped ? input.operation : input,
+        signal,
+        progress,
+        this.fixture?.(),
+      );
     } catch (error) {
-      if (signal.aborted) await this.release();
+      if (signal.aborted) await this.cleanup(runtime);
       return { status: null, output: '', diagnostic: String(error) };
     }
   }

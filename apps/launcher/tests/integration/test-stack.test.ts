@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { nativeActivity } from '../../../../packages/architecture/tests/fixtures/activity.js';
 import { Context } from 'cordis';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -9,7 +10,7 @@ import { servicePlugin } from '../../../../packages/service/src/index.js';
 import { applicableCommand } from '../../../../packages/verification/src/index.js';
 import * as execution from '../../../../packages/execution/src/index.js';
 import assert from 'node:assert/strict';
-import { watch, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { watch, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { fixtureImages, ComposeScenario } from '../fixtures/test-stack.js';
@@ -142,8 +143,7 @@ const inputs = {
 
 async function stackShell(scenario: ComposeScenario, t: TestContext, selected = stackGrants(t)) {
   const { task, storage } = scenario;
-  const workspace = join(storage, 'public');
-  mkdirSync(workspace);
+  const workspace = mkdtempSync(join(storage, 'public-'));
   const selection = selected;
   const { grants } = selection.authority.inspect(selection.component, selection.activity);
   const events: execution.CommandObservation[] = [];
@@ -326,3 +326,50 @@ async function discover(client: Client) {
   assert.equal(ports[0].target, 8080);
   return 'http://127.0.0.1:' + ports[0].port;
 }
+
+async function dispatchSiblings(t: TestContext) {
+  assert(relay);
+  const project = new ComposeScenario(t, undefined, undefined, {
+    image: relay,
+    targets: { app: [8080] },
+  });
+  await project.broker.listen(project.control);
+  const { task, worktree } = project;
+  const git = (...args: string[]) =>
+    execFileSync('git', args, { cwd: worktree, encoding: 'utf8' }).trim();
+  git('add', '.');
+  git('commit', '-m', 'Test two branches from this accepted task');
+  task.branch = git('branch', '--show-current');
+  task.issue = '28';
+  const grants = stackGrants(t, true);
+  const start = async (id: string) => {
+    const work = execution.openContribution(task, { id, owner: 'beta' });
+    const { run } = await work.run(() => stackShell(project, t, grants), t.signal);
+    const url = await discover(run.client);
+    const { instance } = (await (await fetch(url)).json()) as { instance: string };
+    assert.match(instance, /^[0-9]+$/);
+    return { work, run, url, instance };
+  };
+  const [left, right] = await Promise.all([start('importer'), start('reporter')]);
+  return { left, right, project };
+}
+
+test(
+  'SVC-3 one authenticated Launcher provisions independent databases before sibling activities',
+  { skip: !relay || !Object.values(fixtureImages).every(Boolean) },
+  async (t) => {
+    const { left, right, project } = await dispatchSiblings(t);
+    assert.notEqual(left.instance, right.instance);
+    assert.notEqual(left.url, right.url);
+    const cached = await left.work.run(() => project.check('redis-cli SET receipt private'));
+    assert.equal(cached.status, 0, cached.output);
+    const read = () => project.check('redis-cli GET receipt');
+    assert.doesNotMatch((await right.work.run(read)).output, /^private$/m);
+    assert.match((await left.work.run(read)).output, /^private$/m);
+    assert.equal((await left.run('arc-stack down')).status, 0);
+    await assert.rejects(fetch(left.url));
+    assert.equal(await discover(right.run.client), right.url);
+    await project.broker.close();
+    await assert.rejects(fetch(right.url));
+  },
+);

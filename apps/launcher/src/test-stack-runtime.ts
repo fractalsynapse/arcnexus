@@ -1,3 +1,4 @@
+import { textDigest } from '../../../packages/foundation/src/index.js';
 import { publishedPorts } from './service-ports.js';
 import { AssemblyWorker } from './assembly-worker.js';
 import { randomUUID } from 'node:crypto';
@@ -67,9 +68,10 @@ export class TestStackRuntime {
     private readonly approval: TestStackConfig,
     private readonly checkout?: string,
     private readonly revision?: string,
-    image?: string,
+    private readonly image?: string,
+    directory?: string,
   ) {
-    this.directory = join(storage, 'provider-test-stack');
+    this.directory = directory ?? join(storage, 'provider-test-stack');
     const docker = (args: string[], signal: AbortSignal) => this.docker(args, signal);
     const { assembly, supervised } = approval;
     if ((assembly || supervised?.length) && image)
@@ -88,6 +90,33 @@ export class TestStackRuntime {
         (args, signal) => this.docker(args, signal),
         approval.npmRegistries,
       );
+  }
+
+  /** Persist project locations across interrupted brokers without accepting an agent path. */
+  private get prefix() {
+    return 'provider-milestone-' + textDigest(this.project) + '-';
+  }
+
+  /** Keep source snapshots in shared private storage and every Docker effect in its own project. */
+  milestone(identity: string) {
+    if (!/^[0-9a-f]{64}$/.test(identity)) throw Error('Invalid milestone identity');
+    const name = 'arc-' + textDigest(JSON.stringify([this.project, identity]));
+    return new TestStackRuntime(
+      this.storage,
+      name,
+      this.approval,
+      this.checkout,
+      this.revision,
+      this.image,
+      join(this.storage, this.prefix + identity),
+    );
+  }
+
+  /** Enumerate only this authenticated worker's retained projects for safe cleanup after loss. */
+  retained() {
+    return readdirSync(this.storage)
+      .filter((item) => item.startsWith(this.prefix))
+      .map((item) => this.milestone(item.slice(this.prefix.length)));
   }
 
   /** Reserve the captured stack's networks before the worker can claim the receipt. */

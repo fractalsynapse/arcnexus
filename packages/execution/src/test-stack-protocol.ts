@@ -50,6 +50,14 @@ export const stackRequest = z.discriminatedUnion('action', [
   }),
   z.strictObject({ action: z.enum(['status', 'logs', 'down']) }),
 ]);
+// Only the trusted Host can reach this private socket. MCP inputs never carry routing keys.
+export const stackEnvelope = z.union([
+  stackRequest,
+  z.strictObject({
+    milestone: z.string().regex(/^[a-f0-9]{64}$/),
+    operation: stackRequest,
+  }),
+]);
 export type StackRequest = z.infer<typeof stackRequest>;
 
 export const stackObservation = z.strictObject({
