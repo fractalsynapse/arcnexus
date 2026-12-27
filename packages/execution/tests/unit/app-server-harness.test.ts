@@ -397,3 +397,27 @@ test('terminal provider policy refusal is distinct from an infrastructure error 
     assert.match(readFileSync(invocation.log, 'utf8'), /turn-reader/);
   }
 });
+
+test('managed conversations must acquire project capacity before opening the native thread', async (t) => {
+  const port = new IsolatedTurns();
+  const directory = mkdtempSync(join(tmpdir(), 'agent-admission-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const harness = new AppServerHarness(port, 'one', directory, {
+    run: async () => {
+      throw Error('claim unavailable');
+    },
+  });
+  const turn = {
+    view: fixtureView,
+    log: join(directory, 'request'),
+    signal: AbortSignal.abort(),
+    executable: 'codex',
+    tools: { url: 'http://localhost' },
+  };
+  const conversation = harness.conversation();
+  const pending = conversation.activate({ ...turn, signal: t.signal });
+  assert.deepEqual(port.calls, [], 'binding cannot begin before admission');
+  await assert.rejects(pending, /claim unavailable/);
+  await conversation.close();
+  assert.deepEqual(port.calls, []);
+});

@@ -12,7 +12,10 @@ import {
   type RepositoryMergeBinding,
 } from '../../../packages/collaboration/src/index.js';
 import { commandsPlugin } from '../../../packages/commands/src/index.js';
-import { WorkflowRequests } from '../../../packages/coordination/src/index.js';
+import {
+  agentAdmissionPlugin,
+  WorkflowRequests,
+} from '../../../packages/coordination/src/index.js';
 import {
   appServerHarnessPlugin,
   managedCodexWorker,
@@ -81,10 +84,13 @@ async function main() {
   const binding = trustedManagedBinding();
   const managed = await openManagedCodex(binding, assignment.directory);
   try {
+    const capacity = new Context();
+    await capacity.use(agentAdmissionPlugin(assignment));
     const harness = appServerHarnessPlugin(
       managed.connection,
       binding.environment,
       managedCodexWorker.tools,
+      capacity.agentAdmission,
     );
     await serve(assignment, harness, managed.connection.signal);
   } finally {

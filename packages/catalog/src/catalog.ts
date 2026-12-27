@@ -4,6 +4,18 @@ import type { Client } from 'pg';
 import type { z } from 'zod';
 import { importSchema, type projectSchema, revisionSchema } from './schema.js';
 
+export const agentCapacityChannel = 'arc_agent_capacity';
+
+/** Read only the project limit from a trusted worker connection. */
+export async function projectAgentLimit(client: Client, remote: string) {
+  const { rows } = await client.query<{ agent_concurrency: string }>(
+    'SELECT agent_concurrency FROM arcnexus_catalog.project_limits WHERE remote=$1',
+    [remote],
+  );
+  return concurrencySettings.parse({ agentConcurrency: Number(rows[0]?.agent_concurrency ?? 1) })
+    .agentConcurrency;
+}
+
 type Project = z.output<typeof projectSchema>;
 export type ImportProject = z.output<typeof importSchema>;
 export type VerifiedRepository = { revision: string; credential?: string };
@@ -50,7 +62,7 @@ export class Catalog {
       INSERT INTO arcnexus_catalog.project_limits(remote,agent_concurrency)
         SELECT remote,$3::bigint FROM selected
       ON CONFLICT(remote) DO UPDATE SET agent_concurrency=excluded.agent_concurrency
-      RETURNING remote,agent_concurrency,pg_notify('arc_agent_capacity',encode(sha256(convert_to(remote,'UTF8')),'hex'))`
+      RETURNING remote,agent_concurrency,pg_notify('${agentCapacityChannel}',encode(sha256(convert_to(remote,'UTF8')),'hex'))`
       : 'SELECT remote,COALESCE(agent_concurrency,1) AS agent_concurrency FROM selected LEFT JOIN arcnexus_catalog.project_limits USING(remote)';
     const { rows } = await this.database.query<{ agent_concurrency: string }>(
       'WITH selected AS (' + project + ') ' + operation,

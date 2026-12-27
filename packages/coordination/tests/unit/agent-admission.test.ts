@@ -1,0 +1,150 @@
+import { randomUUID } from 'node:crypto';
+import assert from 'node:assert/strict';
+import test, { type TestContext } from 'node:test';
+import { Context } from 'cordis';
+import { catalogPlugin } from '../../../catalog/src/index.js';
+import { isolatedPostgresPlugin, isolatedPostgresUrl } from '../../../database/src/index.js';
+import * as coordination from '../../src/index.js';
+import { RequiredCheckFixture } from '../fixtures/required-check.js';
+
+export const suite = {
+  owner: 'coordination',
+  level: 'unit',
+  tags: ['postgresql', 'hosted-delivery'],
+} as const;
+
+function latch() {
+  let signal!: () => void;
+  const promise = new Promise<void>((resolve) => {
+    signal = resolve;
+  });
+  return { signal, promise };
+}
+
+async function setup(t: TestContext) {
+  const scope = new Context();
+  await scope.use(isolatedPostgresPlugin(t));
+  const store = scope.isolatedPostgres;
+  const remote = 'https://github.com/example/' + randomUUID() + '.git';
+  const fixture = new RequiredCheckFixture(store.url, remote);
+  store.beforeDrop(() => fixture.close());
+  await fixture.open();
+  const { owner } = await fixture.admit('Observe real overlapping turns');
+  await scope.use(catalogPlugin(fixture.database, async () => ({ revision: 'a'.repeat(40) })));
+  const operator = fixture.caller.principal;
+  const { id } = await scope.catalog.add(operator, { remote });
+  const bind = async (worker = owner.worker) => {
+    const context = new Context();
+    await context.use(
+      coordination.agentAdmissionPlugin({ ...owner, worker, connectionString: store.url }),
+    );
+    return context.agentAdmission;
+  };
+  return {
+    bind,
+    cancel: () => fixture.requests.cancel(fixture.caller, owner.request),
+    limit: (value: number) => scope.catalog.agentConcurrency(operator, id, value),
+  };
+}
+
+function hold(admission: Context['agentAdmission'], signal: AbortSignal) {
+  const entered = latch(),
+    release = latch(),
+    waiting = latch();
+  const result = admission.run(
+    signal,
+    async () => {
+      entered.signal();
+      await release.promise;
+    },
+    waiting.signal,
+  );
+  const joined = Promise.race([entered.promise, result]);
+  return {
+    joined,
+    waiting: Promise.race([waiting.promise, result]),
+    finish: async () => {
+      release.signal();
+      await result;
+    },
+    result,
+  };
+}
+
+const native = { skip: !isolatedPostgresUrl };
+test(
+  'project admission grows while queued and shrinks without cancelling live turns',
+  native,
+  async (t) => {
+    const { bind, limit } = await setup(t);
+    const admission = await bind();
+    const first = hold(admission, t.signal);
+    await first.joined;
+    const rest = [hold(admission, t.signal), hold(admission, t.signal), hold(admission, t.signal)];
+    await Promise.all(rest.map((turn) => turn.waiting));
+    await limit(4);
+    await Promise.all(rest.map((turn) => turn.joined));
+    await limit(1);
+    const last = hold(admission, t.signal);
+    await last.waiting;
+    let active = false;
+    void last.joined.then(() => {
+      active = true;
+    });
+    await Promise.all(rest.map((turn) => turn.finish()));
+    assert(!active);
+    await first.finish();
+    await last.joined;
+    await last.finish();
+  },
+);
+
+test(
+  'stale worker, failed activation and cancellation preserve the other turn',
+  native,
+  async (t) => {
+    const { bind } = await setup(t);
+    const stale = await bind(randomUUID());
+    await assert.rejects(
+      stale.run(t.signal, async () => assert.fail('stale writer ran')),
+      /claim/,
+    );
+    const valid = await bind();
+    await assert.rejects(
+      valid.run(t.signal, async () => {
+        throw Error('broken provider');
+      }),
+      /broken provider/,
+    );
+    const first = hold(valid, t.signal);
+    await first.joined;
+    const abort = new AbortController();
+    const second = hold(valid, abort.signal);
+    await second.waiting;
+    const refused = assert.rejects(second.joined, /abort/i);
+    abort.abort();
+    await refused;
+    await first.finish();
+    assert.equal(await valid.run(t.signal, async () => 42), 42);
+  },
+);
+
+test(
+  'receipt cancellation rejects a queued turn before the occupied slot opens',
+  native,
+  async (t) => {
+    const { bind, cancel } = await setup(t);
+    const admission = await bind();
+    const first = hold(admission, t.signal);
+    await first.joined;
+    try {
+      const second = hold(admission, t.signal);
+      await second.waiting;
+      const rejected = assert.rejects(second.joined, /claim/);
+      await cancel();
+      await rejected;
+    } finally {
+      await first.finish();
+    }
+  },
+);

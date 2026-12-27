@@ -1,3 +1,4 @@
+import type { AgentAdmission } from '../../coordination/src/index.js';
 import type { Context } from 'cordis';
 import { appendFileSync } from 'node:fs';
 import { posix } from 'node:path';
@@ -49,6 +50,7 @@ export class AppServerHarness implements CodexHarness {
     private readonly server: AppServerPort,
     private readonly environmentId: string,
     readonly mcpSocketDirectory?: string,
+    private readonly admission?: AgentAdmission,
   ) {
     if (!environmentId) throw new Error('An explicit App Server worker environment is required');
   }
@@ -78,9 +80,12 @@ export class AppServerHarness implements CodexHarness {
           throw new Error('The correction is outside the active conversation binding');
         binding = key;
         recordStderr(activation);
-        current ??= await this.startThread(activation);
-        const confirm = this.confirmTurn(activation, current, history);
-        return new AppServerTurn(this.server, current.thread.id, activation, events, confirm).run();
+        return this.admit(activation.signal, async (signal) => {
+          const turn = { ...activation, signal };
+          current ??= await this.startThread(turn);
+          const confirm = this.confirmTurn(turn, current, history);
+          return new AppServerTurn(this.server, current.thread.id, turn, events, confirm).run();
+        });
       },
       close: async () => {
         closed = true;
@@ -90,6 +95,11 @@ export class AppServerHarness implements CodexHarness {
         await this.server.request('thread/unsubscribe', { threadId });
       },
     };
+  }
+
+  /** Limit hosted inference independently of the lifetime of its conversation. */
+  private admit<T>(signal: AbortSignal, work: (signal: AbortSignal) => Promise<T>) {
+    return this.admission ? this.admission.run(signal, work) : work(signal);
   }
 
   /** Verify the Launcher readback on each managed turn, even when only the effort changes. */
@@ -350,12 +360,13 @@ export function appServerHarnessPlugin(
   server: AppServerPort,
   environment: string,
   mcpSocketDirectory?: string,
+  admission?: AgentAdmission,
 ) {
   return {
     apply(context: Context) {
       context.provide(
         'codexHarness',
-        new AppServerHarness(server, environment, mcpSocketDirectory),
+        new AppServerHarness(server, environment, mcpSocketDirectory, admission),
       );
     },
   };
