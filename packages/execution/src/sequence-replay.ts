@@ -130,7 +130,7 @@ export async function replayPredictions(
   });
 }
 
-async function withOverlay<T>(
+export async function withOverlay<T>(
   task: HostTask,
   base: string,
   tree: string,

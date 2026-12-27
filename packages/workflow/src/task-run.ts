@@ -20,13 +20,12 @@ import {
   directionCheckRepair,
   DirectionRepairVerification,
 } from './candidate-repair.js';
+import { finishContribution, openWork, executeSteps } from './contribution.js';
 import { TaskPublication } from './task-publication.js';
 import {
-  activityCheckpoint,
   activityRepair,
   recordPosition,
   restorePosition,
-  retainedActivityCheck,
   supplierRequestRepair,
 } from './activity-repair.js';
 import {
@@ -53,7 +52,6 @@ import {
 import * as activities from './adopted-activity-plan.js';
 import {
   unmeasured,
-  assignmentStart,
   stopped,
   type ActivityCheckpoint,
   type Interrupted,
@@ -336,31 +334,28 @@ export class TaskRun {
     const initialAuthority = this.session.capture;
     await this.preparation.prepare(this.context, this.cursor);
     if (initialAuthority !== this.session.capture) return;
-    const start = this.activityPositions.get(milestone.id) ?? 0;
-    const recheck = retainedActivityCheck(this.services, this.session, this.completed, start);
-    for (const [index, step] of milestone.steps.entries()) {
-      if (step.inapplicable || (step.activity === 'release' && !milestone.intent)) continue;
-      this.signal.throwIfAborted();
-      const outcome =
-        index < start
-          ? await recheck?.(milestone, step.activity, this.signal)
-          : await this.activate(milestone, step.activity);
-      if (!outcome) continue;
-      const record = activityCheckpoint(milestone, index, step.activity, outcome);
-      await this.services.execution.checkpoint?.(this.session, record, this.signal);
-      this.signal.throwIfAborted();
-      const interrupted = await this.applyActivity(record);
-      if (interrupted || outcome.kind !== 'completed' || initialAuthority !== this.session.capture)
-        return interrupted;
-    }
-    const repair = this.services.execution.completeAssignment?.(this.session, milestone);
-    if (repair) return this.repair(repair);
+    const context = { ...this.context, input: { ...this.input, planning: this.planningMode } };
+    const work = openWork(context, milestone);
+    const result = await work.run(() =>
+      executeSteps(context, milestone, {
+        start: this.activityPositions.get(milestone.id) ?? 0,
+        position: this.completed,
+        report: this.report.bind(this),
+        completed: this.applyActivity.bind(this),
+      }),
+    );
+    if (!result || 'kind' in result) return result;
+    if ('milestone' in result) return this.applyActivity(result);
     const verification = await this.correctionVerification.verify(this.plan!, this.completed + 1);
     if (verification) return verification.outcome;
-    await this.services.reflect?.(this.session, 'completed', this.signal, milestone.id);
+    const closed = await finishContribution(this.context, work, milestone);
+    if ('outcome' in closed) return this.repair(closed);
     const final = ++this.completed === this.plan!.milestones.length;
     const milestoneTiming = this.timing?.accept(milestone.id, final);
-    recordPosition(this.session, this.completed, this.activityPositions, { milestoneTiming });
+    recordPosition(this.session, this.completed, this.activityPositions, {
+      milestoneTiming,
+      milestoneClosed: closed,
+    });
   }
 
   /** Advance completion, persist local repair, or sequence an explicit escalation. */
@@ -408,13 +403,6 @@ export class TaskRun {
       message: `Repair ${milestone.owner}/${result.repair.activity}: ${result.repair.reason}`,
       evidence: result.repair.evidence,
     });
-  }
-
-  /** Report the selected activity before starting the next scoped Agent activation. */
-  private activate(milestone: Milestone, activity: Milestone['steps'][number]['activity']) {
-    this.report(assignmentStart(milestone, activity));
-    if (this.planningMode) return this.services.planner!.apply(this.session, this.signal);
-    return activities.startActivity(this.services, this.session, milestone, activity, this.signal);
   }
 
   /** Persist Director feedback and accept its new sequence before any further activation. */

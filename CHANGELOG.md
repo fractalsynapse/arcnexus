@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Create the task branch before Director strategy. Keep checked milestone
+  work in separate worktrees, reconcile interrupted merges and require
+  integration and Reflection before closing each milestone (#861).
+
 - Integrate staging automatically after the exact council decision, required CI
   and provider checks. Preserve isolated environment validation and all
   main and release approvals (#861).

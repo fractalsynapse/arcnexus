@@ -1,4 +1,5 @@
 export * from './repository.js';
+export { recheckIntegration } from './integration-checks.js';
 export { executionPlugin, executionPluginFor } from './execution-plugin.js';
 export { steward } from './steward.js';
 export type { HoldContext, StewardOutcome } from './hold-context.js';

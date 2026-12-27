@@ -17,3 +17,37 @@ export async function integrateContribution(
     if (integrated) return integrated;
   }
 }
+
+import type { WorkflowServices } from '../../workflow/src/index.js';
+import {
+  hostTask,
+  openContribution,
+  recheckIntegration,
+  reconcileCheckpoint,
+  publishTaskProgress,
+} from '../../execution/src/index.js';
+
+/** Bind local integration to the authenticated task and the accepted owner assignment. */
+export const hostContribution: NonNullable<WorkflowServices['delivery']['contribution']> = (
+  session,
+  node,
+) => {
+  const task = hostTask(session);
+  const workspace = openContribution(task, node);
+  return {
+    run: (work) => workspace.run(work),
+    async integrate(signal) {
+      const result = await integrateContribution(
+        workspace,
+        workspace.verifiedHead(),
+        (commit) => recheckIntegration(task, node, commit, signal),
+        signal,
+      );
+      if (result.kind === 'integrated') {
+        await reconcileCheckpoint(task, signal);
+        await publishTaskProgress(task, signal);
+      }
+      return result;
+    },
+  };
+};

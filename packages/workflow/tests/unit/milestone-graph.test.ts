@@ -227,3 +227,47 @@ test('WFL-15 a directly admitted Run creates its task branch before Director str
   assert.equal((await task.run()).kind, 'merged');
   assert.deepEqual(order, ['acquire issue', 'branch 638', 'director']);
 });
+
+function scopedTask() {
+  const { task, events } = observed();
+  const trace: string[] = [];
+  let current: string | undefined;
+  task.delivery.contribution = (_session, node) => ({
+    async run(work) {
+      try {
+        trace.push('run ' + node.id);
+        current = node.id;
+        return await work();
+      } finally {
+        current = undefined;
+      }
+    },
+    async integrate() {
+      trace.push('integrate ' + node.id);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert(trace.includes('reflect ' + node.id));
+      return { kind: 'integrated', head: node.id };
+    },
+  });
+  const reflect = async (_s: unknown, _o: unknown, _signal: unknown, id?: string) => {
+    assert.equal(current, id);
+    trace.push('reflect ' + id);
+  };
+  return { workflow: new Workflow({ ...task, reflect }), events, trace };
+}
+
+test('WFL-15 supplier waits retain scoped work, integration and Reflection precede acceptance', async () => {
+  const { workflow, events, trace } = scopedTask();
+  const outcome = await workflow.run(
+    { directory: '.', goal: 'Fix the fixture' },
+    { progress() {} },
+    new AbortController().signal,
+  );
+  assert.equal(outcome.kind, 'merged');
+  assert.deepEqual(
+    trace.filter((t) => t.startsWith('integrate')),
+    ['integrate accepted', 'integrate required', 'integrate requester'],
+  );
+  assert.equal(trace.filter((entry) => entry === 'run requester').length, 3);
+  assert.equal(events.filter((e) => 'milestoneClosed' in e).length, 3);
+});

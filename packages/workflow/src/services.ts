@@ -142,6 +142,7 @@ export type TaskEvent =
         accepted?: readonly string[];
         activities: Readonly<Record<string, number>>;
       };
+      milestoneClosed?: MilestoneClosure;
       repair?: ActivityRepair;
       verificationReview?: VerificationReview;
     }
@@ -310,6 +311,17 @@ export interface RoundOutcome {
   goals: readonly { id: string; outcome: TaskOutcome }[];
 }
 
+export interface Contribution {
+  run<T>(work: () => Promise<T>): Promise<T>;
+  integrate(
+    signal: AbortSignal,
+  ): Promise<{ kind: 'integrated'; head: string } | { kind: 'conflict'; diagnostic: string }>;
+}
+export interface MilestoneClosure {
+  id: string;
+  owner: string;
+  checkpoint?: string;
+}
 export interface WorkflowServices {
   reflect?(
     session: TaskSession,
@@ -432,6 +444,7 @@ export interface WorkflowServices {
     ): Promise<VerificationResult>;
   };
   delivery: {
+    contribution?(session: TaskSession, milestone: Milestone): Contribution;
     resume?(
       session: TaskSession,
       signal: AbortSignal,

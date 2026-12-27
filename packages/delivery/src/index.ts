@@ -1,4 +1,4 @@
-export { integrateContribution } from './contribution.js';
+export { integrateContribution, hostContribution } from './contribution.js';
 import { DeliveryRecords, gitDraft, verifiedReview } from './collaboration-records.js';
 import type { Context } from 'cordis';
 import {

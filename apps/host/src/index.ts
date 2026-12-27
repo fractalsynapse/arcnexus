@@ -20,6 +20,7 @@ import {
 } from '../../../packages/coordination/src/index.js';
 import { direct, track } from '../../../packages/direction/src/index.js';
 import {
+  hostContribution,
   integrate,
   resume,
   type HostedStagingPublisher,
@@ -213,6 +214,7 @@ function deliveryService(
     checks: context.checksProvider,
   };
   return {
+    contribution: hostContribution,
     integrate: (session, candidate, verdict, signal) =>
       integrate(session, candidate, verdict, signal, publisher),
     resume: (session, signal, progress) => resume(session, signal, progress, publisher),

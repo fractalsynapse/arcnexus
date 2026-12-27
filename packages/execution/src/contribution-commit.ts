@@ -90,7 +90,7 @@ export function prepareContribution(space: ContributionWorkspace, source: string
   if (git(root, 'status', '--porcelain')) throw Error('Dirty task checkout before integration');
   const parent = git(root, 'rev-parse', 'HEAD');
   const result = merged(root, parent, source);
-  if (!result.tree) return result;
+  if (result.kind === 'conflict') return result;
   const { integration, checkpoint } = propose(space, source, parent, result.tree);
   return {
     kind: 'prospective' as const,

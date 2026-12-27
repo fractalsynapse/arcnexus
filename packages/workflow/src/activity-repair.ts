@@ -144,10 +144,12 @@ export function recordPosition(
     repair,
     verificationReview,
     milestoneTiming,
+    milestoneClosed,
   }: {
     repair?: ActivityRepair;
     verificationReview?: VerificationReview;
     milestoneTiming?: import('./milestone-timing.js').MilestoneTiming;
+    milestoneClosed?: import('./services.js').MilestoneClosure;
   } = {},
 ) {
   const plan = session.history?.().findLast((event) => 'plan' in event)?.plan;
@@ -161,6 +163,7 @@ export function recordPosition(
     ...(repair && { repair }),
     ...(verificationReview && { verificationReview }),
     ...(milestoneTiming && { milestoneTiming }),
+    ...(milestoneClosed && { milestoneClosed }),
   });
 }
 
