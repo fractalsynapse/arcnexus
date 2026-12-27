@@ -59,7 +59,7 @@ const decision = z.strictObject({
   head: z.string(),
   activation: z.unknown(),
   ordinal: z.int().positive(),
-  check: z.strictObject({ command: z.string(), predecessor: predecessorBinding }),
+  check: z.strictObject({ command: z.string(), predecessor: z.lazy(() => predecessorBinding) }),
   trialStartedAt: z.int().positive().optional(),
 });
 type Resolution = Omit<z.output<typeof decision>, 'activation'> & {
