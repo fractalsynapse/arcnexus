@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { textDigest } from '../../foundation/src/index.js';
 import type { Capture, ActivitySelection } from '../../architecture/src/index.js';
 import type { HostTask } from './index.js';
-import { investigativeCommand } from './obligation.js';
+import { investigativeCommand } from './diagnostic-check.js';
 import { expectationRepair } from './steward-check.js';
 import { CheckDependencies } from './dependencies.js';
 import type { CheckContext } from './run-check.js';

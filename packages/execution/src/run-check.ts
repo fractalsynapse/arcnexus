@@ -1,4 +1,4 @@
-import { investigation, investigativeCommand } from './obligation.js';
+import { investigation, investigativeCommand } from './diagnostic-check.js';
 import { predictionRepair } from './prediction-repair.js';
 import { assertTestingScope, completionScope } from './testing-red.js';
 import { candidateAuthority, guideChecks } from './guide-checks.js';

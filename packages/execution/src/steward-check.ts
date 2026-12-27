@@ -1,5 +1,5 @@
 import { replayPredictions } from './sequence-replay.js';
-import { investigation, obligationHistory } from './obligation.js';
+import { obligationHistory } from './obligation.js';
 import { schedule } from './check-order.js';
 import { StewardResponseError, type StewardResult } from './steward-response.js';
 import { readFileSync } from 'node:fs';
@@ -62,7 +62,7 @@ export function pendingStewardCheck<Activity extends string>(
   id?: string,
   capture?: Capture,
 ) {
-  const obligations = obligationHistory(events, scope).filter((e) => !investigation(e, capture));
+  const obligations = obligationHistory(events, scope, capture);
   const pending = new Map<string, CheckFailure<Activity>>();
   for (const event of obligations as readonly CheckEvent[]) {
     const feedback = event.feedback;
