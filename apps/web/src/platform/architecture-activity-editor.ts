@@ -52,10 +52,16 @@ function activityTabs(fields: YamlFields, path: string[], label: string) {
 }
 
 function activityBindings(fields: YamlFields, path: string[]) {
+  const service = yamlValue(fields.document, [...path, 'service']);
   const sections = [
     activityList(fields, [...path, 'shell'], 'commands', 'Commands', { entry: 'command' }),
     activityList(fields, [...path, 'shell'], 'include', 'Groups', { entry: 'group' }),
     activityList(fields, [...path, 'data'], 'resources', 'Relations', { entry: 'relation' }),
+    service && !Array.isArray(service)
+      ? activityList(fields, [...path, 'service'], 'observe', 'Observed services', {
+          entry: 'observed service',
+        })
+      : activityList(fields, path, 'service', 'Managed services', { entry: 'managed service' }),
     activityList(fields, path, 'standards', 'Standards', {
       reference: 'standards',
       entry: 'standard',
