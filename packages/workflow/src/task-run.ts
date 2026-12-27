@@ -147,12 +147,13 @@ export class TaskRun {
     if (recorded && this.input.planning !== 'exploration') return recorded;
     ({ plan: this.plan, guideReview: this.guideReview } = await initialPlan(this.context));
     const workspace = () => this.publication.prepareWorkspace(this.input);
-    let repair = this.input.planning ? undefined : await workspace();
+    const assessment = this.input.planning || this.input.standing;
+    let repair = assessment ? undefined : await workspace();
     if (!this.plan) {
       const planning = await this.startPlanning();
       if (planning) return planning;
     }
-    if (this.input.planning) repair = await workspace();
+    if (assessment) repair = await workspace();
     const held = await this.restore();
     if (held || (!repair && this.plan!.milestones[this.completed])) return held;
     try {
