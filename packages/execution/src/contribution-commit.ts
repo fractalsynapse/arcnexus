@@ -139,6 +139,16 @@ export function recoverIntegration(task: HostTask) {
   const intent = last?.integrationIntent;
   if (!intent) return;
   const root = target(task);
+  applyMerge(root, task.branch!, intent);
+  task.note({ milestoneIntegrated: intent });
+}
+
+/** Apply only a recorded merge to a clean checkout, including a crash between ref and index. */
+function applyMerge(
+  root: string,
+  branch: string,
+  intent: Pick<Integration, 'head' | 'parent' | 'tree'>,
+) {
   const { head, parent, tree } = intent;
   const current = git(root, 'rev-parse', 'HEAD');
   if (current !== parent && current !== head) throw Error('Task head changed during integration');
@@ -148,9 +158,77 @@ export function recoverIntegration(task: HostTask) {
     throw Error('Unrecorded task index during integration');
   if (git(root, 'diff', '--name-only') || git(root, 'ls-files', '--others', '--exclude-standard'))
     throw Error('Unrecorded edits during integration');
-  if (current !== head) git(root, 'update-ref', 'refs/heads/' + task.branch, head, parent);
+  if (current !== head) git(root, 'update-ref', 'refs/heads/' + branch, head, parent);
   if (index !== tree) git(root, 'read-tree', '-m', '-u', parent, head);
   if (git(root, 'status', '--porcelain'))
     throw Error('Integration checkout differs from approved tree');
-  task.note({ milestoneIntegrated: intent });
+}
+
+interface Dependency {
+  dependencyIntent?: Pick<Integration, 'head' | 'parent' | 'tree' | 'source' | 'branch'>;
+  dependencyApplied?: string;
+  milestoneClosed?: { id: string; checkpoint?: string };
+  milestoneIntegrated?: Integration;
+  contributionCheckpoint?: { head: string };
+  contributionBranch?: string;
+}
+
+/** Replay a dependency update only on the requester named by its durable branch binding. */
+function acceptDelivery(
+  space: ContributionWorkspace,
+  merge: NonNullable<Dependency['dependencyIntent']>,
+) {
+  space.task.journal.assertWriter();
+  if (merge.branch !== space.branch) throw Error('Foreign dependency merge');
+  space.head();
+  applyMerge(space.path, space.branch, merge);
+  space.task.note({ dependencyApplied: merge.head, contributionBranch: space.branch });
+}
+
+/** Refresh only graph prerequisites closed after this requester was dispatched. */
+export function receiveDeliveries(space: ContributionWorkspace, parents: readonly string[]) {
+  const { task } = space;
+  const history = task.observations<Dependency>();
+  const pending = history.findLast(
+    (e) => e.contributionBranch === space.branch && (e.dependencyIntent || e.dependencyApplied),
+  );
+  if (pending?.dependencyIntent) acceptDelivery(space, pending.dependencyIntent);
+  for (const id of parents) {
+    const delivery = history.findLast((e) => e.milestoneClosed?.id === id)?.milestoneClosed
+      ?.checkpoint;
+    if (!delivery) continue;
+    const proof = history.findLast((e) => e.milestoneIntegrated?.node === id)?.milestoneIntegrated;
+    const root = target(task);
+    if (proof?.head !== delivery || git(root, 'merge-base', delivery, 'HEAD') !== delivery)
+      throw Error('Unconfirmed supplier integration: ' + id);
+    const parent = space.verifiedHead();
+    if (git(root, 'merge-base', parent, delivery) === delivery) continue;
+    const result = merged(space, delivery, parent);
+    if (result.kind === 'conflict') return result.diagnostic;
+    recordDependency(space, parent, delivery, result.tree);
+  }
+}
+
+/** Record both parents before mutating the existing worktree. Never rebase the regression baseline. */
+function recordDependency(
+  space: ContributionWorkspace,
+  parent: string,
+  source: string,
+  tree: string,
+) {
+  const { task, branch, path } = space;
+  const record = checkpointRecord(task, parent, tree, undefined, source);
+  const head = git(path, 'commit-tree', tree, '-p', parent, '-p', source, '-m', record.text);
+  const merge = { branch, head, parent, source, tree };
+  const previous =
+    task
+      .observations<Dependency>()
+      .findLast((e) => e.contributionBranch === branch && e.contributionCheckpoint)
+      ?.contributionCheckpoint?.head ?? '';
+  task.note({
+    dependencyIntent: merge,
+    contributionBranch: branch,
+    contributionCheckpoint: { head, parent, previous, record },
+  });
+  acceptDelivery(space, merge);
 }

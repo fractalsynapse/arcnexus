@@ -1,3 +1,4 @@
+import { receiveDeliveries } from './contribution-commit.js';
 import { currentAssignment } from './correction-turns.js';
 import { active } from './contribution-context.js';
 import { existsSync, mkdirSync } from 'node:fs';
@@ -81,7 +82,7 @@ export function workspaceEvents<T>(task: HostTask, history: T[]) {
 }
 
 /** Resolve and fence the original Git checkout before restoring any activity. */
-export function openContribution(task: HostTask, node: Node) {
+export function openContribution(task: HostTask, node: Node & Pick<Milestone, 'dependsOn'>) {
   if (!task.branch || !task.worktree || !task.issue || currentContribution(task))
     throw Error('An independent contribution requires its central task worktree');
   task.journal.assertWriter();
@@ -101,19 +102,20 @@ export function openContribution(task: HostTask, node: Node) {
     run: task.journal.run,
   };
   const root = task.capture.source.root;
-  const ref = 'refs/heads/' + branch;
-  const head = git(root, 'for-each-ref', '--format=%(objectname)', ref);
+  const head = git(root, 'for-each-ref', '--format=%(objectname)', 'refs/heads/' + branch);
   if (!previous) {
     if (head) throw Error('Foreign milestone branch');
     task.note({ contributionWorkspace: binding });
   }
   const workspace = new ContributionWorkspace(task, binding);
   workspace.restore(head, history);
+  if (previous) workspace.deliveryConflict = receiveDeliveries(workspace, node.dependsOn ?? []);
   return workspace;
 }
 
 /** A private branch persists across activity changes, corrections and worker loss. */
 export class ContributionWorkspace {
+  deliveryConflict?: string;
   private prepared = false;
   readonly path: string;
   readonly branch: string;

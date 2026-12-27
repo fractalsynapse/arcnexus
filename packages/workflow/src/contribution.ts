@@ -32,6 +32,7 @@ function openWork(
       ? undefined
       : services.delivery.contribution?.(session, milestone, lifetime);
   return {
+    deliveryConflict: scope?.deliveryConflict,
     run: <T>(work: () => Promise<T>) => (scope ? scope.run(work) : work()),
     integrate: (signal: AbortSignal) => scope?.integrate(signal),
   };
@@ -62,7 +63,8 @@ async function finishContribution(
 }
 
 function conflict(node: Milestone, reason: string, session: PlanningContext['session']) {
-  const activity = session.capture.components[node.owner]!.activityFlow.verification!.after;
+  const flow = session.capture.components[node.owner]!.activityFlow;
+  const activity = flow.verification?.after ?? flow.sequence.at(-1)!;
   const index = node.steps.findIndex((s) => s.activity === activity);
   return activityCheckpoint(node, index, activity, {
     kind: 'repair',
@@ -121,6 +123,22 @@ function activate(
     : startActivity(services, session, node, activity, signal);
 }
 
+/** On recovery resume the recorded repair instead of issuing a second identical rewind. */
+function incomingRepair(
+  reason: string | undefined,
+  session: PlanningContext['session'],
+  node: Milestone,
+) {
+  if (!reason) return;
+  const recorded = session
+    .history?.()
+    .some(
+      (e) =>
+        'position' in e && e.repair?.milestone === node.id && e.repair.input === textDigest(reason),
+    );
+  if (!recorded) return conflict(node, reason, session);
+}
+
 /** Fence setup, steward work and joint closure against the assignment's original authority. */
 export async function runContribution(
   context: PlanningContext,
@@ -136,6 +154,8 @@ export async function runContribution(
   await preparation.prepare(context, cursor);
   if (initial !== session.capture) return;
   const work = openWork(context, node);
+  const repair = incomingRepair(work.deliveryConflict, session, node);
+  if (repair) return repair;
   const position = plan.milestones.indexOf(node);
   const result = await work.run(() =>
     executeSteps(context, node, { ...actions, start: positions.get(node.id) ?? 0, position }),

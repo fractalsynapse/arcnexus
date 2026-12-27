@@ -313,6 +313,7 @@ export interface RoundOutcome {
 }
 
 export interface Contribution {
+  readonly deliveryConflict?: string;
   run<T>(work: () => Promise<T>): Promise<T>;
   integrate(
     signal: AbortSignal,

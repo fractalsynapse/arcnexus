@@ -204,3 +204,91 @@ test('DE-16 a checked repair resolves a sibling conflict on the original branch 
   assert.equal(readFileSync(join(task.worktree!, 'checked.txt'), 'utf8'), combined);
   assert.equal(readFileSync(join(task.worktree!, 'baseline.txt'), 'utf8'), 'unrelated');
 });
+
+for (const failure of ['none', 'journal', 'checkout'] as const)
+  test(
+    'DE-16 an interrupted requester receives its approved delivery in the same checkout, loss at ' +
+      failure,
+    async (t) => {
+      const { task } = new RecoveredProject(t);
+      const node = { id: 'quotes', owner: 'work', dependsOn: ['rates'] };
+      const requester = openContribution(task, { id: node.id, owner: node.owner });
+      const original = await edit(requester, 'checked.txt', 'price quote');
+      const integrated = await landRates(task, t.signal);
+      assert.equal(openContribution(task, { id: node.id, owner: node.owner }).head(), original);
+      task.note({ milestoneClosed: { id: 'rates', owner: 'work', checkpoint: integrated.head } });
+      const resume = () => openContribution(task, node);
+      if (failure !== 'none') loseDependencyReturn(t, task, resume, failure);
+      const returned = resume();
+      assert.equal(returned.path, requester.path);
+      assert.equal(returned.binding.base, requester.binding.base);
+      assert.equal(readFileSync(join(returned.path, 'checked.txt'), 'utf8'), 'price quote');
+      assert.equal(readFileSync(join(returned.path, 'baseline.txt'), 'utf8'), 'new rates');
+      const head = returned.verifiedHead();
+      assert.notEqual(head, original);
+      assert.equal(resume().verifiedHead(), head);
+      assert.equal(
+        task.observations<{ dependencyIntent?: unknown }>().filter((e) => e.dependencyIntent)
+          .length,
+        1,
+      );
+      const result = await integrateContribution(returned, head, async () => {}, t.signal);
+      assert.equal(result.kind, 'integrated');
+    },
+  );
+
+function loseDependencyReturn(
+  t: import('node:test').TestContext,
+  task: ContributionWorkspace['task'],
+  resume: () => unknown,
+  at: 'journal' | 'checkout',
+) {
+  const note = task.note.bind(task);
+  const loss = t.mock.method(task, 'note', (...args: Parameters<typeof task.note>) => {
+    if (at === 'checkout' && 'dependencyApplied' in args[0]) throw Error('after checkout');
+    const result = note(...args);
+    if (at === 'journal' && 'dependencyIntent' in args[0]) throw Error('after journal');
+    return result;
+  });
+  assert.throws(resume, new RegExp('after ' + at));
+  loss.mock.restore();
+}
+
+async function landRates(task: ContributionWorkspace['task'], signal: AbortSignal) {
+  const supplier = openContribution(task, { id: 'rates', owner: 'work' });
+  const revision = await edit(supplier, 'baseline.txt', 'new rates');
+  const integrated = await integrateContribution(
+    supplier,
+    revision,
+    async () => assert.fail('unchanged baseline'),
+    signal,
+  );
+  assert(integrated.kind === 'integrated');
+
+  return integrated;
+}
+
+test('DE-16 refuse an unconfirmed dependency and preserve requester files when a delivery intersects its edits', async (t) => {
+  const { task } = new RecoveredProject(t);
+  const node = { id: 'pricing-display', owner: 'work', dependsOn: ['rates'] };
+  const space = openContribution(task, node);
+  const original = await edit(space, 'baseline.txt', 'unsubmitted currency work');
+  const delivery = await landRates(task, t.signal);
+  const close = (checkpoint: string) =>
+    task.note({ milestoneClosed: { id: 'rates', owner: 'work', checkpoint } });
+  close(original);
+  assert.throws(() => openContribution(task, node), /Unconfirmed supplier integration/);
+  close(delivery.head);
+  const returned = openContribution(task, node);
+  assert.match(returned.deliveryConflict ?? '', /baseline\.txt/);
+  assert.equal(returned.verifiedHead(), original);
+  assert.equal(
+    readFileSync(join(returned.path, 'baseline.txt'), 'utf8'),
+    'unsubmitted currency work',
+  );
+  const combined = 'combined currency and rates';
+  await edit(returned, 'baseline.txt', combined);
+  const resolved = openContribution(task, node);
+  assert.equal(resolved.deliveryConflict, undefined);
+  assert.equal(readFileSync(join(resolved.path, 'baseline.txt'), 'utf8'), combined);
+});

@@ -228,11 +228,21 @@ test('WFL-15 a directly admitted Run creates its task branch before Director str
   assert.deepEqual(order, ['acquire issue', 'branch 638', 'director']);
 });
 
-function scopedTask() {
+function assignRequester(task: SupplierTask) {
+  const node = task.initial.milestones.find((n) => n.id === 'requester')!;
+  node.intent = 'Deliver and independently check the quoted price.';
+  node.dependsOn = [];
+  node.steps = node.steps.filter((s) => !s.inapplicable);
+}
+
+function scopedTask(diagnostic?: string) {
   const { task, events } = observed();
+  if (diagnostic) assignRequester(task);
   const trace: string[] = [];
   let current: string | undefined;
   task.delivery.contribution = (_session, node) => ({
+    deliveryConflict:
+      node.id === 'requester' && trace.includes('integrate required') ? diagnostic : undefined,
     async run(work) {
       try {
         trace.push('run ' + node.id);
@@ -270,4 +280,20 @@ test('WFL-15 supplier waits retain scoped work, integration and Reflection prece
   );
   assert.equal(trace.filter((entry) => entry === 'run requester').length, 3);
   assert.equal(events.filter((e) => 'milestoneClosed' in e).length, 3);
+});
+
+test('WFL-16 conflict on supplier return first records one repair for the original self-review', async (t) => {
+  const reason = 'accounting supplied an intersecting change';
+  const { workflow, events } = scopedTask(reason);
+  const outcome = await workflow.run(
+    { directory: '.', goal: 'Fix the fixture' },
+    { progress() {} },
+    t.signal,
+  );
+  assert.equal(outcome.kind, 'merged', JSON.stringify(outcome));
+  const repairs = events.flatMap((e) => ('position' in e && e.repair ? [e.repair] : []));
+  assert.deepEqual(
+    repairs.map((r) => [r.milestone, r.activity, r.reason]),
+    [['requester', 'review', reason]],
+  );
 });

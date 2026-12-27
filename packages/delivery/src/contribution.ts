@@ -56,6 +56,7 @@ export const hostContribution: NonNullable<WorkflowServices['delivery']['contrib
   const task = hostTask(session);
   const workspace = openContribution(task, node);
   return {
+    deliveryConflict: workspace.deliveryConflict,
     run: (work) => workspace.run(work, lifetime),
     integrate: (signal) =>
       integrateContribution(
