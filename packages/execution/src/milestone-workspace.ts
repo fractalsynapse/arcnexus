@@ -1,0 +1,216 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { existsSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { textDigest } from '../../foundation/src/index.js';
+import type { Milestone } from '../../direction/src/index.js';
+import { git } from './git.js';
+import type { HostTask } from './index.js';
+
+type Node = Pick<Milestone, 'id' | 'owner'>;
+interface Binding extends Node {
+  branch: string;
+  base: string;
+  run: number;
+}
+interface Entry {
+  contributionWorkspace?: Binding;
+  contributionBranch?: string;
+  contributionCheckpoint?: { head: string; parent: string };
+  contributionConfirmed?: string;
+  checkpoint?: unknown;
+  confirmed?: unknown;
+  editIntent?: unknown;
+}
+
+const active = new AsyncLocalStorage<ContributionWorkspace>();
+const leases = new Set<string>();
+
+/** Scope every async continuation to the correct task as well as its milestone. */
+export function currentContribution(task: TaskCheckout) {
+  const workspace = active.getStore();
+  return workspace?.task === task ? workspace : undefined;
+}
+
+/** A local checkpoint must never become a confirmed publication for the whole task. */
+export function workspaceRecord(task: HostTask, event: object) {
+  const scope = currentContribution(task);
+  if (!scope) return event;
+  const { checkpoint, confirmed, ...rest } = event as Entry;
+  return {
+    ...rest,
+    contributionBranch: scope.branch,
+    ...(checkpoint !== undefined && { contributionCheckpoint: checkpoint }),
+    ...(confirmed !== undefined && { contributionConfirmed: confirmed }),
+  };
+}
+
+/** Scope Git state, while leaving shared outcomes and evidence visible across the task. */
+export function workspaceEvents<T>(task: HostTask, history: T[]) {
+  const scope = currentContribution(task);
+  if (!scope) return history;
+  return history.map((event) => {
+    const record = event as Entry;
+    if (record.contributionBranch === scope.branch) {
+      if (record.contributionCheckpoint)
+        return { ...record, checkpoint: record.contributionCheckpoint } as T;
+      if (record.contributionConfirmed)
+        return { ...record, confirmed: record.contributionConfirmed } as T;
+    } else if (record.checkpoint || record.confirmed || record.editIntent) {
+      const { checkpoint, confirmed, editIntent, ...rest } = record;
+      return rest as T;
+    }
+    return event;
+  });
+}
+
+/** Resolve and fence the original Git checkout before restoring any activity. */
+export function openContribution(task: HostTask, node: Node) {
+  if (!task.branch || !task.worktree || !task.issue || currentContribution(task))
+    throw Error('An independent contribution requires its central task worktree');
+  task.journal.assertWriter();
+  const history = task.observations<Entry>();
+  const previous = history.findLast(
+    (event) => event.contributionWorkspace?.id === node.id,
+  )?.contributionWorkspace;
+  const suffix = textDigest(JSON.stringify([task.taskID, node.id]));
+  const branch = task.issue + '-milestone-' + suffix;
+  if (previous && (previous.branch !== branch || previous.owner !== node.owner))
+    throw Error('Milestone owner or task binding changed');
+  const binding = previous ?? {
+    id: node.id,
+    owner: node.owner,
+    base: git(task.worktree, 'rev-parse', 'HEAD'),
+    branch,
+    run: task.journal.run,
+  };
+  const root = task.capture.source.root;
+  const ref = 'refs/heads/' + branch;
+  const head = git(root, 'for-each-ref', '--format=%(objectname)', ref);
+  if (!previous) {
+    if (head) throw Error('Foreign milestone branch');
+    task.note({ contributionWorkspace: binding });
+  }
+  const workspace = new ContributionWorkspace(task, binding);
+  workspace.restore(head, history);
+  return workspace;
+}
+
+/** A private branch persists across activity changes, corrections and worker loss. */
+export class ContributionWorkspace {
+  readonly path: string;
+  readonly branch: string;
+
+  /** Resolve the worktree from the original dispatch and recorded branch. */
+  constructor(
+    readonly task: HostTask,
+    readonly binding: Binding,
+  ) {
+    this.branch = binding.branch;
+    const folder = workspaceFolder(task, binding.run);
+    this.path = join(folder, 'milestone-' + textDigest(this.branch));
+  }
+
+  /** Bind execution effects without changing any sibling or parent checkout. */
+  async run<T>(work: () => Promise<T>) {
+    if (leases.has(this.path)) throw Error('Milestone already has an active writer');
+    this.task.journal.assertWriter();
+    leases.add(this.path);
+    try {
+      return await active.run(this, work);
+    } finally {
+      leases.delete(this.path);
+    }
+  }
+
+  /** Resolve only a clean, historically recorded contribution under the original task claim. */
+  verifiedHead() {
+    this.task.journal.assertWriter();
+    const head = this.head();
+    const latest = this.task
+      .observations<Entry>()
+      .findLast((e) => e.contributionBranch === this.branch && e.contributionCheckpoint);
+    if (
+      head !== (latest?.contributionCheckpoint?.head ?? this.binding.base) ||
+      git(this.path, 'status', '--porcelain')
+    )
+      throw Error('Contribution changed after its recorded checkpoint');
+    return head;
+  }
+
+  /** Read the branch through its own linked checkout, never the caller's process cwd. */
+  head() {
+    if (
+      git(this.path, 'branch', '--show-current') !== this.branch ||
+      git(this.path, 'rev-parse', '--path-format=absolute', '--git-common-dir') !==
+        git(
+          this.task.capture.source.root,
+          'rev-parse',
+          '--path-format=absolute',
+          '--git-common-dir',
+        )
+    )
+      throw Error('Foreign contribution worktree');
+    return git(this.path, 'rev-parse', 'HEAD');
+  }
+
+  /** Recover the write-ahead checkpoint only at its recorded parent or exact saved head. */
+  restore(observed: string, history: readonly Entry[]) {
+    const { base } = this.binding;
+    const { root } = this.task.capture.source;
+    const latest = history.findLast(
+      (event) => event.contributionBranch === this.branch && event.contributionCheckpoint,
+    )?.contributionCheckpoint;
+    const expected = latest?.head ?? base;
+    if (observed !== expected) {
+      if (observed && observed !== latest?.parent)
+        throw Error('Milestone branch differs from recorded checkpoint');
+      if (!observed && (latest || existsSync(this.path)))
+        throw Error('Missing recorded milestone checkpoint');
+      git(
+        root,
+        'update-ref',
+        'refs/heads/' + this.branch,
+        expected,
+        observed || '0'.repeat(base.length),
+      );
+    }
+    if (!existsSync(this.path)) git(root, 'worktree', 'add', this.path, this.branch);
+    if (this.head() !== expected) throw Error('Unconfirmed milestone checkpoint');
+  }
+}
+
+/** Derive only the task's own private project storage from trusted identity. */
+export function workspaceFolder(task: HostTask, run: number) {
+  const project = textDigest(task.capture.source.remote);
+  const folder = join(task.config.storage, project, 'runs', String(run));
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  return folder;
+}
+
+/** Keep integration and contribution Git bindings separate across concurrent continuations. */
+export abstract class TaskCheckout {
+  private workspace?: string;
+  private integrationBranch?: string;
+
+  /** Resolve this continuation’s assigned checkout. */
+  get worktree() {
+    return currentContribution(this)?.path ?? this.workspace;
+  }
+
+  /** Replace only the central task directory. */
+  set worktree(path: string | undefined) {
+    if (currentContribution(this)) throw Error('Cannot replace a contribution worktree');
+    this.workspace = path;
+  }
+
+  /** Bind Git effects to the active contribution or the task itself. */
+  get branch() {
+    return currentContribution(this)?.branch ?? this.integrationBranch;
+  }
+
+  /** Set the task ref outside milestone execution. */
+  set branch(branch: string | undefined) {
+    if (currentContribution(this)) throw Error('Cannot replace a contribution branch');
+    this.integrationBranch = branch;
+  }
+}

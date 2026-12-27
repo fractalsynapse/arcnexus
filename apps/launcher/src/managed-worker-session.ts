@@ -57,7 +57,8 @@ export function workerThreadInput(value: unknown, { root, storage }: WorkspaceSc
   // Bash sees a virtual mount. The executor must use its own verified checkout.
   const cwd = requested === guestWorkspace ? root : requested;
   const relative = posix.relative(storage, cwd);
-  const materialized = /^[a-f0-9]{64}\/runs\/\d+\/(?:worktree|measure-worktree|discovery-[\w-]+)$/;
+  const materialized =
+    /^[a-f0-9]{64}\/runs\/\d+\/(?:worktree|measure-worktree|milestone-[a-f0-9]{64}|discovery-[\w-]+)$/;
   if (
     cwd !== root &&
     (!posix.isAbsolute(cwd) || posix.normalize(cwd) !== cwd || !materialized.test(relative))

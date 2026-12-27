@@ -1,3 +1,4 @@
+import { currentContribution } from './milestone-workspace.js';
 import { publishTaskProgress } from './task-records.js';
 import { checkpointRecord } from './record-changes.js';
 import { taskRepository } from './repository.js';
@@ -39,7 +40,7 @@ export async function checkpoint(
       await reconcileCheckpoint(task, signal);
     task.note({ activation: activity });
   }
-  await publishTaskProgress(task, signal);
+  if (!currentContribution(task)) await publishTaskProgress(task, signal);
 }
 
 /** Protect checked edits before a workspace is removed, including failure during an operation. */
@@ -73,7 +74,10 @@ export async function reconcileCheckpoint(task: HostTask, signal: AbortSignal) {
   if (pending.length) {
     const latest = pending.at(-1)!;
     for (const saved of pending) {
-      await observeCheckpoint(task, branch, saved, signal, latest.head);
+      if (!currentContribution(task))
+        await observeCheckpoint(task, branch, saved, signal, latest.head);
+      else if (currentContribution(task)!.head() !== latest.head)
+        throw Error('Changed contribution checkpoint');
       task.note({
         confirmed: saved.head,
         ...(saved.activity ? { activation: saved.activity } : {}),
@@ -81,6 +85,7 @@ export async function reconcileCheckpoint(task: HostTask, signal: AbortSignal) {
     }
     return;
   }
+  if (currentContribution(task)) return;
   const saved = events.findLast(({ checkpoint }) => checkpoint?.head === last)?.checkpoint;
   if (saved) await observeCheckpoint(task, branch, { ...saved, previous: saved.head }, signal);
   else if (await taskRepository(task, signal).remoteHead(branch))
@@ -188,7 +193,10 @@ export function stageCheckedTree(task: HostTask) {
   const { root, revision } = task.config.capture.source;
   const head = git(worktree, 'rev-parse', 'HEAD');
   const events = task.observations<CheckpointEvent>();
-  const confirmed = events.findLast(({ confirmed }) => confirmed)?.confirmed ?? revision;
+  const confirmed =
+    events.findLast(({ confirmed }) => confirmed)?.confirmed ??
+    currentContribution(task)?.binding.base ??
+    revision;
   const saved = events.findLast(({ checkpoint }) => checkpoint)?.checkpoint;
   if (head !== (saved?.head ?? confirmed)) throw new Error('Unrecorded commit in task workspace');
   const from = events.findLastIndex(({ checkpoint }) => checkpoint?.head === head);

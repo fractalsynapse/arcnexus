@@ -1,8 +1,17 @@
+import { recoverIntegration } from './contribution-commit.js';
+export { prepareContribution } from './contribution-commit.js';
+import {
+  TaskCheckout,
+  workspaceFolder,
+  workspaceEvents,
+  workspaceRecord,
+  currentContribution,
+} from './milestone-workspace.js';
+export { openContribution, type ContributionWorkspace } from './milestone-workspace.js';
 export { investigationIdentity } from './investigation.js';
 import { publishTaskProgress } from './task-records.js';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { textDigest } from '../../foundation/src/index.js';
 import type { Agent, ActivationInput } from '../../agent/src/index.js';
 import type { ActivitySelection, Capture, TaskContext } from '../../architecture/src/index.js';
 import type { HostPhase, Journal, JournalEvent } from '../../coordination/src/index.js';
@@ -59,13 +68,11 @@ export {
 } from './checkpoint-checks.js';
 export { retainedEvidence } from './context-evidence.js';
 export { reflect } from './reflection.js';
-/** Carry the admitted authority and one worktree through the workflow. */
-export class HostTask implements TaskSession {
+/** Carry the admitted authority and its linked worktrees through the workflow. */
+export class HostTask extends TaskCheckout implements TaskSession {
   ask?: TaskSession['ask'];
   capture: Capture;
   readonly evidence: string[] = [];
-  worktree?: string;
-  branch?: string;
   issue?: string;
   timeline?: string;
   readonly #artifacts: HostArtifacts;
@@ -79,6 +86,7 @@ export class HostTask implements TaskSession {
     readonly parent?: HostTask,
     readonly inbox?: { owner: string; question: string },
   ) {
+    super();
     this.capture = config.capture;
     this.#artifacts = new HostArtifacts(this, this.evidenceDirectory());
     this.#artifacts.restoreEvidence();
@@ -97,13 +105,15 @@ export class HostTask implements TaskSession {
   /** Read the prior attempt and its immutable worktree location. */
   retainedPublication() {
     const retained = this.journal.retained;
-    return retained && { ...retained, worktree: join(this.location(retained.run), 'worktree') };
+    return (
+      retained && { ...retained, worktree: join(workspaceFolder(this, retained.run), 'worktree') }
+    );
   }
 
   /** Record a delivery intent or provider observation through the task journal. */
   note(event: TaskEvent | Record<string, unknown>, detail?: unknown) {
     this.#artifacts.retainCheck(event);
-    const recorded = this.journal.record(bindObligation(this, event));
+    const recorded = this.journal.record(workspaceRecord(this, bindObligation(this, event)));
     this.listener?.(detail === undefined ? recorded : { ...recorded, detail });
   }
 
@@ -216,7 +226,7 @@ export class HostTask implements TaskSession {
 
   /** Read one activity stream across previous attempts and the current writer. */
   observations<T>(source: 'all' | 'current' | 'command' = 'all'): T[] {
-    return this.journal.observations(source) as T[];
+    return workspaceEvents(this, this.journal.observations(source) as T[]);
   }
 
   /** Materialize a read-only planning snapshot at the captured revision. */
@@ -225,7 +235,7 @@ export class HostTask implements TaskSession {
     this.journal.assertWriter();
     const { source } = this.capture;
     this.recoverMeasureWorkspace();
-    const path = join(this.directory(), 'measure-worktree');
+    const path = join(workspaceFolder(this, this.journal.run), 'measure-worktree');
     this.note({ measureWorkspace: this.journal.run });
     git(source.root, 'worktree', 'add', '--detach', path, source.revision);
     this.worktree = path;
@@ -237,7 +247,7 @@ export class HostTask implements TaskSession {
       ({ measureWorkspace }) => measureWorkspace !== undefined,
     )?.measureWorkspace;
     if (!prior) return;
-    const path = join(this.location(prior), 'measure-worktree');
+    const path = join(workspaceFolder(this, prior), 'measure-worktree');
     if (existsSync(path)) {
       if (git(path, 'branch', '--show-current')) throw new Error('Goal measure workspace changed');
       this.worktree = path;
@@ -266,7 +276,7 @@ export class HostTask implements TaskSession {
     this.validateWorkspaceHead(base);
     this.note({ branch: this.branch, issue, workspace: this.journal.run, baseRevision: base });
     this.removeWorktree();
-    const worktree = join(this.directory(), 'worktree');
+    const worktree = join(workspaceFolder(this, this.journal.run), 'worktree');
     git(root, 'worktree', 'add', worktree, this.branch);
     this.worktree = worktree;
   }
@@ -277,7 +287,7 @@ export class HostTask implements TaskSession {
       ({ workspace }) => workspace !== undefined,
     );
     if (!previous?.workspace) return;
-    const path = join(this.location(previous.workspace), 'worktree');
+    const path = join(workspaceFolder(this, previous.workspace), 'worktree');
     if (!existsSync(path)) return;
     if (
       !previous.baseRevision ||
@@ -287,6 +297,7 @@ export class HostTask implements TaskSession {
     if (git(path, 'branch', '--show-current') !== this.branch)
       throw new Error('The abandoned worktree belongs to a different branch');
     this.worktree = path;
+    recoverIntegration(this);
     await recoverArchitectureWrites(this, signal);
     const saved = saveCheckpoint(this);
     this.removeWorktree();
@@ -320,7 +331,7 @@ export class HostTask implements TaskSession {
     const publication = events.findLast(({ publication }) => publication)?.publication;
     const previous = events.findLast(({ workspace }) => workspace !== undefined);
     if (!publication || !previous?.workspace || previous.branch !== publication.branch) return;
-    const path = join(this.location(previous.workspace), 'worktree');
+    const path = join(workspaceFolder(this, previous.workspace), 'worktree');
     if (!existsSync(path)) return;
     if (
       git(path, 'branch', '--show-current') !== publication.branch ||
@@ -403,6 +414,8 @@ export class HostTask implements TaskSession {
 
   /** Apply structured edits only in the admitted steward's editable activities. */
   edits(owner: string, activity: string, edits: readonly CheckedEdit[], activation?: string) {
+    const scope = currentContribution(this);
+    if (scope && owner !== scope.binding.owner) throw Error('Foreign milestone owner');
     if (!this.worktree || !canEdit(this.capture, owner, activity) || amendmentOnly(this, owner))
       throw new Error(`Checked edits are unavailable in ${owner}/${activity}`);
     const authority = this.capture.source.revision;
@@ -457,20 +470,7 @@ export class HostTask implements TaskSession {
 
   /** Keep evidence mounts stable across attempts and isolated from the worktrees. */
   private evidenceDirectory() {
-    return join(this.location(this.journal.run), '..', '..', 'evidence', this.taskID);
-  }
-
-  /** Use a run-local directory under trusted application storage. */
-  private directory() {
-    const path = this.location(this.journal.run);
-    mkdirSync(path, { recursive: true, mode: 0o700 });
-    return path;
-  }
-
-  /** Derive artifact locations from the verified project and journal identities. */
-  private location(run: number) {
-    const project = textDigest(this.capture.source.remote);
-    return join(this.config.storage, project, 'runs', String(run));
+    return join(workspaceFolder(this, this.journal.run), '..', '..', 'evidence', this.taskID);
   }
 }
 /** Require the execution-owned session at a native service boundary. */
@@ -478,23 +478,4 @@ export function hostTask(session: TaskSession): HostTask {
   if (!(session instanceof HostTask)) throw new Error('Task is not admitted by native execution');
   return session;
 }
-export * from './repository.js';
-export { executionPlugin, executionPluginFor } from './execution-plugin.js';
-export { steward } from './steward.js';
-export type { HoldContext, StewardOutcome } from './hold-context.js';
-export { approvedArchitecture } from './architecture-edits.js';
-export { approveStewardBatch, verificationPrerequisite } from './steward-approval.js';
-export { integrationInputs, verifyOwnerEnvironments } from './verification-prerequisite.js';
-export { checkFailureSignature } from './steward-check.js';
-export { activityVerificationIDs, requireActivityVerification } from './steward-check.js';
-export * from './app-server.js';
-export { landedCheckAuthority, stagingAuthority, verifyLandedChecks } from './landed-checks.js';
-export { orderedChecks, orderedStageChecks } from './check-order.js';
-export { candidateChecks, candidateAuthority } from './guide-checks.js';
-export * from './task-records.js';
-export { confinedBash } from './bash.js';
-export * from './command-checks.js';
-export { privateInput, type PostgreSQLBinding } from './postgresql.js';
-export * from './project-tools.js';
-export { foregroundTools, projectParsers } from './foreground-tools.js';
-export { approvedActivityAuthority } from './architecture-adoption.js';
+export * from './runtime.js';

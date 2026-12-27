@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import { RecoveredProject } from '../../../verification/tests/fixtures/recovered-project.js';
+import {
+  editFingerprint,
+  openContribution,
+  saveCheckpoint,
+  type HostTask,
+} from '../../src/index.js';
+
+export const suite = { owner: 'execution', level: 'integration', tags: ['regression'] } as const;
+
+function change(task: HostTask, path: string, content: string) {
+  const expected = editFingerprint(task.worktree!, task.capture, 'work', path);
+  task.edits('work', 'implementation', [{ path, expected, content }]);
+  return saveCheckpoint(task)!.head;
+}
+
+test('EX-11 task and sibling checkouts remain independent during overlapping checked edits', async (t) => {
+  const project = new RecoveredProject(t);
+  const { task } = project;
+  const original = task.worktree!;
+  const first = openContribution(task, { id: 'invoice', owner: 'work' });
+  const other = openContribution(task, { id: 'summary', owner: 'work' });
+  assert.notEqual(first.path, other.path);
+  const [a, b] = await Promise.all(
+    [first, other].map((space, i) =>
+      space.run(async () => {
+        await new Promise<void>((done) => setImmediate(done));
+        assert.equal(task.worktree, space.path);
+        assert.equal(task.branch, space.branch);
+        return change(task, 'checked.txt', 'new ' + i);
+      }),
+    ),
+  );
+  assert.notEqual(a, b);
+  assert.equal(task.worktree, original);
+  assert.equal(task.branch, '7-task');
+  assert.equal(project.git(original, 'rev-parse', 'HEAD'), project.checkpoint);
+  assert.equal(project.git(first.path, 'rev-parse', 'HEAD'), a);
+  assert.equal(project.git(other.path, 'rev-parse', 'HEAD'), b);
+  assert.equal(readFileSync(join(first.path, 'checked.txt'), 'utf8'), 'new 0');
+  const resumed = openContribution(task, { id: 'invoice', owner: 'work' });
+  assert.equal(resumed.path, first.path);
+  assert.equal(resumed.head(), a);
+  assert.throws(() => openContribution(task, { id: 'invoice', owner: 'auditor' }), /owner/i);
+});
+
+test('EX-11 missing receipts and a branch outside its checkpoint fail before integration', async (t) => {
+  const project = new RecoveredProject(t);
+  const { task } = project;
+  const node = { id: 'document', owner: 'work' };
+  const space = openContribution(task, node);
+  await space.run(async () => {
+    writeFileSync(join(space.path, 'checked.txt'), 'without receipt');
+    assert.throws(() => saveCheckpoint(task), /Unrecorded contents/);
+  });
+  project.commit(space.path, 'unverified');
+  assert.throws(() => openContribution(task, node), /checkpoint/);
+  assert.equal(project.git(task.worktree!, 'rev-parse', 'HEAD'), project.checkpoint);
+});
+
+test('EX-11 overlapping dispatch cannot borrow a sibling writer or enter an existing lease', async (t) => {
+  const { task } = new RecoveredProject(t);
+  const node = { id: 'case', owner: 'work' };
+  const workspace = openContribution(task, node);
+  const second = openContribution(task, node);
+  await workspace.run(async () => {
+    await assert.rejects(
+      second.run(async () => {}),
+      /active/i,
+    );
+    assert.throws(() => task.edits('auditor', 'implementation', []), /Foreign milestone owner/);
+  });
+  await second.run(async () => assert.equal(task.worktree, workspace.path));
+});
