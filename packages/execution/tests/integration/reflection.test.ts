@@ -1,3 +1,4 @@
+import { bindReflection, comparativeProposal } from '../fixtures/reflector.js';
 import { verifyOperations, recordOperations } from '../fixtures/reflection-operations.js';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
@@ -174,26 +175,6 @@ function mockComparison(t: TestContext, parent: HostTask, sequence: string, prev
   );
 }
 
-function bindReflection(task: HostTask) {
-  const { architecture } = task.capture.components;
-  assert.ok(architecture);
-  const data = { resources: ['observations', 'assessments'] };
-  task.capture = {
-    ...task.capture,
-    components: {
-      ...task.capture.components,
-      architecture: {
-        ...architecture,
-        activities: {
-          ...architecture.activities,
-          reflection: { ...architecture.activities.review!, data },
-        },
-        activityFlow: { sequence: [], requested: [], reflection: 'reflection' },
-      },
-    },
-  };
-}
-
 function mockReflection(t: TestContext, task: HostTask, sequence: string) {
   let attempt = 0;
   return t.mock.method(
@@ -261,18 +242,6 @@ function comparisonFixture(t: TestContext) {
     return { ...prior, observation: { architectureOptimization: {} } };
   });
   return { parent, local, prior, missing };
-}
-function comparativeProposal(local: string, prior: { execution: string; sequence: string }) {
-  return {
-    key: 'targeted-retrieval',
-    components: ['architecture'],
-    boundary: 'architecture/reflection',
-    observation: 'History retrieval was repeated',
-    improvement: 'Specify direct observation lookup',
-    success: 'No repeated retrieval',
-    comparison: { scenario: 'Review the previous assessment', signal: 'Retried history queries' },
-    observations: [local, prior],
-  };
 }
 function mockRepair(
   t: TestContext,

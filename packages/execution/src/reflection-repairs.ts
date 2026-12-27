@@ -45,6 +45,10 @@ function activation(frame: JournalEvent) {
 function scopedEvents(events: readonly JournalEvent[], origin: Contribution) {
   const root = events.findLast((frame) => activation(frame)?.activation === origin.activation);
   if (!root) return [];
+  const branch = (frame: JournalEvent) =>
+    (frame.observation as { contributionBranch?: string } | null)?.contributionBranch;
+  const own = branch(root);
+  if (own) return events.filter((frame) => frame.taskID === root.taskID && branch(frame) === own);
   let include = false;
   return events.filter((frame) => {
     if (frame.run !== root.run || frame.taskID !== root.taskID) return false;
