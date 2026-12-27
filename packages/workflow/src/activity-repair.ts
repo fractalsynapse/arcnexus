@@ -169,15 +169,32 @@ function resolvedRequests(events: readonly TaskEvent[]) {
   for (const event of events) {
     if ('activation' in event) {
       ordinal++;
-      request = event.activation.outcome.kind === 'supplier' ? event : undefined;
+      request = event;
     }
-    if (request && 'capabilityResolution' in event) {
-      const proof = event.capabilityResolution;
-      if (ordinal === proof.ordinal && isDeepStrictEqual(proof.activation, request.activation))
-        resolved.add(request);
-    }
+    if (!request) continue;
+    const proof = acknowledgement(event, request.activation);
+    if (
+      proof &&
+      ordinal === proof.ordinal &&
+      isDeepStrictEqual(proof.activation, request.activation)
+    )
+      resolved.add(request);
   }
   return resolved;
+}
+
+function acknowledgement(event: TaskEvent, activation: ActivityCheckpoint) {
+  if (activation.outcome.kind === 'supplier' && 'capabilityResolution' in event)
+    return event.capabilityResolution;
+  if (activation.outcome.kind !== 'escalation' || !('milestoneTiming' in event)) return;
+  const clock = event.milestoneTiming;
+  if (
+    clock.phase === 'trial' &&
+    clock.evidence &&
+    clock.node === activation.milestone &&
+    clock.probe?.log
+  )
+    return clock.probe;
 }
 
 /** A position acknowledges the activities it actually advanced, never an unrelated sibling. */

@@ -1,9 +1,16 @@
 import { handoffReady } from './milestone-graph.js';
 import type { Plan } from '../../direction/src/index.js';
-import type { TaskSession, TaskOutcome } from './services.js';
+import type { ActivityCheckpoint, TaskSession, TaskOutcome } from './services.js';
 import { stopped } from './services.js';
 
+export interface ProbeResolution {
+  ordinal: number;
+  activation: ActivityCheckpoint;
+  log: string;
+}
+
 export interface MilestoneTiming {
+  probe?: ProbeResolution;
   evidence?: string;
   phase:
     | 'trial'
@@ -101,7 +108,14 @@ export class MilestoneTimers {
       startedAt > Date.now()
     )
       throw Error('Invalid isolated trial boundary');
-    this.record({ phase: 'trial', at: startedAt, node, evidence, ...this.start(startedAt) });
+    this.record({
+      phase: 'trial',
+      at: startedAt,
+      node,
+      evidence,
+      probe: trial.probe,
+      ...this.start(startedAt),
+    });
   }
 
   /** Rebuild admission timestamps for one durably recorded clock. */

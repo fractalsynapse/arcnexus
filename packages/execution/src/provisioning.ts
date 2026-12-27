@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { HostTask } from './index.js';
 import type { ActivityCheckpoint, TaskOutcome } from '../../workflow/src/index.js';
 import type { Milestone } from '../../direction/src/index.js';
+import { investigation, type ObligationFact } from './obligation.js';
 import { Clarifications, type Clarification } from './clarifications.js';
 import { probeTestStack } from './test-stack.js';
 import { predecessorBinding, type StackObservation } from './test-stack-protocol.js';
@@ -50,8 +51,7 @@ export function provisioning(task: HostTask, node: Milestone, activity: string) 
   };
 }
 
-const decision = z.strictObject({
-  action: z.literal('resolveCapability'),
+const checkpoint = z.strictObject({
   receipt: z.string(),
   execution: z.string(),
   authority: z.string(),
@@ -59,19 +59,28 @@ const decision = z.strictObject({
   head: z.string(),
   activation: z.unknown(),
   ordinal: z.int().positive(),
-  check: z.strictObject({ command: z.string(), predecessor: z.lazy(() => predecessorBinding) }),
   trialStartedAt: z.int().positive().optional(),
 });
-type Resolution = Omit<z.output<typeof decision>, 'activation'> & {
-  activation: ActivityCheckpoint;
-  evidence: string;
-};
+const decision = z.discriminatedUnion('action', [
+  checkpoint.extend({
+    action: z.literal('resolveCapability'),
+    check: z.strictObject({ command: z.string(), predecessor: z.lazy(() => predecessorBinding) }),
+  }),
+  checkpoint.extend({
+    action: z.literal('resumeInvestigation'),
+    log: z.string().min(1),
+    trialStartedAt: z.int().positive(),
+  }),
+]);
+type Disposition = z.output<typeof decision> & { activation: ActivityCheckpoint; evidence: string };
+type Resolution = Extract<Disposition, { action: 'resolveCapability' }>;
 
 /** Interpret only an authenticated answer to the retained Director gate, never a model prediction. */
-export async function operatorDisposition(task: HostTask, signal: AbortSignal) {
+export async function operatorDisposition(task: HostTask, signal: AbortSignal, trial = false) {
   const events = task.history();
   const last = events.findLast((e) => 'activation' in e)?.activation;
-  if (last?.outcome.kind !== 'supplier' || !task.journal.stagingReceipt) return;
+  if (!last || !task.journal.stagingReceipt) return;
+  if (last.outcome.kind !== 'supplier' && !(trial && last.outcome.kind === 'escalation')) return;
   const director = task.capture.project.director;
   if (!director) return;
   const pending = events.slice(events.findLastIndex((e) => 'activation' in e) + 1);
@@ -88,22 +97,34 @@ export async function operatorDisposition(task: HostTask, signal: AbortSignal) {
     await new Clarifications(task, director, signal).resumeQuestion();
   const gate = task.history().findLast((e) => 'clarification' in e)?.clarification;
   if (!gate?.answer || !gate.evidence || gate.scope !== latest.clarification.scope) return;
-  const proof = disposition(gate.answer);
+  const proof = disposition(gate.answer, last);
   if (!proof) return;
-  if (!isDeepStrictEqual(last, proof.activation)) throw Error('Wrong provisioning request');
   return verifiedDecision(task, proof, last, gate.evidence);
 }
 
-function disposition(answer: string) {
+function disposition(answer: string, last: ActivityCheckpoint) {
   let raw: unknown;
   try {
     raw = JSON.parse(answer);
   } catch {
     return;
   }
-  if (!raw || typeof raw !== 'object' || !('action' in raw) || raw.action !== 'resolveCapability')
+  if (
+    !raw ||
+    typeof raw !== 'object' ||
+    !('action' in raw) ||
+    (raw.action !== 'resolveCapability' && raw.action !== 'resumeInvestigation')
+  )
     return;
-  return decision.parse(raw);
+  const proof = decision.parse(raw);
+  if (
+    !isDeepStrictEqual(last, proof.activation) ||
+    (proof.action === 'resolveCapability'
+      ? last.outcome.kind !== 'supplier'
+      : last.outcome.kind !== 'escalation')
+  )
+    throw Error('Wrong provisioning request');
+  return proof;
 }
 
 /** Identify the precise stopped request, including reissues with identical prose. */
@@ -112,7 +133,7 @@ function verifiedDecision(
   proof: z.output<typeof decision>,
   activation: ActivityCheckpoint,
   evidence: string,
-): Resolution | undefined {
+): Disposition {
   const history = task.observations<Event>();
   const count = history.filter((e) => e.activation).length;
   if (proof.ordinal !== count) throw Error('Wrong provisioning ordinal');
@@ -138,7 +159,8 @@ export async function resolveProvisioning(
   signal: AbortSignal,
 ) {
   const proof = await operatorDisposition(task, signal);
-  if (!proof || !isDeepStrictEqual(activation, proof.activation)) return false;
+  if (proof?.action !== 'resolveCapability' || !isDeepStrictEqual(activation, proof.activation))
+    return false;
   const { owner, step } = activation;
   const probe = await probeTestStack(task.config.testStackSocket, signal);
   if (
@@ -157,15 +179,46 @@ export async function resolveProvisioning(
   return true;
 }
 
+/** A stopped probe can return to its caller, never certify an assertion or erase a formal failure. */
+function stoppedInvestigation(
+  task: HostTask,
+  proof: Extract<Disposition, { action: 'resumeInvestigation' }>,
+) {
+  const { activation, ordinal, log } = proof;
+  const { owner, step: activity, milestone, index } = activation;
+  const events = task.history();
+  const cursor = events.findLast((e) => 'position' in e)?.position;
+  const plan = events.findLast((e) => 'plan' in e)?.plan;
+  const node = plan?.milestones.find((n) => n.id === milestone);
+  const fact = task.observations<ObligationFact>().findLast((e) => e.check?.log === log);
+  if (
+    proof.authority !== task.capture.source.revision ||
+    node?.owner !== owner ||
+    node.steps[index]?.activity !== activity ||
+    cursor?.activities[milestone] !== index ||
+    cursor.accepted?.includes(milestone) ||
+    fact?.obligation?.assignment !== milestone ||
+    fact.scope?.owner !== owner ||
+    fact.scope.activity !== activity ||
+    !fact.check?.status ||
+    !investigation(fact, task.capture) ||
+    task.pendingCheck({ owner, activity })
+  )
+    throw Error('Unverified investigative check disposition');
+  return { activation, ordinal, log };
+}
+
 /** A separate timed experiment requires an operator answer on an isolated, stopped receipt. */
 export async function isolatedTrial(task: HostTask, signal: AbortSignal) {
   if (!task.config.localExploration || task.parent) return;
-  const decision = await operatorDisposition(task, signal);
+  const decision = await operatorDisposition(task, signal, true);
   if (!decision?.trialStartedAt) return;
   const { trialStartedAt: startedAt, evidence, activation } = decision;
   const history = task.observations<{ outcome?: TaskOutcome; clarification?: Clarification }>();
   const held = history.findLast((e) => e.outcome)?.outcome;
   const gate = history.findLast((e) => e.clarification)?.clarification;
   if (held?.kind !== 'blocked' || held.reason !== gate?.question) return;
-  return { node: activation.milestone, startedAt, evidence };
+  const trial = { node: activation.milestone, startedAt, evidence };
+  if (decision.action !== 'resumeInvestigation') return trial;
+  return { ...trial, probe: stoppedInvestigation(task, decision) };
 }

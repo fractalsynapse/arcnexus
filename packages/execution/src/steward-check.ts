@@ -1,5 +1,5 @@
 import { replayPredictions } from './sequence-replay.js';
-import { obligationHistory } from './obligation.js';
+import { investigation, obligationHistory } from './obligation.js';
 import { schedule } from './check-order.js';
 import { StewardResponseError, type StewardResult } from './steward-response.js';
 import { readFileSync } from 'node:fs';
@@ -62,9 +62,9 @@ export function pendingStewardCheck<Activity extends string>(
   id?: string,
   capture?: Capture,
 ) {
-  events = obligationHistory(events, scope);
+  const obligations = obligationHistory(events, scope).filter((e) => !investigation(e, capture));
   const pending = new Map<string, CheckFailure<Activity>>();
-  for (const event of events as readonly CheckEvent[]) {
+  for (const event of obligations as readonly CheckEvent[]) {
     const feedback = event.feedback;
     if (
       feedback?.kind === 'supplier' &&
@@ -82,7 +82,7 @@ export function pendingStewardCheck<Activity extends string>(
   }
   if (capture && scope.activity === 'testing')
     for (const failure of pending.values())
-      if (correctedRoute(capture, events as readonly CheckEvent[], scope.owner, failure))
+      if (correctedRoute(capture, obligations as readonly CheckEvent[], scope.owner, failure))
         pending.delete(failure.id);
   return id ? pending.get(id) : [...pending.values()].at(-1);
 }

@@ -190,7 +190,7 @@ function componentStrategy(
     purpose: family?.purpose,
     ...((family ?? flow.verification).regression && {
       regression:
-        'During Testing use arc-expect to record a predicted public assertion for replay after self-review.',
+        'During Testing use arc-expect to record a predicted public assertion for replay after self-review. Optional probes are diagnostic and cannot replace that replay or the final candidate checks.',
     }),
     plan: 'Before using tools, identify the public path, implementation approach, dependencies and evidence needed. Include this strategy and your progress in the opening summary. Rewind locally for corrections. Escalate only an invalid strategy or missing authority.',
     after,

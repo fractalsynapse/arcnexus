@@ -141,14 +141,15 @@ export class ActivationTools {
     )
       throw new Error('Expected an authorized optional Testing command');
     const regression = this.prediction(args);
+    const scope = { owner, activity, expected: 'fail', regression } as const;
     if (this.task.capture.components[owner]?.activityFlow?.verification) {
       const recorded = recordPrediction(this.task, this.milestone, owner, command, regression);
       if (args.run !== true) return recorded;
+    } else {
+      await reconcileTesting(this.task, scope, this.task.pendingCheck(scope, command));
+      const repair = expectationRepair(this.task, command, scope);
+      if (repair) this.task.note(repair);
     }
-    const scope = { owner, activity, expected: 'fail', regression } as const;
-    await reconcileTesting(this.task, scope, this.task.pendingCheck(scope, command));
-    const repair = expectationRepair(this.task, command, scope);
-    if (repair) this.task.note(repair);
     const result = await this.task.check(command, this.signal, { ...scope, checkOrigin: 'tool' });
     if (!result.regression) throw new Error(JSON.stringify(result));
     return result;

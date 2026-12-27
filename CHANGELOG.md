@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Keep optional milestone investigations separate from formal checks, including
+  after worker recovery. Retain diagnostics and predictions for review while
+  requiring independent baseline replay and candidate verification.
+
 - Show service-bound inputs alongside the owner's exact checks. Resolve a
   misclassified provisioning request at the same cursor, preserve confirmed
   contribution work and charge resumed threads only for new tokens. Report

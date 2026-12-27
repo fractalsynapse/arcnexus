@@ -1,3 +1,4 @@
+import { investigation, investigativeCommand } from './obligation.js';
 import { predictionRepair } from './prediction-repair.js';
 import { assertTestingScope, completionScope } from './testing-red.js';
 import { candidateAuthority, guideChecks } from './guide-checks.js';
@@ -96,6 +97,7 @@ export async function runCheck(
   if ('id' in runtime) return runtime;
   const history = task
     .observations<{ command?: CommandObservation }>('command')
+    .filter((event) => !investigation(event, context.capture))
     .flatMap(({ command }) => (command?.inputs ? [command] : []));
   const result = await runSelectedCheck(
     context.capture,
@@ -182,6 +184,8 @@ function unavailable(task: HostTask, id: string, diagnostic: string) {
 /** Attribute Host checks without folding tool calls into the activity gate. */
 function recordProof(task: HostTask, check: CheckResult, scope?: CheckScope, reusedFrom?: string) {
   const { activityVerification, checkOrigin, ...selected } = scope ?? {};
+  if (scope && checkOrigin === 'tool' && investigativeCommand(task.capture, scope, check.id))
+    return task.note({ probeResult: check, scope: selected });
   task.note({ check, scope: scope && selected, activityVerification, checkOrigin, reusedFrom });
 }
 

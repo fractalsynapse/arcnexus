@@ -79,3 +79,27 @@ test('WFL-15 a later interruption cannot resurrect a resolved provisioning reque
   assert.notEqual(pending[0], supplier);
   assert.equal(replay(2).length, 2);
 });
+
+test('WFL-16 only a verified trial disposition retires the stopped escalation, without advancing Testing', () => {
+  const activation = {
+    milestone: 'printing',
+    owner: 'press',
+    index: 1,
+    step: 'testing',
+    outcome: {
+      kind: 'escalation',
+      reason: 'Investigative result',
+      question: 'Can this continue?',
+      criteria: ['format'],
+      evidence: [],
+    },
+  } as const;
+  const trial = { phase: 'trial', node: 'printing', at: 3, evidence: 'operator-ack' } as const;
+  const probe = { ordinal: 1, activation, log: 'observation' };
+  const pending = (clock: typeof trial & { probe?: typeof probe }) => {
+    const events = [{ activation }, { milestoneTiming: clock }];
+    return restorePosition(events, new Map(), new Set()).pending.filter((e) => 'activation' in e);
+  };
+  assert.equal(pending(trial).length, 1);
+  assert.equal(pending({ ...trial, probe }).length, 0);
+});

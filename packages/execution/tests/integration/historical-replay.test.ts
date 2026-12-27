@@ -1,3 +1,6 @@
+import { attachedWorker } from '../fixtures/worker-mcp.js';
+import type { CommandObservation } from '../../src/command-checks.js';
+import { latestCommand } from '../../../verification/src/index.js';
 import assert from 'node:assert/strict';
 import { symlinkSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -194,5 +197,85 @@ test(
     assert.ok(outcome.kind === 'repair' && outcome.activity === 'testing', JSON.stringify(outcome));
     assert.match(outcome.reason, /arc-expect/);
     assert(!f.task.observations<{ check?: unknown }>().some((e) => e.check));
+  },
+);
+
+test(
+  'VI-9 a failed investigative Shell probe never becomes a requirement or a prediction',
+  native,
+  async (t) => {
+    const f = new CheckCacheFixture(t, assertion, [], true);
+    const { task } = f;
+    const scope = { owner: milestone.owner, activity: 'testing' };
+    task.note({ plan: { milestones: [milestone] } });
+    const { call } = await attachedWorker(t, task, scope.owner, scope.activity, [
+      ...milestone.criteria,
+    ]);
+    await assert.rejects(call(fixtureRegression), /old inventory/);
+    const probe = task
+      .observations<{ command?: CommandObservation }>()
+      .findLast((e) => e.command)?.command;
+    assert(probe);
+    assert.equal(probe.status, 1);
+    assert.equal(task.pendingCheck(scope), undefined);
+    assert.equal(probe.diagnosticOnly, true);
+    assert.equal(latestCommand(probe, [probe]), undefined);
+    const expected = { intent: 'inventory', status: 1, assertion: 'old inventory' };
+    const red = await task.check(fixtureRegression, t.signal, {
+      ...scope,
+      expected: 'fail',
+      regression: expected,
+    });
+    assert.deepEqual(red.regression, expected);
+    assert.notEqual(red.log, probe.log);
+  },
+);
+
+test(
+  'VI-9 an optional success cannot discharge a formal failure at the same cursor',
+  native,
+  async (t) => {
+    const f = new CheckCacheFixture(t, assertion, [], true);
+    const { task } = f;
+    const scope = { owner: 'owner', activity: 'testing', expected: 'pass' } as const;
+    const failure = await task.check(fixtureRegression, t.signal, scope);
+    assert.equal(failure.status, 1);
+    f.change();
+    const { call } = await attachedWorker(t, task, scope.owner, scope.activity, [
+      ...milestone.criteria,
+    ]);
+    await call(fixtureRegression);
+    assert.equal(task.pendingCheck(scope)?.log, failure.log);
+    f.restart();
+    assert.equal(f.task.pendingCheck(scope)?.log, failure.log);
+    const pass = await f.task.check(fixtureRegression, t.signal, scope);
+    assert.equal(pass.status, 0);
+    assert.equal(f.task.pendingCheck(scope), undefined);
+  },
+);
+
+test(
+  'VI-9 immediate prediction diagnostics cannot bind later sequence checks',
+  native,
+  async (t) => {
+    const f = new CheckCacheFixture(t, assertion, [], true);
+    const { task } = f;
+    const { call } = await attachedWorker(t, task, 'owner', 'testing', [...milestone.criteria]);
+    await assert.rejects(
+      call('arc-expect', {
+        intent: 'inventory',
+        status: 1,
+        assertion: 'different inventory',
+        command: fixtureRegression,
+        run: true,
+      }),
+      /unconfirmed|prediction|assertion/i,
+    );
+    assert.equal(task.pendingCheck({ owner: 'owner', activity: 'testing' }), undefined);
+    const observation = task
+      .observations<{ command?: CommandObservation }>()
+      .findLast((e) => e.command)!.command!;
+    assert.equal(observation.diagnosticOnly, true);
+    assert.equal(latestCommand(observation, [observation]), undefined);
   },
 );

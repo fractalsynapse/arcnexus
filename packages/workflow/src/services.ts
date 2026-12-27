@@ -170,9 +170,15 @@ export type TaskEvent =
   | { assessment: Extract<TaskOutcome, { kind: 'satisfied' | 'planned' }> };
 
 export interface TaskSession {
-  isolatedTrial?(
-    signal: AbortSignal,
-  ): Promise<{ node: string; startedAt: number; evidence: string } | undefined>;
+  isolatedTrial?(signal: AbortSignal): Promise<
+    | {
+        node: string;
+        startedAt: number;
+        evidence: string;
+        probe?: import('./milestone-timing.js').ProbeResolution;
+      }
+    | undefined
+  >;
   resolveCapability?(activation: ActivityCheckpoint, signal: AbortSignal): Promise<boolean>;
   agentLimits?(signal: AbortSignal): AsyncIterable<number>;
   measure?: Journal['measure'];

@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { textDigest } from '../../foundation/src/index.js';
 import type { Capture, ActivitySelection } from '../../architecture/src/index.js';
 import type { HostTask } from './index.js';
+import { investigativeCommand } from './obligation.js';
 import { expectationRepair } from './steward-check.js';
 import { CheckDependencies } from './dependencies.js';
 import type { CheckContext } from './run-check.js';
@@ -153,6 +154,9 @@ function retainCommand(
       check: checkResult(command),
       scope: options.position,
     });
+  const probe = scope ?? (options.position?.checkOrigin === 'tool' ? options.position : undefined);
+  if (probe && investigativeCommand(context.capture, probe, command.command))
+    return context.note({ command: { ...command, diagnosticOnly: true } });
   if (!scope || command.diagnosticOnly) return context.note({ command });
   const check = checkResult(command);
   const repair = expectationRepair(task, check.id, scope, check);

@@ -48,6 +48,7 @@ export function sameCommandInputs(
   required: Parameters<typeof applicableCommand>[0],
 ) {
   return (
+    !event.diagnosticOnly &&
     event.command === required.command &&
     event.cwd === required.cwd &&
     isDeepStrictEqual(event.inputs, required.inputs)
@@ -59,7 +60,8 @@ export function latestCommand(
   required: Parameters<typeof applicableCommand>[0],
   events: readonly CommandObservation[],
 ): CommandObservation | undefined {
-  if (!completeInputs(required.inputs)) return;
+  if (('diagnosticOnly' in required && required.diagnosticOnly) || !completeInputs(required.inputs))
+    return;
   const latest = events.findLast((event) => sameCommandInputs(event, required));
   if (
     !latest ||
