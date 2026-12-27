@@ -135,6 +135,12 @@ runtime and writer state. It changes the pin and version while retaining
 the failure. Use ordinary Retry on that receipt after checking the new pin.
 A pending approval or publication effect prevents this recovery.
 
+When a watchdog stop races a failed Host deadline, also supply `expiration`
+with the exact journal `run`, operator stop `reason`, milestone `node` and
+`deadline` in Unix milliseconds. The latest timing event and terminal failure
+must agree with the stopped receipt. Changing the pin does not renew the clock.
+A fresh isolated trial requires separate authorization for the retained heads.
+
 ## Recover a repeated supplier planning hold
 
 Use `blockedRevision` instead of `gate` only after correcting the reason a

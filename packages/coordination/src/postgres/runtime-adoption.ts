@@ -1,3 +1,4 @@
+import { cancellation, failedTask, matchingStop } from './expired-task.js';
 import { confirmedContribution } from './confirmed-contribution.js';
 import type { Client } from 'pg';
 import { z } from 'zod';
@@ -48,10 +49,7 @@ export const taskRuntimeApproval = z.union([
     gate: planRuntimeApproval.shape.execution,
     contribution: checkpoint.extend({ node: z.string().min(1) }).optional(),
   }),
-  planRuntimeApproval.extend({
-    checkpoint,
-    cancelledTask: z.strictObject({ run: z.int().positive(), reason: z.string().min(1) }),
-  }),
+  planRuntimeApproval.extend({ checkpoint, cancelledTask: cancellation }),
   planRuntimeApproval.extend({ checkpoint, blockedSupplier }),
   planRuntimeApproval.extend({ checkpoint, blockedRevision }),
   planRuntimeApproval.extend({
@@ -64,7 +62,7 @@ export const taskRuntimeApproval = z.union([
         .regex(/^Approved verification changes retained evidence for [^/\s]+\/[^/\s]+$/),
     }),
   }),
-  planRuntimeApproval.extend({ checkpoint, failedTask: z.literal(true) }),
+  planRuntimeApproval.extend({ checkpoint, ...failedTask }),
 ]);
 const pendingApproval = planRuntimeApproval.extend({
   reviewTree: planRuntimeApproval.shape.revision.optional(),
@@ -155,7 +153,7 @@ async function stoppedCheckpoint(database: Client, remote: string, approved: App
        AND version=$4::bigint AND execution=$5 AND revision=$6 AND runtime=$7::jsonb
        AND state='finished' AND gate IS NULL AND NOT documentation_only
        AND ($8::text <> 'task_run' OR outcome->>'kind'='failed')
-       AND NOT cancellation AND request->>'command'=$8 AND NOT (${retainedStagingEffect})
+       AND (${matchingStop}) AND request->>'command'=$8 AND NOT (${retainedStagingEffect})
      FOR UPDATE`,
     [
       remote,
@@ -166,6 +164,7 @@ async function stoppedCheckpoint(database: Client, remote: string, approved: App
       approved.revision,
       JSON.stringify(approved.previous),
       stoppedCommand(approved),
+      'failedTask' in approved ? approved.expiration : null,
     ],
   );
   const receipt = rows[0];

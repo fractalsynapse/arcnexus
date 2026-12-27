@@ -36,3 +36,52 @@ export function recordVerification(journal: Journal, head: string, activated: bo
   journal.record({ architecturePending: { id, head, diagnostic } });
   return { kind: 'blocked' as const, reason: diagnostic };
 }
+
+export const expiry = { node: 'unseen', deadline: 1800001 };
+export type Hold =
+  | 'expired'
+  | 'cancelled'
+  | 'verification'
+  | 'activated'
+  | boolean
+  | 'model'
+  | 'failed'
+  | 'revision';
+export function recordHold(journal: Journal, blocked: Hold, head: string, revision: string) {
+  if (blocked === 'cancelled')
+    return { kind: 'cancelled' as const, reason: 'Cancelled by operator' };
+  if (blocked === 'verification' || blocked === 'activated')
+    return recordVerification(journal, head, blocked === 'activated');
+  if (blocked === 'revision') return recordRevision(journal);
+  if (blocked === 'expired') {
+    journal.record({ baseRevision: revision });
+    journal.record({ milestoneTiming: { ...expiry, phase: 'expired', at: expiry.deadline } });
+    return { kind: 'failed' as const, reason: 'Milestone hard deadline reached: ' + expiry.node };
+  }
+  if (blocked === 'failed') {
+    journal.record({ baseRevision: revision });
+    return { kind: 'failed' as const, reason: 'Invalid draft' };
+  }
+  return blocked ? recordSupplier(journal, blocked === 'model') : { kind: 'blocked' as const };
+}
+
+export const supplier = {
+  milestone: 'migration',
+  owner: 'store',
+  step: 'testing',
+  reason: 'Unavailable verification runtime',
+};
+
+function recordSupplier(journal: Journal, model: boolean) {
+  const { milestone, owner, step, reason } = supplier;
+  const requester = 'producer';
+  const outcome = { kind: 'blocked' as const, reason, evidence: [] };
+  const request = { kind: 'supplier', requester, owner, milestone };
+  journal.record({
+    supplier: { milestone, request },
+    plan: { milestones: [{ id: milestone, owner, checkpointFrom: requester }] },
+  });
+  if (model) journal.record({ nativeStarted: { component: owner, activity: step } });
+  journal.record({ activation: { milestone, owner, step, outcome } });
+  return outcome;
+}

@@ -284,13 +284,7 @@ test(
   },
 );
 
-const supplier = {
-  milestone: 'migration',
-  owner: 'store',
-  step: 'testing',
-  reason: 'Unavailable verification runtime',
-};
-
+const { supplier } = holds;
 test('only the exact blocked supplier can resume with a new runtime', { skip: !url }, async (t) => {
   const { caller, owner, requests, setup, held, approval, checkpoint } = await heldTask(t, true);
   const { gate, ...common } = approval;
@@ -328,22 +322,7 @@ test('a model hold cannot be replaced by supplier runtime adoption', { skip: !ur
   assert.deepEqual(await requests.read(caller, held.id), held);
 });
 
-function recordSupplier(journal: Journal, model: boolean) {
-  const { milestone, owner, step, reason } = supplier;
-  const requester = 'producer';
-  const outcome = { kind: 'blocked' as const, reason, evidence: [] };
-  const request = { kind: 'supplier', requester, owner, milestone };
-  journal.record({
-    supplier: { milestone, request },
-    plan: { milestones: [{ id: milestone, owner, checkpointFrom: requester }] },
-  });
-  if (model) journal.record({ nativeStarted: { component: owner, activity: step } });
-  journal.record({ activation: { milestone, owner, step, outcome } });
-  return outcome;
-}
-
-type Hold = 'cancelled' | 'verification' | 'activated' | boolean | 'model' | 'failed' | 'revision';
-async function heldTask(t: TestContext, blocked: Hold = false) {
+async function heldTask(t: TestContext, blocked: holds.Hold = false) {
   const { caller, owner, requests, setup } = await runtimeFixture(t);
   const goal = 'Repair the blocked command observer';
   const gate = { id: 'a'.repeat(64), question: goal };
@@ -354,11 +333,12 @@ async function heldTask(t: TestContext, blocked: Hold = false) {
   journal.record({ checkpoint: { head: checkpoint.head } });
   journal.record({ gitWorkCheckpoint: { ...checkpoint, remote: caller.remote } });
   journal.record({ confirmed: checkpoint.head });
-  const outcome = recordHold(journal, blocked, checkpoint.head);
+  const outcome = holds.recordHold(journal, blocked, checkpoint.head, revision);
   journal.finish(outcome);
   journal.close();
   await requests.bind(owner, owner.request, journal.taskID);
-  if (blocked === 'cancelled') await requests.cancel(caller, owner.request, 'Operator stop');
+  if (blocked === 'cancelled' || blocked === 'expired')
+    await requests.cancel(caller, owner.request, 'Operator stop');
   await requests.settle(owner, owner.request, outcome, blocked ? undefined : gate);
   const held = await requests.read(caller, owner.request);
   const approval = {
@@ -409,49 +389,40 @@ function recordRejection(child: Journal, tree: string) {
   });
 }
 
-test(
-  'A failed retryable task can change its pin only at confirmed work before ordinary Retry',
-  { skip: !url },
-  async (t) => {
-    const { caller, owner, requests, setup, held, approval, checkpoint } = await heldTask(
-      t,
-      'failed',
-    );
-    const { gate, ...input } = approval;
-    const decision = { ...input, failedTask: true };
-    const adopt = (request: unknown) => setup.adoptTaskRuntime(caller.remote, revision, request);
-    for (const change of [
-      { gate },
-      { previous: replacement },
-      { checkpoint: { ...checkpoint, head: revision } },
-      { version: '0' },
-    ])
-      await assert.rejects(adopt({ ...decision, ...change }));
-    assert.deepEqual(await requests.read(caller, owner.request), held);
-    const applied = await adopt(decision);
-    assert.deepEqual(await adopt(decision), applied);
-    const next = await requests.read(caller, owner.request);
-    assert.deepEqual(next, {
-      ...held,
-      version: String(BigInt(held.version) + 1n),
-      runtime: replacement,
-    });
-    assert.equal((await requests.retryCheckpoint(caller, next))?.kind, 'activity');
-  },
-);
-
-function recordHold(journal: Journal, blocked: Hold, head: string) {
-  if (blocked === 'cancelled')
-    return { kind: 'cancelled' as const, reason: 'Cancelled by operator' };
-  if (blocked === 'verification' || blocked === 'activated')
-    return holds.recordVerification(journal, head, blocked === 'activated');
-  if (blocked === 'revision') return holds.recordRevision(journal);
-  if (blocked === 'failed') {
-    journal.record({ baseRevision: revision });
-    return { kind: 'failed' as const, reason: 'Invalid draft' };
-  }
-  return blocked ? recordSupplier(journal, blocked === 'model') : { kind: 'blocked' as const };
-}
+for (const mode of ['expired', 'failed'] as const)
+  test(
+    'Confirmed work retains its failure until explicit Retry after adoption (' + mode + ')',
+    { skip: !url },
+    async (t) => {
+      const { caller, owner, requests, setup, held, approval, checkpoint, run } = await heldTask(
+        t,
+        mode,
+      );
+      const { gate, ...input } = approval;
+      const common = { ...input, failedTask: true };
+      const expiration = { ...holds.expiry, run, reason: 'Operator stop' };
+      const decision = mode === 'expired' ? { ...common, expiration } : common;
+      const adopt = (request: unknown) => setup.adoptTaskRuntime(caller.remote, revision, request);
+      if (mode === 'expired') await rejectUnboundExpiry(adopt, common, expiration);
+      for (const change of [
+        { gate },
+        { previous: replacement },
+        { checkpoint: { ...checkpoint, head: revision } },
+        { version: '0' },
+      ])
+        await assert.rejects(adopt({ ...decision, ...change }));
+      assert.deepEqual(await requests.read(caller, owner.request), held);
+      const applied = await adopt(decision);
+      assert.deepEqual(await adopt(decision), applied);
+      const next = await requests.read(caller, owner.request);
+      assert.deepEqual(next, {
+        ...held,
+        version: String(BigInt(held.version) + 1n),
+        runtime: replacement,
+      });
+      assert.equal((await requests.retryCheckpoint(caller, next))?.kind, 'activity');
+    },
+  );
 
 for (const mode of ['revision', 'verification', 'activated'] as const)
   test(`runtime recovery checks exact hold and activation (${mode})`, { skip: !url }, async (t) => {
@@ -496,3 +467,19 @@ test(
     assert.equal((await requests.claim({ ...owner, runtime: replacement }))?.id, held.id);
   },
 );
+
+async function rejectUnboundExpiry(
+  adopt: (value: unknown) => Promise<unknown>,
+  common: object,
+  expiration: typeof holds.expiry & { run: number; reason: string },
+) {
+  await assert.rejects(adopt(common));
+  for (const mismatch of [
+    { run: expiration.run + 1 },
+    { reason: 'Other' },
+    { node: 'other' },
+    { deadline: expiration.deadline + 1 },
+  ]) {
+    await assert.rejects(adopt({ ...common, expiration: { ...expiration, ...mismatch } }));
+  }
+}
