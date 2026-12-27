@@ -70,7 +70,7 @@ export function activityTask(assignment: unknown, goal: string) {
   return { assignment, goal, milestone: 'proof', acceptance: [goal], evidence: [] };
 }
 
-async function seedProject(database: Client, remote: string) {
+export async function seedProject(database: Client, remote: string) {
   await database.query("INSERT INTO arcnexus_coordination.sqlite_imports VALUES ($1,'fixture')", [
     remote,
   ]);

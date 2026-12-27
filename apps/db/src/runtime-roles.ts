@@ -65,6 +65,7 @@ async function setPassword(database: Client, role: Role, password: string) {
   );
   await database.query('ALTER ROLE ' + role + ' LOGIN PASSWORD ' + rows[0]!.password);
   await database.query(roles[role].grants);
+  await database.query('GRANT INSERT ON arcnexus_coordination.admission_refusals TO ' + role);
   if (role === 'arc_host') await grantAnalystHost(database, role);
 }
 

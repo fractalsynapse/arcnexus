@@ -1,3 +1,6 @@
+import { seedProject } from '../fixtures/hosted-analyst.js';
+import { randomUUID } from 'node:crypto';
+import { WorkflowRequests } from '../../../../packages/coordination/src/index.js';
 import assert from 'node:assert/strict';
 import { dataPlugin } from '../../../../packages/data/src/index.js';
 import test from 'node:test';
@@ -315,3 +318,70 @@ test(
     );
   },
 );
+
+test(
+  'DATA-1 an independent analyst can trace a refused admission without a fabricated receipt',
+  { skip: !isolatedPostgresUrl },
+  async (t) => {
+    const { database, client, context } = await reader(t, ['receipts']);
+    const api = new WorkflowRequests(database);
+    const held = await competingRequest(api, database, 'a');
+    await competingRequest(api, database, 'b');
+    await context.use(dataPlugin(() => true));
+    const query = await context.data.postgres({ project: 'a', principal: 'observer' }, client);
+    const read = async () =>
+      query({ action: 'sql', exec: 'SELECT receipt, execution, refusals FROM receipts' });
+    const rows = await read();
+    assert.match(JSON.stringify(rows), new RegExp(held.focus));
+    assert.ok(!JSON.stringify(rows).includes('private'));
+    const result = await client.query(
+      'SELECT receipt, execution, refusals FROM arcnexus_analytics.receipts',
+    );
+    assert.equal(result.rowCount, 1);
+    const [{ receipt, execution, refusals }] = result.rows;
+    assert.equal(receipt, held.background);
+    assert.equal(execution, held.execution);
+    assert.equal(refusals.length, 1);
+    const [refused] = refusals;
+    assert.equal(refused.request, held.focus);
+    assert.equal(refused.command, 'task_plan');
+    assert.equal(refused.revision, 'v1');
+    assert.equal(refused.execution, held.execution);
+    assert.equal(refused.state, 'running');
+    assert.equal(refused.created, false);
+    await assert.rejects(client.query('DELETE FROM arcnexus_coordination.admission_refusals'));
+    await admitAfterRelease(api, held);
+  },
+);
+
+async function competingRequest(
+  api: WorkflowRequests,
+  database: import('pg').Client,
+  remote: string,
+) {
+  await seedProject(database, remote);
+  const caller = { remote, principal: 'private' };
+  const background = randomUUID(),
+    focus = randomUUID(),
+    execution = 'task-' + randomUUID();
+  const owner = { remote, request: background, worker: randomUUID(), revision: 'v1' };
+  const original = { command: 'architecture_update', activity: 'optimize' };
+  const request = { command: 'task_plan', mode: 'recommend-objectives', focus: 'private inquiry' };
+  await api.submit(caller, background, original, 'v1');
+  assert.ok(await api.claim(owner));
+  await api.bind(owner, background, execution);
+  const before = await api.read(caller, background);
+  await assert.rejects(api.submit(caller, focus, request, 'v1'), /busy/);
+  assert.equal(await api.replay(caller, focus, request), undefined);
+  assert.deepEqual(await api.submit(caller, background, original, 'v1'), before);
+  return { caller, owner, background, focus, request, execution };
+}
+
+async function admitAfterRelease(
+  api: WorkflowRequests,
+  held: Awaited<ReturnType<typeof competingRequest>>,
+) {
+  const { owner, caller, focus, request } = held;
+  await api.settle(owner, owner.request, { kind: 'cancelled', reason: 'Release the fixture' });
+  assert.equal((await api.submit(caller, focus, request, 'v1')).state, 'queued');
+}

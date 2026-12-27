@@ -17,6 +17,24 @@ import type { ClaimedReceipt, WorkflowGate, WorkflowReceipt } from './workflow-r
 
 export type { WorkflowGate, WorkflowReceipt } from './workflow-receipt-types.js';
 
+const admission = `WITH entered AS (
+      INSERT INTO ${store} (project,principal,id,request,revision,state,documentation_directories)
+      SELECT $1,$2,$3,$4::jsonb,$5,'queued',$6::jsonb
+      WHERE EXISTS (SELECT 1 FROM arcnexus_coordination.hosted_projects WHERE project=$1)
+      ON CONFLICT DO NOTHING RETURNING ${columns}
+      ), refused AS (
+        INSERT INTO arcnexus_coordination.admission_refusals(receipt,observation)
+        SELECT w.id,jsonb_build_object(
+          'request',$3::uuid,'command',$4::jsonb->>'command','revision',$5::text,
+          'digest',encode(sha256(convert_to($4::jsonb::text,'UTF8')),'hex'),
+          'at',statement_timestamp(),'created',false,'execution',w.execution,
+          'state',w.state,'version',w.version::text)
+        FROM ${store} w
+        WHERE w.project=$1 AND w.principal=$2 AND w.state<>'finished'
+          AND NOT EXISTS (SELECT FROM entered)
+          AND NOT EXISTS (SELECT FROM ${store} existing WHERE existing.id=$3)
+      ) SELECT * FROM entered`;
+
 // A pending contribution keeps the original writer fence and needs no operator reply.
 const visibleColumns = `${columns}, CASE WHEN state='running' THEN (
   SELECT CASE WHEN NOT (event ?| ARRAY['result','release']) THEN jsonb_build_object(
@@ -95,15 +113,10 @@ export class WorkflowRequests extends RequiredCheckContributions {
   ) {
     const content = JSON.stringify(request);
     const values = [caller.remote, caller.principal, id, content, revision];
-    const entered = await this.database.query<WorkflowReceipt>(
-      `
-      INSERT INTO ${store} (project,principal,id,request,revision,state,documentation_directories)
-      SELECT $1,$2,$3,$4::jsonb,$5,'queued',$6::jsonb
-      WHERE EXISTS (SELECT 1 FROM arcnexus_coordination.hosted_projects WHERE project=$1)
-      ON CONFLICT DO NOTHING RETURNING ${columns}
-      `,
-      [...values, JSON.stringify(documentationDirectories ?? null)],
-    );
+    const entered = await this.database.query<WorkflowReceipt>(admission, [
+      ...values,
+      JSON.stringify(documentationDirectories ?? null),
+    ]);
     if (entered.rows[0]) return entered.rows[0];
     const existing = await this.replay(caller, id, request);
     if (!existing) throw new Error('Workflow request is unavailable or the project is busy');

@@ -81,5 +81,17 @@ export const coordinationMigrations: MigrationContribution = {
     nativeMergeReceiptMigration,
     submissionClock,
     milestoneChecks,
+    {
+      id: 'coordination/admission-refusals',
+      requires: [hostedParallelMigration.id],
+      sql: `
+        CREATE TABLE arcnexus_coordination.admission_refusals (
+          id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+          receipt uuid NOT NULL REFERENCES arcnexus_coordination.workflow_requests(id),
+          observation jsonb NOT NULL
+        );
+        CREATE INDEX refusals_by_receipt ON arcnexus_coordination.admission_refusals(receipt,id);
+      `,
+    },
   ],
 };

@@ -83,14 +83,19 @@ export const councilAssessmentsMigration = {
   ),
 };
 
+/** Keep the original receipt projection byte-identical across additive upgrades. */
+export function receiptView(operation: 'CREATE' | 'CREATE OR REPLACE' = 'CREATE', extra = '') {
+  return `
+    ${operation} VIEW arcnexus_analytics.receipts WITH (security_barrier) AS
+      SELECT w.id AS receipt, w.execution, w.state, w.revision, w.ordinal,
+             w.cancellation, w.worker, w.outcome${extra}
+      FROM arcnexus_coordination.workflow_requests w JOIN arcnexus_analytics.identity USING (project);`;
+}
+
 export const analyticalHistoryMigration = {
   id: 'database/analytical-history',
   sql: [
-    `
-    CREATE VIEW arcnexus_analytics.receipts WITH (security_barrier) AS
-      SELECT w.id AS receipt, w.execution, w.state, w.revision, w.ordinal,
-             w.cancellation, w.worker, w.outcome
-      FROM arcnexus_coordination.workflow_requests w JOIN arcnexus_analytics.identity USING (project);
+    `${receiptView()}
     COMMENT ON VIEW arcnexus_analytics.receipts IS 'Workflow admissions and outcomes including unfinished requests';`,
     ...activityHistory(),
     journalView(
