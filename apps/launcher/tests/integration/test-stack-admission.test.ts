@@ -103,7 +103,7 @@ function predecessorBuild(root: string): TestStackPredecessor {
   writeFileSync(join(root, lockfile), lock);
   const revision = commitLock(root, lockfile);
   const entry = 'built.cjs';
-  writeFileSync(join(root, entry), 'console.log("built predecessor");\n');
+  writeFileSync(join(root, entry), 'console.log("built predecessor");\n', { mode: 0o600 });
   const archive = join(root, 'predecessor.tar');
   execFileSync('/usr/bin/tar', ['-cf', archive, '-C', root, lockfile, entry]);
   return {

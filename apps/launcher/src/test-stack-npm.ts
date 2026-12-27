@@ -3,7 +3,9 @@ import {
   createReadStream,
   createWriteStream,
   existsSync,
-  linkSync,
+  chmodSync,
+  constants,
+  copyFileSync,
   mkdirSync,
   readFileSync,
   renameSync,
@@ -51,7 +53,8 @@ export async function prepareNpmInputs(
   registries: readonly string[],
   signal: AbortSignal,
 ) {
-  mkdirSync(directory, { mode: 0o755, recursive: true });
+  mkdirSync(directory, { recursive: true });
+  chmodSync(directory, 0o755);
   if (!registries.length)
     return 'No npm registry is approved. Using the offline toolchain cache.\n';
   const distinct = registryInputs(lock, registries);
@@ -61,15 +64,12 @@ export async function prepareNpmInputs(
     signal.throwIfAborted();
     const path = join(cache, artifact.name);
     if (await materialize(artifact, path, signal)) fetched++;
-    linkSync(path, join(directory, artifact.name));
+    // The offline builder may use a different uid. Never chmod a hard link to the cache.
+    const copy = join(directory, artifact.name);
+    copyFileSync(path, copy, constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL);
+    chmodSync(copy, 0o444);
   }
-  return (
-    'Verified npm registry inputs: ' +
-    fetched +
-    ' fetched, ' +
-    (distinct.size - fetched) +
-    ' reused.\n'
-  );
+  return `Verified npm registry inputs: ${fetched} fetched, ${distinct.size - fetched} reused.\n`;
 }
 
 /** Validate every remote entry before issuing any request and share identical bytes. */
@@ -139,7 +139,7 @@ async function download(artifact: Artifact, path: string, signal: AbortSignal) {
       callback(null, chunk);
     },
   });
-  await pipeline(response.body, observer, createWriteStream(path, { flags: 'wx', mode: 0o644 }), {
+  await pipeline(response.body, observer, createWriteStream(path, { flags: 'wx', mode: 0o600 }), {
     signal,
   });
   if (hash.digest('hex') !== artifact.expected)
