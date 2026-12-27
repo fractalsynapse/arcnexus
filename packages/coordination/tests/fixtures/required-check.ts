@@ -91,7 +91,7 @@ export class RequiredCheckFixture {
     assert.deepEqual(receipt.request, request);
     assert.equal(receipt.execution, journal.taskID);
     assert.equal(receipt.state, 'running');
-    return { owner, journal, receipt };
+    return { owner, journal, receipt, claimed };
   }
 
   /** Start a dedicated hosted journal session using the current receipt claim. */

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Retain the original submission time on new workflow receipts. Track
+  milestone deadlines through supplier waits, interruption and staging
+  delivery and report ready time separately (#861).
+
 - Expose scoped development service discovery, status, diagnostics, logs,
   restart and rebuild through the Service MCP tool. The Launcher retains
   the Compose manifest, Docker access and project selection (#861).

@@ -140,8 +140,15 @@ export function recordPosition(
   session: TaskSession,
   completed: number,
   activities: ReadonlyMap<string, number>,
-  repair?: ActivityRepair,
-  verificationReview?: VerificationReview,
+  {
+    repair,
+    verificationReview,
+    milestoneTiming,
+  }: {
+    repair?: ActivityRepair;
+    verificationReview?: VerificationReview;
+    milestoneTiming?: import('./milestone-timing.js').MilestoneTiming;
+  } = {},
 ) {
   const plan = session.history?.().findLast((event) => 'plan' in event)?.plan;
   const accepted = plan?.milestones.slice(0, completed).map((node) => node.id);
@@ -153,6 +160,7 @@ export function recordPosition(
     },
     ...(repair && { repair }),
     ...(verificationReview && { verificationReview }),
+    ...(milestoneTiming && { milestoneTiming }),
   });
 }
 

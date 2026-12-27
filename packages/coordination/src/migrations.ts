@@ -30,6 +30,16 @@ import {
   nativeMergeReceiptMigration,
 } from './schema/staging.js';
 
+// Historical receipts have no trustworthy submission timestamp. Do not backfill at upgrade.
+const submissionClock = {
+  id: 'coordination/receipt-submission',
+  requires: ['coordination/workflow-requests'],
+  sql: `
+    ALTER TABLE arcnexus_coordination.workflow_requests ADD COLUMN submitted_at timestamptz;
+    ALTER TABLE arcnexus_coordination.workflow_requests ALTER COLUMN submitted_at SET DEFAULT statement_timestamp();
+  `,
+};
+
 /** Public schema contribution for trusted DB app composition. */
 export const coordinationMigrations: MigrationContribution = {
   owner: 'coordination',
@@ -58,5 +68,6 @@ export const coordinationMigrations: MigrationContribution = {
     landedStagingMigration,
     runtimeAdoptionMigration,
     nativeMergeReceiptMigration,
+    submissionClock,
   ],
 };

@@ -1,3 +1,4 @@
+import { MilestoneTimers } from './milestone-timing.js';
 import { readyMilestones } from './milestone-graph.js';
 export { requiredCheckContinuation } from './required-check.js';
 import { ProviderRefusal, withTaskConversations } from '../../execution/src/index.js';
@@ -69,7 +70,24 @@ export class Workflow {
       input,
       reporting,
       signal,
-      (session, writer) => new TaskRun(this.services!, session, reporting, writer, input).execute(),
+      (session, writer) => {
+        const policy = session.capture.project.milestoneTiming;
+        const submitted = parent ? Date.now() : reporting.submittedAt;
+        const timing =
+          policy && !input.planning && !input.architecture
+            ? new MilestoneTimers(session, policy, submitted, writer)
+            : undefined;
+        const work = () =>
+          new TaskRun(
+            this.services!,
+            session,
+            reporting,
+            timing?.signal ?? writer,
+            input,
+            timing,
+          ).execute();
+        return timing ? timing.guard(work) : work();
+      },
       parent,
     );
   }
@@ -183,7 +201,7 @@ export class Workflow {
         return interruptedRun(signal.reason, signal, session?.evidence);
       outcome = this.finalize(session, outcome);
       if (session && 'reason' in outcome) recordInterruption(session, outcome, refusal);
-      if (session && this.services?.reflect) {
+      if (session && this.services?.reflect && !expired(session)) {
         if (outcome.kind === 'merged' || outcome.kind === 'planned' || outcome.kind === 'satisfied')
           session.record({ reflectionOutcome: outcome });
         await this.services.reflect(session, outcome.kind, signal);
@@ -265,6 +283,12 @@ export class Workflow {
       return stopped('failed', `Task workspace cleanup failed: ${message}`, outcome.evidence);
     }
   }
+}
+
+function expired(session: TaskSession) {
+  return session
+    .history?.()
+    .some((e) => 'milestoneTiming' in e && e.milestoneTiming.phase === 'expired');
 }
 
 /** Publish the original stopping cause before terminal reflection can be interrupted. */

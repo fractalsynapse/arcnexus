@@ -278,6 +278,7 @@ export class WorkflowRequests extends RequiredCheckContributions {
          SELECT 1 FROM ${store} WHERE project=$1 AND worker=$2 AND state='running'
        )
        RETURNING ${columns},principal,reply,documentation_directories AS "documentationDirectories",
+         floor(extract(epoch from submitted_at)*1000)::double precision AS "submittedAt",
          NULLIF(continuation - 'stagingRecovery','{}'::jsonb) AS continuation,${recoveryBinding} AS "stagingRecovery"`,
       [owner.remote, owner.worker, owner.revision, runtime, owner.request ?? null],
     );

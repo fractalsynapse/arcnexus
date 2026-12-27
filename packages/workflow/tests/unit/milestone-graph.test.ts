@@ -86,3 +86,108 @@ test('a discontinuous strategy or contradictory accepted state fails before new 
     assert.deepEqual(task.calls, calls);
   }
 });
+
+const minute = 60_000;
+function timed(t: import('node:test').TestContext) {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.UTC(2026, 11, 27) });
+  const { task, events } = observed();
+  const admit = task.execution.admit;
+  task.execution.admit = async (...args) => ({
+    ...(await admit(...args)),
+    capture: {
+      ...capture,
+      project: { ...capture.project, milestoneTiming: { targetMinutes: 15, hardMinutes: 30 } },
+    },
+  });
+  const run = (submittedAt = Date.now()) =>
+    new Workflow(task).run(
+      { directory: '.', goal: 'Unseen reconciliation' },
+      { progress() {}, submittedAt },
+      t.signal,
+    );
+  return { task, events, run };
+}
+test('WFL-16 time consumed before admission stops the attempt before Director activation', async (t) => {
+  const { task, run } = timed(t);
+  let entered = false;
+  const plan = task.direction.plan;
+  task.direction.plan = async (...args) => {
+    entered = true;
+    return plan(...args);
+  };
+  const result = await run(Date.now() - 30 * minute);
+  assert.equal(result.kind, 'failed');
+  assert(!entered);
+  assert.equal(task.calls.length, 0);
+});
+
+test('WFL-16 a supplier and worker recovery cannot renew the suspended requester clock', async (t) => {
+  const { task, run, events } = timed(t);
+  const execute = task.agent.execute;
+  task.agent.execute = async (...args) => {
+    if (args[1].id === 'required') {
+      t.mock.timers.tick(30 * minute);
+      assert(args[3].aborted);
+    }
+    return execute(...args);
+  };
+  const result = await run();
+  assert(result.kind === 'failed' && result.reason.includes('requester'), JSON.stringify(result));
+  const count = task.calls.length;
+  assert.equal((await run()).kind, 'failed');
+  assert.equal(task.calls.length, count);
+  assert.equal(
+    events.filter((e) => 'milestoneTiming' in e && e.milestoneTiming.phase === 'expired').length,
+    1,
+  );
+});
+
+test('WFL-16 account for queue time and include non-agent delivery in the last lifetime', async (t) => {
+  const { task, run, events } = timed(t);
+  const execute = task.agent.execute;
+  task.agent.execute = async (...args) => {
+    if (args[1].id === 'accepted' && args[2] === 'implementation') t.mock.timers.tick(16 * minute);
+    return execute(...args);
+  };
+  const integrate = task.delivery.integrate;
+  task.delivery.integrate = async (...args) => {
+    t.mock.timers.tick(30 * minute);
+    return integrate(...args);
+  };
+  const outcome = await run();
+  assert.equal(outcome.kind, 'failed');
+  const costs = events.flatMap((e) => ('milestoneTiming' in e ? [e.milestoneTiming] : []));
+  assert.equal(
+    costs.find((e) => e.phase === 'accepted' && e.node === 'accepted')?.overTarget,
+    true,
+  );
+  assert.equal(
+    costs.find((e) => e.phase === 'dispatched' && e.node === 'requester')?.queuedMs,
+    16 * minute,
+  );
+  assert.equal(costs.at(-1)?.phase, 'expired');
+});
+
+test('WFL-16 an interrupted active milestone keeps its original deadline across a worker gap', async (t) => {
+  const { task, run, events } = timed(t);
+  const execute = task.agent.execute;
+  let failed = false;
+  task.agent.execute = async (...args) => {
+    if (!failed) {
+      failed = true;
+      t.mock.timers.tick(15 * minute);
+      throw Error('worker offline');
+    }
+    return execute(...args);
+  };
+  const initial = await run();
+  assert(initial.kind === 'failed' && initial.reason.includes('worker offline'));
+  t.mock.timers.tick(15 * minute);
+  const resumed = await run();
+  assert(resumed.kind === 'failed' && resumed.reason.includes('accepted'), JSON.stringify(resumed));
+  assert.equal(task.calls.length, 0);
+  assert.equal(
+    events.filter((e) => 'milestoneTiming' in e && e.milestoneTiming.phase === 'submitted').length,
+    1,
+  );
+});

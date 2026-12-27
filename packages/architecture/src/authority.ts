@@ -53,7 +53,17 @@ function scriptCatalog(authority: Authority) {
 function definitions(source: ProjectSource) {
   const identity = readProjectIdentity(source, source.remote);
   const contracts = readLocks(source, identity);
-  const schema = z.object({ capabilities: capabilityCatalog, checks: policies });
+  const timing = z
+    .strictObject({ targetMinutes: z.int().positive(), hardMinutes: z.int().positive() })
+    .refine(
+      (value) => value.targetMinutes <= value.hardMinutes,
+      'The milestone target must be within its deadline',
+    );
+  const schema = z.object({
+    capabilities: capabilityCatalog,
+    checks: policies,
+    milestoneTiming: timing.optional(),
+  });
   const project = freeze({ ...identity, ...schema.parse(identity) });
   function family<T extends { id: string }>(name: string, schema: z.ZodType<T>) {
     return load<T>(source, name, (value) => {

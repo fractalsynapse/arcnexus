@@ -107,7 +107,7 @@ export async function prepareVerification(
   if (!saved) {
     const start = positions.get(consumer.id) ?? 0;
     positions.set(consumer.id, Math.min(start, review.index));
-    recordPosition(session, completed, positions, undefined, review);
+    recordPosition(session, completed, positions, { verificationReview: review });
   }
   await withStewardContribution(review.stage, () =>
     approveScope(services, session, review.stage, signal),

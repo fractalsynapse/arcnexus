@@ -1,6 +1,9 @@
 id: arcnexus
 remote: https://github.com/fractalsynapse/arcnexus.git
 knowledgeRoot: .arc
+milestoneTiming:
+  targetMinutes: 15
+  hardMinutes: 30
 contractRegistry: docs/interface/registry.yaml
 planTemplate: .arc/architecture/plan-template.md
 application: cli-app

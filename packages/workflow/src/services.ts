@@ -76,6 +76,7 @@ export interface EscalationQuestion {
 }
 
 export interface TaskObserver {
+  readonly submittedAt?: number;
   progress(observation: Observation): void;
   completeRound?(outcome: RoundOutcome): Promise<void>;
   event?(event: JournalEvent): void;
@@ -124,6 +125,7 @@ export type TaskEvent =
   | { retainedVerification: string }
   | { taskPriority: NonNullable<TaskInput['priority']> }
   | { invocation: { startedAt: string } }
+  | { milestoneTiming: import('./milestone-timing.js').MilestoneTiming }
   | { refinement: RefinementProgress }
   | { completedRound: CompletedRefinementRound }
   | {

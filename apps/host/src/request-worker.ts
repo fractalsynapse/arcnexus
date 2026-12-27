@@ -82,8 +82,17 @@ class RequestObserver implements TaskObserver {
     private readonly requests: WorkflowRequests,
     private readonly owner: Assignment,
     private readonly id: string,
-    private readonly saved: { gate: WorkflowGate | null; reply: string | null },
+    private readonly saved: {
+      gate: WorkflowGate | null;
+      reply: string | null;
+      submittedAt: number | null;
+    },
   ) {}
+
+  /** Relay the immutable database submission time, independent of Host startup and retries. */
+  get submittedAt() {
+    return this.saved.submittedAt ?? undefined;
+  }
 
   /** Forward durable observations through the existing journal projection. */
   progress() {}

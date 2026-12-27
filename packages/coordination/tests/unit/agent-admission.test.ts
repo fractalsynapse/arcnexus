@@ -29,7 +29,7 @@ async function setup(t: TestContext) {
   const fixture = new RequiredCheckFixture(store.url, remote);
   store.beforeDrop(() => fixture.close());
   await fixture.open();
-  const { owner } = await fixture.admit('Observe real overlapping turns');
+  const { owner, claimed, journal } = await fixture.admit('Observe real overlapping turns');
   await scope.use(catalogPlugin(fixture.database, async () => ({ revision: 'a'.repeat(40) })));
   const operator = fixture.caller.principal;
   const { id } = await scope.catalog.add(operator, { remote });
@@ -42,6 +42,10 @@ async function setup(t: TestContext) {
   };
   return {
     bind,
+    owner,
+    fixture,
+    claimed,
+    journal,
     cancel: () => fixture.requests.cancel(fixture.caller, owner.request),
     limit: (value: number) => scope.catalog.agentConcurrency(operator, id, value),
   };
@@ -146,5 +150,23 @@ test(
     } finally {
       await first.finish();
     }
+  },
+);
+
+test(
+  'the original submission clock survives releasing and reclaiming an unfinished receipt',
+  native,
+  async (t) => {
+    const { fixture, owner, claimed, journal } = await setup(t);
+    journal.close();
+    assert.ok(Number.isSafeInteger(claimed.submittedAt));
+    assert(await fixture.requests.recover(owner, (worker) => worker === owner.worker));
+    const next = await fixture.requests.claim({
+      ...owner,
+      revision: claimed.revision,
+      worker: randomUUID(),
+    });
+    assert.equal(next?.id, owner.request);
+    assert.equal(next.submittedAt, claimed.submittedAt);
   },
 );

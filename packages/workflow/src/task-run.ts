@@ -1,3 +1,4 @@
+import type { MilestoneTimers } from './milestone-timing.js';
 import { validateGraphHistory } from './milestone-graph.js';
 import { withResponseCorrections, withStewardContribution } from '../../execution/src/index.js';
 import {
@@ -97,6 +98,7 @@ export class TaskRun {
     private readonly observer: TaskObserver,
     private readonly signal: AbortSignal,
     private readonly input: TaskInput,
+    private readonly timing?: MilestoneTimers,
   ) {
     this.context = { services, session, input, signal };
     this.correctionVerification = new DirectionRepairVerification(
@@ -126,6 +128,8 @@ export class TaskRun {
       this.plan = activities.currentPlan(this.session, this.cursor);
       const milestone = this.plan.milestones[this.completed];
       if (milestone) {
+        this.timing?.queue(this.plan, this.completed);
+        this.timing?.dispatch(milestone.id);
         if (await activities.prepareVerification(this.context, this.cursor)) continue;
         const interrupted = await withStewardContribution(milestone, () =>
           measure('milestone', () => this.executeMilestone(milestone)),
@@ -344,16 +348,17 @@ export class TaskRun {
       await this.services.execution.checkpoint?.(this.session, record, this.signal);
       this.signal.throwIfAborted();
       const interrupted = await this.applyActivity(record);
-      if (interrupted || outcome.kind !== 'completed') return interrupted;
-      if (initialAuthority !== this.session.capture) return;
+      if (interrupted || outcome.kind !== 'completed' || initialAuthority !== this.session.capture)
+        return interrupted;
     }
     const repair = this.services.execution.completeAssignment?.(this.session, milestone);
     if (repair) return this.repair(repair);
     const verification = await this.correctionVerification.verify(this.plan!, this.completed + 1);
     if (verification) return verification.outcome;
     await this.services.reflect?.(this.session, 'completed', this.signal, milestone.id);
-    this.completed++;
-    recordPosition(this.session, this.completed, this.activityPositions);
+    const final = ++this.completed === this.plan!.milestones.length;
+    const milestoneTiming = this.timing?.accept(milestone.id, final);
+    recordPosition(this.session, this.completed, this.activityPositions, { milestoneTiming });
   }
 
   /** Advance completion, persist local repair, or sequence an explicit escalation. */
@@ -395,7 +400,7 @@ export class TaskRun {
     result.repair.revalidateDownstream = target < this.completed || undefined;
     this.completed = target;
     this.activityPositions.set(milestone.id, result.index);
-    recordPosition(this.session, this.completed, this.activityPositions, result.repair);
+    recordPosition(this.session, this.completed, this.activityPositions, { repair: result.repair });
     this.report({
       phase: 'activity',
       message: `Repair ${milestone.owner}/${result.repair.activity}: ${result.repair.reason}`,
